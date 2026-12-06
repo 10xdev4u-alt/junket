@@ -220,7 +220,7 @@ fn finishRun(
 fn decodeStdout(alloc: std.mem.Allocator, stdout: []const u8) std.mem.Allocator.Error!Result {
     const output = decode(alloc, stdout) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        else => return failedWith(alloc, .unreadable_output, "the helper did not print a valid token: {s}", .{@errorName(err)}),
+        else => return failedWith(alloc, .unreadable_output, "the helper's reply could not be used: {s}", .{@errorName(err)}),
     };
     return .{ .ok = output };
 }

@@ -2681,7 +2681,7 @@ pub const StatusSnapshot = struct {
             try rows.append(alloc, .{ .label = "Provider", .value = try safeText(alloc, providerDisplayName(&self.provider)) });
         }
         if (self.provider_endpoint) |endpoint| {
-            try rows.append(alloc, .{ .label = "Endpoint", .value = try safeText(alloc, endpoint) });
+            try rows.append(alloc, .{ .label = "Endpoint (configured)", .value = try safeText(alloc, endpoint) });
         }
         if (self.provider != .gateway) {
             var connections: std.Io.Writer.Allocating = .init(alloc);
