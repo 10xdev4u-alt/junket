@@ -63,6 +63,12 @@ jobs:
       - name: Public surface
         run: bash scripts/check-public-surface.sh
 
+      # A check script that nobody tests slowly becomes a script that passes
+      # everything. Only the checks added so far are listed: the rest of
+      # scripts/tests moves in as its runtime is measured, not guessed.
+      - name: Script tests
+        run: python3 -m unittest scripts.tests.test_commit_messages
+
   unit:
     name: Unit tests (ReleaseSafe) ${{ matrix.label }}
     runs-on: ubuntu-latest

@@ -1,0 +1,34 @@
+name: Commits
+
+# Every commit on a pull request is read the way a reader reads a log: type
+# first, then a subject that fits on one line, then nothing that claims an
+# author who did not sign it. It runs in seconds, so it belongs on every pull
+# request rather than behind a paths filter.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commits-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  messages:
+    name: Commit messages
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The check walks the range between the base and the head, so the
+          # history it needs is history the default shallow clone omits.
+          fetch-depth: 0
+
+      - name: Check every commit message on the pull request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: sh scripts/commit_messages.sh
