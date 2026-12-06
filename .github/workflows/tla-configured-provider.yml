@@ -1,0 +1,62 @@
+name: TLA+ custom model connections
+
+# TLC on every config in tests/tla/configured_provider/, planted mutations
+# included, each held to the verdict check.sh names for it.
+#
+# This gate exists because the credential lease, the request shape, and the
+# deadline bounds are the three places a custom connection can send the wrong
+# thing to the wrong host, and none of them is well covered by a unit test: the
+# interleavings that break them need a state space, not an example. The model
+# is the specification; the unit tests are examples along it.
+#
+# It runs on a pull request that touches the code these models cover, and on
+# demand for any branch.
+
+on:
+  pull_request:
+    paths:
+      - "src/core/config/configured_provider.zig"
+      - "src/core/auth/**"
+      - "src/gateway/**"
+      - "tests/tla/configured_provider/**"
+      - "tests/tla/lib/tlc.sh"
+      - ".github/workflows/tla-configured-provider.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: tla-configured-provider-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  model-check:
+    name: TLA+ custom model connections model
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # TLC needs Java 11 or newer. The runner's default JDK is enough, but
+      # pinning it keeps the gate from moving under us when the image changes.
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # The jar is a fixed release with a fixed digest, so a corrupted or
+      # swapped download fails here instead of checking a different model
+      # checker than the one this repository was developed against.
+      - name: Fetch tla2tools
+        run: |
+          set -euo pipefail
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl -fsSL -o "$jar" \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $jar" | sha256sum -c -
+          echo "TLA2TOOLS_JAR=$jar" >> "$GITHUB_ENV"
+
+      - name: Model-check the custom connection models
+        run: tests/tla/configured_provider/check.sh
