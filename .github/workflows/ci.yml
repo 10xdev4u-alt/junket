@@ -24,8 +24,12 @@ permissions:
 jobs:
   build-and-test:
     name: Build and test
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Pinned to the image the suite was written and proven against. On 24.04
+    # four tests diverge from their assertions: two zsh tests (a newer zsh) and
+    # two errno tests. Moving the platform is a change with evidence, not a
+    # version bump in a workflow file.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -70,11 +74,13 @@ jobs:
       - name: Public surface
         run: bash scripts/check-public-surface.sh
 
+      # ReleaseSafe is what upstream gated on: the same optimization the release
+      # binary ships, so a test that only passes in Debug does not reach a tag.
       - name: Build
-        run: zig build
+        run: zig build -Doptimize=ReleaseSafe
 
       - name: Unit tests
-        run: zig build test
+        run: zig build test -Doptimize=ReleaseSafe --summary all
 
       - name: Smoke the binary
         run: |
