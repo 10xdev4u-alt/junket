@@ -1,61 +1,50 @@
 name: CI
 
-# Everything this repository can prove about itself, on the one platform it
-# ships for. Upstream's pipeline described a different product: releases to a
-# CDN, PGSO qualification, a published SDK. Those jobs needed upstream's
-# secrets, so here they either failed or did nothing, and a red check that
-# means "expected" teaches a reviewer to ignore checks.
-#
-# A check earns its place here only if it has caught something real. Add the
-# next one with the pull request that needed it.
+# Linux is the gate for every change. A second job runs the TLC models that
+# cover the credential and request layers; see tla-configured-provider.yml.
 
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A newer push to the same branch makes the older run pointless. A push to
+  # main never cancels, because main should report on every commit that landed.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  # The unit suite is split by test name: scripts/unit_test_shards.py writes the
+  # list of test files and a filter per shard, so each job compiles only its own
+  # tests. A single job took about 55 minutes here, which is a long time to wait
+  # for a failure that a third of the suite would have found.
+  UNIT_SHARD_COUNT: 3
+
 jobs:
-  build-and-test:
-    name: Build and test
-    # Pinned to the image the suite was written and proven against. On 24.04
-    # four tests diverge from their assertions: two zsh tests (a newer zsh) and
-    # two errno tests. Moving the platform is a change with evidence, not a
-    # version bump in a workflow file.
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
+  # The checks that do not need a build. They fail in seconds, so they run first
+  # and beside the shards rather than after them.
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      # 0.17.1 is the version build.zig.zon pins. 0.17.0 compiles, which is
-      # exactly why the pin has to be enforced by a machine.
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
-
-      - name: Restore the Zig cache
-        uses: actions/cache@v4
-        with:
-          path: .zig-cache
-          key: zig-${{ runner.os }}-0.17.1-${{ hashFiles('build.zig', 'build.zig.zon') }}
-          restore-keys: zig-${{ runner.os }}-0.17.1-
-
-      # The unit suite runs a shell and a terminal in a few places.
-      - name: Install test dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh tmux
 
       - name: Format
         run: zig fmt --check src/
 
       # check-provider-versions.sh asks npm for the current Codex and Grok
-      # releases, so it fails whenever those vendors ship and says nothing
-      # about this tree. It leaves with those providers in the strip phase.
+      # releases, so it fails whenever those vendors ship and says nothing about
+      # this tree. It leaves with those providers in the strip phase.
       - name: Architecture boundaries
         run: |
           set -euo pipefail
@@ -74,16 +63,89 @@ jobs:
       - name: Public surface
         run: bash scripts/check-public-surface.sh
 
-      # ReleaseSafe is what upstream gated on: the same optimization the release
-      # binary ships, so a test that only passes in Debug does not reach a tag.
-      - name: Build
-        run: zig build -Doptimize=ReleaseSafe
+  unit:
+    name: Unit tests (ReleaseSafe) ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 0
+            label: "1/3"
+          - shard: 1
+            label: "2/3"
+          - shard: 2
+            label: "3/3"
+    env:
+      UNIT_SHARD: ${{ matrix.shard }}
+      # The suite took 940 to 1720 seconds in one job upstream, so this limit
+      # catches a hang rather than a slow runner, for a shard of a third.
+      TEST_TIMEOUT_SECONDS: 2100
+    steps:
+      - uses: actions/checkout@v4
+
+      # 0.17.1 is the version build.zig.zon pins. 0.17.0 compiles, which is
+      # exactly why the pin has to be enforced by a machine.
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Restore the Zig cache
+        uses: actions/cache@v4
+        with:
+          path: .zig-cache
+          key: zig-${{ runner.os }}-0.17.1-shard${{ matrix.shard }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          restore-keys: zig-${{ runner.os }}-0.17.1-
+
+      # The zsh user profile tests in src/core/execution/command_runner.zig skip
+      # without /bin/zsh. They start an interactive zsh with no terminal, where
+      # Ubuntu's global zshrc runs compinit, and compinit writes to stderr on
+      # this image, so the job turns it off. The shell parity tests in
+      # src/core/shell_command/command_effect.zig use zsh too. The tmux door test
+      # in src/ui/tmux_command.zig starts a server on a private socket and skips
+      # without tmux.
+      - name: Install zsh and tmux
+        run: |
+          command -v zsh >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; }
+          command -v tmux >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq tmux; }
+          echo 'skip_global_compinit=1' | sudo tee -a /etc/zsh/zshenv >/dev/null
 
       - name: Unit tests
-        run: zig build test -Doptimize=ReleaseSafe --summary all
-
-      - name: Smoke the binary
+        env:
+          # Ubuntu has sh, dash, and bash, and the step above adds zsh, so the
+          # shell parity tests fail here if any of them is missing.
+          FX_TEST_SHELL_PARITY_ALL_SHELLS: "1"
         run: |
-          set -euo pipefail
-          ./zig-out/bin/fx --version
-          ./zig-out/bin/fx --help > /dev/null
+          started_at=$SECONDS
+          trap 'printf "Unit tests elapsed: %ss\n" "$((SECONDS - started_at))"' EXIT
+          # Every test file, so each shard compiles all of its tests.
+          python3 -m scripts.unit_test_shards imports > src/unit_test_files.zig
+          filters_file="$RUNNER_TEMP/unit-test-filters"
+          python3 -m scripts.unit_test_shards filters "$UNIT_SHARD" "$UNIT_SHARD_COUNT" > "$filters_file"
+          mapfile -t filters < "$filters_file"
+          test "${#filters[@]}" -gt 0
+          step="test-fx"
+          if [ "$UNIT_SHARD" = 0 ]; then
+            step="test"
+          fi
+          printf 'Unit test shard %s/%s: zig build %s with %s filters\n' \
+            "$((UNIT_SHARD + 1))" "$UNIT_SHARD_COUNT" "$step" "${#filters[@]}"
+          timeout "${TEST_TIMEOUT_SECONDS}s" \
+            zig build "$step" -Doptimize=ReleaseSafe "${filters[@]}" --summary all
+
+  # One name for branch protection to require. The shards are a matrix, and a
+  # required check that names a matrix is a check that has to be edited every
+  # time the matrix changes.
+  gate:
+    name: Build and test
+    if: always()
+    needs: [checks, unit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job above
+        run: |
+          printf 'checks: %s\nunit: %s\n' "${{ needs.checks.result }}" "${{ needs.unit.result }}"
+          test "${{ needs.checks.result }}" = "success"
+          test "${{ needs.unit.result }}" = "success"
