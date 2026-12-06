@@ -690,7 +690,6 @@ tmuxFxTest("test holds in the tmux server's environment never reach fx", async (
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-held-env-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
         FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -1881,7 +1880,7 @@ test("buildTmuxLaunchCommand refuses each form of a copy of the runner's environ
     spread: { ...inherited },
     assign: Object.assign({}, inherited),
     clone: structuredClone(inherited),
-    spreadWithOwnValues: { ...inherited, HOME: "/Users/example", FX_AUTO_UPGRADE: "0" },
+    spreadWithOwnValues: { ...inherited, HOME: "/Users/example" },
   };
   for (const [form, env] of Object.entries(copies)) {
     expect(() => launchWith(env, inherited), form).toThrow(
@@ -1891,7 +1890,7 @@ test("buildTmuxLaunchCommand refuses each form of a copy of the runner's environ
 });
 
 test("buildTmuxLaunchCommand takes a test's own values even when the runner's shell holds the same ones", () => {
-  const own = { FX_DEBUG_RECORD: "1", FX_AUTO_UPGRADE: "0", FX_PERMISSION_MODE: "auto" };
+  const own = { FX_DEBUG_RECORD: "1", FX_PERMISSION_MODE: "auto" };
   const inherited = { PATH: "/usr/bin", ...own, FX_TEST_RUNNER_CANARY: "1" };
   const built = launchWith({ HOME: "/Users/example", ...own }, inherited);
   for (const [key, value] of Object.entries(own)) {

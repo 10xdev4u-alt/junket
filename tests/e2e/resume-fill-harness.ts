@@ -233,7 +233,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   writeFileSync(join(workspace, "a.txt"), "alpha\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL, auto_upgrade: false }));
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
   const history = Array.from({ length: scenario.lines }, (_, i) => `history line ${String(i + 1).padStart(5, "0")} ${LINE_FILL}`);
   const bin = scenario.bin ?? FX_BIN;
   const hold = heldFakeGatewayFinalText();
@@ -270,7 +270,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root, TERM: "xterm-256color",
     AI_GATEWAY_API_KEY: "fake-resume-fill-key", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
+    FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
     FX_PERMISSION_MODE: "full-access",
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,

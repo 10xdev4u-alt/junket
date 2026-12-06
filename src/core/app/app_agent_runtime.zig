@@ -1877,7 +1877,7 @@ pub fn Runtime(comptime App: type) type {
                 .turn = turn,
                 .run = run,
                 .message = message.content,
-                .continues_yielded = if (comptime runtime_profile.allows(App, .auto_upgrade)) message.continues_yielded else false,
+                .continues_yielded = message.continues_yielded,
             };
             defer if (post.run) |*unsent| {
                 unsent.completion = null;

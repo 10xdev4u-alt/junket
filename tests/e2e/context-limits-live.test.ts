@@ -60,7 +60,6 @@ describe.skipIf(!LIVE_ENABLED || !HAS_API_KEY)("live source context limits", () 
             env: {
               HOME: home,
               FX_MODEL: MODEL,
-              FX_AUTO_UPGRADE: "0",
               FX_GATEWAY_BASE_URL: undefined,
               FX_GATEWAY_CHAT_URL: undefined,
               FX_TEST_GATEWAY_CHAT_URL: undefined,

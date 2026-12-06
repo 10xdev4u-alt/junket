@@ -392,7 +392,7 @@ EscEnd(p) ==
     /\ UNCHANGED <<lock, faults, answered, deaths, stranded, up, split, closeAsked>>
 
 \* An exit other than the restart: the relaunch it prepared is dropped
-\* while the restart still waits (auto_upgrade.zig takeRelaunchRequest);
+\* while the restart still waits;
 \* one that is still held after the restart stopped waiting relaunches.
 ExitUp == [up EXCEPT !.pending = FALSE, !.armed = FALSE,
                      !.stray = @ \/ (up.armed /\ ~up.pending)]
@@ -658,7 +658,7 @@ Relaunch(p) ==
     /\ UNCHANGED <<turn, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* A second Ctrl+G while the restart waits cancels it: the relaunch it
-\* prepared is dropped (auto_upgrade.zig cancelRestart), and a held turn
+\* prepared is dropped, and a held turn
 \* goes on to its send, which saves the send's record again first, as
 \* every send does (Save, request_recovery.zig reopenAfterYield). Planted
 \* defect cancel_strands: the held turn stays stopped. Planted defect

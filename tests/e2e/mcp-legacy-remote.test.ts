@@ -103,7 +103,6 @@ function fixtureEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-legacy-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_AUTO_UPGRADE: "0",
     FX_PERMISSION_MODE: "auto",
     FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
     FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
@@ -1053,7 +1052,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       const started = Date.now();
       const result = await runFx(["mcp", "show", "fixture", "--json"], {
         cwd: root.workspace,
-        env: { HOME: root.home, FX_AUTO_UPGRADE: "0" },
+        env: { HOME: root.home },
         timeoutMs: 90_000,
       });
       expect(result.signal).toBeNull();
@@ -1074,7 +1073,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       const started = Date.now();
       const result = await runFx(["mcp", "show", "fixture", "--json"], {
         cwd: root.workspace,
-        env: { HOME: root.home, FX_AUTO_UPGRADE: "0" },
+        env: { HOME: root.home },
         timeoutMs: 90_000,
       });
       expect(result.signal).toBeNull();

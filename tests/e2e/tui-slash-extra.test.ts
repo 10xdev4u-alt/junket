@@ -1292,7 +1292,6 @@ async function launchClipboardSession(workDir: string, gateway: ReturnType<typeo
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_AUTO_UPGRADE: "0",
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       TMPDIR: workDir,
     },
@@ -1598,7 +1597,7 @@ describe.skipIf(!tmuxAvailable())("tui: MCP commands", () => {
         session = await TmuxSession.create({
           cwd: root,
           stderrPath,
-          env: { HOME: home, FX_AUTO_UPGRADE: "0" },
+          env: { HOME: home },
           width: 100,
           height: 30,
         });

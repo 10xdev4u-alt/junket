@@ -102,7 +102,6 @@ function env(root: Root, active: ReturnType<typeof startFakeGateway>) {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-toolbox-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_AUTO_UPGRADE: "0",
     FX_SOUND: "0",
     FX_PERMISSION_MODE: "auto",
     FX_GATEWAY_BASE_URL: active.baseUrl,

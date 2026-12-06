@@ -311,7 +311,6 @@ async function runOnce(binary: string, scenario: Scenario): Promise<Measurement>
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "ask",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
       },
     });

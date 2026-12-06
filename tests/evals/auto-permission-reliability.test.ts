@@ -2355,7 +2355,6 @@ describe.skipIf(!HAS_API_KEY)("eval: auto permission reliability", () => {
                 HOME: root.home,
                 PATH: `${root.bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
                 FX_MODEL: MODEL,
-                FX_AUTO_UPGRADE: "0",
                 FX_GATEWAY_BASE_URL: gateway.baseUrl,
                 FX_GATEWAY_CHAT_URL: gateway.chatUrl,
                 FX_TRACE_LOG: tracePath,

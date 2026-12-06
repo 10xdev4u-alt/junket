@@ -2925,7 +2925,6 @@ describe("fx ask shell startup files", () => {
           ...gatewayEnv(root.home, gateway),
           FX_PERMISSION_MODE: "full-access",
           FX_SOUND: "0",
-          FX_AUTO_UPGRADE: "0",
           FX_TRACE_LOG: tracePath,
           FX_TRACE_SCOPES: "core,tool,agent,session",
           PATH: `${clipboardBin}:${process.env.PATH}`,

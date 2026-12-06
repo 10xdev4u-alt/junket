@@ -115,8 +115,7 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-    model: FAKE_GATEWAY_MODEL, auto_upgrade: false,
-  }));
+    model: FAKE_GATEWAY_MODEL, }));
   // Failure attempts need an older exchange outside the retained suffix, but
   // must leave the next ordinary request below the automatic pressure threshold.
   const seedTurns = trigger === "manual" && outcome !== "success" ? 3 : 1;
@@ -175,7 +174,7 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-compaction-key",
     FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
+    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -360,8 +359,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
   writeFileSync(join(workspace, "b.txt"), "bravo\n");
   writeFileSync(join(workspace, "c.txt"), "charlie\n");
   writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-    model: FAKE_GATEWAY_MODEL, auto_upgrade: false,
-    ...(trigger === "auto" ? { auto_compact_percent: 10 } : {}),
+    model: FAKE_GATEWAY_MODEL, ...(trigger === "auto" ? { auto_compact_percent: 10 } : {}),
   }));
   const PROMPT = "Read the three files.";
   const DONE = "FOLDED_TURN_DONE_7c1a";
@@ -403,7 +401,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-compaction-key",
     FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
+    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -1031,8 +1029,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     mkdirSync(join(home, ".fx"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-      model: FAKE_GATEWAY_MODEL, auto_upgrade: false,
-    }));
+      model: FAKE_GATEWAY_MODEL, }));
     for (let n = 1; n <= 30; n++) {
       writeFileSync(join(workspace, `probe-${n}.txt`), `STEER_PROBE_${n}_8d4 context pressure line\n`.repeat(250));
     }
@@ -1059,7 +1056,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
       TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-compaction-key",
       FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_PERMISSION_MODE: "full-access",
+      FX_SOUND: "0", FX_PERMISSION_MODE: "full-access",
       FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: gateway.baseUrl,
       FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -1141,8 +1138,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     mkdirSync(join(home, ".fx"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-      model: FAKE_GATEWAY_MODEL, auto_upgrade: false,
-    }));
+      model: FAKE_GATEWAY_MODEL, }));
     const answers = [
       "CTRLO_OLDER_FIRST_5c1",
       "CTRLO_OLDER_SECOND_5c1",
@@ -1162,7 +1158,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
       TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-compaction-key",
       FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_AUTO_UPGRADE: "0", NO_COLOR: "1",
+      FX_SOUND: "0", NO_COLOR: "1",
       FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: gateway.baseUrl,
       FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -1225,8 +1221,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     mkdirSync(workspace);
     writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
     writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-      model: FAKE_GATEWAY_MODEL, auto_upgrade: false,
-    }));
+      model: FAKE_GATEWAY_MODEL, }));
     const issuer = startFakeIssuer({ refresh: () => "unexpected-refresh" });
     writeFxLogin(home, issuer.issuerUrl, "launch-token");
     const summaryTokens: string[] = [];
@@ -1264,7 +1259,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         isolated: true,
         env: {
           HOME: home, TMPDIR: root, FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-          FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
+          FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -1354,8 +1349,7 @@ async function readAroundNotice(middle: NoticeMiddle) {
   writeFileSync(join(workspace, "b.txt"), "bravo\n");
   writeFileSync(join(workspace, "c.txt"), "charlie\n");
   writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-    model: FAKE_GATEWAY_MODEL, auto_upgrade: false,
-    ...(middle === "auto" ? { auto_compact_percent: 10 } : {}),
+    model: FAKE_GATEWAY_MODEL, ...(middle === "auto" ? { auto_compact_percent: 10 } : {}),
   }));
   // The earlier turn gives compaction something to fold. It reports no
   // usage, since fx would scale its later size estimates by it.
@@ -1412,7 +1406,7 @@ async function readAroundNotice(middle: NoticeMiddle) {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-notice-key",
     FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
+    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -1579,8 +1573,7 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
       writeFileSync(join(workspace, `part${part}.txt`), `${body(`part${part}`, 300)}\n`);
     }
     writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
-      model: LIVE_MODEL, auto_compact_percent: 10, auto_upgrade: false,
-    }));
+      model: LIVE_MODEL, auto_compact_percent: 10, }));
     // A local gateway plays the earlier turn, so only this turn and its
     // compaction reach the live model.
     const seedGateway = startDynamicFakeGateway((raw) => raw.includes('"seed-read"')
@@ -1598,7 +1591,7 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
         env: {
           PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root, AI_GATEWAY_API_KEY: "synthetic-seed-key",
           FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0",
-          FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: seedGateway.baseUrl,
+          FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: seedGateway.baseUrl,
           FX_GATEWAY_CHAT_URL: seedGateway.chatUrl, FX_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
         },
@@ -1614,7 +1607,7 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
           HOME: home, TMPDIR: root,
           AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
           VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
-          FX_E2E_DISABLE_DOTENV: "1", FX_AUTO_UPGRADE: "0", FX_MODEL: LIVE_MODEL,
+          FX_E2E_DISABLE_DOTENV: "1", FX_MODEL: LIVE_MODEL,
           FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "compaction,worker",
         },
         isolated: true, width: 100, height: 32, stderrPath, startupWaitMs: 0,
@@ -1903,7 +1896,7 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Example", "-c", "user.email=example@example.com", ...args], { cwd: workspace, stdio: "ignore" });
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "Add the client");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL, auto_upgrade: false, sandbox: "none" }));
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL, sandbox: "none" }));
   const turns = [scenario.seed, REOPEN_NOTE, ...scenario.turns];
   const gateway = startDynamicFakeGateway((raw) => {
     const request = JSON.parse(raw);
@@ -1939,7 +1932,7 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-reopen-key",
     FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
     FX_TEST_SKIP_WORKSPACE_TRUST: "1", FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
+    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,

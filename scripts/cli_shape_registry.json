@@ -13,10 +13,6 @@
       "job": "setting-override",
       "stability": "stable"
     },
-    "FX_AUTO_UPGRADE": {
-      "job": "setting-override",
-      "stability": "stable"
-    },
     "FX_BENCH": {
       "job": "diagnostics",
       "stability": "internal"
@@ -482,14 +478,6 @@
       "stability": "internal"
     },
     "FX_TEST_UPGRADE_BASE_URL": {
-      "job": "test",
-      "stability": "internal"
-    },
-    "FX_TEST_UPGRADE_CHECK_INTERVAL_MS": {
-      "job": "test",
-      "stability": "internal"
-    },
-    "FX_TEST_UPGRADE_IDLE_QUIET_MS": {
       "job": "test",
       "stability": "internal"
     },

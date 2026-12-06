@@ -462,7 +462,6 @@ try {
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_MODEL: "openai/gpt-5",
       FX_PERMISSION_MODE: "ask",
-      FX_AUTO_UPGRADE: "0",
       FX_RECORD: tapePath,
       FX_RECORD_INPUT: "1",
       FX_SYNC_UPDATES: "1",

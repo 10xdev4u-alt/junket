@@ -293,11 +293,8 @@ pub fn Commands(comptime App: type) type {
     return struct {
         const AppAgent = if (@hasField(App, "main_agent")) @FieldType(App, "main_agent") else struct {};
         fn update_channel_label(app: *App) []const u8 {
-            if (comptime @hasField(App, "upgrader")) {
-                const Upgrader = @TypeOf(app.upgrader);
-                if (comptime @hasDecl(Upgrader, "channel")) {
-                    return app.upgrader.channel().label();
-                }
+            if (comptime @hasField(App, "update_channel")) {
+                return app.update_channel.label();
             }
             return "stable";
         }

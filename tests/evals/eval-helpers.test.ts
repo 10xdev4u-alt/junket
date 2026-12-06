@@ -178,7 +178,6 @@ describe("eval helpers", () => {
       });
       const overrides: Record<string, string> = {
         AI_GATEWAY_API_KEY: "fake-key",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_GATEWAY_BASE_URL: `http://127.0.0.1:${gateway.port}`,
         FX_GATEWAY_CHAT_URL: `http://127.0.0.1:${gateway.port}/v4/ai/language-model`,

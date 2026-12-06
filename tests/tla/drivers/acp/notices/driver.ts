@@ -286,7 +286,6 @@ export async function runPlan(plan: Plan, client: Client, binary: string, dir: s
     FX_HOME: fxHome,
     FX_SOUND: "0",
     FX_DISABLE_KEYCHAIN: "1",
-    FX_AUTO_UPGRADE: "0",
     FX_E2E_DISABLE_DOTENV: "1",
     FX_TEST_SKIP_ONBOARDING: "1",
     NO_COLOR: "1",

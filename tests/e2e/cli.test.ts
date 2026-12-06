@@ -102,8 +102,7 @@ function writeKeptFxLoginSignOut(home: string, issuerUrl: string): { path: strin
 const NO_SETTING_ENV = Object.fromEntries(
   [
     "FX_PROVIDER", "FX_MODEL", "FX_ULTRAFAST", "FX_REVIEW_MODEL", "FX_PROVIDER_ORDER", "FX_PROVIDER_STRICT",
-    "FX_PERMISSION_MODE", "FX_MAX_AGENT_STEPS", "FX_AUTO_COMPACT_PERCENT", "FX_THEME", "FX_SOUND", "FX_AUTO_UPGRADE",
-  ].map((name) => [name, undefined]),
+    "FX_PERMISSION_MODE", "FX_MAX_AGENT_STEPS", "FX_AUTO_COMPACT_PERCENT", "FX_THEME", "FX_SOUND", ].map((name) => [name, undefined]),
 );
 const MISSING_AUTH_MESSAGE =
   "fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
@@ -751,7 +750,6 @@ describe("cli: startup notes", () => {
           AI_GATEWAY_API_KEY: "proxy-status-warning-key",
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -789,7 +787,6 @@ describe("cli: output errors", () => {
               PATH: process.env.PATH,
               HOME: home,
               FX_SOUND: "0",
-              FX_AUTO_UPGRADE: "0",
               FX_DISABLE_KEYCHAIN: "1",
               FX_TRACE_LOG: tracePath,
               FX_TRACE_SCOPES: "core",
@@ -834,7 +831,6 @@ describe("cli: output errors", () => {
               AI_GATEWAY_API_KEY: "closed-stdout-key",
               FX_MODEL: FAKE_GATEWAY_MODEL,
               FX_DISABLE_KEYCHAIN: "1",
-              FX_AUTO_UPGRADE: "0",
               FX_SOUND: "0",
               FX_GATEWAY_BASE_URL: gateway.baseUrl,
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -902,7 +898,7 @@ describe("cli: closed output pipe", () => {
     async () => {
       const home = createIsolatedTestHome();
       try {
-        const env = { PATH: process.env.PATH, HOME: home, FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1" };
+        const env = { PATH: process.env.PATH, HOME: home, FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" };
         // `fx --version` ends before fx's I/O starts, so SIGPIPE ends it;
         // `fx status` gets the closed pipe as a failed write.
         for (const args of [["--version"], ["status"]]) {
@@ -934,7 +930,6 @@ describe("cli: closed output pipe", () => {
             AI_GATEWAY_API_KEY: "reader-gone-key",
             FX_MODEL: FAKE_GATEWAY_MODEL,
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_SOUND: "0",
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
             FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -1218,7 +1213,6 @@ describe("cli: closed terminal", () => {
             AI_GATEWAY_API_KEY: "pty-hangup-key",
             FX_MODEL: FAKE_GATEWAY_MODEL,
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_SOUND: "0",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -1258,7 +1252,6 @@ describe("cli: closed terminal", () => {
             AI_GATEWAY_API_KEY: "pty-startup-key",
             FX_MODEL: FAKE_GATEWAY_MODEL,
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_SOUND: "0",
             FX_TEST_SKIP_ONBOARDING: "1",
           },
@@ -1286,7 +1279,7 @@ describe("cli: closed terminal", () => {
           mode: "wait_needle",
           argv: ["replay", tapePath, "--frames"],
           cwd: workspace,
-          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_AUTO_UPGRADE: "0" },
+          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0" },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
       } finally {
@@ -1305,7 +1298,7 @@ describe("cli: closed terminal", () => {
           mode: "immediate",
           argv: ["status"],
           cwd: home,
-          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1" },
+          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
       } finally {
@@ -1333,7 +1326,6 @@ describe("cli: closed terminal", () => {
               HOME: home,
               TERM: "xterm-256color",
               FX_SOUND: "0",
-              FX_AUTO_UPGRADE: "0",
               ...(argv.includes("google") ? { FX_DISABLE_KEYCHAIN: "1" } : {}),
             },
           });
@@ -1369,7 +1361,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_GOOGLE_AUTH_URL: `http://127.0.0.1:${google.port}/o/oauth2/v2/auth`,
@@ -1412,7 +1403,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grokIssuer.port}`,
@@ -1448,7 +1438,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_CHATGPT_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
@@ -1522,7 +1511,6 @@ describe("cli: closed terminal", () => {
             PATH: `${bin}:${process.env.PATH ?? ""}`,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: undefined,
             FX_TEST_CHATGPT_ISSUER_URL: base,
@@ -1559,7 +1547,6 @@ describe("cli: closed terminal", () => {
       HOME: home,
       TERM: "xterm-256color",
       FX_SOUND: "0",
-      FX_AUTO_UPGRADE: "0",
       FX_DISABLE_KEYCHAIN: "1",
       FX_NO_OPEN_BROWSER: "1",
       VERCEL_OIDC_TOKEN: undefined,
@@ -2270,7 +2257,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
@@ -2321,7 +2307,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_OAUTH_CLIENT_ID: "test-client",
@@ -2364,7 +2349,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_GOOGLE_AUTH_URL: `http://127.0.0.1:${google.port}/o/oauth2/v2/auth`,
@@ -2408,7 +2392,6 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grokIssuer.port}`,
@@ -2478,7 +2461,6 @@ describe("cli: closed terminal", () => {
             PATH: `${bin}:${process.env.PATH ?? ""}`,
             TERM: "xterm-256color",
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_NO_OPEN_BROWSER: undefined,
             FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grok.port}`,
@@ -2545,7 +2527,6 @@ describe("cli: closed terminal", () => {
         PATH: `${bin}:${process.env.PATH ?? ""}`,
         TERM: "xterm-256color",
         FX_SOUND: "0",
-        FX_AUTO_UPGRADE: "0",
         FX_DISABLE_KEYCHAIN: "1",
         FX_NO_OPEN_BROWSER: undefined,
         FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grok.port}`,
@@ -2608,7 +2589,6 @@ describe("cli: closed terminal", () => {
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
             FX_SOUND: "0",
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
           },
@@ -2644,7 +2624,7 @@ describe("cli: closed terminal", () => {
           mode: "open",
           argv: ["status"],
           cwd: home,
-          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1" },
+          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" },
         });
         expect(result).toEqual({ status: 0, stderr: "" });
       } finally {
@@ -2677,7 +2657,6 @@ describe("cli: closed terminal", () => {
             AI_GATEWAY_API_KEY: "pty-env-key",
             FX_MODEL: FAKE_GATEWAY_MODEL,
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_SOUND: "0",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -2713,7 +2692,6 @@ describe("cli: status", () => {
         AI_GATEWAY_API_KEY: "status-base-url-warning-key",
         VERCEL_OIDC_TOKEN: undefined,
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_GATEWAY_BASE_URL: "https://example.com/v1",
         FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
         FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
@@ -2751,7 +2729,6 @@ describe("cli: status", () => {
           AI_GATEWAY_API_KEY: "mcp-config-diagnostic-key",
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -2873,7 +2850,6 @@ describe("cli: status", () => {
           AI_GATEWAY_API_KEY: "mcp-url-reason-key",
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -2941,7 +2917,6 @@ describe("cli: status", () => {
           AI_GATEWAY_API_KEY: "mcp-profile-entry-key",
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -3011,7 +2986,6 @@ describe("cli: status", () => {
           AI_GATEWAY_API_KEY: "mcp-loopback-no-port-key",
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
@@ -3581,7 +3555,6 @@ describe("cli: status", () => {
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
         },
       };
       const skillChecks = async () => {
@@ -4351,7 +4324,6 @@ describe("cli: resumed token calibration", () => {
         AI_GATEWAY_API_KEY: "resume-calibration-key",
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_AUTO_COMPACT_PERCENT: "20",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -4431,7 +4403,6 @@ describe("cli: resumed token calibration", () => {
         AI_GATEWAY_API_KEY: "resume-calibration-key",
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_AUTO_COMPACT_PERCENT: String(percent),
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -4480,7 +4451,6 @@ describe("cli: resumed token calibration", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "resume-pool-key",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -5865,7 +5835,6 @@ describe("cli: Keychain authentication", () => {
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: TIMEOUT,
           },
@@ -5971,7 +5940,6 @@ describe("cli: missing durable home", () => {
         const baseEnv = {
           HOME: home,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_DISABLE_KEYCHAIN: "1",
         };
 
@@ -6904,7 +6872,6 @@ function modelsGatewayEnv(home: string, modelsUrl: string) {
     VERCEL_OIDC_TOKEN: undefined,
     HOME: home,
     FX_DISABLE_KEYCHAIN: "1",
-    FX_AUTO_UPGRADE: "0",
     FX_TEST_GATEWAY_MODELS_URL: modelsUrl,
   };
 }
@@ -7502,7 +7469,6 @@ describe("cli: models", () => {
               ...scenario.authEnv,
               HOME: realpathSync(home),
               FX_DISABLE_KEYCHAIN: "1",
-              FX_AUTO_UPGRADE: "0",
               FX_GATEWAY_BASE_URL: `http://127.0.0.1:${server.port}`,
               FX_TEST_GATEWAY_MODELS_URL: undefined,
               FX_TRACE_LOG: tracePath,
@@ -7774,7 +7740,6 @@ describe("cli: credits", () => {
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           FX_TEST_GATEWAY_CREDITS_URL: `${gateway.baseUrl}/coding-agent/v1/credits`,
-          FX_AUTO_UPGRADE: "0",
         };
         // With no saved answer the run waits for the check, which answers
         // that the team has Token Pass, and starts on the Token Pass default.
@@ -7856,7 +7821,6 @@ describe("cli: credits", () => {
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
               FX_TEST_GATEWAY_CREDITS_URL: `${gateway.baseUrl}/coding-agent/v1/credits`,
-              FX_AUTO_UPGRADE: "0",
               FX_TRACE_LOG: tracePath,
               FX_TRACE_SCOPES: "credits,token_pass",
             },
@@ -7953,7 +7917,6 @@ describe("cli: credits", () => {
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
               FX_TEST_GATEWAY_CREDITS_URL: `${gateway.baseUrl}/coding-agent/v1/credits`,
-              FX_AUTO_UPGRADE: "0",
               FX_TRACE_LOG: tracePath,
               FX_TRACE_SCOPES: "credits,token_pass",
             },
@@ -8309,7 +8272,6 @@ describe("cli: ask input validation", () => {
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8346,7 +8308,6 @@ describe("cli: ask input validation", () => {
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8390,7 +8351,6 @@ describe("cli: ask input validation", () => {
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8427,7 +8387,6 @@ describe("cli: ask input validation", () => {
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8494,7 +8453,6 @@ describe("cli: ask input validation", () => {
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "full-access",
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8546,7 +8504,6 @@ describe("cli: ask input validation", () => {
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "full-access",
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8589,7 +8546,6 @@ describe("cli: ask input validation", () => {
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "full-access",
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -8695,7 +8651,6 @@ describe("cli: session", () => {
       AI_GATEWAY_API_KEY: "session-fork-test-key",
       VERCEL_OIDC_TOKEN: undefined,
       FX_DISABLE_KEYCHAIN: "1",
-      FX_AUTO_UPGRADE: "0",
       FX_MODEL: FAKE_GATEWAY_MODEL,
       FX_GATEWAY_BASE_URL: gateway.baseUrl,
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,
@@ -9071,7 +9026,6 @@ describe("cli: ask success", () => {
               FX_GATEWAY_BASE_URL: gateway.baseUrl,
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: TIMEOUT,
           },
@@ -9137,7 +9091,6 @@ describe("cli: ask success", () => {
                 FX_GATEWAY_BASE_URL: gateway.baseUrl,
                 FX_GATEWAY_CHAT_URL: gateway.chatUrl,
                 FX_MODEL: FAKE_GATEWAY_MODEL,
-                FX_AUTO_UPGRADE: "0",
               },
               timeoutMs: TIMEOUT,
             });
@@ -9191,7 +9144,6 @@ describe("cli: ask success", () => {
                 FX_GATEWAY_BASE_URL: gateway.baseUrl,
                 FX_GATEWAY_CHAT_URL: gateway.chatUrl,
                 FX_MODEL: FAKE_GATEWAY_MODEL,
-                FX_AUTO_UPGRADE: "0",
               },
               stdin: prompt,
               timeoutMs: 60_000,
@@ -9637,7 +9589,7 @@ describe("cli: ask success", () => {
         try {
           mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
           mkdirSync(workspace);
-          writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model: family.model, auto_upgrade: false })}\n`);
+          writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model: family.model })}\n`);
           const env = {
             HOME: home,
             AI_GATEWAY_API_KEY: "fake-effort-updates-key",
@@ -9645,7 +9597,6 @@ describe("cli: ask success", () => {
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
             FX_GATEWAY_CHAT_URL: gateway.chatUrl,
             FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            FX_AUTO_UPGRADE: "0",
           };
           const ask = async (args: string[]) => {
             const result = await runFx(["ask", "--json", "--auto", ...args], { cwd: realpathSync(workspace), env, timeoutMs: 60_000 });
@@ -9732,7 +9683,7 @@ describe("cli: ask success", () => {
       try {
         mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model, auto_upgrade: false })}\n`);
+        writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model })}\n`);
         const env = {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-effort-update-refused-key",
@@ -9740,7 +9691,6 @@ describe("cli: ask success", () => {
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_AUTO_UPGRADE: "0",
         };
         const ask = async (args: string[]) => {
           const result = await runFx(["ask", "--json", "--auto", ...args], { cwd: realpathSync(workspace), env, timeoutMs: 60_000 });
@@ -9853,7 +9803,6 @@ describe("cli: ask success", () => {
               AI_GATEWAY_API_KEY: "fake-gzip-catalog-key",
               FX_GATEWAY_BASE_URL: baseUrl,
               FX_GATEWAY_CHAT_URL: `${baseUrl}/ai/v1/chat/completions`,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: TIMEOUT,
           },
@@ -10011,7 +9960,6 @@ describe("cli: ask success", () => {
               FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
               FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: 60_000,
           },
@@ -10078,7 +10026,6 @@ describe("cli: ask success", () => {
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: 60_000,
           },
@@ -10124,7 +10071,6 @@ describe("cli: ask success", () => {
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: 60_000,
           },
@@ -10163,7 +10109,6 @@ describe("cli: ask success", () => {
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_AUTO_UPGRADE: "0",
             },
             timeoutMs: 60_000,
           },
@@ -10244,7 +10189,6 @@ describe("cli: ask success", () => {
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_AUTO_UPGRADE: "0",
         };
 
         const first = await runFx(
@@ -10331,7 +10275,6 @@ describe("cli: ask success", () => {
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_AUTO_UPGRADE: "0",
         };
 
         const unrelated = await runFx(
@@ -10523,7 +10466,6 @@ describe("cli: error handling", () => {
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_AUTO_UPGRADE: "0",
         };
 
         const rejected = await runFx(["ask", "--definitely-unknown"], {
@@ -10609,7 +10551,6 @@ describe("cli: error handling", () => {
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_AUTO_UPGRADE: "0",
         };
 
         for (const args of [
@@ -11146,7 +11087,6 @@ describe("cli: MCP profile", () => {
           AI_GATEWAY_API_KEY: "mcp-unreadable-key",
           VERCEL_OIDC_TOKEN: undefined,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         };
@@ -11468,7 +11408,6 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx login t
         FX_HOME: join(home, ".fx"),
         FX_DISABLE_KEYCHAIN: "1",
         FX_SOUND: "0",
-        FX_AUTO_UPGRADE: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_OAUTH_CLIENT_ID: "test-client",
         FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
@@ -11519,7 +11458,6 @@ describe("fx login team picker on a hung-up terminal", () => {
       PATH: "/usr/bin:/bin",
       TERM: "xterm-256color",
       FX_SOUND: "0",
-      FX_AUTO_UPGRADE: "0",
       FX_DISABLE_KEYCHAIN: "1",
       FX_NO_OPEN_BROWSER: "1",
       FX_OAUTH_CLIENT_ID: "test-client",
@@ -13633,7 +13571,6 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "auto",
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_NO_OPEN_BROWSER: "1",
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -13730,7 +13667,6 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "auto",
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_NO_OPEN_BROWSER: "1",
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -13811,7 +13747,6 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx mcp cal
           HOME: home,
           FX_HOME: join(home, ".fx"),
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_MCP_CALL_SOCKET: bridgePath,
           ...mode,
@@ -13875,7 +13810,6 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask pro
           AI_GATEWAY_API_KEY: "stdin-eio-key",
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_NO_OPEN_BROWSER: "1",
           FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14035,7 +13969,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
         FX_TEST_SKIP_ONBOARDING: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14098,7 +14031,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14165,7 +14097,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14237,7 +14168,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
             FX_MODEL: FAKE_GATEWAY_MODEL,
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_SOUND: "0",
             FX_NO_OPEN_BROWSER: "1",
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14345,7 +14275,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14426,7 +14355,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -14518,7 +14446,6 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         FX_MODEL: FAKE_GATEWAY_MODEL,
         FX_PERMISSION_MODE: "full-access",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_NO_OPEN_BROWSER: "1",
         FX_TRACE_LOG: traceLog,

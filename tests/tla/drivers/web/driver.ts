@@ -339,7 +339,7 @@ async function runBinary(dir: string): Promise<Observation[] | null> {
     const argv = [
       "/usr/bin/env", "-i",
       `HOME=${join(root, "home")}`, "PATH=/usr/bin:/bin", `FX_HOME=${join(root, "fx-home")}`,
-      "FX_DISABLE_KEYCHAIN=1", "FX_SOUND=0", "FX_AUTO_UPGRADE=0", "FX_E2E_DISABLE_DOTENV=1", "NO_COLOR=1",
+      "FX_DISABLE_KEYCHAIN=1", "FX_SOUND=0", "FX_E2E_DISABLE_DOTENV=1", "NO_COLOR=1",
       `FX_GATEWAY_BASE_URL=${base}`, `FX_GATEWAY_CHAT_URL=${base}/v4/ai/language-model`,
       "AI_GATEWAY_API_KEY=fake-web-fetch-key", "FX_MODEL=openai/gpt-5",
       "/usr/bin/sandbox-exec", "-p", SANDBOX,

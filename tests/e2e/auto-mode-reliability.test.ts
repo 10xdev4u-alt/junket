@@ -86,7 +86,6 @@ function gatewayEnv(
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: MODEL,
     FX_PERMISSION_MODE: "auto",
-    FX_AUTO_UPGRADE: "0",
     NO_COLOR: "1",
   };
 }

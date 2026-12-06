@@ -589,8 +589,6 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   "FX_TEST_GATEWAY_MODELS_URL",
   "FX_TEST_GATEWAY_CREDITS_URL",
   "FX_TEST_UPGRADE_BASE_URL",
-  "FX_TEST_UPGRADE_CHECK_INTERVAL_MS",
-  "FX_TEST_UPGRADE_IDLE_QUIET_MS",
   "FX_TEST_VERCEL_API_URL",
   "FX_TEST_OAUTH_ISSUER_URL",
   "FX_TEST_CHATGPT_ISSUER_URL",
@@ -631,7 +629,6 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   "FX_ULTRAFAST",
   "FX_AUTO_COMPACT_PERCENT",
   "FX_THEME",
-  "FX_AUTO_UPGRADE",
   "FX_HOME",
   // A developer's terminal recording would start on every test's fx, and the
   // bridge of the fx session that started their tmux server would point

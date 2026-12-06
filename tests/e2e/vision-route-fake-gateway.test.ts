@@ -451,7 +451,6 @@ async function expectNonRegularVisionPathFailure(
       env: {
         ...fakeGatewayEnv(root, gateway, GLM_MODEL),
         FX_PERMISSION_MODE: "ask",
-        FX_AUTO_UPGRADE: "0",
         NO_COLOR: "1",
       },
       stderrPath,
@@ -512,7 +511,6 @@ async function expectChangedCanonicalVisionPathFailure(
       env: {
         ...fakeGatewayEnv(root, gateway, GLM_MODEL),
         FX_PERMISSION_MODE: "ask",
-        FX_AUTO_UPGRADE: "0",
         NO_COLOR: "1",
       },
       stderrPath,
@@ -716,7 +714,6 @@ describe("Vision route fake Gateway", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -1546,7 +1543,6 @@ describe("Vision route fake Gateway", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GEMINI_MODEL),
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3191,7 +3187,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "ask",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3248,7 +3243,6 @@ describe("Vision route fake Gateway", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3310,7 +3304,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "ask",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3379,7 +3372,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "ask",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3450,7 +3442,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "ask",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3648,7 +3639,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "ask",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3723,7 +3713,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "ask",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3813,7 +3802,6 @@ describe("Vision route fake Gateway", () => {
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
             FX_PERMISSION_MODE: "auto",
-            FX_AUTO_UPGRADE: "0",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -4332,7 +4320,7 @@ describe("vision: agent trace headers", () => {
       session = await TmuxSession.create({
         cmd: shellQuote(FX_BIN),
         cwd: root.workspace,
-        env: { ...traceEnv(root, gateway), FX_AUTO_UPGRADE: "0", NO_COLOR: "1" },
+        env: { ...traceEnv(root, gateway), NO_COLOR: "1" },
         width: 120,
         height: 40,
       });

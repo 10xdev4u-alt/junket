@@ -141,7 +141,6 @@ export class Profile {
       FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
       FX_MODEL: FAKE_GATEWAY_MODEL,
       FX_PERMISSION_MODE: "full-access",
-      FX_AUTO_UPGRADE: "0",
       FX_SOUND: "0",
       FX_RECORD: tape,
       FX_RECORD_INPUT: "1",
@@ -178,7 +177,7 @@ export class Profile {
   async resumable(id: string): Promise<boolean> {
     const result = Bun.spawnSync([this.bin, "session", "--id", id, "--json"], {
       cwd: this.workspace,
-      env: { PATH: process.env.PATH ?? "", HOME: this.home, FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1" },
+      env: { PATH: process.env.PATH ?? "", HOME: this.home, FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1" },
       stdout: "pipe",
       stderr: "pipe",
       timeout: TIMEOUT,

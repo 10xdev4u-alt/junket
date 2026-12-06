@@ -228,8 +228,6 @@ def main():
 
     env = dict(os.environ)
     env.pop("TMUX", None)
-    # fx updates its own executable in place; a measured binary must not change.
-    env.setdefault("FX_AUTO_UPGRADE", "0")
     env.setdefault("TERM_PROGRAM", "ghostty")
     env["TERM"] = "xterm-256color"
     temp_home = None

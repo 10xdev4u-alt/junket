@@ -18,7 +18,6 @@ import {
   fakeGatewayFinalText,
   fakeShellRun,
   startDynamicFakeGateway,
-  startUpgradeServer,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
@@ -69,7 +68,6 @@ function baseEnv(root: FixtureRoot, gateway: { baseUrl: string; chatUrl: string 
     AI_GATEWAY_API_KEY: "synthetic-title",
     FX_DISABLE_KEYCHAIN: "1",
     FX_E2E_DISABLE_DOTENV: "1",
-    FX_AUTO_UPGRADE: "0",
     FX_SOUND: "0",
     FX_TEST_SKIP_ONBOARDING: "1",
     FX_MODEL: MAIN_MODEL,
@@ -602,59 +600,6 @@ test.skipIf(SKIP_TMUX)("tui shows the generated session title", async () => {
     rmSync(root.root, { recursive: true, force: true });
   }
 }, 60_000);
-
-test.skipIf(SKIP_TMUX)("tui generates a title in the fresh session an upgrade relaunch opens for a session that saved nothing", async () => {
-  const root = createFixtureRoot("tui-upgrade-title", JSON.stringify({ status_line: { session: true } }));
-  const installDir = join(root.root, "install");
-  mkdirSync(installDir);
-  const installedFx = join(installDir, "fx");
-  copyFileSync(FX_BIN, installedFx);
-  chmodSync(installedFx, 0o755);
-  const argvLogPath = join(root.root, "upgrade-argv.log");
-  const release = startUpgradeServer(root.root, argvLogPath);
-  const gateway = startTitleAwareGateway();
-  let tui: TmuxSession | undefined;
-  try {
-    tui = await TmuxSession.create({
-      cmd: JSON.stringify(installedFx),
-      cwd: root.workspace,
-      isolated: true,
-      remainOnExit: true,
-      env: {
-        ...baseEnv(root, gateway),
-        FX_AUTO_UPGRADE: "1",
-        FX_TEST_UPGRADE_BASE_URL: release.baseUrl,
-        FX_TEST_UPGRADE_IDLE_QUIET_MS: "3600000",
-      },
-    });
-    await tui.waitForStableComposer(15000);
-    // No prompt before the relaunch: the session stays pristine and untitled.
-    await tui.waitForText("update ready: ctrl+g to reload", 60_000);
-    await tui.sendHexBytes(["07"]);
-    await tui.waitForStableComposer(15000);
-
-    // The relaunch hands over the session, which saved nothing without a
-    // turn (D2), so the new build opens a fresh session with the update's
-    // notice instead (D81).
-    const handed = readFileSync(argvLogPath, "utf8").trim().split("\n")
-      .map(line => line.split("\t"))
-      .find(args => args[0] === installedFx && args[1] === "resume" && args[3] === "--upgrade-relaunch");
-    expect(handed).toBeDefined();
-    await tui.waitForText("fx has been updated to ", 15000);
-
-    await tui.sendText("refactor the renderer loop to fix the crash");
-    await tui.waitForText("MAIN_ANSWER_OK", 20000);
-    await tui.waitForText(GENERATED_TITLE, 15000);
-    expect(sessionTitles(root)).toContain(GENERATED_TITLE);
-    expect(rootSessionIds(root.home)).not.toContain(handed![2]);
-    expect(titleRequests(gateway).length).toBe(1);
-  } finally {
-    await tui?.kill();
-    gateway.stop();
-    release.stop();
-    rmSync(root.root, { recursive: true, force: true });
-  }
-}, 120_000);
 
 // Title requests made with a refreshable sign-in. Another fx process can
 // refresh the shared fx login after this one has read it, so the token it holds

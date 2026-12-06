@@ -39,7 +39,6 @@ describe("TUI gateway base URL", () => {
       FX_TEST_SKIP_ONBOARDING: "1",
       FX_MODEL: FAKE_GATEWAY_MODEL,
       FX_PERMISSION_MODE: "auto",
-      FX_AUTO_UPGRADE: "0",
       FX_SOUND: "0",
       FX_GATEWAY_BASE_URL: base,
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,

@@ -168,7 +168,6 @@ async function launchGateway(
       FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       FX_SOUND: "0",
-      FX_AUTO_UPGRADE: "0",
       FX_DISABLE_KEYCHAIN: "1",
       FX_PERMISSION_MODE: "yolo",
       ...extraEnv,
@@ -1568,7 +1567,6 @@ async function seedCompactSession(fixture: Fixture): Promise<string> {
           FX_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
           FX_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
         },
         timeoutMs: TIMEOUT,
       });
@@ -1767,7 +1765,6 @@ async function seedLongReplySession(fixture: Fixture): Promise<string> {
         FX_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
         FX_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
       },
       timeoutMs: TIMEOUT,
     });

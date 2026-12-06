@@ -71,7 +71,6 @@ async function runWithFakeGateway(
         FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         FX_TEST_GATEWAY_CREDITS_URL: undefined,
         FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_AUTO_UPGRADE: "0",
       },
       timeoutMs: TIMEOUT,
     });

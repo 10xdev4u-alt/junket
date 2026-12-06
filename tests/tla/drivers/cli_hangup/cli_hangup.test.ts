@@ -466,7 +466,6 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_SLACK_ORIGIN: `http://127.0.0.1:${slackConfig.port}`,
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_TEST_SKIP_ONBOARDING: "1",
           },
         });
@@ -505,7 +504,6 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
             FX_NO_OPEN_BROWSER: "1",
             FX_TEST_SLACK_ORIGIN: `http://127.0.0.1:${slackConfig.port}`,
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_TEST_SKIP_ONBOARDING: "1",
           },
         });
@@ -1031,7 +1029,6 @@ function browserFlowEnv(home: string, browserDir: string, extra: Record<string, 
     HOME: home,
     PATH: `${browserDir}:${process.env.PATH ?? ""}`,
     FX_DISABLE_KEYCHAIN: "1",
-    FX_AUTO_UPGRADE: "0",
     FX_TEST_SKIP_ONBOARDING: "1",
     FX_SOUND: "0",
     ...extra,

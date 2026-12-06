@@ -129,7 +129,6 @@ async function ask(fixture: Fixture, options: { save?: boolean; env?: Record<str
         FX_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
         FX_TEST_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
         FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         SECRET: "s3cret",
         ...options.env,

@@ -159,7 +159,6 @@ def fx_env(home: Path) -> dict[str, str]:
     env = dict(os.environ)
     env["HOME"] = str(home)
     env["FX_SOUND"] = "0"
-    env["FX_AUTO_UPGRADE"] = "0"
     env["AI_GATEWAY_API_KEY"] = NO_MODEL_API_KEY
     env["FX_GATEWAY_BASE_URL"] = NO_MODEL_GATEWAY_URL
     env.pop("FX_HOME", None)

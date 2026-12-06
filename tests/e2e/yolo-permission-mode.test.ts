@@ -109,7 +109,6 @@ describe("yolo permission mode", () => {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-yolo-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_GATEWAY_BASE_URL: fake.baseUrl,
             FX_GATEWAY_CHAT_URL: fake.chatUrl,
             FX_MODEL: FAKE_GATEWAY_MODEL,
@@ -159,7 +158,6 @@ describe("yolo permission mode", () => {
       const env = {
         HOME: fixture.home,
         FX_PERMISSION_MODE: undefined,
-        FX_AUTO_UPGRADE: "0",
       };
       const configured = await runFx(["status", "--json"], { cwd: fixture.workspace, env });
       expect(configured.code).toBe(0);
@@ -270,7 +268,6 @@ describe("yolo permission mode", () => {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-yolo-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_GATEWAY_BASE_URL: fake.baseUrl,
             FX_GATEWAY_CHAT_URL: fake.chatUrl,
             FX_MODEL: FAKE_GATEWAY_MODEL,
@@ -314,7 +311,6 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_PERMISSION_MODE: undefined,
         },
       });
@@ -393,7 +389,6 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_PERMISSION_MODE: undefined,
         },
       });
@@ -455,7 +450,6 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-live-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_GATEWAY_BASE_URL: fake.baseUrl,
           FX_GATEWAY_CHAT_URL: fake.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
@@ -534,7 +528,6 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-live-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_GATEWAY_BASE_URL: fake.baseUrl,
           FX_GATEWAY_CHAT_URL: fake.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
@@ -600,7 +593,6 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_PERMISSION_MODE: undefined,
         },
       });

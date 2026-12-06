@@ -229,7 +229,6 @@ async function runWalk(walk: Walk, dir: string): Promise<{ recorder: Recorder; e
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     FX_MODEL: fakeModel,
     FX_SOUND: "0",
-    FX_AUTO_UPGRADE: "0",
   };
   try {
     if (walk.surface === "ask") {

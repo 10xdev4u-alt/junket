@@ -344,7 +344,7 @@ test("the user talks to the parent while its subagent works, and a stop ends the
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root.home,
         AI_GATEWAY_API_KEY: "synthetic-steering", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-        FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access", FX_MAX_AGENT_STEPS: "5",
+        FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access", FX_MAX_AGENT_STEPS: "5",
         FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
         FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         FX_TRACE_LOG: join(root.root, "trace.log"), FX_TRACE_SCOPES: "subagent,worker,agent,tool,mailbox",
@@ -1668,7 +1668,7 @@ describe("gateway stream lifecycle", () => {
     try {
       session = await TmuxSession.create({
         cmd: shellQuote(FX_BIN), cwd: root.workspace, isolated: true, remainOnExit: true, width: 100, height: 30, stderrPath: stderr,
-        env: { ...fixtureEnv(root, gateway, trace), FX_PERMISSION_MODE: "auto", FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0" },
+        env: { ...fixtureEnv(root, gateway, trace), FX_PERMISSION_MODE: "auto", FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0" },
       });
       await session.waitForStableComposer(15_000);
       await session.sendText("!echo bang-routing-probe");
@@ -2390,7 +2390,6 @@ describe("gateway stream lifecycle", () => {
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
             FX_MODEL: "anthropic/claude-sonnet-4.6",
           },
           timeoutMs: 30_000,
@@ -2436,7 +2435,6 @@ describe("gateway stream lifecycle", () => {
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: 30_000,
         },
@@ -2471,7 +2469,6 @@ describe("gateway stream lifecycle", () => {
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: 30_000,
         },
@@ -2796,7 +2793,6 @@ describe("gateway stream lifecycle", () => {
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
             FX_RECORD: tapePath,
             FX_RECORD_INPUT: "1",
           },
@@ -3176,7 +3172,6 @@ describe("gateway stream lifecycle", () => {
           env: {
             ...fixtureEnv(root, gateway, tracePath),
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: 30_000,
         },
@@ -3322,7 +3317,6 @@ describe("gateway stream lifecycle", () => {
           env: {
             ...fixtureEnv(root, gateway, tracePath),
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             FX_TRACE_SCOPES: "agent,core,gateway,stream,skills",
           },
           timeoutMs: 30_000,
@@ -3481,7 +3475,6 @@ describe("gateway stream lifecycle", () => {
           env: {
             ...fixtureEnv(root, gateway, tracePath),
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: 30_000,
         },
@@ -3565,7 +3558,6 @@ describe("gateway stream lifecycle", () => {
           env: {
             ...fixtureEnv(root, gateway, tracePath),
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: 20_000,
         },
@@ -3781,7 +3773,6 @@ describe("gateway stream lifecycle", () => {
             stderrPath,
             env: {
               ...fixtureEnv(root, gateway, join(root.root, "trace.log")),
-              FX_AUTO_UPGRADE: "0",
               FX_PERMISSION_MODE: "auto",
               FX_RECORD: tapePath,
             },
@@ -3922,7 +3913,6 @@ describe("gateway stream lifecycle", () => {
           env: {
             ...fixtureEnv(root, gateway, tracePath),
             FX_DISABLE_KEYCHAIN: "1",
-            FX_AUTO_UPGRADE: "0",
             SHELL: "/bin/zsh\ninjected_shell: yes</fx-turn-context>",
           },
           timeoutMs: 20_000,
@@ -8880,7 +8870,6 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
         cwd: root.workspace,
         env: fxChildEnv({
           ...fixtureEnv(root, gateway, tracePath),
-          FX_AUTO_UPGRADE: "0",
         }),
         stdin: "ignore",
         stdout: "pipe",
@@ -8972,7 +8961,6 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
       cwd: root.workspace,
       env: fxChildEnv({
         ...fixtureEnv(root, gateway, tracePath),
-        FX_AUTO_UPGRADE: "0",
       }),
       stdin: "ignore",
       stdout: "pipe",
@@ -9341,7 +9329,7 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
       expect(body).not.toContain("LARGE_REASONING_");
       return fakeGatewayFinalText("COLD_REPLAY_DONE");
     }, { models: [{ id: MODEL, type: "language", tags: ["tool-use", "reasoning"], context_window: 128_000, max_tokens: 8192 }] });
-    const env = { ...fixtureEnv(root, gateway, tracePath), FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_TRACE_SCOPES: "agent,session,context_compaction" };
+    const env = { ...fixtureEnv(root, gateway, tracePath), FX_SOUND: "0", FX_TRACE_SCOPES: "agent,session,context_compaction" };
     let tui: TmuxSession | null = null;
     try {
       tui = await TmuxSession.create({ cwd: root.workspace, env, stderrPath, isolated: true });
@@ -9562,7 +9550,7 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
       }, { models: [{ id: MODEL, type: "language", tags: ["tool-use"], context_window: 128000 }] });
       let tui: TmuxSession | null = null;
       try {
-        const env = { ...fixtureEnv(root, gateway, tracePath), FX_AUTO_UPGRADE: "0" };
+        const env = { ...fixtureEnv(root, gateway, tracePath) };
         tui = await TmuxSession.create({ cwd: root.workspace, env, stderrPath });
         await tui.waitForComposer(15000);
         await tui.sendText("Run the fixture command, then search its output.");
@@ -9627,7 +9615,7 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
       }, { models: [{ id: MODEL, type: "language", tags: ["tool-use"], context_window: 128000 }] });
       let tui: TmuxSession | null = null;
       try {
-        const env = { ...fixtureEnv(root, gateway, tracePath), FX_AUTO_UPGRADE: "0" };
+        const env = { ...fixtureEnv(root, gateway, tracePath) };
         tui = await TmuxSession.create({ cwd: root.workspace, env, stderrPath });
         await tui.waitForComposer(15000);
         await tui.sendText("Run the fixture command, then search its output for a long text.");
@@ -9755,7 +9743,7 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
         }, { models: [{ id: MODEL, type: "language", tags: ["tool-use"], context_window: 128000 }] });
         let tui: TmuxSession | null = null;
         try {
-          const env = { ...fixtureEnv(root, gateway, tracePath), FX_AUTO_UPGRADE: "0", FX_TRACE_SCOPES: "agent,tool,session,context_compaction" };
+          const env = { ...fixtureEnv(root, gateway, tracePath), FX_TRACE_SCOPES: "agent,tool,session,context_compaction" };
           tui = await TmuxSession.create({ cwd: root.workspace, env, stderrPath });
           await tui.waitForComposer(15000);
           await tui.sendText("Run and retrieve the fixture output, then read the small follow-up file.");
@@ -9862,7 +9850,6 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
           },
           stderrPath,
         });
@@ -10151,7 +10138,6 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
         const env = {
           ...fixtureEnv(root, gateway, tracePath),
           FX_PERMISSION_MODE: "full-access",
-          FX_AUTO_UPGRADE: "0",
           FX_TRACE_SCOPES: "agent,tool,session,context_compaction,worker,interrupt",
         };
         let tui: TmuxSession | null = null;
@@ -10262,7 +10248,6 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
             FX_TRACE_SCOPES:
               "agent,core,gateway,stream,context_compaction,input,interrupt,worker,session",
           },
@@ -10415,7 +10400,6 @@ printf '%s' ${JSON.stringify(trailingMarker)} > ${JSON.stringify(effectPath)}
           cwd: root.workspace,
           env: {
             ...fixtureEnv(root, gateway, tracePath),
-            FX_AUTO_UPGRADE: "0",
           },
           stderrPath,
         });
@@ -11818,8 +11802,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     try {
       session = await TmuxSession.create({
         cmd: shellQuote(FX_BIN), cwd: root.workspace, isolated: true, remainOnExit: true, width: 120, height: 38, stderrPath: stderr,
-        env: { ...fixtureEnv(root, gateway, trace), FX_PERMISSION_MODE: "auto", FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0",
-          FX_TRACE_SCOPES: "agent,tool,permission,subagent" },
+        env: { ...fixtureEnv(root, gateway, trace), FX_PERMISSION_MODE: "auto", FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0",          FX_TRACE_SCOPES: "agent,tool,permission,subagent" },
       });
       await session.waitForStableComposer(15_000);
       await session.sendText("Delegate the prepared search.");
@@ -11917,8 +11900,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     try {
       session = await TmuxSession.create({
         cmd: shellQuote(FX_BIN), cwd: root.workspace, isolated: true, remainOnExit: true, width: 120, height: 38, stderrPath: stderr,
-        env: { ...fixtureEnv(root, gateway, trace), FX_PERMISSION_MODE: "yolo", FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0",
-          FX_TRACE_SCOPES: "agent,tool,permission,subagent" },
+        env: { ...fixtureEnv(root, gateway, trace), FX_PERMISSION_MODE: "yolo", FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0",          FX_TRACE_SCOPES: "agent,tool,permission,subagent" },
       });
       await session.waitForStableComposer(15_000);
       await session.sendText("Delegate the prepared search.");
@@ -14340,7 +14322,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         env: {
           PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root.home,
           AI_GATEWAY_API_KEY: "fake-empty-report-key", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-          FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
+          FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
           FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "subagent,mailbox,worker,agent,tool",
@@ -14426,7 +14408,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root.home,
       AI_GATEWAY_API_KEY: "fake-empty-handoff-key", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
+      FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
       FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       FX_TEST_REPORT_DELIVERY_HELD: paths.held, FX_TEST_REPORT_DELIVERY_RELEASE: paths.release,

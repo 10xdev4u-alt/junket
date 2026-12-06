@@ -283,7 +283,6 @@ async function chatRun(helpers: any, scratch: string, c: ChatCase, timeoutMs: nu
   try {
     writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
       provider: "local",
-      auto_upgrade: false,
       permission_mode: "auto",
       providers: {
         local: {

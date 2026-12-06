@@ -4433,22 +4433,6 @@ pub fn Runtime(comptime App: type) type {
             agent.session_persistence.resume_handoff_intent = .requested;
         }
 
-        pub fn requestUpgradeResumeHandoff(agent: *AppAgent) void {
-            agent.session_persistence.resume_handoff_intent = .upgrade_requested;
-        }
-
-        /// Takes back `requestUpgradeResumeHandoff` when the restart is cancelled.
-        pub fn cancelUpgradeResumeHandoff(agent: *AppAgent) void {
-            if (agent.session_persistence.resume_handoff_intent != .upgrade_requested) return;
-            agent.session_persistence.resume_handoff_intent = .none;
-        }
-
-        pub fn prepareResumeHandoff(agent: *AppAgent) !void {
-            agent.session_persistence.write_mutex.lockUncancelable(io_mod.getIo());
-            defer agent.session_persistence.write_mutex.unlock(io_mod.getIo());
-            if (agent.session_persistence.v2 == null) return error.SessionPersistenceUnavailable;
-        }
-
         pub fn suspendToJobControl(app: *App, footer_rows: u16) !void {
             const paste_events_enabled = if (comptime @hasField(App, "terminal_input_runtime"))
                 app.terminal_input_runtime.paste_events_enabled
@@ -6696,7 +6680,7 @@ pub fn Runtime(comptime App: type) type {
                         .context = app,
                         .bind_fn = App.bindSubagentWorker,
                         .run_fn = App.runSubagentChild,
-                        .restart_waits_fn = if (comptime runtime_profile.allows(App, .auto_upgrade) and @hasDecl(App, "subagentRestartWaits")) App.subagentRestartWaits else null,
+                        .restart_waits_fn = if (comptime @hasDecl(App, "subagentRestartWaits")) App.subagentRestartWaits else null,
                     }
                 else
                     .{},
@@ -6716,13 +6700,11 @@ pub fn Runtime(comptime App: type) type {
                 // and its children are as deep as fx nests.
                 host.owner_has_parent = agent.role == .subagent;
                 host.authority_resolver.children_nest = agent.role != .subagent;
-                if (comptime runtime_profile.allows(App, .auto_upgrade)) {
-                    // Saves the continuations before the reports below, so
-                    // the fold skips the works they replace. Their slots start
-                    // from the main loop (`takePosts`): this can run inside
-                    // `App.init`, before the app moves.
-                    host.continueYieldedWorks();
-                }
+                // Saves the continuations before the reports below, so
+                // the fold skips the works they replace. Their slots start
+                // from the main loop (`takePosts`): this can run inside
+                // `App.init`, before the app moves.
+                host.continueYieldedWorks();
                 // What a restart left owed reaches this agent now.
                 host.resumeReports(v2);
             }

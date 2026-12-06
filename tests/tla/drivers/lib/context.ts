@@ -48,7 +48,6 @@ export function testEnvironment(values: Record<string, string>, inherited = proc
     ...result,
     FX_SOUND: "0",
     FX_DISABLE_KEYCHAIN: "1",
-    FX_AUTO_UPGRADE: "0",
     FX_E2E_DISABLE_DOTENV: "1",
     ...values,
   };

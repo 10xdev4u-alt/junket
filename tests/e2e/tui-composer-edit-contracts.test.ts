@@ -158,7 +158,6 @@ async function startFx(
         ? `${gateway.baseUrl}/coding-agent/v1/models`
         : undefined,
       FX_MODEL: withGateway ? FAKE_GATEWAY_MODEL : undefined,
-      FX_AUTO_UPGRADE: "0",
       FX_TRACE_LOG: tracePath,
       FX_TRACE_SCOPES: traceScopes,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -1064,7 +1063,6 @@ tmuxTest(
         FX_DISABLE_KEYCHAIN: "1",
         FX_E2E_DISABLE_DOTENV: "1",
         FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_TEST_SKIP_ONBOARDING: "1",
         FX_PERMISSION_MODE: "full-access",
@@ -1672,7 +1670,6 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_AUTO_UPGRADE: "0",
       FX_SOUND: "0",
     }),
     terminal: {

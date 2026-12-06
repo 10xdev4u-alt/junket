@@ -561,7 +561,6 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
     FX_HOME: fxHome,
     FX_DISABLE_KEYCHAIN: "1",
     FX_SOUND: "0",
-    FX_AUTO_UPGRADE: "0",
     FX_E2E_DISABLE_DOTENV: "1",
     FX_TEST_SKIP_ONBOARDING: "1",
     FX_NO_OPEN_BROWSER: "1",
@@ -704,7 +703,7 @@ async function runStress(n: number, helpers: any, scratch: string): Promise<Obse
   const authPath = join(fxHome, "grok-auth.json");
   const vars: Record<string, string> = {
     HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, FX_HOME: fxHome,
-    FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_E2E_DISABLE_DOTENV: "1",
+    FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1",
     FX_TEST_SKIP_ONBOARDING: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-grok-identity-key", FX_GATEWAY_BASE_URL: gateway.base,
     FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, FX_PROVIDER: "grok", FX_MODEL: MODEL,
@@ -782,7 +781,7 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
       seedLogin(fxHome, c, issuer);
       const vars: Record<string, string> = {
         HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, FX_HOME: fxHome,
-        FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_E2E_DISABLE_DOTENV: "1",
+        FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1",
         FX_TEST_SKIP_ONBOARDING: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
         AI_GATEWAY_API_KEY: "fake-grok-identity-key", FX_GATEWAY_BASE_URL: gateway.base,
         FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, FX_PROVIDER: "grok", FX_MODEL: MODEL,

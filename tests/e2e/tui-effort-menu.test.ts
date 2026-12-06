@@ -126,7 +126,6 @@ async function launch(options: {
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       FX_SOUND: "0",
-      FX_AUTO_UPGRADE: "0",
       FX_DISABLE_KEYCHAIN: "1",
       FX_PERMISSION_MODE: "auto",
       FX_RECORD: tape,

@@ -211,7 +211,6 @@ def run_one(binary, server_count, fixture_path, runtime_bin, keep_trace=False, t
             FX_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models",
             FX_MODEL="openai/gpt-5",
             FX_MAX_AGENT_STEPS="0",
-            FX_AUTO_UPGRADE="0",
             FX_DISABLE_KEYCHAIN="1",
             FX_SOUND="0",
             FX_PERMISSION_MODE="auto",

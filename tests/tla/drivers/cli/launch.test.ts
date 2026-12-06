@@ -55,7 +55,7 @@ function fixture(s: Scenario): Fixture {
   const workspace = join(root, "workspace");
   mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ auto_upgrade: false, model: CONFIGURED }));
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: CONFIGURED }));
   const catalogRequests: Fixture["catalogRequests"] = [];
   const rejectedModels: string[] = [];
   let served = false;
@@ -90,7 +90,7 @@ function fixture(s: Scenario): Fixture {
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
+    FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
     // Kept with the scenario evidence so an unexpected outcome can be traced.
     FX_TRACE_LOG: join(root, "trace.log"), FX_TRACE_SCOPES: "agent,core,gateway,auth,session",
     // The settings file names the configured model, so an inherited FX_MODEL must not reach fx.

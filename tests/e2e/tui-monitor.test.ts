@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { FX_BIN } from "../evals/eval-helpers";
 import { processAlive } from "./process-alive";
 import { Profile } from "./shell-sessions";
-import { fakeGatewayFinalText, fakeGatewayToolCall, startUpgradeServer, tmuxAvailable } from "./tmux-helpers";
+import { fakeGatewayFinalText, fakeGatewayToolCall, tmuxAvailable } from "./tmux-helpers";
 
 const TIMEOUT = 120_000;
 // A poller that records its pid and prints one line a second.
@@ -614,46 +614,3 @@ scenario("the shell tool refuses to read or stop a monitor's command", async (pr
   expect(processAlive(pid)).toBe(true);
   expect(monitorTrace(profile, "event=stop")).toHaveLength(0);
 });
-
-const UPGRADE_TIMEOUT = 120_000;
-
-test.skipIf(!tmuxAvailable())("Ctrl+G ends the monitors, and the restarted fx tells the agent to start them again", async () => {
-  // An installed copy that the fake upgrade replaces with a wrapper around the built fx.
-  const installDir = realpathSync(mkdtempSync(join(tmpdir(), "fx-monitor-install-")));
-  const installedFx = join(installDir, "fx");
-  copyFileSync(FX_BIN, installedFx);
-  chmodSync(installedFx, 0o755);
-  const profile = new Profile("upgrade-ctrl-g", installedFx);
-  const argvLog = join(profile.root, "upgrade-argv.log");
-  const release = startUpgradeServer(profile.root, argvLog, { revision: "1111111111111111111111111111111111111111" });
-  let passed = false;
-  try {
-    profile.settings({ update_channel: "dev", ...ON });
-    profile.script("Watch the quiet job.", [
-      () => fakeGatewayToolCall("m1", "monitor", { action: "start", command: QUIET, label: "quiet" }),
-      () => fakeGatewayFinalText("QUIET_STARTED"),
-    ]);
-    profile.script("these monitors ended with it", [() => fakeGatewayFinalText("RESTART_NOTED")]);
-    const shell = await profile.launch({
-      env: { ...TRACED, FX_AUTO_UPGRADE: "1", FX_TEST_UPGRADE_BASE_URL: release.baseUrl, FX_TEST_UPGRADE_CHECK_INTERVAL_MS: "200" },
-    });
-    await shell.session.sendText("Watch the quiet job.");
-    await shell.session.waitForText("QUIET_STARTED", 30_000);
-    const id = shell.current()!;
-    await waitFor(() => existsSync(recordPath(profile, id)), "the monitor record");
-    const oldPid = pidOf(profile);
-    await shell.session.waitForText("update ready: ctrl+g to reload", UPGRADE_TIMEOUT);
-    await shell.session.sendHexBytes(["07"]);
-    // The agent hears about it in the restarted fx, with no prompt typed.
-    await shell.session.waitForText("RESTART_NOTED", UPGRADE_TIMEOUT);
-    expect(readFileSync(argvLog, "utf8")).toContain("--upgrade-relaunch");
-    // The restart killed the command: fx does not leave one running.
-    expect(processAlive(oldPid)).toBe(false);
-    expect(monitorTrace(profile, "event=restart_noted count=1")).toHaveLength(1);
-    passed = true;
-  } finally {
-    release.stop();
-    await profile.close(!passed);
-    rmSync(installDir, { recursive: true, force: true });
-  }
-}, UPGRADE_TIMEOUT * 2);

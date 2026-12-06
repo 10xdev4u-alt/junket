@@ -213,7 +213,6 @@ export class World {
           FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "auto",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_TRACE_LOG: this.tracePath,
           ...(this.options.instances > 1 ? { FX_TEST_INSTANCES: String(this.options.instances) } : {}),

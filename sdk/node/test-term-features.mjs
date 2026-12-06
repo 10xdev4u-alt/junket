@@ -183,7 +183,7 @@ async function runUltrafastTerminal(scenario) {
     backend: "wasm",
     wasm: await readFile(wasmPath),
     terminal: adapter,
-    env: { AI_GATEWAY_API_KEY: "term-ultrafast-fake-key", FX_PROVIDER: "gateway", FX_MODEL: model, FX_ULTRAFAST: "1", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
+    env: { AI_GATEWAY_API_KEY: "term-ultrafast-fake-key", FX_PROVIDER: "gateway", FX_MODEL: model, FX_ULTRAFAST: "1", FX_SOUND: "0", FX_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
     fetch,
   });
   const grid = () => {
@@ -364,7 +364,7 @@ async function runFastTerminal(scenario, sessionStore = createFastSessionStore()
     wasm: await readFile(wasmPath),
     args,
     terminal: adapter,
-    env: { AI_GATEWAY_API_KEY: "term-fast-fake-key", FX_PROVIDER: "gateway", FX_SOUND: "0", FX_AUTO_UPGRADE: "0", FX_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
+    env: { AI_GATEWAY_API_KEY: "term-fast-fake-key", FX_PROVIDER: "gateway", FX_SOUND: "0", FX_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
     fetch,
     configStore: {
       get(id) { configReads.push(id); return id === "model" ? model : null; },

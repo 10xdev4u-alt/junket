@@ -249,7 +249,6 @@ async function realRun(helpers: any, saved: any, sig: string, phase: Phase): Pro
       FX_GATEWAY_BASE_URL: gateway.baseUrl,
       FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-      FX_AUTO_UPGRADE: "0",
       NO_COLOR: "1",
       ...(isShutPhase
         ? {

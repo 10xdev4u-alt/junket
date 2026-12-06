@@ -48,7 +48,7 @@ function fixture() {
   } });
   cleanup.push(() => server.stop(true));
   const origin = `http://127.0.0.1:${server.port}`;
-  const env = fxChildEnv({ HOME: home, FX_NO_OPEN_BROWSER: '1', FX_TEST_SLACK_ORIGIN: origin, FX_DISABLE_KEYCHAIN: '1', FX_AUTO_UPGRADE: '0', FX_TEST_SKIP_ONBOARDING: '1', FX_SOUND: '0' });
+  const env = fxChildEnv({ HOME: home, FX_NO_OPEN_BROWSER: '1', FX_TEST_SLACK_ORIGIN: origin, FX_DISABLE_KEYCHAIN: '1', FX_TEST_SKIP_ONBOARDING: '1', FX_SOUND: '0' });
   const file = join(home, '.fx/slack/installation.json');
   function spawn(action: string) {
     const proc = Bun.spawn([FX_BIN, 'slack', action, '--json'], { env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
@@ -230,7 +230,7 @@ function slackConfigOrigin(): string {
 const progressLines = /^Authorize the workspace installation in your browser\. Keep fx running\.\nOpen on this computer: \S+\n$/;
 
 function slackHangupEnv(home: string, origin: string) {
-  return fxChildEnv({ HOME: home, FX_NO_OPEN_BROWSER: '1', FX_TEST_SLACK_ORIGIN: origin, FX_DISABLE_KEYCHAIN: '1', FX_AUTO_UPGRADE: '0', FX_TEST_SKIP_ONBOARDING: '1', FX_SOUND: '0' });
+  return fxChildEnv({ HOME: home, FX_NO_OPEN_BROWSER: '1', FX_TEST_SLACK_ORIGIN: origin, FX_DISABLE_KEYCHAIN: '1', FX_TEST_SKIP_ONBOARDING: '1', FX_SOUND: '0' });
 }
 
 test('a Slack config whose fields are lists of bytes is refused before fx waits for the browser', async () => {

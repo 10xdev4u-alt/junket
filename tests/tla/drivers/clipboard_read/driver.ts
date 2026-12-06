@@ -161,7 +161,6 @@ class Run {
         VERCEL_OIDC_TOKEN: undefined,
         FX_SOUND: "0",
         FX_DISABLE_KEYCHAIN: "1",
-        FX_AUTO_UPGRADE: "0",
         FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
         FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
         FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,

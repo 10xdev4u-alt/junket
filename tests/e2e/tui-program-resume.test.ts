@@ -11,7 +11,6 @@ import {
   fakeGatewayFinalText,
   fakeShellRun,
   startDynamicFakeGateway,
-  startUpgradeServer,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
@@ -20,7 +19,6 @@ import {
 const TOKEN = "e2e-program-resume-token-0123";
 const INVALID_TOKEN = "too-short";
 const TIMEOUT = 30_000;
-const UPGRADE_TIMEOUT = TIMEOUT * 2;
 const TEST_TIMEOUT = 90_000;
 const UPGRADE_TEST_TIMEOUT = 180_000;
 const POLL_MS = 100;
@@ -28,7 +26,6 @@ const SIGHUP_EXIT_STATUS = 128 + 1;
 const SIGTERM_EXIT_STATUS = 128 + 15;
 const RESUME_TRACE = "report kind=resume";
 const CLEAR_TRACE = "report kind=clear";
-const UPDATE_READY_TEXT = "update ready: ctrl+g to reload";
 const CLOCK_TOLERANCE_SECONDS = 600;
 const FIRST_PROMPT = "program resume first prompt";
 const SECOND_PROMPT = "program resume second prompt";
@@ -86,7 +83,6 @@ function launchFx(
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       AI_GATEWAY_API_KEY: "synthetic-program-resume",
-      FX_AUTO_UPGRADE: "0",
       FX_MODEL: FAKE_GATEWAY_MODEL,
       FX_PERMISSION_MODE: "full-access",
       FX_SOUND: "0",
@@ -420,87 +416,3 @@ for (const { name, signal, status } of SIGNAL_EXIT_CASES) {
     TEST_TIMEOUT,
   );
 }
-
-test.skipIf(!tmuxAvailable())(
-  "a Ctrl+G update restart keeps the record and the token",
-  async () => {
-    const fixture = createFixtureRoot("ctrl-g-restart");
-    const installDir = join(fixture.root, "install");
-    const installedFx = join(installDir, "fx");
-    const argvLogPath = join(fixture.root, "upgrade-argv.log");
-    const relaunchTape = join(fixture.root, "relaunch.fxtape");
-    mkdirSync(installDir);
-    copyFileSync(FX_BIN, installedFx);
-    chmodSync(installedFx, 0o755);
-    const gateway = startDynamicFakeGateway((body) => {
-      if (body.includes(PROBE_EXIT_LINE)) return fakeGatewayFinalText(SECOND_ANSWER);
-      if (body.includes(SECOND_PROMPT)) return fakeShellRun(PROBE_CALL_ID, PROBE_COMMAND);
-      return fakeGatewayFinalText(FIRST_ANSWER);
-    });
-    const release = startUpgradeServer(fixture.root, argvLogPath, {
-      relaunchEnv: { FX_RECORD: relaunchTape },
-    });
-    let session: TmuxSession | undefined;
-    try {
-      session = await launchFx(fixture, gateway, TOKEN, {
-        cmd: installedFx,
-        env: {
-          FX_AUTO_UPGRADE: "1",
-          FX_TEST_UPGRADE_BASE_URL: release.baseUrl,
-          FX_TEST_UPGRADE_IDLE_QUIET_MS: "3600000",
-        },
-      });
-      await answerFirstPrompt(session, fixture);
-      const sessionIds = rootSessionIds(fixture.home);
-      expect(sessionIds).toHaveLength(1);
-      const pid = session.processPid();
-
-      await session.waitForText(UPDATE_READY_TEXT, UPGRADE_TIMEOUT);
-      await session.sendHexBytes(["07"]);
-      await waitUntil(
-        "the restarted fx to write its resume record",
-        () => countOf(readTrace(fixture.trace), RESUME_TRACE) === 2,
-        UPGRADE_TIMEOUT,
-      );
-      await session.waitForStableComposer(TIMEOUT);
-
-      await session.sendText(SECOND_PROMPT);
-      await session.waitForReplyAndTurnEnd(SECOND_ANSWER, TIMEOUT);
-      await session.sendKeys("C-o");
-      await session.waitForText("esc close · pgup/pgdn scroll", TIMEOUT);
-      await session.waitForText(PROBE_EXIT_LINE, TIMEOUT);
-      await session.sendKeys("Escape");
-      await session.waitForPane((pane) => !pane.includes("esc close · pgup/pgdn scroll"), TIMEOUT);
-      await session.waitForStableComposer(15_000);
-      await waitForRootTurnCommitted(fixture.home, 1, TIMEOUT);
-
-      await session.sendText("/quit");
-      expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
-
-      const trace = readTrace(fixture.trace);
-      expect(countOf(trace, RESUME_TRACE)).toBe(2);
-      expect(countOf(trace, CLEAR_TRACE)).toBe(1);
-      expect(trace.indexOf(CLEAR_TRACE)).toBeGreaterThan(indexOfNth(trace, RESUME_TRACE, 2));
-
-      const firstTape = programResumeReports(fixture.tape);
-      expect(firstTape).toHaveLength(1);
-      expect(expectResumeRecord(firstTape[0]!, sessionIds[0]!).pid).toBe(String(pid));
-
-      const restartedTape = programResumeReports(relaunchTape);
-      expect(restartedTape).toHaveLength(2);
-      expect(expectResumeRecord(restartedTape[0]!, sessionIds[0]!).pid).toBe(String(pid));
-      expectClearRecord(restartedTape[1]!, String(pid));
-
-      const argvLines = readFileSync(argvLogPath, "utf8").trim().split("\n");
-      expect(argvLines).toHaveLength(1);
-      expect(argvLines[0]!.split("\t")).toContain("--upgrade-relaunch");
-      expect(readFileSync(fixture.stderr, "utf8")).not.toContain("relaunch failed");
-    } finally {
-      await session?.kill();
-      release.stop();
-      gateway.stop();
-      rmSync(fixture.root, { recursive: true, force: true });
-    }
-  },
-  UPGRADE_TEST_TIMEOUT,
-);

@@ -595,14 +595,11 @@ pub fn composeHintRow(
         }
     }
     // The right side reads status, then the hidden subagents' count, then the
-    // agent indicator, as in "update ready: ctrl+g to reload · 1 subagent
-    // working · fx 1/3 ↓". When the row is short the count gives way first:
+    // agent indicator. When the row is short the count gives way first:
     // the status names a key to press, and the count also shows in the wait
     // row and the agent list.
     const status_text = if (ctx.waiting_note.len > 0)
         ctx.waiting_note
-    else if (ctx.upgrade_status.len > 0)
-        ctx.upgrade_status
     else if (ctx.gate_status.len > 0)
         ctx.gate_status
     else if (ctx.hook_status.len > 0)
@@ -1884,7 +1881,7 @@ test "compose hint row does not advertise background terminals" {
     try std.testing.expect(std.mem.find(u8, row.items, "background (") == null);
 }
 
-test "compose hint row right-aligns upgrade status" {
+test "compose hint row right-aligns status" {
     var input = InputRuntime{};
     defer input.deinit(std.testing.allocator);
 
@@ -1892,7 +1889,7 @@ test "compose hint row right-aligns upgrade status" {
         .stream = .{},
         .has_api_key = true,
         .model = "gpt-5.1",
-        .upgrade_status = "update ready: ctrl+g to reload",
+        .mcp_status = "update ready: ctrl+g to reload",
         .statusline = .{
             .workspace_label = "/a/long/workspace/path/that/uses/the/statusline-tail",
         },
@@ -1907,7 +1904,7 @@ test "compose hint row right-aligns upgrade status" {
     try std.testing.expect(std.mem.find(u8, row.items, "\x1b[19G") != null);
 }
 
-test "compose hint row right-aligns upgrade status after styled auto mode" {
+test "compose hint row right-aligns status after styled auto mode" {
     var input = InputRuntime{};
     defer input.deinit(std.testing.allocator);
 
@@ -1916,7 +1913,7 @@ test "compose hint row right-aligns upgrade status after styled auto mode" {
         .has_api_key = true,
         .model = "openai/gpt-4o",
         .permission_mode = .auto,
-        .upgrade_status = "update ready: ctrl+g to reload",
+        .mcp_status = "update ready: ctrl+g to reload",
         .input = &input,
     };
 
@@ -1971,7 +1968,7 @@ test "compose hint row drops the permission label before it cuts the model for a
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
     ctx.permission_mode = .auto;
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
 
     var row = try composeHintRow(std.testing.allocator, false, ctx, 40);
     defer row.deinit(std.testing.allocator);
@@ -1986,7 +1983,7 @@ test "compose hint row ends a model name cut for a status in an ellipsis" {
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
     ctx.model = "openai/gpt-6-astra";
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     var buf: [256]u8 = undefined;
 
     var row = try composeHintRow(std.testing.allocator, false, ctx, 40);
@@ -2004,7 +2001,7 @@ test "compose hint row hides a status that leaves the model fewer than eight col
     var input = InputRuntime{};
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     var buf: [256]u8 = undefined;
 
     // Seven columns hold "gpt-5.1" whole, so the status stays.
@@ -2087,7 +2084,7 @@ test "compose hint row hides a status that would cut the ctrl+c cue" {
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
     ctx.ctrl_c_pending = true;
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     var buf: [256]u8 = undefined;
 
     var narrow = try composeHintRow(std.testing.allocator, false, ctx, 40);
@@ -2106,7 +2103,7 @@ test "compose hint row cuts a wide-character model name before a whole character
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
     ctx.model = "vendor/测试模型名字";
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     var buf: [256]u8 = undefined;
 
     // Ten columns hold four two-column characters and the ellipsis.
@@ -2130,7 +2127,7 @@ test "compose hint row never paints wider than its width" {
         .input = &input,
     };
     for ([_][]const u8{ "", "update ready: ctrl+g to reload" }) |status| {
-        ctx.upgrade_status = status;
+        ctx.mcp_status = status;
         for (0..64) |width| {
             var row = try composeHintRow(std.testing.allocator, false, ctx, @intCast(width));
             defer row.deinit(std.testing.allocator);
@@ -2185,7 +2182,7 @@ test "compose hint row keeps the subagent count beside the update notice when it
         // Too short for the notice too: the model line has the row, as before.
         .{ .width = 40, .left = "ask · gpt-5.1", .right = "" },
     };
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     for (cases) |case| {
         var row = try composeHintRow(std.testing.allocator, false, ctx, case.width);
         defer row.deinit(std.testing.allocator);
@@ -2195,20 +2192,20 @@ test "compose hint row keeps the subagent count beside the update notice when it
     }
 
     // Without the notice the count shows as it always has.
-    ctx.upgrade_status = "";
+    ctx.mcp_status = "";
     var count_only = try composeHintRow(std.testing.allocator, false, ctx, 200);
     defer count_only.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("1 subagent working · main ↓", hintRowRightText(count_only.items, &right_buf));
 
     // Without subagents the notice shows as it always has.
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     ctx.working_note = "";
     var no_count = try composeHintRow(std.testing.allocator, false, ctx, 200);
     defer no_count.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings(notice_only, hintRowRightText(no_count.items, &right_buf));
 
     // The count joins any other status the same way.
-    ctx.upgrade_status = "";
+    ctx.mcp_status = "";
     ctx.working_note = "2 subagents working";
     ctx.mcp_status = "connecting to 1 MCP server…";
     var mcp = try composeHintRow(std.testing.allocator, false, ctx, 200);
@@ -2217,7 +2214,7 @@ test "compose hint row keeps the subagent count beside the update notice when it
 
     // No width paints past the row.
     ctx.mcp_status = "";
-    ctx.upgrade_status = "update ready · restarts when the turn stops · ctrl+g cancel · esc esc stop turn · /quit skip";
+    ctx.mcp_status = "update ready · restarts when the turn stops · ctrl+g cancel · esc esc stop turn · /quit skip";
     for (0..220) |width| {
         var row = try composeHintRow(std.testing.allocator, false, ctx, @intCast(width));
         defer row.deinit(std.testing.allocator);
@@ -2233,7 +2230,7 @@ test "compose hint row drops the subagent count before it cuts a long model name
     ctx.model = "openai/gpt-6-astra";
     ctx.agent_label = "main ↓";
     ctx.working_note = "1 subagent working";
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     var left_buf: [256]u8 = undefined;
     var right_buf: [256]u8 = undefined;
 
@@ -2280,7 +2277,7 @@ test "compose hint row joins the subagent count to hook statuses and without an 
     // With no agent label, the count still gives way first on a short row.
     ctx.gate_status = "";
     ctx.hook_status = "";
-    ctx.upgrade_status = "update ready: ctrl+g to reload";
+    ctx.mcp_status = "update ready: ctrl+g to reload";
     var wide = try composeHintRow(std.testing.allocator, false, ctx, 120);
     defer wide.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("update ready: ctrl+g to reload · 1 subagent working", hintRowRightText(wide.items, &right_buf));
@@ -2378,7 +2375,7 @@ test "question hint row excludes model and upgrade status at supported widths" {
         var ctx = testRenderContext(&input);
         ctx.question = prompt.projection();
         ctx.model = "model-x";
-        ctx.upgrade_status = "update ready: ctrl+g to reload";
+        ctx.mcp_status = "update ready: ctrl+g to reload";
         var row = try composeHintRow(std.testing.allocator, false, ctx, case.width);
         defer row.deinit(std.testing.allocator);
 

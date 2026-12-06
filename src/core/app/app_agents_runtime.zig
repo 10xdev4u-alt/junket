@@ -25,7 +25,6 @@ const agents_menu_presentation = @import("../../ui/footer/agents_menu_presentati
 const session_mod = @import("../session/session.zig");
 const app_worker_runtime = @import("app_worker_runtime.zig");
 const app_process_runtime = @import("app_process_runtime.zig");
-const runtime_profile = @import("../hosts/runtime_profile.zig");
 const provider_runtime = @import("provider_runtime.zig");
 const model_capabilities = @import("../config/model_capabilities.zig");
 const profiles = @import("../profiles/profiles.zig");
@@ -4038,7 +4037,6 @@ pub fn Runtime(comptime App: type) type {
         /// runs only once the app is at its final address, after `App.init`
         /// copies it, so a slot started here hands its turn to this app.
         fn startHeldContinues(app: *App) void {
-            if (comptime !runtime_profile.allows(App, .auto_upgrade)) return;
             if (app_session_runtime.Runtime(App).subagentHost(app)) |host| host.startHeldContinues();
             for (app.child_agents.items) |child| {
                 const host = child.agent.session_persistence.subagent_host orelse continue;
@@ -4153,11 +4151,9 @@ pub fn Runtime(comptime App: type) type {
             // turn carries main's work id, so it is saved with it.
             agent.prompt_work_id = start.child.agent.child_run.?.work_id;
             defer agent.prompt_work_id = null;
-            if (comptime runtime_profile.allows(App, .auto_upgrade)) {
-                if (post.continues_yielded) {
-                    try continueChildYieldedTurn(app, agent, start.child);
-                    return;
-                }
+            if (post.continues_yielded) {
+                try continueChildYieldedTurn(app, agent, start.child);
+                return;
             }
             // Its parent wrote the message that starts the run.
             if (!try app.enqueueParentMessage(agent, post.message)) return error.PromptNotAdmitted;
@@ -4291,10 +4287,8 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// An instance closed while fx keeps running is not the one to resume:
-        /// a handoff it held, such as the one Ctrl+G asked for, would make
-        /// the exit or the relaunch reopen the closed conversation and leave
-        /// out the instances still open. The restart then asks the agent on
-        /// screen instead (`app_upgrade_runtime` `handOffForIdleRestart`).
+        /// a handoff it held would make the exit reopen the closed
+        /// conversation and leave out the instances still open.
         fn dropResumeHandoffOnClose(agent: *AppAgent, name: []const u8) void {
             const intent = agent.session_persistence.resume_handoff_intent;
             if (intent == .none) return;
@@ -4304,12 +4298,9 @@ pub fn Runtime(comptime App: type) type {
 
         /// Moves a resume request made on a subagent's screen to the instance
         /// whose tree holds it, whose session is the one to resume. A request
-        /// on an instance that has saved nothing, a plain one or the one an
-        /// upgrade restart asked for, moves on to the first open instance
-        /// that has, because resuming any session of the host brings its
-        /// whole group back. An upgrade's request asks the instance on
-        /// screen, which can be one that never saved a turn, such as the one
-        /// shown after `/close`.
+        /// on an instance that has saved nothing moves on to the first open
+        /// instance that has, because resuming any session of the host
+        /// brings its whole group back.
         pub fn liftResumeIntent(app: *App) void {
             for (app.child_agents.items) |child| {
                 if (child.agent.role != .subagent) continue;

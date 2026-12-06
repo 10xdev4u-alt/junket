@@ -170,7 +170,6 @@ class View {
           FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
           FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "auto",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_TRACE_LOG: this.tracePath,
           FX_TRACE_SCOPES: TRACE_SCOPES,

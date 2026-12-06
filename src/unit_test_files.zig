@@ -116,7 +116,6 @@ test {
     _ = @import("core/app/app_render_runtime.zig");
     _ = @import("core/app/app_session_runtime.zig");
     _ = @import("core/app/app_theme_runtime.zig");
-    _ = @import("core/app/app_upgrade_runtime.zig");
     _ = @import("core/app/app_worker_runtime.zig");
     _ = @import("core/app/app_workspace_runtime.zig");
     _ = @import("core/app/copy_targets.zig");
@@ -637,7 +636,6 @@ test {
     _ = @import("core/tooling/web_search_contract.zig");
     _ = @import("core/tooling/web_search_policy.zig");
     _ = @import("core/tooling/web_search_runtime.zig");
-    _ = @import("core/upgrade/auto_upgrade.zig");
     _ = @import("core/upgrade/update_notes.zig");
     _ = @import("core/upgrade/update_target.zig");
     _ = @import("core/upgrade/upgrade_helpers.zig");

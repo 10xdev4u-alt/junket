@@ -31,7 +31,6 @@ const permissions = @import("../permissions/permissions.zig");
 const skill_contract = @import("../skills/skill_contract.zig");
 const skill_runtime = @import("../skills/skill_runtime.zig");
 const types = @import("../shared/types.zig");
-const auto_upgrade = @import("../upgrade/auto_upgrade.zig");
 const update_target = @import("../upgrade/update_target.zig");
 const core_input_runtime = @import("../input/runtime.zig");
 const ui_render = @import("../../ui/render.zig");
@@ -621,9 +620,8 @@ pub fn Runtime(comptime App: type) type {
             app.shell.collapse_tool_calls = startup.collapse_tool_calls;
             ui_render.setMessageBackground(startup.message_background);
             app.shell.file_link_root = app.workspace_root;
-            app.auto_upgrade_enabled = startup.auto_upgrade;
+            if (comptime @hasField(App, "update_channel")) app.update_channel = startup.update_channel;
             app.rex_resume_rule_enabled = startup.rex_resume_rule;
-            app.upgrader.configure_channel(startup.update_channel);
             agent.effort = startup.effort;
             if (comptime @hasField(App, "instances")) {
                 try app.instances.seed.captureAgent(app.alloc, agent, permission_mode);
@@ -906,9 +904,8 @@ const TestApp = struct {
     terminal_input_runtime: ui_input.Runtime = .{},
     context_enabled: bool = true,
     fast_mode: bool = false,
-    auto_upgrade_enabled: bool = true,
     rex_resume_rule_enabled: bool = true,
-    upgrader: auto_upgrade.AutoUpgrade = .{},
+    update_channel: update_target.Channel = .stable,
     main_agent: agents.Agent = .{},
     instances: struct {
         seed: app_instances_runtime.Seed = .{},
@@ -1076,7 +1073,6 @@ fn makeStartupState(alloc: Allocator) !startup_state.StartupState {
     state.configured_ultrafast_mode = true;
     state.ultrafast_mode = false;
     state.ultrafast_process_override = false;
-    state.auto_upgrade = false;
     state.update_channel = .dev;
     state.effort = types.ReasoningEffort.literal("high");
     state.statusline_workspace = true;
@@ -1365,7 +1361,7 @@ test "app_bootstrap_runtime transfers startup state and starts a fresh session" 
     try std.testing.expectEqual(@as(?bool, false), capture.ultrafast_process_override);
     try std.testing.expectEqual(
         update_target.Channel.dev,
-        app.upgrader.channel(),
+        app.update_channel,
     );
     try std.testing.expect(!capture.initialize_required);
     try std.testing.expectEqualStrings("/workspace", capture.load_skills_workspace);
@@ -1404,7 +1400,6 @@ test "app_bootstrap_runtime transfers startup state and starts a fresh session" 
     try std.testing.expectEqualStrings("openai/test-review-model", app.agent().worker.agent_turn_settings.review_model);
     try std.testing.expect(!app.context_enabled);
     try std.testing.expect(app.fast_mode);
-    try std.testing.expect(!app.auto_upgrade_enabled);
     try std.testing.expectEqual(types.ReasoningEffort.literal("high"), app.agent().effort);
     try std.testing.expect(app.workspace_identity.enabled);
     try std.testing.expectEqualStrings("/skills", app.skills.dir);

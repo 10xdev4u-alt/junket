@@ -79,7 +79,6 @@ async function buildSession(cycles: number, replyBytes: number) {
     FX_GATEWAY_BASE_URL: gateway.baseUrl,
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     FX_PERMISSION_MODE: "full-access",
     FX_SOUND: "0",
   };
@@ -245,7 +244,6 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
       mkdirSync(workspace);
       writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
         model: FAKE_GATEWAY_MODEL,
-        auto_upgrade: false,
         startup_scrollback: false,
         auto_compact_percent: 10,
       }));
@@ -305,7 +303,6 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
         FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_AUTO_UPGRADE: "0",
         FX_PERMISSION_MODE: "full-access",
         FX_SOUND: "0",
       };
@@ -446,7 +443,6 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "full-access",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           FX_DISABLE_KEYCHAIN: "1",
           FX_TEST_SKIP_ONBOARDING: "1",
@@ -604,7 +600,6 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
             FX_GATEWAY_CHAT_URL: gateway.chatUrl,
             FX_MODEL: FAKE_GATEWAY_MODEL,
             FX_PERMISSION_MODE: "full-access",
-            FX_AUTO_UPGRADE: "0",
             FX_SOUND: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",

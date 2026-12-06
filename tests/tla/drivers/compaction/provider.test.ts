@@ -219,7 +219,7 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
   const home = join(root, "home"), cwd = join(root, "workspace");
   mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: MODELS[planned.first], auto_upgrade: false }), { mode: 0o600 });
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: MODELS[planned.first] }), { mode: 0o600 });
 
   const reasons: string[] = [];
   const stepOf = new Map<number, number>();

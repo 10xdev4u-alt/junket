@@ -78,7 +78,6 @@ function env(fixture: Fixture, gateway: { baseUrl: string; chatUrl: string }) {
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
   };
 }
 

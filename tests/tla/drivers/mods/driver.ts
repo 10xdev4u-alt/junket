@@ -1602,7 +1602,6 @@ function serveLabEnv(): Record<string, string> {
     ...process.env,
     FX_DISABLE_KEYCHAIN: "1",
     FX_SOUND: "0",
-    FX_AUTO_UPGRADE: "0",
   };
 }
 

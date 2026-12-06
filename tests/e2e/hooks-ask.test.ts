@@ -71,7 +71,7 @@ async function trustProjectHooks(root: Root) {
   if (!existsSync(join(root.workspace, ".fx", "hooks.json"))) return;
   const result = await runFx(["hook", "trust"], {
     cwd: root.workspace,
-    env: { HOME: root.home, AI_AGENT: undefined, FX_AUTO_UPGRADE: "0", FX_SOUND: "0" },
+    env: { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" },
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
@@ -309,7 +309,6 @@ async function runAsk(
         FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         FX_TEST_GATEWAY_CREDITS_URL: undefined,
         FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         ...extraEnv,
       },
@@ -495,7 +494,7 @@ describe("fx ask with hooks", () => {
     const guardWithId = (id: string) => ({
       hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", id, command: `touch '${root.hookRan}'; exit 0` }] }] },
     });
-    const fxEnv = { HOME: root.home, AI_AGENT: undefined, FX_AUTO_UPGRADE: "0", FX_SOUND: "0" };
+    const fxEnv = { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" };
     writeProjectHooks(root, guardWithId("guard"));
     await trustProjectHooks(root);
     const disabled = await runFx(["hook", "disable", "guard"], { cwd: root.workspace, env: fxEnv, timeoutMs: TIMEOUT });
@@ -532,7 +531,7 @@ describe("fx ask with hooks", () => {
     writeProfileGuard("echo ran >> guard-runs.txt");
     const trusted = await runFx(["hook", "trust"], {
       cwd: root.workspace,
-      env: { HOME: root.home, AI_AGENT: undefined, FX_AUTO_UPGRADE: "0", FX_SOUND: "0" },
+      env: { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" },
       timeoutMs: TIMEOUT,
     });
     expect(trusted.code).toBe(0);
@@ -1059,7 +1058,6 @@ function spawnAsk(root: Root, prompt: string, gateway: ReturnType<typeof startFa
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     FX_TEST_GATEWAY_CREDITS_URL: undefined,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     FX_SOUND: "0",
   };
   const env = fxChildEnv(overrides);

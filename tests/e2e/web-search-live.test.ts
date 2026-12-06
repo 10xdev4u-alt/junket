@@ -56,7 +56,6 @@ describe.skipIf(!HAS_API_KEY)("live web_search private backends", () => {
               cwd: root.workspace,
               env: {
                 HOME: root.home,
-                FX_AUTO_UPGRADE: "0",
                 FX_TRACE_LOG: traceLog,
                 FX_TRACE_SCOPES: "agent,gateway,stream,web_search",
                 FX_WEB_SEARCH_BACKEND: backend,

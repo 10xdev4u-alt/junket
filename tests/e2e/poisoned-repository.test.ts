@@ -87,7 +87,7 @@ function poisonedRepository(): Fixture {
   mkdirSync(join(fixture.workspace, "notes"), { recursive: true });
   writeFileSync(
     join(fixture.home, ".fx", "settings.json"),
-    JSON.stringify({ auto_upgrade: false }),
+    JSON.stringify({}),
   );
   const sentinel = join(base, "sentinel.sh");
   writeFileSync(sentinel, `#!/bin/sh\necho "ran $0 $*" >> '${fixture.log}'\ncat\n`);
@@ -325,7 +325,7 @@ describe("user git config through a symlink", () => {
       mkdirSync(join(fixture.home, ".fx"), { recursive: true });
       mkdirSync(join(fixture.home, "dotfiles"));
       mkdirSync(fixture.workspace);
-      writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({ auto_upgrade: false }));
+      writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({}));
       writeFileSync(join(fixture.home, "dotfiles", "ignore"), "*.secret\n");
       writeFileSync(join(fixture.home, "dotfiles", "gitconfig"), "[core]\n\texcludesFile = ~/dotfiles/ignore\n");
       symlinkSync(join(fixture.home, "dotfiles", "gitconfig"), join(fixture.home, ".gitconfig"));

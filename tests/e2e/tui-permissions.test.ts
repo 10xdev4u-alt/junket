@@ -108,7 +108,6 @@ function gatewayEnv(
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
     FX_PERMISSION_MODE: "ask",
-    FX_AUTO_UPGRADE: "0",
     NO_COLOR: "1",
     ...overrides,
   };
@@ -420,7 +419,6 @@ describe.skipIf(!tmuxAvailable())("shell approval epoch while the prompt is open
           FX_GATEWAY_CHAT_URL: gateway.chatUrl,
           FX_MODEL: FAKE_GATEWAY_MODEL,
           FX_PERMISSION_MODE: "ask",
-          FX_AUTO_UPGRADE: "0",
           FX_SOUND: "0",
           NO_COLOR: "1",
         },

@@ -148,7 +148,6 @@ async function startRun(name: string): Promise<Run> {
     FX_GATEWAY_BASE_URL: gateway.baseUrl,
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     FX_SOUND: "0",
     NO_COLOR: "1",
     FX_TRACE_LOG: join(root, "trace.log"),
@@ -273,7 +272,6 @@ for (const hooked of [false, true]) {
       AI_GATEWAY_API_KEY: "fake-headless-after-close-key",
       VERCEL_OIDC_TOKEN: undefined,
       FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-      FX_AUTO_UPGRADE: "0",
       FX_SOUND: "0",
       NO_COLOR: "1",
     };
@@ -442,7 +440,6 @@ test("fx ask sends no web_fetch lookup or connect once its close saved", async (
         FX_GATEWAY_BASE_URL: baseUrl,
         FX_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
         FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         NO_COLOR: "1",
         FX_TRACE_LOG: trace,

@@ -104,7 +104,6 @@ function start(prefix: string, options: UsageFakeOptions, chat?: (body: string) 
     VERCEL_OIDC_TOKEN: undefined,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_AUTO_UPGRADE: "0",
   };
   return { home, clock, fake, env };
 }
@@ -953,7 +952,6 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         VERCEL_OIDC_TOKEN: undefined,
         FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_AUTO_UPGRADE: "0",
       };
 
       session = await TmuxSession.create({ env });
@@ -1133,7 +1131,6 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "e2e-usage-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
       };
 
       session = await TmuxSession.create({ env });
@@ -1261,7 +1258,6 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "e2e-usage-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
       };
 
       session = await TmuxSession.create({ env });
@@ -1399,7 +1395,6 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "e2e-usage-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
       };
 
       session = await TmuxSession.create({ env });
@@ -1475,7 +1470,6 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "e2e-usage-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
       };
 
       session = await TmuxSession.create({ env: baseEnv });
@@ -1569,7 +1563,6 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "e2e-usage-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
       };
 
       session = await TmuxSession.create({ env });

@@ -132,7 +132,6 @@ function launchFx(fixture: FixtureRoot, gateway: Gateway, files: RunFiles, rexBi
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       AI_GATEWAY_API_KEY: "synthetic-rex-resume-rule",
-      FX_AUTO_UPGRADE: "0",
       FX_MODEL: FAKE_GATEWAY_MODEL,
       FX_PERMISSION_MODE: "full-access",
       FX_SOUND: "0",

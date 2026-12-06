@@ -57,7 +57,6 @@ function liveEnv(root: Root, model: string) {
   return {
     HOME: root.home,
     FX_MODEL: model,
-    FX_AUTO_UPGRADE: "0",
     FX_DISABLE_KEYCHAIN: "1",
     FX_TEST_SKIP_ONBOARDING: "1",
     FX_TRACE_LOG: root.tracePath,

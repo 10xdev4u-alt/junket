@@ -21,7 +21,7 @@ export type SavedSession = {
 export async function savedSession(home: string, id: string): Promise<SavedSession> {
   const result = await runFx(["session", "--id", id, "--json"], {
     cwd: home,
-    env: { HOME: home, FX_SOUND: "0", FX_AUTO_UPGRADE: "0" },
+    env: { HOME: home, FX_SOUND: "0" },
   });
   if (result.code !== 0) throw new Error(`fx session --id ${id} exited ${result.code}: ${result.stderr}`);
   return JSON.parse(result.stdout);

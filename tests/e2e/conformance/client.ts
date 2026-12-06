@@ -135,7 +135,6 @@ const fxEnv = fxChildEnv({
   ...(authScenario ? { DISPLAY: process.env.DISPLAY || ":0" } : {}),
   AI_GATEWAY_API_KEY: "mcp-conformance-placeholder",
   VERCEL_OIDC_TOKEN: "",
-  FX_AUTO_UPGRADE: "0",
   FX_DISABLE_KEYCHAIN: "1",
   ...(scenarioContext.client_secret
     ? {

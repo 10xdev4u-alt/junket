@@ -86,7 +86,6 @@ pub const StartupState = struct {
     fast_mode_source: config_runtime.ConfigSource = .compiled_default,
     slash_menu_categories: bool = true,
     collapse_tool_calls: bool = false,
-    auto_upgrade: bool = true,
     rex_resume_rule: bool = true,
     update_channel: update_target.Channel = .stable,
     prompt_history_enabled: bool = true,
@@ -501,7 +500,6 @@ pub fn loadLibfxStartupState(
         .permission_mode = .auto,
         .agent_step_limit = default_agent_step_limit,
         .context_enabled = false,
-        .auto_upgrade = false,
         .rex_resume_rule = false,
         .prompt_history_enabled = false,
         .prompt_history_store_allowed = false,
@@ -856,7 +854,6 @@ pub fn resolveSettings(alloc: Allocator, state: *StartupState, detailed: *const 
     state.ultrafast_mode_source = detailed.sources.ultrafast_mode;
     state.slash_menu_categories = settings.slash_menu_categories orelse true;
     state.collapse_tool_calls = settings.collapse_tool_calls orelse false;
-    state.auto_upgrade = settings.auto_upgrade orelse true;
     state.rex_resume_rule = settings.rex_resume_rule orelse true;
     state.update_channel = settings.update_channel orelse .stable;
     state.theme = if (settings.theme) |value| try alloc.dupe(u8, value) else null;

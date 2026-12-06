@@ -112,7 +112,7 @@ fn isLoopbackE2eUpgradeBase(url: []const u8) bool {
 }
 
 pub const platform = platformFromTarget() orelse
-    @compileError("unsupported platform for auto-upgrade (requires macOS or Linux, x86_64 or aarch64)");
+    @compileError("unsupported platform for upgrade (requires macOS or Linux, x86_64 or aarch64)");
 
 fn platformFromTarget() ?[]const u8 {
     const os: ?[]const u8 = switch (builtin.target.os.tag) {
@@ -610,10 +610,6 @@ fn abandon(control: TransferControl, req: *std.http.Client.Request) void {
 fn sendAndReceiveHead(req: *std.http.Client.Request) !std.http.Client.Response {
     try req.sendBodiless();
     return req.receiveHead(&.{});
-}
-
-pub fn downloadFileStreaming(client: *std.http.Client, url: []const u8, dest_path: []const u8, control: TransferControl) !void {
-    return downloadFileStreamingWithProgress(client, url, dest_path, null, control);
 }
 
 pub fn downloadFileStreamingWithProgress(client: *std.http.Client, url: []const u8, dest_path: []const u8, progress: ?DownloadProgress, control: TransferControl) !void {
@@ -1207,7 +1203,7 @@ test "upgrade download follows a redirect and saves the archive" {
     var client: std.http.Client = .{ .allocator = alloc, .io = io_mod.getIo() };
     defer client.deinit();
 
-    try downloadFileStreaming(&client, url, dest, .{});
+    try downloadFileStreamingWithProgress(&client, url, dest, null, .{});
     const saved = try readAbsoluteFile(alloc, dest);
     defer alloc.free(saved);
     try std.testing.expectEqual(@as(usize, 500), saved.len);
@@ -1700,8 +1696,8 @@ test "a transfer canceled while it reads answers as a cancel, not as a short ans
     defer stalled.stop();
     var client: std.http.Client = .{ .allocator = alloc, .io = io_mod.getIo() };
     defer client.deinit();
-    // The shape `AutoUpgrade.requestStop` produces: the flag is set and the
-    // socket shut down under a blocked read.
+    // The cancelled shape: the flag is set and the socket shut down under
+    // a blocked read.
     var stopping: std.atomic.Value(bool) = .init(false);
     var slot: TransferInterrupt = .{};
     const control: TransferControl = .{ .cancel = &stopping, .interrupt = &slot };
@@ -2019,7 +2015,7 @@ test "FXC-2597: upgrade text, download, and checksum reads stop at each chunk ed
             defer alloc.free(dest_name);
             const dest = try std.Io.Dir.path.join(alloc, &.{ root, dest_name });
             defer alloc.free(dest);
-            try downloadFileStreaming(&client, url, dest, .{});
+            try downloadFileStreamingWithProgress(&client, url, dest, null, .{});
             var file = try tmp.dir.openFile(io_mod.getIo(), dest_name, .{});
             defer file.close(io_mod.getIo());
             const downloaded = try io_mod.readFileToEnd(alloc, &file, 70_000);
@@ -2067,7 +2063,7 @@ test "upgrade download takes a whole archive answer" {
     var client: std.http.Client = .{ .allocator = alloc, .io = io_mod.getIo() };
     defer client.deinit();
 
-    try downloadFileStreaming(&client, url, dest, .{});
+    try downloadFileStreamingWithProgress(&client, url, dest, null, .{});
     const saved = try readAbsoluteFile(alloc, dest);
     defer alloc.free(saved);
     try std.testing.expectEqual(@as(usize, 500), saved.len);
@@ -2098,7 +2094,7 @@ test "upgrade download refuses an archive cut short inside its Content-Length" {
     var client: std.http.Client = .{ .allocator = alloc, .io = io_mod.getIo() };
     defer client.deinit();
 
-    try std.testing.expectError(error.DownloadFailed, downloadFileStreaming(&client, url, dest, .{}));
+    try std.testing.expectError(error.DownloadFailed, downloadFileStreamingWithProgress(&client, url, dest, null, .{}));
 }
 
 test "upgrade download closes a keep-alive error answer without reading its body" {
@@ -2124,7 +2120,7 @@ test "upgrade download closes a keep-alive error answer without reading its body
 
     const io = io_mod.getIo();
     const started = std.Io.Clock.Timestamp.now(io, .awake);
-    try std.testing.expectError(error.DownloadFailed, downloadFileStreaming(&client, url, dest, .{}));
+    try std.testing.expectError(error.DownloadFailed, downloadFileStreamingWithProgress(&client, url, dest, null, .{}));
     const elapsed_ms = started.durationTo(std.Io.Clock.Timestamp.now(io, .awake)).raw.toMilliseconds();
     try std.testing.expect(elapsed_ms < hold_ms / 3);
     try std.testing.expect(testing_listener.waitFor(&server.client_closed, hold_ms));
@@ -2196,7 +2192,7 @@ test "upgrade download asks for identity encoding only" {
     var client: std.http.Client = .{ .allocator = alloc, .io = io_mod.getIo() };
     defer client.deinit();
 
-    try downloadFileStreaming(&client, url, dest, .{});
+    try downloadFileStreamingWithProgress(&client, url, dest, null, .{});
     try std.testing.expectEqualStrings("accept-encoding: identity", acceptEncodingLine(try server.requestHead()));
 }
 
@@ -2243,7 +2239,7 @@ test "upgrade download refuses an archive sent with Content-Encoding gzip" {
     var client: std.http.Client = .{ .allocator = alloc, .io = io_mod.getIo() };
     defer client.deinit();
 
-    try std.testing.expectError(error.DownloadFailed, downloadFileStreaming(&client, url, dest, .{}));
+    try std.testing.expectError(error.DownloadFailed, downloadFileStreamingWithProgress(&client, url, dest, null, .{}));
 }
 
 test "upgrade checksum fetch refuses a digest sent with Content-Encoding gzip" {

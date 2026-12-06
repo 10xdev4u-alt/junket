@@ -108,7 +108,6 @@ function launchFx(fixture: Fixture, gateway: Gateway, args = ""): Promise<TmuxSe
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       AI_GATEWAY_API_KEY: "synthetic-rex-session-rename",
-      FX_AUTO_UPGRADE: "0",
       FX_MODEL: FAKE_GATEWAY_MODEL,
       FX_PERMISSION_MODE: "full-access",
       FX_SOUND: "0",

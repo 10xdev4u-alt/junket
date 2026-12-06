@@ -254,7 +254,6 @@ export async function runTask(
       HOME: home,
       NO_COLOR: "1",
       FX_SOUND: "0",
-      FX_AUTO_UPGRADE: "0",
       FX_DISABLE_KEYCHAIN: "1",
       FX_MODEL: opts.model,
       FX_GATEWAY_BASE_URL: proxy.url,

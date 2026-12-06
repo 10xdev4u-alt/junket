@@ -84,7 +84,6 @@ function permissionEnv(
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     NO_COLOR: "1",
   };
 }
@@ -246,7 +245,6 @@ describe("generic permission typed errors", () => {
             FX_GATEWAY_CHAT_URL: gateway.chatUrl,
             FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: TIMEOUT,
         });
@@ -314,7 +312,6 @@ describe("generic permission typed errors", () => {
             FX_GATEWAY_CHAT_URL: gateway.chatUrl,
             FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_AUTO_UPGRADE: "0",
           },
           timeoutMs: TIMEOUT,
         });

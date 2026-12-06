@@ -439,7 +439,7 @@ async function runCatalog(id: string, fetch: Record<string, boolean>, selected: 
     model_metadata: { [`${conn}-declared`]: { context_window: 32768 } },
   }]));
   writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
-    provider: selected, auto_upgrade: false, providers,
+    provider: selected, providers,
     models: Object.fromEntries(CONNS.map((conn) => [conn, `${conn}-declared`])),
   }));
   try {
@@ -614,7 +614,7 @@ async function runResume(id: string, saved: Binding, edit: ResumeEdit, scratch: 
   // A removed connection leaves another one selected, so the resume itself,
   // not the settings, finds it gone.
   const write = (binding: Binding | null, other: boolean) => writeFileSync(settingsPath, JSON.stringify({
-    provider: binding ? "local" : "spare", auto_upgrade: false, models: { local: "m", spare: "m" },
+    provider: binding ? "local" : "spare", models: { local: "m", spare: "m" },
     providers: {
       ...(binding ? { local: connectionOf(binding, host.port!, other) } : {}),
       spare: connectionOf({ protocol: "openai-chat-completions", url: "u1", auth: "none" }, host.port!, false),

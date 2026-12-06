@@ -125,7 +125,6 @@ function fixtureEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-http-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_AUTO_UPGRADE: "0",
     FX_PERMISSION_MODE: "auto",
     FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
     FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
@@ -273,7 +272,6 @@ describe("modern MCP Streamable HTTP", () => {
         env: {
           HOME: root.home,
           FX_DISABLE_KEYCHAIN: "1",
-          FX_AUTO_UPGRADE: "0",
           FX_TEST_SKIP_ONBOARDING: "1",
           FX_SOUND: "0",
           AI_GATEWAY_API_KEY: "local-fixture-key",
@@ -305,7 +303,6 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_TRACE_LOG: root.traceLogPath,
           FX_TRACE_SCOPES: "mcp",
         },
@@ -338,7 +335,6 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_TRACE_LOG: root.traceLogPath,
           FX_TRACE_SCOPES: "mcp",
         },
@@ -370,7 +366,6 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           FX_TRACE_LOG: root.traceLogPath,
           FX_TRACE_SCOPES: "mcp",
         },
@@ -413,7 +408,6 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
           SSL_CERT_FILE: makeFile(root.root),
         },
         timeoutMs: 20_000,
@@ -437,7 +431,6 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_AUTO_UPGRADE: "0",
         },
       },
     );
@@ -450,11 +443,11 @@ describe("modern MCP Streamable HTTP", () => {
     const atAdd = fixture.requests.length;
     const quiet = await runFx(
       ["mcp", "add", "--no-login", "quiet", fixture.url],
-      { cwd: root.workspace, env: { HOME: root.home, AI_GATEWAY_API_KEY: undefined, VERCEL_OIDC_TOKEN: undefined, FX_AUTO_UPGRADE: "0" } },
+      { cwd: root.workspace, env: { HOME: root.home, AI_GATEWAY_API_KEY: undefined, VERCEL_OIDC_TOKEN: undefined } },
     );
     expect(quiet.code).toBe(0);
     expect(fixture.requests).toHaveLength(atAdd);
-    expect((await runFx(["mcp", "remove", "quiet"], { cwd: root.workspace, env: { HOME: root.home, FX_AUTO_UPGRADE: "0" } })).code).toBe(0);
+    expect((await runFx(["mcp", "remove", "quiet"], { cwd: root.workspace, env: { HOME: root.home } })).code).toBe(0);
 
     gateway = startFakeGateway([
       fakeGatewayToolCall("top_level_select", "toolbox", { open: TOOL_NAME }),

@@ -78,7 +78,6 @@ async function launch(mode: "full-access" | "auto", settings: Record<string, unk
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-tui-mcp-rules-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_AUTO_UPGRADE: "0",
       FX_PERMISSION_MODE: mode,
       FX_GATEWAY_BASE_URL: active.baseUrl,
       FX_GATEWAY_CHAT_URL: active.chatUrl,

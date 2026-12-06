@@ -225,7 +225,7 @@ function tokenPassCreditsReply(hasPass: boolean) {
 async function trustProjectHooks(root: ReturnType<typeof createIsolatedRoot>) {
   const result = await runFx(["hook", "trust"], {
     cwd: root.workspace,
-    env: { HOME: root.home, AI_AGENT: undefined, FX_AUTO_UPGRADE: "0", FX_SOUND: "0" },
+    env: { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" },
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
@@ -242,7 +242,6 @@ function fakeGatewayEnv(
     FX_GATEWAY_BASE_URL: gateway.baseUrl,
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
   };
 }
 

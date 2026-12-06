@@ -245,7 +245,6 @@ async function runReply(id: string, events: Event[], seed: number, scratch: stri
   writeFileSync(join(workspace, "note.txt"), "fixture\n");
   writeFileSync(join(fxHome, "settings.json"), JSON.stringify({
     provider: "local",
-    auto_upgrade: false,
     permission_mode: "ask",
     providers: {
       local: {
@@ -267,7 +266,6 @@ async function runReply(id: string, events: Event[], seed: number, scratch: stri
       `TMPDIR=${root}`,
       "FX_DISABLE_KEYCHAIN=1",
       "FX_SOUND=0",
-      "FX_AUTO_UPGRADE=0",
       "FX_E2E_DISABLE_DOTENV=1",
       "NO_COLOR=1",
       `FX_GATEWAY_CHAT_URL=${unexpected}`,

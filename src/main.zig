@@ -7,7 +7,6 @@ const hooks_host = @import("core/hooks_host/hooks_host.zig");
 const self_exe = @import("core/shared/self_exe.zig");
 const profile_paths = @import("core/shared/profile_paths.zig");
 const terminal_env = @import("core/shared/terminal_env.zig");
-const env_settings = @import("core/config/env_settings.zig");
 const pgso_inflate = @import("core/shared/pgso_inflate.zig");
 
 comptime {
@@ -74,7 +73,6 @@ const app_agent_runtime = @import("core/app/app_agent_runtime.zig");
 const skill_loading = @import("core/skills/skill_loading.zig");
 const app_render_runtime = @import("core/app/app_render_runtime.zig");
 const app_session_runtime = @import("core/app/app_session_runtime.zig");
-const app_upgrade_runtime = @import("core/app/app_upgrade_runtime.zig");
 const app_worker_runtime = @import("core/app/app_worker_runtime.zig");
 const app_agents_runtime = @import("core/app/app_agents_runtime.zig");
 const app_monitor_runtime = @import("core/app/app_monitor_runtime.zig");
@@ -147,7 +145,6 @@ const command_admission = @import("core/permissions/command_admission.zig");
 const permission_auto_classifier = @import("core/permissions/auto_classifier.zig");
 const agent_runtime = @import("core/agent/agent_runtime.zig");
 const assistant_presentation = @import("core/agent/assistant_presentation.zig");
-const auto_upgrade = @import("core/upgrade/auto_upgrade.zig");
 const update_target = @import("core/upgrade/update_target.zig");
 
 const compiled_update_channel = update_target.Channel.parse(build_options.update_channel) orelse
@@ -421,15 +418,6 @@ else
 const wasm_skill_root_policy: @import("core/skills/skill_contract.zig").RootPolicy = .{
     .managed_root_source = null,
 };
-fn currentBuild() update_target.CurrentBuild {
-    return .{
-        .channel = compiled_update_channel,
-        .version = version,
-        .revision = build_options.git_commit,
-        .build = build_options.build_number,
-    };
-}
-
 const App = struct {
     pub const app_version = version;
     pub const host_profile = selected_host_profile;
@@ -453,7 +441,6 @@ const App = struct {
     const HerdrAppRuntime = builtin_hooks.Runtime(Self);
     const RenderAppRuntime = app_render_runtime.Runtime(Self);
     const SessionAppRuntime = app_session_runtime.Runtime(Self);
-    const UpgradeAppRuntime = app_upgrade_runtime.Runtime(Self);
     const WorkerAppRuntime = app_worker_runtime.Runtime(Self);
     const AgentsAppRuntime = app_agents_runtime.Runtime(Self);
     const MonitorAppRuntime = app_monitor_runtime.Runtime(Self);
@@ -590,14 +577,6 @@ const App = struct {
 
     pub fn terminalTitle(self: *const Self) host.TerminalTitle {
         return ui_render.terminalTitleFor(&self.shell.stdout_file);
-    }
-
-    pub fn hasProgramResumeToken() bool {
-        return ui_program_resume.keptToken() != null;
-    }
-
-    pub fn putProgramResumeToken(environ: *std.process.Environ.Map) !bool {
-        return ui_program_resume.putToken(environ);
     }
 
     pub fn programResumeToken() ?[]const u8 {
@@ -751,7 +730,7 @@ const App = struct {
 
     terminal_client: terminal_client_runtime.Runtime = .{},
 
-    upgrader: auto_upgrade.AutoUpgrade = .{},
+    update_channel: update_target.Channel = .stable,
     mcp: app_mcp_runtime.State = .{},
     /// What the last `/trust` listed, for `/trust yes` (app_folder_trust_runtime.zig).
     folder_trust: app_folder_trust_runtime.State = .{},
@@ -780,7 +759,6 @@ const App = struct {
     /// a conversation's tools never change while it runs.
     toolbox_behind: config_runtime.tool_placement.Behind = config_runtime.tool_placement.behindToolbox(.{}, &.{}),
     fast_mode: bool = false,
-    auto_upgrade_enabled: bool = true,
     rex_resume_rule_enabled: bool = true,
 
     statusline_context: bool = false,
@@ -965,11 +943,6 @@ const App = struct {
                 SessionAppRuntime.queueInterruptedTurnHint(&app);
             }
         }
-        const env_disabled = if (io_mod.getenv("FX_AUTO_UPGRADE")) |val| env_settings.autoUpgradeOff(val) else false;
-        if (env_disabled or !auto_upgrade.shouldEnableForCurrentExecutable()) {
-            app.auto_upgrade_enabled = false;
-        }
-        if (comptime !host_profile.auto_upgrade) app.auto_upgrade_enabled = false;
         try HostConfigAppRuntime.restore(&app, &app.main_agent, builtin_modes.registry);
         SessionAppRuntime.syncTerminalTitle(&app, &app.main_agent);
         return app;
@@ -1087,18 +1060,17 @@ const App = struct {
     }
 
     /// Asks the running turns of every agent to stop at their next step
-    /// boundary, for an upgrade's restart, an agent that comes to exist
-    /// while the restart waits too (`AgentsAppRuntime.requestYields`).
+    /// boundary (`AgentsAppRuntime.requestYields`).
     pub fn requestTurnYields(self: *App) void {
         AgentsAppRuntime.requestYields(self);
     }
 
-    /// Lets the turns held for an upgrade's restart return.
+    /// Lets the turns held at their step boundary return.
     pub fn releaseTurnYields(self: *App) void {
         AgentsAppRuntime.releaseYields(self);
     }
 
-    /// Takes back `requestTurnYields` when the upgrade's restart is cancelled.
+    /// Takes back `requestTurnYields`.
     pub fn cancelTurnYields(self: *App) void {
         AgentsAppRuntime.cancelYields(self);
     }
@@ -1108,7 +1080,7 @@ const App = struct {
         return AgentsAppRuntime.anyTurnUnheld(self);
     }
 
-    /// Whether any agent's turn still runs, which an upgrade's restart waits for.
+    /// Whether any agent's turn still runs.
     pub fn anyTurnRunning(self: *App) bool {
         return AgentsAppRuntime.anyTurnRunning(self);
     }
@@ -1121,7 +1093,7 @@ const App = struct {
         return AgentsAppRuntime.screenWorkGoing(self);
     }
 
-    /// Logs the queued work fx drops as it exits for an upgrade's restart.
+    /// Logs the queued work fx drops as it exits.
     pub fn logHeldWorkForRestart(self: *App) void {
         AgentsAppRuntime.logHeldWork(self);
     }
@@ -1134,43 +1106,6 @@ const App = struct {
         kind: hooks.AttentionKind,
     ) void {
         NotificationAppRuntime.dispatchAttentionRequired(self, SessionAppRuntime.activeSessionId(agent), turn_id, kind);
-    }
-
-    /// Must be called after init() returns so the AutoUpgrade thread
-    /// captures a pointer to the final App location (not a temporary).
-    pub fn startAutoUpgrade(self: *App) void {
-        if (self.auto_upgrade_enabled) {
-            self.upgrader.start(self.alloc, currentBuild());
-        }
-    }
-
-    pub fn applyReadyUpgradeShortcut(self: *App, agent: *agents.Agent) !void {
-        try UpgradeAppRuntime.applyReadyUpgrade(self, agent);
-    }
-
-    pub fn prepareResumeHandoffForUpgrade(_: *App, agent: *agents.Agent) !void {
-        try SessionAppRuntime.prepareResumeHandoff(agent);
-    }
-
-    pub fn requestUpgradeRelaunch(
-        self: *App,
-        executable_path: []const u8,
-    ) !void {
-        try self.upgrader.requestRelaunch(executable_path);
-    }
-
-    pub fn requestResumeHandoffForUpgrade(_: *App, agent: *agents.Agent) void {
-        SessionAppRuntime.requestUpgradeResumeHandoff(agent);
-    }
-
-    pub fn cancelResumeHandoffForUpgrade(_: *App, agent: *agents.Agent) void {
-        SessionAppRuntime.cancelUpgradeResumeHandoff(agent);
-    }
-
-    pub fn takeUpgradeRelaunchRequest(
-        self: *App,
-    ) ?auto_upgrade.RelaunchRequest {
-        return UpgradeAppRuntime.takeRelaunchForExit(self);
     }
 
     /// Native interactive exit. Runs only the work whose effects outlive the
@@ -1207,7 +1142,6 @@ const App = struct {
         self.stopStream(main_agent);
         main_agent.worker.requestShutdown();
         SessionAppRuntime.requestPersistenceShutdown(main_agent);
-        self.upgrader.stopForProcessExit();
         self.rex_rule.stopForProcessExit();
         self.rex_rename.stopForProcessExit();
         self.file_index.requestStop();
@@ -1318,7 +1252,6 @@ const App = struct {
         main_agent.mcp_call.end();
         main_agent.managed_executions.shutdown();
         self.terminal_client.closeOwnedTerminals();
-        self.upgrader.stop();
         self.rex_rule.deinit();
         self.rex_rename.deinit();
         self.file_index.requestStop();
@@ -2955,8 +2888,7 @@ const App = struct {
     }
 
     /// Must be called after init() returns so the loader thread captures
-    /// a pointer to the final App location (not a temporary). Same hazard
-    /// as `startAutoUpgrade` above.
+    /// a pointer to the final App location (not a temporary).
     pub fn startFileIndex(self: *App) void {
         WorkspaceAppRuntime.startFileIndex(self);
     }
@@ -3835,9 +3767,6 @@ const App = struct {
         self.collectBracketedPasteFacts();
         if (comptime !host_target.is_wasm) try TerminalClipboardAppRuntime.collectFacts(self);
 
-        if (comptime !host_target.is_wasm) {
-            UpgradeAppRuntime.collectUpgradeFacts(self);
-        }
         app_permission_runtime.Runtime(App).tick(
             self,
             app_permission_runtime.monotonicMillis(),
@@ -6345,7 +6274,6 @@ test {
     _ = @import("core/skills/skill_loading.zig");
     _ = @import("core/app/app_session_runtime.zig");
     _ = @import("core/session/session_persistence.zig");
-    _ = @import("core/app/app_upgrade_runtime.zig");
     _ = @import("core/app/app_worker_runtime.zig");
     _ = @import("ui/event_loop.zig");
     _ = @import("ui/loop_timeout.zig");
@@ -6364,7 +6292,6 @@ test {
     _ = @import("ui/render_engine/viewport_selection.zig");
     _ = @import("core/agent/assistant_presentation.zig");
     _ = @import("core/agent/presentation/inline_render.zig");
-    _ = @import("core/upgrade/auto_upgrade.zig");
     _ = @import("core/cli/cli_ask.zig");
     _ = @import("core/cli/cli_replay.zig");
     _ = @import("core/cli/cli_surface.zig");

@@ -79,7 +79,6 @@ function gatewayEnv(
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
   };
 }
 
@@ -619,8 +618,7 @@ function createLegacySession(fixture: ReturnType<typeof createFixture>, version:
     schema_version: 1, title: LEGACY_TITLE, preview: null, origin_workspace_root: fixture.workspace,
   });
   writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({
-    model: "workspace/default", effort: "low", fast_mode: false, auto_upgrade: false,
-  }), { mode: 0o600 });
+    model: "workspace/default", effort: "low", fast_mode: false, }), { mode: 0o600 });
   return { id, source, watermarkPath };
 }
 

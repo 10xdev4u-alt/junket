@@ -118,7 +118,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
           },
@@ -156,7 +155,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
           },
           stderrPath,
           width: 160,
@@ -228,7 +226,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             // The narrow widths below leave room for this model's label, so
@@ -296,7 +293,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
           },
           stderrPath,
           width: 120,
@@ -356,7 +352,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_RECORD: tapePath,
             FX_RECORD_INPUT: "1",
             FX_DEBUG_RECORD_SILENT_BANNER: "1",
@@ -416,7 +411,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             AI_GATEWAY_API_KEY: "new-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -471,7 +465,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             AI_GATEWAY_API_KEY: "launch-prompt-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -519,7 +512,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       );
       const env = {
         HOME: home,
-        FX_AUTO_UPGRADE: "0",
         AI_GATEWAY_API_KEY: "continue-prompt-fixture-key",
         VERCEL_OIDC_TOKEN: undefined,
         FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -594,7 +586,6 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_RECORD: tapePath,
             FX_RECORD_INPUT: "1",
             FX_DEBUG_RECORD_SILENT_BANNER: "1",
@@ -666,7 +657,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       try {
         session = await TmuxSession.create({
           cwd: root,
-          env: { HOME: home, FX_AUTO_UPGRADE: "0", FX_TRACE_LOG: tracePath },
+          env: { HOME: home, FX_TRACE_LOG: tracePath },
           stderrPath,
           width: 80,
           height: 18,
@@ -740,7 +731,6 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
           },
         });
         const pane = await session.waitForComposer(5_000);
@@ -792,7 +782,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
         expect(new TextDecoder().decode(value)).toBe("held\n");
         session = await TmuxSession.create({
           cwd: root,
-          env: { HOME: home, FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1", FX_TRACE_LOG: tracePath },
+          env: { HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_TRACE_LOG: tracePath },
         });
         await session.waitForComposer(10_000);
         let trace = "";
@@ -847,7 +837,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
         expect(new TextDecoder().decode(value)).toBe("held\n");
         session = await TmuxSession.create({
           cwd: root,
-          env: { HOME: home, FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1", FX_TRACE_LOG: tracePath },
+          env: { HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_TRACE_LOG: tracePath },
         });
         await session.waitForComposer(10_000);
         expect(loaded()).toBe(false);
@@ -889,7 +879,6 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             NO_COLOR: noColor,
@@ -916,7 +905,7 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
       // The session needs cursor movement, which a dumb terminal lacks.
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-dumb-term-")));
       session = await TmuxSession.create({
-        env: { HOME: home, FX_AUTO_UPGRADE: "0", FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", TERM: "dumb" },
+        env: { HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", TERM: "dumb" },
         remainOnExit: true,
       });
       // The pane's wrapper records fx's exit status as fx exits; tmux can mark
@@ -951,7 +940,6 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cmd: `${quotedFx} --resume 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b`,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_TRACE_LOG: tracePath,
@@ -1003,7 +991,6 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_DEBUG_RECORD: "1",
@@ -1044,7 +1031,6 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_DEBUG_RECORD: "1",
@@ -1089,7 +1075,6 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_DEBUG_RECORD: "1",
@@ -1127,7 +1112,6 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
         VERCEL_OIDC_TOKEN: undefined,
         GEMINI_API_KEY: "gemini-key-that-does-nothing",
         HOME: home,
-        FX_AUTO_UPGRADE: "0",
         FX_DISABLE_KEYCHAIN: "1",
         FX_TEST_SKIP_ONBOARDING: "0",
       };
@@ -1175,7 +1159,6 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_AUTO_UPGRADE: "0",
           FX_DISABLE_KEYCHAIN: "1",
           FX_TEST_SKIP_ONBOARDING: "0",
         },
@@ -1225,7 +1208,6 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
         VERCEL_OIDC_TOKEN: undefined,
         HOME: home,
         USER: "fx-e2e-login-onboarding",
-        FX_AUTO_UPGRADE: "0",
         FX_DISABLE_KEYCHAIN: "1",
         FX_NO_OPEN_BROWSER: "1",
         FX_TEST_SKIP_ONBOARDING: "0",
@@ -1297,7 +1279,6 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
         FX_DISABLE_KEYCHAIN: "1",
         FX_TEST_SKIP_ONBOARDING: "1",
         FX_THEME: options.fxTheme,
@@ -1337,7 +1318,6 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_THEME: "e2e-accent",
@@ -1639,7 +1619,6 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
         FX_DISABLE_KEYCHAIN: "1",
         FX_THEME: undefined,
       };
@@ -1772,7 +1751,6 @@ describe.skipIf(SKIP_TMUX)("tui: theme notifications", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_THEME: undefined,
@@ -1878,7 +1856,6 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
             HOME: home,
             AI_GATEWAY_API_KEY: "new-folder-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
             FX_GATEWAY_BASE_URL: gateway.baseUrl,
@@ -1933,7 +1910,6 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTO_UPGRADE: "0",
             FX_DISABLE_KEYCHAIN: "1",
             FX_TEST_SKIP_ONBOARDING: "1",
           },
@@ -1993,7 +1969,6 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
         FX_DISABLE_KEYCHAIN: "1",
         FX_TEST_SKIP_ONBOARDING: "1",
       },

@@ -888,7 +888,6 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             env: {
               ...NO_AUTH,
               HOME: home,
-              FX_AUTO_UPGRADE: "0",
               FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
             },
             stderrPath,
@@ -2758,7 +2757,6 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-restored-root-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_AUTO_UPGRADE: "0",
               FX_GATEWAY_BASE_URL: gateway.baseUrl,
               FX_GATEWAY_CHAT_URL: gateway.chatUrl,
               FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,

@@ -518,7 +518,6 @@ pub const RenderContext = struct {
     info_panel: InfoPanelProjection = .{},
     usage_menu: UsageMenuProjection = .{},
     workspace_menu: WorkspaceMenuProjection = .{},
-    upgrade_status: []const u8 = "",
     /// The agent indicator on the footer's right, such as "fx 2/3 ↓": the
     /// agent on screen and the key that opens the agent list. Empty with a
     /// single agent.

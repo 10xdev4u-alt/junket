@@ -169,7 +169,6 @@ class Process {
         VERCEL_OIDC_TOKEN: undefined,
         FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
         FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         FX_DEBUG_RECORD: undefined,
         FX_DEBUG_RECORD_SILENT_BANNER: undefined,

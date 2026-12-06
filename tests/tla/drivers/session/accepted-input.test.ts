@@ -237,7 +237,6 @@ function gatewayEnv(home: string, gateway: ReturnType<typeof startDynamicFakeGat
     FX_PERMISSION_MODE: "full-access",
     FX_DISABLE_KEYCHAIN: "1",
     FX_SOUND: "0",
-    FX_AUTO_UPGRADE: "0",
     NO_COLOR: "1",
   };
 }

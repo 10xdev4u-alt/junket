@@ -94,7 +94,6 @@ test.skipIf(!canRun())("a closed window resumes an instance's turn that ran whil
     FX_GATEWAY_BASE_URL: gateway.baseUrl,
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     FX_SOUND: "0",
     NO_COLOR: "1",
   };
@@ -189,7 +188,6 @@ test.skipIf(!canRun())("Esc after a SIGTERM close's save leaves main's turn open
     FX_GATEWAY_BASE_URL: gateway.baseUrl,
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     FX_SOUND: "0",
     NO_COLOR: "1",
     FX_TRACE_LOG: trace,

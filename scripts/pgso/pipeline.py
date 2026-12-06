@@ -387,7 +387,6 @@ def _runtime_environment(paths: PipelinePaths) -> dict[str, str]:
     environment = hermetic_environment(paths.runtime_home)
     environment.update(
         {
-            "FX_AUTO_UPGRADE": "0",
             "FX_TEST_SKIP_ONBOARDING": "1",
             "FX_SOUND": "0",
             "HOME": str(paths.runtime_home),

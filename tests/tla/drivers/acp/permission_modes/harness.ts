@@ -241,7 +241,6 @@ export class Fixture {
       AI_GATEWAY_API_KEY: "acp-modes-fake-key",
       FX_DISABLE_KEYCHAIN: "1",
       FX_TEST_SKIP_ONBOARDING: "1",
-      FX_AUTO_UPGRADE: "0",
       FX_SOUND: "0",
       FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
       FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,

@@ -1280,12 +1280,8 @@ pub const Runtime = struct {
     }
 
     /// Queues a message behind the child's running turn. A call replayed
-    /// with the same operation is queued once. Once fx waits to restart, it
-    /// refuses: fx would exit without the message. Ctrl+G reads the waiting
-    /// messages again under this lock after it asks the turns to stop
-    /// (`app_upgrade_runtime` `applyReadyUpgradeWithDeps`), so each one is
-    /// either seen there or refused here
-    /// (`tests/tla/recovery/RestartWait.tla` NoMailLostAtExit).
+    /// with the same operation is queued once. While an exit waits for the
+    /// held turns to stop, it refuses: fx would exit without the message.
     fn queuePendingLocked(
         self: *Runtime,
         child_id: []const u8,

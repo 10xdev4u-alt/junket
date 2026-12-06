@@ -135,7 +135,6 @@ async function observe(bin: string, crash: boolean): Promise<{ live: Item[]; rep
     FX_GATEWAY_BASE_URL: gateway.baseUrl,
     FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_AUTO_UPGRADE: "0",
     FX_PERMISSION_MODE: "full-access",
     FX_SOUND: "0",
   };

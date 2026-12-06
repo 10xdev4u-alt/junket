@@ -102,7 +102,6 @@ function envFor(root: Root, gateway: Gateway) {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-shared-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_AUTO_UPGRADE: "0",
     FX_PERMISSION_MODE: "auto",
     FX_DISABLE_KEYCHAIN: "1",
     FX_GATEWAY_BASE_URL: gateway.baseUrl,

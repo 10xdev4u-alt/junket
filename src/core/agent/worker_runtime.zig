@@ -179,7 +179,6 @@ pub const outside_turn_settings = [_]OutsideSetting{
     .{ .field = "fast_mode_source", .reason = "where fast mode came from, for saving preferences" },
     .{ .field = "slash_menu_categories", .reason = "a terminal preference" },
     .{ .field = "collapse_tool_calls", .reason = "a terminal preference" },
-    .{ .field = "auto_upgrade", .reason = "an update preference" },
     .{ .field = "rex_resume_rule", .reason = "a terminal preference" },
     .{ .field = "update_channel", .reason = "an update preference" },
     .{ .field = "prompt_history_enabled", .reason = "a terminal preference" },

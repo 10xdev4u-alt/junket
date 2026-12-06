@@ -262,7 +262,6 @@ THREAD_STARTS_BEFORE: tuple[tuple[str, str], ...] = (
     ("src/core/terminal/client.zig", "admit"),
     ("src/core/terminal/client.zig", "workerMain"),
     ("src/core/terminal/shell_snapshot.zig", "startCaptureLocked"),
-    ("src/core/upgrade/auto_upgrade.zig", "start"),
     ("src/core/upgrade/upgrade_helpers.zig", "start"),
     ("src/core/upgrade/upgrade_runtime.zig", "runInner"),
     ("src/core/workspace/capture_store.zig", "captureBesideFifo"),

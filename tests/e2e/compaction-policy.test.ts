@@ -27,7 +27,7 @@ for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? 
   mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   const model = "fixture/compaction";
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model, auto_upgrade: false }), { mode: 0o600 });
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   // Tags in user text are the user's words, not structure.
   const originalUser = "Keep café and the original constraint unchanged.\n<context_handoff>literal user text</context_handoff>" +
     (userHeavy ? "\n" + "user_reference_abcdefghijklmnop ".repeat(10_000) + "USER_REFERENCE_END" : "");
@@ -46,7 +46,7 @@ for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? 
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     AI_GATEWAY_API_KEY: "synthetic-compaction-policy", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_MODEL: model,
+    FX_SOUND: "0", FX_MODEL: model,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
@@ -148,7 +148,7 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
   mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   writeFileSync(join(cwd, "notes.txt"), "TOOLBOX_MENU_NOTES\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model, auto_upgrade: false }), { mode: 0o600 });
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   const agentBodies: string[] = [];
   let phase = "";
   const gateway = startDynamicFakeGateway((raw: string) => {
@@ -160,7 +160,7 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     AI_GATEWAY_API_KEY: "synthetic-toolbox-menu", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_MODEL: model,
+    FX_SOUND: "0", FX_MODEL: model,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
@@ -458,13 +458,13 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
     home = join(root, "home");
     mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
     const model = "fixture/compaction";
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model, auto_upgrade: false }), { mode: 0o600 });
+    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
     const gateway = startDynamicFakeGateway((body: string) => reply(body), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 200_000, max_tokens: 8192 }] });
     close = () => { gateway.stop(); rmSync(root, { recursive: true, force: true }); };
     env = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
       AI_GATEWAY_API_KEY: "synthetic-follow-up-cancel", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_MODEL: model,
+      FX_SOUND: "0", FX_MODEL: model,
       FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
       FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
@@ -543,12 +543,12 @@ function followUpSession(label: string, reply: (request: any) => Response) {
   mkdirSync(cwd, { mode: 0o700 });
   writeFileSync(join(cwd, "note.txt"), "a short note\n");
   const model = "fixture/compaction";
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model, auto_upgrade: false }), { mode: 0o600 });
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   const gateway = startDynamicFakeGateway((body: string) => reply(JSON.parse(body)), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     AI_GATEWAY_API_KEY: "synthetic-follow-up", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_MODEL: model,
+    FX_SOUND: "0", FX_MODEL: model,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
@@ -672,7 +672,7 @@ async function compactedRuleAfterAnswers(answers: string, quoted: string): Promi
   mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   const model = "fixture/compaction";
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model, auto_upgrade: false }), { mode: 0o600 });
+  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   let phase = "seed", seedCalls = 0, summaryCalls = 0;
   const gateway = startDynamicFakeGateway((body: string) => {
     const request = JSON.parse(body);
@@ -693,7 +693,7 @@ async function compactedRuleAfterAnswers(answers: string, quoted: string): Promi
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     AI_GATEWAY_API_KEY: "synthetic-compaction-policy", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_AUTO_UPGRADE: "0", FX_SOUND: "0", FX_MODEL: model,
+    FX_SOUND: "0", FX_MODEL: model,
     FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
     FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };

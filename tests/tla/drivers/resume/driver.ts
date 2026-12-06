@@ -422,7 +422,6 @@ class Run {
         HOME: this.home,
         AI_GATEWAY_API_KEY: "fake-resume-driver-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_AUTO_UPGRADE: "0",
         FX_SOUND: "0",
         NO_COLOR: "1",
         FX_MODEL: this.helpers.FAKE_GATEWAY_MODEL,

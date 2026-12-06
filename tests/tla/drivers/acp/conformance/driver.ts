@@ -95,7 +95,6 @@ function fxEnvironment(run: Run, gateway: Gateway, extra: Record<string, string>
     NO_COLOR: "1",
     FX_SOUND: "0",
     FX_DISABLE_KEYCHAIN: "1",
-    FX_AUTO_UPGRADE: "0",
     FX_E2E_DISABLE_DOTENV: "1",
     FX_TEST_SKIP_ONBOARDING: "1",
     AI_GATEWAY_API_KEY: "acp-conformance-fake-key",

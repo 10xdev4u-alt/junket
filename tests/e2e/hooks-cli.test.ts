@@ -53,7 +53,6 @@ function createRoot(hooks: unknown = GUARD_HOOKS): Root {
       FX_HOME: profile,
       HOME: home,
       FX_DISABLE_KEYCHAIN: "1",
-      FX_AUTO_UPGRADE: "0",
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
       AI_AGENT: undefined,
