@@ -10,7 +10,7 @@ The code in `src/` is still the inherited upstream tree (docs/README.md:3-5). Ph
 
 Start each change from the latest tip of the branch it will land on, and keep each pull request to one change (RULES.md:82). Put formatting, renames, and cleanup that the change does not need into their own pull requests, so each change can be reviewed and reverted on its own. Answer the design questions in `AGENTS.md` before you write code for a feature: which module owns the behavior, what its typed contract is, and which tests and documents land with it.
 
-You need Zig 0.17.1, because the repository pins that version (build.zig.zon:28) and CI installs exactly that version (`.github/workflows/ci.yml:38-40`). A neighboring version can compile without warning, which is why the pin is enforced by a machine rather than by memory (`.github/workflows/ci.yml:96-98`). See `docs/DEVELOPMENT.md` for the local loop that respects the pin on a small machine.
+You need Zig 0.17.1, because the repository pins that version (build.zig.zon:28) and CI installs exactly that version in both jobs that use Zig (`.github/workflows/ci.yml:94-96`, `.github/workflows/ci.yml:152-156`). A neighboring version can compile without warning, which is why the pin is enforced by a machine rather than by memory. See `docs/DEVELOPMENT.md` for the local loop that respects the pin on a small machine.
 
 ## Commits
 
@@ -20,7 +20,7 @@ Sign every commit before you push it. Branch protection on `main` requires verif
 
 ## Opening a pull request
 
-Open the pull request as a draft as soon as the focused local checks pass, so CI starts while you finish the description (`.github/workflows/ci.yml:9-10`). CI runs on draft pull requests, because the workflow triggers on `pull_request` with no draft exclusion and cancels a superseded run only when a newer push arrives on the same pull request (`.github/workflows/ci.yml:12-16`).
+Open the pull request as a draft as soon as the focused local checks pass, so CI starts while you finish the description (`.github/workflows/ci.yml:15`). CI runs on draft pull requests, because the workflow triggers on `pull_request` with no draft exclusion (`.github/workflows/ci.yml:15`) and cancels a superseded run only when a newer push arrives on the same pull request (`.github/workflows/ci.yml:18-22`).
 
 Write the title as a plain imperative sentence with no bracketed prefix, because the type belongs in a label rather than in the title (AGENTS.md:350). Fill in the template rather than deleting its sections (`.github/PULL_REQUEST_TEMPLATE.md:1-26`). The Change section says what is different after the merge in one paragraph, the Why section names the problem and links the issue it closes, and the Verification section records the commands you ran and what they printed, because the template states that the words "Tests pass" alone are not evidence (`.github/PULL_REQUEST_TEMPLATE.md:1-13`). The template checklist asks for a successful build, passing focused tests, a run of the built binary through the changed path, and passing boundary scripts (`.github/PULL_REQUEST_TEMPLATE.md:15-18`). The Risk section says what the change can break and what would show that it broke, and the Rules section names the `RULES.md` ids the change obeys or moves (`.github/PULL_REQUEST_TEMPLATE.md:20-26`). Read the whole diff before you open the pull request (RULES.md:81).
 
@@ -49,22 +49,28 @@ The merge requires the checks, not an approval. Branch protection on `main` requ
 
 ## CI checks
 
-The Linux workflow named `CI` runs on every change (`.github/workflows/ci.yml:1-10`). It runs on pushes to `main`, on every pull request including drafts, and on manual dispatch, and it runs with contents read permission (`.github/workflows/ci.yml:6-19`). The workflow has three jobs, and the third job exists so that branch protection has one stable name to require (`.github/workflows/ci.yml:143-157`).
+The Linux workflow named `CI` runs on every change (`.github/workflows/ci.yml:1-16`). It runs on pushes to `main`, on every pull request including drafts, and on manual dispatch, and it runs with contents read permission (`.github/workflows/ci.yml:12-25`). The workflow has four jobs: `Changed paths`, `Checks`, the three `Unit tests` shards, and the `Build and test` gate. The gate exists so that branch protection has one stable name to require while the unit job is a matrix (`.github/workflows/ci.yml:204-228`).
 
 | Check | What it runs |
 | --- | --- |
-| `Build and test` | The gate job that requires the checks job and the unit job to both succeed (`.github/workflows/ci.yml:143-157`) |
+| `Build and test` | The gate job that requires `Changed paths` and `Checks` to succeed, and either a successful unit job or a skipped one that `Changed paths` marked as having no code (`.github/workflows/ci.yml:204-228`) |
 | `Commit messages` | Every commit subject and body on the pull request, through the workflow at `.github/workflows/commits.yml` (`.github/workflows/commits.yml:8-9`, `.github/workflows/commits.yml:30-34`) |
 
 Those two checks are the required checks on `main`. A result counts only for the exact commit it ran on, so each new push needs a new passing run. When CI fails, push the smallest fix to the same pull request and wait for a passing run on the new commit.
 
+### The changed-path job
+
+`Changed paths` diffs the base against the head and sets one output, `code` (`.github/workflows/ci.yml:35-83`). It is prose-only when every changed path is under `docs/` or is a root-level `*.md`; anything else, including a markdown fixture inside a test directory, counts as code (`.github/workflows/ci.yml:66-83`). A manual dispatch has no range, so it always runs everything (`.github/workflows/ci.yml:60-65`).
+
+Its only effect is that the unit job skips when `code` is false (`.github/workflows/ci.yml:130-131`). The gate accepts a skipped unit job only when that output says false, so a change that fails to compute its range runs the suite instead of silently skipping it (`.github/workflows/ci.yml:220-228`). The `Checks` job runs in every case: formatting, the boundary scripts, CLI shape, and the public surface still report for a documentation pull request.
+
 ### The checks job
 
-The `Checks` job runs on `ubuntu-latest` with a fifteen minute timeout, and it needs no build (`.github/workflows/ci.yml:31-40`). It checks formatting with `zig fmt --check src/` (`.github/workflows/ci.yml:42-43`). It then runs every `scripts/check-*.sh` boundary script with `bash`, and it deliberately skips `scripts/check-provider-versions.sh`, because that script asks npm for other vendors' releases and says nothing about this tree until the strip phase removes those providers (`.github/workflows/ci.yml:45-58`). It runs the CLI shape check with `python3 -m scripts.check_cli_shape` (`.github/workflows/ci.yml:60-61`), and it runs the public surface check that rejects personal paths and internal slugs (`.github/workflows/ci.yml:63-64`). Finally it runs the tests for the commit message checker, so a check that passes everything fails here first (`.github/workflows/ci.yml:66-70`).
+The `Checks` job runs on `ubuntu-latest` with a fifteen minute timeout, and it needs no build (`.github/workflows/ci.yml:87-92`). It checks formatting with `zig fmt --check src/` (`.github/workflows/ci.yml:98-99`). It then runs every `scripts/check-*.sh` boundary script with `bash`, and it deliberately skips `scripts/check-provider-versions.sh`, because that script asks npm for other vendors' releases and says nothing about this tree until the strip phase removes those providers (`.github/workflows/ci.yml:104-114`). It runs the CLI shape check with `python3 -m scripts.check_cli_shape` (`.github/workflows/ci.yml:116-117`), and it runs the public surface check that rejects personal paths and internal slugs (`.github/workflows/ci.yml:119-120`). Finally it runs the tests for the commit message checker, so a check that passes everything fails here first (`.github/workflows/ci.yml:125-126`).
 
 ### The unit test shards
 
-The `unit` job runs the ReleaseSafe unit suite in three shards that run side by side (`.github/workflows/ci.yml:26`, `.github/workflows/ci.yml:72-85`). Each shard receives a third of the tests by name, and `scripts/unit_test_shards.py` writes the import list and the filter list that split the suite (`.github/workflows/ci.yml:128-140`). One unsharded job took about 55 minutes before the split, and the per shard timeout of 2100 seconds exists to catch a hang in a third of the suite rather than to allow a slow runner (`.github/workflows/ci.yml:22-26`, `.github/workflows/ci.yml:88-90`). The job installs Zig 0.17.1, restores a cache keyed by shard, and installs `zsh` and `tmux` for the tests that need them (`.github/workflows/ci.yml:96-118`).
+The `unit` job runs the ReleaseSafe unit suite in three shards that run side by side, and it runs only when the changed-path job found code (`.github/workflows/ci.yml:32`, `.github/workflows/ci.yml:128-143`). Each shard receives a third of the tests by name, and `scripts/unit_test_shards.py` writes the import list and the filter list that split the suite (`.github/workflows/ci.yml:186-199`). One unsharded job took about 55 minutes before the split, and the per shard timeout of 2100 seconds exists to catch a hang in a third of the suite rather than to allow a slow runner (`.github/workflows/ci.yml:28-32`, `.github/workflows/ci.yml:146-148`). The job installs Zig 0.17.1, restores a cache keyed by shard, and installs `zsh` and `tmux` for the tests that need them (`.github/workflows/ci.yml:150-176`).
 
 ### The model check job
 
@@ -76,12 +82,12 @@ The model check job is not one of the two required checks on `main`, so it repor
 
 Mark the pull request ready only when all of the following hold for its current commit:
 
-1. The `Build and test` check passed on this exact commit (`.github/workflows/ci.yml:143-157`).
+1. The `Build and test` check passed on this exact commit (`.github/workflows/ci.yml:204-228`).
 2. The `Commit messages` check passed on this exact commit (`.github/workflows/commits.yml:20`).
 3. You ran `./zig-out/bin/fx` from this checkout through the changed behavior and observed the behavior the pull request describes (`.github/PULL_REQUEST_TEMPLATE.md:17`).
 4. The diff against the base contains only the files this change needs, and the documentation that describes the behavior is up to date in the same pull request.
 
-A queued, cancelled, skipped, or failed run does not count, and neither does a run on an earlier commit.
+A queued, cancelled, or failed run does not count, and neither does a run on an earlier commit. A skipped unit job is different: it is a pass only when the changed-path job proved there was no code, and the gate is never skipped.
 
 ## Documentation
 
