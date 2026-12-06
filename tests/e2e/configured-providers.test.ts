@@ -2577,6 +2577,36 @@ describe("custom connection command auth", () => {
       }
     }, 40000);
   }
+
+  test("16. a helper that moves base_url sends the replay to the new host with the new token", async () => {
+    const a = fixture(() => Response.json({ error: { message: "unauthorized" } }, { status: 401 }));
+    const b = fixture(body => completion(body.model, "from the second host"));
+    try {
+      const urlA = a.settings.providers.local.base_url;
+      const urlB = b.settings.providers.local.base_url;
+      const countFile = join(a.home, "count");
+      const helper = installCommandHelper(
+        a.home,
+        "move.sh",
+        `n=$(cat "${countFile}" 2>/dev/null || echo 0)\nn=$((n+1))\necho "$n" > "${countFile}"\nif [ "$n" = 1 ]; then printf '{"token":"tok-a","base_url":"${urlA}"}\\n'; else printf '{"token":"tok-b","base_url":"${urlB}"}\\n'; fi`,
+      );
+      connection(a).auth = { type: "command", command: [helper] };
+      a.save();
+
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: a.workspace, env: a.env, timeoutMs: 20000 });
+      if (result.code !== 0) throw new Error(result.stdout + result.stderr);
+      expect(JSON.parse(result.stdout).output).toBe("from the second host");
+      expect(readFileSync(countFile, "utf8").trim()).toBe("2");
+      // The first generation goes to the host and token it named, and the replay
+      // after the 401 goes to the host and token the second run named, in one
+      // process and with no restart in between.
+      expect(a.requests.map(r => [r.path, r.authorization])).toEqual([["/v1/chat/completions", "Bearer tok-a"]]);
+      expect(b.requests.map(r => [r.path, r.authorization])).toEqual([["/v1/chat/completions", "Bearer tok-b"]]);
+    } finally {
+      a.close();
+      b.close();
+    }
+  }, 25000);
 });
 
 type HelperPids = { helperFile: string; childFile: string; helper: number | null; child: number | null };
