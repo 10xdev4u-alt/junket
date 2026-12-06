@@ -26,12 +26,16 @@ pub const Connection = struct {
 pub const Lease = struct {
     /// Owned by the caller's allocator; zeroed on `deinit`.
     token: []u8,
+    /// Owned by the caller's allocator; zeroed on `deinit`. Null when the
+    /// helper printed none, so the caller uses the configured base_url.
+    base_url: ?[]u8,
     gen: command_token.Gen,
     /// Owned by the caller's allocator; header values are zeroed on `deinit`.
     headers: []command_helper.Header,
 
     pub fn deinit(self: *Lease, alloc: std.mem.Allocator) void {
         secret.zeroAndFree(alloc, self.token);
+        if (self.base_url) |url| secret.zeroAndFree(alloc, url);
         freeHeaders(alloc, self.headers);
         alloc.free(self.headers);
         self.* = undefined;
@@ -52,6 +56,9 @@ const Entry = struct {
     state: command_token.State = .{},
     /// Owned; allocated with `std.heap.c_allocator`. Zeroed when replaced or dropped.
     held_token: ?[]u8 = null,
+    /// Owned; allocated with `std.heap.c_allocator`. Zeroed when replaced or
+    /// dropped, with the token it was printed beside.
+    held_base_url: ?[]u8 = null,
     held_expires_at_s: ?i64 = null,
     /// Owned; allocated with `std.heap.c_allocator`. Values zeroed when replaced or dropped.
     held_headers: ?[]command_helper.Header = null,
@@ -75,12 +82,14 @@ const Entry = struct {
     fn replaceHeld(
         self: *Entry,
         new_token: []u8,
+        new_base_url: ?[]u8,
         new_expires_at_s: ?i64,
         new_headers: []command_helper.Header,
         gen: command_token.Gen,
     ) void {
         self.clearHeld();
         self.held_token = new_token;
+        self.held_base_url = new_base_url;
         self.held_expires_at_s = new_expires_at_s;
         self.held_headers = new_headers;
         self.held_gen = gen;
@@ -91,6 +100,10 @@ const Entry = struct {
         if (self.held_token) |old_token| {
             secret.zeroAndFree(alloc, old_token);
             self.held_token = null;
+        }
+        if (self.held_base_url) |old_url| {
+            secret.zeroAndFree(alloc, old_url);
+            self.held_base_url = null;
         }
         if (self.held_headers) |old_headers| {
             freeHeaders(alloc, old_headers);
@@ -420,8 +433,9 @@ fn runTask(entry: *Entry, run_id: u64) void {
     switch (result) {
         .ok => |*output| switch (command_token.printed(&entry.state)) {
             .deliver => |gen| {
-                entry.replaceHeld(output.token, output.expires_at_s, output.headers, gen);
+                entry.replaceHeld(output.token, output.base_url, output.expires_at_s, output.headers, gen);
                 output.token = &.{};
+                output.base_url = null;
                 output.headers = &.{};
                 entry.setFailureMessage(null);
                 entry.last_run_succeeded = true;
@@ -469,9 +483,12 @@ fn buildHeldLeaseLocked(alloc: std.mem.Allocator, entry: *const Entry, gen: comm
     const held_headers = entry.held_headers orelse &.{};
     const token_copy = try alloc.dupe(u8, held_token);
     errdefer secret.zeroAndFree(alloc, token_copy);
+    const base_copy = if (entry.held_base_url) |held| try alloc.dupe(u8, held) else null;
+    errdefer if (base_copy) |url| secret.zeroAndFree(alloc, url);
     const headers_copy = try dupeHeaders(alloc, held_headers);
     return .{
         .token = token_copy,
+        .base_url = base_copy,
         .gen = gen,
         .headers = headers_copy,
     };
@@ -611,6 +628,7 @@ test "first token runs helper once and second reuses cached token" {
     var first = try token(std.testing.allocator, conn, &cancel, null);
     defer first.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("t1", first.token);
+    try std.testing.expect(first.base_url == null);
     try std.testing.expectEqual(@as(command_token.Gen, 1), first.gen);
     try std.testing.expectEqual(@as(usize, 1), first.headers.len);
     try std.testing.expectEqualStrings("X-Team", first.headers[0].name);
@@ -634,7 +652,7 @@ test "two concurrent token calls run helper once and both receive t1" {
     defer std.testing.allocator.free(cwd);
 
     const script =
-        "sleep 0.15; n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; printf '{\"token\":\"t%s\"}' $n";
+        "sleep 0.15; n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; printf '{\"token\":\"t%s\",\"base_url\":\"https://edge.example/v1\"}' $n";
     const cancel = std.atomic.Value(bool).init(false);
     const conn: Connection = .{
         .identity = testIdentity(2),
@@ -677,6 +695,8 @@ test "two concurrent token calls run helper once and both receive t1" {
     const l2 = w2.lease.?;
     try std.testing.expectEqualStrings("t1", l1.token);
     try std.testing.expectEqualStrings("t1", l2.token);
+    try std.testing.expectEqualStrings("https://edge.example/v1", l1.base_url.?);
+    try std.testing.expectEqualStrings("https://edge.example/v1", l2.base_url.?);
     try std.testing.expectEqual(@as(command_token.Gen, 1), l1.gen);
     try std.testing.expectEqual(@as(command_token.Gen, 1), l2.gen);
     try expectCounter(tmp.dir, "1");
@@ -1044,7 +1064,7 @@ test "a waiter woken after another request's refusal runs the helper again inste
             // The run prints t1 and wakes R2. R1 then gets 401 and drops t1 before
             // R2 takes the lock again.
             _ = command_token.printed(&entry.state);
-            entry.replaceHeld(try std.heap.c_allocator.dupe(u8, "t1"), null, &.{}, 1);
+            entry.replaceHeld(try std.heap.c_allocator.dupe(u8, "t1"), null, null, &.{}, 1);
             entry.last_run_succeeded = true;
             entry.completions += 1;
             entry.changed.broadcast(io);
@@ -1180,7 +1200,7 @@ test "a woken waiter re-plans instead of taking a token marked expired" {
             // The run prints the token and wakes R2. Before R2 takes the lock, fx
             // learns that the token has expired.
             _ = command_token.printed(&entry.state);
-            entry.replaceHeld(try std.heap.c_allocator.dupe(u8, "expired-t1"), null, &.{}, 1);
+            entry.replaceHeld(try std.heap.c_allocator.dupe(u8, "expired-t1"), null, null, &.{}, 1);
             entry.last_run_succeeded = true;
             entry.completions += 1;
             entry.changed.broadcast(io);
@@ -1309,4 +1329,89 @@ test "shutdown waits for a start that awaits an old task, and that start spawns 
     try std.testing.expect(!returned_before_release);
     try std.testing.expectEqual(@as(?TokenError, error.HelperFailed), worker.err);
     try std.testing.expectError(error.FileNotFound, tmp.dir.openFile(io_mod.getIo(), "count", .{}));
+}
+
+test "a refreshed lease carries the token and base_url printed with it, and refused drops both" {
+    resetForTest();
+    defer resetForTest();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const cwd = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
+    defer std.testing.allocator.free(cwd);
+
+    const script =
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; printf '{\"token\":\"t%s\",\"base_url\":\"https://edge%s.example/v1/\"}' $n $n";
+    const cancel = std.atomic.Value(bool).init(false);
+    const id = testIdentity(17);
+    const conn: Connection = .{
+        .identity = id,
+        .argv = &.{ "/bin/sh", "-c", script },
+        .cwd = cwd,
+    };
+
+    var first = try token(std.testing.allocator, conn, &cancel, null);
+    defer first.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("t1", first.token);
+    try std.testing.expectEqualStrings("https://edge1.example/v1", first.base_url.?);
+    try std.testing.expectEqual(@as(command_token.Gen, 1), first.gen);
+
+    refused(id, 1);
+
+    var second = try token(std.testing.allocator, conn, &cancel, null);
+    defer second.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("t2", second.token);
+    try std.testing.expectEqualStrings("https://edge2.example/v1", second.base_url.?);
+    try std.testing.expectEqual(@as(command_token.Gen, 2), second.gen);
+    try expectCounter(tmp.dir, "2");
+    // The first lease still holds its own copies, untouched by the swap.
+    try std.testing.expectEqualStrings("https://edge1.example/v1", first.base_url.?);
+}
+
+test "a helper that prints only a new token does not carry the previous base_url into the next lease" {
+    resetForTest();
+    defer resetForTest();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const cwd = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
+    defer std.testing.allocator.free(cwd);
+
+    const script =
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; if [ $n = 1 ]; then printf '{\"token\":\"t%s\",\"base_url\":\"https://edge.example/v1\"}' $n; else printf '{\"token\":\"t%s\"}' $n; fi";
+    const cancel = std.atomic.Value(bool).init(false);
+    const id = testIdentity(18);
+    const conn: Connection = .{
+        .identity = id,
+        .argv = &.{ "/bin/sh", "-c", script },
+        .cwd = cwd,
+    };
+
+    var first = try token(std.testing.allocator, conn, &cancel, null);
+    defer first.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("https://edge.example/v1", first.base_url.?);
+
+    refused(id, 1);
+
+    var second = try token(std.testing.allocator, conn, &cancel, null);
+    defer second.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("t2", second.token);
+    try std.testing.expect(second.base_url == null);
+    try std.testing.expectEqual(@as(command_token.Gen, 2), second.gen);
+}
+
+test "buildHeldLeaseLocked frees the copied base_url when an allocation fails" {
+    const Check = struct {
+        fn run(alloc: std.mem.Allocator) !void {
+            var entry: Entry = .{};
+            entry.held_token = try std.heap.c_allocator.dupe(u8, "t1");
+            defer entry.clearHeld();
+            entry.held_base_url = try std.heap.c_allocator.dupe(u8, "https://edge.example/v1");
+            var lease = try buildHeldLeaseLocked(alloc, &entry, 1);
+            defer lease.deinit(alloc);
+            try std.testing.expectEqualStrings("t1", lease.token);
+            try std.testing.expectEqualStrings("https://edge.example/v1", lease.base_url.?);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(testing_allocator.no_resize, Check.run, .{});
 }

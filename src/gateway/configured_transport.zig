@@ -197,9 +197,10 @@ pub fn send(alloc: Allocator, definition: *const definitions.Definition, request
             error.TooManyConnections => error.ConfiguredCommandAuthLimit,
         };
         defer lease.deinit(alloc);
+        const base_url = lease.base_url orelse definition.base_url;
         var headers = try Headers.resolve(alloc, definition, lease.headers);
         defer headers.deinit(alloc);
-        var result = try postAndClassify(alloc, definition, request, lease.token, &headers, payload, consume);
+        var result = try postAndClassify(alloc, definition, base_url, request, lease.token, &headers, payload, consume);
         if (result == .failed and result.failed.http_status == .unauthorized) {
             command_auth.refused(definition.binding_identity(), lease.gen);
             result.failed.renews_credential_on_replay = true;
@@ -210,12 +211,13 @@ pub fn send(alloc: Allocator, definition: *const definitions.Definition, request
     // Before anything is sent: a header that cannot be filled in fails here.
     var headers = try Headers.resolve(alloc, definition, &.{});
     defer headers.deinit(alloc);
-    return postAndClassify(alloc, definition, request, token, &headers, payload, consume);
+    return postAndClassify(alloc, definition, definition.base_url, request, token, &headers, payload, consume);
 }
 
 fn postAndClassify(
     alloc: Allocator,
     definition: *const definitions.Definition,
+    base_url: []const u8,
     request: streams.ModelRequest,
     token: ?[]const u8,
     headers: *const Headers,
@@ -224,7 +226,7 @@ fn postAndClassify(
 ) !streams.Result {
     // The wait the request is in, so a bound that runs out can name itself.
     var wait: request_deadlines.Wait = .connecting;
-    return post(alloc, definition, request, token, headers, payload, consume, &wait) catch |err| {
+    return post(alloc, definition, base_url, request, token, headers, payload, consume, &wait) catch |err| {
         request.attempt_evidence.network_failure = client_mod.networkFailureEvidence(err, request.delivery.load());
         if (request.cancel_flag.load(.seq_cst)) return error.Cancelled;
         if (request.deadline) |deadline| if (expired(deadline)) return error.Timeout;
@@ -241,6 +243,7 @@ fn postAndClassify(
 fn post(
     alloc: Allocator,
     definition: *const definitions.Definition,
+    base_url: []const u8,
     request: streams.ModelRequest,
     token: ?[]const u8,
     headers: *const Headers,
@@ -248,7 +251,7 @@ fn post(
     consume: ConsumeFn,
     wait: *request_deadlines.Wait,
 ) !streams.Result {
-    const url = try definition.request_url(alloc);
+    const url = try definitions.join_url(alloc, base_url, definition.protocol.request_path());
     defer alloc.free(url);
     const authorization = if (token) |value| try secret.allocPrint(alloc, "Bearer {s}", .{value}) else null;
     defer if (authorization) |value| secret.zeroAndFree(alloc, value);
@@ -437,8 +440,9 @@ pub fn fetchModelIds(alloc: Allocator, definition: *const definitions.Definition
         defer headers.deinit(alloc);
         const authorization = try alloc.print("Bearer {s}", .{lease.token});
         defer secret.zeroAndFree(alloc, authorization);
+        const base_url = lease.base_url orelse definition.base_url;
         var status: ?std.http.Status = null;
-        const result = try fetchModelsWithAuth(alloc, definition, cancel, deadline, bound_ms, authorization, headers.list, &status);
+        const result = try fetchModelsWithAuth(alloc, definition, base_url, cancel, deadline, bound_ms, authorization, headers.list, &status);
         if (result == .failure and result.failure == .http_status and status == .unauthorized) {
             command_auth.refused(definition.binding_identity(), lease.gen);
         }
@@ -461,12 +465,13 @@ pub fn fetchModelIds(alloc: Allocator, definition: *const definitions.Definition
         },
         .command => return .{ .failure = .credential },
     }
-    return fetchModelsWithAuth(alloc, definition, cancel, deadline, bound_ms, authorization, headers.list, null);
+    return fetchModelsWithAuth(alloc, definition, definition.base_url, cancel, deadline, bound_ms, authorization, headers.list, null);
 }
 
 fn fetchModelsWithAuth(
     alloc: Allocator,
     definition: *const definitions.Definition,
+    base_url: []const u8,
     cancel: *std.atomic.Value(bool),
     deadline: std.Io.Clock.Timestamp,
     bound_ms: u32,
@@ -474,7 +479,7 @@ fn fetchModelsWithAuth(
     headers: []const std.http.Header,
     status_out: ?*?std.http.Status,
 ) Allocator.Error!ModelsResult {
-    const url = try definition.models_url(alloc);
+    const url = try definitions.join_url(alloc, base_url, "/models");
     defer alloc.free(url);
     var operation = ModelsOperation{ .alloc = alloc, .url = url, .authorization = authorization, .headers = headers };
     var response = client_mod.runBoundedHttpOperation(ModelsResponse, alloc, cancel, deadline, &operation) catch |err| switch (err) {
@@ -874,6 +879,149 @@ test "configured command auth marks 401 for replay and next send reruns helper" 
     try std.testing.expect(std.mem.find(u8, server.headAt(1), "Bearer tok-2\r\n") != null);
 }
 
+test "configured command auth sends to the base_url its helper printed" {
+    command_auth.resetForTest();
+    defer command_auth.resetForTest();
+
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const home = try io.dirRealpathAlloc(alloc, tmp.dir, ".");
+    defer alloc.free(home);
+    const env = try raw_answer_testing.Env.install(alloc, &.{.{ "HOME", home }});
+    defer env.deinit();
+
+    const answer_a = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 2\r\nConnection: close\r\n\r\naa";
+    var server_a = try CaptureServer.start(alloc, &.{answer_a});
+    defer server_a.deinit();
+    var server_b = try CaptureServer.start(alloc, &.{ok_http_answer});
+    defer server_b.deinit();
+    const url_a = try server_a.url(alloc, "/v1");
+    defer alloc.free(url_a);
+    const url_b = try server_b.url(alloc, "/v1");
+    defer alloc.free(url_b);
+
+    const script_path = try alloc.print("{s}/helper.sh", .{home});
+    defer alloc.free(script_path);
+    const script = try alloc.print("printf '{{\"token\":\"tok-1\",\"base_url\":\"{s}\"}}'", .{url_b});
+    defer alloc.free(script);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "helper.sh", .data = script });
+    const json = try alloc.print(
+        "{{\"local\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"{s}\",\"auth\":{{\"type\":\"command\",\"command\":[\"/bin/sh\",\"{s}\"]}}}}}}",
+        .{ url_a, script_path },
+    );
+    defer alloc.free(json);
+    var registry = try definitions.Registry.parse_json(alloc, json);
+    defer registry.deinit(alloc);
+
+    var cancel = std.atomic.Value(bool).init(false);
+    var result = try sendTestCommandRequest(alloc, registry.get("local").?, &cancel);
+    defer result.deinit(alloc);
+    try server_b.finish();
+
+    try std.testing.expectEqualStrings("ok", result.completed.completion.content.?);
+    try std.testing.expectEqual(@as(usize, 0), server_a.state.count);
+    const head = server_b.headAt(0);
+    try std.testing.expect(std.mem.startsWith(u8, head, "POST /v1/chat/completions"));
+    try std.testing.expect(std.mem.find(u8, head, "Bearer tok-1\r\n") != null);
+}
+
+test "configured command auth falls back to the settings base_url when the helper prints none" {
+    command_auth.resetForTest();
+    defer command_auth.resetForTest();
+
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const home = try io.dirRealpathAlloc(alloc, tmp.dir, ".");
+    defer alloc.free(home);
+    const env = try raw_answer_testing.Env.install(alloc, &.{.{ "HOME", home }});
+    defer env.deinit();
+
+    var server = try CaptureServer.start(alloc, &.{ok_http_answer});
+    defer server.deinit();
+    const base_url = try server.url(alloc, "/v1");
+    defer alloc.free(base_url);
+
+    const script_path = try alloc.print("{s}/helper.sh", .{home});
+    defer alloc.free(script_path);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "helper.sh", .data = "printf '{\"token\":\"tok-1\"}'" });
+    const json = try alloc.print(
+        "{{\"local\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"{s}\",\"auth\":{{\"type\":\"command\",\"command\":[\"/bin/sh\",\"{s}\"]}}}}}}",
+        .{ base_url, script_path },
+    );
+    defer alloc.free(json);
+    var registry = try definitions.Registry.parse_json(alloc, json);
+    defer registry.deinit(alloc);
+
+    var cancel = std.atomic.Value(bool).init(false);
+    var result = try sendTestCommandRequest(alloc, registry.get("local").?, &cancel);
+    defer result.deinit(alloc);
+    try server.finish();
+
+    try std.testing.expectEqualStrings("ok", result.completed.completion.content.?);
+    try std.testing.expect(std.mem.find(u8, server.headAt(0), "Bearer tok-1\r\n") != null);
+}
+
+test "configured command auth 401 replay sends to the new base_url with the new token" {
+    command_auth.resetForTest();
+    defer command_auth.resetForTest();
+
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const home = try io.dirRealpathAlloc(alloc, tmp.dir, ".");
+    defer alloc.free(home);
+    const env = try raw_answer_testing.Env.install(alloc, &.{.{ "HOME", home }});
+    defer env.deinit();
+
+    var server_a = try CaptureServer.start(alloc, &.{unauthorized_http_answer});
+    defer server_a.deinit();
+    var server_b = try CaptureServer.start(alloc, &.{ok_http_answer});
+    defer server_b.deinit();
+    const url_a = try server_a.url(alloc, "/v1");
+    defer alloc.free(url_a);
+    const url_b = try server_b.url(alloc, "/v1");
+    defer alloc.free(url_b);
+
+    const script_path = try alloc.print("{s}/helper.sh", .{home});
+    defer alloc.free(script_path);
+    const script = try alloc.print(
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; if [ $n = 1 ]; then printf '{{\"token\":\"tok-1\",\"base_url\":\"{s}\"}}'; else printf '{{\"token\":\"tok-2\",\"base_url\":\"{s}\"}}'; fi",
+        .{ url_a, url_b },
+    );
+    defer alloc.free(script);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "helper.sh", .data = script });
+    const json = try alloc.print(
+        "{{\"local\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"{s}\",\"auth\":{{\"type\":\"command\",\"command\":[\"/bin/sh\",\"{s}\"]}}}}}}",
+        .{ url_a, script_path },
+    );
+    defer alloc.free(json);
+    var registry = try definitions.Registry.parse_json(alloc, json);
+    defer registry.deinit(alloc);
+    const def = registry.get("local").?;
+
+    var cancel = std.atomic.Value(bool).init(false);
+    var first = try sendTestCommandRequest(alloc, def, &cancel);
+    defer first.deinit(alloc);
+    try std.testing.expect(first == .failed);
+    try std.testing.expect(first.failed.renews_credential_on_replay);
+
+    var second = try sendTestCommandRequest(alloc, def, &cancel);
+    defer second.deinit(alloc);
+    try server_a.finish();
+    try server_b.finish();
+
+    try std.testing.expectEqualStrings("ok", second.completed.completion.content.?);
+    const count = try readTmpCounter(tmp.dir);
+    defer alloc.free(count);
+    try std.testing.expectEqualStrings("2", count);
+    try std.testing.expectEqual(@as(usize, 1), server_a.state.count);
+    try std.testing.expectEqual(@as(usize, 1), server_b.state.count);
+    try std.testing.expect(std.mem.find(u8, server_a.headAt(0), "Bearer tok-1\r\n") != null);
+    try std.testing.expect(std.mem.find(u8, server_b.headAt(0), "Bearer tok-2\r\n") != null);
+}
+
 test "configured command auth keeps settings headers ahead of matching helper headers" {
     command_auth.resetForTest();
     defer command_auth.resetForTest();
@@ -991,6 +1139,66 @@ test "configured command auth fetchModelIds sends token and drops cached token o
     try std.testing.expect(std.mem.find(u8, server.headAt(0), "Bearer tok-1\r\n") != null);
     try std.testing.expect(std.mem.find(u8, server.headAt(0), "X-H: hv\r\n") != null);
     try std.testing.expect(std.mem.find(u8, server.headAt(1), "Bearer tok-2\r\n") != null);
+}
+
+test "configured command auth fetchModelIds uses the base_url its helper printed" {
+    command_auth.resetForTest();
+    defer command_auth.resetForTest();
+
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const home = try io.dirRealpathAlloc(alloc, tmp.dir, ".");
+    defer alloc.free(home);
+    const env = try raw_answer_testing.Env.install(alloc, &.{.{ "HOME", home }});
+    defer env.deinit();
+
+    const answer_a = try alloc.print(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{{\"data\":[{{\"id\":\"a-model\"}}]}}",
+        .{"{\"data\":[{\"id\":\"a-model\"}]}".len},
+    );
+    defer alloc.free(answer_a);
+    const answer_b = try alloc.print(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{{\"data\":[{{\"id\":\"b-model\"}}]}}",
+        .{"{\"data\":[{\"id\":\"b-model\"}]}".len},
+    );
+    defer alloc.free(answer_b);
+    var server_a = try CaptureServer.start(alloc, &.{answer_a});
+    defer server_a.deinit();
+    var server_b = try CaptureServer.start(alloc, &.{answer_b});
+    defer server_b.deinit();
+    const url_a = try server_a.url(alloc, "/v1");
+    defer alloc.free(url_a);
+    const url_b = try server_b.url(alloc, "/v1");
+    defer alloc.free(url_b);
+
+    const script_path = try alloc.print("{s}/helper.sh", .{home});
+    defer alloc.free(script_path);
+    const script = try alloc.print("printf '{{\"token\":\"tok-1\",\"base_url\":\"{s}\"}}'", .{url_b});
+    defer alloc.free(script);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "helper.sh", .data = script });
+    const json = try alloc.print(
+        "{{\"local\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"{s}\",\"auth\":{{\"type\":\"command\",\"command\":[\"/bin/sh\",\"{s}\"]}},\"fetch_models\":true}}}}",
+        .{ url_a, script_path },
+    );
+    defer alloc.free(json);
+    var registry = try definitions.Registry.parse_json(alloc, json);
+    defer registry.deinit(alloc);
+
+    var result = try fetchModelIds(alloc, registry.get("local").?, null);
+    defer switch (result) {
+        .ids => |*ids| freeIds(alloc, ids),
+        .failure => {},
+    };
+    try server_b.finish();
+
+    try std.testing.expect(result == .ids);
+    try std.testing.expectEqual(@as(usize, 1), result.ids.items.len);
+    try std.testing.expectEqualStrings("b-model", result.ids.items[0]);
+    try std.testing.expectEqual(@as(usize, 0), server_a.state.count);
+    const head = server_b.headAt(0);
+    try std.testing.expect(std.mem.startsWith(u8, head, "GET /v1/models"));
+    try std.testing.expect(std.mem.find(u8, head, "Bearer tok-1\r\n") != null);
 }
 
 test "configured command auth masks token and helper header values in error detail" {

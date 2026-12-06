@@ -182,17 +182,17 @@ pub const Definition = struct {
 
     /// Caller owns the returned URL. base_url is already a validated API prefix.
     pub fn chat_url(self: Definition, alloc: Allocator) Allocator.Error![]u8 {
-        return std.mem.concat(alloc, u8, &.{ self.base_url, "/chat/completions" });
+        return join_url(alloc, self.base_url, "/chat/completions");
     }
 
     /// The URL model requests go to for the connection's protocol. Caller owns it.
     pub fn request_url(self: Definition, alloc: Allocator) Allocator.Error![]u8 {
-        return std.mem.concat(alloc, u8, &.{ self.base_url, self.protocol.request_path() });
+        return join_url(alloc, self.base_url, self.protocol.request_path());
     }
 
     /// The URL of the server's model list. Caller owns it.
     pub fn models_url(self: Definition, alloc: Allocator) Allocator.Error![]u8 {
-        return std.mem.concat(alloc, u8, &.{ self.base_url, "/models" });
+        return join_url(alloc, self.base_url, "/models");
     }
 
     /// Borrowed metadata; absence and unspecified fields remain unknown.
@@ -244,6 +244,12 @@ pub const Definition = struct {
         return hash.finalResult();
     }
 };
+
+/// The one place a configured request URL is built, so the settings' base_url
+/// and a helper-printed one cannot be joined two different ways. Caller owns it.
+pub fn join_url(alloc: Allocator, base: []const u8, path: []const u8) Allocator.Error![]u8 {
+    return std.mem.concat(alloc, u8, &.{ base, path });
+}
 
 pub const ModSource = struct {
     name: []const u8,
@@ -933,6 +939,13 @@ fn validate_url(url: []const u8) ParseError![]const u8 {
     return if (std.mem.endsWith(u8, url, "/")) url[0 .. url.len - 1] else url;
 }
 
+/// Validates a base URL a sign-in helper printed. The caller cannot act on why
+/// it failed — any rejection makes the helper's output unusable — so every
+/// rejection of `validate_url` collapses to the one error.
+pub fn validate_helper_base_url(url: []const u8) error{InvalidBaseUrl}![]const u8 {
+    return validate_url(url) catch return error.InvalidBaseUrl;
+}
+
 fn hash_part(hash: *std.crypto.hash.sha2.Sha256, part: []const u8) void {
     var length: [8]u8 = undefined;
     std.mem.writeInt(u64, &length, @intCast(part.len), .big);
@@ -1015,6 +1028,22 @@ test "configured provider URL policy and prefix normalization" {
     for (invalid) |url| try std.testing.expectError(error.InvalidBaseUrl, validate_url(url));
     const insecure = [_][]const u8{ "http://example.com", "ftp://example.com", "http://127.0.0.2", "http://127.1", "http://2130706433", "http://localhost.evil", "http://[::ffff:127.0.0.1]", "http://[0:0:0:0:0:0:0:1]" };
     for (insecure) |url| try std.testing.expectError(error.InsecureBaseUrl, validate_url(url));
+}
+
+test "a helper-printed base URL validates through the one rule and joins through the one joiner" {
+    const alloc = std.testing.allocator;
+    // The normalized slice is what a caller stores: one trailing slash gone.
+    try std.testing.expectEqualStrings("https://edge.example/v1", try validate_helper_base_url("https://edge.example/v1/"));
+    try std.testing.expectError(error.InvalidBaseUrl, validate_helper_base_url("http://edge.example/v1"));
+    try std.testing.expectError(error.InvalidBaseUrl, validate_helper_base_url("https://edge.example/%zz"));
+    for ([_][2][]const u8{
+        .{ "https://edge.example/v1", "https://edge.example/v1/chat/completions" },
+        .{ "http://127.0.0.1:8080/v1", "http://127.0.0.1:8080/v1/chat/completions" },
+    }) |pair| {
+        const url = try join_url(alloc, pair[0], "/chat/completions");
+        defer alloc.free(url);
+        try std.testing.expectEqualStrings(pair[1], url);
+    }
 }
 
 test "configured provider binding identity separates name endpoint and auth slot" {

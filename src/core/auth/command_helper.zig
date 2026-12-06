@@ -26,17 +26,21 @@ pub const Header = struct { name: []const u8, value: []u8 };
 
 pub const Output = struct {
     token: []u8,
+    /// Owned; validated, with one trailing slash removed. Null when the helper
+    /// printed none, so the caller uses the connection's configured base_url.
+    base_url: ?[]u8,
     expires_at_s: ?i64,
     headers: []Header,
 
     pub fn deinit(self: *Output, alloc: std.mem.Allocator) void {
         secret.zeroAndFree(alloc, self.token);
+        if (self.base_url) |url| secret.zeroAndFree(alloc, url);
         freeHeaders(alloc, self.headers);
         alloc.free(self.headers);
     }
 };
 
-pub const DecodeError = error{ OutOfMemory, NotJson, NotAnObject, MissingToken, BadToken, BadExpiry, BadHeaders };
+pub const DecodeError = error{ OutOfMemory, NotJson, NotAnObject, MissingToken, BadToken, BadBaseUrl, BadExpiry, BadHeaders };
 
 /// Decodes one helper output. The caller owns the result and calls `deinit`.
 pub fn decode(alloc: std.mem.Allocator, bytes: []const u8) DecodeError!Output {
@@ -53,9 +57,11 @@ pub fn decode(alloc: std.mem.Allocator, bytes: []const u8) DecodeError!Output {
     const fields = parsed.value.object;
     const token = try decodeToken(alloc, fields);
     errdefer secret.zeroAndFree(alloc, token);
+    const base_url = try decodeBaseUrl(alloc, fields);
+    errdefer if (base_url) |url| secret.zeroAndFree(alloc, url);
     const expires_at_s = try decodeExpiry(fields);
     const headers = try decodeHeaders(alloc, fields);
-    return .{ .token = token, .expires_at_s = expires_at_s, .headers = headers };
+    return .{ .token = token, .base_url = base_url, .expires_at_s = expires_at_s, .headers = headers };
 }
 
 fn decodeToken(alloc: std.mem.Allocator, fields: std.json.ObjectMap) DecodeError![]u8 {
@@ -63,6 +69,15 @@ fn decodeToken(alloc: std.mem.Allocator, fields: std.json.ObjectMap) DecodeError
     if (value != .string) return error.MissingToken;
     if (!isTokenText(value.string)) return error.BadToken;
     return alloc.dupe(u8, value.string);
+}
+
+fn decodeBaseUrl(alloc: std.mem.Allocator, fields: std.json.ObjectMap) DecodeError!?[]u8 {
+    const value = fields.get("base_url") orelse return null;
+    if (value != .string) return error.BadBaseUrl;
+    // Copy the slice validation returned, not the printed one: it removes one
+    // trailing slash, and keeping it would join into a double slash.
+    const normalized = configured_provider.validate_helper_base_url(value.string) catch return error.BadBaseUrl;
+    return try alloc.dupe(u8, normalized);
 }
 
 fn isTokenText(token: []const u8) bool {
@@ -244,6 +259,7 @@ fn failedWith(alloc: std.mem.Allocator, failure: Failure, comptime fmt: []const 
 fn expectWithinLimits(output: Output) !void {
     try std.testing.expect(output.token.len >= 1 and output.token.len <= max_token_bytes);
     for (output.token) |byte| try std.testing.expect(byte >= 0x21 and byte <= 0x7e);
+    if (output.base_url) |url| _ = try configured_provider.validate_helper_base_url(url);
     try std.testing.expect(output.headers.len <= max_headers);
     for (output.headers) |header| {
         try std.testing.expect(!configured_provider.is_reserved_header(header.name));
@@ -297,8 +313,21 @@ test "decode reads a minimal helper output" {
     var output = try decode(std.testing.allocator, "{\"token\":\"t\"}");
     defer output.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("t", output.token);
+    try std.testing.expect(output.base_url == null);
     try std.testing.expectEqual(@as(?i64, null), output.expires_at_s);
     try std.testing.expectEqual(@as(usize, 0), output.headers.len);
+}
+
+test "decode reads the base_url printed beside its token, stripped of one trailing slash" {
+    var output = try decode(std.testing.allocator, "{\"token\":\"t\",\"base_url\":\"https://edge.example/v1/\"}");
+    defer output.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("https://edge.example/v1", output.base_url.?);
+    try expectWithinLimits(output);
+
+    var loopback = try decode(std.testing.allocator, "{\"token\":\"t\",\"base_url\":\"http://127.0.0.1:8080/v1//\"}");
+    defer loopback.deinit(std.testing.allocator);
+    // Exactly one trailing slash is removed, never the printed slice as-is.
+    try std.testing.expectEqualStrings("http://127.0.0.1:8080/v1/", loopback.base_url.?);
 }
 
 test "decode reads expiry and headers" {
@@ -350,6 +379,13 @@ test "decode refuses malformed helper output" {
     try expectRefused("{\"token\":\"t\",\"headers\":{\"X-A\":\"a\\u0001\"}}", error.BadHeaders);
     try expectRefused("{\"token\":\"t\",\"headers\":{\"X-A\":\"1\",\"x-a\":\"2\"}}", error.BadHeaders);
     try expectRefused(headersJson(max_headers + 1), error.BadHeaders);
+    try expectRefused("{\"token\":\"t\",\"base_url\":5}", error.BadBaseUrl);
+    try expectRefused("{\"token\":\"t\",\"base_url\":\"\"}", error.BadBaseUrl);
+    try expectRefused("{\"token\":\"t\",\"base_url\":\"http://edge.example/v1\"}", error.BadBaseUrl);
+    try expectRefused("{\"token\":\"t\",\"base_url\":\"ftp://edge.example/v1\"}", error.BadBaseUrl);
+    try expectRefused("{\"token\":\"t\",\"base_url\":\"https://edge.example/%zz\"}", error.BadBaseUrl);
+    try expectRefused("{\"token\":\"t\",\"base_url\":\"https://edge.example/%\"}", error.BadBaseUrl);
+    try expectRefused("{\"token\":\"t\",\"base_url\":\"https://user@edge.example/v1\"}", error.BadBaseUrl);
     try expectRefused("{\"token\":\"t\",\"expires_at\":-1}", error.BadExpiry);
     try expectRefused("{\"token\":\"t\",\"expires_at\":0}", error.BadExpiry);
     try expectRefused("{\"token\":\"t\",\"expires_at\":1099511627776}", error.BadExpiry);
@@ -367,13 +403,13 @@ test "decoding or refusing a helper's output gives back no block that still hold
     {
         var scan: testing_allocator.ReleaseScan = .{ .needle = "SECRET_MARK" };
         const alloc = scan.allocator();
-        var output = try decode(alloc, "{\"token\":\"SECRET_MARK_token\",\"headers\":{\"X-Team\":\"SECRET_MARK_header\"}}");
+        var output = try decode(alloc, "{\"token\":\"SECRET_MARK_token\",\"base_url\":\"https://edge.example/SECRET_MARK/v1\",\"headers\":{\"X-Team\":\"SECRET_MARK_header\"}}");
         output.deinit(alloc);
         try scan.expectWiped();
     }
     {
         var scan: testing_allocator.ReleaseScan = .{ .needle = "SECRET_MARK" };
-        try std.testing.expectError(error.BadExpiry, decode(scan.allocator(), "{\"token\":\"SECRET_MARK_token\",\"expires_at\":-1}"));
+        try std.testing.expectError(error.BadExpiry, decode(scan.allocator(), "{\"token\":\"SECRET_MARK_token\",\"base_url\":\"https://edge.example/SECRET_MARK/v1\",\"expires_at\":-1}"));
         try scan.expectWiped();
     }
 }
@@ -607,6 +643,8 @@ test "command helper output decodes or is refused on fuzzed bytes" {
             "{\"token\":\"t\"}",
             "{\"token\":\"abc\",\"expires_at\":1700000000,\"headers\":{\"X-Team\":\"blue\"}}",
             "{\"token\":\"abc\",\"model\":\"m\",\"nested\":[1,{\"a\":null}]}",
+            "{\"token\":\"t\",\"base_url\":\"https://example.com/v1\"}",
+            "{\"token\":\"t\",\"base_url\":\"http://example.com/v1\"}",
             "{\"token\":\"a b\"}",
             "{\"token\":\"t\",\"headers\":{\"Authorization\":\"x\"}}",
             "{\"token\":\"t\",\"expires_at\":-1}",
