@@ -21,7 +21,6 @@ const text_utils = @import("../shared/text_utils.zig");
 const theme = @import("../shared/theme.zig");
 const themes = @import("../themes/themes.zig");
 const types = @import("../shared/types.zig");
-const update_target = @import("../upgrade/update_target.zig");
 const compactor = @import("../compactor/compactor.zig");
 const tool_result_limits = @import("../tooling/tool_result_limits.zig");
 
@@ -154,7 +153,6 @@ const Writable = enum {
     @"status_line.workspace",
     theme,
     ultrafast_mode,
-    update_channel,
 };
 
 pub const Change = struct {
@@ -201,10 +199,6 @@ pub fn change(options: Options, problem: *WriteProblem) error{ RefusedConfigSett
             patch.effort = types.ReasoningEffort.parse(raw) orelse
                 return invalid(problem, "auto or an effort name such as high");
             return .{ .patch = patch, .value = .{ .string = raw } };
-        },
-        .update_channel => {
-            patch.update_channel = update_target.Channel.parse(raw) orelse return invalid(problem, "stable or dev");
-            return .{ .patch = patch, .value = .{ .string = patch.update_channel.?.label() } };
         },
         .sandbox_team => {
             if (!settings_keys.fitsText(.resource_name, raw)) return invalid(problem, resource_name_values);
@@ -269,7 +263,7 @@ pub fn change(options: Options, problem: *WriteProblem) error{ RefusedConfigSett
         .@"status_line.session" => patch.statusline_item = .{ .item = .session, .enabled = enabled },
         .@"status_line.workspace" => patch.statusline_item = .{ .item = .workspace, .enabled = enabled },
         .ultrafast_mode => patch.ultrafast_mode = enabled,
-        .effort, .update_channel, .theme, .max_agent_steps, .max_tool_result_bytes, .auto_compact_percent, .sandbox_team, .sandbox_project => unreachable,
+        .effort, .theme, .max_agent_steps, .max_tool_result_bytes, .auto_compact_percent, .sandbox_team, .sandbox_project => unreachable,
     }
     return .{ .patch = patch, .value = .{ .bool = enabled } };
 }
@@ -681,7 +675,6 @@ pub const resolved_keys = [_][]const u8{
     "sound.turn_end",                 "status_line.context",
     "status_line.session",            "status_line.workspace",
     "theme",                          "ultrafast_mode",
-    "update_channel",
 };
 
 /// Keys `fx config` shows as the files set them: objects fx checks with its
@@ -748,7 +741,6 @@ pub fn effectiveValue(
         return if (state.theme) |value| string(value) else .none;
     }
     if (eql(u8, key, "ultrafast_mode")) return boolean(state.ultrafast_mode);
-    if (eql(u8, key, "update_channel")) return string(state.update_channel.label());
     if (config_runtime.tool_placement.toolOfKey(key)) |tool| {
         return string(@tagName(config_runtime.tool_placement.placementOf(state.tool_placement, tool)));
     }
@@ -1071,9 +1063,6 @@ test "config set turns each value into the patch the save path writes" {
 
     const pinned = try changeForTest(&.{ "set", "theme", "LIGHT" }, &problem);
     try std.testing.expectEqualStrings("light", pinned.patch.theme.?);
-
-    const channel = try changeForTest(&.{ "set", "update_channel", "dev" }, &problem);
-    try std.testing.expectEqualStrings("dev", channel.value.?.string);
 
     const removed = try changeForTest(&.{ "unset", "sound.max" }, &problem);
     try std.testing.expectEqualStrings("sound.max", removed.patch.remove.?);

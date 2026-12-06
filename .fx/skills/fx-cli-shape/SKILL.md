@@ -88,7 +88,7 @@ When the job acts on a thing that already has a group, make it a subcommand. Tha
 
 A new top-level command needs a maintainer's approval, and one of these must be true:
 
-- It is a main job that people start often and that belongs to no group, like `fx ask`, `fx login`, and `fx upgrade`.
+- It is a main job that people start often and that belongs to no group, like `fx ask` and `fx login`.
 - It is a new kind of thing with 2 or more jobs, so it becomes a group, like `fx workspace` with `list`, `add`, `remove`, and `clear`.
 
 A thing with 1 job is a plain command with flags. First check whether a flag on an existing command covers the need, such as a scope flag on `fx usage` instead of a new `fx stats`. Also, `fx "<prompt>"` starts a session, but a word that names a command runs the command, so never use a word that people type as a whole prompt.
@@ -111,7 +111,7 @@ A flag or env var for a setting takes the setting's name: `session_titles` gets 
 
 ## Rules agents get wrong
 
-- **Run flags never save, and setter commands do.** `fx ask --model <id>` changes only that run. A command whose whole job is to change something saves it and prints one line that names the value and the file: `fx upgrade --channel dev`, `fx provider codex`, `fx login`, and `fx teams`.
+- **Run flags never save, and setter commands do.** `fx ask --model <id>` changes only that run. A command whose whole job is to change something saves it and prints one line that names the value and the file: `fx provider codex`, `fx login`, and `fx teams`.
 - **Flag syntax.** `--x value` and `--x=value` both work, a boolean pairs `--x` with `--no-x`, and when flags repeat or conflict the last one wins.
 - **Env vars carry context, not preferences.** To change a setting for one `fx ask` run, use `--config key=value`.
 - **Output.** Results go to stdout and diagnostics to stderr. A command that prints data takes `--json`, and its fields are only added. Exit 0 means success, 1 means the work failed, and 2 means the command line is wrong.

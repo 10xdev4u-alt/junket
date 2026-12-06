@@ -180,7 +180,6 @@ pub const outside_turn_settings = [_]OutsideSetting{
     .{ .field = "slash_menu_categories", .reason = "a terminal preference" },
     .{ .field = "collapse_tool_calls", .reason = "a terminal preference" },
     .{ .field = "rex_resume_rule", .reason = "a terminal preference" },
-    .{ .field = "update_channel", .reason = "an update preference" },
     .{ .field = "prompt_history_enabled", .reason = "a terminal preference" },
     .{ .field = "prompt_history_store_allowed", .reason = "a terminal preference" },
     .{ .field = "config_diagnostics", .reason = "a settings load report" },

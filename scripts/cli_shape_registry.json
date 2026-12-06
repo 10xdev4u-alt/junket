@@ -477,10 +477,6 @@
       "job": "test",
       "stability": "internal"
     },
-    "FX_TEST_UPGRADE_BASE_URL": {
-      "job": "test",
-      "stability": "internal"
-    },
     "FX_TEST_USAGE_CLOCK_FILE": {
       "job": "test",
       "stability": "internal"

@@ -1090,7 +1090,7 @@ test.skipIf(!existsSync(FX_BIN))(
     try {
       home = createIsolatedTestHome();
       fxHome = createIsolatedTestHome();
-      writeFileSync(join(fxHome, "settings.json"), '{"update_channel":"dev"}\n');
+      writeFileSync(join(fxHome, "settings.json"), '{"effort":"high"}\n');
       process.env.FX_HOME = fxHome;
       const env = {
         HOME: home,
@@ -1102,11 +1102,11 @@ test.skipIf(!existsSync(FX_BIN))(
 
       const inherited = await runFx(["status", "--json"], { env });
       expect(inherited.code).toBe(0);
-      expect(JSON.parse(inherited.stdout).update_channel).toBe("stable");
+      expect(JSON.parse(inherited.stdout).effort).toBe("auto");
 
       const passed = await runFx(["status", "--json"], { env: { ...env, FX_HOME: fxHome } });
       expect(passed.code).toBe(0);
-      expect(JSON.parse(passed.stdout).update_channel).toBe("dev");
+      expect(JSON.parse(passed.stdout).effort).toBe("high");
     } catch (err) {
       bodyFailed = true;
       throw err;

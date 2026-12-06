@@ -99,11 +99,6 @@ const doctor_option_docs = [_]command_specs.OptionDoc{
     .{ .flag = "--deep", .description = "Read every saved file of each session checked, with no time limit; slower" },
 };
 
-const upgrade_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--channel <stable|dev>", .description = "Select and remember the release channel" },
-    json_option,
-};
-
 const workspace_option_docs = [_]command_specs.OptionDoc{json_option};
 
 const workspace_subcommands = [_]command_specs.SubcommandDoc{
@@ -551,14 +546,6 @@ const top_level_specs_src = [_]TopLevelSpec{
         },
     },
     .{
-        .kind = .upgrade,
-        .token = "upgrade",
-        .aliases = &.{"update"},
-        .usage = "upgrade [--channel <stable|dev>] [--json]",
-        .summary = "Upgrade 𝒇x on the selected release channel",
-        .options = &upgrade_option_docs,
-    },
-    .{
         .kind = .replay,
         .token = "replay",
         .usage = "replay <tape> [--frames] [--json] [--golden <path>] [--frames-dir <path>]",
@@ -653,7 +640,6 @@ const top_level_help_groups_src = [_]TopLevelHelpGroup{
         .{ .kind = .permissions, .usage = "permissions" },
         .{ .kind = .workspace, .usage = "workspace" },
         .{ .kind = .config, .usage = "config" },
-        .{ .kind = .upgrade, .usage = "upgrade|update", .summary = "Upgrade fx on the selected release channel" },
         .{ .kind = .acp, .usage = "acp" },
         .{ .kind = .completion, .usage = "completion <shell>" },
         .{ .kind = .help, .usage = "help" },
@@ -827,7 +813,6 @@ const top_level_packed = command_specs.packCatalog(.{
     .sessions_convert = &sessions_convert_option_docs,
     .usage = &usage_option_docs,
     .doctor = &doctor_option_docs,
-    .upgrade = &upgrade_option_docs,
     .workspace = &workspace_option_docs,
     .config_parse = &config_parse_option_docs,
     .session = &session_option_docs,
@@ -862,7 +847,6 @@ pub const sessions_options = top_level_registry.optionRange(top_level_packed.ext
 pub const sessions_convert_options = top_level_registry.optionRange(top_level_packed.extra.sessions_convert);
 pub const usage_options = top_level_registry.optionRange(top_level_packed.extra.usage);
 pub const doctor_options = top_level_registry.optionRange(top_level_packed.extra.doctor);
-pub const upgrade_options = top_level_registry.optionRange(top_level_packed.extra.upgrade);
 pub const workspace_options = top_level_registry.optionRange(top_level_packed.extra.workspace);
 pub const config_parse_options = top_level_registry.optionRange(top_level_packed.extra.config_parse);
 pub const session_options = top_level_registry.optionRange(top_level_packed.extra.session);

@@ -111,7 +111,7 @@ does not need JS.
 | Vercel Sandbox runner (`src/core/runner/vercel/*`) | **Delete** — local harness |
 | `vercel_model_policy` / `vercel_protocol` / `vercel_failure_diagnostics` | **Delete** with the gateway route |
 | Token Pass / `fx.sh` links / `/feedback` | **Remove** |
-| Update CDN `releases.fx.sh` | **Replace** with a signed feed of our own, or disable |
+| Update CDN `releases.fx.sh` | **Removed** — no self-update; the binary comes from a build |
 | `sdk/*.js` (Node/WASM SDK, xterm terminal) | **Delete from the fork** — not needed by a native harness |
 | Hedged: other fx-owned providers (codex, grok, google) | **Defer** — strip reachability first, prune later if desired |
 

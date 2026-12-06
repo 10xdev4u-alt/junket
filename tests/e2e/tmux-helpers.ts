@@ -7,7 +7,6 @@
  * Requires: tmux installed and available in PATH.
  */
 import { execFileSync, execSync, spawnSync, type ExecFileSyncOptions, type SpawnSyncOptions } from "node:child_process";
-import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -845,99 +844,6 @@ export function startDynamicFakeGateway(
   options: FakeGatewayOptions = {},
 ) {
   return serveFakeGateway(response, options);
-}
-
-// Serves a fake update channel whose "new" artifact is a wrapper script that
-// logs its argv to argvLogPath and execs the real FX_BIN, so upgrade relaunch
-// tests can drive the handoff without shipping a second binary. The relaunched
-// fx, which the fake upgrade installs, runs with `relaunchEnv`'s variables,
-// such as its own FX_RECORD tape. Each dev revision's wrapper names its
-// revision in a comment, and `setRevision` publishes a newer dev build.
-export function startUpgradeServer(
-  root: string,
-  argvLogPath: string,
-  options: {
-    revision?: string;
-    /** The dev release's build number in dev.json; left out when unset. */
-    build?: number;
-    relaunchEnv?: Record<string, string>;
-  } = {},
-): {
-  baseUrl: string;
-  setRevision: (revision: string, build?: number) => void;
-  /** How many times fx has read dev.json. */
-  devChecks: () => number;
-  stop: () => void;
-} {
-  const relaunchExports = Object.entries(options.relaunchEnv ?? {})
-    .map(([name, value]) => {
-      if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new Error(`relaunchEnv name ${name} is not a shell variable name`);
-      return `export ${name}=${shellQuote(value)}\n`;
-    })
-    .join("");
-  const archives = new Map<string, { archive: Buffer; checksum: string }>();
-  const archiveFor = (revision: string) => {
-    const built = archives.get(revision);
-    if (built) return built;
-    const artifactDir = join(root, `release-artifact-${revision}`);
-    const archivePath = join(root, `fx-${revision}.tar.gz`);
-    mkdirSync(artifactDir);
-    const script = `#!/bin/sh
-# fake fx release ${revision}
-{
-  printf '%s' "$0"
-  for arg in "$@"; do
-    printf '\\t%s' "$arg"
-  done
-  printf '\\n'
-} >> ${shellQuote(argvLogPath)}
-${relaunchExports}exec ${shellQuote(FX_BIN)} "$@"
-`;
-    writeFileSync(join(artifactDir, "fx"), script);
-    chmodSync(join(artifactDir, "fx"), 0o755);
-    const tar = Bun.spawnSync(["tar", "-czf", archivePath, "-C", artifactDir, "fx"]);
-    if (tar.exitCode !== 0) throw new Error(tar.stderr.toString());
-    const archive = readFileSync(archivePath);
-    const entry = { archive, checksum: createHash("sha256").update(archive).digest("hex") };
-    archives.set(revision, entry);
-    return entry;
-  };
-
-  const platform = `${process.platform === "darwin" ? "macos" : "linux"}-${process.arch === "arm64" ? "aarch64" : "x86_64"}`;
-  let revision = options.revision ?? "abcdef0123456789abcdef0123456789abcdef01";
-  let build = options.build;
-  let devChecks = 0;
-  const stableRevision = revision;
-  archiveFor(revision);
-  const stableArchiveRoute = `/v9.9.9/fx-${platform}.tar.gz`;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(request) {
-      const path = new URL(request.url).pathname;
-      const devArchiveRoute = `/dev/${revision}/fx-${platform}.tar.gz`;
-      if (path === "/latest.txt") return new Response("v9.9.9\n");
-      if (path === "/dev.json") {
-        devChecks += 1;
-        return Response.json(build === undefined ? { version: "9.9.9", commit: revision } : { version: "9.9.9", commit: revision, build });
-      }
-      if (path === stableArchiveRoute) return new Response(archiveFor(stableRevision).archive);
-      if (path === devArchiveRoute) return new Response(archiveFor(revision).archive);
-      if (path === `${stableArchiveRoute}.sha256`) return new Response(`${archiveFor(stableRevision).checksum}\n`);
-      if (path === `${devArchiveRoute}.sha256`) return new Response(`${archiveFor(revision).checksum}\n`);
-      return new Response("not found", { status: 404 });
-    },
-  });
-  return {
-    baseUrl: `http://127.0.0.1:${server.port}`,
-    setRevision: (next: string, nextBuild?: number) => {
-      archiveFor(next);
-      revision = next;
-      build = nextBuild;
-    },
-    devChecks: () => devChecks,
-    stop: () => server.stop(true),
-  };
 }
 
 // Sessions that have not been killed. killLiveTmuxSessions ends them when the

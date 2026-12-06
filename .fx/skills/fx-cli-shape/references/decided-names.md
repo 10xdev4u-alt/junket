@@ -57,7 +57,6 @@ Removed. `fx mcp --profile` fails with exit 2 and names `--global`. `/allowlist 
 | Experiments | `experimental.<name>`; none today |
 | Home | `FX_HOME` (default `~/.fx`) |
 | Test hooks | `FX_TEST_*` |
-| Release channel | `update_channel`; `fx upgrade --channel <name>` saves it, the way a setter command does |
 | Save a default model | `/model` in a session saves it to the profile. `fx config set` refuses the model keys and points there |
 | User aliases | `alias.<name>` (planned); there is no `/alias` command until then |
 

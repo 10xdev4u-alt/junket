@@ -47,7 +47,6 @@ import {
   shellQuote,
   startDynamicFakeGateway,
   startFakeGateway,
-  startUpgradeServer,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
@@ -59,7 +58,6 @@ import { commandReplays, logLines, onlySessionId, rootSessionIds, savedSessionId
 import { endedLogLines, parseCompleteJsonlLines } from "./saved-sessions";
 
 const TIMEOUT = 30_000;
-const UPGRADE_TIMEOUT = TIMEOUT * 2;
 // The agent list's footer hint, as tui-host-instances.test.ts names it.
 const LIST_HINT = "enter switch";
 const SESSION_PICKER_META_RE = /\bturns?\b/;
@@ -6457,163 +6455,6 @@ test.skipIf(!tmuxAvailable())(
 
 
 
-
-
-test("manual upgrade keeps the running build and names it when the stable release is older", async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-upgrade-older-")));
-  const installedFx = join(root, "fx");
-  const home = join(root, "home");
-  mkdirSync(home);
-  copyFileSync(FX_BIN, installedFx);
-  chmodSync(installedFx, 0o755);
-  const before = readFileSync(installedFx);
-  const release = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(request) {
-      if (new URL(request.url).pathname === "/latest.txt") return new Response("v0.0.1\n");
-      return new Response("not found", { status: 404 });
-    },
-  });
-
-  try {
-    const version = (await runFx(["--version"])).stdout.trim().split(/[\s-]/)[0];
-    const upgrade = Bun.spawn([installedFx, "upgrade"], {
-      env: fxChildEnv({ HOME: home, FX_TEST_UPGRADE_BASE_URL: `http://127.0.0.1:${release.port}` }),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    expect(await upgrade.exited).toBe(0);
-    // The older release is refused, and the line names the running version.
-    expect(await new Response(upgrade.stdout).text()).toBe(`fx is already up to date (v${version})\n`);
-    expect(readFileSync(installedFx).equals(before)).toBe(true);
-  } finally {
-    release.stop(true);
-    rmSync(root, { recursive: true, force: true });
-  }
-}, UPGRADE_TIMEOUT);
-
-test("manual upgrade output links stable notes and dev changes", async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-upgrade-links-")));
-  const argvLogPath = join(root, "upgrade-argv.log");
-  const installedFx = join(root, "fx");
-  const home = join(root, "home");
-  mkdirSync(home);
-  const currentRevision = (await runFx(["status", "--json"], {
-    env: { AI_GATEWAY_API_KEY: undefined, VERCEL_OIDC_TOKEN: undefined, HOME: home },
-  })).stdout;
-  const revision = "abcdef0123456789abcdef0123456789abcdef01";
-  const release = startUpgradeServer(root, argvLogPath, { revision });
-  copyFileSync(FX_BIN, installedFx);
-  chmodSync(installedFx, 0o755);
-
-  try {
-    const stable = Bun.spawn([installedFx, "upgrade", "--channel", "stable"], {
-      env: fxChildEnv({ HOME: home, FX_TEST_UPGRADE_BASE_URL: release.baseUrl }),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const stableExitCode = await stable.exited;
-    expect(stableExitCode).toBe(0);
-    expect(await new Response(stable.stdout).text()).toContain(
-      "notes: https://fx.sh/changelog#v9.9.9",
-    );
-
-    copyFileSync(FX_BIN, installedFx);
-    chmodSync(installedFx, 0o755);
-    const dev = Bun.spawn([installedFx, "upgrade", "--channel", "dev"], {
-      env: fxChildEnv({ HOME: home, FX_TEST_UPGRADE_BASE_URL: release.baseUrl }),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const devExitCode = await dev.exited;
-    expect(devExitCode).toBe(0);
-    const buildRevision = JSON.parse(currentRevision).build_revision;
-    const devStdout = await new Response(dev.stdout).text();
-    expect(devStdout).toContain(
-      `changes: https://github.com/vercel-labs/fx/compare/${buildRevision}...${revision}`,
-    );
-    expect(devStdout.startsWith("Release channel set to dev in ~/.fx/settings.json.\n")).toBe(true);
-    expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).update_channel).toBe("dev");
-  } finally {
-    release.stop();
-    rmSync(root, { recursive: true, force: true });
-  }
-}, UPGRADE_TIMEOUT);
-
-test("update runs the manual upgrade", async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-update-alias-")));
-  const argvLogPath = join(root, "upgrade-argv.log");
-  const installedFx = join(root, "fx");
-  const home = join(root, "home");
-  mkdirSync(home);
-  const release = startUpgradeServer(root, argvLogPath);
-  copyFileSync(FX_BIN, installedFx);
-  chmodSync(installedFx, 0o755);
-
-  try {
-    const update = Bun.spawn([installedFx, "update", "--channel", "stable"], {
-      env: fxChildEnv({ HOME: home, FX_TEST_UPGRADE_BASE_URL: release.baseUrl }),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const exitCode = await update.exited;
-    expect(exitCode).toBe(0);
-    expect(await new Response(update.stdout).text()).toContain(
-      "notes: https://fx.sh/changelog#v9.9.9",
-    );
-    expect(readFileSync(installedFx, "utf8")).toStartWith("#!/bin/sh");
-  } finally {
-    release.stop();
-    rmSync(root, { recursive: true, force: true });
-  }
-}, UPGRADE_TIMEOUT);
-
-
-
-test.skipIf(!tmuxAvailable())(
-  "TTY upgrade prints bold fx version header before output",
-  async () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-upgrade-tty-header-")));
-    const argvLogPath = join(root, "upgrade-argv.log");
-    const installedFx = join(root, "fx");
-    const home = join(root, "home");
-    mkdirSync(home);
-    const release = startUpgradeServer(root, argvLogPath);
-    copyFileSync(FX_BIN, installedFx);
-    chmodSync(installedFx, 0o755);
-
-    let session: TmuxSession | null = null;
-    try {
-      const cmd = `${shellQuote(installedFx)} upgrade --channel stable; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
-      session = await TmuxSession.create({
-        isolated: true,
-        cmd: `/bin/sh -c ${shellQuote(cmd)}`,
-        cwd: root,
-        env: {
-          HOME: home,
-          FX_TEST_UPGRADE_BASE_URL: release.baseUrl,
-          NO_COLOR: undefined,
-        },
-        width: 96,
-        height: 24,
-        remainOnExit: true,
-      });
-      await session.waitForText("__FX_EXIT_0__", UPGRADE_TIMEOUT);
-      const scrollback = await session.captureFullScrollback();
-      expect(scrollback).toContain("𝒇x v");
-      expect(scrollback).toContain("upgraded to v9.9.9");
-      expect(scrollback).not.toContain("Run /help for commands");
-      const escaped = await session.captureFullScrollbackEscapes();
-      expect(escaped).toMatch(/\x1b\[1m𝒇x\x1b\[0m v/);
-    } finally {
-      if (session) await session.kill();
-      release.stop();
-      rmSync(root, { recursive: true, force: true });
-    }
-  },
-  UPGRADE_TIMEOUT,
-);
 
 
 /// Open fds of a process that point to /dev/null: the entries of

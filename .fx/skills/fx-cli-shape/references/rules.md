@@ -39,7 +39,7 @@ Run flags and env vars never save; setter commands do (see Flags). Every effecti
 SKILL.md has the shape, the choice between a subcommand and a flag, and the group and verb names. These are the rest:
 
 - A command that only shows things never changes anything. A setter command, whose whole job is to change a setting, may save: `fx provider codex`, `fx teams`.
-- Existing aliases stay: `credits`/`balance`, `upgrade`/`update`, `/credits`/`/balance`, `/quit`/`/exit`, `/image`/`/img`, `fx sessions`, and `ls` in `fx sessions` and `fx models`.
+- Existing aliases stay: `credits`/`balance`, `/credits`/`/balance`, `/quit`/`/exit`, `/image`/`/img`, `fx sessions`, and `ls` in `fx sessions` and `fx models`.
 - User aliases are planned as `alias.<name>` settings that work as `fx <name>` and `/<name>`. An alias never shadows a built-in command. Until they exist there is no `/alias` command.
 - A hidden command is either internal, and labeled so in its spec, or deprecated. `fx replay` is hidden and labeled as a developer tool. A command that does nothing yet is removed rather than hidden.
 - A new top-level command, including a new way in, needs a maintainer's explicit approval.
@@ -52,7 +52,7 @@ SKILL.md has the shape, the choice between a subcommand and a flag, and the grou
 - When a flag repeats or conflicts, the last one wins, on every command, so wrappers and aliases can override earlier flags. `--fast --no-fast` means Fast mode off; `--fast --ultrafast` means Ultrafast mode.
 - An enum is one flag that takes the value: `--permission-mode <ask|auto|full-access>`. Its shortcut aliases stay: `--ask`, `--auto`, `--full-access`, and `--yolo`.
 - No flag carries a value in its name. `--resume-<id>` was removed and fails with a hint naming `--resume <id>`.
-- A flag that shapes a run affects only that run and never saves anything, as `git pull --rebase` does not save `pull.rebase`. A setter command saves what it changes, and its flags name what to save: `fx upgrade --channel dev` switches the channel for later upgrades too. Keep it that way rather than making `--channel` one-time, because a later `fx upgrade` installs the saved channel. A setter prints one line that names the value and the file, as `Release channel set to dev in ~/.fx/settings.json.` A bad value names itself: `fx upgrade: invalid value for --channel: nightly`. To save a default model, use `/model` in a session.
+- A flag that shapes a run affects only that run and never saves anything, as `git pull --rebase` does not save `pull.rebase`. A setter command saves what it changes, and its flags name what to save. A setter prints one line that names the value and the file. A bad value names itself. To save a default model, use `/model` in a session.
 - An unknown or invalid flag fails with a message naming it. Every accepted flag appears in help unless it is a hidden deprecated spelling, because the parser reads the same list help renders. Never compare a flag by hand; CI's shape check fails on it anywhere in `src/`.
 
 ## Settings

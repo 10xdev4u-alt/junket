@@ -31,7 +31,6 @@ const permissions = @import("../permissions/permissions.zig");
 const skill_contract = @import("../skills/skill_contract.zig");
 const skill_runtime = @import("../skills/skill_runtime.zig");
 const types = @import("../shared/types.zig");
-const update_target = @import("../upgrade/update_target.zig");
 const core_input_runtime = @import("../input/runtime.zig");
 const ui_render = @import("../../ui/render.zig");
 const ui_input = @import("../../ui/input/runtime.zig");
@@ -616,7 +615,6 @@ pub fn Runtime(comptime App: type) type {
             app.shell.collapse_tool_calls = startup.collapse_tool_calls;
             ui_render.setMessageBackground(startup.message_background);
             app.shell.file_link_root = app.workspace_root;
-            if (comptime @hasField(App, "update_channel")) app.update_channel = startup.update_channel;
             app.rex_resume_rule_enabled = startup.rex_resume_rule;
             agent.effort = startup.effort;
             if (comptime @hasField(App, "instances")) {
@@ -901,7 +899,6 @@ const TestApp = struct {
     context_enabled: bool = true,
     fast_mode: bool = false,
     rex_resume_rule_enabled: bool = true,
-    update_channel: update_target.Channel = .stable,
     main_agent: agents.Agent = .{},
     instances: struct {
         seed: app_instances_runtime.Seed = .{},
@@ -1069,7 +1066,6 @@ fn makeStartupState(alloc: Allocator) !startup_state.StartupState {
     state.configured_ultrafast_mode = true;
     state.ultrafast_mode = false;
     state.ultrafast_process_override = false;
-    state.update_channel = .dev;
     state.effort = types.ReasoningEffort.literal("high");
     state.statusline_workspace = true;
     if (active_capture.?.emit_config_diagnostics) {
@@ -1355,10 +1351,6 @@ test "app_bootstrap_runtime transfers startup state and starts a fresh session" 
     try std.testing.expect(capture.configured_fast_mode_model_bound);
     try std.testing.expect(capture.configured_ultrafast_mode);
     try std.testing.expectEqual(@as(?bool, false), capture.ultrafast_process_override);
-    try std.testing.expectEqual(
-        update_target.Channel.dev,
-        app.update_channel,
-    );
     try std.testing.expect(!capture.initialize_required);
     try std.testing.expectEqualStrings("/workspace", capture.load_skills_workspace);
     try std.testing.expectEqual(@as(usize, 1), capture.load_skills_workspace_root_count);

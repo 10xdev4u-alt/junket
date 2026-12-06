@@ -25,7 +25,6 @@ const local_time = @import("../shared/local_time.zig");
 const text_utils = @import("../shared/text_utils.zig");
 const display_width = @import("../shared/display_width.zig");
 const types = @import("../shared/types.zig");
-const update_notes = @import("../upgrade/update_notes.zig");
 const update_target = @import("../upgrade/update_target.zig");
 const workspace_access = @import("../workspace/workspace_access.zig");
 const workspace_commands = @import("../workspace/workspace_commands.zig");
@@ -2598,7 +2597,6 @@ pub const StatusSnapshot = struct {
     effort: ?types.ReasoningEffort = null,
     provider_endpoint: ?[]const u8 = null,
     provider: model_provider.ProviderId = .gateway,
-    update_channel: []const u8 = "stable",
     build_channel: []const u8 = "stable",
     build_revision: []const u8 = "",
     auth: auth_runtime.StatusSnapshot = .{},
@@ -2708,7 +2706,6 @@ pub const StatusSnapshot = struct {
             .value = if (self.agent_step_limit == 0) "unlimited" else try alloc.print("{d}", .{self.agent_step_limit}),
         });
         try rows.append(alloc, .{ .label = "Ultrafast", .value = if (self.ultrafast_requested) "requested" else "not requested" });
-        try rows.append(alloc, .{ .label = "Updates", .value = try safeText(alloc, self.update_channel) });
         try rows.append(alloc, .{
             .label = "Build",
             .value = if (self.build_revision.len > 0)
@@ -2739,7 +2736,6 @@ pub const StatusSnapshot = struct {
             .effort = omitStr(if (self.effort) |*e| e.label() else null),
             .model_source = omitSafeStr(if (self.provider != .gateway) providerDisplayName(&self.provider) else null),
             .provider_endpoint = omitSafeStr(self.provider_endpoint),
-            .update_channel = self.update_channel,
             .build_channel = self.build_channel,
             .build_revision = omitStr(if (self.build_revision.len > 0) self.build_revision else null),
             .mcp_config_error = omitStr(self.mcp_config_error),
@@ -2810,7 +2806,6 @@ pub const StatusSnapshot = struct {
             .effort = omitStr(if (self.effort) |*e| e.label() else null),
             .model_source = omitStr(if (self.provider != .gateway) providerDisplayName(&self.provider) else null),
             .provider_endpoint = omitStr(self.provider_endpoint),
-            .update_channel = self.update_channel,
             .build_channel = self.build_channel,
             .build_revision = self.build_revision,
             .mcp_config_error = omitStr(self.mcp_config_error),
@@ -4321,140 +4316,6 @@ pub const CreditsSnapshot = struct {
     }
 };
 
-pub const UpgradeSnapshot = struct {
-    current: []const u8,
-    latest: []const u8,
-    channel: []const u8 = "stable",
-    current_channel: []const u8 = "stable",
-    current_revision: []const u8 = "",
-    latest_revision: []const u8 = "",
-    status: Status,
-    err_message: ?[]const u8 = null,
-
-    pub const Status = enum {
-        upgraded,
-        up_to_date,
-        failed,
-
-        fn label(self: Status) []const u8 {
-            return switch (self) {
-                .upgraded => "upgraded",
-                .up_to_date => "up_to_date",
-                .failed => "failed",
-            };
-        }
-    };
-
-    pub fn render(self: UpgradeSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
-        return switch (format) {
-            .text => self.renderText(alloc),
-            .json => self.renderJson(alloc),
-        };
-    }
-
-    pub fn renderText(self: UpgradeSnapshot, alloc: Allocator) ![]u8 {
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-
-        if (self.err_message) |msg| {
-            try out.writer.print("error: {s}\n", .{msg});
-            return try out.toOwnedSlice();
-        }
-
-        switch (self.status) {
-            .upgraded => {
-                try out.writer.writeAll("upgraded to ");
-                if (std.mem.eql(u8, self.channel, "dev") and self.latest_revision.len > 0) {
-                    try out.writer.print("dev {s} (", .{shortRevision(self.latest_revision)});
-                    try writeVersionWithPrefix(&out.writer, self.latest);
-                    try out.writer.writeByte(')');
-                } else {
-                    try writeVersionWithPrefix(&out.writer, self.latest);
-                }
-                try out.writer.writeByte('\n');
-                const channel = update_target.Channel.parse(self.channel) orelse .stable;
-                if (update_notes.destination(
-                    channel,
-                    self.latest,
-                    self.current_revision,
-                    self.latest_revision,
-                )) |notes| {
-                    try update_notes.writeLabel(notes.kind, &out.writer);
-                    try out.writer.writeAll(": ");
-                    try notes.writeUrl(&out.writer);
-                    try out.writer.writeByte('\n');
-                }
-            },
-            .up_to_date => {
-                // fx refuses an older target, a dev build with a lower build number
-                // or a stable release with a lower version, so the line names the
-                // running build, not the target's.
-                const running_known = self.current_revision.len > 0;
-                const revision = if (running_known) self.current_revision else self.latest_revision;
-                const version = if (running_known) self.current else self.latest;
-                if (std.mem.eql(u8, self.channel, "dev") and revision.len > 0) {
-                    try out.writer.print("fx dev {s} is already up to date (", .{shortRevision(revision)});
-                    try writeVersionWithPrefix(&out.writer, version);
-                } else {
-                    try out.writer.writeAll("fx is already up to date (");
-                    try writeVersionWithPrefix(&out.writer, if (self.current.len > 0) self.current else self.latest);
-                }
-                try out.writer.writeAll(")\n");
-            },
-            .failed => try out.writer.writeAll("upgrade failed\n"),
-        }
-
-        return try out.toOwnedSlice();
-    }
-
-    pub fn renderJson(self: UpgradeSnapshot, alloc: Allocator) ![]u8 {
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-
-        try out.writer.writeAll("{\"kind\":\"upgrade\"");
-
-        if (self.err_message) |msg| {
-            try out.writer.writeAll(",\"error\":");
-            try text_utils.writeJsonCompact(msg, &out.writer);
-            try out.writer.writeByte('}');
-            return try out.toOwnedSlice();
-        }
-
-        try out.writer.writeAll(",\"current\":");
-        try text_utils.writeJsonCompact(self.current, &out.writer);
-        try out.writer.writeAll(",\"latest\":");
-        try text_utils.writeJsonCompact(self.latest, &out.writer);
-        if (!std.mem.eql(u8, self.channel, "stable") or
-            !std.mem.eql(u8, self.current_channel, "stable") or
-            self.latest_revision.len > 0)
-        {
-            try out.writer.writeAll(",\"channel\":");
-            try text_utils.writeJsonCompact(self.channel, &out.writer);
-            try out.writer.writeAll(",\"current_channel\":");
-            try text_utils.writeJsonCompact(self.current_channel, &out.writer);
-            try out.writer.writeAll(",\"current_revision\":");
-            try text_utils.writeJsonCompact(self.current_revision, &out.writer);
-            try out.writer.writeAll(",\"latest_revision\":");
-            try text_utils.writeJsonCompact(self.latest_revision, &out.writer);
-        }
-        try out.writer.writeAll(",\"status\":");
-        try text_utils.writeJsonCompact(self.status.label(), &out.writer);
-        try out.writer.writeByte('}');
-        return try out.toOwnedSlice();
-    }
-};
-
-fn shortRevision(revision: []const u8) []const u8 {
-    return revision[0..@min(revision.len, 12)];
-}
-
-fn writeVersionWithPrefix(writer: *std.Io.Writer, version: []const u8) !void {
-    if (version.len == 0 or version[0] != 'v') {
-        try writer.writeByte('v');
-    }
-    try writer.writeAll(version);
-}
-
 fn displayGrantTarget(alloc: Allocator, workspace_root: []const u8, grant: types.PermissionGrant) ![]u8 {
     if (std.mem.eql(u8, grant.tool_name, "run_command") or std.mem.eql(u8, grant.tool_name, "bash")) {
         return alloc.dupe(u8, grant.target_path);
@@ -4844,14 +4705,14 @@ test "core status snapshot text and json stay stable" {
     const text = try snapshot.renderText(std.testing.allocator);
     defer std.testing.allocator.free(text);
     try std.testing.expectEqualStrings(
-        "[status] model=alpha\n[status] update_channel=stable\n[status] build_channel=stable\n[status] auth=missing\n[status] auth_refreshable=false\n[status] auth_help=fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\n[status] permission_mode=ask\n[status] workspace=/tmp/fx\n[status] history_turns=3\n[status] session_permission_grants=1\n[status] agent_step_limit=24\n[status] ultrafast_requested=false\n",
+        "[status] model=alpha\n[status] build_channel=stable\n[status] auth=missing\n[status] auth_refreshable=false\n[status] auth_help=fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\n[status] permission_mode=ask\n[status] workspace=/tmp/fx\n[status] history_turns=3\n[status] session_permission_grants=1\n[status] agent_step_limit=24\n[status] ultrafast_requested=false\n",
         text,
     );
 
     const json = try snapshot.renderJson(std.testing.allocator);
     defer std.testing.allocator.free(json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"alpha\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":3,\"session_permission_grants\":1,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"alpha\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":3,\"session_permission_grants\":1,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         json,
     );
 }
@@ -4870,14 +4731,14 @@ test "core status snapshot includes selected team when present" {
     const text = try snapshot.renderText(std.testing.allocator);
     defer std.testing.allocator.free(text);
     try std.testing.expectEqualStrings(
-        "[status] model=alpha\n[status] update_channel=stable\n[status] build_channel=stable\n[status] auth=fx login\n[status] auth_refreshable=true\n[status] team=example-team\n[status] permission_mode=ask\n[status] workspace=/tmp/fx\n[status] history_turns=0\n[status] session_permission_grants=0\n[status] agent_step_limit=24\n[status] ultrafast_requested=false\n",
+        "[status] model=alpha\n[status] build_channel=stable\n[status] auth=fx login\n[status] auth_refreshable=true\n[status] team=example-team\n[status] permission_mode=ask\n[status] workspace=/tmp/fx\n[status] history_turns=0\n[status] session_permission_grants=0\n[status] agent_step_limit=24\n[status] ultrafast_requested=false\n",
         text,
     );
 
     const json = try snapshot.renderJson(std.testing.allocator);
     defer std.testing.allocator.free(json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"alpha\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"fx login\",\"auth_refreshable\":true,\"team\":\"example-team\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"alpha\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"fx login\",\"auth_refreshable\":true,\"team\":\"example-team\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         json,
     );
 }
@@ -4904,7 +4765,6 @@ test "status distinguishes the selected model route from connected providers" {
     try std.testing.expectEqualStrings(
         \\[status] model=gpt-5.4
         \\[status] model_source=Codex subscription
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=Codex subscription
         \\[status] connected_providers=Vercel AI Gateway, Codex
@@ -4924,7 +4784,7 @@ test "status distinguishes the selected model route from connected providers" {
     try std.testing.expect(std.mem.find(u8, json, "\"connected_providers\":[\"vercel-ai-gateway\",\"codex\"]") != null);
     try std.testing.expect(std.mem.find(u8, json, "model_origin") == null);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"gpt-5.4\",\"model_source\":\"Codex subscription\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Codex subscription\",\"connected_providers\":[\"vercel-ai-gateway\",\"codex\"],\"auth_refreshable\":true,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"gpt-5.4\",\"model_source\":\"Codex subscription\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Codex subscription\",\"connected_providers\":[\"vercel-ai-gateway\",\"codex\"],\"auth_refreshable\":true,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         json,
     );
 }
@@ -4946,7 +4806,6 @@ test "status reports where the model came from alongside the model" {
         \\[status] model=gpt-5.4
         \\[status] model_origin=FX_MODEL
         \\[status] model_source=Codex subscription
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=missing
         \\[status] connected_providers=none
@@ -4963,7 +4822,7 @@ test "status reports where the model came from alongside the model" {
     const json = try snapshot.renderJson(std.testing.allocator);
     defer std.testing.allocator.free(json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"gpt-5.4\",\"model_origin\":\"FX_MODEL\",\"model_source\":\"Codex subscription\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"connected_providers\":[],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"gpt-5.4\",\"model_origin\":\"FX_MODEL\",\"model_source\":\"Codex subscription\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"connected_providers\":[],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         json,
     );
 }
@@ -5059,7 +4918,6 @@ test "status says whether hooks run here, and what is wrong, in text" {
     try std.testing.expect(std.mem.find(u8, unchecked, "hooks=") == null);
     try std.testing.expectEqualStrings(
         \\[status] model=gpt-5.4
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=missing
         \\[status] auth_refreshable=false
@@ -5119,7 +4977,7 @@ test "status JSON carries the hook counts, and null when they could not be read"
     defer alloc.free(unchecked);
     try std.testing.expect(std.mem.find(u8, unchecked, "\"hooks\"") == null);
     try std.testing.expectEqualStrings(
-        \\{"kind":"status","model":"gpt-5.4","update_channel":"stable","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"auto","workspace":"/w","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false,"hooks":null}
+        \\{"kind":"status","model":"gpt-5.4","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"auto","workspace":"/w","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false,"hooks":null}
     , unavailable);
     try expectSnapshotWithout(unavailable, ",\"hooks\":null", unchecked);
 }
@@ -5141,7 +4999,6 @@ test "status reports the effort a new session starts with after the model" {
         \\[status] model=provider/model
         \\[status] model_origin=settings
         \\[status] effort=xhigh
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=missing
         \\[status] auth_refreshable=false
@@ -5164,7 +5021,7 @@ test "status reports the effort a new session starts with after the model" {
     defer std.testing.allocator.free(plain);
     try std.testing.expect(std.mem.find(u8, plain, "effort") == null);
     try std.testing.expectEqualStrings(
-        \\{"kind":"status","model":"provider/model","model_origin":"settings","effort":"xhigh","update_channel":"stable","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"auto","workspace":"/tmp/fx","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false}
+        \\{"kind":"status","model":"provider/model","model_origin":"settings","effort":"xhigh","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"auto","workspace":"/tmp/fx","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false}
     , json);
     try expectSnapshotWithout(json, "\"effort\":\"xhigh\",", plain);
 }
@@ -5218,11 +5075,10 @@ test "status JSON lists the session modes after the permission mode" {
     try std.testing.expect(std.mem.startsWith(u8, text, "[status] model=provider/model\n"));
 
     try std.testing.expectEqualStrings(
-        \\{"kind":"status","model":"provider/model","update_channel":"stable","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"full-access","mode":"open","modes":[{"id":"careful","name":"Careful","description":"Asks first"},{"id":"open","name":"Open","description":""}],"workspace":"/tmp/fx","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false}
+        \\{"kind":"status","model":"provider/model","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"full-access","mode":"open","modes":[{"id":"careful","name":"Careful","description":"Asks first"},{"id":"open","name":"Open","description":""}],"workspace":"/tmp/fx","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false}
     , json);
     try std.testing.expectEqualStrings(
         \\[status] model=provider/model
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=missing
         \\[status] auth_refreshable=false
@@ -5265,7 +5121,7 @@ test "status JSON lists ACP slash commands when present and omits them when empt
     ) != null);
 
     try std.testing.expectEqualStrings(
-        \\{"kind":"status","model":"provider/model","update_channel":"stable","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"auto","commands":[{"name":"compact","description":"Summarize context into a fresh window"}],"workspace":"/tmp/fx","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false}
+        \\{"kind":"status","model":"provider/model","build_channel":"stable","build_revision":"","auth":"missing","auth_refreshable":false,"permission_mode":"auto","commands":[{"name":"compact","description":"Summarize context into a fresh window"}],"workspace":"/tmp/fx","history_turns":0,"session_permission_grants":0,"agent_step_limit":24,"ultrafast_requested":false}
     , json);
 
     snapshot.commands = &.{};
@@ -6616,139 +6472,6 @@ test "core credits snapshot leaves out a Token Pass balance the Gateway could no
     );
 }
 
-test "core upgrade snapshot renders errors and statuses" {
-    const error_snapshot = UpgradeSnapshot{
-        .current = "0.2.9",
-        .latest = "0.2.10",
-        .status = .failed,
-        .err_message = "download failed",
-    };
-
-    const error_text = try error_snapshot.renderText(std.testing.allocator);
-    defer std.testing.allocator.free(error_text);
-    try std.testing.expectEqualStrings("error: download failed\n", error_text);
-
-    const error_json = try error_snapshot.renderJson(std.testing.allocator);
-    defer std.testing.allocator.free(error_json);
-    try std.testing.expectEqualStrings(
-        "{\"kind\":\"upgrade\",\"error\":\"download failed\"}",
-        error_json,
-    );
-
-    const upgraded_text = try (UpgradeSnapshot{
-        .current = "0.2.9",
-        .latest = "0.2.10",
-        .status = .upgraded,
-    }).renderText(std.testing.allocator);
-    defer std.testing.allocator.free(upgraded_text);
-    try std.testing.expectEqualStrings(
-        "upgraded to v0.2.10\n" ++
-            "notes: https://fx.sh/changelog#v0.2.10\n",
-        upgraded_text,
-    );
-
-    const upgraded_json = try (UpgradeSnapshot{
-        .current = "0.2.9",
-        .latest = "0.2.10",
-        .current_revision = "0123456789ab",
-        .status = .upgraded,
-    }).renderJson(std.testing.allocator);
-    defer std.testing.allocator.free(upgraded_json);
-    try std.testing.expectEqualStrings(
-        "{\"kind\":\"upgrade\",\"current\":\"0.2.9\",\"latest\":\"0.2.10\",\"status\":\"upgraded\"}",
-        upgraded_json,
-    );
-
-    const prefixed_text = try (UpgradeSnapshot{
-        .current = "0.2.9",
-        .latest = "v0.2.10",
-        .status = .upgraded,
-    }).renderText(std.testing.allocator);
-    defer std.testing.allocator.free(prefixed_text);
-    try std.testing.expectEqualStrings(
-        "upgraded to v0.2.10\n" ++
-            "notes: https://fx.sh/changelog#v0.2.10\n",
-        prefixed_text,
-    );
-
-    const up_to_date = UpgradeSnapshot{
-        .current = "0.2.9",
-        .latest = "0.2.10",
-        .status = .up_to_date,
-    };
-
-    const up_to_date_text = try up_to_date.renderText(std.testing.allocator);
-    defer std.testing.allocator.free(up_to_date_text);
-    try std.testing.expectEqualStrings("fx is already up to date (v0.2.9)\n", up_to_date_text);
-
-    // A refused older stable release names the running version.
-    const older_text = try (UpgradeSnapshot{
-        .current = "0.0.2",
-        .latest = "0.0.1",
-        .status = .up_to_date,
-    }).renderText(std.testing.allocator);
-    defer std.testing.allocator.free(older_text);
-    try std.testing.expectEqualStrings("fx is already up to date (v0.0.2)\n", older_text);
-
-    const failed_text = try (UpgradeSnapshot{
-        .current = "0.2.9",
-        .latest = "0.2.10",
-        .status = .failed,
-    }).renderText(std.testing.allocator);
-    defer std.testing.allocator.free(failed_text);
-    try std.testing.expectEqualStrings("upgrade failed\n", failed_text);
-
-    const up_to_date_json = try up_to_date.renderJson(std.testing.allocator);
-    defer std.testing.allocator.free(up_to_date_json);
-    try std.testing.expectEqualStrings(
-        "{\"kind\":\"upgrade\",\"current\":\"0.2.9\",\"latest\":\"0.2.10\",\"status\":\"up_to_date\"}",
-        up_to_date_json,
-    );
-}
-
-test "core upgrade snapshot identifies dev revisions" {
-    const snapshot = UpgradeSnapshot{
-        .current = "0.3.66",
-        .latest = "0.3.66",
-        .channel = "dev",
-        .current_channel = "stable",
-        .current_revision = "111111111111",
-        .latest_revision = "abcdef0123456789abcdef0123456789abcdef01",
-        .status = .upgraded,
-    };
-
-    const text = try snapshot.renderText(std.testing.allocator);
-    defer std.testing.allocator.free(text);
-    try std.testing.expectEqualStrings(
-        "upgraded to dev abcdef012345 (v0.3.66)\n" ++
-            "changes: https://github.com/vercel-labs/fx/compare/111111111111...abcdef0123456789abcdef0123456789abcdef01\n",
-        text,
-    );
-
-    const json = try snapshot.renderJson(std.testing.allocator);
-    defer std.testing.allocator.free(json);
-    try std.testing.expectEqualStrings(
-        "{\"kind\":\"upgrade\",\"current\":\"0.3.66\",\"latest\":\"0.3.66\",\"channel\":\"dev\",\"current_channel\":\"stable\",\"current_revision\":\"111111111111\",\"latest_revision\":\"abcdef0123456789abcdef0123456789abcdef01\",\"status\":\"upgraded\"}",
-        json,
-    );
-}
-
-test "core upgrade snapshot names the running dev build when an older one is refused" {
-    const snapshot = UpgradeSnapshot{
-        .current = "0.3.67",
-        .latest = "0.3.66",
-        .channel = "dev",
-        .current_channel = "dev",
-        .current_revision = "1e945b009f0123456789abcdef0123456789abcd",
-        .latest_revision = "111111111111",
-        .status = .up_to_date,
-    };
-
-    const text = try snapshot.renderText(std.testing.allocator);
-    defer std.testing.allocator.free(text);
-    try std.testing.expectEqualStrings("fx dev 1e945b009f01 is already up to date (v0.3.67)\n", text);
-}
-
 test "workspace snapshot renders source availability and mutation in text and json" {
     const entries = [_]workspace_access.Entry{
         .{
@@ -7629,7 +7352,6 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
     try std.testing.expectEqualStrings(
         \\[status] model=gemini-4-hydrogen
         \\[status] model_source=Google
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=Google AI Ultra plan
         \\[status] connected_providers=Google
@@ -7648,7 +7370,7 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
     try std.testing.expect(std.mem.find(u8, json, "\"connected_providers\":[\"google\"]") != null);
     try std.testing.expect(std.mem.find(u8, json, "vercel-ai-gateway") == null);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"gemini-4-hydrogen\",\"model_source\":\"Google\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Google AI Ultra plan\",\"connected_providers\":[\"google\"],\"auth_refreshable\":true,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"gemini-4-hydrogen\",\"model_source\":\"Google\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Google AI Ultra plan\",\"connected_providers\":[\"google\"],\"auth_refreshable\":true,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         json,
     );
 
@@ -7672,7 +7394,6 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
     try std.testing.expectEqualStrings(
         \\[status] model=custom-model
         \\[status] model_source=custom
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=configured provider
         \\[status] connected_providers=custom, Google
@@ -7689,7 +7410,7 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
     const configured_json = try configured_and_google.renderJson(alloc);
     defer alloc.free(configured_json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"custom-model\",\"model_source\":\"custom\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"configured provider\",\"connected_providers\":[\"custom\",\"google\"],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"custom-model\",\"model_source\":\"custom\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"configured provider\",\"connected_providers\":[\"custom\",\"google\"],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         configured_json,
     );
 
@@ -7713,7 +7434,6 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
     try std.testing.expectEqualStrings(
         \\[status] model=gemini-4-hydrogen
         \\[status] model_source=Google
-        \\[status] update_channel=stable
         \\[status] build_channel=stable
         \\[status] auth=Gemini API key
         \\[status] connected_providers=Google
@@ -7730,7 +7450,7 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
     const key_json = try key_only.renderJson(alloc);
     defer alloc.free(key_json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"gemini-4-hydrogen\",\"model_source\":\"Google\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Gemini API key\",\"connected_providers\":[\"google\"],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"gemini-4-hydrogen\",\"model_source\":\"Google\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Gemini API key\",\"connected_providers\":[\"google\"],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         key_json,
     );
 }
@@ -8129,7 +7849,6 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
         StatusSnapshot{
             .model = "anthropic/claude-opus-5.5",
             .model_origin = "settings",
-            .update_channel = "stable",
             .build_channel = "stable",
             .build_revision = "abc1234",
             .auth = .{ .active_source = .fx_login, .team = "demo-team" },
@@ -8142,8 +7861,8 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
             .ultrafast_requested = false,
             .hooks = .{ .summary = .{ .enabled = true, .count = 2, .trusted = 1, .waiting = 1, .disabled = 0, .trust_refused = false, .problems = &.{} } },
         },
-        "[status] model=anthropic/claude-opus-5.5\n[status] model_origin=settings\n[status] update_channel=stable\n[status] build_channel=stable\n[status] build_revision=abc1234\n[status] auth=fx login\n[status] auth_refreshable=true\n[status] team=demo-team\n[status] permission_mode=auto\n[status] workspace=/Users/example/w\n[status] hooks=2 (1 trusted, 1 waiting for trust)\n[status] fx_home=/Users/example/.fx\n[status] history_turns=2\n[status] session_permission_grants=1\n[status] agent_step_limit=50\n[status] ultrafast_requested=false\n",
-        "{\"kind\":\"status\",\"model\":\"anthropic/claude-opus-5.5\",\"model_origin\":\"settings\",\"update_channel\":\"stable\",\"build_channel\":\"stable\",\"build_revision\":\"abc1234\",\"auth\":\"fx login\",\"auth_refreshable\":true,\"team\":\"demo-team\",\"permission_mode\":\"auto\",\"workspace\":\"/Users/example/w\",\"fx_home\":\"/Users/example/.fx\",\"history_turns\":2,\"session_permission_grants\":1,\"agent_step_limit\":50,\"ultrafast_requested\":false,\"hooks\":{\"enabled\":true,\"count\":2,\"trusted\":1,\"waiting\":1,\"changed\":0,\"disabled\":0,\"problems\":0,\"trust_refused\":false}}",
+        "[status] model=anthropic/claude-opus-5.5\n[status] model_origin=settings\n[status] build_channel=stable\n[status] build_revision=abc1234\n[status] auth=fx login\n[status] auth_refreshable=true\n[status] team=demo-team\n[status] permission_mode=auto\n[status] workspace=/Users/example/w\n[status] hooks=2 (1 trusted, 1 waiting for trust)\n[status] fx_home=/Users/example/.fx\n[status] history_turns=2\n[status] session_permission_grants=1\n[status] agent_step_limit=50\n[status] ultrafast_requested=false\n",
+        "{\"kind\":\"status\",\"model\":\"anthropic/claude-opus-5.5\",\"model_origin\":\"settings\",\"build_channel\":\"stable\",\"build_revision\":\"abc1234\",\"auth\":\"fx login\",\"auth_refreshable\":true,\"team\":\"demo-team\",\"permission_mode\":\"auto\",\"workspace\":\"/Users/example/w\",\"fx_home\":\"/Users/example/.fx\",\"history_turns\":2,\"session_permission_grants\":1,\"agent_step_limit\":50,\"ultrafast_requested\":false,\"hooks\":{\"enabled\":true,\"count\":2,\"trusted\":1,\"waiting\":1,\"changed\":0,\"disabled\":0,\"problems\":0,\"trust_refused\":false}}",
     );
 
     try expect.pair(

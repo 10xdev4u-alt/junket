@@ -2734,51 +2734,7 @@ describe("outbound proxy", () => {
     } finally { proxy.close(); f.close(); }
   }, 60000);
 
-  // A loopback release server that redirects every request to `location`.
-  function redirectingReleases(location: string) {
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => new Response("", { status: 302, headers: { location } }),
-    });
-    return { url: `http://127.0.0.1:${server.port}`, close: () => server.stop(true) };
-  }
 
-  async function upgrade(f: ReturnType<typeof fixture>, env: Record<string, string | undefined>) {
-    return runFx(["upgrade", "--json"], { cwd: f.workspace, env: { ...f.env, ...noProxy, ...env }, timeoutMs: 30000 });
-  }
-
-  test("an upgrade redirect to another HTTPS host tunnels through HTTPS_PROXY", async () => {
-    const proxy = recordingProxy();
-    const releases = redirectingReleases("https://cdn.invalid/latest.txt");
-    const f = fixture();
-    try {
-      // The release server is loopback, so the first hop goes direct; the
-      // redirect's host is not, so its hop takes the proxy.
-      await upgrade(f, { FX_TEST_UPGRADE_BASE_URL: releases.url, HTTPS_PROXY: proxy.url });
-      expect(proxy.heads.map(firstLine)).toContain("CONNECT cdn.invalid:443 HTTP/1.1");
-    } finally { releases.close(); proxy.close(); f.close(); }
-  }, 60000);
-
-  test("an upgrade redirect to a loopback host goes direct, never through HTTP_PROXY", async () => {
-    const proxy = recordingProxy();
-    const served: string[] = [];
-    const target = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch(request) {
-        served.push(new URL(request.url).pathname);
-        return new Response("not a version\n");
-      },
-    });
-    const releases = redirectingReleases(`http://127.0.0.1:${target.port}/latest.txt`);
-    const f = fixture();
-    try {
-      await upgrade(f, { FX_TEST_UPGRADE_BASE_URL: releases.url, HTTP_PROXY: `http://${user}:${password}@127.0.0.1:${proxy.port}` });
-      expect(served).toContain("/latest.txt");
-      expect(proxy.heads).toEqual([]);
-    } finally { releases.close(); target.stop(true); proxy.close(); f.close(); }
-  }, 60000);
 
   test("a proxy URL of exactly 2048 bytes is used, and one byte more is ignored", async () => {
     const proxy = refusingProxy();
@@ -2820,26 +2776,6 @@ describe("outbound proxy", () => {
       expect(readFileSync(tracePath, "utf8")).toContain("variable=NO_PROXY kept_bytes=4082");
     } finally { proxy.close(); f.close(); }
   }, 90000);
-  test("an upgrade redirect to a host in NO_PROXY goes direct, never through the proxy", async () => {
-    const proxy = recordingProxy();
-    const served: string[] = [];
-    const target = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch(request) {
-        served.push(new URL(request.url).pathname);
-        return new Response("not a version\n");
-      },
-    });
-    const releases = redirectingReleases(`http://127.0.0.1:${target.port}/latest.txt`);
-    const f = fixture();
-    try {
-      // Both hosts are named by NO_PROXY, so neither hop may reach the proxy.
-      await upgrade(f, { FX_TEST_UPGRADE_BASE_URL: releases.url, HTTP_PROXY: proxy.url, NO_PROXY: "127.0.0.1" });
-      expect(served).toEqual(["/latest.txt"]);
-      expect(proxy.heads).toEqual([]);
-    } finally { releases.close(); target.stop(true); proxy.close(); f.close(); }
-  }, 60000);
 
 
   test("a proxy password reaches no stdout, stderr, or trace line", async () => {
