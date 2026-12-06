@@ -185,16 +185,6 @@ pub const Definition = struct {
         return join_url(alloc, self.base_url, "/chat/completions");
     }
 
-    /// The URL model requests go to for the connection's protocol. Caller owns it.
-    pub fn request_url(self: Definition, alloc: Allocator) Allocator.Error![]u8 {
-        return join_url(alloc, self.base_url, self.protocol.request_path());
-    }
-
-    /// The URL of the server's model list. Caller owns it.
-    pub fn models_url(self: Definition, alloc: Allocator) Allocator.Error![]u8 {
-        return join_url(alloc, self.base_url, "/models");
-    }
-
     /// Borrowed metadata; absence and unspecified fields remain unknown.
     pub fn model(self: Definition, id: []const u8) ?*const ModelMetadata {
         if (id.len > max_model_bytes) return null;
@@ -1440,10 +1430,10 @@ test "configured provider reads connection options, request fields, and effort l
         defer one.deinit(std.testing.allocator);
         const definition = one.get("c").?;
         try std.testing.expectEqualStrings(case.protocol, @tagName(definition.protocol));
-        const url = try definition.request_url(std.testing.allocator);
+        const url = try join_url(std.testing.allocator, definition.base_url, definition.protocol.request_path());
         defer std.testing.allocator.free(url);
         try std.testing.expectEqualStrings(case.path, url["https://example.com/v1".len..]);
-        const models = try definition.models_url(std.testing.allocator);
+        const models = try join_url(std.testing.allocator, definition.base_url, "/models");
         defer std.testing.allocator.free(models);
         try std.testing.expectEqualStrings("https://example.com/v1/models", models);
         try std.testing.expect(!definition.fetch_models);
@@ -1597,8 +1587,6 @@ test "configured provider takes sixteen effort levels and sixteen headers, and o
 fn test_option_allocations(alloc: Allocator) !void {
     var registry = try Registry.parse_json(alloc, test_options_json);
     defer registry.deinit(alloc);
-    const url = try registry.get("router").?.request_url(alloc);
-    defer alloc.free(url);
     const invalid = "{\"first\":{" ++ test_required_fields ++ ",\"headers\":{\"X-A\":{\"env\":\"A\"}},\"model_metadata\":{\"m\":{\"request\":{\"a\":[1,{\"b\":2}]},\"reasoning_efforts\":{\"low\":{\"c\":1},\"high\":{\"model\":2}}}}}}";
     if (Registry.parse_json(alloc, invalid)) |parsed| {
         var unexpected = parsed;
