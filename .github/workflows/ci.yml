@@ -2,6 +2,12 @@ name: CI
 
 # Linux is the gate for every change. A second job runs the TLC models that
 # cover the credential and request layers; see tla-configured-provider.yml.
+#
+# The unit suite is expensive and it proves nothing about prose, so a change
+# that only touches `docs/` or a root-level `*.md` skips it. Everything else
+# runs it: a file under any other directory is a file a test can load, and that
+# includes a markdown fixture. The gate job treats a skipped suite as passing
+# only when the changed-path job said the change has no code.
 
 on:
   push:
@@ -26,6 +32,56 @@ env:
   UNIT_SHARD_COUNT: 3
 
 jobs:
+  # What the branch actually changed, so the jobs that prove code do not run
+  # for prose. It is one `git diff` and it answers before anything compiles.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request's range and a push to main both need the history
+          # between the two commits, which a shallow clone does not have.
+          fetch-depth: 0
+
+      - name: Decide whether anything a test can load changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          # A pull request names both sides. A push names them as before and
+          # after. A manual dispatch has no range, so it runs everything.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$BASE" ] ||
+             [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "No range to compare; running every job."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE" "$HEAD")
+          code=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              # The documentation tree is prose.
+              docs/*) ;;
+              # Anything under another directory is a file a test can load,
+              # including a markdown fixture next to the test that reads it.
+              */*) code=true ;;
+              # A root-level markdown file is prose: the README, AGENTS.md,
+              # CONTRIBUTING.md, and so on.
+              *.md) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          printf 'Changed files:\n%s\ncode=%s\n' "$files" "$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   # The checks that do not need a build. They fail in seconds, so they run first
   # and beside the shards rather than after them.
   checks:
@@ -71,6 +127,8 @@ jobs:
 
   unit:
     name: Unit tests (ReleaseSafe) ${{ matrix.label }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -146,12 +204,25 @@ jobs:
   gate:
     name: Build and test
     if: always()
-    needs: [checks, unit]
+    needs: [changes, checks, unit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require every job above
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CHECKS: ${{ needs.checks.result }}
+          UNIT: ${{ needs.unit.result }}
+          CODE: ${{ needs.changes.outputs.code }}
         run: |
-          printf 'checks: %s\nunit: %s\n' "${{ needs.checks.result }}" "${{ needs.unit.result }}"
-          test "${{ needs.checks.result }}" = "success"
-          test "${{ needs.unit.result }}" = "success"
+          printf 'changes: %s\nchecks: %s\nunit: %s\ncode: %s\n' \
+            "$CHANGES" "$CHECKS" "$UNIT" "$CODE"
+          test "$CHANGES" = "success"
+          test "$CHECKS" = "success"
+          # The suite is skipped only when there was no code to prove, and the
+          # changed-path job is the only thing that can say so.
+          if [ "$UNIT" = "success" ]; then
+            exit 0
+          fi
+          test "$UNIT" = "skipped"
+          test "$CODE" = "false"
