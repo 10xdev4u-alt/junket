@@ -158,10 +158,15 @@ upstream and no upstream-operated endpoint is reachable (the Phase 2 gate).
 Publishing a rebranded product is fine; publishing a half-stripped fork with
 another company's service URLs in it is not.
 
-Upstream's 19 workflows are left in place but dormant while the repository is
-private, because most of them are release, CDN, and PGSO pipelines that need
-upstream's secrets. Phase 2 replaces them with Junket's own checks rather than
-patching each one.
+Upstream's 19 workflows are deleted in this change, and GitHub Actions is
+disabled on the repository until this lands. They were not dormant: the first
+two pushes to `main` started the release, CDN, PGSO, benchmark, and TLA
+pipelines, which spent about 90 minutes of runner time to report on a product
+they do not describe, and one of them was a release pipeline holding no
+credentials it needed. This change adds the one check this repository can run
+and prove: build, unit tests, formatting, architecture boundaries, CLI shape,
+and the public-surface check on Linux. A second check is added when something
+real slips through, not before.
 
 ## Open (not decided here)
 
