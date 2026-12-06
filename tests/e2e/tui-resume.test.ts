@@ -6738,15 +6738,6 @@ function promptOf(body: string): unknown[] {
   return JSON.parse(body).prompt as unknown[];
 }
 
-// How many relaunch lines the upgrade wrapper wrote to its argv log.
-function relaunchCount(argvLogPath: string): number {
-  if (!existsSync(argvLogPath)) return 0;
-  return readFileSync(argvLogPath, "utf8").split("\n").filter((line) => line.includes("\t--upgrade-relaunch")).length;
-}
-
-
-
-
 
 
 

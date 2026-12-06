@@ -629,7 +629,6 @@
     "--resume=": "The fixed resume grammar: --resume with its operand inline.",
     "--resume-last": "Removed resume spelling, matched only to name its replacement.",
     "--resume-": "Removed --resume-<id> spellings, matched only to name the replacement.",
-    "--upgrade-relaunch": "The internal word fx upgrade passes when it restarts fx into the new version.",
     "--id": "Removed fx session resume --id spelling, matched only to name its replacement.",
     "--golden": "Maps a missing-value failure onto fx replay's own error.",
     "-p": "Other agents' one-shot flag. fx doesn't accept it; it is matched only to point to fx ask.",

@@ -22,7 +22,7 @@ SKILL.md's table "Built today and planned" says what works today.
 | `fx session resume [last\|<id>]` | The newest saved session (also with no value), or an exact one | Keep |
 | `fx ask --resume <last\|<id>>` | Same, for one-shot runs | Keep |
 | `/resume` | Inside a session | Keep |
-| `fx --resume-last`, `fx --resume-<id>`, hidden `fx resume`, the `--id <id>` forms, `fx ask --resume-id`, `--resume --last` | Duplicates of the above | Removed. Each fails with exit 2 and names its replacement. `fx resume <id> --upgrade-relaunch` stays as the internal restart after an upgrade |
+| `fx --resume-last`, `fx --resume-<id>`, hidden `fx resume`, the `--id <id>` forms, `fx ask --resume-id`, `--resume --last` | Duplicates of the above | Removed. Each fails with exit 2 and names its replacement |
 
 "Newest" includes sessions `fx ask` created; "where I left off" doesn't, because `fx ask` never records the remembered session.
 

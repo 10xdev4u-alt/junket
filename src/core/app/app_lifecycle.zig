@@ -1054,7 +1054,7 @@ fn emitShutdownCleanupAndResume(shell: *TranscriptRuntime, metrics: *Metrics) vo
 
     // Before a frame commits, this process has not drawn on the terminal, so
     // erasing from a clamped startup row or printing a newline would disturb
-    // the previous screen (for example during an upgrade relaunch fallback).
+    // the previous screen.
     if (!shell.has_committed_frame and !shell.footer_viewport.has_frame) {
         // Best-effort visibility restore during shutdown; caller is already exiting.
         _ = writeLifecycleTerminalBytes(shell, metrics, "\x1b[?25h") catch {};

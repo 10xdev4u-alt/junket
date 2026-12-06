@@ -78,8 +78,6 @@ const tool_group_projection = @import("../../ui/transcript/tool_group_projection
 const render_input = @import("../../ui/footer/render_input.zig");
 const ui_input = @import("../../ui/input/runtime.zig");
 const ui_render = @import("../../ui/render.zig");
-const update_notes = @import("../upgrade/update_notes.zig");
-const update_target = @import("../upgrade/update_target.zig");
 const session_persistence = @import("../session/session_persistence.zig");
 const BackgroundSessionPolicy = session_persistence.BackgroundSessionPolicy;
 const LiveSessionWait = session_persistence.LiveSessionWait;
@@ -346,40 +344,11 @@ fn nextImageIdForResume(alloc: Allocator, history: []const types.HistoryTurn) !u
     return (try image_attachments.calculate_next_image_id(restored_catalog)).next_id;
 }
 
-const UpgradeNotice = struct {
-    version: []const u8,
-    channel: update_target.Channel,
-    previous_revision: []const u8,
-    revision: []const u8,
-};
-
 const ResumeNotice = union(enum) {
     session,
-    upgrade: UpgradeNotice,
     /// The id of the session this one was forked from.
     fork: []const u8,
 };
-
-fn writeUpgradeNoticeBody(writer: *std.Io.Writer, upgrade: UpgradeNotice) !void {
-    try writer.writeAll("fx has been updated to ");
-    if (upgrade.channel == .dev and update_target.isValidRevision(upgrade.revision)) {
-        try writer.print("dev {s} (v{s})", .{
-            upgrade.revision[0..@min(upgrade.revision.len, 12)],
-            update_target.normalizeVersion(upgrade.version),
-        });
-    } else {
-        try writer.print("v{s}", .{update_target.normalizeVersion(upgrade.version)});
-    }
-    if (update_notes.destination(
-        upgrade.channel,
-        upgrade.version,
-        upgrade.previous_revision,
-        upgrade.revision,
-    )) |notes| {
-        try writer.writeByte(' ');
-        try notes.writeHyperlinkLabel(writer);
-    }
-}
 
 pub const ResumeHandoffState = struct {
     intent: ResumeHandoffIntent,
@@ -1475,28 +1444,6 @@ pub fn Runtime(comptime App: type) type {
             return resumeRequestedSessionWithNotice(app, agent, .session);
         }
 
-        /// The update's notice, in the fresh session an update relaunch
-        /// opens when the session it handed over had no turn to resume (D81),
-        /// drawn on a cleared terminal like a resumed one.
-        pub fn writeUpgradeNotice(
-            app: *App,
-            version: []const u8,
-            channel: update_target.Channel,
-            previous_revision: []const u8,
-            revision: []const u8,
-        ) !void {
-            try requestUpgradeRelaunchRedraw(app);
-            var body: std.Io.Writer.Allocating = .init(app.alloc);
-            defer body.deinit();
-            try writeUpgradeNoticeBody(&body.writer, .{
-                .version = version,
-                .channel = channel,
-                .previous_revision = previous_revision,
-                .revision = revision,
-            });
-            try app.writeDomainNotice(.{ .topic = "", .tone = .success, .body = body.written() }, true);
-        }
-
         /// Plain `fx` points at a turn the session `fx -c` opens left
         /// unfinished, whether or not `fx -c` would send it again on its own.
         /// The check reads the session index, so it waits for the first frame
@@ -1524,22 +1471,6 @@ pub fn Runtime(comptime App: type) type {
             }) catch |err| {
                 debug_trace.logf("session", "event=interrupted_turn_hint_failed err={s}", .{@errorName(err)});
             };
-        }
-
-        pub fn resumeRequestedSessionAfterUpgrade(
-            app: *App,
-            agent: *AppAgent,
-            version: []const u8,
-            channel: update_target.Channel,
-            previous_revision: []const u8,
-            revision: []const u8,
-        ) !void {
-            return resumeRequestedSessionWithNotice(app, agent, .{ .upgrade = .{
-                .version = version,
-                .channel = channel,
-                .previous_revision = previous_revision,
-                .revision = revision,
-            } });
         }
 
         /// Loads saved session `session_id` into `agent`, as startup's resume
@@ -1584,17 +1515,7 @@ pub fn Runtime(comptime App: type) type {
             const v2 = try session_adapter.Session.resumeSession(app.alloc, v2_store, v2_target, app.workspace_root, .app);
             try installResumedV2Session(app, agent, v2, notice);
             errdefer closeWritableSession(app, agent);
-            if (notice == .upgrade) try requestUpgradeRelaunchRedraw(app);
             try app.commitStartupResumeReplayAnchor();
-        }
-
-        /// An update relaunch takes over the previous build's screen. Its
-        /// first frame clears the terminal and its scrollback and draws the
-        /// conversation from the top, as a resize does, instead of drawing a
-        /// second copy below the old one.
-        fn requestUpgradeRelaunchRedraw(app: *App) !void {
-            debug_trace.logf("session", "event=upgrade_relaunch_redraw dropped=terminal_screen_and_scrollback reason=relaunched_build_redraws_conversation", .{});
-            try app.shell.requestTerminalReset(&app.metrics);
         }
 
         fn resumeRequestedJsHostSession(app: *App, agent: *AppAgent) !void {
@@ -5454,18 +5375,6 @@ pub fn Runtime(comptime App: type) type {
                         .topic = "session resumed",
                         .tone = .neutral,
                         .body = title,
-                    });
-                },
-                .upgrade => |upgrade| {
-                    var body: std.Io.Writer.Allocating = .init(app.alloc);
-                    defer body.deinit();
-                    try writeUpgradeNoticeBody(&body.writer, upgrade);
-                    const owned_body = try body.toOwnedSlice();
-                    defer app.alloc.free(owned_body);
-                    try sink.appendNotice(.{
-                        .topic = "",
-                        .tone = .success,
-                        .body = owned_body,
                     });
                 },
                 .fork => |source_id| {
@@ -10701,48 +10610,6 @@ test "execution replay releases action-formatting scratch allocations" {
     );
 }
 
-test "upgrade notice body identifies stable notes and dev changes" {
-    const cases = [_]struct {
-        upgrade: UpgradeNotice,
-        expected: []const u8,
-    }{
-        .{
-            .upgrade = .{
-                .version = "9.9.9",
-                .channel = .stable,
-                .previous_revision = "",
-                .revision = "",
-            },
-            .expected = "fx has been updated to v9.9.9 (\x1b]8;;https://fx.sh/changelog#v9.9.9\x1b\\\x1b[4mnotes\x1b[24m\x1b]8;;\x1b\\)",
-        },
-        .{
-            .upgrade = .{
-                .version = "9.9.9",
-                .channel = .dev,
-                .previous_revision = "1111111111111111111111111111111111111111",
-                .revision = "abcdef0123456789abcdef0123456789abcdef01",
-            },
-            .expected = "fx has been updated to dev abcdef012345 (v9.9.9) (\x1b]8;;https://github.com/vercel-labs/fx/compare/1111111111111111111111111111111111111111...abcdef0123456789abcdef0123456789abcdef01\x1b\\\x1b[4mchanges\x1b[24m\x1b]8;;\x1b\\)",
-        },
-        .{
-            .upgrade = .{
-                .version = "9.9.9",
-                .channel = .dev,
-                .previous_revision = "",
-                .revision = "abcdef0123456789abcdef0123456789abcdef01",
-            },
-            .expected = "fx has been updated to dev abcdef012345 (v9.9.9) (\x1b]8;;https://github.com/vercel-labs/fx/commit/abcdef0123456789abcdef0123456789abcdef01\x1b\\\x1b[4mchanges\x1b[24m\x1b]8;;\x1b\\)",
-        },
-    };
-
-    for (cases) |case| {
-        var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
-        defer out.deinit();
-        try writeUpgradeNoticeBody(&out.writer, case.upgrade);
-        try std.testing.expectEqualStrings(case.expected, out.writer.buffered());
-    }
-}
-
 test "execution replay projects answered questions as a semantic card and retains detail" {
     const alloc = std.testing.allocator;
     var app = try TestApp.init(alloc, "/workspace");
@@ -11029,181 +10896,6 @@ test "execution replay keeps failed and unpaired persisted results visible witho
         },
         app.replay_events.items,
     );
-}
-
-test "upgrade resume restores active session with the installed version notice" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-
-    const paths = try testPaths(alloc, &tmp);
-    defer {
-        alloc.free(paths.home);
-        alloc.free(paths.workspace);
-    }
-
-    const home = try TestHome.install(alloc, paths.home);
-    defer home.deinit();
-
-    var app = try TestApp.init(alloc, paths.workspace);
-    defer app.deinit();
-
-    try configureTestPreferences(&app);
-    try Runtime(TestApp).configureStartupPreferences(
-        &app,
-        (&app).agent(),
-        .gateway,
-        "configured/model",
-        .process_override,
-        "env/model",
-        types.ReasoningEffort.literal("high"),
-        true,
-        false,
-        false,
-        null,
-        null,
-        null,
-        null,
-    );
-    try Runtime(TestApp).initializePersistence(&app, (&app).agent(), true);
-    var calls = [_]types.ToolCall{.{
-        .id = "call_read",
-        .name = "read_file",
-        .arguments_json = "{\"path\":\"src/main.zig\"}",
-    }};
-    var results = [_]types.PersistedToolResult{.{
-        .tool_call_id = @constCast("call_read"),
-        .tool_name = @constCast("read_file"),
-        .status = .success,
-        .output = @constCast("file contents"),
-        .output_handle = @constCast("result-read-file.txt"),
-        .preview = @constCast("file contents"),
-        .output_bytes = 13,
-        .stored_output_bytes = 13,
-    }};
-    var steps = [_]types.ToolExecutionStep{.{
-        .assistant = @constCast("I'll inspect it."),
-        .tool_calls = calls[0..],
-        .tool_results = results[0..],
-    }};
-    const history = [_]types.HistoryTurn{
-        .{ .assistant = .{
-            .user = .{ .text = @constCast("hello") },
-            .assistant = @constCast("hi"),
-        } },
-        .{ .assistant = .{
-            .user = .{ .text = @constCast("inspect file") },
-            .assistant = @constCast(""),
-            .execution = .{ .tool_steps = steps[0..] },
-        } },
-        .{ .assistant = .{
-            .user = .{ .text = @constCast("run server") },
-            .assistant = @constCast("The historical server is no longer owned."),
-            .execution = .{ .tool_steps = steps[0..] },
-        } },
-    };
-    const session_id = try writeSessionFixture(&app, &history);
-    defer alloc.free(session_id);
-    app.requested_resume = .{ .id = try alloc.dupe(u8, session_id) };
-    app.agent().total_web_search_requests = 99;
-
-    try Runtime(TestApp).resumeRequestedSessionAfterUpgrade(
-        &app,
-        (&app).agent(),
-        "9.9.9",
-        .stable,
-        "",
-        "",
-    );
-
-    try std.testing.expect(app.requested_resume == null);
-    try std.testing.expectEqual(@as(usize, 1), app.startup_resume_anchor_count);
-    try std.testing.expect(app.startup_resume_anchor_saw_writable);
-    // The relaunch's first frame clears the terminal before it draws.
-    try std.testing.expect(app.startup_resume_anchor_saw_reset);
-    try std.testing.expectEqual(@as(usize, 3), app.startup_resume_anchor_history_len);
-    try std.testing.expectEqual(@as(usize, 1), app.startup_resume_anchor_notice_count);
-    try std.testing.expectEqualStrings(session_id, app.agent().session_persistence.v2.?.id());
-    try std.testing.expect(app.agent().session_persistence.subagent_host != null);
-    try std.testing.expectEqual(@as(usize, 3), app.agent().session.historyLen());
-    const context = try app.agent().session.snapshotContextHistory(alloc);
-    defer session_runtime.freeHistoryTurnSlice(alloc, context);
-    try std.testing.expectEqual(@as(usize, 3), context.len);
-    try std.testing.expectEqualStrings("hello", context[0].assistant.user.text);
-    try std.testing.expectEqualStrings("inspect file", context[1].assistant.user.text);
-    try std.testing.expectEqualStrings("run server", context[2].assistant.user.text);
-    try std.testing.expectEqual(@as(usize, 1), app.notices.items.len);
-    try std.testing.expectEqualStrings(
-        "✓ fx has been updated to v9.9.9 (\x1b]8;;https://fx.sh/changelog#v9.9.9\x1b\\\x1b[4mnotes\x1b[24m\x1b]8;;\x1b\\)",
-        app.notices.items[0],
-    );
-    try std.testing.expectEqual(@as(usize, 2), app.completed_tool_statuses.items.len);
-    try std.testing.expectEqualStrings("● Completed read_file\n", app.completed_tool_statuses.items[0]);
-    try std.testing.expectEqualStrings("● Completed read_file\n", app.completed_tool_statuses.items[1]);
-    try std.testing.expectEqual(@as(usize, 3), app.cards.items.len);
-    try std.testing.expect(!app.cards.items[0].has_prior_turns);
-    try std.testing.expect(app.cards.items[1].has_prior_turns);
-    try std.testing.expect(app.cards.items[2].has_prior_turns);
-    try std.testing.expectEqualStrings("hello", app.cards.items[0].text);
-    try std.testing.expectEqualStrings("inspect file", app.cards.items[1].text);
-    try std.testing.expectEqualStrings("run server", app.cards.items[2].text);
-    try std.testing.expectEqualStrings(
-        "hi\nI'll inspect it.\nI'll inspect it.\nThe historical server is no longer owned.\n",
-        app.assistant_text.items,
-    );
-    try std.testing.expectEqual(@as(usize, 0), app.transcript.items.len);
-    try std.testing.expectEqual(@as(u64, 0), app.agent().total_input_tokens);
-    try std.testing.expectEqual(@as(u64, 0), app.agent().total_output_tokens);
-    try std.testing.expectEqual(@as(u64, 0), app.agent().total_web_search_requests);
-    try std.testing.expectEqualStrings("env/model", app.selected_model.items);
-    try std.testing.expectEqualStrings(
-        "saved/model",
-        app.agent().session_persistence.session_preferences.?.model,
-    );
-    try std.testing.expectEqual(types.ReasoningEffort.literal("medium"), app.agent().effort);
-    try std.testing.expect(!app.fast_mode);
-}
-
-test "upgrade resume caches the derived title for a session with usable history" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-
-    const paths = try testPaths(alloc, &tmp);
-    defer {
-        alloc.free(paths.home);
-        alloc.free(paths.workspace);
-    }
-
-    const home = try TestHome.install(alloc, paths.home);
-    defer home.deinit();
-
-    var app = try TestApp.init(alloc, paths.workspace);
-    defer app.deinit();
-
-    try configureTestPreferences(&app);
-    try Runtime(TestApp).initializePersistence(&app, (&app).agent(), true);
-
-    const history = [_]types.HistoryTurn{
-        .{ .assistant = .{
-            .user = .{ .text = @constCast("hello") },
-            .assistant = @constCast("hi"),
-        } },
-    };
-    const session_hello_id = try writeSessionFixture(&app, &history);
-    defer alloc.free(session_hello_id);
-    app.requested_resume = .{ .id = try alloc.dupe(u8, session_hello_id) };
-
-    try Runtime(TestApp).resumeRequestedSessionAfterUpgrade(
-        &app,
-        (&app).agent(),
-        "9.9.9",
-        .stable,
-        "",
-        "",
-    );
-
-    try std.testing.expectEqualStrings("hello", app.agent().session_title.items);
 }
 
 test "resumeRequestedSession releases the writer when the startup replay anchor fails" {

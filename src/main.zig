@@ -880,7 +880,6 @@ const App = struct {
                 .provider_order = launch.modifiers.provider_order_override,
                 .provider_strict = launch.modifiers.provider_strict_override,
                 .permission_mode = launch.modifiers.permission_override,
-                .upgrade_relaunch = launch.upgrade_relaunch != null,
             },
         );
         errdefer app.deinit();
@@ -916,17 +915,7 @@ const App = struct {
         if (comptime host_profile.durable_sessions or host_profile.js_host_sessions) {
             if (app.requested_resume != null) {
                 const picks = app.requested_resume.? == .pick;
-                const resumed = if (launch.upgrade_relaunch != null)
-                    SessionAppRuntime.resumeRequestedSessionAfterUpgrade(
-                        &app,
-                        &app.main_agent,
-                        app_version,
-                        build_update_channel,
-                        launch.upgrade_relaunch.?.previous_revision orelse "",
-                        build_revision,
-                    )
-                else
-                    SessionAppRuntime.resumeRequestedSession(&app, &app.main_agent);
+                const resumed = SessionAppRuntime.resumeRequestedSession(&app, &app.main_agent);
                 resumed catch |err| {
                     // Why a v1 session could not be converted, for the exit message (D61).
                     launch.resume_refusal = SessionAppRuntime.conversionRefusal(&app.main_agent, alloc, err);
@@ -936,9 +925,6 @@ const App = struct {
                 // with the startup instances, or once the picker has chosen.
                 if (picks) app.instances.restore_on_pick = true else app.instances.restore_pending = true;
                 SessionAppRuntime.syncTerminalTitle(&app, &app.main_agent);
-            } else if (launch.upgrade_relaunch) |relaunch| {
-                SessionAppRuntime.writeUpgradeNotice(&app, app_version, build_update_channel, relaunch.previous_revision orelse "", build_revision) catch |err|
-                    debug_trace.logf("session", "event=upgrade_notice_unavailable err={s}", .{@errorName(err)});
             } else {
                 SessionAppRuntime.queueInterruptedTurnHint(&app);
             }

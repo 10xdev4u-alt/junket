@@ -327,22 +327,11 @@ fn initFailure(deps: RunDeps, launch: *cli_surface.InteractiveLaunch, alloc: All
 }
 
 fn runInteractiveWithDeps(comptime App: type, comptime cooperative: bool, app: *App, alloc: Allocator, launch: *cli_surface.InteractiveLaunch, auth_mode: credentials.AuthMode, deps: RunDeps) !RunOutcome {
-    var resume_requested = launch.requested_resume != null;
+    const resume_requested = launch.requested_resume != null;
     // NO_COLOR keeps the session and removes its colors. Set before
     // the session starts any other thread.
     if (terminal_env.noColor()) vt_emulator.colors_enabled = false;
-    app.* = App.init(alloc, launch, auth_mode) catch |first_err| fresh: {
-        // An update relaunched a session that had no turn, which v2 never
-        // saved (D2): the new build opens a fresh session instead (D81).
-        if (first_err == error.SessionNotFound and launch.upgrade_relaunch != null) {
-            debug_trace.logf("session", "event=upgrade_relaunch_fresh_session reason=SessionNotFound", .{});
-            if (launch.requested_resume) |*target| target.deinit(alloc);
-            launch.requested_resume = null;
-            resume_requested = false;
-            if (App.init(alloc, launch, auth_mode)) |started| break :fresh started else |err| return initFailure(deps, launch, alloc, err);
-        }
-        return initFailure(deps, launch, alloc, first_err);
-    };
+    app.* = App.init(alloc, launch, auth_mode) catch |err| return initFailure(deps, launch, alloc, err);
     // `App.init` built the app in a local and copied it here: whatever holds
     // a pointer to the app needs this address instead.
     if (@hasDecl(App, "rebindAfterInit")) app.rebindAfterInit(&app.main_agent);
@@ -359,7 +348,7 @@ fn runInteractiveWithDeps(comptime App: type, comptime cooperative: bool, app: *
     if (comptime !cooperative) {
         if (resume_requested) app.startResumedSessionWarmup();
         if (@hasDecl(App, "configureNotifications")) try app.configureNotifications(&app.main_agent);
-        if (@hasDecl(App, "playStartupSound") and launch.upgrade_relaunch == null) app.playStartupSound();
+        if (@hasDecl(App, "playStartupSound")) app.playStartupSound();
         if (@hasDecl(App, "startFileIndex")) app.startFileIndex();
         startWorkerThread(App, app, deps) catch |err| {
             // Saved before the terminal is released, as the run error path below
@@ -1751,33 +1740,6 @@ test "app entry passes requested resume into app init" {
     try std.testing.expectEqual(@as(usize, 1), capture.startup_sound_calls);
 }
 
-test "app entry opens a fresh session when an upgrade relaunch hands over a session that saved nothing (D81)" {
-    const alloc = std.testing.allocator;
-    const id = try alloc.dupe(u8, "pristine-123");
-    var capture = TestCapture.init(.{ .interactive = .{ .requested_resume = .{ .id = id }, .upgrade_relaunch = .{} } });
-    defer capture.deinit();
-    capture.init_error = error.SessionNotFound;
-    capture.init_error_once = true;
-    const outcome = try runWithDeps(TestApp, alloc, &.{ @constCast("resume"), @constCast("pristine-123"), @constCast("--upgrade-relaunch") }, testConfig(), capture.deps());
-
-    try std.testing.expectEqual(RunOutcome.returned, outcome);
-    try std.testing.expectEqualStrings("", capture.stderr.written());
-    // The second init has no resume, so no resumed-session warmup runs.
-    try expectEvents(&.{ "init:pristine-123", "init:none", "rebind-after-init", "file-index", "worker-thread", "model-cache", "run", "terminal-release", "deinit" });
-    try std.testing.expectEqual(@as(usize, 0), capture.startup_sound_calls);
-}
-
-test "app entry upgrade relaunch with a saved session plays no startup sound" {
-    const alloc = std.testing.allocator;
-    const id = try alloc.dupe(u8, "session-123");
-    var capture = TestCapture.init(.{ .interactive = .{ .requested_resume = .{ .id = id }, .upgrade_relaunch = .{} } });
-    defer capture.deinit();
-    const outcome = try runWithDeps(TestApp, alloc, &.{ @constCast("resume"), @constCast("session-123"), @constCast("--upgrade-relaunch") }, testConfig(), capture.deps());
-
-    try std.testing.expectEqual(RunOutcome.returned, outcome);
-    try std.testing.expectEqual(@as(usize, 0), capture.startup_sound_calls);
-}
-
 test "app entry maps noninteractive terminal startup to exit one" {
     const alloc = std.testing.allocator;
     var capture = TestCapture.init(.{ .interactive = .{} });
@@ -1795,7 +1757,6 @@ test "app entry maps missing saved sessions to exit one" {
     const Case = struct { err: anyerror, stderr: []const u8 };
     for ([_]Case{
         .{ .err = error.NoSavedSessions, .stderr = "fx: no saved sessions for this workspace.\n" },
-        // Only an update's own relaunch opens a fresh session instead (D81).
         .{ .err = error.SessionNotFound, .stderr = "fx: saved session not found.\n" },
         .{
             .err = error.NoReadableSessions,
