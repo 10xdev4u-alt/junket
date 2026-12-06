@@ -1,0 +1,407 @@
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import json
+import os
+import pathlib
+import select
+import shlex
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import TextIO
+
+from scripts import child_process
+from scripts.pgso.model import PgsoError, require_empty_stderr as ensure_empty_stderr
+
+
+COMMAND_HEARTBEAT_SECONDS = 30.0
+# How long a write to the script's own stdout or stderr waits for room, when
+# that stream does not block (`_show`).
+SINK_WAIT_SECONDS = 30.0
+# How often such a wait looks whether the command got a signal. The signal's
+# handler only records it and wakes nothing that the wait watches.
+SINK_SIGNAL_RECHECK_SECONDS = 0.05
+MAX_CAPTURED_OUTPUT_CHARS = 1024 * 1024
+INHERITED_ENVIRONMENT_KEYS = (
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LOGNAME",
+    "PATH",
+    "SHELL",
+    "SYSTEM_VERSION_COMPAT",
+    "TEMP",
+    "TERM",
+    "TMP",
+    "TMPDIR",
+    "TZ",
+    "USER",
+    "__CF_USER_TEXT_ENCODING",
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class CommandResult:
+    argv: tuple[str, ...]
+    returncode: int
+    stdout: str
+    stderr: str
+    elapsed_seconds: float
+    stdout_total_chars: int = 0
+    stderr_total_chars: int = 0
+    stdout_truncated: bool = False
+    stderr_truncated: bool = False
+
+
+class _BoundedCapture:
+    def __init__(self, maximum_chars: int) -> None:
+        self.maximum_chars = maximum_chars
+        self.chunks: deque[str] = deque()
+        self.retained_chars = 0
+        self.total_chars = 0
+
+    @property
+    def truncated(self) -> bool:
+        return self.total_chars > self.retained_chars
+
+    def append(self, chunk: str) -> None:
+        self.total_chars += len(chunk)
+        self.chunks.append(chunk)
+        self.retained_chars += len(chunk)
+        while self.retained_chars > self.maximum_chars and self.chunks:
+            excess = self.retained_chars - self.maximum_chars
+            oldest = self.chunks[0]
+            if len(oldest) <= excess:
+                self.chunks.popleft()
+                self.retained_chars -= len(oldest)
+            else:
+                self.chunks[0] = oldest[excess:]
+                self.retained_chars -= excess
+
+    def text(self) -> str:
+        retained = "".join(self.chunks)
+        if not self.truncated:
+            return retained
+        omitted = self.total_chars - self.retained_chars
+        return f"[pgso truncated {omitted} earlier characters]\n{retained}"
+
+
+def emit_progress(message: str, give_up: Callable[[], bool] | None = None) -> None:
+    _show(sys.stdout, f"[pgso] {message}\n", give_up)
+
+
+def _show(sink: TextIO, text: str, give_up: Callable[[], bool] | None = None) -> bool:
+    """Writes `text` to `sink`, the script's stdout or stderr, and flushes it.
+    A stream the script inherits can be set not to block, as `bun test`
+    leaves its pipe, so a write it cannot take now waits for room, up to
+    SINK_WAIT_SECONDS, and not once `give_up` says so, as it does once the
+    command got a signal and the script is ending. False when not all of
+    `text` got there."""
+    try:
+        fd = sink.fileno()
+    except (AttributeError, OSError, ValueError):
+        # Not a stream of the system's, such as a test's StringIO.
+        sink.write(text)
+        sink.flush()
+        return True
+    deadline = time.monotonic() + SINK_WAIT_SECONDS
+    # What the stream already holds goes first.
+    while True:
+        try:
+            sink.flush()
+            break
+        except BlockingIOError:
+            if not _writable(fd, deadline, give_up):
+                return False
+    data = memoryview(text.encode(sink.encoding or "utf-8", errors="replace"))
+    while data:
+        try:
+            data = data[os.write(fd, data):]
+        except BlockingIOError:
+            if not _writable(fd, deadline, give_up):
+                return False
+    return True
+
+
+def _writable(fd: int, deadline: float, give_up: Callable[[], bool] | None = None) -> bool:
+    """Whether `fd` has room for a write before `deadline` passes, and before
+    `give_up` says to stop, which it looks at every
+    SINK_SIGNAL_RECHECK_SECONDS."""
+    while give_up is None or not give_up():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        if give_up is not None:
+            remaining = min(remaining, SINK_SIGNAL_RECHECK_SECONDS)
+        _, ready, _ = select.select([], [fd], [], remaining)
+        if ready:
+            return True
+    return False
+
+
+def hermetic_environment(home: pathlib.Path) -> dict[str, str]:
+    environment = {
+        key: os.environ[key]
+        for key in INHERITED_ENVIRONMENT_KEYS
+        if key in os.environ
+    }
+    environment["HOME"] = str(home)
+    return environment
+
+
+@contextlib.contextmanager
+def cancellation_guard() -> Iterator[None]:
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    handled = (signal.SIGINT, signal.SIGTERM)
+    previous = {item: signal.getsignal(item) for item in handled}
+
+    def cancel(signum, _frame) -> None:
+        name = signal.Signals(signum).name
+        raise PgsoError(f"pipeline cancelled by {name}")
+
+    try:
+        for item in handled:
+            signal.signal(item, cancel)
+        yield
+    finally:
+        for item, handler in previous.items():
+            signal.signal(item, handler)
+
+
+def _write_log(
+    path: pathlib.Path,
+    *,
+    argv: tuple[str, ...],
+    elapsed_seconds: float,
+    returncode: int | None,
+    stdout: str,
+    stderr: str,
+    status: str,
+    stdout_total_chars: int | None = None,
+    stderr_total_chars: int | None = None,
+    stdout_truncated: bool = False,
+    stderr_truncated: bool = False,
+) -> None:
+    payload = {
+        "argv": argv,
+        "command_class": pathlib.Path(argv[0]).name,
+        "elapsed_seconds": elapsed_seconds,
+        "returncode": returncode,
+        "status": status,
+        "stderr": stderr,
+        "stderr_total_chars": (
+            len(stderr) if stderr_total_chars is None else stderr_total_chars
+        ),
+        "stderr_truncated": stderr_truncated,
+        "stdout": stdout,
+        "stdout_total_chars": (
+            len(stdout) if stdout_total_chars is None else stdout_total_chars
+        ),
+        "stdout_truncated": stdout_truncated,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+class _Shown:
+    """A take for `child_process.Child.read`: keeps each chunk of a command's
+    output in `capture` and shows it on `sink`."""
+
+    def __init__(self, sink: TextIO, capture: _BoundedCapture, give_up: Callable[[], bool]) -> None:
+        self.sink = sink
+        self.capture = capture
+        # `_show`'s: a wait for room on `sink` ends once this says so.
+        self.give_up = give_up
+        # Whether some output did not reach `sink`; the log keeps it all.
+        self.dropped = False
+
+    def __call__(self, chunk: str) -> None:
+        self.capture.append(chunk)
+        if not _show(self.sink, chunk, self.give_up):
+            self.dropped = True
+
+
+def run_checked(
+    argv: Sequence[str | os.PathLike[str]],
+    *,
+    cwd: pathlib.Path,
+    env: Mapping[str, str] | None,
+    timeout_s: float,
+    log_path: pathlib.Path,
+    require_empty_stderr: bool = False,
+    max_capture_chars: int | None = None,
+    allowed_returncodes: Sequence[int] = (0,),
+    stdin_pipe: bool = False,
+) -> CommandResult:
+    """Run `argv`, logging its output to `log_path`.
+
+    `stdin_pipe` gives the command a stdin pipe that stays open, with nothing
+    written to it, until the command exits. Otherwise it inherits stdin.
+    """
+    argv_tuple = tuple(os.fspath(argument) for argument in argv)
+    if not argv_tuple:
+        raise PgsoError("cannot run an empty command")
+    if timeout_s <= 0:
+        raise PgsoError("command timeout must be positive")
+    capture_limit = MAX_CAPTURED_OUTPUT_CHARS if max_capture_chars is None else max_capture_chars
+    if capture_limit <= 0:
+        raise PgsoError("command capture limit must be positive")
+
+    command_display = shlex.join(argv_tuple)
+    emit_progress(f"command started: {command_display} (log: {log_path})")
+    started = time.monotonic()
+    stdout_capture = _BoundedCapture(capture_limit)
+    stderr_capture = _BoundedCapture(capture_limit)
+    cancelled_by: int | None = None
+    # The child owns the command's process group, its pipes, and the threads
+    # that read them, and ends them all on every way out of the block. A
+    # signal stops the command; the block logs it as cancelled, and leaving
+    # the block raises the signal again to the script's handler.
+    with contextlib.ExitStack() as owned:
+        try:
+            child = owned.enter_context(child_process.started(
+                argv_tuple,
+                cwd=cwd,
+                env=None if env is None else dict(env),
+                stdin=subprocess.PIPE if stdin_pipe else None,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            ))
+        except OSError as error:
+            elapsed_seconds = time.monotonic() - started
+            _write_log(
+                log_path,
+                argv=argv_tuple,
+                elapsed_seconds=elapsed_seconds,
+                returncode=None,
+                stdout="",
+                stderr=str(error),
+                status="spawn_failed",
+            )
+            emit_progress(
+                f"command spawn failed in {elapsed_seconds:.3f}s: "
+                f"{command_display}: {error}"
+            )
+            if isinstance(error, FileNotFoundError):
+                raise PgsoError(f"executable not found: {argv_tuple[0]}") from error
+            raise PgsoError(f"could not start command: {error}") from error
+
+        # Once the command got a signal, the script is ending, so a write to
+        # a full stdout or stderr no longer waits for room.
+        def signalled() -> bool:
+            return child.signal is not None
+
+        stdout_shown = _Shown(sys.stdout, stdout_capture, signalled)
+        stderr_shown = _Shown(sys.stderr, stderr_capture, signalled)
+        child.read("stdout", stdout_shown)
+        child.read("stderr", stderr_shown)
+        timed_out = False
+        deadline = started + timeout_s
+        next_heartbeat = started + COMMAND_HEARTBEAT_SECONDS
+        while True:
+            now = time.monotonic()
+            if now >= deadline:
+                timed_out = True
+                break
+            if child.wait(min(deadline, next_heartbeat) - now):
+                break
+            now = time.monotonic()
+            if next_heartbeat <= now < deadline:
+                emit_progress(
+                    f"command still running after {now - started:.1f}s: "
+                    f"{command_display} (log: {log_path})",
+                    signalled,
+                )
+                while next_heartbeat <= now:
+                    next_heartbeat += COMMAND_HEARTBEAT_SECONDS
+        # What is left of the group, such as a grandchild that holds the
+        # output pipes open, ends with the command, so the reads end too.
+        child.finish()
+        process = child.process
+        # The time the command ran, not the time its output took to drain.
+        elapsed_seconds = (child.exited_at if child.exited_at is not None else time.monotonic()) - started
+        stdout = stdout_capture.text()
+        stderr = stderr_capture.text()
+        for shown, name in ((stdout_shown, "stdout"), (stderr_shown, "stderr")):
+            if shown.dropped:
+                emit_progress(f"some output of {command_display} did not reach {name}; the log has all of it: {log_path}", signalled)
+
+        def write_status(status: str) -> None:
+            _write_log(
+                log_path,
+                argv=argv_tuple,
+                elapsed_seconds=elapsed_seconds,
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+                status=status,
+                stdout_total_chars=stdout_capture.total_chars,
+                stderr_total_chars=stderr_capture.total_chars,
+                stdout_truncated=stdout_capture.truncated,
+                stderr_truncated=stderr_capture.truncated,
+            )
+
+        if child.signal is not None:
+            cancelled_by = child.signal
+            write_status("cancelled")
+            emit_progress(f"command cancelled after {elapsed_seconds:.3f}s: {command_display}", signalled)
+
+    if cancelled_by is not None:
+        # The script's handler of the signal did not raise.
+        raise PgsoError(f"command cancelled by {signal.Signals(cancelled_by).name}: {argv_tuple[0]}")
+
+    if timed_out:
+        write_status("timed_out")
+        emit_progress(
+            f"command timed out in {elapsed_seconds:.3f}s: {command_display}"
+        )
+        raise PgsoError(
+            f"command timed out after {timeout_s:g} seconds: {argv_tuple[0]}"
+        )
+
+    result = CommandResult(
+        argv=argv_tuple,
+        returncode=process.returncode,
+        stdout=stdout,
+        stderr=stderr,
+        elapsed_seconds=elapsed_seconds,
+        stdout_total_chars=stdout_capture.total_chars,
+        stderr_total_chars=stderr_capture.total_chars,
+        stdout_truncated=stdout_capture.truncated,
+        stderr_truncated=stderr_capture.truncated,
+    )
+    if result.returncode not in allowed_returncodes:
+        write_status("failed")
+        emit_progress(
+            f"command failed in {elapsed_seconds:.3f}s: {command_display} "
+            f"(exit: {result.returncode})"
+        )
+        raise PgsoError(
+            f"command failed with exit code {result.returncode}: {argv_tuple[0]}"
+        )
+
+    if require_empty_stderr and stderr:
+        write_status("unexpected_stderr")
+        emit_progress(
+            f"command rejected stderr in {elapsed_seconds:.3f}s: {command_display}"
+        )
+        ensure_empty_stderr("command", stderr)
+
+    write_status("passed")
+    emit_progress(f"command passed in {elapsed_seconds:.3f}s: {command_display}")
+    return result
