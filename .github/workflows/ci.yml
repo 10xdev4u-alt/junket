@@ -60,7 +60,7 @@ jobs:
               continue
             fi
             echo "::group::$script"
-            sh "$script"
+            bash "$script"
             echo "::endgroup::"
           done
 
@@ -68,7 +68,7 @@ jobs:
         run: python3 -m scripts.check_cli_shape
 
       - name: Public surface
-        run: sh scripts/check-public-surface.sh
+        run: bash scripts/check-public-surface.sh
 
       - name: Build
         run: zig build
