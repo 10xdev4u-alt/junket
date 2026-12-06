@@ -41,6 +41,7 @@ stateDiagram-v2
         orphan-helper: you cancel the last waiting request, the helper keeps running (NoOrphanRun)
         no-deadline: the helper hangs and the request never ends (RequestSettles)
         silent-failure: the helper fails and fx gives no reason (FailureSaysSo)
+        reuse-url: the token rotates but the URL does not (UrlFollowsToken)
     end note
     note right of Replaying
         refresh-loop: a second 401 replays again (RefreshCapped)

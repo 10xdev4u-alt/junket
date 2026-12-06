@@ -12,6 +12,14 @@
 (* helper printed. Requests run at once: r1 and r2 on connection c1, and   *)
 (* r3, when Requests holds it, on c2.                                      *)
 (*                                                                         *)
+(* The helper also prints the connection's base URL, and a token record    *)
+(* carries the URL printed with it, so the pair is set together (one helper *)
+(* run), dropped together (a 401 clears the held token), and sent together. *)
+(* The URL is abstracted to its generation's host: two hosts alternate by   *)
+(* generation (UrlForGen). That is enough to tell a kept old URL from a new *)
+(* one, and it adds no states to the design, because the URL a token        *)
+(* carries is fixed by the token's generation.                              *)
+(*                                                                         *)
 (* Design "a" runs the helper once for every request and caches nothing.   *)
 (* Design "b" keeps each connection's token in memory, runs at most one    *)
 (* helper per connection at a time, and gives every request that waits on  *)
@@ -28,8 +36,10 @@
 (* Bug plants one defect; check.sh names the rule that must catch each.    *)
 (* "none" is the design. "today" is fx before the change: a connection     *)
 (* sends the same token from an environment variable and gives up on the   *)
-(* first 401. Nonideal turns on the bad events: revoked and expired        *)
-(* tokens, failing helpers, and cancels.                                   *)
+(* first 401. "reuse_url" pairs a fresh token with the previous            *)
+(* generation's URL: the token rotates, but the transport keeps building   *)
+(* against the cached base. Nonideal turns on the bad events: revoked and  *)
+(* expired tokens, failing helpers, and cancels.                           *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -48,8 +58,18 @@ Owners == Requests \cup Conns
 Owner(r) == IF Design = "a" THEN r ELSE ConnOf(r)
 ConnOfOwner(o) == IF o \in Conns THEN o ELSE ConnOf(o)
 
-Tokens == [conn: Conns, gen: 1..MaxGen]
-NoToken == [conn |-> "none", gen |-> 0]
+Urls == {"h1", "h2"}
+NoUrl == "none"
+\* The host a generation was issued with. Successive generations alternate
+\* hosts, so a URL kept across a refresh differs from the new generation's,
+\* and the URL a generation was issued with is named here, with no history
+\* variable to store it in.
+UrlForGen(g) == IF g % 2 = 1 THEN "h1" ELSE "h2"
+\* A real token carries NoUrl only under "today": before the lease had a
+\* URL, a request went to the connection's configured base, which no token
+\* carries.
+Tokens == [conn: Conns, gen: 1..MaxGen, url: Urls \cup {NoUrl}]
+NoToken == [conn |-> "none", gen |-> 0, url |-> NoUrl]
 Phases == {"idle", "waiting", "woken", "starting", "sending", "replay", "done", "failed", "cancelled"}
 Reasons == {"none", "helper", "rejected", "cancelled", "lost"}
 \* Two runs at once can only happen under the no_single_flight defect.
@@ -63,7 +83,7 @@ ASSUME Bug \in {"none", "today", "no_single_flight", "refresh_loop",
                 "shared_cache", "silent_failure", "stale_collect",
                 "rejoin_no_run", "shutdown_race", "shutdown_keeps_run",
                 "collect_expired", "today_await", "commit_no_recheck",
-                "shutdown_no_wait"}
+                "shutdown_no_wait", "reuse_url"}
 ASSUME Nonideal \in BOOLEAN
 ASSUME Exits \in BOOLEAN
 ASSUME Awaits \in BOOLEAN
@@ -145,7 +165,7 @@ WithRun(o) ==
 Acquire(r) ==
     /\ IF Bug = "today"
           THEN /\ phase' = [phase EXCEPT ![r] = "sending"]
-               /\ used' = [used EXCEPT ![r] = [conn |-> ConnOf(r), gen |-> 1]]
+               /\ used' = [used EXCEPT ![r] = [conn |-> ConnOf(r), gen |-> 1, url |-> NoUrl]]
                /\ UNCHANGED <<runs, sent_expired, reason>>
        ELSE IF closing /\ Bug # "shutdown_race"
           THEN /\ phase' = [phase EXCEPT ![r] = "failed"]
@@ -251,13 +271,22 @@ FinishShutdown ==
     /\ done' = TRUE
     /\ UNCHANGED <<phase, reason, used, rejected, refreshes, cache, expired, runs, issued, valid_from, sent_expired, closing, winding>>
 
-\* A helper run exits 0 and prints a new token for its connection. In design
-\* "a" the one request that waits on the run gets the token. In design "b"
-\* every request waiting on the run wakes, and each takes the token its
-\* connection holds when it wakes (Collect), as fx reads it.
+\* A helper run exits 0 and prints a new token for its connection, with the
+\* URL printed alongside it. In design "a" the one request that waits on the
+\* run gets the token. In design "b" every request waiting on the run wakes,
+\* and each takes the token its connection holds when it wakes (Collect), as
+\* fx reads it.
+\* The planted defect reuse_url pairs the new token with the previous
+\* generation's URL instead: the token rotates, but the transport keeps
+\* building against the cached base. issued[c] still names that previous
+\* generation after a 401 dropped the held token, so the kept URL is
+\* UrlForGen(issued[c]) even on the replay's refresh.
 HelperPrints(o) ==
     LET c == ConnOfOwner(o)
-        t == [conn |-> c, gen |-> issued[c] + 1]
+        t == [conn |-> c, gen |-> issued[c] + 1,
+              url |-> IF Bug = "reuse_url" /\ issued[c] >= 1
+                         THEN UrlForGen(issued[c])
+                         ELSE UrlForGen(issued[c] + 1)]
     IN /\ runs[o] > 0
        /\ Pending(o) = {}
        /\ issued[c] < MaxGen
@@ -380,6 +409,11 @@ TokenFromHelper ==
 \* A request sends only its own connection's token.
 TokenStaysWithItsConnection ==
     \A r \in Requests : used[r] # NoToken => used[r].conn = ConnOf(r)
+
+\* A request sends the URL its token's generation was issued with: the token
+\* and the base never come from different generations.
+UrlFollowsToken ==
+    \A r \in Requests : used[r] # NoToken => used[r].url = UrlForGen(used[r].gen)
 
 \* Design "b" runs at most one helper per connection at a time.
 OneRunPerConnection == Design = "b" => \A c \in Conns : runs[c] <= 1

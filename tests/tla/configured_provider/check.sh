@@ -64,9 +64,11 @@
 # connection. Both must pass. The deep variant runs three token generations
 # with Exits = FALSE: shutdown is checked by design-b and the shutdown
 # mutants; turning it on in the deep variant makes TLC generate 1.7 times the
-# states (33.6 million against 20.1 million) and take 1.6 times as long. The two today configs are fx before the change:
-# the token comes from an environment variable (TokenFromHelper), and the
-# first 401 ends the request (RejectedOnlyAfterRefresh). The simulate configs
+# states (33.6 million against 20.1 million) and take 1.6 times as long. The
+# today configs are fx before the change: the token comes from an
+# environment variable (TokenFromHelper), no URL travels with it
+# (UrlFollowsToken), and the first 401 ends the request
+# (RejectedOnlyAfterRefresh). The simulate configs
 # are random runs of design b with and without bad events.
 #
 #   no-single-flight  two helper runs at once for one connection    OneRunPerConnection
@@ -76,6 +78,7 @@
 #   no-deadline       a helper that hangs is never stopped          RequestSettles
 #   orphan-helper     a cancel leaves the helper running            NoOrphanRun
 #   shared-cache      a request sends another connection's token    TokenStaysWithItsConnection
+#   reuse-url         a fresh token keeps the previous URL          UrlFollowsToken
 #   silent-failure    a failed request does not say why             FailureSaysSo
 #   rejoin-no-run     a woken request whose token is gone waits      WaitingHasRun
 #                     with no run to answer it
@@ -150,6 +153,7 @@ ConfiguredAuth configured-auth-today-revoked RejectedOnlyAfterRefresh
 ConfiguredAuth configured-auth-today-waiter NoLostDelivery
 ConfiguredAuth configured-auth-today-collect-expired NoExpiredTokenSent
 ConfiguredAuth configured-auth-today-shutdown NoRunAfterShutdown
+ConfiguredAuth configured-auth-today-url UrlFollowsToken
 ConfiguredAuth configured-auth-mutation-shutdown-keeps-run NoRunAfterShutdown
 ConfiguredAuth configured-auth-design-b-await -
 ConfiguredAuth configured-auth-today-await NoRunAfterShutdown
@@ -164,6 +168,7 @@ ConfiguredAuth configured-auth-mutation-orphan-helper NoOrphanRun
 ConfiguredAuth configured-auth-mutation-shared-cache TokenStaysWithItsConnection
 ConfiguredAuth configured-auth-mutation-silent-failure FailureSaysSo
 ConfiguredAuth configured-auth-mutation-rejoin-no-run WaitingHasRun
+ConfiguredAuth configured-auth-mutation-reuse-url UrlFollowsToken
 ConfiguredAuth configured-auth-simulate-ideal simulate -simulate num=20000 -depth 20 -seed 1
 ConfiguredAuth configured-auth-simulate-nonideal simulate -simulate num=20000 -depth 20 -seed 1
 VERDICTS
