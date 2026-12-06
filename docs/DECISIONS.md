@@ -1,0 +1,175 @@
+# Junket — decisions
+
+Accepted decisions with the evidence that forced them. Supersedes the earlier
+Electron/shim plan (`PLAN-v0-electron.md`).
+
+## D-01 — Zig only, one process
+
+Junket is one native Zig binary. No Node, Python, Electron, Tauri, Rust, no
+loopback proxy, no daemon. The optional `sdk/*.js` surface is deleted from the
+fork.
+
+*Why:* owner constraint; and fx's own kernel, transport, TUI, and ACP are
+already Zig, so a second runtime buys nothing.
+
+## D-02 — The credential seam is a ~100-line extension of `auth.type = "command"`
+
+Not a new provider, not a proxy. The existing command-auth machinery already
+gives us a process-wide lease, a generation, a 60 s expiry margin, single-flight
+refresh, and 401 renewal (`src/core/auth/command_auth.zig:16-40`,
+`src/gateway/configured_transport.zig:198-209`). We add one optional field:
+
+```
+helper stdout: {"token":"…","base_url":"https://edge-17/v1","expires_at":1790000000}
+```
+
+Five files change: `configured_provider.zig` (expose `validate_url`, one
+`join_url`), `command_helper.zig` (decode + validate + wipe `base_url`),
+`command_auth.zig` (hold/copy it per generation), `configured_transport.zig`
+(use it at the two URL sites), plus tests/TLA. Full design:
+`research/V2-credential-patch.md`.
+
+*Verified independently:* helper JSON already tolerates unknown fields
+(`command_helper.zig:315-319`); `validate_url` strips exactly one trailing slash
+(`configured_provider.zig:933`); `command_helper` already imports
+`configured_provider` (`:7`), so no import-boundary break.
+
+**Correction to V2:** `decideAuthReplay` lives at `src/core/auth/auth_transition.zig:238`,
+not `src/core/agent/runtime/auth_transition.zig`. Line numbers in V2 drift by
+±3 in `command_auth.zig` (`replaceHeld` call is `:423`, `buildHeldLeaseLocked`
+is `:468`).
+
+## D-03 — Static `base_url` stays; it is the fallback, not the live edge
+
+The settings field is required by the schema and remains the fallback when a
+helper prints no URL (`configured_transport.zig:202`, `:441`). A strict mode
+("helper must supply the URL") is a later opt-in, not this pass.
+
+*Why:* every existing helper tests only print `{token}`; breaking them would be
+gratuitous.
+
+## D-04 — Validate at the helper boundary
+
+`base_url` from a helper is external data, so it is validated where every other
+helper field is: `command_helper.decode`, via the existing `validate_url`
+(https, or http only for `localhost`/`127.0.0.1`/`[::1]`,
+`configured_provider.zig:916-919`). Failure becomes
+`ConfiguredCommandAuthFailed`, the same shape as a bad token.
+
+## D-05 — Never store the dynamic URL on `Definition`
+
+`Definition` is borrowed, shared across ACP sessions, and hashed into
+`binding_identity` (`configured_provider.zig:226-245`). Writing a rotating URL
+there would be an unsynchronised cross-session write and would rotate the
+lease-table key on every refresh. The URL lives only in the `Lease`.
+
+## D-06 — 401 replay adopts both halves of the bundle
+
+Verified end to end: `refused` clears the held token and URL
+(`command_auth.zig:174`), `renews_credential_on_replay` is set
+(`configured_transport.zig:205`), `decideAuthReplay` returns
+`.refresh_and_replay` (`src/core/auth/auth_transition.zig:238`), and the replay
+re-enters `send` (`orchestrator.zig:11837`, `:11850`) with `source = .configured`
+preserved (`chat_completions.zig:474`), so the helper re-runs and a fresh lease
+carries the new token and URL. No path reuses the old URL.
+
+## D-07 — `junket auth print` is the credential helper
+
+A hidden subcommand of the same binary, printing the JSON above. Sources:
+
+- `file` — read a bundle JSON from disk (manual paste or external refresher)
+- `exec` — run a user command, parse its JSON
+- `http` — call the provider's prepare endpoint, **only after permission and a
+  known contract**
+
+Keeping provider-specific login in the helper means the agent core never learns
+about attestation, prepare paths, or provider quirks.
+
+## D-08 — `gateway/client.zig` is transport, not the Vercel gateway
+
+Do not delete it. `configured_transport.zig` imports it for `openBoundedPost`
+and failure classification (`:9`, `:37`). Only the Vercel default host and the
+v4 gateway route are removed.
+
+## D-09 — The bundle's `maxToolRounds` maps to `agent_step_limit`
+
+fx has no `max_tool_rounds`; it has `agent_step_limit`, whose default is **0 =
+unlimited** (`src/core/config/agent_steps.zig:3`), overridable per app
+(`src/main.zig:664`). Phase 3 work: pre-fetch the bundle at session start and set
+the local limit to `min(default, maxToolRounds)`. Until then the cap is enforced
+server-side only.
+
+## D-10 — GUI is deferred and reuses the render surface
+
+The UI already builds a `FrameSurface{ cells, styles, hyperlinks }`
+(`src/ui/render_engine/frame_surface.zig:17-120`). The future native GUI draws
+that grid; it does not reimplement the transcript, tool cards, markdown, tables,
+or diffs. codegraff is inspiration only (AGPL-3.0 modified — no code).
+
+## D-11 — Naming
+
+`junket` binary, `~/.junket/`, `JUNKET_*` env prefix. Wire-protocol identifiers
+(`libfx_*` ACP methods, `__fx_runner__`) are **not** renamed unless V4 finds a
+safe, complete mapping — renaming a protocol method breaks clients and saved
+sessions for no user benefit.
+
+## D-12 — The fork does not live in `/tmp`
+
+`/tmp` is tmpfs (61% full) and `~/.t3/scratch` is a scratch area. The fork goes
+to a durable path (e.g. `~/src/junket`); `/tmp/junket` holds research only.
+
+## D-13 — Zig 0.17.1 is a prerequisite
+
+The repo pins `minimum_zig_version = "0.17.1"` (`build.zig.zon:28`); this machine
+has 0.17.0. Install before Phase 0, do not lower the pin.
+
+## D-14 — The fork starts its own history
+
+The repository `10xdev4u-alt/junket` holds one import commit, the unmodified
+upstream tree at `21f7415`, and every Junket change after it. Upstream history
+is not carried over.
+
+*Why:* this is not a tracker fork. The identity, the provider set, the
+credential path, and every upstream-operated service are being replaced, so a
+rebased history would never apply cleanly and would only make the product's own
+history unreadable. Apache-2.0 §4(b) needs the notices kept, not the commits;
+`NOTICE` records the fork base and `git fetch upstream` still resolves any
+upstream SHA by object ID.
+
+`main` takes changes through a pull request with an approving review. The
+maintainer reviews every change, including his own, against `RULES.md`.
+
+## D-15 — Nothing is attributed to an assistant
+
+Commits, pull requests, reviews, and documents carry a human author only. No
+`Co-Authored-By` trailers, no "generated with" footers, no model names in
+titles. A tool that writes a commit writes it as the maintainer's commit, and
+the maintainer is answerable for every line (RULES.md R8.1).
+
+*Why:* attribution trailers are not evidence of authorship and they make a
+reviewer's job harder, not easier. What makes work trustworthy here is the
+verification recorded in the pull request: the commands run and what they
+printed.
+
+## D-16 — The repository is private until it is Junket
+
+`10xdev4u-alt/junket` stays private until the tree no longer presents itself as
+upstream and no upstream-operated endpoint is reachable (the Phase 2 gate).
+Publishing a rebranded product is fine; publishing a half-stripped fork with
+another company's service URLs in it is not.
+
+Upstream's 19 workflows are left in place but dormant while the repository is
+private, because most of them are release, CDN, and PGSO pipelines that need
+upstream's secrets. Phase 2 replaces them with Junket's own checks rather than
+patching each one.
+
+## Open (not decided here)
+
+| # | Question | Owner |
+|---|---|---|
+| 1 | Provider permission for a third-party client | owner |
+| 2 | Prepare endpoint path and auth | provider |
+| 3 | App Check / device attestation requirement | provider |
+| 4 | Does the proxy accept OpenAI `tools`/`tool_calls` verbatim | Phase 3 test |
+| 5 | Model ids, context windows, vision support | Phase 1 settings |
+| 6 | Whether a rotated edge can invalidate the model catalog cache | Phase 3 |

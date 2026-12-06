@@ -1,9 +1,5 @@
-# Review changes to the README, the contributor guide, and the libfx npm
-# README. Feature docs belong in --help and fx.sh/docs; see Documentation
-# in AGENTS.md.
-/README.md @fazxes
-/CONTRIBUTING.md @fazxes
-/sdk/README.md @fazxes
+* @10xdev4u-alt
 
-# Changes to the repository rules need the maintainer's approval (RULES.md R0.1).
-/RULES.md @fazxes
+# Every path is owned by the maintainer until there is a second one. A
+# change merges only with an approving review, so a direct push to `main`
+# needs a pull request (see `docs/DECISIONS.md`, D-14).

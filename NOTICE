@@ -1,0 +1,15 @@
+Junket
+Copyright 2026 10xdev4u-alt
+
+This product includes software developed as part of fx
+(https://github.com/vercel-labs/fx), Copyright Vercel, Inc. and fx
+contributors, licensed under the Apache License, Version 2.0.
+
+The fork base is upstream commit
+21f741523971f82c6f03e0bce94cd977503e6311. Files that originate from fx
+keep their original copyright headers. Files added or rewritten by Junket
+carry the notice above.
+
+Junket is not affiliated with, endorsed by, or supported by Vercel. The
+names "Vercel", "fx", and "Vercel AI Gateway" are trademarks of their
+owners and are used here only to identify the origin of this work.
