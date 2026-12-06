@@ -136,8 +136,11 @@ history unreadable. Apache-2.0 §4(b) needs the notices kept, not the commits;
 `NOTICE` records the fork base and `git fetch upstream` still resolves any
 upstream SHA by object ID.
 
-`main` takes changes through a pull request with an approving review. The
-maintainer reviews every change, including his own, against `RULES.md`.
+`main` takes changes through a pull request that CI has passed. There is one
+GitHub account, so GitHub cannot approve the author's own pull request: the
+review is a comment recorded on the pull request by whoever read the diff
+against `RULES.md`, and the merge requires the two required checks and a
+resolved conversation, not an approval.
 
 ## D-15 — Nothing is attributed to an assistant
 
@@ -151,7 +154,12 @@ reviewer's job harder, not easier. What makes work trustworthy here is the
 verification recorded in the pull request: the commands run and what they
 printed.
 
-## D-16 — The repository is private until it is Junket
+## D-16 — The repository is private until it is Junket (superseded by D-17)
+
+*Superseded: D-17 makes the repository public from the first commit, because a
+public repository's standard runners are free and an open-source harness has to
+be readable. The reasoning below is kept as the record of why it was private
+first.*
 
 `10xdev4u-alt/junket` stays private until the tree no longer presents itself as
 upstream and no upstream-operated endpoint is reachable (the Phase 2 gate).
@@ -167,6 +175,25 @@ credentials it needed. This change adds the one check this repository can run
 and prove: build, unit tests, formatting, architecture boundaries, CLI shape,
 and the public-surface check on Linux. A second check is added when something
 real slips through, not before.
+
+## D-17 — The repository is public, superseding D-16
+
+`10xdev4u-alt/junket` is public from the first commit. D-16 held it private
+until the Phase 2 gate; that gate is withdrawn.
+
+*Why:* two reasons, one of them the reason D-16 missed. The first is cost: a
+public repository's standard GitHub Actions runners are free, and this
+repository's unit suite is the expensive part of every change, so a private
+repository would pay for the gate that keeps `main` honest. The second is the
+product: Junket is meant to be an open-source harness. A private tree cannot be
+read, installed, or forked, and the review this repository relies on is a
+public comment. The risk D-16 named is real, because the tree still presents
+itself as upstream and still reaches upstream-operated endpoints. The
+mitigation is the destination table in `docs/research/V1-network-calls.md` and
+the strip, not secrecy. D-16's sentence about a half-stripped fork stays true
+as a statement about what the binary does, and it is now recorded in the
+README's status table instead of enforced by visibility.
+
 
 ## Open (not decided here)
 

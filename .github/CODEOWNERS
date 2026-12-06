@@ -1,5 +1,6 @@
 * @10xdev4u-alt
 
-# Every path is owned by the maintainer until there is a second one. A
-# change merges only with an approving review, so a direct push to `main`
-# needs a pull request (see `docs/DECISIONS.md`, D-14).
+# Every path is owned by the maintainer until there is a second one. With one
+# GitHub account, GitHub cannot approve the author's own pull request, so the
+# review is a comment on the pull request and the two required checks gate the
+# merge (see `docs/DECISIONS.md`, D-14).
