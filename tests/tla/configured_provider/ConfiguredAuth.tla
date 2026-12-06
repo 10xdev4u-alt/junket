@@ -65,9 +65,12 @@ NoUrl == "none"
 \* and the URL a generation was issued with is named here, with no history
 \* variable to store it in.
 UrlForGen(g) == IF g % 2 = 1 THEN "h1" ELSE "h2"
-\* A real token carries NoUrl only under "today": before the lease had a
-\* URL, a request went to the connection's configured base, which no token
-\* carries.
+\* Under "today" a token carries no URL, and the request goes to the
+\* connection's configured base. In the new design every token carries the URL
+\* of its generation. One path in the code is below this abstraction: a helper
+\* may print a token and omit base_url, and the transport then falls back to
+\* the configured base. The model never produces a new-design token with NoUrl,
+\* so that fallback is guarded by the unit test in command_auth.zig, not here.
 Tokens == [conn: Conns, gen: 1..MaxGen, url: Urls \cup {NoUrl}]
 NoToken == [conn |-> "none", gen |-> 0, url |-> NoUrl]
 Phases == {"idle", "waiting", "woken", "starting", "sending", "replay", "done", "failed", "cancelled"}
