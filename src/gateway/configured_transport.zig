@@ -714,6 +714,11 @@ const CaptureServer = struct {
 
     fn finish(self: CaptureServer) !void {
         if (!self.state.joined) {
+            // A request the test expected may never arrive, which is what a
+            // regression at a URL site looks like. Stop the accept loop so the
+            // join returns and the count assertion fails, instead of joining a
+            // thread that waits for a connection only the old code would make.
+            self.state.stopping.store(true, .seq_cst);
             self.thread.join();
             self.state.joined = true;
         }

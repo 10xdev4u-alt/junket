@@ -1407,10 +1407,21 @@ test "buildHeldLeaseLocked frees the copied base_url when an allocation fails" {
             entry.held_token = try std.heap.c_allocator.dupe(u8, "t1");
             defer entry.clearHeld();
             entry.held_base_url = try std.heap.c_allocator.dupe(u8, "https://edge.example/v1");
+            // One header, so `dupeHeaders` allocates after the base_url copy is
+            // in place. With no headers it asks for zero bytes and never touches
+            // the failing allocator, and the errdefer under test cannot run.
+            const headers = try std.heap.c_allocator.alloc(command_helper.Header, 1);
+            headers[0] = .{
+                .name = try std.heap.c_allocator.dupe(u8, "X-Trace"),
+                .value = try std.heap.c_allocator.dupe(u8, "v1"),
+            };
+            entry.held_headers = headers;
             var lease = try buildHeldLeaseLocked(alloc, &entry, 1);
             defer lease.deinit(alloc);
             try std.testing.expectEqualStrings("t1", lease.token);
             try std.testing.expectEqualStrings("https://edge.example/v1", lease.base_url.?);
+            try std.testing.expectEqualStrings("X-Trace", lease.headers[0].name);
+            try std.testing.expectEqualStrings("v1", lease.headers[0].value);
         }
     };
     try std.testing.checkAllAllocationFailures(testing_allocator.no_resize, Check.run, .{});
