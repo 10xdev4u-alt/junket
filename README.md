@@ -17,10 +17,10 @@ Today Junket is fx plus three changes. Nothing here is finished, and the parts t
 |---|---|---|
 | Binary and profile | still `fx` and `~/.fx` | `junket` and `~/.junket` |
 | Credential seam | a custom connection's sign-in helper may print a `base_url` that rotates with its token | a provider bundle that hands out a short-lived key for a short-lived host |
-| CI | one Linux job, ReleaseSafe unit tests, plus the TLC gate over the custom connection models | same, with the rest of the gates rebuilt as they are needed |
-| Network traffic | fx's own, mapped call by call | the model request and nothing else |
+| CI | one Linux workflow: a changed-path job, a checks job, three unit-test shards, and a gate | same, with the rest of the gates rebuilt as they are needed |
+| Network traffic | fx's own, mapped call by call in `docs/research/V1-network-calls.md` | the model request and nothing else |
 
-The last row is the one that matters most and is the one furthest from done. There is no telemetry in this fork, but "no telemetry" is not the same as "no other traffic": the inherited program still has update checks and documentation links. A table of every outbound destination, with the ones that go, is the next deliverable. Claiming the promise before the table exists would be the kind of thing this project exists to avoid.
+The last row is the one that matters most and is the one furthest from done. There is no telemetry in this fork, but "no telemetry" is not the same as "no other traffic": the inherited program still has update checks and documentation links. The table of every outbound destination exists; deleting the rows that run without the user asking is the next deliverable. Claiming the promise before the deletions land would be the kind of thing this project exists to avoid.
 
 ## Why fork instead of patch
 
@@ -38,9 +38,11 @@ zig build
 zig build test
 ```
 
-The end-to-end tests under `tests/e2e/` use Bun and tmux. The models under `tests/tla/` use Java and a pinned `tla2tools.jar`; CI runs them, and `tests/tla/README.md` says how to run one by hand.
+The full suite takes about an hour on four cores, so CI runs it in three shards and this machine is for the change you are working on. `docs/DEVELOPMENT.md` has the short version.
 
-Read [AGENTS.md](AGENTS.md) before changing code. It is the upstream architecture document and it is accurate for this tree: which module owns which behavior, how permissions and reviews work, and the rules a change has to satisfy. Two things differ here. The repository is public from the first commit rather than after a stripping phase, and every change lands through a pull request that CI has passed, because a 4-core laptop is not a place to run a 20,000-test suite.
+The end-to-end tests under `tests/e2e/` use Bun and tmux, and the Linux workflow runs no end-to-end job, so a run of them is local evidence. The models under `tests/tla/` use Java and a pinned `tla2tools.jar`; CI runs the custom connection models when a change touches them, and `tests/tla/README.md` says how to run any of them by hand.
+
+Read [AGENTS.md](AGENTS.md) before changing code. It is upstream's architecture document, and it is accurate about the code in `src/`, which is still upstream's: which module owns which behavior, how permissions and reviews work, and the rules a change has to satisfy. [CONTRIBUTING.md](CONTRIBUTING.md) describes how a change lands here, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) describes the local loop for a four core laptop.
 
 ## License and attribution
 
