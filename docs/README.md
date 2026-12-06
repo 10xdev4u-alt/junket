@@ -8,6 +8,7 @@ this point; the documents here describe where it is going and why.
 | Document | Read it when |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | You need the shape of the system, or where a change belongs |
+| [BASELINE.md](BASELINE.md) | You need the build, binary, or test numbers this tree was measured at |
 | [DECISIONS.md](DECISIONS.md) | You want to know why something is the way it is |
 | [ROADMAP.md](ROADMAP.md) | You need the order of work and the gate that ends each phase |
 | [research/](research/) | You need the file-level inventory behind a decision |
