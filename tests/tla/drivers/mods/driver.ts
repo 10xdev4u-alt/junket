@@ -1373,7 +1373,6 @@ function buildServeLab(
   writeFileSync(fcPath, fcText);
   writeFileSync(boPath, [
     'pub const git_commit = "test";',
-    "pub const build_number: u32 = 0;",
     'pub const app_version = "0.0.0-test";',
     'pub const update_channel = "stable";',
     "pub const WasmSurface = enum { none, core, term };",
