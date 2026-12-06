@@ -9,7 +9,6 @@ const config_runtime = @import("../config/config_runtime.zig");
 const worker_runtime = @import("../agent/worker_runtime.zig");
 const compaction_activity = @import("../output/compaction_activity.zig");
 const compactor = @import("../compactor/compactor.zig");
-const runtime_profile = @import("../hosts/runtime_profile.zig");
 
 /// Errors whose notice the turn already showed, so the worker adds no error
 /// line. `CrashLoop` is the crash-loop guard's notice (`recovery.crash_loop_notice`).
