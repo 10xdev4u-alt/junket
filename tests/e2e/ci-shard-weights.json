@@ -1,7 +1,6 @@
 [
   { "file": "slack-install.test.ts", "weight": 2 },
   { "file": "auto-mode-reliability.test.ts", "weight": 14 },
-  { "file": "review-model-override.test.ts", "weight": 1 },
   { "file": "acp.test.ts", "weight": 321 },
   { "file": "ask-presentation.test.ts", "weight": 76 },
   { "file": "auth-refresh.test.ts", "weight": 19 },
@@ -93,8 +92,6 @@
   { "file": "web-fetch-fake-network.test.ts", "weight": 1 },
   { "file": "web-fetch-live.test.ts", "weight": 1 },
   { "file": "web-fetch-permission-progress.test.ts", "weight": 1 },
-  { "file": "web-search-fake-gateway.test.ts", "weight": 1 },
-  { "file": "web-search-live.test.ts", "weight": 1 },
   { "file": "web-search-permission-progress.test.ts", "weight": 1 },
   { "file": "yolo-permission-mode.test.ts", "weight": 20 },
   { "file": "sandbox-provider.test.ts", "weight": 2 },

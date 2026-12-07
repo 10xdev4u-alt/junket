@@ -33,7 +33,6 @@ TRAINING_E2E_TESTS = (
     "gateway-stream-lifecycle.test.ts",
     "session-title.test.ts",
     "web-fetch-fake-network.test.ts",
-    "web-search-fake-gateway.test.ts",
     "vision-route-fake-gateway.test.ts",
     "acp.test.ts",
     "mcp-http.test.ts",
@@ -60,7 +59,6 @@ VERIFICATION_E2E_TESTS = (
     "slack-install.test.ts",
     "auto-mode-reliability.test.ts",
     "sessions.test.ts",
-    "review-model-override.test.ts",
     "configured-providers.test.ts",
     "mods.test.ts",
     "oauth-keychain-migration.test.ts",
@@ -127,7 +125,6 @@ EXCLUDED_E2E_TESTS = (
     "tui-render-lab.test.ts",
     "tui-render-live-stress.test.ts",
     "web-fetch-live.test.ts",
-    "web-search-live.test.ts",
 )
 
 
@@ -444,8 +441,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(37, len(corpus.scenarios))
-        self.assertEqual(91, len(corpus.candidate_scenarios))
+        self.assertEqual(36, len(corpus.scenarios))
+        self.assertEqual(89, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
