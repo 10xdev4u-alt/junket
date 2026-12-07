@@ -10022,8 +10022,6 @@ const LoopbackGatewayMode = enum {
     retry_once_then_success,
     success,
     success_capture,
-    model_catalog_success,
-    private_model_catalog_success,
     keep_alive_reuse,
     keep_alive_close_after_response,
     keep_alive_truncated_head_on_reuse,
@@ -10309,30 +10307,6 @@ const LoopbackGatewayFixture = struct {
                         "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"stop\"}}\n\n",
                 );
             },
-            .model_catalog_success => {
-                try readLoopbackGatewayRequest(zio, stream, self);
-                self.markStage();
-                try writeLoopbackGatewayBytes(
-                    zio,
-                    stream,
-                    "HTTP/1.1 200 OK\r\n" ++
-                        "Content-Type: application/json\r\n" ++
-                        "Connection: close\r\n\r\n" ++
-                        loopback_model_catalog_json,
-                );
-            },
-            .private_model_catalog_success => {
-                try readLoopbackGatewayRequest(zio, stream, self);
-                self.markStage();
-                try writeLoopbackGatewayBytes(
-                    zio,
-                    stream,
-                    "HTTP/1.1 200 OK\r\n" ++
-                        "Content-Type: application/json\r\n" ++
-                        "Connection: close\r\n\r\n" ++
-                        loopback_private_model_catalog_json,
-                );
-            },
             .keep_alive_reuse => {
                 self.markStage();
                 self.serveKeepAliveLoop(zio, stream);
@@ -10506,48 +10480,6 @@ const LoopbackGatewayFixture = struct {
         readKeepAliveRequest(&reader.interface) catch return;
         _ = self.requests_served.fetchAdd(1, .seq_cst);
         writeKeepAliveResponse(zio, stream) catch return;
-    }
-};
-
-const loopback_model_catalog_json =
-    "{\"data\":[{\"id\":\"openai/gpt-5\",\"type\":\"language\",\"tags\":[\"reasoning\",\"tool-use\",\"vision\",\"file-input\",\"web-search\",\"explicit-caching\",\"implicit-caching\"],\"context_window\":256000,\"max_tokens\":32000},{\"id\":\"anthropic/claude-opus-4\",\"type\":\"language\",\"tags\":[\"tool-use\"],\"context_window\":200000},{\"id\":\"anthropic/claude-sonnet-4\",\"type\":\"language\",\"tags\":[\"tool-use\"],\"context_window\":200000}]}";
-
-const loopback_private_model_catalog_json =
-    "{\"data\":[{\"id\":\"openai/gpt-5\",\"type\":\"language\",\"tags\":[\"reasoning\",\"tool-use\",\"vision\",\"file-input\",\"web-search\",\"explicit-caching\",\"implicit-caching\"],\"context_window\":256000,\"max_tokens\":32000},{\"id\":\"anthropic/claude-opus-4\",\"type\":\"language\",\"tags\":[\"tool-use\"],\"context_window\":200000},{\"id\":\"anthropic/claude-sonnet-4\",\"type\":\"language\",\"tags\":[\"tool-use\"],\"context_window\":200000},{\"id\":\"private/blue-hornbill\",\"type\":\"language\",\"tags\":[\"tool-use\"],\"context_window\":200000}]}";
-
-pub const TestModelCatalogFixture = struct {
-    fixture: LoopbackGatewayFixture,
-
-    pub fn init() !@This() {
-        return .{ .fixture = try LoopbackGatewayFixture.init(.model_catalog_success, 0) };
-    }
-
-    pub fn initPrivate() !@This() {
-        return .{ .fixture = try LoopbackGatewayFixture.init(.private_model_catalog_success, 0) };
-    }
-
-    pub fn start(self: *@This()) !void {
-        try self.fixture.start();
-    }
-
-    pub fn deinit(self: *@This()) void {
-        self.fixture.deinit();
-    }
-
-    pub fn port(self: *@This()) u16 {
-        return self.fixture.port();
-    }
-
-    pub fn waitForAcceptStart(self: *@This(), timeout_ms: u64) bool {
-        return self.fixture.waitForAcceptStart(timeout_ms);
-    }
-
-    pub fn failure(self: *@This()) ?anyerror {
-        return self.fixture.failure;
-    }
-
-    pub fn capturedHeaderValue(self: *@This(), name: []const u8) ?[]const u8 {
-        return self.fixture.capturedHeaderValue(name);
     }
 };
 

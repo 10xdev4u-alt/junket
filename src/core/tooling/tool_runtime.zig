@@ -83,10 +83,7 @@ const test_builtin_tools = if (builtin.is_test)
     @import("../../builtins/tools.zig")
 else
     struct {};
-const test_builtin_gateway = if (builtin.is_test)
-    @import("../../builtins/gateway.zig")
-else
-    struct {};
+const test_vercel_agent_request = if (builtin.is_test) @import("../../gateway/vercel_agent_request.zig") else struct {};
 const test_browser_workspace_tools = if (builtin.is_test)
     @import("../../builtins/browser_workspace_tools.zig")
 else
@@ -8899,9 +8896,8 @@ const VisionGatewayFixture = struct {
     }
 
     fn provider(self: *VisionGatewayFixture) agent_stream_provider.Provider {
-        var result = test_builtin_gateway.agent_stream_provider;
+        var result = test_vercel_agent_request.protocolProvider(stream);
         result.context = self;
-        result.stream_fn = stream;
         return result;
     }
 
@@ -8916,7 +8912,7 @@ const VisionGatewayFixture = struct {
         }
         const response_index = self.call_count;
         self.call_count += 1;
-        const payload = try test_builtin_gateway.buildAgentRequest(self.alloc, request.data());
+        const payload = try test_vercel_agent_request.buildAgentRequest(self.alloc, request.data());
         defer self.alloc.free(payload);
         try self.payloads.append(self.alloc, try self.alloc.dupe(u8, payload));
         self.last_api_key = request.credential.secret() orelse "";

@@ -21,7 +21,6 @@ test {
     _ = @import("builtins/browser_workspace_tools.zig");
     _ = @import("builtins/commands.zig");
     _ = @import("builtins/context.zig");
-    _ = @import("builtins/gateway.zig");
     _ = @import("builtins/hooks.zig");
     _ = @import("builtins/hooks/herdr.zig");
     _ = @import("builtins/hooks/notifications.zig");
@@ -678,6 +677,7 @@ test {
     _ = @import("gateway/host_openai_codex.zig");
     _ = @import("gateway/host_stream_provider.zig");
     _ = @import("gateway/host_xai_grok.zig");
+    _ = @import("gateway/oauth_http.zig");
     _ = @import("gateway/openai_codex.zig");
     _ = @import("gateway/openai_codex_models.zig");
     _ = @import("gateway/openai_codex_permission_reviewer.zig");

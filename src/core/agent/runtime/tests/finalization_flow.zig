@@ -2918,8 +2918,8 @@ test "two standalone compaction cuts retain matching request and finalization hi
         try std.testing.expectEqualStrings(before.tool_steps[cut.steps].tool_calls[0].id, retained.tool_steps[0].tool_calls[0].id);
     }
     try std.testing.expectEqual(@as(usize, 5), offset);
-    const builtin_gateway = @import("../../../../builtins/gateway.zig");
-    const body = try builtin_gateway.buildAgentRequest(alloc, .{
+    const vercel_agent_request = @import("../../../../gateway/vercel_agent_request.zig");
+    const body = try vercel_agent_request.buildAgentRequest(alloc, .{
         .model = "anthropic/claude-opus-4.6",
         .messages = messages[offset..],
         .tool_choice = .auto,

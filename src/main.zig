@@ -39,7 +39,6 @@ const provider_runtime = @import("core/app/provider_runtime.zig");
 const auth_runtime = @import("core/auth/auth_runtime.zig");
 const command_auth = if (build_options.libfx) struct {} else @import("core/auth/command_auth.zig");
 const api_key_validator = @import("core/auth/api_key_validator.zig");
-const oauth_transport = @import("core/auth/oauth_transport.zig");
 const js_host_auth = @import("core/auth/js_host_auth.zig");
 const js_host_clipboard = @import("core/hosts/js_host_clipboard.zig");
 const credentials = @import("core/auth/credentials.zig");
@@ -95,12 +94,13 @@ const prompt_policy = @import("core/config/prompt_policy.zig");
 const builtin_commands = @import("builtins/commands.zig");
 const command_specs = @import("core/slash_commands/command_specs.zig");
 const builtin_context = @import("builtins/context.zig");
-const builtin_gateway = @import("builtins/gateway.zig");
 const builtin_providers = @import("builtins/providers.zig");
 const gateway_provider = @import("core/gateway/gateway_provider.zig");
+const oauth_http = @import("gateway/oauth_http.zig");
 const provider_set = @import("core/gateway/provider_set.zig");
 const provider_catalog = @import("core/auth/provider_catalog.zig");
 const vercel_model_policy = @import("gateway/vercel_model_policy.zig");
+const vercel_defaults = @import("gateway/vercel_defaults.zig");
 const model_catalog = @import("core/gateway/model_catalog.zig");
 const agent_stream_provider = @import("core/agent/stream_provider.zig");
 const builtin_hooks = @import("builtins/hooks.zig");
@@ -228,7 +228,10 @@ const footer_rows: u16 = 4;
 const resize_debounce_ms: i64 = 100;
 const max_transcript_bytes: usize = 256 * 1024;
 const default_max_agent_steps: usize = agent_steps.default_max_agent_steps;
-const native_gateway_provider = builtin_gateway.provider;
+const native_gateway_provider = gateway_provider.Provider{
+    .oauth_transport = oauth_http.provider,
+    .chat_url = vercel_defaults.chat_url_provider,
+};
 const max_history_turns = agents.max_history_turns;
 const max_list_entries: usize = 100;
 const max_read_file_bytes: usize = 50 * 1024;
@@ -398,16 +401,11 @@ const default_context_registry = context_contract.Registry{ .default_provider = 
 const WorkspaceHostRuntime = if (host_target.is_wasm) js_host_workspace.Runtime else struct {};
 const UserHooksSlot = if (host_target.is_wasm) void else ?hooks_host.Runtime;
 const selected_host_profile = host_runtime_profile.host;
-const app_api_key_validator = if (host_target.is_wasm)
-    api_key_validator.unavailable_provider
-else
-    builtin_gateway.api_key_validator;
+const app_api_key_validator = api_key_validator.unavailable_provider;
 const app_oauth_transport = if (selected_host_profile.js_host_auth)
     js_host_auth.oauth_provider
-else if (selected_host_profile.native_auth)
-    builtin_gateway.oauth_transport_provider
 else
-    oauth_transport.unavailable_provider;
+    oauth_http.provider;
 const app_secret_store = if (host_target.is_wasm)
     host.unavailable_secret_store
 else
@@ -2544,7 +2542,6 @@ const App = struct {
         providers.definitions = self.provider_selection.definitions.definitions;
         if (self.provider_selection.gateway_http_pool) |pool| providers.useGatewayHttpPool(pool);
         if (comptime !host_profile.tools) {
-            providers.gateway.permission_reviewer = null;
             providers.codex.permission_reviewer = null;
             providers.grok.permission_reviewer = null;
             providers.google.permission_reviewer = null;
@@ -6197,7 +6194,7 @@ test {
     _ = @import("ui/footer/compact_command_menu_presentation.zig");
     _ = @import("ui/footer/settings_menu_presentation.zig");
     _ = @import("builtins/context.zig");
-    _ = @import("builtins/gateway.zig");
+    _ = @import("gateway/vercel_agent_request.zig");
     _ = @import("builtins/hooks.zig");
     _ = @import("core/shared/child_wait.zig");
     _ = @import("core/shared/tls_roots.zig");
@@ -12577,7 +12574,13 @@ test "an instance's title, image reads, and safety review use its own provider, 
             .{ .agent = &second.agent, .provider = case.second },
         }) |served| {
             const bundle = app.providerSet().select(served.provider);
-            try std.testing.expectEqualStrings(bundle.title_model.?, app.sessionTitleModel(served.agent).?);
+            // An empty gateway slot has no title model or safety reviewer, so
+            // the per-instance routing also has to follow that absence.
+            if (bundle.title_model) |title_model| {
+                try std.testing.expectEqualStrings(title_model, app.sessionTitleModel(served.agent) orelse return error.ExpectedTitleModel);
+            } else {
+                try std.testing.expect(app.sessionTitleModel(served.agent) == null);
+            }
             try std.testing.expect(bundle.agent_stream_or_unavailable().stream_fn == app.agentStreamProvider(served.agent).stream_fn);
             const ctx = tuiToolContext(&app, served.agent);
             try std.testing.expect(bundle.agent_stream_or_unavailable().stream_fn == ctx.agent_stream_provider.stream_fn);

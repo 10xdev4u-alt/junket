@@ -92,9 +92,8 @@ pub const Set = struct {
     }
 
     /// Sends the gateway's chat stream through `pool`, a process-long pool of
-    /// keep-alive connections, which the stream reads back from its context
-    /// (`src/builtins/gateway.zig` streamAgentCompletion). The pool must
-    /// outlive every request made with this set.
+    /// keep-alive connections, which the stream reads back from its context.
+    /// The pool must outlive every request made with this set.
     pub fn useGatewayHttpPool(self: *Set, pool: *http_pool.HttpPool) void {
         if (self.gateway.agent_stream) |*stream| stream.context = pool;
     }

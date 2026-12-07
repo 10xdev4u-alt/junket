@@ -10,7 +10,7 @@ const cache_warmer = @import("../cache_warmer.zig");
 const permissions = @import("../../../permissions/permissions.zig");
 const worker_runtime = @import("../../worker_runtime.zig");
 const builtin_context = @import("../../../../builtins/context.zig");
-const builtin_gateway = @import("../../../../builtins/gateway.zig");
+const vercel_agent_request = @import("../../../../gateway/vercel_agent_request.zig");
 const gateway_client = @import("../../../../gateway/client.zig");
 const builtin_tools = @import("../../../../builtins/tools.zig");
 const session_runtime = @import("../../../session/session.zig");
@@ -303,9 +303,8 @@ pub const FakeGateway = struct {
     }
 
     pub fn provider(self: *FakeGateway) agent_stream_provider.Provider {
-        var result = builtin_gateway.agent_stream_provider;
+        var result = vercel_agent_request.protocolProvider(fakeGatewayStream);
         result.context = self;
-        result.stream_fn = fakeGatewayStream;
         if (!self.build_sees_cancel) result.build_request_fn = buildIgnoringCancel;
         if (self.cancel_build_after_requests != null or self.cancel_at_build_with != null) result.build_request_fn = buildCancelling;
         return result;
@@ -318,7 +317,7 @@ pub const FakeGateway = struct {
             request.budget.?.cancel_flag.?.store(true, .seq_cst);
         };
         const body = if (self.build_sees_cancel)
-            try builtin_gateway.buildAgentRequest(alloc, request)
+            try vercel_agent_request.buildAgentRequest(alloc, request)
         else
             try buildIgnoringCancel(raw, alloc, request);
         if (self.cancel_at_build_with) |text| if (std.mem.find(u8, body, text) != null) {
@@ -333,7 +332,7 @@ pub const FakeGateway = struct {
     fn buildIgnoringCancel(_: ?*anyopaque, alloc: Allocator, request: agent_stream_provider.RequestData) anyerror![]u8 {
         var unchecked = request;
         unchecked.budget = null;
-        return builtin_gateway.buildAgentRequest(alloc, unchecked);
+        return vercel_agent_request.buildAgentRequest(alloc, unchecked);
     }
 
     fn stream(
@@ -347,7 +346,7 @@ pub const FakeGateway = struct {
         close_latch.holdWhileClosing("request");
         if (self.observe_request) |observe| try observe(request);
         const payload = request.prepared_request_body orelse
-            try builtin_gateway.buildAgentRequest(alloc, request.data());
+            try vercel_agent_request.buildAgentRequest(alloc, request.data());
         defer if (request.prepared_request_body == null) alloc.free(payload);
         if (!(self.allow_compaction_reply_tail and request.purpose == .compaction)) {
             try expectReplyablePromptTail(alloc, payload, self.allow_assistant_tail_continuation);
@@ -455,8 +454,7 @@ pub const FakeGateway = struct {
         } };
     }
 
-    /// The production classification, recorded as `src/builtins/gateway.zig`
-    /// records it for the real gateway.
+    /// The production classification for the real gateway.
     fn recordNetworkFailureEvidence(
         request: agent_stream_provider.ModelRequest,
         err: anyerror,

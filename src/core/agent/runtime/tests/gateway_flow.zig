@@ -716,9 +716,8 @@ fn runScriptedVision(
     args_json: []const u8,
     output_limit_bytes: usize,
 ) !runtime_tool_contracts.ToolExecutionResult {
-    var provider = @import("../../../../builtins/gateway.zig").agent_stream_provider;
+    var provider = @import("../../../../gateway/vercel_agent_request.zig").protocolProvider(VisionProviderScript.stream);
     provider.context = script;
-    provider.stream_fn = VisionProviderScript.stream;
     return vision_executor.execute(alloc, args_json, catalog, .{
         .stream_provider = provider,
         .api_key = "key",

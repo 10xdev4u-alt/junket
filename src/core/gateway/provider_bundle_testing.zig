@@ -1,5 +1,5 @@
-//! A test-only stand-in for the production AI Gateway bundle
-//! (`src/builtins/gateway.zig`), occupying the `.gateway` slot in tests.
+//! A test-only stand-in for the production AI Gateway bundle,
+//! occupying the `.gateway` slot in tests.
 //!
 //! Callers reach this file only behind `if (builtin.is_test)`, so no release
 //! build imports it. Every part is built from kept core contracts: streams,

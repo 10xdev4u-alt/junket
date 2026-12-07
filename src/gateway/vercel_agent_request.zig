@@ -112,6 +112,64 @@ pub fn buildAgentRequest(
     unreachable;
 }
 
+/// The Gateway agent-stream provider, with `stream_fn` as its transport.
+pub fn protocolProvider(stream_fn: agent_stream_provider_contract.StreamFn) agent_stream_provider_contract.Provider {
+    return .{
+        .stream_fn = stream_fn,
+        .build_request_fn = buildAgentRequestForProvider,
+        .project_replay_fn = vercel_protocol.selectReplayParts,
+        .provider_compaction_fn = vercel_model_policy.providerCompaction,
+        .binds_reasoning_fn = vercel_model_policy.bindsReasoningAnyForm,
+        .from_openai_or_anthropic_fn = vercel_model_policy.fromOpenAIOrAnthropic,
+        .holds_compaction_block_fn = vercel_protocol.holdsCompactionBlock,
+        .effort_updates_fn = vercel_model_policy.effortUpdates,
+    };
+}
+
+fn buildAgentRequestForProvider(
+    _: ?*anyopaque,
+    alloc: Allocator,
+    request: agent_stream_provider_contract.RequestData,
+) anyerror![]u8 {
+    return buildAgentRequest(alloc, request);
+}
+
+fn unusedStream(
+    _: ?*anyopaque,
+    _: Allocator,
+    _: agent_stream_provider_contract.ModelRequest,
+) anyerror!agent_stream_provider_contract.Result {
+    return error.Unused;
+}
+
+test "the Gateway stream says which replies bind their reasoning in every form, as it says which compact for its own ids" {
+    const agent_stream_provider = protocolProvider(unusedStream);
+    // `vercel_model_policy` "every Gateway id binds its reasoning exactly when
+    // its provider compacts it" keeps the two answers equal for Gateway ids.
+    try std.testing.expect(agent_stream_provider.binds_reasoning_fn == &vercel_model_policy.bindsReasoningAnyForm);
+    for ([_][]const u8{ "anthropic/claude-opus-5.5", "openai/gpt-6.1-sol", "google/gemini-3-flash", "anthropic/claude-sonnet-4.5", "xai/grok-4" }) |model| {
+        try std.testing.expectEqual(agent_stream_provider.providerCompaction(model) != null, agent_stream_provider.bindsReasoning(model));
+    }
+    try std.testing.expect(agent_stream_provider.bindsReasoning("anthropic/claude-opus-5.5"));
+    try std.testing.expect(!agent_stream_provider.bindsReasoning("google/gemini-3-flash"));
+    // A reply a custom connection or Codex wrote names its model its own way.
+    for ([_][]const u8{ "claude-opus-4-6", "claude-opus-4-6@20260115", "gpt-6.1-sol" }) |model| {
+        try std.testing.expect(agent_stream_provider.bindsReasoning(model));
+        try std.testing.expect(agent_stream_provider.providerCompaction(model) == null);
+    }
+    for ([_][]const u8{ "claude-sonnet-4-5-20250929", "gemini-4-hydrogen", "grok-4.20", "local-model" }) |model| {
+        try std.testing.expect(!agent_stream_provider.bindsReasoning(model));
+    }
+}
+
+test "the Gateway stream names every OpenAI and Anthropic model as theirs, whatever its version" {
+    const agent_stream_provider = protocolProvider(unusedStream);
+    try std.testing.expect(agent_stream_provider.from_openai_or_anthropic_fn == &vercel_model_policy.fromOpenAIOrAnthropic);
+    try std.testing.expect(agent_stream_provider.fromOpenAIOrAnthropic("anthropic/claude-sonnet-4.5"));
+    try std.testing.expect(agent_stream_provider.fromOpenAIOrAnthropic("openai/gpt-5.4-mini"));
+    try std.testing.expect(!agent_stream_provider.fromOpenAIOrAnthropic("google/gemini-3-flash"));
+}
+
 fn resolveGatewayProviderOptions(
     model: []const u8,
     effort: shared_types.ReasoningEffort,

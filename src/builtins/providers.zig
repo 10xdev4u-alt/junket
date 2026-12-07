@@ -1,5 +1,4 @@
 const provider_set = @import("../core/gateway/provider_set.zig");
-const gateway = @import("gateway.zig");
 const openai_codex = @import("../gateway/openai_codex.zig");
 const openai_codex_models = @import("../gateway/openai_codex_models.zig");
 const openai_codex_permission_reviewer = @import("../gateway/openai_codex_permission_reviewer.zig");
@@ -19,7 +18,7 @@ fn configuredBundle(_: ?*anyopaque, definition: *const configured_provider.Defin
 
 pub const native = provider_set.Set{
     .configured_fn = configuredBundle,
-    .gateway = gateway.provider_bundle,
+    .gateway = .{},
     .codex = .{
         .capabilities = openai_codex.bundle_capabilities,
         .presentation = provider_catalog.find(.codex),
@@ -50,9 +49,9 @@ pub const native = provider_set.Set{
     },
 };
 
-test "only the gateway and Codex catalogs are authoritative for subagent overrides" {
+test "only the Codex catalog is authoritative for subagent overrides" {
     const std = @import("std");
-    try std.testing.expect(native.gateway.capabilities.authoritative_model_catalog);
+    try std.testing.expect(!native.gateway.capabilities.authoritative_model_catalog);
     try std.testing.expect(native.codex.capabilities.authoritative_model_catalog);
     try std.testing.expect(!native.grok.capabilities.authoritative_model_catalog);
 }

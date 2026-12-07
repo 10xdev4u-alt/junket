@@ -2617,7 +2617,7 @@ fn contextNote(text: []const u8) ChatMessage {
 test "execution memory records each context note boundary, before that boundary's steering (D93)" {
     const alloc = std.testing.allocator;
     const session = @import("../../session/session.zig");
-    const gateway = @import("../../../builtins/gateway.zig");
+    const vercel_agent_request = @import("../../../gateway/vercel_agent_request.zig");
     const agent_stream_provider = @import("../stream_provider.zig");
     const steering = try steeringMessage(alloc, "after first");
     defer alloc.free(steering);
@@ -2661,7 +2661,7 @@ test "execution memory records each context note boundary, before that boundary'
     for ([_][]const u8{ "anthropic/claude-sonnet-5.5", "openai/gpt-6.1-sol" }) |model| {
         const request = struct {
             fn body(a: Allocator, name: []const u8, messages: []const ChatMessage) ![]u8 {
-                return gateway.buildAgentRequest(a, .{
+                return vercel_agent_request.buildAgentRequest(a, .{
                     .model = name,
                     .instructions = &.{.{ .role = .system, .content = "stable", .cache_breakpoint = true }},
                     .messages = messages,

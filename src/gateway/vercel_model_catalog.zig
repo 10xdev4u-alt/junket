@@ -1,8 +1,6 @@
 const std = @import("std");
 const collections = @import("../core/shared/collections.zig");
 const credentials = @import("../core/auth/credentials.zig");
-const debug_trace = @import("../core/shared/debug_trace.zig");
-const gateway_base_url = @import("../core/shared/gateway_base_url.zig");
 const model_capabilities = @import("../core/config/model_capabilities.zig");
 const model_catalog = @import("../core/gateway/model_catalog.zig");
 const shared_types = @import("../core/shared/types.zig");
@@ -69,34 +67,6 @@ test "model catalog names an fx login team in the query and other teams in the h
             try std.testing.expect(modelCatalogHeaderTeam(case.access) == null);
         }
     }
-}
-
-pub fn modelCatalogUrl(alloc: Allocator, path: []const u8, base_url_override: ?[]const u8) ![]u8 {
-    const base_url = switch (gateway_base_url.decide(base_url_override)) {
-        .accepted => |url| url,
-        .unset => default_model_catalog_base_url,
-        .refused => |refusal| blk: {
-            debug_trace.logf("gateway", "ignoring {s}: {s}", .{ gateway_base_url.env_name, @tagName(refusal) });
-            break :blk default_model_catalog_base_url;
-        },
-    };
-
-    return alloc.print("{s}{s}", .{ base_url, path });
-}
-
-test "built-in model catalog owns default and loopback target resolution" {
-    try std.testing.expectEqualStrings("/coding-agent/v1/models", models_path);
-    const default_url = try modelCatalogUrl(std.testing.allocator, models_path, null);
-    defer std.testing.allocator.free(default_url);
-    try std.testing.expectEqualStrings("https://ai-gateway.vercel.sh/coding-agent/v1/models", default_url);
-
-    const loopback_url = try modelCatalogUrl(std.testing.allocator, models_path, "http://127.0.0.1:43123");
-    defer std.testing.allocator.free(loopback_url);
-    try std.testing.expectEqualStrings("http://127.0.0.1:43123/coding-agent/v1/models", loopback_url);
-
-    const rejected_url = try modelCatalogUrl(std.testing.allocator, models_path, "https://gateway.example");
-    defer std.testing.allocator.free(rejected_url);
-    try std.testing.expectEqualStrings("https://ai-gateway.vercel.sh/coding-agent/v1/models", rejected_url);
 }
 
 fn parseSortedModelIds(alloc: std.mem.Allocator, json_text: []const u8) !std.ArrayList([]u8) {
