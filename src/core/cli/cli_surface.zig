@@ -68,8 +68,8 @@ const child_env = @import("../child_env/child_env.zig");
 const skill_contract = @import("../skills/skill_contract.zig");
 const types = @import("../shared/types.zig");
 const update_target = @import("../upgrade/update_target.zig");
-const test_builtin_gateway = if (builtin.is_test)
-    @import("../../builtins/gateway.zig")
+const fake_gateway = if (builtin.is_test)
+    @import("../gateway/provider_bundle_testing.zig")
 else
     struct {};
 const context_contract = @import("../workspace/context_contract.zig");
@@ -7121,7 +7121,7 @@ test "ACP command routes parsed options and launch config through the injected r
     };
 
     var cfg = testConfig();
-    cfg.provider_set.gateway.permission_reviewer = test_builtin_gateway.permission_reviewer.provider;
+    cfg.provider_set.gateway.permission_reviewer = fake_gateway.permission_reviewer.provider;
     var capture = Capture{ .expected = cfg };
     cfg.acp_runner = .{ .context = &capture, .run_fn = Capture.run };
     const result = try runIfRequestedWithDeps(
@@ -8193,7 +8193,7 @@ test "provider google with a saved key selects Google with its default model" {
     try gemini_api_key.save(alloc, "paste-only-test-key");
 
     var cfg = testConfig();
-    var providers = provider_set.gateway_only(test_builtin_gateway.provider_bundle);
+    var providers = provider_set.gateway_only(fake_gateway.provider_bundle);
     providers.google = .{ .model_catalog = google_gemini_models.fixed_model_catalog_provider };
     cfg.provider_set = providers;
 
@@ -9360,8 +9360,8 @@ fn testConfig() Config {
         .models_path = "/v1/models",
         .gateway_retry_count = 1,
         .gateway_chat_url = "https://example.test/chat",
-        .gateway_provider = test_builtin_gateway.provider,
-        .provider_set = provider_set.gateway_only(test_builtin_gateway.provider_bundle),
+        .gateway_provider = fake_gateway.provider,
+        .provider_set = provider_set.gateway_only(fake_gateway.provider_bundle),
         .url_opener = host.unavailable_url_opener,
         .secret_store = host.unavailable_secret_store,
         .prompt_policy = .{ .system_prompt = "system" },
@@ -9724,7 +9724,7 @@ test "activateProviderSelection reports switch notice when switching back to gat
     };
 
     var cfg = testConfig();
-    var providers = provider_set.gateway_only(test_builtin_gateway.provider_bundle);
+    var providers = provider_set.gateway_only(fake_gateway.provider_bundle);
     providers.gateway.model_catalog = .{ .fetch_fn = FakeGatewayCatalog.fetch };
     cfg.provider_set = providers;
 

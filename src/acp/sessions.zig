@@ -58,8 +58,8 @@ const fake_server = @import("../core/mcp_host/fake_server.zig");
 const mcp_runtime = @import("../core/mcp_host/runtime.zig");
 const builtin_tools = @import("../builtins/tools.zig");
 const context_contract = @import("../core/workspace/context_contract.zig");
-const test_builtin_gateway = if (builtin.is_test)
-    @import("../builtins/gateway.zig")
+const fake_gateway = if (builtin.is_test)
+    @import("../core/gateway/provider_bundle_testing.zig")
 else
     struct {};
 
@@ -3602,12 +3602,12 @@ const OfflineTestCatalog = struct {
 };
 
 const acp_session_test_bundle = bundle: {
-    var catalog = test_builtin_gateway.model_catalog_provider;
+    var catalog = fake_gateway.model_catalog_provider;
     catalog.fetch_fn = OfflineTestCatalog.fetch;
     // A catalog that reports no connection loads on the caller's thread
     // (`CapabilityResolver.loadWithin`).
     catalog.reports_connection = false;
-    var gateway_bundle = test_builtin_gateway.provider_bundle;
+    var gateway_bundle = fake_gateway.provider_bundle;
     gateway_bundle.model_catalog = catalog;
     break :bundle gateway_bundle;
 };
@@ -3619,7 +3619,7 @@ fn acpSessionTestConfig() server.Config {
         .gateway_retry_count = 0,
         .gateway_chat_url = "http://127.0.0.1/unused",
         .gateway_models_path = "/v1/models",
-        .gateway_provider = test_builtin_gateway.provider,
+        .gateway_provider = fake_gateway.provider,
         .provider_set = provider_set.gateway_only(acp_session_test_bundle),
         .secret_store = host.unavailable_secret_store,
         .prompt_policy = .{ .system_prompt = "test" },
@@ -4994,7 +4994,7 @@ test "ACP profileMcpServers loads mod MCP servers and clash notes through shared
             .gateway_retry_count = 0,
             .gateway_chat_url = "",
             .gateway_models_path = "",
-            .gateway_provider = test_builtin_gateway.provider,
+            .gateway_provider = fake_gateway.provider,
             .provider_set = provider_set.gateway_only(acp_session_test_bundle),
             .secret_store = host.unavailable_secret_store,
             .prompt_policy = .{ .system_prompt = "" },
@@ -5036,7 +5036,7 @@ test "ACP writeAvailableCommandsArray advertises native commands only outside mi
             .gateway_retry_count = 0,
             .gateway_chat_url = "",
             .gateway_models_path = "",
-            .gateway_provider = test_builtin_gateway.provider,
+            .gateway_provider = fake_gateway.provider,
             .provider_set = provider_set.gateway_only(acp_session_test_bundle),
             .secret_store = host.unavailable_secret_store,
             .prompt_policy = .{ .system_prompt = "" },

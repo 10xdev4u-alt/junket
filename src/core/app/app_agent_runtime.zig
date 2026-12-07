@@ -56,8 +56,8 @@ const tool_dispatch = @import("../tooling/tool_dispatch.zig");
 const tool_mcp_runtime = @import("../tooling/tool_mcp_runtime.zig");
 const context_contract = @import("../workspace/context_contract.zig");
 const provider_set = @import("../gateway/provider_set.zig");
-const test_builtin_gateway = if (@import("builtin").is_test)
-    @import("../../builtins/gateway.zig")
+const fake_gateway = if (@import("builtin").is_test)
+    @import("../gateway/provider_bundle_testing.zig")
 else
     struct {};
 const test_builtin_tools = if (@import("builtin").is_test)
@@ -2616,7 +2616,7 @@ const FakeApp = struct {
     diff_blocks: usize = 0,
     web_fetch_runtime: web_fetch_runtime.Runtime = web_fetch_runtime.Runtime.init(.{}),
     web_search_runtime: web_search_runtime.Runtime = web_search_runtime.Runtime.init(.{
-        .provider = test_builtin_gateway.default_web_search_provider,
+        .provider = fake_gateway.default_web_search_provider,
     }),
     web_search_models_path: []const u8 = "/models",
     lifecycle_runtime: hooks.Runtime,
@@ -2854,7 +2854,7 @@ const FakeApp = struct {
 };
 
 fn testAgentStreamProvider(stream_fn: agent_stream_provider.StreamFn) agent_stream_provider.Provider {
-    var provider = test_builtin_gateway.agent_stream_provider;
+    var provider = fake_gateway.agent_stream_provider;
     provider.stream_fn = stream_fn;
     return provider;
 }

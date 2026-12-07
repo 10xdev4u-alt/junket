@@ -103,8 +103,8 @@ const tool_runtime = @import("../core/tooling/tool_runtime.zig");
 const command_output_content = @import("../core/tooling/command_output_content.zig");
 const builtin_tools = @import("../builtins/tools.zig");
 const shell_projection = @import("../builtins/shell_projection.zig");
-const test_builtin_gateway = if (std_builtin.is_test)
-    @import("../builtins/gateway.zig")
+const fake_gateway = if (std_builtin.is_test)
+    @import("../core/gateway/provider_bundle_testing.zig")
 else
     struct {};
 const types = @import("../core/shared/types.zig");
@@ -7917,8 +7917,8 @@ pub fn testServerConfig() server.Config {
         .gateway_retry_count = 0,
         .gateway_chat_url = "http://127.0.0.1",
         .gateway_models_path = "/models",
-        .gateway_provider = test_builtin_gateway.provider,
-        .provider_set = provider_set.gateway_only(test_builtin_gateway.provider_bundle),
+        .gateway_provider = fake_gateway.provider,
+        .provider_set = provider_set.gateway_only(fake_gateway.provider_bundle),
         .secret_store = host.unavailable_secret_store,
         .prompt_policy = .{
             .system_prompt = "test",
@@ -10650,8 +10650,8 @@ test "ACP isManualCompactParams matches only bare text /compact on native non-jo
             .gateway_retry_count = 0,
             .gateway_chat_url = "",
             .gateway_models_path = "",
-            .gateway_provider = test_builtin_gateway.provider,
-            .provider_set = provider_set.gateway_only(test_builtin_gateway.provider_bundle),
+            .gateway_provider = fake_gateway.provider,
+            .provider_set = provider_set.gateway_only(fake_gateway.provider_bundle),
             .secret_store = host.unavailable_secret_store,
             .prompt_policy = .{ .system_prompt = "" },
             .ignored_list_entries = &.{},

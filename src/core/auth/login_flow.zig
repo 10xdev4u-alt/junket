@@ -23,8 +23,8 @@ const terminal_env = @import("../shared/terminal_env.zig");
 const terminal_hangup = @import("../shared/terminal_hangup.zig");
 const team_readiness = @import("../team_readiness/team_readiness.zig");
 const sign_in_trace = @import("sign_in_trace.zig");
-const test_builtin_gateway = if (builtin.is_test)
-    @import("../../builtins/gateway.zig")
+const fake_gateway = if (builtin.is_test)
+    @import("../gateway/provider_bundle_testing.zig")
 else
     struct {};
 const test_vt = if (builtin.is_test)
@@ -4810,7 +4810,7 @@ test "VT-8(e) withheld token HTTP poll has bounded timeout cancel restart and de
         alloc,
         try makeLoopbackPreparedLogin(alloc, timeout_endpoint),
         .{
-            .oauth_transport = test_builtin_gateway.oauth_transport_provider,
+            .oauth_transport = fake_gateway.oauth_transport_provider,
             .poll = .{ .request_timeout_ms = 40 },
         },
     ));
@@ -4835,7 +4835,7 @@ test "VT-8(e) withheld token HTTP poll has bounded timeout cancel restart and de
         alloc,
         try makeLoopbackPreparedLogin(alloc, cancel_endpoint),
         .{
-            .oauth_transport = test_builtin_gateway.oauth_transport_provider,
+            .oauth_transport = fake_gateway.oauth_transport_provider,
             .poll = .{ .request_timeout_ms = 1000 },
         },
     ));
@@ -4872,7 +4872,7 @@ test "VT-8(e) withheld token HTTP poll has bounded timeout cancel restart and de
         alloc,
         try makeLoopbackPreparedLogin(alloc, deinit_endpoint),
         .{
-            .oauth_transport = test_builtin_gateway.oauth_transport_provider,
+            .oauth_transport = fake_gateway.oauth_transport_provider,
             .poll = .{ .request_timeout_ms = 1000 },
         },
     ));

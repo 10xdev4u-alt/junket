@@ -86,8 +86,8 @@ const subagent_child_state = @import("../subagent/child_state.zig");
 const subagent_model_contract = @import("../subagent/model_contract.zig");
 const subagent_usage = @import("../subagent/usage_ledger.zig");
 const text_utils = @import("../shared/text_utils.zig");
-const test_builtin_gateway = if (std_builtin.is_test)
-    @import("../../builtins/gateway.zig")
+const fake_gateway = if (std_builtin.is_test)
+    @import("../gateway/provider_bundle_testing.zig")
 else
     struct {};
 const builtin_tools = @import("../../builtins/tools.zig");
@@ -5753,8 +5753,8 @@ fn testConfig() Config {
         .gateway_retry_count = 1,
         .gateway_chat_url = "https://example.invalid/chat",
         .gateway_models_path = "/models",
-        .gateway_provider = test_builtin_gateway.provider,
-        .provider_set = provider_set.gateway_only(test_builtin_gateway.provider_bundle),
+        .gateway_provider = fake_gateway.provider,
+        .provider_set = provider_set.gateway_only(fake_gateway.provider_bundle),
         .secret_store = host.unavailable_secret_store,
         .prompt_policy = .{
             .system_prompt = "system",
