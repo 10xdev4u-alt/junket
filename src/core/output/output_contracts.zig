@@ -5191,7 +5191,6 @@ test "MCP config diagnostic renders in status text and JSON but not interactive 
         \\Session grants: 0
         \\Step limit: 24
         \\Ultrafast: not requested
-        \\Updates: stable
         \\Build: stable
         \\
     , shown.written());
