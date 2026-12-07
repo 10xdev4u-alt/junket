@@ -507,8 +507,8 @@ tmuxTest("tmux launch scrubs stale overrides without storing explicit credential
     const observed = JSON.parse(readFileSync(resultPath, "utf8"));
     expect(observed.AI_GATEWAY_API_KEY).toBe(explicitCredential);
     // A key the test sets itself is kept; every other stale one is gone. The
-    // Token Pass check's credits URL is the harness's closed loopback port,
-    // never a stale one.
+    // test credits URL is the harness's closed loopback port, never a stale
+    // one.
     expect(observed.FX_RECORD_INPUT).toBe(explicitRecordInput);
     expect(observed.FX_TEST_GATEWAY_CREDITS_URL).toBe(localCreditsEnv({}).FX_TEST_GATEWAY_CREDITS_URL);
     for (const key of DEFAULT_UNSET_ENV_KEYS) {

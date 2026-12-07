@@ -37,7 +37,6 @@ import {
   startFakeGateway,
   TmuxSession,
   tmuxAvailable,
-  tokenPassCatalog,
   turnSettled,
 } from "./tmux-helpers";
 
@@ -3612,7 +3611,7 @@ tmuxTest(
     ], {
       usage: (url) => {
         if (url.pathname !== "/coding-agent/v1/credits") return null;
-        return Response.json({ balance: "12.50", token_pass: null });
+        return Response.json({ balance: "12.50" });
       },
     });
     // The refresh token is rejected, so only a new sign-in can help.
@@ -3643,9 +3642,7 @@ tmuxTest(
     const signedIn = await session.captureFullScrollback();
     expect(signedIn).toContain("Using Vercel team Vercel Labs (vercel-labs).");
     expect(signedIn).not.toContain("auth: Using Vercel team");
-    expect(signedIn).toContain("Get $150 of tokens for $30 with Vercel Token Pass.");
-    // The link sits behind the name, so the address never shows.
-    expect(signedIn).not.toContain("vercel.com/get/token-pass");
+    expect(signedIn).not.toContain("Get $150 of tokens");
     expect(signedIn).not.toContain("Preparing Vercel AI Gateway");
     expect(signedIn).not.toContain("Changed Vercel team");
 
@@ -11398,11 +11395,10 @@ tmuxTest(
       "GET /.well-known/openid-configuration",
       "POST /oauth/token",
     ]);
-    // /credits, and the Token Pass check the renewed login starts: both
-    // with the renewed token.
-    await waitForCreditsRequests(creditsGateway, 2);
+    // /credits, with the renewed token.
+    await waitForCreditsRequests(creditsGateway, 1);
     const renewed = { method: "GET", path: "/v1/credits", authorization: `Bearer ${ACQUIRED_LOGIN_TOKEN}` };
-    expect(creditsGateway.requests).toEqual([renewed, renewed]);
+    expect(creditsGateway.requests).toEqual([renewed]);
     await waitForModelRequestCount(gateway, 2);
     expect(gateway.modelRequests).toHaveLength(2);
     expect(gateway.modelRequests[0].headers.get("authorization")).toBeNull();
@@ -11446,11 +11442,9 @@ tmuxTest(
 
     await session.waitForText("* credits: balance=42", TIMEOUT);
     expect(oauth.requests.filter((request) => request.path === "/oauth/token")).toHaveLength(1);
-    // The Token Pass check at launch, with the login that was current
-    // then, and /credits with the renewed one.
-    await waitForCreditsRequests(creditsGateway, 2);
+    // /credits, with the renewed token.
+    await waitForCreditsRequests(creditsGateway, 1);
     expect(creditsGateway.requests).toEqual([
-      { method: "GET", path: "/v1/credits", authorization: `Bearer ${LOGIN_TOKEN}` },
       { method: "GET", path: "/v1/credits", authorization: `Bearer ${ACQUIRED_LOGIN_TOKEN}` },
     ]);
     expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -11744,16 +11738,12 @@ tmuxTest(
       FX_TEST_GATEWAY_CREDITS_URL: creditsGateway.url,
     });
     await session.waitForComposer(TIMEOUT);
-    // The Token Pass check at launch uses the login while it is current.
-    await waitForCreditsRequests(creditsGateway, 1);
     await Bun.sleep(Math.max(0, refreshDueAt - Date.now()) + 250);
 
     await session.sendText("/credits");
     await session.waitForText("Your sign-in has expired. Run /login, then check credits again.", TIMEOUT);
     // /credits sends nothing with the expired login.
-    expect(creditsGateway.requests).toEqual([
-      { method: "GET", path: "/v1/credits", authorization: `Bearer ${LOGIN_TOKEN}` },
-    ]);
+    expect(creditsGateway.requests).toEqual([]);
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
@@ -12595,209 +12585,12 @@ tmuxTest(
   60_000,
 );
 
-tmuxTest(
-  "picking a Vercel team with Token Pass confirms active credit instead of asking to buy it",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-team-token-pass-active-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([], {
-      models: (request) => {
-        const teamId = new URL(request.url).searchParams.get("teamId");
-        return tokenPassCatalog(teamId === "team_tp");
-      },
-      usage: (url) => {
-        if (url.pathname !== "/coding-agent/v1/credits") return null;
-        if (url.searchParams.get("teamId") === "team_tp") {
-          return Response.json({
-            balance: "12.50",
-            token_pass: { remaining: "79.92906", resets_at: "2026-12-05T08:00:00.000Z" },
-          });
-        }
-        return Response.json({ balance: "12.50", token_pass: null });
-      },
-    });
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      teams: [
-        { id: "team_plain", slug: "plain-team", name: "Plain Team" },
-        { id: "team_tp", slug: "tp-team", name: "Token Pass Team" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_plain");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-      FX_TEST_GATEWAY_MODELS_URL: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("/login");
-    await session.waitForPane((pane) => pane.includes("vercel") && pane.includes("codex"), TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForPane((pane) => pane.includes("oauth") && pane.includes("api-key"), TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("tp-team", TIMEOUT);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
-    await session.waitForText("Changed Vercel team to Token Pass Team (tp-team).", TIMEOUT);
-
-    const scrollback = await session.captureFullScrollback();
-    expect(scrollback).toContain("Vercel Token Pass is active ($79.93 remaining).");
-    expect(scrollback).not.toContain("Get $150 of tokens");
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "picking a Vercel team with catalog Token Pass marks confirms active when credits fails",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-team-token-pass-marks-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([], {
-      models: () => tokenPassCatalog(true),
-      usage: (url) => {
-        if (url.pathname !== "/coding-agent/v1/credits") return null;
-        return Response.json({ error: { message: "unavailable" } }, { status: 500 });
-      },
-    });
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      teams: [
-        { id: "team_plain", slug: "plain-team", name: "Plain Team" },
-        { id: "team_tp", slug: "tp-team", name: "Token Pass Team" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_plain");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-      FX_TEST_GATEWAY_MODELS_URL: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("/login");
-    await session.waitForPane((pane) => pane.includes("vercel") && pane.includes("codex"), TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForPane((pane) => pane.includes("oauth") && pane.includes("api-key"), TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("tp-team", TIMEOUT);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
-    await session.waitForText("Changed Vercel team to Token Pass Team (tp-team).", TIMEOUT);
-
-    const scrollback = await session.captureFullScrollback();
-    expect(scrollback).toContain("Vercel Token Pass is active.");
-    expect(scrollback).not.toContain("Get $150 of tokens");
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "picking a Vercel team omits the buy offer when credits fails and catalog has no marks",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-team-token-pass-unknown-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([], {
-      models: () => tokenPassCatalog(false),
-      usage: (url) => {
-        if (url.pathname !== "/coding-agent/v1/credits") return null;
-        return Response.json({ error: { message: "unavailable" } }, { status: 500 });
-      },
-    });
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      teams: [
-        { id: "team_a", slug: "team-a", name: "Team A" },
-        { id: "team_b", slug: "team-b", name: "Team B" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_a");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-      FX_TEST_GATEWAY_MODELS_URL: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("/login");
-    await session.waitForPane((pane) => pane.includes("vercel") && pane.includes("codex"), TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForPane((pane) => pane.includes("oauth") && pane.includes("api-key"), TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("team-b", TIMEOUT);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
-    await session.waitForText("Changed Vercel team to Team B (team-b).", TIMEOUT);
-
-    const scrollback = await session.captureFullScrollback();
-    expect(scrollback).not.toContain("Get $150 of tokens");
-    expect(scrollback).not.toContain("Vercel Token Pass is active");
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "switching from Codex to a Vercel Token Pass team confirms active credit instead of asking to buy it",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-codex-to-token-pass-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([], {
-      models: () => tokenPassCatalog(true),
-      usage: (url) => {
-        if (url.pathname !== "/coding-agent/v1/credits") return null;
-        return Response.json({
-          balance: "12.50",
-          token_pass: { remaining: "79.92906", resets_at: "2026-12-05T08:00:00.000Z" },
-        });
-      },
-    });
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      teams: [{ id: "team_tp", slug: "tp-team", name: "Token Pass Team" }],
-    });
-    const chatgptOauth = startFakeChatGptOAuth();
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_tp");
-    writeSeededChatGptLogin(home, chatgptOauth.accessToken);
-    writeFileSync(
-      join(home, ".fx", "settings.json"),
-      JSON.stringify({ provider: "codex", models: { codex: "gpt-5.6-sol", gateway: FAKE_GATEWAY_MODEL } }),
-    );
-    try {
-      session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-        ...chatgptOauth.env,
-        AI_GATEWAY_API_KEY: undefined,
-        FX_TEST_GATEWAY_MODELS_URL: undefined,
-        FX_MODEL: undefined,
-      });
-      await session.waitForComposer(TIMEOUT);
-      await session.sendText("/login");
-      await session.waitForPane((pane) => pane.includes("vercel") && pane.includes("codex"), TIMEOUT);
-      await session.sendKeys("Enter");
-      await session.waitForPane((pane) => pane.includes("oauth") && pane.includes("api-key"), TIMEOUT);
-      await session.sendKeys("Enter");
-      await session.waitForText("tp-team", TIMEOUT);
-      await session.sendKeys("Enter");
-      await session.waitForText("Changed Vercel team to Token Pass Team (tp-team).", TIMEOUT);
-
-      const scrollback = await session.captureFullScrollback();
-      expect(scrollback).toContain("Vercel Token Pass is active ($79.93 remaining).");
-      expect(scrollback).not.toContain("Get $150 of tokens");
-      expect(readFileSync(stderrPath, "utf8")).toBe("");
-    } finally {
-      chatgptOauth.stop();
-    }
-  },
-  60_000,
-);
-
 /// Saves an AI Gateway session, then starts fx with its first instance on
 /// Codex, launches a second instance, and resumes the saved session there, so
 /// the instance on show runs on AI Gateway. The gateway counts its credits
-/// requests and answers that the team has Token Pass; its catalog has no Token
-/// Pass marks, so only a credits answer can say so. Returns once the Token
-/// Pass check has answered.
+/// requests and answers with a balance.
 async function showGatewayInstanceBesideCodexFirst() {
-  home = mkdtempSync(join(tmpdir(), "fx-tui-token-pass-codex-first-"));
+  home = mkdtempSync(join(tmpdir(), "fx-tui-codex-first-"));
   stderrPath = join(home, "stderr.log");
   writeFileSync(stderrPath, "");
   const tracePath = join(home, "trace.log");
@@ -12808,10 +12601,7 @@ async function showGatewayInstanceBesideCodexFirst() {
     usage: (url) => {
       if (url.pathname !== "/coding-agent/v1/credits") return null;
       credits += 1;
-      return Response.json({
-        balance: "12.50",
-        token_pass: { remaining: "79.92906", resets_at: "2026-12-05T08:00:00.000Z" },
-      });
+      return Response.json({ balance: "12.50" });
     },
   });
   oauth = startFakeOAuth(null);
@@ -12838,15 +12628,13 @@ async function showGatewayInstanceBesideCodexFirst() {
   });
   expect(seeded.code, `stdout: ${seeded.stdout}\nstderr: ${seeded.stderr}`).toBe(0);
   expect(seeded.stdout).toContain("GATEWAY_SEED_REPLY");
-  // The first instance runs on Codex, and no Token Pass answer is saved.
+  // The first instance runs on Codex.
   writeFileSync(settingsPath, JSON.stringify({ provider: "codex", credential_source: "fx_login", models }) + "\n", { mode: 0o600 });
-  rmSync(join(home, ".fx", "token-pass.json"), { force: true });
 
   session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, tracePath, {
     ...chatgptOauth.env,
     AI_GATEWAY_API_KEY: undefined,
     FX_MODEL: undefined,
-    FX_TRACE_SCOPES: "token_pass",
   }, workspace);
   await session.waitForComposer(TIMEOUT);
   await session.sendText("/launch");
@@ -12857,25 +12645,8 @@ async function showGatewayInstanceBesideCodexFirst() {
   await session.waitForPane((pane) => pane.includes("Sessions") && /\bturns?\b/.test(pane), TIMEOUT);
   await session.sendKeys("Enter");
   await session.waitForText("* session resumed:", TIMEOUT);
-  await waitForTrace(tracePath, "check answered");
   return { fx: session, tracePath, creditsBeforeShow, credits: () => credits };
 }
-
-// FXC-2999: the check asked the first instance's provider, Codex, which has
-// no credits lookup, so no credits request left fx and it answered none.
-tmuxTest(
-  "the Token Pass check asks AI Gateway's credits when the first instance runs on Codex",
-  async () => {
-    const shown = await showGatewayInstanceBesideCodexFirst();
-
-    expect(shown.credits() - shown.creditsBeforeShow).toBeGreaterThanOrEqual(1);
-    const trace = readFileSync(shown.tracePath, "utf8");
-    expect(trace).not.toContain("check answered answer=none");
-    expect(trace).toContain("check answered answer=has_pass");
-    expect(readFileSync(stderrPath!, "utf8")).toBe("");
-  },
-  60_000,
-);
 
 // FXC-2999: /credits asked the first instance's provider, Codex, and said
 // credits are unavailable on the AI Gateway instance on show.
@@ -12895,61 +12666,6 @@ tmuxTest(
     expect(scrollback).toContain("* credits: balance=12.50");
     expect(shown.credits()).toBe(before + 1);
     expect(readFileSync(stderrPath!, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "picking a Vercel team with a stalled credits endpoint does not hang and confirms active from catalog marks",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-team-token-pass-slow-credits-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    let releaseCredits = () => {};
-    gateway = startFakeGateway([], {
-      models: () => tokenPassCatalog(true),
-      usage: (url) => {
-        if (url.pathname !== "/coding-agent/v1/credits") return null;
-        return new Promise<Response>((resolve) => {
-          releaseCredits = () =>
-            resolve(Response.json({
-              balance: "12.50",
-              token_pass: { remaining: "79.92906", resets_at: "2026-12-05T08:00:00.000Z" },
-            }));
-        });
-      },
-    });
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      teams: [
-        { id: "team_plain", slug: "plain-team", name: "Plain Team" },
-        { id: "team_tp", slug: "tp-team", name: "Token Pass Team" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_plain");
-
-    try {
-      session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-        AI_GATEWAY_API_KEY: undefined,
-        FX_TEST_GATEWAY_MODELS_URL: undefined,
-      });
-      await session.waitForComposer(TIMEOUT);
-      await session.sendText("/login");
-      await session.waitForPane((pane) => pane.includes("vercel") && pane.includes("codex"), TIMEOUT);
-      await session.sendKeys("Enter");
-      await session.waitForPane((pane) => pane.includes("oauth") && pane.includes("api-key"), TIMEOUT);
-      await session.sendKeys("Enter");
-      await session.waitForText("tp-team", TIMEOUT);
-      await session.sendKeys("Down");
-      await session.sendKeys("Enter");
-      await session.waitForText("Changed Vercel team to Token Pass Team (tp-team).", TIMEOUT);
-
-      const scrollback = await session.captureFullScrollback();
-      expect(scrollback).toContain("Vercel Token Pass is active.");
-      expect(scrollback).not.toContain("Get $150 of tokens");
-      expect(readFileSync(stderrPath, "utf8")).toBe("");
-    } finally {
-      releaseCredits();
-    }
   },
   60_000,
 );

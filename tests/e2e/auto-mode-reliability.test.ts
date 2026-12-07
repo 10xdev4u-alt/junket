@@ -28,7 +28,6 @@ import {
   startFakeGateway,
   TmuxSession,
   tmuxAvailable,
-  tokenPassCatalog,
   shellQuote,
 } from "./tmux-helpers";
 import { runGit } from "./fixtures/shared-helpers";
@@ -851,112 +850,6 @@ describe("lean auto mode reliability", () => {
       expect(result.stderr).not.toContain(COMMAND_APPROVAL_PROMPT);
     },
     TIMEOUT,
-  );
-
-  test(
-    "a Token Pass session is reviewed by a Token Pass model unless review_model names another or the team has no Token Pass",
-    async () => {
-      const cases = [
-        { hasPass: true, reviewModel: undefined, reviewer: "deepseek/deepseek-v4.1-flash" },
-        { hasPass: true, reviewModel: "openai/gpt-6-sol", reviewer: "openai/gpt-6-sol" },
-        { hasPass: false, reviewModel: undefined, reviewer: "openai/gpt-5.6-luna" },
-      ];
-      for (const { hasPass, reviewModel, reviewer } of cases) {
-        const root = createIsolatedRoot();
-        const marker = join(root.root, "deployment-ran");
-        const bin = installRecorder(root, "vercel", marker);
-        const deployCommand = `${join(bin, "vercel")} deploy --prod`;
-        const gateway = startGateway(
-          [
-            userCommandCall(deployCommand, "token_pass_deploy"),
-            fakeGatewayFinalText("deployment completed"),
-          ],
-          [fakeGatewayPermissionDecision("clear", "token_pass_deploy_clear")],
-          {
-            models: tokenPassCatalog(hasPass),
-            usage: (url) => url.pathname === "/coding-agent/v1/credits"
-              ? Response.json({ balance: "5.00", token_pass: hasPass ? { remaining: "79.92906" } : null })
-              : null,
-          },
-        );
-
-        const result = await runFx(
-          ["ask", "--quiet", "--json", "--no-save", "Deploy the site."],
-          {
-            cwd: root.workspace,
-            env: {
-              ...gatewayEnv(root, gateway),
-              FX_MODEL: "zai/glm-5.3",
-              FX_REVIEW_MODEL: reviewModel,
-              PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-            },
-            timeoutMs: TIMEOUT,
-          },
-        );
-
-        expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-        expect(gateway.classifierRequests).toHaveLength(1);
-        expect(
-          gateway.classifierRequests[0]!.headers.get("ai-language-model-id"),
-        ).toBe(reviewer);
-        if (reviewer === "deepseek/deepseek-v4.1-flash") {
-          expect(JSON.parse(gateway.classifierRequests[0]!.body).providerOptions).toBeUndefined();
-        }
-        expect(existsSync(marker)).toBe(true);
-      }
-    },
-    TIMEOUT * 2,
-  );
-
-  test(
-    "a Token Pass session on a 300-byte or 1024-byte model is reviewed by a Token Pass model",
-    async () => {
-      for (const length of [300, 1024]) {
-        const root = createIsolatedRoot();
-        const marker = join(root.root, "deployment-ran");
-        const bin = installRecorder(root, "vercel", marker);
-        const deployCommand = `${join(bin, "vercel")} deploy --prod`;
-        const longModel = `zai/${"m".repeat(length - "zai/".length)}`;
-        expect(longModel.length).toBe(length);
-        const gateway = startGateway(
-          [
-            userCommandCall(deployCommand, "token_pass_long_model_deploy"),
-            fakeGatewayFinalText("deployment completed"),
-          ],
-          [fakeGatewayPermissionDecision("clear", "token_pass_long_model_clear")],
-          {
-            models: [
-              ...tokenPassCatalog(true),
-              { id: longModel, type: "language", tags: ["tool-use"], token_pass: true },
-            ],
-            usage: (url) => url.pathname === "/coding-agent/v1/credits"
-              ? Response.json({ balance: "5.00", token_pass: { remaining: "79.92906" } })
-              : null,
-          },
-        );
-
-        const result = await runFx(
-          ["ask", "--quiet", "--json", "--no-save", "Deploy the site."],
-          {
-            cwd: root.workspace,
-            env: {
-              ...gatewayEnv(root, gateway),
-              FX_MODEL: longModel,
-              PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-            },
-            timeoutMs: TIMEOUT,
-          },
-        );
-
-        expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-        expect(gateway.classifierRequests).toHaveLength(1);
-        expect(
-          gateway.classifierRequests[0]!.headers.get("ai-language-model-id"),
-        ).toBe("deepseek/deepseek-v4.1-flash");
-        expect(existsSync(marker)).toBe(true);
-      }
-    },
-    TIMEOUT * 2,
   );
 
   test(

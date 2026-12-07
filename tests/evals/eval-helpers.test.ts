@@ -167,7 +167,7 @@ describe("eval helpers", () => {
             });
           }
           if (pathname === "/coding-agent/v1/credits") {
-            return Response.json({ balance: "5.00", token_pass: null });
+            return Response.json({ balance: "5.00" });
           }
           if (req.method === "POST") {
             modelRequests += 1;

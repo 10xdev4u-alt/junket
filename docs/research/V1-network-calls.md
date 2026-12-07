@@ -58,7 +58,7 @@ In the gateway client, pooled model requests open through the pool at `src/gatew
 | Proxy CONNECT and plain HTTP proxy hops | Any door request runs while proxy environment variables name a proxy and the target does not bypass it | The user configured proxy host and port from the environment | The target host and port in CONNECT, and the full request for plain HTTP | KEEP | `src/core/shared/net_proxy.zig:59`, `src/core/shared/net_proxy.zig:339`, `src/core/shared/net_proxy.zig:423` |
 | OAuth transport used by auth flows | Every native auth HTTP call above | The URL each auth flow already named, opened through the gateway bounded fetch helpers | Form or JSON grant material already described per row | KEEP | `src/builtins/gateway.zig:1176` |
 | Feedback page | The user runs `/feedback` | Fixed `https://fx.sh/feedback`, opened in the user browser by the platform launcher | Nothing is sent by the binary, because no HTTP request is made for this destination | KEEP | `src/core/feedback/runtime.zig:3`, `src/core/app/app_commands.zig:522`, `src/core/hosts/url_opener.zig:23` |
-| Documentation and Token Pass links | Help, onboarding, and credit hints show clickable links | Fixed `https://fx.sh/docs`, `https://vercel.com/get/token-pass`, `https://vercel.com/d?...` | Nothing is sent by the binary, because these strings are shown or opened by the terminal or browser | KEEP | `src/builtins/commands.zig:809`, `src/core/gateway/token_pass.zig:148`, `src/core/gateway/token_pass.zig:242` |
+| Documentation links | Help and onboarding show clickable links | Fixed `https://fx.sh/docs` | Nothing is sent by the binary, because this string is shown or opened by the terminal or browser | KEEP | `src/builtins/commands.zig:795` |
 
 ## REMOVE findings in detail
 
@@ -72,7 +72,7 @@ Connection warming should be removed third, because it contacts the gateway host
 
 Several fixed URLs in production code never cause a connection, and a reader should not count them as destinations. The settings schema identifiers at `src/core/config/settings_schema.zig:19` and `src/core/config/settings_schema.zig:20` name a schema for editors, and the JSON Schema dialect identifiers at `src/core/config/settings_schema.zig:32` and `src/core/mcp/features/tools.zig:324` are compared as strings rather than fetched. The SVG namespace at `src/core/auth/browser_callback.zig:350` is markup text inside a local callback page. The help and doctor strings at `src/builtins/commands.zig:809`, `src/core/cli/doctor_probes.zig:955`, and `src/core/cli/doctor_runtime.zig:768` are printed advice. The Unicode and compiler issue links in comments, such as `src/core/agent/presentation/unicode_classes.zig:4` and `src/core/shared/net_connect.zig:24`, are documentation for a future reader and are not read at runtime. Test fixtures, example hosts in tests, and loopback test servers are likewise not production destinations, even where a production file keeps its tests below the first test block.
 
-The Google upgrade link at `src/gateway/gemini_errors.zig:37` is extracted from a provider error and shown to the user, so the binary does not contact `one.google.com` for that row. The Token Pass purchase and dashboard links at `src/core/gateway/token_pass.zig:148` and `src/core/gateway/token_pass.zig:242` become terminal hyperlinks, so neither is fetched by fx itself.
+The Google upgrade link at `src/gateway/gemini_errors.zig:37` is extracted from a provider error and shown to the user, so the binary does not contact `one.google.com` for that row.
 
 ## Undetermined destinations
 
