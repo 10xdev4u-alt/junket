@@ -20,7 +20,8 @@ const model_catalog = @import("core/gateway/model_catalog.zig");
 const js_host_model_catalog = @import("gateway/js_host_model_catalog.zig");
 const oauth_transport = @import("core/auth/oauth_transport.zig");
 const output_contracts = @import("core/output/output_contracts.zig");
-const builtin_gateway = @import("builtins/gateway.zig");
+const vercel_defaults = @import("gateway/vercel_defaults.zig");
+const vercel_model_catalog = @import("gateway/vercel_model_catalog.zig");
 const provider_catalog = @import("core/auth/provider_catalog.zig");
 const vercel_model_policy = @import("gateway/vercel_model_policy.zig");
 const builtin_modes = @import("builtins/modes.zig");
@@ -53,11 +54,11 @@ pub fn main(init: std.process.Init) !void {
         providers.configured_context = &custom_context.?;
     }
     try acp_server.run(alloc, .{
-        .default_model = builtin_gateway.default_model,
+        .default_model = vercel_defaults.default_model,
         .default_agent_step_limit = agent_steps.default_max_agent_steps,
         .gateway_retry_count = 0,
-        .gateway_chat_url = builtin_gateway.default_chat_url,
-        .gateway_models_path = builtin_gateway.models_path,
+        .gateway_chat_url = vercel_defaults.default_chat_url,
+        .gateway_models_path = vercel_model_catalog.models_path,
         .gateway_provider = js_host_gateway_provider,
         .provider_set = providers,
         .secret_store = host.unavailable_secret_store,

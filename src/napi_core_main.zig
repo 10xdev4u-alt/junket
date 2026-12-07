@@ -26,7 +26,10 @@ const durable_model = @import("core/shared/durable_model.zig");
 const provider_catalog = @import("core/auth/provider_catalog.zig");
 const model_provider = @import("core/config/model_provider.zig");
 const oauth_transport = @import("core/auth/oauth_transport.zig");
-const builtin_gateway = @import("builtins/gateway.zig");
+const vercel_agent_request = @import("gateway/vercel_agent_request.zig");
+const vercel_defaults = @import("gateway/vercel_defaults.zig");
+const vercel_model_catalog = @import("gateway/vercel_model_catalog.zig");
+const vercel_model_policy = @import("gateway/vercel_model_policy.zig");
 const builtin_modes = @import("builtins/modes.zig");
 
 const c = @import("node_api");
@@ -726,13 +729,13 @@ const Runtime = struct {
     fn run(self: *Runtime) void {
         const provider = gateway_provider.Provider{
             .oauth_transport = oauth_transport.unavailable_provider,
-            .chat_url = builtin_gateway.provider.chat_url,
+            .chat_url = vercel_defaults.chat_url_provider,
         };
         var providers = provider_set.gateway_only(.{
             .capabilities = .{ .gateway_prompt_caching = true, .authoritative_model_catalog = true },
-            .presentation = builtin_gateway.provider_bundle.presentation,
+            .presentation = provider_catalog.find(.gateway),
             .auth_strategy = .vercel,
-            .fallback_model_capabilities_fn = builtin_gateway.provider_bundle.fallback_model_capabilities_fn,
+            .fallback_model_capabilities_fn = vercel_model_policy.capabilitiesForModel,
             .agent_stream = bridgeBound(host_stream_provider.provider(&self.stream_context)),
             .model_catalog = @import("gateway/host_model_catalog.zig").provider(&self.stream_context.transport),
         });
@@ -762,11 +765,11 @@ const Runtime = struct {
         acp_server.runWithTransport(
             self.alloc,
             .{
-                .default_model = builtin_gateway.default_model,
+                .default_model = vercel_defaults.default_model,
                 .default_agent_step_limit = agent_steps.default_max_agent_steps,
                 .gateway_retry_count = 0,
                 .gateway_chat_url = self.gateway_chat_url,
-                .gateway_models_path = builtin_gateway.models_path,
+                .gateway_models_path = vercel_model_catalog.models_path,
                 .gateway_provider = provider,
                 .provider_set = providers,
                 .secret_store = host.unavailable_secret_store,
@@ -1078,10 +1081,10 @@ fn createRuntime(env: c.napi_env, options: c.napi_value) CreateError!*Runtime {
         error.JavaScriptException => return error.JavaScriptException,
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidGatewayUrl,
-    }) orelse (alloc.dupe(u8, builtin_gateway.default_chat_url) catch return error.OutOfMemory);
+    }) orelse (alloc.dupe(u8, vercel_defaults.default_chat_url) catch return error.OutOfMemory);
     errdefer alloc.free(gateway_chat_url);
     http_config.validateEndpoint(gateway_chat_url) catch return error.InvalidGatewayUrl;
-    if (!std.mem.eql(u8, gateway_chat_url, builtin_gateway.default_chat_url)) {
+    if (!std.mem.eql(u8, gateway_chat_url, vercel_defaults.default_chat_url)) {
         const uri = std.Uri.parse(gateway_chat_url) catch return error.InvalidGatewayUrl;
         if (!std.ascii.eqlIgnoreCase(uri.scheme, "http")) return error.InvalidGatewayUrl;
         // A local gateway names its port, as `sdk/engine.js` and `sdk/NAPI.md` require.
@@ -1109,7 +1112,7 @@ fn createRuntime(env: c.napi_env, options: c.napi_value) CreateError!*Runtime {
     };
     runtime.fetch.ready = &runtime.ready;
     runtime.output.ready = &runtime.ready;
-    runtime.stream_context = host_stream_provider.initContext(builtin_gateway.buildAgentRequest, .{ .fixed = runtime.gateway_chat_url }, .{
+    runtime.stream_context = host_stream_provider.initContext(vercel_agent_request.buildAgentRequest, .{ .fixed = runtime.gateway_chat_url }, .{
         .context = &runtime.fetch,
         .open_fn = FetchBridge.open,
         .status_fn = FetchBridge.statusFn,

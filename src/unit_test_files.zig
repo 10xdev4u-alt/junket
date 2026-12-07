@@ -687,7 +687,10 @@ test {
     _ = @import("gateway/responses_protocol.zig");
     _ = @import("gateway/sse.zig");
     _ = @import("gateway/tool_call_ids.zig");
+    _ = @import("gateway/vercel_agent_request.zig");
+    _ = @import("gateway/vercel_defaults.zig");
     _ = @import("gateway/vercel_failure_diagnostics.zig");
+    _ = @import("gateway/vercel_model_catalog.zig");
     _ = @import("gateway/vercel_model_policy.zig");
     _ = @import("gateway/vercel_protocol.zig");
     _ = @import("gateway/xai_grok.zig");

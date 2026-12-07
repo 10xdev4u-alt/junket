@@ -1,6 +1,7 @@
 const stream_provider = @import("../core/agent/stream_provider.zig");
 const host_stream_provider = @import("host_stream_provider.zig");
-const builtin_gateway = @import("../builtins/gateway.zig");
+const vercel_agent_request = @import("vercel_agent_request.zig");
+const vercel_defaults = @import("vercel_defaults.zig");
 
 extern "fx" fn fx_http_stream_open(
     method_ptr: [*]const u8,
@@ -27,7 +28,7 @@ pub const transport = host_stream_provider.Transport{
     .retry_after_fn = retryAfter,
 };
 
-const provider_context = host_stream_provider.initContext(builtin_gateway.buildAgentRequest, .{ .resolve = builtin_gateway.agentChatUrl }, transport);
+const provider_context = host_stream_provider.initContext(vercel_agent_request.buildAgentRequest, .{ .resolve = vercel_defaults.agentChatUrl }, transport);
 
 pub fn provider() stream_provider.Provider {
     return host_stream_provider.provider(@constCast(&provider_context));

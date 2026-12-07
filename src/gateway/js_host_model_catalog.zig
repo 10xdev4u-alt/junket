@@ -3,7 +3,7 @@ const fmt_rt = @import("../core/shared/fmt_rt.zig");
 const text_utils = @import("../core/shared/text_utils.zig");
 const model_catalog = @import("../core/gateway/model_catalog.zig");
 const host_stream = @import("host_stream_provider.zig");
-const builtin_gateway = @import("../builtins/gateway.zig");
+const vercel_model_catalog = @import("vercel_model_catalog.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -32,10 +32,10 @@ fn fetch(
         if (flag.load(.seq_cst)) return .{ .failure = .{ .category = .cancellation } };
     }
 
-    const team_path = try builtin_gateway.modelCatalogTeamPath(alloc, input.endpoint, input.access);
+    const team_path = try vercel_model_catalog.modelCatalogTeamPath(alloc, input.endpoint, input.access);
     defer if (team_path) |owned| alloc.free(owned);
     const url = try fmt_rt.allocPrint(alloc, "{s}{s}", .{
-        builtin_gateway.default_model_catalog_base_url,
+        vercel_model_catalog.default_model_catalog_base_url,
         team_path orelse input.endpoint,
     });
     defer alloc.free(url);
@@ -51,7 +51,7 @@ fn fetch(
     if (authorization) |value| {
         try headers.append(alloc, .{ .name = "authorization", .value = value });
     }
-    if (builtin_gateway.modelCatalogHeaderTeam(input.access)) |team| {
+    if (vercel_model_catalog.modelCatalogHeaderTeam(input.access)) |team| {
         try headers.append(alloc, .{ .name = "x-vercel-ai-gateway-team", .value = team });
     }
 
@@ -84,7 +84,7 @@ fn fetch(
         return .{ .failure = model_catalog.failureForHttpStatus(http_status) };
     }
 
-    const catalog = builtin_gateway.parseModelCatalogForView(
+    const catalog = vercel_model_catalog.parseModelCatalogForView(
         alloc,
         response[0..@intCast(response_len)],
         input.view,

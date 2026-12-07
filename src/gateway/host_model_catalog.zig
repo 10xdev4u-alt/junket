@@ -3,7 +3,7 @@ const fmt_rt = @import("../core/shared/fmt_rt.zig");
 const text_utils = @import("../core/shared/text_utils.zig");
 const model_catalog = @import("../core/gateway/model_catalog.zig");
 const host_stream = @import("host_stream_provider.zig");
-const builtin_gateway = @import("../builtins/gateway.zig");
+const vercel_model_catalog = @import("vercel_model_catalog.zig");
 const Allocator = std.mem.Allocator;
 
 const max_catalog_bytes = 4 * 1024 * 1024;
@@ -15,22 +15,22 @@ pub fn provider(transport: *host_stream.Transport) model_catalog.Provider {
 
 fn fetch(raw: ?*anyopaque, alloc: Allocator, input: model_catalog.FetchInput) Allocator.Error!model_catalog.ProviderResult {
     const transport: *host_stream.Transport = @ptrCast(@alignCast(raw.?));
-    const team_path = try builtin_gateway.modelCatalogTeamPath(alloc, input.endpoint, input.access);
+    const team_path = try vercel_model_catalog.modelCatalogTeamPath(alloc, input.endpoint, input.access);
     defer if (team_path) |owned| alloc.free(owned);
-    const url = try fmt_rt.allocPrint(alloc, "{s}{s}", .{ builtin_gateway.default_model_catalog_base_url, team_path orelse input.endpoint });
+    const url = try fmt_rt.allocPrint(alloc, "{s}{s}", .{ vercel_model_catalog.default_model_catalog_base_url, team_path orelse input.endpoint });
     defer alloc.free(url);
     const auth = if (input.access.authorizationCredential()) |credential| try fmt_rt.allocPrint(alloc, "Bearer {s}", .{credential}) else null;
     defer if (auth) |value| alloc.free(value);
     var headers: std.ArrayList(std.http.Header) = .empty;
     defer headers.deinit(alloc);
     if (auth) |value| try headers.append(alloc, .{ .name = "authorization", .value = value });
-    if (builtin_gateway.modelCatalogHeaderTeam(input.access)) |team| try headers.append(alloc, .{ .name = "x-vercel-ai-gateway-team", .value = team });
+    if (vercel_model_catalog.modelCatalogHeaderTeam(input.access)) |team| try headers.append(alloc, .{ .name = "x-vercel-ai-gateway-team", .value = team });
     const body = switch (try get(alloc, transport.*, url, headers.items, input.cancel_flag, max_catalog_bytes)) {
         .body => |body| body,
         .failure => |failure| return .{ .failure = failure },
     };
     defer alloc.free(body);
-    const catalog = builtin_gateway.parseModelCatalogForView(alloc, body, input.view) catch |err| {
+    const catalog = vercel_model_catalog.parseModelCatalogForView(alloc, body, input.view) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return .{ .failure = .{ .category = .malformed_response } };
     };
@@ -158,7 +158,7 @@ test "catalog sends an fx login team as teamId and other teams in the team heade
         }
         fn close(_: ?*anyopaque, _: i32) void {}
     };
-    const catalog_url = builtin_gateway.default_model_catalog_base_url ++ builtin_gateway.models_path;
+    const catalog_url = vercel_model_catalog.default_model_catalog_base_url ++ vercel_model_catalog.models_path;
     const cases = [_]struct {
         access: credentials.CatalogAccess,
         url: []const u8,
@@ -179,7 +179,7 @@ test "catalog sends an fx login team as teamId and other teams in the team heade
         };
         const result = try provider(&transport).fetch(std.testing.allocator, .{
             .access = case.access,
-            .endpoint = builtin_gateway.models_path,
+            .endpoint = vercel_model_catalog.models_path,
         });
         try std.testing.expect(result == .failure);
         try std.testing.expectEqualStrings(case.url, recorder.url[0..recorder.url_len]);
