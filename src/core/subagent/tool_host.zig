@@ -5524,8 +5524,9 @@ fn markChildTurnYielded(alloc: Allocator, parent: *child_state.TestParent, child
 }
 
 /// A reviewer whose working turn yielded and whose work a quit then
-/// cancelled, with its admission saved: what a Ctrl+G restart leaves for the
-/// next open. Returns the child's id and the cancelled work's id, in `arena`.
+/// cancelled, with its admission saved: what a turn a host deadline yielded
+/// leaves for the next open. Returns the child's id and the cancelled
+/// work's id, in `arena`.
 fn yieldedReviewer(alloc: Allocator, arena: Allocator, parent: *child_state.TestParent) !struct { []const u8, []const u8 } {
     const child_id, const work_id = blk: {
         var fixture = MailboxFixture{ .hold = true };

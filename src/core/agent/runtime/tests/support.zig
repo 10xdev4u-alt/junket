@@ -624,7 +624,7 @@ pub const FakeAgentRuntimeDeps = struct {
     exec_plans: []const FakeExecPlan = &.{},
     execute_delegate: ?ExecuteDelegate = null,
     exec_index: usize = 0,
-    /// Set to true when a tool runs, as Ctrl+G during a step does.
+    /// Set to true when a tool runs.
     set_on_exec: ?*std.atomic.Value(bool) = null,
     successful_effect_count: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
     execute_timeout_started_ms: std.ArrayList(?i64) = .empty,

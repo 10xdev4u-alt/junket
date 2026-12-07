@@ -9,13 +9,13 @@
 //! however late it starts. A compaction or a paused retry finishes where it
 //! is.
 //!
-//! The libfx journal stops a durable turn at its host's time (`yieldAt`); the
-//! TUI stops every turn for an upgrade's restart (Ctrl+G).
+//! The libfx journal is the only caller: it asks at its host's deadline
+//! (`yieldAt`) and when the host asks the turn to stop (`yield_requested`).
 //!
 //! The module performs no I/O, reads no clock, starts no thread, keeps no
 //! global state, and never allocates, so the same events always produce the
-//! same decisions. `tests/tla/recovery/Resume.tla` models the relaunch
-//! (actions Upgrade, Hold, and Relaunch).
+//! same decisions. `tests/tla/durable/Resumption.tla` models a durable turn's
+//! yield and the resume that continues it.
 //!
 //! Outside code imports only this file, and this file imports only `std`.
 
@@ -46,7 +46,8 @@ pub const Boundary = struct {
     /// The wall clock now, in milliseconds since the epoch. fx reads it;
     /// the module never does.
     now_ms: i64,
-    /// The host asked the turn to stop at its next boundary, as Ctrl+G does.
+    /// The host asked the turn to stop at its next boundary
+    /// (`yield_requested`, as a libfx `yield` sets it).
     stop_requested: bool = false,
     kind: Kind = .request,
 

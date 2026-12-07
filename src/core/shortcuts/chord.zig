@@ -139,7 +139,6 @@ pub const Reserved = struct {
 pub const reserved = [_]Reserved{
     .{ .chord = .{ .key = .{ .char = 'c' }, .ctrl = true }, .why = "interrupts a running turn and exits" },
     .{ .chord = .{ .key = .{ .char = 'd' }, .ctrl = true }, .why = "exits fx" },
-    .{ .chord = .{ .key = .{ .char = 'g' }, .ctrl = true }, .why = "restarts for an update, or cancels the waiting restart" },
     .{ .chord = .{ .key = .{ .char = 'o' }, .ctrl = true }, .why = "opens the full transcript" },
     .{ .chord = .{ .key = .{ .char = 'p' }, .ctrl = true }, .why = "opens the model catalog" },
     .{ .chord = .{ .key = .{ .char = 't' }, .ctrl = true }, .why = "cycles the reasoning effort" },
@@ -344,6 +343,7 @@ test "reserved keys are refused by parse, and the chords next to them still bind
         try std.testing.expectError(error.Reserved, Chord.parseChecked(text));
     }
     try std.testing.expect(Chord.parse("ctrl+f") != null);
+    try std.testing.expect(Chord.parse("ctrl+g") != null);
     try std.testing.expect(Chord.parse("ctrl+shift+c") != null);
     try std.testing.expect(Chord.parse("ctrl+2") != null);
     try std.testing.expect(Chord.parse("ctrl+k") != null);
@@ -359,10 +359,7 @@ test "reservedMessage names the chord and why fx keeps it" {
         ctrl_c.reservedMessage(&buf).?,
     );
     const ctrl_g: Chord = .{ .key = .{ .char = 'g' }, .ctrl = true };
-    try std.testing.expectEqualStrings(
-        "ctrl+g is reserved for fx: restarts for an update, or cancels the waiting restart",
-        ctrl_g.reservedMessage(&buf).?,
-    );
+    try std.testing.expect(ctrl_g.reservedMessage(&buf) == null);
     const ctrl_f: Chord = .{ .key = .{ .char = 'f' }, .ctrl = true };
     try std.testing.expect(ctrl_f.reservedMessage(&buf) == null);
 }
