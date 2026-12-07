@@ -31,7 +31,6 @@ const file_mutation_contract = @import("../../tooling/file_mutation_contract.zig
 const io_mod = @import("../../shared/io.zig");
 const hold_marker = @import("../../shared/hold_marker.zig");
 const test_markers = @import("../../shared/test_markers.zig");
-const quiesce = @import("../../quiesce/quiesce.zig");
 const host_target = @import("../../hosts/target.zig");
 const runtime_profile = @import("../../hosts/runtime_profile.zig");
 const secret = @import("../../auth/secret.zig");
@@ -5505,78 +5504,6 @@ fn persistFinalReplyCheckpoint(
     );
 }
 
-/// Whether a turn asked to stop for its host's restart can stop here: its
-/// request's record is in the session log, and the host marks the turn
-/// as yielded, so the next launch continues it. A host that saves no
-/// session has neither, so its turn goes on to its end, as a turn on a
-/// provider other than the gateway does. The first refused stop of a turn
-/// writes a trace line that says why; the next boundary asks again.
-fn canStopForRestart(
-    deps: *const AgentRuntimeDeps,
-    request_recovery: *runtime_request_recovery.RequestRecovery,
-    skip_traced: *bool,
-    trace_ctx: TraceContext,
-) bool {
-    const reason: []const u8 = if (deps.mark_turn_yielded == null)
-        "no_turn_marker"
-    else if (!request_recovery.recordSaved())
-        "no_saved_record"
-    else
-        return true;
-    if (!skip_traced.*) {
-        skip_traced.* = true;
-        debug_trace.eventf("agent", "turn_yield_skipped", trace_ctx, "reason={s}", .{reason});
-    }
-    return false;
-}
-
-/// Stops the turn between steps for its host, once its request's clean
-/// record is saved: marked clean, as a closing fx saves it, so the next
-/// launch resumes it without counting a death, and the session marks the turn
-/// as yielded, so the launch continues it as the same turn
-/// (`tests/tla/recovery/Resume.tla` Hold, NoFalseCrash).
-/// Its start capture is settled first, so it never lands after the marker.
-/// Only a turn `canStopForRestart` allows gets here. When the clean record does
-/// not land, nothing is marked and it returns false: the request is still
-/// open with its send's record, so the turn goes on and the next boundary
-/// asks again (`Resume.tla` YieldSaveFails). A marker that cannot be written
-/// after a saved record leaves a turn the next launch resumes from that
-/// record, with the resume note: nothing is lost.
-fn yieldTurn(
-    deps: *const AgentRuntimeDeps,
-    request_recovery: *runtime_request_recovery.RequestRecovery,
-    trace_ctx: TraceContext,
-) bool {
-    // The turn's start capture is saved first (D98), so the record and the
-    // marker after it stay the turn's newest items (`interruptedRequest`).
-    if (deps.start_workspace_capture) |capture| capture(deps.ctx, false, .settle);
-    if (!request_recovery.closeForYield()) {
-        debug_trace.eventf("agent", "turn_yield_skipped", trace_ctx, "reason=closing_save_failed", .{});
-        return false;
-    }
-    var marked = false;
-    if (deps.mark_turn_yielded) |mark| {
-        if (mark(deps.ctx)) {
-            marked = true;
-        } else |err| {
-            debug_trace.logf("agent", "event=turn_yield_unmarked err={s} reason=marker_write_failed", .{@errorName(err)});
-        }
-    }
-    debug_trace.eventf("agent", "turn_yielded", trace_ctx, "record_saved=true marked={}", .{marked});
-    return true;
-}
-
-/// Holds a turn that stopped for its host's restart until the restart
-/// goes ahead or is cancelled. A host with no hold, such as libfx or
-/// ACP, stops the turn at once. No WebAssembly host restarts itself, so
-/// those builds leave the hold and its cancel out
-/// (`sdk/tests/package-size-ceilings.json`).
-inline fn holdForRestart(deps: *const AgentRuntimeDeps) AgentRuntimeDeps.RestartHoldEnd {
-    if (comptime host_target.is_wasm) return .stop;
-    const hold = deps.hold_for_restart orelse return .stop;
-    return hold(deps.ctx);
-}
-
 /// A checkpoint `persistFinalReplyCheckpoint` saved holds the reply its turn
 /// was ending with. Recovery delivers it as the turn's reply instead of
 /// asking the model again (`tests/tla/durable/Resumption.tla`
@@ -10458,10 +10385,6 @@ fn processQueuedPromptLoop(
         restoredRecoveryToolEvidence(checkpoint.tool_state)
     else
         .none;
-    // Whether this prompt has sent a request yet, for a host that stops the
-    // turn between steps (`src/core/quiesce/`).
-    var turn_quiesce: quiesce.State = .{};
-    var yield_skip_traced = false;
     // The session sends one runtime context ahead of the history; a change
     // joins the conversation instead (D94).
     var runtime_context = try runtime_context_state.State.init(
@@ -11476,83 +11399,6 @@ fn processQueuedPromptLoop(
             // the failed call before it shows now and a death from here on
             // leaves the same row after a resume.
             call_rows.beginSend(&request_recovery);
-
-            // The turn is saved and its request is next: a host that asked
-            // the turn to stop, as Ctrl+G does, gets it here, once the
-            // prompt has sent its first request. Only the gateway path saves
-            // the turn before its send, so only it stops here, and only when
-            // the next launch can continue it (`canStopForRestart`); any
-            // other turn goes on, and the restart waits for it to end. It then
-            // holds there until the restart goes ahead or is cancelled
-            // (`holdForRestart`).
-            const stop_requested = if (config.yield_flag) |flag| flag.load(.seq_cst) else false;
-            if (job.provider == .gateway and quiesce.step(&turn_quiesce, .{ .boundary = .{
-                .now_ms = io_mod.milliTimestamp(),
-                .stop_requested = stop_requested,
-                .kind = if (recovery_cause == .compaction_prepared) .compaction else .request,
-            } }) == .yield and canStopForRestart(deps, &request_recovery, &yield_skip_traced, step_ctx)) {
-                // A stop whose clean record does not land leaves the turn
-                // going on; the next boundary asks again.
-                if (yieldTurn(deps, &request_recovery, step_ctx)) switch (holdForRestart(deps)) {
-                    .stop => return error.TurnYielded,
-                    // The restart was cancelled: the request goes out after
-                    // all, once its send's record is saved again.
-                    .go_on => try request_recovery.reopenAfterYield(),
-                    .cancelled => {
-                        // The request never went out, so its token count
-                        // ends here; the rebuilt request opens its own.
-                        _ = summary_accumulator.finishTokenRequestWithoutUsage(false);
-                        // Steering that waits joins this step's request in place
-                        // of the one that never went out, so the step is not
-                        // spent. Only the step's first attempt can take it in
-                        // place: an earlier attempt, a retry, an overflow
-                        // compaction, or feedback left state that the rebuilt
-                        // request would keep, such as stream text, tool starts,
-                        // and spent retry caps. Any other attempt ends as a
-                        // cancel inside a request does, and the step runs again
-                        // with the steering, from a first attempt.
-                        const first_attempt = request_recovery.attempt() <= 1 and
-                            stream_ctx.interruption_source_or("").len == 0 and
-                            !recovery_has_unexecuted_tool_start and
-                            context_overflow_recovery == .ready and
-                            malformed_tool_call_feedbacks == 0 and
-                            request_size_retries == 0 and
-                            !auth_retry_used and
-                            !assistant_prefill_recovery_used;
-                        if (!first_attempt) {
-                            // As below: the close for the restart was not fx's
-                            // exit, so the cancel ends the request as it ends any other.
-                            request_recovery.reopenToCancel();
-                            switch (try step_cancel.end(try step_cancel.stopRequest(&request_recovery, &stream_ctx), .turn)) {
-                                .steered => {
-                                    steering_joins_step = true;
-                                    continue :agent_steps_loop;
-                                },
-                                .interrupted => return,
-                            }
-                        }
-                        if (try step_cancel.steerInStep(&stream_ctx)) {
-                            // The steering is new context for the response language.
-                            stream_ctx.response_language_hold_until_completion = responseLanguageHoldUntilCompletion(
-                                response_language_expectation,
-                                stable_prefix,
-                                ephemeral_overlay.items,
-                                history_messages.items,
-                                within_turn_suffix.items,
-                            );
-                            // The rebuilt request's checkpoint saves the
-                            // send's record (`reopenForRebuild`).
-                            try request_recovery.reopenForRebuild();
-                            continue;
-                        }
-                        // The close for the restart was not fx's exit, so
-                        // the cancel ends the request as it ends any other.
-                        request_recovery.reopenToCancel();
-                        try step_cancel.interrupt(try step_cancel.stopRequest(&request_recovery, &stream_ctx), .turn);
-                        return;
-                    },
-                };
-            }
 
             disarmCacheWarming(deps);
             const gateway_wait_started_ms = io_mod.milliTimestamp();

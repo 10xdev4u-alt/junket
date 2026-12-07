@@ -682,12 +682,6 @@ const App = struct {
     /// first instance's. Owned by `app_agents_runtime`; main loop only, like
     /// the writes to `child_agents`.
     next_screen_id: u64 = 1,
-    /// Whether an upgrade's restart waits for the turns to stop (Ctrl+G):
-    /// the one fact every agent's worker reads, from when the agent comes to
-    /// exist (`AgentsAppRuntime.shareRestartPhase`). Asked and taken back
-    /// on the main loop by `app_agents_runtime` (`requestYields`,
-    /// `cancelYields`).
-    restart_phase: worker_runtime.RestartPhase = .{},
     /// What every instance starts from, and how many startup opens. Owned
     /// by `app_instances_runtime`.
     instances: app_instances_runtime.State = .{},
@@ -950,9 +944,6 @@ const App = struct {
 
     pub fn rebindAfterInit(self: *App, agent: *agents.Agent) void {
         SessionAppRuntime.rebindAfterMove(self, agent);
-        // The phase lives in the app, so main's worker can point at it only
-        // at the app's final address.
-        AgentsAppRuntime.shareRestartPhase(self, agent);
         self.auth.picker_opening = .{ .context = self, .run = closeQueryMenusForAuthPicker };
         // The WebAssembly terminal runs `/usage` fetches in its event loop,
         // which they pulse through the app while they wait.
@@ -1034,53 +1025,12 @@ const App = struct {
         return AgentsAppRuntime.takeBeganWork(self);
     }
 
-    /// An agent other than the one on screen that waits for the user, which
-    /// an upgrade's restart must not stop. Its name may use `buf`.
-    pub fn needsUserElsewhere(self: *App, buf: []u8) ?app_agents_runtime.BusyAgent {
-        return AgentsAppRuntime.needsUserElsewhere(self, buf);
-    }
-
-    pub fn queuedWorkElsewhere(self: *App, buf: []u8) ?[]const u8 {
-        return AgentsAppRuntime.queuedWorkElsewhere(self, buf);
-    }
-
-    /// Asks the running turns of every agent to stop at their next step
-    /// boundary (`AgentsAppRuntime.requestYields`).
-    pub fn requestTurnYields(self: *App) void {
-        AgentsAppRuntime.requestYields(self);
-    }
-
-    /// Lets the turns held at their step boundary return.
-    pub fn releaseTurnYields(self: *App) void {
-        AgentsAppRuntime.releaseYields(self);
-    }
-
-    /// Takes back `requestTurnYields`.
-    pub fn cancelTurnYields(self: *App) void {
-        AgentsAppRuntime.cancelYields(self);
-    }
-
-    /// Whether a turn runs that the restart has not already held at its step boundary.
-    pub fn anyTurnUnheld(self: *App) bool {
-        return AgentsAppRuntime.anyTurnUnheld(self);
-    }
-
-    /// Whether any agent's turn still runs.
-    pub fn anyTurnRunning(self: *App) bool {
-        return AgentsAppRuntime.anyTurnRunning(self);
-    }
-
     pub fn screenSubagentsWorking(self: *App) bool {
         return AgentsAppRuntime.screenSubagentsWorking(self);
     }
 
     pub fn screenWorkGoing(self: *App) bool {
         return AgentsAppRuntime.screenWorkGoing(self);
-    }
-
-    /// Logs the queued work fx drops as it exits.
-    pub fn logHeldWorkForRestart(self: *App) void {
-        AgentsAppRuntime.logHeldWork(self);
     }
 
     /// `agent`'s turn needs the user: an approval or a question.
@@ -2455,11 +2405,6 @@ const App = struct {
         cancel: *std.atomic.Value(bool),
     ) subagent_execution.ServiceError!void {
         return AgentAppRuntime.bindSubagentWorker(raw, turn, cancel);
-    }
-
-    pub fn subagentRestartWaits(raw: ?*anyopaque) bool {
-        const self: *App = @ptrCast(@alignCast(raw.?));
-        return AgentsAppRuntime.restartWaits(self);
     }
 
     pub fn runSubagentChild(
@@ -6517,6 +6462,82 @@ test {
     _ = @import("gateway/host_chat_completions.zig");
 }
 
+/// How many session approvals `agent` has, read as a thread other than the
+/// resolver reads them: a copy taken under the authority lock.
+fn grantCount(app: *App, agent: *agents.Agent) usize {
+    const copy = app_permission_runtime.Runtime(App).copyGrants(app, agent, std.testing.allocator) catch return 0;
+    defer types.freePermissionGrantSlice(std.testing.allocator, copy);
+    return copy.len;
+}
+
+/// Whether a session approval of `agent` allows `tool_name` on `target_path`,
+/// read from a copy.
+fn grantAllowed(app: *App, agent: *agents.Agent, tool_name: []const u8, target_path: []const u8) bool {
+    const copy = app_permission_runtime.Runtime(App).copyGrants(app, agent, std.testing.allocator) catch return false;
+    defer types.freePermissionGrantSlice(std.testing.allocator, copy);
+    return permissions.sessionGrantAllowed(copy, tool_name, target_path);
+}
+
+/// The same child, as an instance: a view of its own with its own tree.
+fn addTestInstanceAgent(app: *App, id: []const u8) !*app_agents_runtime.ChildAgent {
+    const child = try addTestChildAgent(app, id);
+    child.agent.role = .instance;
+    return child;
+}
+
+fn testWaitStatus(need: @FieldType(types.RouteRecoveryStatus, "need"), comptime text: []const u8) types.RouteRecoveryStatus {
+    var status: types.RouteRecoveryStatus = .{ .kind = .need_user, .need = need };
+    @memcpy(status.text.bytes[0..text.len], text);
+    status.text.len = text.len;
+    return status;
+}
+
+/// Records `status` as `child`'s live wait: the row the card reads, the turn
+/// the wait belongs to, and the stamp that orders it.
+fn testLiveWait(app: *App, child: *app_agents_runtime.ChildAgent, status: types.RouteRecoveryStatus) void {
+    child.screen.transcript.notebook.worker_status.set_route_recovery(status);
+    child.agent.worker.worker_processing = true;
+    App.AgentsAppRuntime.noteChildWaiting(app, &child.agent, status);
+}
+
+fn addTestChildAgent(app: *App, id: []const u8) !*app_agents_runtime.ChildAgent {
+    const child = try app.alloc.create(app_agents_runtime.ChildAgent);
+    errdefer app.alloc.destroy(child);
+    child.* = .{ .id = try app.alloc.dupe(u8, id), .agent = .{ .app = @ptrCast(app), .role = .subagent } };
+    errdefer app.alloc.free(child.id);
+    try app.child_agents.append(app.alloc, child);
+    return child;
+}
+
+/// A subagent that owns the host `reporter`, with a run installed so that a
+/// report for it can build its turn. Clear `session_persistence.subagent_host`
+/// before the app is torn down.
+fn addReportTarget(
+    app: *App,
+    id: []const u8,
+    reporter: *subagent_tool_host.Runtime,
+    resolver: *@import("core/subagent/authority.zig").Resolver,
+) !*app_agents_runtime.ChildAgent {
+    const child = try addTestChildAgent(app, id);
+    const credential = credentials.Credential{
+        .token = try app.alloc.dupe(u8, "CHILD_TOKEN"),
+        .source = .stored_key,
+    };
+    try App.AgentsAppRuntime.installChildRun(app, child, try testChildRun(app.alloc, resolver, false, credential));
+    child.agent.session_persistence.subagent_host = reporter;
+    return child;
+}
+
+fn postTestReport(app: *App, reporter: *subagent_tool_host.Runtime, output: []const u8) !void {
+    try app_agents_runtime.postDelivery(&app.child_handoffs, reporter, .{ .report = .{
+        .agent = "worker",
+        .child_id = "c1",
+        .work_id = "w1",
+        .outcome = .completed,
+        .output = output,
+    } }, null);
+}
+
 test "the busiest agent wins herdr's state: an approval over work, work over idle, and a closed first instance not at all" {
     const alloc = std.testing.allocator;
     var app = App{ .alloc = alloc };
@@ -6602,182 +6623,16 @@ test "a closed window closes as a hang-up for a turn on any agent, not for an en
     try std.testing.expect(runtime.anyTurnProcessing(&app));
     app.main_agent.worker.worker_processing = false;
 
-    // An ended turn that waits for the main loop counts for the restart, but
-    // not for the hang-up: the normal shutdown commits it.
+    // An ended turn that waits for the main loop does not count for the
+    // hang-up: the normal shutdown commits it.
     try reviewer.agent.worker.pushTurnFinished(std.heap.c_allocator, .{ .turn_id = 1, .outcome = .completed });
-    try std.testing.expect(runtime.anyTurnRunning(&app));
     try std.testing.expect(!runtime.anyTurnProcessing(&app));
     var events = reviewer.agent.worker.takeEvents();
     events.deinit(std.heap.c_allocator);
 }
 
-test "an upgrade waits for agents that need the user and stops instances and subagents between steps" {
-    const alloc = std.testing.allocator;
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer app.input_runtime.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    defer app.instances.agents_menu.deinit(alloc);
-    const runtime = App.AgentsAppRuntime;
-    const Busiest = app_agents_runtime.Busiest;
-    var buf: [32]u8 = undefined;
-    const reviewer = try addTestChildAgent(&app, "reviewer");
-    const second = try addTestChildAgent(&app, "second");
-    second.agent.role = .instance;
-    try std.testing.expect(runtime.needsUserElsewhere(&app, &buf) == null);
-    try std.testing.expect(!runtime.anyTurnRunning(&app));
-
-    // A working agent does not stop the upgrade: it stops between steps.
-    app.main_agent.worker.worker_processing = true;
-    try std.testing.expect(runtime.needsUserElsewhere(&app, &buf) == null);
-    try std.testing.expect(runtime.anyTurnRunning(&app));
-    app.main_agent.worker.worker_processing = false;
-    reviewer.agent.worker.worker_processing = true;
-    try std.testing.expect(runtime.needsUserElsewhere(&app, &buf) == null);
-    try std.testing.expect(runtime.anyTurnRunning(&app));
-    reviewer.agent.worker.worker_processing = false;
-    try std.testing.expect(!runtime.anyTurnRunning(&app));
-
-    // A turn held at its step boundary for the restart counts as stopped
-    // for the release, and still runs until it returns.
-    app.main_agent.worker.worker_processing = true;
-    second.agent.worker.worker_processing = true;
-    app.main_agent.worker.yield_held = true;
-    try std.testing.expect(runtime.anyTurnUnheld(&app));
-    second.agent.worker.yield_held = true;
-    try std.testing.expect(!runtime.anyTurnUnheld(&app));
-    try std.testing.expect(runtime.anyTurnRunning(&app));
-    // A subagent that runs and is not held yet keeps the release waiting.
-    reviewer.agent.worker.worker_processing = true;
-    try std.testing.expect(runtime.anyTurnUnheld(&app));
-    reviewer.agent.worker.yield_held = true;
-    try std.testing.expect(!runtime.anyTurnUnheld(&app));
-    reviewer.agent.worker.yield_held = false;
-    reviewer.agent.worker.worker_processing = false;
-    app.main_agent.worker.yield_held = false;
-    second.agent.worker.yield_held = false;
-    app.main_agent.worker.worker_processing = false;
-    second.agent.worker.worker_processing = false;
-
-    // One that waits for the user does, by name.
-    try std.testing.expect(try reviewer.agent.approval_prompt.syncRequest(alloc, .{ .label = "shell.run npm test" }));
-    const waiting = runtime.needsUserElsewhere(&app, &buf).?;
-    try std.testing.expectEqualStrings("reviewer", waiting.name);
-    try std.testing.expectEqual(Busiest.needs_approval, waiting.doing);
-    // On its own screen, the upgrade's own checks cover it.
-    app.agent_on_screen = reviewer;
-    try std.testing.expect(runtime.needsUserElsewhere(&app, &buf) == null);
-    app.agent_on_screen = null;
-    reviewer.agent.approval_prompt.clear(alloc);
-
-    // On an instance's screen, main waiting for the user counts, by name.
-    // With several instances open, main's name is "fx 1".
-    app.agent_on_screen = second;
-    try std.testing.expect(try app.main_agent.approval_prompt.syncRequest(alloc, .{ .label = "shell.run npm test" }));
-    const main_waiting = runtime.needsUserElsewhere(&app, &buf).?;
-    try std.testing.expectEqualStrings("fx 1", main_waiting.name);
-    try std.testing.expectEqual(Busiest.needs_approval, main_waiting.doing);
-    app.main_agent.approval_prompt.clear(alloc);
-    app.agent_on_screen = null;
-
-    // A yield reaches main, the other instances, and subagents.
-    runtime.shareRestartPhase(&app, &app.main_agent);
-    runtime.requestYields(&app);
-    try std.testing.expect(app.main_agent.worker.stopsForRestart());
-    try std.testing.expect(second.agent.worker.stopsForRestart());
-    try std.testing.expect(reviewer.agent.worker.stopsForRestart());
-    runtime.cancelYields(&app);
-    try std.testing.expect(!app.main_agent.worker.stopsForRestart());
-    try std.testing.expect(!second.agent.worker.stopsForRestart());
-    try std.testing.expect(!reviewer.agent.worker.stopsForRestart());
-}
-
-/// Main's message that starts or joins a subagent's work, as the subagent's
-/// worker gets it, in the C allocator as the worker's queue holds it.
-fn testParentMessage(text: []const u8) !worker_runtime.QueuedPrompt {
-    const alloc = std.heap.c_allocator;
-    return .{
-        .author = .parent,
-        .prompt = try alloc.dupe(u8, text),
-        .images = &.{},
-        .model = try alloc.dupe(u8, "test-model"),
-        .api_key = try alloc.dupe(u8, "test-key"),
-        .permission_mode = .ask,
-        .history = try alloc.alloc(types.HistoryTurn, 0),
-        .grants = try alloc.alloc(types.PermissionGrant, 0),
-        .work_id = try alloc.dupe(u8, "fxop:main-work"),
-    };
-}
-
-test "a subagent the app lists after Ctrl+G asked refuses its parent's message, as every agent does while the restart waits" {
-    const alloc = std.testing.allocator;
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    defer App.AgentsAppRuntime.shutdownChildren(&app);
-    defer app.child_handoffs.posts.clearAndFree(std.heap.c_allocator);
-
-    // Ctrl+G asks the turns to stop while the work main started for a new
-    // subagent has not reached the main loop yet.
-    App.AgentsAppRuntime.requestYields(&app);
-    var turn: subagent_execution.TurnContext = undefined;
-    turn.child_id = "fresh";
-    turn.live_authority = null;
-    var bind: app_agents_runtime.Post = .{ .turn = &turn };
-    try app.child_handoffs.posts.append(std.heap.c_allocator, &bind);
-    App.AgentsAppRuntime.takePosts(&app);
-    try std.testing.expectEqual(app_agents_runtime.Post.State.taken, bind.state.load(.acquire));
-    defer turn.hosted_release.?.release();
-
-    // The agent the app made for it reads the ask, so its parent's message
-    // never starts a turn that the restart did not ask to stop.
-    const worker = turn.hosted_worker.?;
-    try std.testing.expect(worker.stopsForRestart());
-    const work = try testParentMessage("main's task");
-    worker.admitInteractivePrompt(std.heap.c_allocator, work) catch |err| {
-        worker_runtime.freeQueuedPrompt(std.heap.c_allocator, work);
-        try std.testing.expectEqual(error.ReceiverRestarting, err);
-        return;
-    };
-    return error.TestExpectedError;
-}
-
-test "an instance launched while the restart waits refuses another agent's message" {
-    const alloc = std.testing.allocator;
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-
-    App.AgentsAppRuntime.requestYields(&app);
-    const instance = try App.AgentsAppRuntime.addInstance(&app);
-    try std.testing.expect(instance.agent.worker.stopsForRestart());
-    var message = try testParentMessage("a subagent's message");
-    message.author = .child;
-    message.mail = .message;
-    instance.agent.worker.postMail(std.heap.c_allocator, message) catch |err| {
-        worker_runtime.freeQueuedPrompt(std.heap.c_allocator, message);
-        try std.testing.expectEqual(error.ReceiverRestarting, err);
-        return;
-    };
-    return error.TestExpectedError;
-}
-
-test "a run whose start the restart refuses tells its slot why, not that it failed" {
-    const start = try takeTestRunStart(std.testing.allocator, .restart_asked);
-    // The worker refused main's message for the restart. The post says so,
-    // so the slot's run ends with that cause, which its parent's report
-    // names (`subagent_tool_host.startCauseText`). Its turn never began, so
-    // its start stays in flight until the slot saves that end.
-    try std.testing.expectEqual(app_agents_runtime.Post.State.restarting, start.state);
-    try std.testing.expect(!start.taken);
-    try std.testing.expect(!start.fetch_started);
-}
-
 test "a run whose message reaches its child's worker tells its slot that the turn began" {
-    const start = try takeTestRunStart(std.testing.allocator, .no_restart);
+    const start = try takeTestRunStart(std.testing.allocator);
     try std.testing.expectEqual(app_agents_runtime.Post.State.taken, start.state);
     try std.testing.expect(start.taken);
     try std.testing.expect(!start.fetch_started);
@@ -6788,7 +6643,7 @@ test "a run whose message reaches its child's worker tells its slot that the tur
 /// whether the loop told the slot that the child's worker took the turn
 /// (`TurnContext.hostedTurnTaken`), and whether the message started a model
 /// catalog fetch.
-fn takeTestRunStart(alloc: Allocator, restart: enum { restart_asked, no_restart }) !struct {
+fn takeTestRunStart(alloc: Allocator) !struct {
     state: app_agents_runtime.Post.State,
     taken: bool,
     fetch_started: bool,
@@ -6820,7 +6675,6 @@ fn takeTestRunStart(alloc: Allocator, restart: enum { restart_asked, no_restart 
     const child = try addTestChildAgent(&app, "child-1");
     child.session_attached = true;
     child.view_built = true;
-    if (restart == .restart_asked) App.AgentsAppRuntime.requestYields(&app);
 
     var resolver: @import("core/subagent/authority.zig").Resolver = undefined;
     var slot: Slot = .{};
@@ -6844,123 +6698,6 @@ fn takeTestRunStart(alloc: Allocator, restart: enum { restart_asked, no_restart 
         .taken = slot.taken,
         .fetch_started = app.model_cache.fetch_in_flight,
     };
-}
-
-test "an upgrade refuses for queued work of main, another instance, or a subagent" {
-    const alloc = std.testing.allocator;
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer app.input_runtime.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    defer app.instances.agents_menu.deinit(alloc);
-    const runtime = App.AgentsAppRuntime;
-    var buf: [32]u8 = undefined;
-    const reviewer = try addTestChildAgent(&app, "reviewer");
-    const second = try addTestChildAgent(&app, "second");
-    second.agent.role = .instance;
-    try std.testing.expect(runtime.queuedWorkElsewhere(&app, &buf) == null);
-
-    // A subagent holds its queue while it yields too, so it is named.
-    try queueTestPrompt(&reviewer.agent, "subagent work");
-    try std.testing.expectEqualStrings("reviewer", runtime.queuedWorkElsewhere(&app, &buf).?);
-    reviewer.agent.worker.clearQueuedPrompts(std.heap.c_allocator, &.{});
-
-    // Another instance holds its queue while it yields, so it is named.
-    // With several instances open, it is "fx 2".
-    try queueTestPrompt(&second.agent, "second prompt");
-    try std.testing.expectEqualStrings("fx 2", runtime.queuedWorkElsewhere(&app, &buf).?);
-    // On its own screen, the upgrade's own check covers its queue.
-    app.agent_on_screen = second;
-    defer app.agent_on_screen = null;
-    try std.testing.expect(runtime.queuedWorkElsewhere(&app, &buf) == null);
-    second.agent.worker.clearQueuedPrompts(std.heap.c_allocator, &.{});
-
-    // There, main's queue counts, by name: "fx 1" while several instances are open.
-    try queueTestPrompt(&app.main_agent, "main prompt");
-    try std.testing.expectEqualStrings("fx 1", runtime.queuedWorkElsewhere(&app, &buf).?);
-    app.main_agent.worker.clearQueuedPrompts(std.heap.c_allocator, &.{});
-}
-
-test "a held subagent's queued report does not keep the restart from exiting" {
-    const alloc = std.testing.allocator;
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer app.input_runtime.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    defer app.instances.agents_menu.deinit(alloc);
-    const runtime = App.AgentsAppRuntime;
-    const reviewer = try addTestChildAgent(&app, "reviewer");
-    try queueTestPrompt(&reviewer.agent, "report");
-    try std.testing.expect(!runtime.anyTurnRunning(&app));
-    reviewer.agent.worker.clearQueuedPrompts(std.heap.c_allocator, &.{});
-}
-
-/// How many session approvals `agent` has, read as a thread other than the
-/// resolver reads them: a copy taken under the authority lock.
-fn grantCount(app: *App, agent: *agents.Agent) usize {
-    const copy = app_permission_runtime.Runtime(App).copyGrants(app, agent, std.testing.allocator) catch return 0;
-    defer types.freePermissionGrantSlice(std.testing.allocator, copy);
-    return copy.len;
-}
-
-/// Whether a session approval of `agent` allows `tool_name` on `target_path`,
-/// read from a copy.
-fn grantAllowed(app: *App, agent: *agents.Agent, tool_name: []const u8, target_path: []const u8) bool {
-    const copy = app_permission_runtime.Runtime(App).copyGrants(app, agent, std.testing.allocator) catch return false;
-    defer types.freePermissionGrantSlice(std.testing.allocator, copy);
-    return permissions.sessionGrantAllowed(copy, tool_name, target_path);
-}
-
-/// The same child, as an instance: a view of its own with its own tree.
-fn addTestInstanceAgent(app: *App, id: []const u8) !*app_agents_runtime.ChildAgent {
-    const child = try addTestChildAgent(app, id);
-    child.agent.role = .instance;
-    return child;
-}
-
-fn testWaitStatus(need: @FieldType(types.RouteRecoveryStatus, "need"), comptime text: []const u8) types.RouteRecoveryStatus {
-    var status: types.RouteRecoveryStatus = .{ .kind = .need_user, .need = need };
-    @memcpy(status.text.bytes[0..text.len], text);
-    status.text.len = text.len;
-    return status;
-}
-
-/// Records `status` as `child`'s live wait: the row the card reads, the turn
-/// the wait belongs to, and the stamp that orders it.
-fn testLiveWait(app: *App, child: *app_agents_runtime.ChildAgent, status: types.RouteRecoveryStatus) void {
-    child.screen.transcript.notebook.worker_status.set_route_recovery(status);
-    child.agent.worker.worker_processing = true;
-    App.AgentsAppRuntime.noteChildWaiting(app, &child.agent, status);
-}
-
-fn addTestChildAgent(app: *App, id: []const u8) !*app_agents_runtime.ChildAgent {
-    const child = try app.alloc.create(app_agents_runtime.ChildAgent);
-    errdefer app.alloc.destroy(child);
-    child.* = .{ .id = try app.alloc.dupe(u8, id), .agent = .{ .app = @ptrCast(app), .role = .subagent } };
-    errdefer app.alloc.free(child.id);
-    App.AgentsAppRuntime.shareRestartPhase(app, &child.agent);
-    try app.child_agents.append(app.alloc, child);
-    return child;
-}
-
-/// Puts a prompt in `agent`'s queue as a submit does, for tests. The queue
-/// owns it, and `clearQueuedPrompts` with the C allocator frees it.
-fn queueTestPrompt(agent: *agents.Agent, text: []const u8) !void {
-    const alloc = std.heap.c_allocator;
-    const prompt: worker_runtime.QueuedPrompt = .{
-        .author = .user,
-        .prompt = try alloc.dupe(u8, text),
-        .images = &.{},
-        .model = try alloc.dupe(u8, "test-model"),
-        .api_key = try alloc.dupe(u8, "test-key"),
-        .permission_mode = .ask,
-        .history = try alloc.alloc(types.HistoryTurn, 0),
-        .grants = try alloc.alloc(types.PermissionGrant, 0),
-    };
-    errdefer worker_runtime.freeQueuedPrompt(alloc, prompt);
-    try agent.worker.enqueuePrompt(alloc, prompt);
 }
 
 test "a clipboard read finds the agent that asked: on screen, hidden with its own draft and transcript, or gone" {
@@ -11772,55 +11509,6 @@ test "dropping a closed subagent frees its own images and keeps the image in mai
     try std.testing.expectEqualStrings("/tmp/main.png", app.main_agent.pending_images.items[0].path);
 }
 
-test "a subagent's message to an agent that stops for fx's restart is refused before it is sent" {
-    const alloc = std.testing.allocator;
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    var reporter: subagent_tool_host.Runtime = undefined;
-    var resolver: @import("core/subagent/authority.zig").Resolver = undefined;
-    const child = try addReportTarget(&app, "child-1", &reporter, &resolver);
-    defer App.AgentsAppRuntime.shutdownChildren(&app);
-    defer child.agent.session_persistence.subagent_host = null;
-
-    // Before the yield, the message's place is held.
-    try App.AgentsAppRuntime.reserveMessagePlace(&app, &reporter, false);
-    App.AgentsAppRuntime.releaseMessagePlace(&app, &reporter, false);
-    // Once its receiver stops for the restart, the sender hears it at once.
-    App.AgentsAppRuntime.requestYields(&app);
-    try std.testing.expectError(error.ReceiverRestarting, App.AgentsAppRuntime.reserveMessagePlace(&app, &reporter, false));
-}
-
-/// A subagent that owns the host `reporter`, with a run installed so that a
-/// report for it can build its turn. Clear `session_persistence.subagent_host`
-/// before the app is torn down.
-fn addReportTarget(
-    app: *App,
-    id: []const u8,
-    reporter: *subagent_tool_host.Runtime,
-    resolver: *@import("core/subagent/authority.zig").Resolver,
-) !*app_agents_runtime.ChildAgent {
-    const child = try addTestChildAgent(app, id);
-    const credential = credentials.Credential{
-        .token = try app.alloc.dupe(u8, "CHILD_TOKEN"),
-        .source = .stored_key,
-    };
-    try App.AgentsAppRuntime.installChildRun(app, child, try testChildRun(app.alloc, resolver, false, credential));
-    child.agent.session_persistence.subagent_host = reporter;
-    return child;
-}
-
-fn postTestReport(app: *App, reporter: *subagent_tool_host.Runtime, output: []const u8) !void {
-    try app_agents_runtime.postDelivery(&app.child_handoffs, reporter, .{ .report = .{
-        .agent = "worker",
-        .child_id = "c1",
-        .work_id = "w1",
-        .outcome = .completed,
-        .output = output,
-    } }, null);
-}
-
 test "a report or message in the hand-off waits for its own agent until the main loop gives it to the worker" {
     const alloc = std.testing.allocator;
     var app = App{ .alloc = alloc };
@@ -11856,177 +11544,6 @@ test "a report or message in the hand-off waits for its own agent until the main
     } }, null);
     try std.testing.expect(Runtime.handoffMailWaiting(&app, &child.agent));
     try std.testing.expect(!Runtime.handoffMailWaiting(&app, &bystander.agent));
-}
-
-test "Ctrl+G's check names a message that waits in a host for a subagent the app does not list yet" {
-    const alloc = std.testing.allocator;
-    const child_state = @import("core/subagent/child_state.zig");
-    const authority = @import("core/subagent/authority.zig");
-    const model_contract = @import("core/subagent/model_contract.zig");
-    const session_language = @import("core/session/session.zig").ConversationLanguage;
-    const start_test_controls = @import("core/subagent/start_test_controls.zig");
-    // A subagent whose turn takes no message and runs until released, so a
-    // second message waits in the host for its next work. `began` is set
-    // when the first run begins, and `both_ended` when that run and the
-    // second message's have ended.
-    const Held = struct {
-        var release: std.Io.Event = .unset;
-        var began: std.Io.Event = .unset;
-        var ended: std.atomic.Value(usize) = .init(0);
-        var both_ended: std.Io.Event = .unset;
-
-        fn resolve(_: ?*anyopaque, a: Allocator, _: []const u8) authority.HostResolveError!authority.HostAuthority {
-            return authority.HostAuthority.capture(a, &.{}, &.{}, .{}, &.{});
-        }
-
-        fn run(_: ?*anyopaque, turn: *subagent_execution.TurnContext, message: subagent_domain.QueuedMessage, _: subagent_domain.AdmissionSnapshot, cancel: *std.atomic.Value(bool)) subagent_execution.ServiceError!subagent_execution.RunOutcome {
-            defer if (ended.fetchAdd(1, .seq_cst) + 1 == 2) both_ended.set(io_mod.getIo());
-            began.set(io_mod.getIo());
-            // The test lets the runs go before it closes the host, so a run
-            // still held after 10 s was never let go: it ends as cancelled.
-            release.waitTimeout(io_mod.getIo(), .{ .duration = .{ .clock = .awake, .raw = .fromSeconds(10) } }) catch return error.Cancelled;
-            if (cancel.load(.seq_cst)) return error.Cancelled;
-            turn.commit(turn.active_work_id.?, .{ .assistant = .{
-                .user = .{ .text = message.content },
-                .assistant = @constCast("CHILD_OK"),
-            } }) catch return error.ProviderFailed;
-            return .completed;
-        }
-    };
-    Held.release = .unset;
-    Held.began = .unset;
-    Held.ended.store(0, .seq_cst);
-    Held.both_ended = .unset;
-    // The second message meets no turn that takes it, so it queues soon.
-    start_test_controls.test_wait_limit_ms = 50;
-    defer start_test_controls.test_wait_limit_ms = null;
-    var arena_state = std.heap.ArenaAllocator.init(alloc);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var parent: child_state.TestParent = undefined;
-    try parent.init(alloc);
-    defer parent.deinit();
-    const subagent_host = try subagent_tool_host.Runtime.create(alloc, &parent.children, .{ .resolve_fn = Held.resolve }, .{ .run_fn = Held.run });
-    defer subagent_host.deinit();
-    defer Held.release.set(io_mod.getIo());
-    const options: subagent_tool_host.ExecuteOptions = .{
-        .caller_id = parent.parent.id(),
-        .invocation_id = "main-sub",
-        .defaults = .{ .provider = .gateway, .model = "parent-model", .effort = .auto, .conversation_language = session_language.literal("en") },
-        .max_result_bytes = 4096,
-        .timestamp_ms = 1,
-    };
-    var first = try model_contract.validateRequest(alloc, .{ .message = .{ .agent = "reviewer", .message = "look" } });
-    defer first.deinit(alloc);
-    _ = try subagent_host.executeManaged(arena, &first, options);
-    try Held.began.waitTimeout(io_mod.getIo(), .{ .duration = .{ .clock = .awake, .raw = .fromSeconds(5) } });
-    var second = try model_contract.validateRequest(alloc, .{ .message = .{ .agent = "reviewer", .message = "and this" } });
-    defer second.deinit(alloc);
-    var second_options = options;
-    second_options.invocation_id = "main-sub-2";
-    const queued = try subagent_host.executeManaged(arena, &second, second_options);
-    try std.testing.expect(queued.success);
-    try std.testing.expect(subagent_host.hasWaitingMessage(blk: {
-        var lock = subagent_host.managed.state_store.acquireLock();
-        defer lock.release();
-        var registry = try subagent_host.managed.state_store.load(arena);
-        break :blk try arena.dupe(u8, registry.findPersistent("reviewer").?.id);
-    }));
-
-    // The app lists only the agent that owns the host, not "reviewer".
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    var resolver: authority.Resolver = undefined;
-    const owner = try addReportTarget(&app, "owner", subagent_host, &resolver);
-    defer App.AgentsAppRuntime.shutdownChildren(&app);
-    defer owner.agent.session_persistence.subagent_host = null;
-
-    var buf: [64]u8 = undefined;
-    try std.testing.expectEqualStrings("reviewer", app.queuedWorkElsewhere(&buf) orelse "");
-
-    Held.release.set(io_mod.getIo());
-    try Held.both_ended.waitTimeout(io_mod.getIo(), .{ .duration = .{ .clock = .awake, .raw = .fromSeconds(10) } });
-}
-
-test "an upgrade's restart waits for a subagent's start that has not reached its worker" {
-    const alloc = std.testing.allocator;
-    const child_state = @import("core/subagent/child_state.zig");
-    const authority = @import("core/subagent/authority.zig");
-    const model_contract = @import("core/subagent/model_contract.zig");
-    const session_language = @import("core/session/session.zig").ConversationLanguage;
-    const start_test_controls = @import("core/subagent/start_test_controls.zig");
-    // The start waits before its worker attaches, as a slow bind or
-    // admission makes it wait, until released. `ran` is set once its turn
-    // runs: the turn began at the attach, before the run.
-    const Held = struct {
-        var held: std.Io.Event = .unset;
-        var release: std.Io.Event = .unset;
-        var ran: std.Io.Event = .unset;
-
-        fn hold(_: []const u8) void {
-            held.set(io_mod.getIo());
-            release.waitTimeout(io_mod.getIo(), .{ .duration = .{ .clock = .awake, .raw = .fromSeconds(10) } }) catch {};
-        }
-
-        fn resolve(_: ?*anyopaque, a: Allocator, _: []const u8) authority.HostResolveError!authority.HostAuthority {
-            return authority.HostAuthority.capture(a, &.{}, &.{}, .{}, &.{});
-        }
-
-        fn run(_: ?*anyopaque, turn: *subagent_execution.TurnContext, message: subagent_domain.QueuedMessage, _: subagent_domain.AdmissionSnapshot, _: *std.atomic.Value(bool)) subagent_execution.ServiceError!subagent_execution.RunOutcome {
-            ran.set(io_mod.getIo());
-            turn.commit(turn.active_work_id.?, .{ .assistant = .{
-                .user = .{ .text = message.content },
-                .assistant = @constCast("CHILD_OK"),
-            } }) catch return error.ProviderFailed;
-            return .completed;
-        }
-    };
-    Held.held = .unset;
-    Held.release = .unset;
-    Held.ran = .unset;
-    start_test_controls.test_hold = Held.hold;
-    defer start_test_controls.test_hold = null;
-    var arena_state = std.heap.ArenaAllocator.init(alloc);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var parent: child_state.TestParent = undefined;
-    try parent.init(alloc);
-    defer parent.deinit();
-    const subagent_host = try subagent_tool_host.Runtime.create(alloc, &parent.children, .{ .resolve_fn = Held.resolve }, .{ .run_fn = Held.run });
-    defer subagent_host.deinit();
-    defer Held.release.set(io_mod.getIo());
-    var request = try model_contract.validateRequest(alloc, .{ .message = .{ .agent = "reviewer", .message = "look" } });
-    defer request.deinit(alloc);
-    _ = try subagent_host.executeManaged(arena, &request, .{
-        .caller_id = parent.parent.id(),
-        .invocation_id = "main-sub",
-        .defaults = .{ .provider = .gateway, .model = "parent-model", .effort = .auto, .conversation_language = session_language.literal("en") },
-        .max_result_bytes = 4096,
-        .timestamp_ms = 1,
-    });
-    try Held.held.waitTimeout(io_mod.getIo(), .{ .duration = .{ .clock = .awake, .raw = .fromSeconds(5) } });
-
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    var resolver: authority.Resolver = undefined;
-    const owner = try addReportTarget(&app, "owner", subagent_host, &resolver);
-    defer App.AgentsAppRuntime.shutdownChildren(&app);
-    defer owner.agent.session_persistence.subagent_host = null;
-
-    // No worker runs a turn and no hand-off waits for the main loop, yet the
-    // start has not reached its worker: the restart neither lets the held
-    // turns go nor exits.
-    try std.testing.expect(!App.AgentsAppRuntime.anyTurnProcessing(&app));
-    try std.testing.expect(app.anyTurnUnheld());
-    try std.testing.expect(app.anyTurnRunning());
-
-    Held.release.set(io_mod.getIo());
-    try Held.ran.waitTimeout(io_mod.getIo(), .{ .duration = .{ .clock = .awake, .raw = .fromSeconds(5) } });
-    try std.testing.expect(!subagent_host.startInFlight());
 }
 
 test "a subagent's message keeps who started its turn when the turn ends before the main loop delivers it" {
@@ -12158,95 +11675,6 @@ const AnsweringReviewer = struct {
         return arena.dupe(u8, registry.findPersistent("reviewer").?.id);
     }
 };
-
-test "the restart's queued-work check names the subagent on screen while its parent's message waits for it" {
-    const alloc = std.testing.allocator;
-    const child_state = @import("core/subagent/child_state.zig");
-    var arena_state = std.heap.ArenaAllocator.init(alloc);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var parent: child_state.TestParent = undefined;
-    try parent.init(alloc);
-    defer parent.deinit();
-    const parent_host = try subagent_tool_host.Runtime.create(alloc, &parent.children, .{ .resolve_fn = AnsweringReviewer.resolve }, .{ .run_fn = AnsweringReviewer.run });
-    defer parent_host.deinit();
-    _ = try AnsweringReviewer.send(arena, parent_host, parent.parent.id(), "call-1");
-    try subagent_tool_host.waitUntilQuiet(parent_host);
-    const child_id = try AnsweringReviewer.id(arena, parent_host);
-
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer app.input_runtime.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    defer app.instances.agents_menu.deinit(alloc);
-    const child = try addTestChildAgent(&app, child_id);
-    // A name longer than the check's buffer, which names it in full.
-    const long_name = "reviewer of the release notes for the next version";
-    child.name = try alloc.dupe(u8, long_name);
-    child.parent_host = parent_host;
-    app.agent_on_screen = child;
-    defer app.agent_on_screen = null;
-
-    // The user's own turn runs on the subagent's screen, so its parent's
-    // message waits in the host for the next turn. Its worker queue is empty.
-    const work_id = parent_host.beginUserWork(alloc, child_id, null) orelse return error.TestUnexpectedResult;
-    defer alloc.free(work_id);
-    _ = try AnsweringReviewer.send(arena, parent_host, parent.parent.id(), "call-2");
-    try std.testing.expect(parent_host.hasWaitingMessage(child_id));
-    try std.testing.expectEqual(@as(usize, 0), child.agent.worker.queuedPromptCount());
-
-    // The restart would drop the message with the process, so the check
-    // names the subagent: Ctrl+G then asks no turn to stop and waits for
-    // idle, the idle restart holds, and the message stays.
-    var buf: [32]u8 = undefined;
-    try std.testing.expectEqualStrings(long_name, App.AgentsAppRuntime.queuedWorkElsewhere(&app, &buf) orelse return error.TestUnexpectedResult);
-    try std.testing.expect(parent_host.hasWaitingMessage(child_id));
-
-    parent_host.endUserWork(child_id, work_id, .completed, "");
-    try subagent_tool_host.waitUntilQuiet(parent_host);
-    try std.testing.expect(!parent_host.hasWaitingMessage(child_id));
-}
-
-test "a message to a persistent subagent not opened in this process is refused while fx waits to restart" {
-    const alloc = std.testing.allocator;
-    const child_state = @import("core/subagent/child_state.zig");
-    var arena_state = std.heap.ArenaAllocator.init(alloc);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var parent: child_state.TestParent = undefined;
-    try parent.init(alloc);
-    defer parent.deinit();
-    var app = App{ .alloc = alloc };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    // The host asks the app, as main's host does. Its subagent runs on the
-    // host's own slot, so the app never opens an agent for it.
-    const parent_host = try subagent_tool_host.Runtime.create(alloc, &parent.children, .{ .resolve_fn = AnsweringReviewer.resolve }, .{
-        .context = &app,
-        .run_fn = AnsweringReviewer.run,
-        .restart_waits_fn = App.subagentRestartWaits,
-    });
-    defer parent_host.deinit();
-    _ = try AnsweringReviewer.send(arena, parent_host, parent.parent.id(), "call-1");
-    try subagent_tool_host.waitUntilQuiet(parent_host);
-    const child_id = try AnsweringReviewer.id(arena, parent_host);
-    try std.testing.expectEqual(@as(usize, 0), app.child_agents.items.len);
-
-    // Ctrl+G asks every open agent to stop. This subagent has no agent here,
-    // and a work started now would run with no stop asked of it.
-    App.AgentsAppRuntime.requestYields(&app);
-    const refused = try AnsweringReviewer.send(arena, parent_host, parent.parent.id(), "call-2");
-    try std.testing.expect(std.mem.find(u8, refused, "\"error_code\":\"child_restarting\"") != null);
-    try std.testing.expect(!parent_host.hasWaitingMessage(child_id));
-    try subagent_tool_host.waitUntilQuiet(parent_host);
-
-    App.AgentsAppRuntime.cancelYields(&app);
-    const admitted = try AnsweringReviewer.send(arena, parent_host, parent.parent.id(), "call-3");
-    try std.testing.expect(std.mem.find(u8, admitted, "child_restarting") == null);
-    try subagent_tool_host.waitUntilQuiet(parent_host);
-}
 
 test "the hand-off wait waits for a report that can still join the turn, up to its bound" {
     const alloc = std.testing.allocator;

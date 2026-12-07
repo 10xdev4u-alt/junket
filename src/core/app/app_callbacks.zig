@@ -435,14 +435,6 @@ pub fn Bindings(comptime App: type) type {
                     agent.session_persistence.v2 != null
                 else
                     false,
-                .mark_turn_yielded = if (comptime agents.hasAgentField(App, "session_persistence"))
-                    if (agent.session_persistence.v2 != null) agentMarkTurnYielded else null
-                else
-                    null,
-                .hold_for_restart = if (comptime agents.hasAgentField(App, "session_persistence"))
-                    if (agent.session_persistence.v2 != null) agentHoldForRestart else null
-                else
-                    null,
                 .propagate_grant = agentPropagateGrant,
                 .push_event = agentPushEvent,
                 .push_text = agentPushText,
@@ -1338,16 +1330,6 @@ pub fn Bindings(comptime App: type) type {
         fn agentSaveJsHostTurnPiece(ctx: *anyopaque, progress: agent_runtime.TurnProgress) anyerror!void {
             const agent: *AppAgent = @ptrCast(@alignCast(ctx));
             app_session_runtime.Runtime(App).saveJsHostTurnPiece(appOf(agent), agent, progress);
-        }
-
-        fn agentMarkTurnYielded(ctx: *anyopaque) anyerror!void {
-            const agent: *AppAgent = @ptrCast(@alignCast(ctx));
-            try app_session_runtime.Runtime(App).markTurnYielded(agent);
-        }
-
-        fn agentHoldForRestart(ctx: *anyopaque) agent_runtime.AgentRuntimeDeps.RestartHoldEnd {
-            const agent: *AppAgent = @ptrCast(@alignCast(ctx));
-            return agent.worker.holdForRestart();
         }
 
         fn agentStartWorkspaceCapture(ctx: *anyopaque, fresh: bool, step: agent_runtime.AgentRuntimeDeps.WorkspaceCaptureStep) void {

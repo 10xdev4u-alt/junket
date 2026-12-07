@@ -32,8 +32,7 @@
 #   frozen-countdown    the countdown stops changing every second          StatusFresh
 #   handoff             a resend shown as plain thinking after two seconds RetryStaysUntilAnswer
 #
-# Resume.tla models the app around the module across process exits,
-# including the restart Ctrl+G makes for an upgrade.
+# Resume.tla models the app around the module across process exits.
 # resume.cfg and resume-deep.cfg are the design and must pass;
 # resume-today.cfg is fx before it, which leaves an interrupted request for
 # the user (AutoResumes). Each resume-mutation-*.cfg plants one defect:
@@ -45,13 +44,7 @@
 #   resume-answered     a turn whose final answer was saved sent again     DoneNeverResent
 #   resume-cancelled    a turn the user cancelled sent again               CancelNeverResumes
 #   no-lock             a second fx resuming a session another holds       OneWorker
-#   yield-unclean       an upgrade's restart saved as a death              NoFalseCrash
-#   yield-first         a turn stopped for a restart before it is logged   YieldContinues
-#   yield-unsaved       a stop whose save failed, left as a clean stop     NoFalseCrash
 #   note-turn           a resumed turn started as a new turn with no work  SameTurn
-#   cancel-strands      a cancelled restart leaves a held turn stopped     HeldOnlyWhileRestartWaits
-#   cancel-keeps-relaunch  a quit after a cancel relaunches                CancelledRestartStays
-#   cancel-unsaved      a held turn sends with its clean record            CrashLoopStops
 #   guard-asks          at the guard, the launch asks                      ResumeNeverAsks
 #   no-guard            the turn continues whatever its count              CrashLoopStops
 #   guard-late          the guard looks only at the first send, after a    CrashLoopStops
@@ -62,55 +55,6 @@
 #   tools-run-unsaved   a failed save of the tool calls still runs them    ToolsRunSaved
 #   tools-run-unsaved-later  the same, only on a step after one that ran  ToolsRunSaved
 #                       tools
-#
-# RestartWait.tla models one process's main loop against the workers it
-# asks to stop, subagents included, for the restart, and the cancel, with
-# the parent's messages to its subagents, which the host keeps for a busy
-# one and refuses while the restart waits.
-# restart-wait.cfg is the design and must pass, with its WaitEnds liveness;
-# restart-wait-current.cfg is fx before the cancel, whose turn stops for good
-# at its boundary (NoStopWhileCancellable); restart-wait-subagents-not-asked.cfg
-# is fx before this change, which asks only the agents that are not
-# subagents, so a subagent's turn passes its boundary while the restart waits
-# (NoTurnPassesBoundaryWhileWaiting). Each restart-wait-mutation-*.cfg plants
-# one defect:
-#
-#   hold-ignores-flag   a turn holds after a cancel cleared its request    HeldOnlyWhileRestartWaits
-#   cancel-while-releasing  a cancel after the release strands a turn   NoStopWhileCancellable
-#   release-early       the release closes the cancel while a turn runs    NoUncancellableWait
-#   cancel-skips-subagents  a cancel leaves a held subagent held         HeldOnlyWhileRestartWaits
-#   auto-ignores-draft  the automatic restart fires with a draft open      AutoRestartOnlyWhenIdle
-#   screen-mail-ignored Ctrl+G skips a message waiting for the subagent on screen  NoMailLostAtExit
-#   queue-skips-wait    a message admitted before Ctrl+G queues during the wait  NoMailLostAtExit
-#   ctrlg-no-recheck    Ctrl+G waits for the turns though a message queued after its check  NoMailLostAtExit
-#   steer-skips-ask     a busy subagent's worker takes a steered message after the ask  NoMailLostAtExit
-#   recheck-skips-unregistered  Ctrl+G's check skips a message for a subagent the app does not list yet  NoMailLostAtExit
-#   copied-ask          a subagent the app lists after Ctrl+G asked begins its turn unasked  NoTurnPassesBoundaryWhileWaiting
-#   exit-skips-start    the restart exits while a subagent's start has not reached its worker  NoStartLostAtExit
-#   begun-at-take       a start counts as begun before its worker took the turn, so a failed one is left at exit  NoStartLostAtExit
-#
-# restart-wait-host-admits.cfg has the host admit a message while the
-# restart waits, and must pass: every worker reads the restart's stop
-# request, so the worker the message reaches refuses it.
-#
-# The two restart-wait-simulate-*.cfg run random behaviors with and
-# without faults.
-#
-# ChildResume.tla models how a subagent's work continues across a Ctrl+G
-# restart. The child's turn yields and holds at a step boundary, the restart's
-# exit leaves its work open and cancelled, and the next launch repairs what was
-# left open, saves one continuation work that names the work it replaces, and
-# delivers the owed reports that no later work replaces. childresume.cfg is
-# the design without crashes and must pass, with its TaskReported liveness;
-# childresume-crash.cfg is the design with crashes, and childresume-simulate.cfg
-# runs random behaviors with crashes. childresume-current.cfg is fx today, which
-# saves no continuation, so the yielded turn is never resumed
-# (YieldedTurnKeptOpen). Each childresume-mutation-*.cfg plants one defect:
-#
-#   no-replaces       the continuation does not name the work it replaces   OneReport
-#   reports-first     owed reports go out before the continuation is saved  NoReplacedReport
-#   double            a second continuation for the same yielded turn       OneContinuation
-#   start-in-open     the open starts the slot before the app is in place   BindReachesLoop
 #
 # HeadlessClose.tla models how `fx ask` and `fx acp` end on a signal, or
 # on the end of the client's input, in the middle of a turn, with the
@@ -247,13 +191,7 @@ Resume resume-mutation-reset-on-resume CrashLoopStops
 Resume resume-mutation-resume-answered DoneNeverResent
 Resume resume-mutation-resume-cancelled CancelNeverResumes
 Resume resume-mutation-no-lock OneWorker -workers 1
-Resume resume-mutation-yield-unclean NoFalseCrash
-Resume resume-mutation-yield-first YieldContinues
-Resume resume-mutation-yield-unsaved NoFalseCrash
 Resume resume-mutation-note-turn SameTurn
-Resume resume-mutation-cancel-strands HeldOnlyWhileRestartWaits
-Resume resume-mutation-cancel-keeps-relaunch CancelledRestartStays
-Resume resume-mutation-cancel-unsaved CrashLoopStops
 Resume resume-mutation-guard-asks ResumeNeverAsks
 Resume resume-mutation-no-guard CrashLoopStops
 Resume resume-mutation-guard-late CrashLoopStops
@@ -264,37 +202,6 @@ Resume resume-mutation-tools-run-unsaved ToolsRunSaved
 Resume resume-mutation-tools-run-unsaved-later ToolsRunSaved
 Resume resume-cancel-today CloseKeepsCancel
 Resume resume-mutation-close-ignores-cancel CloseKeepsCancel
-RestartWait restart-wait -
-RestartWait restart-wait-current NoStopWhileCancellable
-RestartWait restart-wait-subagents-not-asked NoTurnPassesBoundaryWhileWaiting
-RestartWait restart-wait-mutation-hold-ignores-flag HeldOnlyWhileRestartWaits
-RestartWait restart-wait-mutation-cancel-while-releasing NoStopWhileCancellable
-RestartWait restart-wait-idle -
-RestartWait restart-wait-mutation-submit-keeps-asks IdleWaitHoldsNothing
-RestartWait restart-wait-mutation-idle-exit-early ExitOnlyWhenStopped
-RestartWait restart-wait-mutation-busy-ctrl-g-asks IdleWaitHoldsNothing
-RestartWait restart-wait-mutation-release-early NoUncancellableWait
-RestartWait restart-wait-mutation-cancel-skips-subagents HeldOnlyWhileRestartWaits
-RestartWait restart-wait-mutation-auto-ignores-draft AutoRestartOnlyWhenIdle
-RestartWait restart-wait-mutation-screen-mail-ignored NoMailLostAtExit
-RestartWait restart-wait-host-admits -
-RestartWait restart-wait-mutation-queue-skips-wait NoMailLostAtExit
-RestartWait restart-wait-mutation-ctrlg-no-recheck NoMailLostAtExit
-RestartWait restart-wait-mutation-steer-skips-ask NoMailLostAtExit
-RestartWait restart-wait-mutation-recheck-skips-unregistered NoMailLostAtExit
-RestartWait restart-wait-mutation-copied-ask NoTurnPassesBoundaryWhileWaiting
-RestartWait restart-wait-mutation-exit-skips-start NoStartLostAtExit
-RestartWait restart-wait-mutation-begun-at-take NoStartLostAtExit
-RestartWait restart-wait-simulate-ideal simulate -simulate num=20000 -depth 20 -seed 1
-RestartWait restart-wait-simulate-nonideal simulate -simulate num=20000 -depth 20 -seed 1
-ChildResume childresume -
-ChildResume childresume-crash -
-ChildResume childresume-current YieldedTurnKeptOpen
-ChildResume childresume-mutation-no-replaces OneReport
-ChildResume childresume-mutation-reports-first NoReplacedReport
-ChildResume childresume-mutation-double OneContinuation
-ChildResume childresume-mutation-start-in-open BindReachesLoop
-ChildResume childresume-simulate simulate -simulate num=20000 -depth 40 -seed 1
 HeadlessClose headless-close-ask -
 HeadlessClose headless-close-acp -
 HeadlessClose headless-close-acp-early-end NoEarlyEnd

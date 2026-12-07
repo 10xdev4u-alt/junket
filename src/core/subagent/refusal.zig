@@ -52,7 +52,6 @@ pub const Refusal = union(enum) {
     child_unavailable: Unavailable,
     child_not_persistent,
     child_cancelled,
-    child_restarting,
     state_unavailable,
     operation_conflict,
     queue_full: QueueFault,
@@ -98,7 +97,6 @@ pub const Refusal = union(enum) {
             },
             .child_not_persistent => try writer.writeAll("That subagent comes from an older session and takes no messages. Message a new name to start another."),
             .child_cancelled => try writer.writeAll("The subagent's turn was cancelled before it took the message, so it was not sent. Call status, then send it again."),
-            .child_restarting => try writer.writeAll("fx asked its agents to stop for an upgrade restart, so the message was not sent. Send it again later."),
             .state_unavailable => try writer.writeAll("fx could not reach the subagent's turn, so the message was not sent. Call status, then send it again."),
             .operation_conflict => try writer.writeAll("This call reuses the id of an earlier call that carried different content, so nothing was sent. Send the message again."),
             .queue_full => |fault| try writer.writeAll(switch (fault) {
@@ -108,7 +106,6 @@ pub const Refusal = union(enum) {
             .no_parent => |fault| try writer.writeAll(switch (fault) {
                 .none => "You have no parent agent, because you are the main agent. Say it in your reply to the user.",
                 .unreachable_now => "Your parent cannot take a message now. Put it in your final reply instead.",
-                .restarting => "fx asked your parent to stop for an upgrade restart, so it cannot take a message now. Put it in your final reply instead.",
             }),
             .host_failure => |fault| try writer.writeAll(switch (fault) {
                 .subagent_limit => subagent_limit,
@@ -174,9 +171,6 @@ const ParentFault = enum {
     none,
     /// The caller has a parent that cannot take a message now.
     unreachable_now,
-    /// The caller's parent stops its turn while fx restarts for an
-    /// upgrade, and takes no message before fx exits.
-    restarting,
 };
 
 const HostFault = enum {
@@ -302,14 +296,12 @@ const samples = [_]Refusal{
     .{ .child_unavailable = .finished },
     .child_not_persistent,
     .child_cancelled,
-    .child_restarting,
     .state_unavailable,
     .operation_conflict,
     .{ .queue_full = .subagent },
     .{ .queue_full = .parent },
     .{ .no_parent = .none },
     .{ .no_parent = .unreachable_now },
-    .{ .no_parent = .restarting },
     .{ .host_failure = .subagent_limit },
     .{ .host_failure = .internal },
 };
@@ -403,23 +395,6 @@ test "a refusal says what to do next for the case it names" {
     out.clearRetainingCapacity();
     try (Refusal{ .invalid_agent = .name }).sentence(&out.writer);
     try std.testing.expectEqualStrings("agent must be a name of 1 to 64 characters: lowercase letters, digits, \"_\" or \"-\", starting with a letter or digit.", out.written());
-
-    const restarting: Refusal = .child_restarting;
-    out.clearRetainingCapacity();
-    try restarting.sentence(&out.writer);
-    try std.testing.expectEqualStrings("fx asked its agents to stop for an upgrade restart, so the message was not sent. Send it again later.", out.written());
-
-    // While the restart waits, a prompt or a second Ctrl+G can put it off,
-    // so neither refusal says the restart is under way.
-    for ([_]Refusal{ .child_restarting, .{ .no_parent = .restarting } }) |refusal| {
-        out.clearRetainingCapacity();
-        try refusal.sentence(&out.writer);
-        const text = out.written();
-        for ([_][]const u8{ "is restarting", "is pausing", "after the restart" }) |claim| {
-            try std.testing.expect(std.mem.find(u8, text, claim) == null);
-        }
-        try std.testing.expect(std.mem.find(u8, text, "asked") != null);
-    }
 
     const busy: Refusal = .child_busy;
     out.clearRetainingCapacity();

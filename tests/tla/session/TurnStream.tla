@@ -35,12 +35,12 @@
 (*   FailedCommits a commit fails and the host goes on to its next turn,   *)
 (*                which marks the open turn stale (D98): the next write    *)
 (*                closes it as superseded and writes the turn afresh       *)
-(*   Continues    a Ctrl+G yield, a crash, or a closed window stops the open  *)
-(*                turn; the turn that continues it writes only the pieces    *)
-(*                past the stopped ones, or a full copy when those pieces no *)
-(*                longer stand (`Continue`); with FailedCommits, fx may give *)
-(*                up a continuation whose save failed or that ended in an    *)
-(*                error: it closes it as superseded, the stopped turn stands *)
+(*   Continues    a crash or a closed window stops the open turn; the turn   *)
+(*                that continues it writes only the pieces past the stopped *)
+(*                ones, or a full copy when those pieces no longer stand    *)
+(*                (`Continue`); with FailedCommits, fx may give up a         *)
+(*                continuation whose save failed or that ended in an error:  *)
+(*                it closes it as superseded, the stopped turn stands        *)
 (*                again whole, and a compaction inside the continuation no   *)
 (*                longer cuts it (`GiveUp`, `Session.endFailedContinuation`) *)
 (*                                                                         *)
@@ -61,7 +61,7 @@ CONSTANTS Calls, MaxBuilds, MissedPaths, Compactions, Recovery, Faults,
 
 Mutants == {"none", "restamp", "cut_view", "copy_whole", "lose_on_recover", "share_stamp",
             "bytes_only", "loose_compare", "mix_on_mismatch", "prefix_only",
-            "continue_stale", "continue_copies", "reader_drops_yielded",
+            "continue_stale", "continue_copies",
             "reader_drops_crashed", "reader_keeps_given_up"}
 
 ASSUME Mutant \in Mutants
@@ -92,7 +92,7 @@ VARIABLES
   stale,      \* the open turn is one a failed commit left behind (D98)
   failedAt,   \* the log's length when a failed commit left its turn, or 0
   base,       \* the stopped turn's pieces, as its stream held them when it stopped
-  yielded,    \* the log ends with a stop (a yield, a crash, or a close), and no turn has continued it yet
+  yielded,    \* the log ends with a stop (a crash or a close), and no turn has continued it yet
   copyView,   \* the open or committed turn is a copy written after a supersede
               \* once a compaction cut it (`open_cut_copy`)
   continuing, \* a continuation of a stopped turn is open and has not ended
@@ -214,15 +214,12 @@ CopyAfter(b) ==
   ELSE copyView
 
 (* A line that ends a turn, unless the next line is an extends marker. The   *)
-(* planted `reader_drops_yielded` reader ends the turn at every              *)
-(* interruption; `reader_drops_crashed` (`src/core/session/`                 *)
-(* `session_adapter.zig` `replay`) ends it at an interruption with no yield  *)
-(* marker right before it, even when an extends marker follows.              *)
+(* planted `reader_drops_crashed` reader (`src/core/session/`                *)
+(* `session_adapter.zig` `replay`) ends it at every interruption, even when   *)
+(* an extends marker follows.                                                *)
 EndsIn(s, i) ==
   /\ s[i].kind \in {"superseded", "interrupted"}
-  /\ (Mutant = "reader_drops_yielded"
-      \/ (Mutant = "reader_drops_crashed" /\ s[i].kind = "interrupted"
-          /\ (i = 1 \/ s[i - 1].kind # "yielded"))
+  /\ (Mutant = "reader_drops_crashed" /\ s[i].kind = "interrupted"
       \/ IF i = Len(s) THEN TRUE ELSE s[i + 1].kind # "extends")
 
 (* fx's reader drops a superseded continuation, from its marker through   *)
@@ -437,28 +434,9 @@ FailCommit ==
                  supersedes, unexplained, reparsed, anyParsed, last, base, yielded,
                  copyView, continuing, stopped>>
 
-(* Ctrl+G stops the open turn at a boundary (`markYielded`): its log gets the *)
-(* yield marker and an interruption, and nothing more is streamed.           *)
-Yield ==
-  /\ Continues
-  /\ open
-  /\ ~stale
-  /\ ~committed
-  /\ log' = log \o <<Line("yielded", NoPiece), Interrupted>>
-  /\ base' = streamed
-  /\ yielded' = TRUE
-  /\ open' = FALSE
-  /\ streamed' = <<>>
-  /\ copyView' = FALSE
-  /\ continuing' = FALSE
-  /\ stopped' = NoStop
-  /\ UNCHANGED <<done, cut, changed, dropped, builds, committed, final, birthOf,
-                 stampedAt, recovered, supersedes, unexplained, reparsed,
-                 anyParsed, last, stale, failedAt>>
-
 (* fx dies or its window closes at a boundary (`src/core/session_manager/`   *)
 (* ends the open turn `crash` or `closed`): its log gets only an             *)
-(* interruption, with no yield marker, and nothing more is streamed.         *)
+(* interruption, and nothing more is streamed.                               *)
 Crash ==
   /\ Continues
   /\ open
@@ -543,7 +521,6 @@ Next ==
   \/ Stream
   \/ Commit
   \/ FailCommit
-  \/ Yield
   \/ Crash
   \/ Continue
   \/ GiveUp
@@ -580,7 +557,7 @@ TypeOK ==
   /\ committed \in BOOLEAN
   /\ \A i \in 1..Len(log) :
        \/ log[i].kind = "piece" /\ log[i].piece \in Pieces
-       \/ log[i].kind \in {"superseded", "interrupted", "end", "yielded", "extends", "continued"}
+       \/ log[i].kind \in {"superseded", "interrupted", "end", "extends", "continued"}
             /\ log[i].piece = NoPiece
   /\ stampedAt \subseteq Calls
   /\ {supersedes, unexplained, reparsed, anyParsed, failedAt} \subseteq Nat

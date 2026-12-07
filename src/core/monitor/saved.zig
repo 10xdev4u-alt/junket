@@ -1,6 +1,6 @@
 //! The monitors a session had running, saved in the profile as
-//! `monitors/<session-id>.json`, so a restart that kills them, Ctrl+G or a
-//! crash, can tell the agent which ones to start again. fx never runs a
+//! `monitors/<session-id>.json`, so a crash can tell the agent which
+//! ones to start again. fx never runs a
 //! saved command by itself: starting a command is the agent's action and goes
 //! through the permission rules, so the saved record only builds the note
 //! the agent reads. A normal quit removes the record. A missing or damaged

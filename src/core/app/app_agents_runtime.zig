@@ -357,11 +357,6 @@ const Urgency = enum(u2) {
 /// first. A finished turn counts as idle.
 pub const Busiest = enum { needs_approval, has_question, needs_you, working, idle };
 
-/// An agent that restarting fx, as an upgrade does, would stop while it
-/// waits for the user, and what it waits for (`Runtime.needsUserElsewhere`).
-/// `doing` is never `.working` or `.idle`.
-pub const BusyAgent = struct { name: []const u8, doing: Busiest };
-
 /// One subagent as `/trace` shows it (`Runtime.traceRows`): what the agent
 /// list says of it, and its status row. Every string but `status` borrows
 /// from the app, so a row is read on the main loop before anything changes.
@@ -398,13 +393,6 @@ fn busyAs(state: InstanceState) ?Busiest {
         .working => .working,
         .finished, .idle, .failed, .stopped => null,
     };
-}
-
-/// What `state` waits for the user for, or null when it does not: what
-/// `busyAs` says, without its working case.
-fn waitsForUserAs(state: InstanceState) ?Busiest {
-    const busy = busyAs(state) orelse return null;
-    return if (busy == .working) null else busy;
 }
 
 /// The more urgent of `a` and `b`; `InstanceState` lists the most urgent
@@ -469,12 +457,6 @@ fn parentMayResend(need: @FieldType(types.RouteRecoveryStatus, "need")) bool {
     };
 }
 
-/// What the user reads when a subagent's message reaches an agent that stops
-/// for fx's restart (`noteMessageDroppedForRestart`). The message is gone
-/// either way, but a prompt or a second Ctrl+G can still put the restart off,
-/// so it never says fx restarts.
-const message_dropped_for_restart_notice = "a message from {s} came while fx waits to restart and was not delivered";
-
 const FastModeFakeApp = struct {
     main_agent: agents.Agent = .{},
     main_screen: ScreenSlot = .{},
@@ -499,30 +481,6 @@ test "a closed first instance reads no fast mode from the instance on show" {
     Runtime(FastModeFakeApp).setFastModeFor(&app, &app.main_agent, false);
     try std.testing.expect(app.main_screen.fast_mode);
     try std.testing.expect(app.fast_mode);
-}
-
-test "the notice for a message dropped while fx waits to restart never says fx restarts" {
-    const NoticeApp = struct {
-        alloc: std.mem.Allocator,
-        topic: std.ArrayList(u8) = .empty,
-        body: std.ArrayList(u8) = .empty,
-        count: usize = 0,
-
-        pub fn writeDomainNotice(self: *@This(), notice: types.SemanticNotice, _: bool) !void {
-            self.count += 1;
-            try self.topic.appendSlice(self.alloc, notice.topic);
-            try self.body.appendSlice(self.alloc, notice.body);
-        }
-    };
-    var app = NoticeApp{ .alloc = std.testing.allocator };
-    defer app.topic.deinit(std.testing.allocator);
-    defer app.body.deinit(std.testing.allocator);
-
-    try Runtime(NoticeApp).noteMessageDroppedForRestart(&app, "app", 12);
-    try std.testing.expectEqual(@as(usize, 1), app.count);
-    try std.testing.expectEqualStrings("update", app.topic.items);
-    try std.testing.expectEqualStrings("a message from app came while fx waits to restart and was not delivered", app.body.items);
-    try std.testing.expect(std.mem.find(u8, app.body.items, "restarts without") == null);
 }
 
 test "a subagent's parent may send again only a refused request" {
@@ -840,10 +798,7 @@ pub const Post = struct {
     /// Set when the main loop settles the post, to wake the slot thread.
     settled: std.Io.Event = .unset,
 
-    /// `restarting`: the agent's worker refused the run's message, as it
-    /// refuses another agent's message while fx waits to restart for an
-    /// upgrade, so the run's start says that cause and not a failure.
-    pub const State = enum(u8) { posted, taken, failed, restarting, closed };
+    pub const State = enum(u8) { posted, taken, failed, closed };
 
     /// Settles the post. Wakes the slot thread before the store: once it
     /// sees the new state it may return and free the post, so nothing
@@ -854,11 +809,10 @@ pub const Post = struct {
     }
 };
 
-pub const PostError = error{ OutOfMemory, Cancelled, Failed, ReceiverRestarting };
+pub const PostError = error{ OutOfMemory, Cancelled, Failed };
 
 /// Posts `post` and waits until the main loop takes it. Fails with
-/// `Cancelled` when `cancel` is set first or the app shuts down, and with
-/// `ReceiverRestarting` when the agent's worker refused it for fx's restart.
+/// `Cancelled` when `cancel` is set first or the app shuts down.
 pub fn postAndWait(handoffs: *Handoffs, post: *Post, cancel: *std.atomic.Value(bool)) PostError!void {
     {
         handoffs.mutex.lockUncancelable(io_mod.getIo());
@@ -871,7 +825,6 @@ pub fn postAndWait(handoffs: *Handoffs, post: *Post, cancel: *std.atomic.Value(b
         switch (post.state.load(.acquire)) {
             .taken => return,
             .failed => return error.Failed,
-            .restarting => return error.ReceiverRestarting,
             .closed => return error.Cancelled,
             .posted => {},
         }
@@ -2248,141 +2201,12 @@ pub fn Runtime(comptime App: type) type {
             return began;
         }
 
-        /// The first open agent other than the one on screen that waits for
-        /// the user: an approval or a question open, or a request only the
-        /// user can continue. An upgrade's restart waits for a working agent
-        /// to stop between steps, but not for the user. Null when none
-        /// waits. Its name may use `buf`. Main loop only: it reads every
-        /// agent's prompts.
-        pub fn needsUserElsewhere(app: *App, buf: []u8) ?BusyAgent {
-            if (app.agent_on_screen != null and firstOpen(app)) {
-                if (waitsForUserAs(stateOf(app, null))) |doing| {
-                    return .{ .name = noteName(app, null, buf), .doing = doing };
-                }
-            }
-            for (app.child_agents.items) |child| {
-                if (child == app.agent_on_screen) continue;
-                if (waitsForUserAs(stateOf(app, child))) |doing| {
-                    return .{ .name = noteName(app, child, buf), .doing = doing };
-                }
-            }
-            return null;
-        }
-
-        /// The first open agent other than the one on screen whose queued
-        /// work an upgrade's restart would drop: main, another instance, or a
-        /// subagent, each of which holds its queue while it yields
-        /// (`requestYields`). A subagent also counts when a message from its
-        /// parent waits in a host for its next work: the subagent on screen
-        /// too, since the upgrade's check of the screen's own queue does not
-        /// read hosts, and one the app does not list yet, whose start has not
-        /// reached `bindPost`. Every host is read, so Ctrl+G's check after it
-        /// asks the turns to stop sees every message that waits
-        /// (`tests/tla/recovery/RestartWait.tla` NoMailLostAtExit). Null when
-        /// none holds any. Its name may use `buf`. Main loop only.
-        pub fn queuedWorkElsewhere(app: *App, buf: []u8) ?[]const u8 {
-            if (app.agent_on_screen != null and firstOpen(app) and app.main_agent.worker.queuedPromptCount() > 0) {
-                return noteName(app, null, buf);
-            }
-            for (app.child_agents.items) |child| {
-                if (child != app.agent_on_screen and child.agent.worker.queuedPromptCount() > 0) return noteName(app, child, buf);
-                // A listed subagent goes by its own name, whatever its length.
-                if (hostOf(app, child)) |host| if (host.hasWaitingMessage(child.id)) return noteName(app, child, buf);
-            }
-            // Then every host, for a subagent the app does not list yet:
-            // main's, the one each listed subagent runs on, and each listed
-            // agent's own.
-            if (app_session_runtime.Runtime(App).subagentHost(app)) |host| if (host.waitingMessageAgent(buf)) |name| return name;
-            for (app.child_agents.items) |child| {
-                if (child.parent_host) |host| if (host.waitingMessageAgent(buf)) |name| return name;
-                if (comptime agents.hasAgentField(App, "session_persistence")) {
-                    if (child.agent.session_persistence.subagent_host) |host| if (host.waitingMessageAgent(buf)) |name| return name;
-                }
-            }
-            return null;
-        }
-
-        /// Whether fx waits for its turns to stop for an upgrade's restart:
-        /// the app's one restart phase, which Ctrl+G asks and a cancel takes
-        /// back (`requestYields`, `cancelYields`), and which every agent's
-        /// worker reads, one that comes to exist during the wait too. A
-        /// restart that waits for idle does not ask, so a subagent takes
-        /// messages then, and the idle exit waits for them
-        /// (`queuedWorkElsewhere`). An atomic read, safe on the parent's
-        /// thread.
-        pub fn restartWaits(app: *App) bool {
-            return app.restart_phase.waits();
-        }
-
-        /// Points `agent`'s worker at the app's one restart phase, when the
-        /// agent comes to exist, so it reads Ctrl+G's ask from then on, an
-        /// ask made before it too (`tests/tla/recovery/RestartWait.tla`
-        /// EveryWorkerAsked).
-        pub fn shareRestartPhase(app: *App, agent: *AppAgent) void {
-            if (comptime !@hasField(App, "restart_phase")) return;
-            agent.worker.restart_phase = &app.restart_phase;
-        }
-
-        /// Asks the running turns of main, the other instances, and the
-        /// subagents to stop at their next step boundary, and holds their
-        /// queued work, for an upgrade's restart: the app's restart phase
-        /// asks, and then each worker the app lists wakes to read it
-        /// (`WorkerRuntime.noteRestartAsked`). An agent that comes to exist
-        /// during the wait reads the ask from the phase. A turn on a provider
-        /// that cannot stop there runs to its end, and the restart waits for
-        /// it (`anyTurnRunning`), so an upgrade loses none of their work.
-        pub fn requestYields(app: *App) void {
-            app.restart_phase.ask();
-            yieldStepOnRestartAgents(app, .request);
-        }
-
-        /// Lets the turns held for the restart return (`WorkerRuntime.releaseYield`).
-        pub fn releaseYields(app: *App) void {
-            yieldStepOnRestartAgents(app, .release);
-        }
-
-        /// Takes back `requestYields` when the restart is cancelled: the
-        /// phase stops asking, and each listed worker wakes to read it
-        /// (`WorkerRuntime.noteRestartCancelled`).
-        pub fn cancelYields(app: *App) void {
-            if (!app.restart_phase.takeBack()) return;
-            yieldStepOnRestartAgents(app, .cancel);
-        }
-
-        const YieldStep = enum { request, release, cancel };
-
-        /// Takes `step` on the workers an upgrade's restart stops between
-        /// steps: main's, the other instances', and the subagents'.
-        fn yieldStepOnRestartAgents(app: *App, comptime step: YieldStep) void {
-            yieldStep(&app.main_agent.worker, step);
-            for (app.child_agents.items) |child| yieldStep(&child.agent.worker, step);
-        }
-
-        fn yieldStep(worker: anytype, comptime step: YieldStep) void {
-            switch (step) {
-                .request => worker.noteRestartAsked(),
-                .release => worker.releaseYield(),
-                .cancel => worker.noteRestartCancelled(),
-            }
-        }
-
-        /// Whether any agent's worker runs work now or holds events the main
-        /// loop has not applied, such as a finished turn's history, a
-        /// child's report or hand-off waits for the main loop to deliver it,
-        /// or a subagent's start has not reached its worker
-        /// (`anyStartInFlight`). Queued prompts do not count: every agent
-        /// holds them while it yields. An upgrade's restart waits until none
-        /// runs.
-        pub fn anyTurnRunning(app: *App) bool {
-            return anyTurnBusy(app, false);
-        }
-
         /// Whether any agent's worker runs a turn now: main's, another
         /// instance's, or a subagent's. A closed window then ends fx by SIGHUP
         /// with every running request saved clean, so the next launch resumes
         /// main's and each instance's turn; a subagent's work ends interrupted,
-        /// and its report goes to main. Unlike `anyTurnRunning` it leaves out
-        /// events the main loop has not applied, since that exit skips the
+        /// and its report goes to main. It leaves out events the main loop has
+        /// not applied, since that exit skips the
         /// shutdown that commits an ended turn
         /// (`tests/tla/tui_close/HangupClose.tla` RunningResumes,
         /// IdleCloseIsGraceful).
@@ -2392,45 +2216,6 @@ pub fn Runtime(comptime App: type) type {
                 if (child.agent.worker.isProcessing()) return true;
             }
             return false;
-        }
-
-        /// As `anyTurnRunning`, with a turn held at its step boundary for the
-        /// restart counted as stopped: the restart lets the held turns return
-        /// once this is false (`tests/tla/recovery/RestartWait.tla` Release).
-        pub fn anyTurnUnheld(app: *App) bool {
-            return anyTurnBusy(app, true);
-        }
-
-        fn anyTurnBusy(app: *App, comptime held_counts_as_stopped: bool) bool {
-            if (workerBusy(&app.main_agent.worker, held_counts_as_stopped)) return true;
-            for (app.child_agents.items) |child| {
-                const worker = &child.agent.worker;
-                if (workerBusy(worker, held_counts_as_stopped)) return true;
-            }
-            return deliveriesPending(app, null) or anyStartInFlight(app);
-        }
-
-        /// Whether a work some host started has not begun its turn on its
-        /// subagent's worker and its end is not saved yet
-        /// (`subagent_tool_host.Runtime.startInFlight`), in main's host or
-        /// a listed agent's own, which every host is. Its subagent's worker
-        /// runs nothing yet, so only this sees it: the restart waits until
-        /// the start reaches the worker, which refuses it while the restart
-        /// waits, and the parent hears that cause and not the quit's
-        /// (`tests/tla/recovery/RestartWait.tla` NoStartLostAtExit).
-        fn anyStartInFlight(app: *App) bool {
-            if (app_session_runtime.Runtime(App).subagentHost(app)) |host| if (host.startInFlight()) return true;
-            if (comptime agents.hasAgentField(App, "session_persistence")) {
-                for (app.child_agents.items) |child| {
-                    if (child.agent.session_persistence.subagent_host) |host| if (host.startInFlight()) return true;
-                }
-            }
-            return false;
-        }
-
-        fn workerBusy(worker: anytype, comptime held_counts_as_stopped: bool) bool {
-            const runs = if (held_counts_as_stopped) worker.turnActivity() == .running else worker.isProcessing();
-            return runs or worker.hasPendingEvents();
         }
 
         /// Whether a child's report or a hand-off waits for the main loop to
@@ -2445,28 +2230,6 @@ pub fn Runtime(comptime App: type) type {
                 if (report.host == wanted) return true;
             }
             return false;
-        }
-
-        /// Logs the work each agent still holds as fx exits for an upgrade's
-        /// restart. After the restart's checks only reports can be here:
-        /// queued work makes it wait until idle (`queuedWorkElsewhere`), a
-        /// prompt sent during the wait goes out and the restart waits until
-        /// it has run
-        /// (`restartWhenIdleForPrompt`), and a message is refused
-        /// (`reserveMessagePlace`, `WorkerRuntime.postMailWith`). Each report
-        /// stays owed in its parent's log and comes again after the restart.
-        pub fn logHeldWork(app: *App) void {
-            if (!debug_trace.isScopeEnabled("upgrade")) return;
-            var name_buf: [32]u8 = undefined;
-            const main_queued = app.main_agent.worker.queuedPromptCount();
-            if (firstOpen(app) and main_queued > 0) {
-                debug_trace.logf("upgrade", "event=held_work_dropped agent={s} prompts={d} reason=upgrade_restart", .{ noteName(app, null, &name_buf), main_queued });
-            }
-            for (app.child_agents.items) |child| {
-                const queued = child.agent.worker.queuedPromptCount();
-                if (queued == 0) continue;
-                debug_trace.logf("upgrade", "event=held_work_dropped agent={s} prompts={d} reason=upgrade_restart", .{ noteName(app, child, &name_buf), queued });
-            }
         }
 
         fn targetAgent(app: *App, target: ?*ChildAgent) *AppAgent {
@@ -3879,10 +3642,6 @@ pub fn Runtime(comptime App: type) type {
                 defer app.permission_state.authority_mutex.unlock(io_mod.getIo());
                 break :blk receiverOf(app, host, from_owner) orelse return error.AgentGone;
             };
-            // An agent that stops its turn for fx's restart takes no message
-            // before fx exits, and nothing saves one across it, so the
-            // sender hears at once and puts it in its report, which is kept.
-            if (receiver.worker.stopsForRestart()) return error.ReceiverRestarting;
             // The receiver outlives the sender's call: a tree closes its
             // subagents' threads before the agents that started them.
             if (!receiver.worker.reserveAgentMessage()) return error.QueueFull;
@@ -3947,24 +3706,8 @@ pub fn Runtime(comptime App: type) type {
                 },
             };
             defer app.alloc.free(text);
-            app.postAgentMessage(target, text, .child, if (message) .message else .report) catch |err| {
-                // A message that came after its receiver began to stop for
-                // fx's restart is not kept across it.
-                if (err == error.ReceiverRestarting) try noteMessageDroppedForRestart(app, sender, text.len);
-                return err;
-            };
+            app.postAgentMessage(target, text, .child, if (message) .message else .report) catch |err| return err;
             debug_trace.eventf("host", "child_delivery_posted", .{}, "child={s} work_id={s} kind={s}", .{ post.child_id, post.work_id, @tagName(post.kind) });
-        }
-
-        /// Tells the user that a subagent's message came while fx waits to
-        /// restart and was not delivered. The trace names its size, never
-        /// its text.
-        fn noteMessageDroppedForRestart(app: *App, sender: []const u8, bytes: usize) !void {
-            debug_trace.logf("upgrade", "event=held_work_dropped kind=message bytes={d} reason=upgrade_restart", .{bytes});
-            if (comptime !@hasDecl(App, "writeDomainNotice")) return;
-            const body = try app.alloc.print(message_dropped_for_restart_notice, .{sender});
-            defer app.alloc.free(body);
-            try app.writeDomainNotice(.{ .topic = "update", .tone = .neutral, .body = body }, true);
         }
 
         /// Takes every waiting hand-off. Runs on the main loop each pass,
@@ -4005,8 +3748,6 @@ pub fn Runtime(comptime App: type) type {
                     debug_trace.eventf("host", "child_handoff_failed", .{}, "agent={s} kind={s} reason={s}", .{ post.turn.child_id orelse "", kind, @errorName(err) });
                     post.settle(switch (err) {
                         error.Cancelled => .closed,
-                        // The slot's report names this cause to the parent.
-                        error.ReceiverRestarting => .restarting,
                         else => .failed,
                     });
                 }
@@ -4111,9 +3852,7 @@ pub fn Runtime(comptime App: type) type {
                 return err;
             };
             // Only now has the turn begun: a start that failed stays in
-            // flight until its slot saves that end, so an upgrade's restart
-            // cannot exit first and save it as the quit's
-            // (`tests/tla/recovery/RestartWait.tla` NoStartLostAtExit).
+            // flight until its slot saves that end.
             post.turn.hostedTurnTaken();
             debug_trace.eventf("host", "child_run_started", .{}, "agent={s} work_id={s}", .{ child.id, child.agent.child_run.?.work_id });
         }
@@ -4206,7 +3945,6 @@ pub fn Runtime(comptime App: type) type {
             errdefer app.alloc.destroy(child);
             child.* = .{ .id = try app.alloc.dupe(u8, id), .agent = .{ .app = @ptrCast(app), .role = .subagent, .screen_id = takeScreenId(app) } };
             errdefer app.alloc.free(child.id);
-            shareRestartPhase(app, &child.agent);
             {
                 // Resolvers on other threads read the list.
                 app.permission_state.authority_mutex.lockUncancelable(io_mod.getIo());
@@ -4229,7 +3967,6 @@ pub fn Runtime(comptime App: type) type {
             errdefer app.alloc.destroy(child);
             child.* = .{ .id = try app.alloc.dupe(u8, "instance"), .agent = .{ .app = @ptrCast(app), .role = .instance, .screen_id = takeScreenId(app) } };
             errdefer app.alloc.free(child.id);
-            shareRestartPhase(app, &child.agent);
             app.permission_state.authority_mutex.lockUncancelable(io_mod.getIo());
             defer app.permission_state.authority_mutex.unlock(io_mod.getIo());
             try app.child_agents.append(app.alloc, child);
@@ -4947,16 +4684,6 @@ test "a hand-off withdrawn on cancel, or posted after shutdown, never reaches th
     cancel.store(false, .seq_cst);
     try std.testing.expectError(error.Cancelled, postAndWait(&handoffs, &post, &cancel));
     try std.testing.expectEqual(@as(usize, 0), handoffs.posts.items.len);
-}
-
-test "a run the agent's worker refused for fx's restart hears that cause, not a failure" {
-    var handoffs: Handoffs = .{};
-    defer handoffs.deinit();
-    var cancel = std.atomic.Value(bool).init(false);
-    var post = Post{ .turn = undefined };
-    // The main loop settled it as `takePosts` does for the refusal.
-    post.settle(.restarting);
-    try std.testing.expectError(error.ReceiverRestarting, postAndWait(&handoffs, &post, &cancel));
 }
 
 test "a hand-off whose cancel is already set is never queued for the main loop" {

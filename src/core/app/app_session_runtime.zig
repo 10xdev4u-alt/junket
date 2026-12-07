@@ -2610,16 +2610,6 @@ pub fn Runtime(comptime App: type) type {
             try v2.saveBridgeCall(record);
         }
 
-        /// `AgentRuntimeDeps.mark_turn_yielded` on v2. A marker the session
-        /// does not write, with no open turn, is an error, so the yield's
-        /// trace says the turn was not marked.
-        pub fn markTurnYielded(agent: *AppAgent) !void {
-            agent.session_persistence.write_mutex.lockUncancelable(io_mod.getIo());
-            defer agent.session_persistence.write_mutex.unlock(io_mod.getIo());
-            const v2 = agent.session_persistence.v2 orelse return error.NoSession;
-            if (!try v2.markYielded()) return error.NoOpenTurn;
-        }
-
         /// Record whether restored history references shell execution handles
         /// this process does not own. Registry membership, not the resume
         /// itself, decides staleness (see session_runtime.detectStaleShellHandles).
@@ -6589,7 +6579,6 @@ pub fn Runtime(comptime App: type) type {
                         .context = app,
                         .bind_fn = App.bindSubagentWorker,
                         .run_fn = App.runSubagentChild,
-                        .restart_waits_fn = if (comptime @hasDecl(App, "subagentRestartWaits")) App.subagentRestartWaits else null,
                     }
                 else
                     .{},

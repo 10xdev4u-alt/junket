@@ -1,7 +1,7 @@
 ------------------------------- MODULE Resume -------------------------------
 (***************************************************************************)
-(* How fx resumes a turn after fx dies, is closed, or restarts for an      *)
-(* upgrade in the middle of a turn.                                        *)
+(* How fx resumes a turn after fx dies or is closed in the middle of a    *)
+(* turn.                                                                   *)
 (*                                                                         *)
 (* Recovery.tla models the recovery module inside one fx process. This     *)
 (* model takes the module's resume decision as given (recovery.zig         *)
@@ -11,12 +11,12 @@
 (*                                                                         *)
 (* The log is reduced to its newest turn: the request it serves, how it    *)
 (* ended, the newest `recovery` piece it holds (the module's record),      *)
-(* whether it was marked yielded, its saved abrupt-death count, and what   *)
-(* its other pieces show. A turn that is still open when a launch opens    *)
+(* its saved abrupt-death count, and what its other pieces show. A turn    *)
+(* that is still open when a launch opens                                  *)
 (* the session is ended `crash` by the session manager. The writer lock    *)
 (* lets one process write the session.                                     *)
 (*                                                                         *)
-(* A process ends in one of four ways:                                     *)
+(* A process ends in one of three ways:                                    *)
 (* - Quit: /quit or Ctrl+C twice. It cancels the request first, as Esc     *)
 (*   does, so nothing resumes.                                             *)
 (* - Close: SIGHUP or SIGTERM, from a closed window, a logout, or a        *)
@@ -25,18 +25,6 @@
 (*   module's record marked clean, or closes the open turn cleanly, and    *)
 (*   exits. A close does not count as a crash.                             *)
 (* - Kill: SIGKILL or a crash, at any moment.                              *)
-(* - Relaunch: Ctrl+G installs an upgrade and restarts fx (Upgrade). A     *)
-(*   running turn stops at its next save before a model request once the   *)
-(*   turn is in the log (src/core/quiesce/): fx saves the record marked    *)
-(*   clean, marks the turn as yielded, and holds it there (Hold). fx       *)
-(*   re-execs once it holds (Relaunch), and the next launch continues that *)
-(*   turn with no note to the model. Until then a second Ctrl+G cancels    *)
-(*   the restart (CancelRestart): the held turn sends, after saving its    *)
-(*   send's record again. While the restart waits, a new message is held.  *)
-(*   This is fx now, with the "proposed" policy: under "today", fx before  *)
-(*   its recovery records, Ctrl+G refused while a turn ran. If the save    *)
-(*   before the hold does not land, the turn goes on, and the next save    *)
-(*   asks again (YieldSaveFails).                                          *)
 (*                                                                         *)
 (* Policy selects fx's behavior:                                           *)
 (* - "today" saves no record, and a close dies as a kill does. A launch    *)
@@ -49,7 +37,7 @@
 (*   stopped with a plain notice, nothing is sent or rerun, and nothing    *)
 (*   asks. Otherwise the turn continues at once as the same turn, and n    *)
 (*   reaches the log in the continuation's first write before any rerun or *)
-(*   send. A close-ended or yielded turn continues with its count          *)
+(*   send. A close-ended turn continues with its count                         *)
 (*   unchanged. A question the record was already waiting on ("other":     *)
 (*   sign-in, quota, and the like) is still shown again on launch. The     *)
 (*   guard is the first decision: a reply the earlier run saved is         *)
@@ -73,9 +61,7 @@ CONSTANTS
 
 Bugs == {"none", "no_closing", "no_clear", "send_before_save",
          "reset_on_resume", "resume_answered", "resume_cancelled",
-         "no_lock", "yield_unclean", "yield_first",
-         "yield_unsaved", "note_turn", "cancel_strands",
-         "cancel_keeps_relaunch", "cancel_unsaved", "fail_open",
+         "no_lock", "note_turn", "fail_open",
          "guard_asks", "no_guard", "tool_death_uncounted",
          "rerun_death_uncounted", "guard_late", "no_cancel_mark",
          "close_ignores_cancel", "tools_run_unsaved",
@@ -113,20 +99,19 @@ Works == {"none", "tools", "final"}
 \* calls: the log holds the tool calls of the step in flight; the response
 \* saved them, and the step's tools have not finished.
 Turns == [req: 0..MaxReq, st: TurnEnds, rec: Records, work: Works,
-          crashes: 0..CrashLoopAfter, yield: BOOLEAN, calls: BOOLEAN]
+          crashes: 0..CrashLoopAfter, calls: BOOLEAN]
 NoTurn == [req |-> 0, st |-> "done", rec |-> NoRec, work |-> "none",
-           crashes |-> 0, yield |-> FALSE, calls |-> FALSE]
+           crashes |-> 0, calls |-> FALSE]
 
 \* What a process is doing. "save" has the module started and about to save
 \* and send (or rerun first); "rerun" runs a safe call before the first send;
 \* "flight" has that send on the wire; "late" (send_before_save only) has it
 \* on the wire before its record is saved; "final" has the final answer saved
 \* and the turn not yet committed; "tools" runs the turn's tool calls between
-\* requests; "ask" shows a question at launch; "held" has the turn stopped at
-\* its save before a send while a restart waits (Hold); "cancelling" has
+\* requests; "ask" shows a question at launch; "cancelling" has
 \* the person's Esc in memory, and the request ends as cancelled next.
 PCs == {"off", "idle", "ask", "save", "rerun", "flight", "late", "wait",
-        "need", "tools", "final", "held", "cancelling"}
+        "need", "tools", "final", "cancelling"}
 Questions == {"none", "crash", "other"}
 
 ProcStates == [pc: PCs, req: 0..MaxReq, cont: BOOLEAN, md: 0..CrashLoopAfter,
@@ -149,13 +134,6 @@ VARIABLES
     answered,  \* the request's final answer was saved
     deaths,    \* world truth: abrupt deaths per turn (indexed by request)
     stranded,  \* a launch left a request it could have resumed
-    \* Ctrl+G: whether a restart waits for the running turn to stop
-    \* (pending), whether the process holds the relaunch it prepared
-    \* (armed), the request a relaunch left for the next launch to
-    \* continue, 0 for none (yielded), whether a launch failed to continue
-    \* one (lost), and whether an exit after a cancelled restart relaunched
-    \* (stray).
-    up,
     \* history: a resumed request's send wrote a turn that does not keep the
     \* stopped turn's work, so the log shows the request as two turns.
     split,
@@ -163,11 +141,8 @@ VARIABLES
     \* was in memory.
     closeAsked
 
-vars == <<turn, lock, ps, faults, fate, answered, deaths, stranded, up, split,
+vars == <<turn, lock, ps, faults, fate, answered, deaths, stranded, split,
           closeAsked>>
-
-NoUpgrade == [pending |-> FALSE, armed |-> FALSE, yielded |-> 0, lost |-> FALSE,
-              stray |-> FALSE]
 
 TypeOK ==
     /\ turn \in Turns /\ lock \subseteq Procs
@@ -177,8 +152,6 @@ TypeOK ==
     /\ answered \in [Reqs -> BOOLEAN]
     /\ deaths \in [Reqs -> 0..CrashLoopAfter]
     /\ stranded \in BOOLEAN
-    /\ up \in [pending: BOOLEAN, armed: BOOLEAN, yielded: 0..MaxReq,
-               lost: BOOLEAN, stray: BOOLEAN]
     /\ split \in BOOLEAN
     /\ closeAsked \subseteq Reqs
 
@@ -210,8 +183,8 @@ SavedCrashes(p) == IF Bug = "reset_on_resume" THEN 0 ELSE ps[p].md
 Written(p, r) ==
     IF ps[p].cont
        THEN [req |-> ps[p].req, st |-> "open", rec |-> r, work |-> KeptWork(p),
-             crashes |-> SavedCrashes(p), yield |-> FALSE, calls |-> FALSE]
-       ELSE [turn EXCEPT !.rec = r, !.crashes = SavedCrashes(p), !.yield = FALSE, !.calls = FALSE]
+             crashes |-> SavedCrashes(p), calls |-> FALSE]
+       ELSE [turn EXCEPT !.rec = r, !.crashes = SavedCrashes(p), !.calls = FALSE]
 
 \* A save that resumes a stopped turn splits it when it does not keep the
 \* turn's work.
@@ -250,12 +223,11 @@ Launch(p) ==
         delivers ==
             /\ ~resumable /\ t.req > 0 /\ t.work = "final"
             /\ t.st \in {"crash", "closed"}
-        \* A crash adds 1 unless the turn was yielded or closed. Planted
+        \* A crash adds 1 unless the turn was closed. Planted
         \* defect tool_death_uncounted: only a death with a send in flight
         \* counts, as the old module did.
         isCrash ==
             /\ t.st = "crash"
-            /\ ~t.yield
             /\ (Bug # "tool_death_uncounted" \/ (t.rec.ph = "sending" /\ ~t.rec.clean))
         c == Min(t.crashes + (IF isCrash THEN 1 ELSE 0), CrashLoopAfter)
         \* Planted defect guard_late: the guard is not the launch's first
@@ -265,7 +237,7 @@ Launch(p) ==
         \* A question the record was already waiting on ("other") is shown
         \* again on launch.
         ask(q) == /\ turn' = [req |-> t.req, st |-> "open", work |-> t.work,
-                              crashes |-> c, yield |-> FALSE, calls |-> FALSE,
+                              crashes |-> c, calls |-> FALSE,
                               rec |-> [ph |-> "need", clean |-> FALSE,
                                        need |-> IF q = "crash" THEN "none" ELSE q]]
                   /\ ps' = [ps EXCEPT ![p] = [pc |-> "ask", req |-> t.req, cont |-> FALSE,
@@ -293,40 +265,37 @@ Launch(p) ==
                          /\ ps' = [ps EXCEPT ![p] = [pc |-> "save", req |-> t.req,
                                        cont |-> TRUE, md |-> c, q |-> "none",
                                        auto |-> TRUE]]
-    \* A relaunch's request goes on in this launch.
-    /\ up' = [up EXCEPT !.yielded = 0,
-                        !.lost = @ \/ (up.yielded # 0 /\ ~(resumable /\ t.req = up.yielded))]
     /\ UNCHANGED <<faults, fate, answered, deaths, split, closeAsked>>
 
 -----------------------------------------------------------------------------
 (* The user.                                                               *)
 
 \* A new message, written to the log with its first send. A request left
-\* interrupted is given up. While a restart waits, fx holds it.
+\* interrupted is given up.
 Prompt(p) ==
     LET r == NextReq IN
-    /\ ps[p].pc = "idle" /\ Holds(p) /\ r <= MaxReq /\ ~up.pending
+    /\ ps[p].pc = "idle" /\ Holds(p) /\ r <= MaxReq
     /\ fate' = IF Cur > 0 /\ fate[Cur] = "open"
                   THEN [fate EXCEPT ![r] = "open", ![Cur] = "cancel"]
                   ELSE [fate EXCEPT ![r] = "open"]
     /\ ps' = [ps EXCEPT ![p] = [OffProc EXCEPT !.pc = "save", !.req = r, !.cont = TRUE]]
-    /\ UNCHANGED <<turn, lock, faults, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, answered, deaths, stranded, split, closeAsked>>
 
 \* "continue" after a launch that did not resume (Today only): a new turn for
 \* the same request, sent because the user asked.
 UserContinue(p) ==
-    /\ Today /\ ps[p].pc = "idle" /\ Holds(p) /\ ~up.pending
+    /\ Today /\ ps[p].pc = "idle" /\ Holds(p)
     /\ Cur > 0 /\ turn.st = "crash" /\ fate[Cur] = "open"
     /\ ps' = [ps EXCEPT ![p] = [OffProc EXCEPT !.pc = "save", !.req = Cur,
                                                !.cont = TRUE, !.md = turn.crashes]]
     /\ answered' = [answered EXCEPT ![Cur] = FALSE]
-    /\ UNCHANGED <<turn, lock, faults, fate, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, fate, deaths, stranded, split, closeAsked>>
 
 \* Enter after fixing what a request waits on: send again.
 Enter(p) ==
     /\ ps[p].pc \in {"ask", "need"}
     /\ ps' = [ps EXCEPT ![p].pc = "save", ![p].q = "none", ![p].auto = FALSE]
-    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* A message the user sends while a resumed turn waits for its first send
 \* joins it as steering, in the earlier run's place: the turn no longer
@@ -335,19 +304,19 @@ Enter(p) ==
 \* guard at the first send, as the record that carried it did
 \* (orchestrator.zig EarlierRun.takeResume).
 Steer(p) ==
-    /\ Proposed /\ ps[p].pc = "save" /\ ps[p].auto /\ Holds(p) /\ ~up.pending
+    /\ Proposed /\ ps[p].pc = "save" /\ ps[p].auto /\ Holds(p)
     /\ ps' = [ps EXCEPT ![p].auto = FALSE,
                         ![p].md = IF Bug = "guard_late" THEN 0 ELSE @]
-    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* The request ends as cancelled: its turn, written now if it was not yet.
 Cancelled(p) ==
     IF ps[p].cont
        THEN [req |-> ps[p].req, st |-> "cancel", rec |-> NoRec, work |-> KeptWork(p),
-             crashes |-> SavedCrashes(p), yield |-> FALSE, calls |-> FALSE]
-       ELSE [turn EXCEPT !.st = "cancel", !.rec = NoRec, !.yield = FALSE, !.calls = FALSE]
+             crashes |-> SavedCrashes(p), calls |-> FALSE]
+       ELSE [turn EXCEPT !.st = "cancel", !.rec = NoRec, !.calls = FALSE]
 
-CancelPCs == {"ask", "save", "rerun", "flight", "late", "wait", "need", "held"}
+CancelPCs == {"ask", "save", "rerun", "flight", "late", "wait", "need"}
 
 \* The request's cancel mark written into the log: the turn stays open, and a
 \* launch ends it as cancelled.
@@ -361,7 +330,7 @@ Esc(p) ==
     /\ turn' = Cancelled(p)
     /\ fate' = [fate EXCEPT ![ps[p].req] = "cancel"]
     /\ ps' = [ps EXCEPT ![p] = Idle(ps[p].req)]
-    /\ UNCHANGED <<lock, faults, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, faults, answered, deaths, stranded, split, closeAsked>>
 
 \* Esc under the proposed design: fx has the cancel in memory. A kill from
 \* here until CancelMark loses it, and fx has not said "cancelled" yet.
@@ -369,7 +338,7 @@ EscAsk(p) ==
     /\ Proposed
     /\ ps[p].pc \in CancelPCs
     /\ ps' = [ps EXCEPT ![p].pc = "cancelling"]
-    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* fx appends the cancel's mark to the open turn and syncs it. From here the
 \* person may see "cancelled", and no launch continues the request.
@@ -380,7 +349,7 @@ CancelMark(p) ==
     /\ Bug # "no_cancel_mark"
     /\ turn' = Marked(p)
     /\ fate' = [fate EXCEPT ![ps[p].req] = "cancel"]
-    /\ UNCHANGED <<lock, ps, faults, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, ps, faults, answered, deaths, stranded, split, closeAsked>>
 
 \* The turn's thread ends the request as cancelled, after its mark.
 EscEnd(p) ==
@@ -389,29 +358,22 @@ EscEnd(p) ==
     /\ turn' = Cancelled(p)
     /\ fate' = [fate EXCEPT ![ps[p].req] = "cancel"]
     /\ ps' = [ps EXCEPT ![p] = Idle(ps[p].req)]
-    /\ UNCHANGED <<lock, faults, answered, deaths, stranded, up, split, closeAsked>>
-
-\* An exit other than the restart: the relaunch it prepared is dropped
-\* while the restart still waits;
-\* one that is still held after the restart stopped waiting relaunches.
-ExitUp == [up EXCEPT !.pending = FALSE, !.armed = FALSE,
-                     !.stray = @ \/ (up.armed /\ ~up.pending)]
+    /\ UNCHANGED <<lock, faults, answered, deaths, stranded, split, closeAsked>>
 
 \* /quit cancels a running request first, as Esc does; a turn whose answer
-\* is saved commits. A restart that waited goes with the process.
+\* is saved commits.
 Quit(p) ==
     LET pc == ps[p].pc IN
     /\ pc # "off"
     /\ CASE pc = "final" ->
               /\ turn' = [turn EXCEPT !.st = "done", !.rec = NoRec]
               /\ fate' = [fate EXCEPT ![Cur] = "ok"]
-         [] pc \in {"ask", "save", "rerun", "flight", "late", "wait", "need", "tools", "held", "cancelling"} ->
+         [] pc \in {"ask", "save", "rerun", "flight", "late", "wait", "need", "tools", "cancelling"} ->
               /\ turn' = Cancelled(p)
               /\ fate' = [fate EXCEPT ![ps[p].req] = "cancel"]
          [] OTHER -> UNCHANGED <<turn, fate>>
     /\ ps' = [ps EXCEPT ![p] = OffProc]
     /\ lock' = lock \ {p}
-    /\ up' = ExitUp
     /\ UNCHANGED <<faults, answered, deaths, stranded, split, closeAsked>>
 
 -----------------------------------------------------------------------------
@@ -422,7 +384,7 @@ Quit(p) ==
 \* rerun or send. Planted defect rerun_death_uncounted: the count reaches
 \* the log only with the first send, after the rerun.
 Rerun(p) ==
-    /\ Proposed /\ ps[p].pc = "save" /\ ps[p].cont /\ Holds(p) /\ ~up.pending
+    /\ Proposed /\ ps[p].pc = "save" /\ ps[p].cont /\ Holds(p)
     /\ turn.req = ps[p].req /\ turn.st \in {"crash", "closed"}
     \* No rerun at the guard's count (prompt.zig rerun_step).
     /\ ps[p].md < CrashLoopAfter
@@ -432,19 +394,17 @@ Rerun(p) ==
           ELSE /\ turn' = Written(p, NoRec)
                /\ split' = (split \/ Splits(p))
                /\ ps' = [ps EXCEPT ![p].pc = "rerun", ![p].cont = FALSE]
-    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, up, closeAsked>>
+    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, closeAsked>>
 
 RerunDone(p) ==
     /\ ps[p].pc = "rerun"
     /\ ps' = [ps EXCEPT ![p].pc = "save"]
-    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* Save the record and send. Today saves nothing. Planted defect
-\* send_before_save: the send goes out first. While a restart waits, a
-\* turn already in the log stops here instead (Hold).
+\* send_before_save: the send goes out first.
 Save(p) ==
     /\ ps[p].pc = "save" /\ Holds(p)
-    /\ ~(up.pending /\ (~ps[p].cont \/ Bug = "yield_first"))
     /\ CASE Bug = "guard_late" /\ ps[p].auto /\ ps[p].md >= CrashLoopAfter ->
               /\ turn' = [turn EXCEPT !.st = "stopped", !.rec = NoRec, !.crashes = ps[p].md]
               /\ ps' = [ps EXCEPT ![p] = Idle(ps[p].req)]
@@ -457,14 +417,14 @@ Save(p) ==
                /\ turn' = Written(p, IF Today THEN NoRec ELSE
                                      [ph |-> "sending", clean |-> FALSE, need |-> "none"])
                /\ split' = (split \/ Splits(p))
-    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, up, closeAsked>>
+    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, closeAsked>>
 
 LateSave(p) ==
     /\ ps[p].pc = "late"
     /\ turn' = Written(p, [ph |-> "sending", clean |-> FALSE, need |-> "none"])
     /\ split' = (split \/ Splits(p))
     /\ ps' = [ps EXCEPT ![p].pc = "flight", ![p].cont = FALSE]
-    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, up, closeAsked>>
+    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, closeAsked>>
 
 \* The response arrives whole: tool calls to run, or the final answer. The
 \* request is finished, so its record is cleared before the response's
@@ -477,7 +437,7 @@ Respond(p) ==
        \/ /\ turn' = [turn EXCEPT !.work = "final", !.rec = Cleared]
           /\ answered' = [answered EXCEPT ![Cur] = TRUE]
           /\ ps' = [ps EXCEPT ![p] = [@ EXCEPT !.pc = "final", !.auto = FALSE]]
-    /\ UNCHANGED <<lock, faults, fate, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, faults, fate, deaths, stranded, split, closeAsked>>
 
 \* The response's tool calls arrive, but their save fails, as a full disk
 \* fails it. The turn ends as failed with its record, and no tool runs: a
@@ -498,7 +458,7 @@ ToolsSaveFails(p) ==
        ELSE /\ turn' = [turn EXCEPT !.st = "failed", !.rec = NoRec]
             /\ fate' = [fate EXCEPT ![Cur] = "cancel"]
             /\ ps' = [ps EXCEPT ![p] = Idle(Cur)]
-    /\ UNCHANGED <<lock, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, answered, deaths, stranded, split, closeAsked>>
 
 \* The turn with the final answer commits.
 Finish(p) ==
@@ -506,7 +466,7 @@ Finish(p) ==
     /\ turn' = [turn EXCEPT !.st = "done"]
     /\ fate' = [fate EXCEPT ![Cur] = "ok"]
     /\ ps' = [ps EXCEPT ![p] = Idle(Cur)]
-    /\ UNCHANGED <<lock, faults, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, faults, answered, deaths, stranded, split, closeAsked>>
 
 \* The tools finish and the turn's next request starts with a new module.
 \* The next step's calls are not in the log yet.
@@ -514,7 +474,7 @@ ToolsDone(p) ==
     /\ ps[p].pc = "tools"
     /\ ps' = [ps EXCEPT ![p].pc = "save"]
     /\ turn' = [turn EXCEPT !.calls = FALSE]
-    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* A failure the module waits out, and the retry when the wait ends.
 Fail(p) ==
@@ -523,12 +483,12 @@ Fail(p) ==
                ELSE [turn EXCEPT !.rec = [ph |-> "waiting", clean |-> FALSE, need |-> "none"]]
     /\ ps' = [ps EXCEPT ![p].pc = "wait"]
     /\ faults' = faults + 1
-    /\ UNCHANGED <<lock, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, fate, answered, deaths, stranded, split, closeAsked>>
 
 Retry(p) ==
     /\ ps[p].pc = "wait"
     /\ ps' = [ps EXCEPT ![p].pc = "save"]
-    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* A failure only the user can fix, such as an expired sign-in.
 NeedFail(p) ==
@@ -537,7 +497,7 @@ NeedFail(p) ==
                ELSE [turn EXCEPT !.rec = [ph |-> "need", clean |-> FALSE, need |-> "other"]]
     /\ ps' = [ps EXCEPT ![p].pc = "need", ![p].q = "other"]
     /\ faults' = faults + 1
-    /\ UNCHANGED <<lock, fate, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, fate, answered, deaths, stranded, split, closeAsked>>
 
 \* A failure that ends the turn with nothing more to send: one no resend can
 \* fix, such as a Google account without the plan or a refused key, which
@@ -556,16 +516,15 @@ EndFail(p) ==
     /\ fate' = [fate EXCEPT ![ps[p].req] = "cancel"]
     /\ ps' = [ps EXCEPT ![p] = Idle(ps[p].req)]
     /\ faults' = IF ps[p].pc = "flight" THEN faults + 1 ELSE faults
-    /\ UNCHANGED <<lock, answered, deaths, stranded, up, split, closeAsked>>
+    /\ UNCHANGED <<lock, answered, deaths, stranded, split, closeAsked>>
 
 -----------------------------------------------------------------------------
 (* The world.                                                              *)
 
 \* SIGKILL or a crash. Counts as an abrupt death of the turn when the turn
-\* is open in the log and not yielded, or when work (a send or rerun) has
-\* already started.
+\* is open in the log, or when work (a send or rerun) has already started.
 Kill(p) ==
-    LET counts == (turn.st = "open" /\ ~turn.yield) \/ ps[p].pc \in {"flight", "late", "rerun"} IN
+    LET counts == turn.st = "open" \/ ps[p].pc \in {"flight", "late", "rerun"} IN
     /\ ps[p].pc # "off" /\ CanFault
     /\ deaths' = IF counts /\ ps[p].req > 0
                     THEN [deaths EXCEPT ![ps[p].req] = Min(@ + 1, CrashLoopAfter)]
@@ -573,7 +532,6 @@ Kill(p) ==
     /\ ps' = [ps EXCEPT ![p] = OffProc]
     /\ lock' = lock \ {p}
     /\ faults' = faults + 1
-    /\ up' = [up EXCEPT !.pending = FALSE, !.armed = FALSE]
     /\ UNCHANGED <<turn, fate, answered, stranded, split, closeAsked>>
 
 \* SIGHUP, SIGTERM, or a terminal that hangs up. fx saves the running
@@ -605,93 +563,9 @@ Close(p) ==
     /\ ps' = [ps EXCEPT ![p] = OffProc]
     /\ lock' = lock \ {p}
     /\ faults' = faults + 1
-    /\ up' = ExitUp
     /\ fate' = IF marks THEN [fate EXCEPT ![ps[p].req] = "cancel"] ELSE fate
     /\ closeAsked' = IF cancelling THEN closeAsked \cup {ps[p].req} ELSE closeAsked
     /\ UNCHANGED <<answered, deaths, stranded, split>>
-
------------------------------------------------------------------------------
-(* Ctrl+G.                                                                 *)
-
-\* An upgrade is ready and the user presses Ctrl+G. fx refuses while the
-\* request asks or waits for the user; otherwise the restart waits for the
-\* running turn to stop (app_upgrade_runtime.zig). Under "today", fx
-\* before its recovery records refused while a turn ran, so only the
-\* proposed design has this step.
-Upgrade(p) ==
-    /\ Proposed /\ ~up.pending /\ Holds(p)
-    /\ ps[p].pc \in {"idle", "save", "rerun", "flight", "late", "wait", "tools", "final"}
-    /\ up' = [up EXCEPT !.pending = TRUE, !.armed = TRUE]
-    /\ UNCHANGED <<turn, lock, ps, faults, fate, answered, deaths, stranded, split, closeAsked>>
-
-\* The turn stops at its save before a model request once the turn is in
-\* the log (quiesce.zig), and holds there while the restart waits
-\* (orchestrator.zig yieldTurn, WorkerRuntime.holdForRestart). The save
-\* records the module's state marked clean, as a close does, and marks the
-\* turn yielded for the next launch to continue. Planted defect
-\* yield_unclean: the record is saved as a death and not marked yielded.
-\* Planted defect yield_first: the turn stops at its prompt's first send,
-\* before it reaches the log.
-Hold(p) ==
-    LET saves == ~ps[p].cont IN
-    /\ up.pending /\ Holds(p)
-    /\ ps[p].pc = "save" /\ (saves \/ Bug = "yield_first")
-    /\ turn' = IF saves
-                  THEN [turn EXCEPT
-                          !.rec = [ph |-> "sending", clean |-> (Bug # "yield_unclean"), need |-> "none"],
-                          !.yield = (Bug # "yield_unclean")]
-                  ELSE turn
-    /\ ps' = [ps EXCEPT ![p].pc = "held"]
-    /\ UNCHANGED <<lock, faults, fate, answered, deaths, stranded, up, split, closeAsked>>
-
-\* The restart: with nothing running, or with the turn held, whose record
-\* and marker are already saved, so it writes nothing more.
-Relaunch(p) ==
-    LET held == ps[p].pc = "held" IN
-    /\ up.pending /\ Holds(p) /\ CanFault
-    /\ ps[p].pc \in {"idle", "held"}
-    /\ ps' = [ps EXCEPT ![p] = OffProc]
-    /\ lock' = lock \ {p}
-    /\ faults' = faults + 1
-    /\ up' = [up EXCEPT !.pending = FALSE, !.armed = FALSE,
-                        !.yielded = IF held THEN ps[p].req ELSE 0]
-    /\ UNCHANGED <<turn, fate, answered, deaths, stranded, split, closeAsked>>
-
-\* A second Ctrl+G while the restart waits cancels it: the relaunch it
-\* prepared is dropped, and a held turn
-\* goes on to its send, which saves the send's record again first, as
-\* every send does (Save, request_recovery.zig reopenAfterYield). Planted
-\* defect cancel_strands: the held turn stays stopped. Planted defect
-\* cancel_keeps_relaunch: the prepared relaunch stays. Planted defect
-\* cancel_unsaved: the held turn sends with its clean record.
-CancelRestart(p) ==
-    /\ up.pending /\ Holds(p)
-    /\ ps' = IF ps[p].pc = "held" /\ Bug # "cancel_strands"
-                THEN [ps EXCEPT ![p].pc = IF Bug = "cancel_unsaved" THEN "flight" ELSE "save"]
-                ELSE ps
-    /\ up' = [up EXCEPT !.pending = FALSE,
-                        !.armed = IF Bug = "cancel_keeps_relaunch" THEN @ ELSE FALSE]
-    /\ UNCHANGED <<turn, lock, faults, fate, answered, deaths, stranded, split, closeAsked>>
-
-\* The restart's save does not land, as a failed disk write can make it:
-\* the turn goes on, and its send goes out with the record of a send in
-\* flight that its earlier write left, as Save does. The restart still
-\* waits, and the next save asks again (orchestrator.zig yieldTurn,
-\* request_recovery.zig closeForYield). Planted defect yield_unsaved: the
-\* turn stops anyway and is marked yielded, so the next launch reads a
-\* send in flight and counts a death that no crash caused.
-YieldSaveFails(p) ==
-    /\ Proposed /\ up.pending /\ Holds(p) /\ CanFault
-    /\ ps[p].pc = "save" /\ ~ps[p].cont
-    /\ turn' = Written(p, [ph |-> "sending", clean |-> FALSE, need |-> "none"])
-    /\ faults' = faults + 1
-    /\ IF Bug = "yield_unsaved"
-          THEN /\ ps' = [ps EXCEPT ![p] = OffProc]
-               /\ lock' = lock \ {p}
-               /\ up' = [up EXCEPT !.pending = FALSE, !.armed = FALSE, !.yielded = ps[p].req]
-          ELSE /\ ps' = [ps EXCEPT ![p].pc = "flight", ![p].cont = FALSE]
-               /\ UNCHANGED <<lock, up>>
-    /\ UNCHANGED <<fate, answered, deaths, stranded, split, closeAsked>>
 
 Init ==
     /\ turn = NoTurn /\ lock = {}
@@ -700,7 +574,6 @@ Init ==
     /\ answered = [r \in Reqs |-> FALSE]
     /\ deaths = [r \in Reqs |-> 0]
     /\ stranded = FALSE
-    /\ up = NoUpgrade
     /\ split = FALSE
     /\ closeAsked = {}
 
@@ -710,8 +583,7 @@ Next ==
         \/ EscAsk(p) \/ CancelMark(p) \/ EscEnd(p)
         \/ Quit(p) \/ Rerun(p) \/ RerunDone(p) \/ Save(p) \/ LateSave(p)
         \/ Respond(p) \/ ToolsSaveFails(p) \/ Finish(p) \/ ToolsDone(p) \/ Fail(p) \/ Retry(p)
-        \/ NeedFail(p) \/ EndFail(p) \/ Kill(p) \/ Close(p) \/ Upgrade(p)
-        \/ Hold(p) \/ Relaunch(p) \/ CancelRestart(p) \/ YieldSaveFails(p)
+        \/ NeedFail(p) \/ EndFail(p) \/ Kill(p) \/ Close(p)
 
 Spec == Init /\ [][Next]_vars
 
@@ -728,7 +600,7 @@ AutoResumes == ~stranded
 \* A launch never moves a request to a question it was not already waiting on.
 ResumeNeverAsks == \A p \in Procs : ps[p].pc = "ask" => ps[p].q = "other"
 
-\* A close or a yield is never counted as a crash.
+\* A close is never counted as a crash.
 NoFalseCrash ==
     /\ \A p \in Procs : ps[p].pc # "off" /\ ps[p].req > 0 => ps[p].md <= deaths[ps[p].req]
     /\ turn.req > 0 => turn.crashes <= deaths[turn.req]
@@ -760,19 +632,8 @@ SameTurn == ~split
 
 \* One session, one process working on its request.
 Working(p) == ps[p].pc \in {"ask", "save", "rerun", "flight", "late", "wait",
-                             "need", "tools", "final", "held"}
+                             "need", "tools", "final"}
 OneWorker == Cardinality({p \in Procs : Working(p)}) <= 1
-
-\* A turn that stopped for an upgrade's restart goes on at the next launch:
-\* its request is still the newest turn's, and the launch continues it.
-YieldContinues == ~up.lost
-
-\* A turn holds for an upgrade's restart only while the restart waits: a
-\* cancelled restart leaves no turn stopped.
-HeldOnlyWhileRestartWaits == \A p \in Procs : ps[p].pc = "held" => up.pending
-
-\* An exit after a cancelled restart is a plain exit, not the restart.
-CancelledRestartStays == ~up.stray
 
 \* A step's tool calls run only while the log holds them, so a launch after
 \* any end knows which calls may have run. It follows the step in flight:

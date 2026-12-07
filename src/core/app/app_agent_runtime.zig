@@ -1852,7 +1852,6 @@ pub fn Runtime(comptime App: type) type {
                 error.OutOfMemory => error.OutOfMemory,
                 error.Cancelled => error.Cancelled,
                 error.Failed => error.ProviderFailed,
-                error.ReceiverRestarting => error.ReceiverRestarting,
             };
         }
 
@@ -1888,7 +1887,6 @@ pub fn Runtime(comptime App: type) type {
                 error.OutOfMemory => error.OutOfMemory,
                 error.Cancelled => error.Cancelled,
                 error.Failed => error.ProviderFailed,
-                error.ReceiverRestarting => error.ReceiverRestarting,
             };
             return switch (app_agents_runtime.waitForCompletion(&completion, cancel, turn.workerRuntime())) {
                 .completed => .completed,
@@ -2154,7 +2152,6 @@ pub fn Runtime(comptime App: type) type {
                 .cancel_flag = &agent.worker.worker_cancel_requested,
                 .recovery_continue_flag = &agent.worker.recovery_continue_requested,
                 .recovery_sign_in_closed_flag = &agent.worker.recovery_sign_in_closed,
-                .yield_flag = agent.worker.restartFlag(),
                 .review_enabled = false,
                 .fast_mode = job.agent_settings.fast_mode,
                 .ultrafast_mode = job.agent_settings.ultrafast_mode,

@@ -790,8 +790,6 @@ pub const FakeAgentRuntimeDeps = struct {
     /// tool the turn executes, in order in `capture_log`.
     record_workspace_capture: bool = false,
     capture_log: std.ArrayList([]u8) = .empty,
-    /// How many `capture:settle` lines `capture_log` held when the turn was marked.
-    settles_when_marked: ?usize = null,
     /// Keeps the recovery module's record, as a host that resumes requests
     /// does.
     enable_recovery_record: bool = false,
@@ -820,30 +818,6 @@ pub const FakeAgentRuntimeDeps = struct {
     /// Returned by `save_prompt_images` after it counts the save, as a host
     /// whose save fails returns it; null saves.
     prompt_image_save_error: ?anyerror = null,
-    /// How many times the turn was marked as yielded (`mark_turn_yielded`).
-    turn_yielded_marks: usize = 0,
-    /// The host marks a yielded turn; false is a host that saves no session.
-    enable_turn_yield_marks: bool = true,
-    /// Returned by `mark_turn_yielded` instead of marking.
-    turn_yield_mark_error: ?anyerror = null,
-    /// What `hold_for_restart` returns; null is a host with no hold.
-    restart_hold_end: ?AgentRuntimeDeps.RestartHoldEnd = null,
-    /// How many times a turn held for a restart.
-    restart_holds: usize = 0,
-    /// The stop request a `go_on` or `cancelled` hold clears, as a cancelled
-    /// restart does (`RestartPhase.takeBack`). A prompt sent while the
-    /// restart waits cancels it and then the turn, so a turn can see either.
-    restart_yield_flag: ?*std.atomic.Value(bool) = null,
-    /// `recovery_record_writes` when the turn held, so a test can see the
-    /// writes after it.
-    recovery_record_writes_at_hold: usize = 0,
-    /// Each record save in order: `S` for one the module made, `P` for one a
-    /// turn piece carried (`appendSessionLogPiece`). `record_saves_at_hold`
-    /// and `checkpoints_at_hold` count them when the turn held.
-    record_saves: [64]u8 = @splat(0),
-    record_save_count: usize = 0,
-    record_saves_at_hold: usize = 0,
-    checkpoints_at_hold: usize = 0,
     /// Returned by every session writer check; null confirms the writer.
     session_writer_error: ?anyerror = null,
     session_writer_checks: usize = 0,
@@ -1038,8 +1012,6 @@ pub const FakeAgentRuntimeDeps = struct {
             .append_turn_piece = if (self.enable_session_log) appendSessionLogPiece else null,
             .session_log_turns = self.enable_session_log,
             .save_prompt_images = if (self.enable_prompt_image_save) savePromptImages else null,
-            .mark_turn_yielded = if (self.enable_turn_yield_marks) markTurnYielded else null,
-            .hold_for_restart = if (self.restart_hold_end != null) holdForRestart else null,
             .available_model_capabilities = availableModelCapabilities,
             .resolve_model_capabilities = resolveModelCapabilities,
             .read_capabilities_for_launch_effort = if (self.launch_effort_catalog_read != null) readCapabilitiesForLaunchEffort else null,
@@ -1280,18 +1252,11 @@ pub const FakeAgentRuntimeDeps = struct {
         self.session_log_pieces += 1;
         if (progress.recovery_record == .save) {
             self.session_log_record_saves += 1;
-            self.noteRecordSave('P');
         }
         switch (progress.recovery_record) {
             .save => |saved| if (saved.own_resend) |resend| try self.record("turn_piece:own_resend_try={d}", .{resend.try_number}),
             .keep, .clear => {},
         }
-    }
-
-    fn noteRecordSave(self: *FakeAgentRuntimeDeps, kind: u8) void {
-        if (self.record_save_count == self.record_saves.len) return;
-        self.record_saves[self.record_save_count] = kind;
-        self.record_save_count += 1;
     }
 
     fn savePromptImages(raw: *anyopaque, _: Allocator, _: []types.ImageAttachment) !void {
@@ -1313,7 +1278,6 @@ pub const FakeAgentRuntimeDeps = struct {
                 self.recovery_record = saved.record;
                 self.recovery_own_resend = saved.own_resend;
                 self.recovery_record_writes += 1;
-                self.noteRecordSave('S');
             },
             .clear => {
                 self.recovery_record = null;
@@ -1321,28 +1285,6 @@ pub const FakeAgentRuntimeDeps = struct {
             },
         }
         return true;
-    }
-
-    fn markTurnYielded(raw: *anyopaque) !void {
-        const self: *FakeAgentRuntimeDeps = @ptrCast(@alignCast(raw));
-        if (self.turn_yield_mark_error) |err| return err;
-        self.turn_yielded_marks += 1;
-        var settles: usize = 0;
-        for (self.capture_log.items) |line| {
-            if (std.mem.eql(u8, line, "capture:settle")) settles += 1;
-        }
-        self.settles_when_marked = settles;
-    }
-
-    fn holdForRestart(raw: *anyopaque) AgentRuntimeDeps.RestartHoldEnd {
-        const self: *FakeAgentRuntimeDeps = @ptrCast(@alignCast(raw));
-        self.restart_holds += 1;
-        self.recovery_record_writes_at_hold = self.recovery_record_writes;
-        self.record_saves_at_hold = self.record_save_count;
-        self.checkpoints_at_hold = self.recovery_checkpoints.items.len;
-        const end = self.restart_hold_end.?;
-        if (end != .stop) if (self.restart_yield_flag) |flag| flag.store(false, .seq_cst);
-        return end;
     }
 
     fn continueSelection(raw: *anyopaque, alloc: Allocator) !?runtime_deps.CurrentSelection {
