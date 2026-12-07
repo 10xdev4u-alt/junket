@@ -547,6 +547,33 @@ pub fn loadStartupStatus(
     );
 }
 
+/// `config_runtime.selectProviderModel`, but a profile with no connections
+/// still starts. The onboarding that adds the first connection runs before
+/// any request, and its status fields need a provider, so the historical
+/// gateway placeholder fills them until one is chosen. A profile that does
+/// define connections keeps the selection's own failure and guidance.
+fn selectStartupProviderModel(
+    default_model: []const u8,
+    settings: *const config_runtime.Settings,
+    provider_override: ?model_provider.ProviderId,
+    run_model: ?[]const u8,
+) config_runtime.ModelSelectionError!model_provider.ProviderSelection {
+    return config_runtime.selectProviderModel(default_model, settings, provider_override, run_model) catch |err| {
+        if (err == error.ConfiguredModelNotSelected and !hasConfiguredConnections(settings)) {
+            return .{ .provider = .gateway, .model = run_model orelse default_model };
+        }
+        return err;
+    };
+}
+
+fn hasConfiguredConnections(settings: *const config_runtime.Settings) bool {
+    // No `orelse .{}` here: a bare struct literal makes Zig infer the optional's
+    // payload as a pointer, which then refuses the value registry this field
+    // holds. Field access also covers both shapes.
+    const registry = settings.providers orelse return false;
+    return registry.definitions.len != 0;
+}
+
 pub fn loadStartupStatusWithAuthMode(
     alloc: Allocator,
     secret_store: host.SecretStore,
@@ -563,7 +590,7 @@ pub fn loadStartupStatusWithAuthMode(
     const settings = &detailed.settings;
 
     const run_model = config_runtime.modelEnvOverride();
-    const configured_selection = try config_runtime.selectProviderModel(default_model, settings, null, run_model);
+    const configured_selection = try selectStartupProviderModel(default_model, settings, null, run_model);
     const selected_model = try loadStartupStatusModel(alloc, configured_selection.model, null);
     errdefer if (selected_model.owned) |model| alloc.free(model);
 
@@ -764,7 +791,7 @@ fn loadStartupStateWithKeychainRead(
     else
         null;
     const run_model = model_override orelse config_runtime.modelEnvOverride();
-    const configured_selection = try config_runtime.selectProviderModel(default_model, settings, bound_override, run_model);
+    const configured_selection = try selectStartupProviderModel(default_model, settings, bound_override, run_model);
     state.provider = configured_selection.provider;
     state.configured_providers = settings.providers orelse .{};
     settings.providers = null;
@@ -1107,7 +1134,13 @@ test "loadStartupStatus reports where the selected model came from" {
         );
     }
     {
-        var env = try TestEnv.install(alloc, &.{.{ .key = "HOME", .value = home_root }});
+        // D-18: a fresh profile with no configured connection no longer picks
+        // a provider on its own, so the compiled default is reached through an
+        // explicit gateway selection rather than an implicit one.
+        var env = try TestEnv.install(alloc, &.{
+            .{ .key = "HOME", .value = home_root },
+            .{ .key = "FX_PROVIDER", .value = "gateway" },
+        });
         defer env.deinit();
         var status = try loadStartupStatusWithAuthMode(alloc, host.unavailable_secret_store, "default/model", 25, .host_managed);
         defer status.deinit(alloc);
@@ -1122,6 +1155,47 @@ test "loadStartupStatus reports where the selected model came from" {
         defer status.deinit(alloc);
         try std.testing.expectEqualStrings("gpt-saved", status.selected_model);
         try std.testing.expectEqual(ModelOrigin.settings, status.model_origin);
+    }
+}
+
+test "startup with no connections keeps the gateway placeholder so onboarding can run" {
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
+    const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
+    defer alloc.free(home_root);
+    const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
+    defer alloc.free(workspace_root);
+
+    {
+        // D-18: zero connections is not an error at startup. The status keeps
+        // the historical gateway placeholder so the auth onboarding can add
+        // the first connection; a request on that profile then stops on the
+        // missing credential instead.
+        const env = try TestEnv.install(alloc, &.{.{ .key = "HOME", .value = home_root }});
+        defer env.deinit();
+        var state = try loadStartupStateForWorkspace(alloc, workspace_root, "default/model", 25);
+        defer state.deinit(alloc);
+        try std.testing.expectEqual(model_provider.ProviderId.gateway, state.provider);
+        try std.testing.expectEqualStrings("default/model", state.configured_model);
+    }
+
+    // Several connections are ambiguous, so startup stops and names the fix.
+    try writeFixtureFile(
+        tmp.dir,
+        "home/.fx/settings.json",
+        \\{"providers":{"local":{"protocol":"openai-chat-completions","base_url":"http://localhost:11434/v1","auth":{"type":"none"},"model_metadata":{"local-model":{}}},"remote":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"remote-model":{}}}}}
+        ++ "\n",
+    );
+    {
+        const env = try TestEnv.install(alloc, &.{.{ .key = "HOME", .value = home_root }});
+        defer env.deinit();
+        try std.testing.expectError(
+            error.ConfiguredModelNotSelected,
+            loadStartupStateForWorkspace(alloc, workspace_root, "default/model", 25),
+        );
     }
 }
 
@@ -1223,6 +1297,9 @@ test "startup credential modes select a refresh policy, never a narrower source 
 
 test "loadStartupState applies core env overrides" {
     var env = try TestEnv.install(std.testing.allocator, &.{
+        // This test is about the gateway credential and model sources, so the
+        // provider is named explicitly (D-18 removed the implicit default).
+        .{ .key = "FX_PROVIDER", .value = "gateway" },
         .{ .key = "FX_MODEL", .value = "  env-model  " },
         .{ .key = "AI_GATEWAY_API_KEY", .value = "gateway-key" },
         .{ .key = "FX_PERMISSION_MODE", .value = "auto" },
@@ -1396,7 +1473,7 @@ test "loadStartupState defaults fast mode off and requires bound explicit prefer
     defer std.testing.allocator.free(codex_root);
 
     const fixture = try std.testing.allocator.print(
-        "{{\"workspaces\":{{\"{s}\":{{\"model\":\"openai/gpt-5\"}},\"{s}\":{{\"fast_mode\":false}},\"{s}\":{{\"model\":\"zai/glm-5.3\",\"fast_mode\":true}},\"{s}\":{{\"model\":\"provider/fast-toggle\",\"fast_mode\":true,\"fast_mode_model_bound\":true}},\"{s}\":{{\"provider\":\"codex\",\"codex_model\":\"gpt-5.4-mini\"}}}}}}\n",
+        "{{\"provider\":\"gateway\",\"workspaces\":{{\"{s}\":{{\"model\":\"openai/gpt-5\"}},\"{s}\":{{\"fast_mode\":false}},\"{s}\":{{\"model\":\"zai/glm-5.3\",\"fast_mode\":true}},\"{s}\":{{\"model\":\"provider/fast-toggle\",\"fast_mode\":true,\"fast_mode_model_bound\":true}},\"{s}\":{{\"provider\":\"codex\",\"codex_model\":\"gpt-5.4-mini\"}}}}}}\n",
         .{ configured_root, disabled_root, legacy_fast_root, bound_fast_root, codex_root },
     );
     defer std.testing.allocator.free(fixture);
@@ -1458,18 +1535,21 @@ test "loadStartupState resolves slash menu categories default and explicit false
     var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "HOME", .value = home_root }});
     defer env.deinit();
 
+    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"gateway\"}\n");
     var initial = try loadStartupStateForWorkspace(std.testing.allocator, workspace_root, "default-model", 25);
     defer initial.deinit(std.testing.allocator);
     try std.testing.expect(initial.slash_menu_categories);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"slash_menu_categories\":false}\n");
+    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"gateway\",\"slash_menu_categories\":false}\n");
     var hidden = try loadStartupStateForWorkspace(std.testing.allocator, workspace_root, "default-model", 25);
     defer hidden.deinit(std.testing.allocator);
     try std.testing.expect(!hidden.slash_menu_categories);
 }
 
 test "loadStartupState resolves max_agent_steps default zero and positive values" {
-    var env = try TestEnv.install(std.testing.allocator, &.{});
+    // D-18: startup needs a selected provider, so this test names the gateway
+    // explicitly instead of relying on the removed implicit default.
+    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "FX_PROVIDER", .value = "gateway" }});
     defer env.deinit();
 
     var tmp = std.testing.tmpDir(.{});
@@ -1502,7 +1582,7 @@ test "loadStartupState resolves max_agent_steps default zero and positive values
 }
 
 test "loadStartupState resolves max_tool_result_bytes default and explicit values" {
-    var env = try TestEnv.install(std.testing.allocator, &.{});
+    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "FX_PROVIDER", .value = "gateway" }});
     defer env.deinit();
 
     var tmp = std.testing.tmpDir(.{});
@@ -1527,7 +1607,7 @@ test "loadStartupState resolves max_tool_result_bytes default and explicit value
 }
 
 test "loadStartupState falls back to auto for invalid first_call_tool_choice" {
-    var env = try TestEnv.install(std.testing.allocator, &.{});
+    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "FX_PROVIDER", .value = "gateway" }});
     defer env.deinit();
 
     var tmp = std.testing.tmpDir(.{});
@@ -1556,7 +1636,7 @@ test "loadStartupState diagnoses the retired fuzzy skill setting" {
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"skill_match_fuzzy\":true}");
+    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"gateway\",\"skill_match_fuzzy\":true}");
 
     var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "HOME", .value = home_root }});
     defer env.deinit();

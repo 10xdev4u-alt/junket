@@ -194,6 +194,44 @@ the strip, not secrecy. D-16's sentence about a half-stripped fork stays true
 as a statement about what the binary does, and it is now recorded in the
 README's status table instead of enforced by visibility.
 
+## D-18 — Exactly one configured connection is the default provider
+
+When nothing names a provider — no `--provider`/`FX_PROVIDER`, and no
+`provider` in the settings — fx selects the single configured connection
+when the settings define exactly one. It uses that connection's saved
+model, else its first declared model; a model for the run
+(`--model`/`FX_MODEL`) still wins for that run. Several connections
+defined is an error: fx refuses to start and prints the existing
+configured-connection guidance (save a model under `"models"` in
+`~/.fx/settings.json`, or set one for the run with `--model` or
+`FX_MODEL`). An explicit provider and a settings `provider` keep their
+precedence, and the gateway's compiled default model is no longer the
+fallback on this path.
+
+Zero connections is not the same error: a fresh profile must start, or
+the onboarding that adds the first connection can never run. Startup
+(`loadStartupStatus`, `loadStartupState`) therefore keeps the historical
+gateway placeholder — the run model, else the compiled default — in its
+status fields until a provider is chosen; the first request on that
+profile still stops on the missing credential, as it did before this
+decision. `selectProviderModel` itself stays strict, so no request path
+gains an implicit provider.
+
+*Why:* a single-connection install — one local model, say — should work
+out of the box with no further choice to make, and matches the libfx
+invariant that a host runtime uses exactly one definition. Guessing
+among several connections is different: silently sending the first turn
+to whichever entry happens to be first in the file is a billing
+surprise, so several is an error, not a pick. Requiring an explicit
+choice always (the rejected alternative) is simpler, but makes a user
+with one obvious connection fix a configuration error on first run for
+no benefit.
+
+This is the commit where fresh-user behaviour moves: before it, a fresh
+run with nothing configured started on the builtin gateway and its
+compiled default model; from this commit, a profile with one connection
+selects it, and a profile with several stops with the guidance above
+instead of guessing.
 
 ## Open (not decided here)
 

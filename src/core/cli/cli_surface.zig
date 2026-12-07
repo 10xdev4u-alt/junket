@@ -1324,15 +1324,15 @@ const CliTeamValidationContext = struct {
     }
 };
 
-/// Whether AI Gateway is the saved provider with a model for it.
+/// Whether AI Gateway is the effective provider, by
+/// `selectProviderModel`'s rules, with a model for it.
 fn gatewayReadyForTeams(alloc: Allocator, cfg: Config) bool {
     const workspace_root = io_mod.realpathAlloc(alloc, ".") catch return false;
     defer alloc.free(workspace_root);
     var settings = config_runtime.loadMergedSettings(alloc, workspace_root) catch return false;
     defer settings.deinit(alloc);
-    const provider: model_provider.ProviderId = settings.provider orelse .gateway;
-    if (!provider.eql(.gateway)) return false;
-    return if (config_runtime.selectProviderModel(cfg.default_model, &settings, .gateway, null)) |_| true else |_| false;
+    const selection = config_runtime.selectProviderModel(cfg.default_model, &settings, null, null) catch return false;
+    return selection.provider.eql(.gateway);
 }
 
 fn validateCliTeamCredential(
@@ -1665,8 +1665,15 @@ fn activateProviderSelectionFallible(
         try prepareCredentialUnlessHungUp(alloc, cfg, &sign_in_transport, &hangup_watch, target, preferred_source);
     defer if (prepared_credential) |*credential| credential.deinit(alloc);
 
-    const previous_provider: model_provider.ProviderId = settings.provider orelse .gateway;
-    const already_selected = previous_provider.eql(target);
+    // The previously effective provider follows `selectProviderModel`'s
+    // rules — `settings.provider`, else the single configured connection —
+    // instead of defaulting to Gateway when the settings name none. When
+    // that selection has no model, the settings' own provider is still the
+    // one a switch notice can name; with neither, there is no previous
+    // provider to switch back from, so the notice compares against `target`.
+    const effective_selection = config_runtime.selectProviderModel(cfg.default_model, &settings, null, null) catch null;
+    const previous_provider: ?model_provider.ProviderId = if (effective_selection) |selection| selection.provider else settings.provider;
+    const already_selected = previous_provider != null and previous_provider.?.eql(target);
     // A selected provider without a persisted model still needs one chosen
     // below; FX_MODEL only covers a single run, so it does not count here.
     const has_persisted_model = if (config_runtime.selectProviderModel(cfg.default_model, &settings, target, null)) |_| true else |_| false;
@@ -1802,7 +1809,9 @@ fn activateProviderSelectionFallible(
         .outcome => {},
     }
     if (out_switch_notice) |dest| {
-        dest.line = try formatLoginProviderSwitchNotice(alloc, previous_provider, target, selected_model);
+        if (previous_provider) |previous| {
+            dest.line = try formatLoginProviderSwitchNotice(alloc, previous, target, selected_model);
+        }
     }
     // As `fx login` does once it signed in: the sign-outs a refused retry
     // before the sign-in left kept go again.

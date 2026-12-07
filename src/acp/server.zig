@@ -5720,7 +5720,7 @@ test "initialize sent again after a cancel in its catalog wait frees what the fi
     try home.dir.createDirPath(io, ".fx");
     try home.dir.writeFile(io, .{
         .sub_path = ".fx/settings.json",
-        .data = "{\"permission\":{\"bash\":{\"rm -rf *\":\"deny\"}},\"provider_order\":[\"azure\"],\"review_model\":\"openai/test-review-model\"}",
+        .data = "{\"provider\":\"gateway\",\"permission\":{\"bash\":{\"rm -rf *\":\"deny\"}},\"provider_order\":[\"azure\"],\"review_model\":\"openai/test-review-model\"}",
     });
     // A directory beside the workspace, so each try sets workspace access.
     var extra = std.testing.tmpDir(.{});
@@ -5823,6 +5823,10 @@ test "ACP initialize reads the fx login from the Keychain once, and every later 
     var home: @import("../core/auth/stored_login_testing.zig").StoredLoginHome = undefined;
     try home.install(alloc);
     defer home.deinit();
+    try home.tmp.dir.writeFile(io_mod.getIo(), .{
+        .sub_path = ".fx/settings.json",
+        .data = "{\"provider\":\"gateway\"}",
+    });
     const login = "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
         "\"access_token\":\"keychain-access\",\"refresh_token\":\"refresh\",\"expires_at_ms\":4102444800000," ++
         "\"scope\":\"openid offline_access\",\"token_type\":\"Bearer\",\"team_id\":\"team_fixture\"}";
@@ -5897,6 +5901,10 @@ test "ACP initialize answers while a slow skill directory loads, and a prompt se
     var home = std.testing.tmpDir(.{});
     defer home.cleanup();
     try home.dir.createDirPath(io, ".fx/skills/slow-skill");
+    try home.dir.writeFile(io, .{
+        .sub_path = ".fx/settings.json",
+        .data = "{\"provider\":\"gateway\"}",
+    });
     try home.dir.writeFile(io, .{
         .sub_path = ".fx/skills/slow-skill/SKILL.md",
         .data = "---\nname: slow-skill\ndescription: Found behind a slow directory.\n---\nbody\n",

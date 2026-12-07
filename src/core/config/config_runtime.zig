@@ -423,13 +423,35 @@ pub const ModelSelectionError = error{
 /// default; `run_model` (--model or FX_MODEL) wins over the Google default for
 /// this run. Codex, Grok, and custom connections have no default and accept
 /// `run_model` only. The result borrows from its arguments.
+///
+/// When neither `provider_override` nor `settings.provider` names a provider,
+/// the configured connections decide (docs/DECISIONS.md D-18): exactly one
+/// definition selects that connection, bound to it, with `run_model` first,
+/// then its saved model, then its first declared model. None or several fail
+/// with `ConfiguredModelNotSelected`, whose guidance
+/// (`modelNotSelectedMessage`) is the existing configured-connection one.
+/// `default_model` is not consulted on that path.
 pub fn selectProviderModel(
     default_model: []const u8,
     settings: *const Settings,
     provider_override: ?model_provider.ProviderId,
     run_model: ?[]const u8,
 ) ModelSelectionError!model_provider.ProviderSelection {
-    const provider = provider_override orelse settings.provider orelse .gateway;
+    if (provider_override == null and settings.provider == null) {
+        const registry = settings.providers orelse configured_provider.Registry{};
+        if (registry.definitions.len != 1) return error.ConfiguredModelNotSelected;
+        const definition = &registry.definitions[0];
+        const parsed = model_provider.parse(definition.id) orelse return error.ConfiguredModelNotSelected;
+        if (parsed != .configured) return error.ConfiguredModelNotSelected;
+        // The definition came from this registry, so binding its name cannot
+        // fail; the failures it reports name no model to fall back to here.
+        const provider = parsed.bind(registry) catch return error.ConfiguredModelNotSelected;
+        const model = run_model orelse settings.models.get(provider) orelse
+            configured_provider.firstDeclaredModel(definition) orelse
+            return error.ConfiguredModelNotSelected;
+        return .{ .provider = provider, .model = model };
+    }
+    const provider = provider_override orelse settings.provider.?;
     const model = settings.models.get(provider) orelse switch (provider) {
         .gateway => default_model,
         .codex => run_model orelse return error.CodexModelNotSelected,
@@ -5702,6 +5724,73 @@ test "selectProviderModel picks the Google default model when none is saved" {
     const selection = try selectProviderModel("default/model", &missing_google, null, null);
     try std.testing.expectEqual(model_provider.ProviderId.google, selection.provider);
     try std.testing.expectEqualStrings("gemini-4-neon", selection.model);
+}
+
+test "selectProviderModel auto-defaults to the single configured connection" {
+    const alloc = std.testing.allocator;
+    var registry = try configured_provider.Registry.parse_json(alloc,
+        \\{"local":{"protocol":"openai-chat-completions","base_url":"http://localhost:11434/v1","auth":{"type":"none"},"model_metadata":{"local-model":{},"second-model":{}}}}
+    );
+    var settings = Settings{ .providers = registry };
+    defer settings.deinit(alloc);
+    registry = .{};
+
+    // One definition: that connection, bound, with its first declared model.
+    // The gateway default is not consulted on this path.
+    const auto = try selectProviderModel("default/model", &settings, null, null);
+    try std.testing.expect(auto.provider == .configured);
+    try std.testing.expectEqualStrings("local", auto.provider.label());
+    try std.testing.expect(auto.provider.configured.binding != null);
+    try std.testing.expectEqualStrings("local-model", auto.model);
+
+    // A saved model for the chosen connection wins over the declared one.
+    try settings.models.putCopy(alloc, auto.provider, "saved-model");
+    const saved = try selectProviderModel("default/model", &settings, null, null);
+    try std.testing.expectEqualStrings("saved-model", saved.model);
+
+    // A run model overrides the saved one for this run.
+    const run = try selectProviderModel("default/model", &settings, null, "run-model");
+    try std.testing.expectEqualStrings("run-model", run.model);
+
+    // An explicit provider still wins over the single definition.
+    const explicit = try selectProviderModel("default/model", &settings, .codex, "gpt-run");
+    try std.testing.expectEqual(model_provider.ProviderId.codex, explicit.provider);
+    try std.testing.expectEqualStrings("gpt-run", explicit.model);
+}
+
+test "selectProviderModel does not auto-default with zero or several configured connections" {
+    const alloc = std.testing.allocator;
+
+    const none = Settings{};
+    try std.testing.expectError(
+        error.ConfiguredModelNotSelected,
+        selectProviderModel("default/model", &none, null, null),
+    );
+    // A run model names a model, not a connection, so it cannot rescue this.
+    try std.testing.expectError(
+        error.ConfiguredModelNotSelected,
+        selectProviderModel("default/model", &none, null, "run-model"),
+    );
+
+    var registry = try configured_provider.Registry.parse_json(alloc,
+        \\{"local":{"protocol":"openai-chat-completions","base_url":"http://localhost:11434/v1","auth":{"type":"none"},"model_metadata":{"local-model":{}}},"remote":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"remote-model":{}}}}
+    );
+    var several = Settings{ .providers = registry };
+    defer several.deinit(alloc);
+    registry = .{};
+    try std.testing.expectError(
+        error.ConfiguredModelNotSelected,
+        selectProviderModel("default/model", &several, null, null),
+    );
+    try std.testing.expectError(
+        error.ConfiguredModelNotSelected,
+        selectProviderModel("default/model", &several, null, "run-model"),
+    );
+
+    // The failure reuses the existing configured-connection guidance.
+    const guidance = modelNotSelectedMessage(error.ConfiguredModelNotSelected).?;
+    try std.testing.expect(std.mem.find(u8, guidance, "\"models\" in ~/.fx/settings.json") != null);
+    try std.testing.expect(std.mem.find(u8, guidance, "--model or FX_MODEL") != null);
 }
 
 test "modelNotSelectedMessage names the provider and both ways to recover" {
