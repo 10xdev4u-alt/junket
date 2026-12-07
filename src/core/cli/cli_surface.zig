@@ -41,9 +41,6 @@ const gateway_provider = @import("../gateway/gateway_provider.zig");
 const model_catalog = @import("../gateway/model_catalog.zig");
 const catalog_failure_text = @import("../gateway/catalog_failure_text.zig");
 const model_catalog_metadata = @import("../gateway/model_catalog_metadata.zig");
-const token_pass = @import("../gateway/token_pass.zig");
-const token_pass_memory = @import("../gateway/token_pass_memory.zig");
-const token_pass_check = @import("../gateway/token_pass_check.zig");
 const model_capabilities = @import("../config/model_capabilities.zig");
 const provider_set = @import("../gateway/provider_set.zig");
 const execution_process_provider = @import("../execution/process_provider.zig");
@@ -1399,18 +1396,6 @@ fn writeHostManagedAuthResult(deps: RunDeps) !void {
     try writeStdout(deps, "\n");
 }
 
-const team_credits_poll_ms: u64 = 10;
-
-const TokenPassLoginNotice = struct {
-    active: bool = false,
-    line: ?[]u8 = null,
-
-    fn deinit(self: *TokenPassLoginNotice, alloc: Allocator) void {
-        if (self.line) |line| alloc.free(line);
-        self.* = .{};
-    }
-};
-
 const ProviderSwitchLoginNotice = struct {
     line: ?[]u8 = null,
 
@@ -1444,90 +1429,6 @@ fn formatLoginProviderSwitchNotice(
     );
 }
 
-const CliTeamCreditsTask = struct {
-    alloc: Allocator,
-    provider: gateway_provider.CreditsProvider,
-    credential: ?[]const u8,
-    credential_source: credentials.Source,
-    tenant: ?[]const u8,
-    cancel: std.atomic.Value(bool) = .init(false),
-    done: std.atomic.Value(bool) = .init(false),
-    snapshot: output_contracts.CreditsSnapshot = .{},
-
-    fn run(self: *CliTeamCreditsTask) void {
-        self.snapshot = self.provider.fetch(self.alloc, .{
-            .credential = self.credential,
-            .credential_source = self.credential_source,
-            .tenant = self.tenant,
-            .cancel_flag = &self.cancel,
-        });
-        self.done.store(true, .release);
-    }
-};
-
-/// Waits until `task` is done, `wait_ms` passes (`RULES.md` R2.3), or the
-/// terminal hangs up. The last two cancel the task's request.
-fn waitForTeamCredits(task: *CliTeamCreditsTask, hung_up: *const std.atomic.Value(bool), wait_ms: i64) void {
-    const deadline = io_mod.awakeMilliTimestamp() + wait_ms;
-    while (!task.done.load(.acquire)) {
-        if (hung_up.load(.seq_cst) or io_mod.awakeMilliTimestamp() >= deadline) {
-            task.cancel.store(true, .seq_cst);
-            return;
-        }
-        // The task and the hang-up watch only set flags, so the wait polls them.
-        io_mod.sleep(team_credits_poll_ms * std.time.ns_per_ms);
-    }
-}
-
-test "the wait for a team's credits ends at once when the terminal hung up" {
-    var task: CliTeamCreditsTask = .{
-        .alloc = std.testing.allocator,
-        .provider = gateway_provider.unavailable_credits_provider,
-        .credential = null,
-        .credential_source = .fx_login,
-        .tenant = null,
-    };
-    const long_wait_ms: i64 = 10_000;
-    var hung_up = std.atomic.Value(bool).init(false);
-    // A task that is done ends the wait without a cancel.
-    task.done.store(true, .release);
-    waitForTeamCredits(&task, &hung_up, long_wait_ms);
-    try std.testing.expect(!task.cancel.load(.seq_cst));
-    // A hang-up ends the wait for a task that never answers, long before its budget.
-    task.done.store(false, .release);
-    hung_up.store(true, .seq_cst);
-    const started_ms = io_mod.awakeMilliTimestamp();
-    waitForTeamCredits(&task, &hung_up, long_wait_ms);
-    try std.testing.expect(io_mod.awakeMilliTimestamp() - started_ms < long_wait_ms);
-    try std.testing.expect(task.cancel.load(.seq_cst));
-}
-
-fn catalogHasTokenPassMarks(entries: []const model_catalog.ModelCatalogEntry) bool {
-    for (entries) |entry| {
-        if (entry.token_pass) return true;
-    }
-    return false;
-}
-
-fn saveCliTokenPassAnswer(
-    alloc: Allocator,
-    credential: credentials.Credential,
-    answer: token_pass.Answer,
-) void {
-    const home = io_mod.homeDir() orelse return;
-    const named = token_pass_check.name(
-        alloc,
-        credential.source,
-        credential.token,
-        credential.accountId(),
-        credential.gatewayTeam(),
-    ) orelse return;
-    const id = named.saved_as orelse return;
-    token_pass_memory.save(alloc, home, &id, answer) catch |err| {
-        debug_trace.logf("token_pass", "saved answer not written err={s}", .{@errorName(err)});
-    };
-}
-
 fn activateProviderSelection(
     alloc: Allocator,
     cfg: Config,
@@ -1535,10 +1436,9 @@ fn activateProviderSelection(
     target: model_provider.ProviderId,
     caller: ProviderActivationCaller,
     exact_source: ?credentials.Source,
-    out_token_pass: ?*TokenPassLoginNotice,
     out_switch_notice: ?*ProviderSwitchLoginNotice,
 ) !bool {
-    return activateProviderSelectionFallible(alloc, cfg, deps, target, caller, exact_source, out_token_pass, out_switch_notice) catch |err| {
+    return activateProviderSelectionFallible(alloc, cfg, deps, target, caller, exact_source, out_switch_notice) catch |err| {
         switch (err) {
             error.CredentialStorageUnavailable,
             error.CredentialTemporarilyUnavailable,
@@ -1702,7 +1602,6 @@ fn activateProviderSelectionFallible(
     target: model_provider.ProviderId,
     caller: ProviderActivationCaller,
     exact_source: ?credentials.Source,
-    out_token_pass: ?*TokenPassLoginNotice,
     out_switch_notice: ?*ProviderSwitchLoginNotice,
 ) !bool {
     const workspace_root = try io_mod.realpathAlloc(alloc, ".");
@@ -1825,28 +1724,6 @@ fn activateProviderSelectionFallible(
         });
         return false;
     };
-    var credits_task: CliTeamCreditsTask = undefined;
-    var credits_future: ?std.Io.Future(void) = null;
-    if (comptime !builtin.single_threaded) {
-        if (out_token_pass != null and target == .gateway and credential != null) {
-            if (cfg.provider_set.select(.gateway).credits) |credits_provider| {
-                credits_task = .{
-                    .alloc = alloc,
-                    .provider = credits_provider,
-                    .credential = credential.?.token,
-                    .credential_source = credential.?.source,
-                    .tenant = credential.?.gatewayTeam(),
-                };
-                credits_future = io_mod.getIo().concurrent(CliTeamCreditsTask.run, .{&credits_task}) catch null;
-            }
-        }
-    }
-    defer if (credits_future) |*future| {
-        credits_task.cancel.store(true, .seq_cst);
-        future.await(io_mod.getIo());
-        credits_task.snapshot.deinit(alloc);
-    };
-
     const fetch_result = model_catalog.fetchWithPublicFallback(catalog_provider, alloc, .{
         .access = if (cfg.auth_mode == .host_managed)
             .host_managed
@@ -1922,40 +1799,6 @@ fn activateProviderSelectionFallible(
     }
     if (out_switch_notice) |dest| {
         dest.line = try formatLoginProviderSwitchNotice(alloc, previous_provider, target, selected_model);
-    }
-    if (out_token_pass) |dest| {
-        if (target == .gateway and credential != null) {
-            var credits_snapshot: ?output_contracts.CreditsSnapshot = null;
-            defer if (credits_snapshot) |*snapshot| snapshot.deinit(alloc);
-            if (credits_future) |*future| {
-                waitForTeamCredits(&credits_task, &hangup_watch.hung_up, auth_runtime.default_team_credits_wait_ms);
-                const finished_in_time = credits_task.done.load(.acquire);
-                future.await(io_mod.getIo());
-                credits_future = null;
-                if (finished_in_time) {
-                    credits_snapshot = credits_task.snapshot;
-                } else {
-                    credits_task.snapshot.deinit(alloc);
-                }
-            }
-            // The terminal hung up while the credits waited: fx saves no
-            // Token Pass answer and exits quietly.
-            if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
-            const catalog_has_marks = catalogHasTokenPassMarks(loaded.catalog.items);
-            const credits_answer = if (credits_snapshot) |snapshot| token_pass_check.answerOf(snapshot) else null;
-            const remaining = if (credits_snapshot) |snapshot|
-                if (snapshot.token_pass) |credit| credit.remaining else null
-            else
-                null;
-            if (credits_answer orelse (if (catalog_has_marks) token_pass.Answer.has_pass else null)) |answer| {
-                saveCliTokenPassAnswer(alloc, credential.?.*, answer);
-            }
-            const notice = token_pass.resolveTeamNotice(credits_answer, remaining, catalog_has_marks);
-            dest.* = .{
-                .active = notice == .active,
-                .line = try token_pass.formatTeamNotice(alloc, notice, .plain),
-            };
-        }
     }
     // As `fx login` does once it signed in: the sign-outs a refused retry
     // before the sign-in left kept go again.
@@ -2214,8 +2057,6 @@ fn runNonInteractiveWithDeps(
                 try writeProviderLoginFailure(alloc, deps, login_provider, .provider_login, err);
                 return .handled_failure;
             };
-            var token_pass_notice: TokenPassLoginNotice = .{};
-            defer token_pass_notice.deinit(alloc);
             var switch_notice: ProviderSwitchLoginNotice = .{};
             defer switch_notice.deinit(alloc);
             if (!try activateProviderSelection(
@@ -2225,20 +2066,13 @@ fn runNonInteractiveWithDeps(
                 login_provider,
                 .provider_login,
                 if (login_provider == .gateway) .fx_login else null,
-                if (login_provider == .gateway) &token_pass_notice else null,
                 &switch_notice,
             )) return .handled_failure;
             retryKeptSignOuts(alloc, cfg, deps, login_provider);
             switch (login_provider) {
                 .gateway => {
                     try writeStdout(deps, "Signed in to Vercel.\n");
-                    if (!token_pass_notice.active) {
-                        try writeStdout(deps, "AI Gateway access may still require billing or API setup for the selected account.\n");
-                    }
-                    if (token_pass_notice.line) |line| {
-                        try writeStdout(deps, line);
-                        try writeStdout(deps, "\n");
-                    }
+                    try writeStdout(deps, "AI Gateway access may still require billing or API setup for the selected account.\n");
                 },
                 .codex => try writeStdout(deps, "Signed in with Codex.\n"),
                 .grok => try writeStdout(deps, "Signed in with Grok.\n"),
@@ -2450,8 +2284,6 @@ fn runNonInteractiveWithDeps(
                 try writeStderr(deps, warning);
                 return .handled_success;
             }
-            var token_pass_notice: TokenPassLoginNotice = .{};
-            defer token_pass_notice.deinit(alloc);
             var switch_notice: ProviderSwitchLoginNotice = .{};
             defer switch_notice.deinit(alloc);
             if (!try activateProviderSelection(
@@ -2461,13 +2293,8 @@ fn runNonInteractiveWithDeps(
                 .gateway,
                 .provider_login,
                 .fx_login,
-                &token_pass_notice,
                 &switch_notice,
             )) return .handled_failure;
-            if (token_pass_notice.line) |line| {
-                try writeStdout(deps, line);
-                try writeStdout(deps, "\n");
-            }
             try switch_notice.write(deps);
             return .handled_success;
         },
@@ -2481,7 +2308,7 @@ fn runNonInteractiveWithDeps(
                 return usage_failure;
             };
             configureCommandTrace(alloc);
-            const activated = activateProviderSelection(alloc, cfg, deps, target, .provider_command, null, null, null) catch |err| switch (err) {
+            const activated = activateProviderSelection(alloc, cfg, deps, target, .provider_command, null, null) catch |err| switch (err) {
                 error.UnknownConfiguredProvider => return usage_failure,
                 else => return err,
             };
@@ -3234,7 +3061,6 @@ fn runGooglePlanLogin(alloc: Allocator, cfg: Config, deps: RunDeps) !RunResult {
         .google,
         .provider_login,
         .google_subscription,
-        null,
         &switch_notice,
     )) return .handled_failure;
     retryKeptSignOuts(alloc, cfg, deps, .google);
@@ -8976,7 +8802,7 @@ test "runIfRequested credits renders through the configured provider" {
     try std.testing.expectEqual(@as(usize, 1), probe.calls);
     try std.testing.expect(probe.saw_expected_input);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"credits\",\"balance\":\"10\",\"used\":\"2\",\"plan\":\"pro\",\"token_pass\":null}\n",
+        "{\"kind\":\"credits\",\"balance\":\"10\",\"used\":\"2\",\"plan\":\"pro\"}\n",
         capture.stdout.written(),
     );
 }
@@ -9739,7 +9565,6 @@ test "activateProviderSelection reports switch notice when switching back to gat
         .gateway,
         .provider_login,
         null,
-        null,
         &notice1,
     ));
     try std.testing.expectEqualStrings(
@@ -9757,7 +9582,6 @@ test "activateProviderSelection reports switch notice when switching back to gat
         capture2.deps(),
         .gateway,
         .provider_login,
-        null,
         null,
         &notice2,
     ));

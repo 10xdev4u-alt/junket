@@ -30,8 +30,6 @@ pub const Result = struct {
     snapshot: output_contracts.CreditsSnapshot,
     /// The credential the lookup renewed, for the caller to adopt.
     renewed: ?credentials.Credential = null,
-    /// The caller's epoch when this lookup's request started.
-    epoch: u32 = 0,
 
     /// Releases everything with `std.heap.c_allocator`, which allocated it.
     pub fn deinit(self: *Result) void {
@@ -43,12 +41,9 @@ pub const Result = struct {
 
 pub const Lookup = struct {
     task: ?*Task = null,
-    /// The epoch the caller passed when the running lookup's task started.
-    epoch: u32 = 0,
 
     /// Copies `input` and `renewal`, then fetches in a `std.Io` task. Returns
-    /// `.busy` while an earlier lookup runs. The result carries `epoch`, so
-    /// the caller can tell a reply for an earlier credential.
+    /// `.busy` while an earlier lookup runs.
     /// `provider.context` and the renewal transport's context must outlive
     /// the lookup.
     pub fn start(
@@ -56,11 +51,9 @@ pub const Lookup = struct {
         provider: gateway_provider.CreditsProvider,
         input: gateway_provider.CreditsLookupInput,
         renewal: ?Renewal,
-        epoch: u32,
     ) !Start {
         if (self.task != null) return .busy;
         self.task = try Task.start(provider, input, renewal);
-        self.epoch = epoch;
         return .started;
     }
 
@@ -70,9 +63,7 @@ pub const Lookup = struct {
         const task = self.task orelse return null;
         if (!task.done.isSet()) return null;
         self.task = null;
-        var result = task.finish();
-        result.epoch = self.epoch;
-        return result;
+        return task.finish();
     }
 
     /// The running lookup's wake count, or 0 when none runs. A waiter reads
@@ -220,10 +211,7 @@ const Task = struct {
 
     fn finished(self: *Task) void {
         self.done.set(io_mod.getIo());
-        // After `done`, so a reader that sees the line can take the result
-        // (`tests/e2e/cli.test.ts` "fx ask --no-save starts on the saved Token
-        // Pass answer and leaves it as it was when the check answers otherwise
-        // or late").
+        // After `done`, so a reader that sees the line can take the result.
         debug_trace.logf("credits", "lookup finished", .{});
         self.wakeWaiters();
     }
@@ -265,7 +253,7 @@ test "credits lookup hands over its finished snapshot once" {
     try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{
         .credential = &credential,
         .tenant = "tenant",
-    }, null, 0));
+    }, null));
     // The lookup owns copies, so the caller's buffers may change at once.
     @memset(&credential, 'x');
     try std.testing.expect(lookup.take() == null);
@@ -285,14 +273,14 @@ test "credits lookup reports busy while one runs" {
     var lookup: Lookup = .{};
     defer lookup.deinit();
 
-    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null, 0));
-    try std.testing.expectEqual(Start.busy, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null, 0));
+    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null));
+    try std.testing.expectEqual(Start.busy, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null));
 
     fake.release();
     var result = takeWhenDone(&lookup);
     result.deinit();
     try std.testing.expectEqual(@as(usize, 1), fake.calls.load(.seq_cst));
-    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null, 0));
+    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null));
 }
 
 test "credits lookup wakes a waiter when it finishes, and a wait with none running returns at once" {
@@ -306,7 +294,7 @@ test "credits lookup wakes a waiter when it finishes, and a wait with none runni
     try lookup.awaitFinish(lookup.wakeCount(), wait_ms);
     try std.testing.expect(io_mod.awakeMilliTimestamp() - started_ms < @divTrunc(wait_ms, 2));
 
-    _ = try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null, 0);
+    _ = try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null);
     const seen = lookup.wakeCount();
     const releaser = try std.Thread.spawn(.{}, HeldCredits.releaseOnceWaiting, .{ &fake, &lookup.task.?.sleepers, 2 * wait_ms });
     started_ms = io_mod.awakeMilliTimestamp();
@@ -324,7 +312,7 @@ test "credits lookup at exit is cancelled and left running instead of waited for
     var fake: HeldCredits = .{ .ignores_cancel = true };
     var lookup: Lookup = .{};
 
-    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null, 0));
+    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null));
     while (fake.calls.load(.seq_cst) == 0) std.Thread.yield() catch {};
     const task = lookup.task.?;
     lookup.leaveForExit();
@@ -343,7 +331,7 @@ test "credits lookup shutdown cancels a stalled fetch and waits for it" {
     var fake: HeldCredits = .{};
     var lookup: Lookup = .{};
 
-    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null, 0));
+    try std.testing.expectEqual(Start.started, try lookup.start(fake.provider(), .{ .credential = null, .tenant = null }, null));
     while (fake.calls.load(.seq_cst) == 0) std.Thread.yield() catch {};
     lookup.deinit();
 
@@ -391,7 +379,7 @@ test "credits lookup ends a cancelled sign-in renewal as a cancel, with no failu
         .transport = CancelledRenewal.provider,
         .source = .fx_login,
         .account_id = null,
-    }, 0));
+    }));
     var result = takeWhenDone(&lookup);
     defer result.deinit();
     try std.testing.expect(result.snapshot.err_message == null);
@@ -451,7 +439,7 @@ test "credits lookup deinit ends a renewal that stalls before its send as a canc
         .transport = renewal.provider(),
         .source = .fx_login,
         .account_id = null,
-    }, 0));
+    }));
     var polls: usize = 0;
     while (!renewal.entered.load(.seq_cst) and polls < StallBeforeRenewalSend.max_polls) : (polls += 1) {
         // A failed yield only skips one pause before the next poll.

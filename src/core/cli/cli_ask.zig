@@ -49,9 +49,6 @@ const agent_run_flags = @import("agent_run_flags.zig");
 const flag_placement = @import("flag_placement.zig");
 const model_capabilities = @import("../config/model_capabilities.zig");
 const model_provider = @import("../config/model_provider.zig");
-const token_pass = @import("../gateway/token_pass.zig");
-const token_pass_team = @import("../gateway/token_pass_team.zig");
-const token_pass_check = @import("../gateway/token_pass_check.zig");
 const builtin_commands = @import("../../builtins/commands.zig");
 const cli_flags = @import("cli_flags.zig");
 const output_contracts = @import("../output/output_contracts.zig");
@@ -1946,7 +1943,6 @@ const AskExitScope = struct {
     presenter: ?*?ask_presentation.Runtime = null,
     ctx: ?*AskContext = null,
     routed_credential: ?*?credentials.Credential = null,
-    token_pass_run: ?*?token_pass_check.Check = null,
     restored_image_catalog: ?[]types.ImageAttachment = null,
     current_images: ?[]types.ImageAttachment = null,
     delete_unreferenced_images: bool = false,
@@ -1967,9 +1963,6 @@ const AskExitScope = struct {
         }
         if (self.current_images) |imgs| types.freeImageAttachmentSlice(self.alloc, imgs);
         if (self.restored_image_catalog) |cat| types.freeImageAttachmentSlice(self.alloc, cat);
-        if (self.token_pass_run) |tp_ptr| {
-            if (tp_ptr.*) |*check| check.finish(self.alloc, "ask_finished");
-        }
         if (self.routed_credential) |cred_ptr| {
             if (cred_ptr.*) |*cred| cred.deinit(self.alloc);
         }
@@ -2277,7 +2270,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
             break :routed &routed_credential.?;
         };
         // A Ctrl-C after the resumed session's refresh sent ends the run here,
-        // before the Token Pass check or the image catalog starts.
+        // before the image catalog starts.
         try ctx.checkCancellation();
         ctx.api_key = credential.token;
         ctx.gateway_team = credential.gatewayTeam();
@@ -2291,58 +2284,8 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
         );
     }
 
-    // A team with Token Pass starts a new session on the Token Pass default
-    // when nothing chose the model. The check refreshes the saved answer
-    // while the turn runs, and waits for it only when fx has none.
-    var token_pass_run: ?token_pass_check.Check = null;
-    scope.token_pass_run = &token_pass_run;
-    // Unit tests share the real provider bundles, so a test's check would ask
-    // AI Gateway, and a request it walked away from frees into the test
-    // allocator after the test ended.
-    const token_pass_source: ?credentials.Source = if (comptime std_builtin.is_test)
-        null
-    else if (ctx.provider == .gateway and cfg.auth_mode != .host_managed)
-        ctx.credential_source
-    else
-        null;
-    if (token_pass_source) |source| {
-        if (token_pass_check.name(alloc, source, ctx.api_key, ctx.account_id, ctx.gateway_team)) |named| {
-            token_pass_run = .{
-                .named = named,
-                .home = io_mod.homeDir(),
-                // A run that saves nothing (`--no-save`) leaves the saved answer as it was.
-                .use = if (options.save_session) .read_and_save else .read_only,
-            };
-            token_pass_run.?.begin(
-                alloc,
-                cfg.provider_set.select(.gateway).credits orelse gateway_provider.unavailable_credits_provider,
-                .{ .credential = ctx.api_key, .credential_source = source, .tenant = ctx.gateway_team },
-            );
-            const nothing_chose_model = startup.model_source == .compiled_default and
-                options.model_override == null and
-                ctx.requested_resume == null and
-                ctx.session.agent.history.items.len == 0;
-            if (nothing_chose_model) token_pass_run.?.awaitAnswer(alloc, null);
-            // Without an answer, the catalog's Token Pass marks can answer for
-            // the team; the turn reuses the catalog this loads.
-            if (nothing_chose_model and !token_pass_run.?.has_pass and !token_pass_run.?.answered) {
-                _ = resolveModelCapabilities(&ctx, alloc, ctx.model) catch |err| {
-                    debug_trace.logf("token_pass", "catalog not loaded for the start model err={s}", .{@errorName(err)});
-                };
-                _ = token_pass_run.?.observeCatalog(alloc);
-            }
-            if (token_pass_run.?.has_pass and nothing_chose_model) {
-                debug_trace.logf("token_pass", "start model={s}", .{token_pass.default_model});
-                ctx.model = token_pass.default_model;
-                // Token Pass credit pays only for standard speed.
-                if (options.fast_override == null) ctx.turn_settings.fast_mode = false;
-                if (options.ultrafast_override == null) ctx.turn_settings.ultrafast_mode = false;
-            }
-        }
-    }
-
     // The one point where the run's model and its catalog access are final:
-    // after sign-in and Token Pass, and before the first request. The effort
+    // after sign-in, and before the first request. The effort
     // check reads the model's real catalog here, and the run's choices are
     // saved only once the run goes ahead.
     if (options.effort_override) |effort| {
@@ -2673,22 +2616,13 @@ fn maybeStartAskTitleTask(
     const session_id = ctx.activeSessionId() orelse return null;
     const bundle = ctx.cfg.provider_set.select(ctx.provider);
     const provider_title_model = bundle.title_model orelse return null;
-    // A Token Pass session of a team with Token Pass titles itself with a
-    // Token Pass model the catalog marks, so the title waits for the catalog
-    // the turn would load anyway.
-    const title_model = if (ctx.provider == .gateway) title: {
-        _ = resolveModelCapabilities(ctx, ctx.alloc, ctx.model) catch |err| {
-            debug_trace.logf("token_pass", "catalog not loaded for the title model err={s}", .{@errorName(err)});
-        };
-        break :title token_pass_team.modelForSideCall(.title, ctx.model, provider_title_model);
-    } else provider_title_model;
     const agent_stream = bundle.agent_stream orelse return null;
     const excerpt = session_title_generation.promptExcerpt(prompt) orelse return null;
     // A custom connection may need no key; its adapter checks the one it gets.
     if (ctx.credential_source != .host_managed and ctx.credential_source != .configured and ctx.api_key.len == 0) return null;
     const task = session_title_generation.Task.create(.{
         .session_id = session_id,
-        .model = title_model,
+        .model = provider_title_model,
         .prompt_excerpt = excerpt,
         .api_key = if (ctx.api_key.len > 0) ctx.api_key else null,
         .gateway_team = ctx.gateway_team,
@@ -9602,30 +9536,6 @@ test "ask usage survives normal and typed error result capture" {
             .permission_required => try std.testing.expectEqualStrings("NonInteractivePermissionRequired", parsed.value.object.get("error").?.string),
         }
     }
-}
-
-test "fx ask in a test build asks AI Gateway for no Token Pass credits" {
-    const alloc = std.testing.allocator;
-    const CountingCredits = struct {
-        var calls: std.atomic.Value(usize) = .init(0);
-
-        fn fetch(_: ?*anyopaque, _: Allocator, _: gateway_provider.CreditsLookupInput) output_contracts.CreditsSnapshot {
-            _ = calls.fetchAdd(1, .seq_cst);
-            return .{};
-        }
-    };
-    CountingCredits.calls.store(0, .seq_cst);
-    var cfg = testConfig();
-    cfg.provider_set.gateway.credits = .{ .fetch_fn = CountingCredits.fetch };
-    var stdout_capture: TestCapture = .{};
-    defer stdout_capture.deinit(alloc);
-    var stderr_capture: TestCapture = .{};
-    defer stderr_capture.deinit(alloc);
-    var deps = testPromptRunDeps(&stdout_capture, &stderr_capture, testPresentKeyStartup);
-    deps.stdout_is_tty = TestTty.no;
-
-    try std.testing.expectEqual(@as(u8, 0), try runWithDeps(alloc, &.{ "--json", "--no-save", "hello" }, cfg, deps));
-    try std.testing.expectEqual(@as(usize, 0), CountingCredits.calls.load(.seq_cst));
 }
 
 /// A saved ask whose first two turns each leave a report to start the next

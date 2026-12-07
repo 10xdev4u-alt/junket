@@ -1,7 +1,6 @@
 const std = @import("std");
 const fmt_rt = @import("fmt_rt.zig");
 const text_utils = @import("text_utils.zig");
-const token_pass = @import("../gateway/token_pass.zig");
 
 const Allocator = std.mem.Allocator;
 const max_published_error_bytes: usize = 1024;
@@ -95,17 +94,8 @@ pub fn formatHttpErrorNotice(alloc: Allocator, status: std.http.Status, detail: 
 
     const title = httpErrorTitle(status_code);
     const body_source = message orelse (if (error_object == null and detail.len > 0) detail else title);
-    var body = try sanitizeExternalText(alloc, body_source, max_published_error_bytes);
+    const body = try sanitizeExternalText(alloc, body_source, max_published_error_bytes);
     errdefer alloc.free(body);
-    if (status_code == 403) {
-        if (message) |text| {
-            if (token_pass.deniedCause(text)) |cause| {
-                const with_rows = try fmt_rt.allocPrint(alloc, "{s}\n{s}", .{ body, token_pass.deniedActionRows(cause) });
-                alloc.free(body);
-                body = with_rows;
-            }
-        }
-    }
 
     var codes_out: std.Io.Writer.Allocating = .init(alloc);
     errdefer codes_out.deinit();
@@ -332,16 +322,13 @@ fn fuzzFormatHttpErrorNotice(_: void, smith: *std.testing.Smith) anyerror!void {
     var buffer: [4096]u8 = undefined;
     const detail = buffer[0..@intCast(smith.slice(&buffer))];
     const status: std.http.Status = @fromBackingInt(smith.valueRangeAtMost(u10, 100, 599));
-    // Every input also runs as a 403, the only status that adds Token Pass rows.
     for ([_]std.http.Status{ status, .forbidden }) |each| {
         const notice = try formatHttpErrorNotice(alloc, each, detail);
         defer notice.deinit(alloc);
-        // The provider's text is bounded and draws as it is; only the Token
-        // Pass rows fx writes after it start a new line.
         const first_line = notice.body[0 .. std.mem.findScalar(u8, notice.body, '\n') orelse notice.body.len];
         try std.testing.expect(first_line.len <= max_published_error_bytes);
         try std.testing.expect(text_utils.isTerminalSafe(first_line));
-        if (each != .forbidden) try std.testing.expectEqual(notice.body.len, first_line.len);
+        try std.testing.expectEqual(notice.body.len, first_line.len);
         try std.testing.expect(notice.codes.len <= max_published_error_bytes);
         try std.testing.expect(text_utils.isTerminalSafe(notice.codes));
         try std.testing.expect(std.mem.startsWith(u8, notice.codes, "HTTP "));
@@ -351,7 +338,7 @@ fn fuzzFormatHttpErrorNotice(_: void, smith: *std.testing.Smith) anyerror!void {
 test "an HTTP error notice stays bounded and terminal-safe on fuzzed error bodies" {
     try std.testing.fuzz({}, fuzzFormatHttpErrorNotice, .{
         .corpus = &(httpErrorSeeds(.{
-            \\{"error":{"message":"Your Vercel Token Pass credits are used up until your next billing cycle.","type":"no_providers_available"}}
+            \\{"error":{"message":"Your credits are used up until your next billing cycle.","type":"no_providers_available"}}
             ,
             \\{"error":{"message":"","param":{"message":"Restricted.","name":"AccessError"},"provider":"bedrock"}}
             ,
@@ -435,7 +422,7 @@ fn fuzzFormatHttpDiagnostic(_: void, smith: *std.testing.Smith) anyerror!void {
 test "an HTTP diagnostic stays bounded and terminal-safe on fuzzed error bodies" {
     try std.testing.fuzz({}, fuzzFormatHttpDiagnostic, .{
         .corpus = &(httpErrorSeeds(.{
-            \\{"error":{"message":"Your Vercel Token Pass credits are used up until your next billing cycle.","type":"no_providers_available"}}
+            \\{"error":{"message":"Your credits are used up until your next billing cycle.","type":"no_providers_available"}}
             ,
             \\{"error":{"code":"invalid_request_error","message":"invalid_request_error","provider":"anthropic"}}
             ,
@@ -521,37 +508,7 @@ fn formatParsedHttpMessage(
     } else if (message) |message_text| {
         try out.writer.print(" · {s}", .{message_text});
     }
-    if (status_code == 403) {
-        if (message) |message_text| {
-            if (token_pass.deniedCause(message_text)) |cause| {
-                try out.writer.print(" · {s}", .{token_pass.deniedHint(cause)});
-            }
-        }
-    }
     return out.toOwnedSlice();
-}
-
-test "a Token Pass 403 names what to do next" {
-    const alloc = std.testing.allocator;
-    const used_up = try formatHttpErrorMessage(alloc, .forbidden,
-        \\{"error":{"message":"Your Vercel Token Pass credits are used up until your next billing cycle.","type":"no_providers_available"}}
-    );
-    defer alloc.free(used_up);
-    try std.testing.expect(std.mem.startsWith(u8, used_up, "API access denied · HTTP 403 · no_providers_available: Your Vercel Token Pass credits are used up until your next billing cycle. · This API key spends only Token Pass credit"));
-
-    const no_pass = try formatHttpErrorMessage(alloc, .forbidden,
-        \\{"error":{"message":"This model requires an active Vercel Token Pass.","type":"no_providers_available"}}
-    );
-    defer alloc.free(no_pass);
-    try std.testing.expect(std.mem.find(u8, no_pass, "with fx teams or /login") != null);
-    try std.testing.expect(std.mem.find(u8, no_pass, token_pass.dashboard_url) != null);
-
-    // The same text with another status is not a Token Pass denial.
-    const other_status = try formatHttpErrorMessage(alloc, .bad_request,
-        \\{"error":{"message":"Your Vercel Token Pass credits are used up until your next billing cycle.","type":"no_providers_available"}}
-    );
-    defer alloc.free(other_status);
-    try std.testing.expect(std.mem.find(u8, other_status, "spends only Token Pass") == null);
 }
 
 test "formatHttpErrorNotice falls back to the param when the message is empty" {
@@ -794,17 +751,15 @@ test "formatHttpErrorMessage masks structured and fallback secrets" {
     try std.testing.expect(std.mem.find(u8, fallback, secret) == null);
 }
 
-test "formatHttpErrorNotice keeps the provider message and puts Token Pass rows after it" {
+test "formatHttpErrorNotice keeps the provider message as the body" {
     const alloc = std.testing.allocator;
     const detail =
-        \\{"error":{"message":"This model requires an active Vercel Token Pass.","type":"no_providers_available"}}
+        \\{"error":{"message":"This model is not available.","type":"no_providers_available"}}
     ;
     const notice = try formatHttpErrorNotice(alloc, .forbidden, detail);
     defer notice.deinit(alloc);
 
-    try std.testing.expect(std.mem.startsWith(u8, notice.body, "This model requires an active Vercel Token Pass."));
-    try std.testing.expect(std.mem.find(u8, notice.body, "\n├ \x1b]8;;") != null);
-    try std.testing.expect(std.mem.find(u8, notice.body, "Subscribe to Token Pass") != null);
+    try std.testing.expectEqualStrings("This model is not available.", notice.body);
     try std.testing.expectEqualStrings("HTTP 403 · no_providers_available", notice.codes);
 }
 
@@ -818,18 +773,6 @@ test "formatHttpErrorNotice reads a message and name that only the param holds" 
 
     try std.testing.expectEqualStrings("Your team has restricted access to this provider.", notice.body);
     try std.testing.expectEqualStrings("HTTP 403 · RestrictedProvidersError", notice.codes);
-}
-
-test "formatHttpErrorNotice keeps Token Pass rows for a param-only denial" {
-    const alloc = std.testing.allocator;
-    const detail =
-        \\{"error":{"param":{"message":"This model requires an active Vercel Token Pass."}}}
-    ;
-    const notice = try formatHttpErrorNotice(alloc, .forbidden, detail);
-    defer notice.deinit(alloc);
-
-    try std.testing.expect(std.mem.startsWith(u8, notice.body, "This model requires an active Vercel Token Pass."));
-    try std.testing.expect(std.mem.find(u8, notice.body, "Subscribe to Token Pass") != null);
 }
 
 test "formatHttpErrorNotice names a quota code and no provider" {

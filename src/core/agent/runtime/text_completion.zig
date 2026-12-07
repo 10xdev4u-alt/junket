@@ -11,7 +11,6 @@ const runtime_gateway_step = @import("gateway_step.zig");
 const compactor = @import("../../compactor/compactor.zig");
 const model_capabilities = @import("../../config/model_capabilities.zig");
 const model_provider = @import("../../config/model_provider.zig");
-const token_pass_team = @import("../../gateway/token_pass_team.zig");
 const debug_trace = @import("../../shared/debug_trace.zig");
 const gateway_error_format = @import("../../shared/gateway_error_format.zig");
 const text_utils = @import("../../shared/text_utils.zig");
@@ -346,9 +345,7 @@ pub const CompactorCaller = struct {
             .provider = self.provider,
             .credential_source = self.credential_source,
             .sends_after_conversation = self.conversation != null,
-            // A Token Pass conversation of a team with Token Pass retries its
-            // summary on Token Pass.
-            .fallback_model = if (self.provider == .gateway) token_pass_team.compactionFallback(self.model) else null,
+            .fallback_model = null,
             .provider_compaction = if (self.provider == .gateway) self.stream_provider.providerCompaction(self.model) else null,
         };
     }

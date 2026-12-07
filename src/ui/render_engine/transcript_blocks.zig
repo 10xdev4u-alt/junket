@@ -4127,7 +4127,7 @@ test "the full transcript shows a notice link's whole URL" {
 
 test "a labeled notice link shows its URL only in the full transcript" {
     const alloc = std.testing.allocator;
-    const body = "\x1b]8;;https://fx.sh/token-pass\x1b\\Subscribe to Token Pass\x1b]8;;\x1b\\";
+    const body = "\x1b]8;;https://a.example/pass\x1b\\Subscribe to the plan\x1b]8;;\x1b\\";
 
     const compact = try renderSemanticNotice(alloc, .{
         .topic = "",
@@ -4140,8 +4140,8 @@ test "a labeled notice link shows its URL only in the full transcript" {
     try compact_grid.feed(compact);
     const compact_row = try gridFirstRowText(alloc, &compact_grid);
     defer alloc.free(compact_row);
-    try std.testing.expectEqualStrings("⚠ Subscribe to Token Pass", compact_row);
-    try expectLinkedText(alloc, &compact_grid, "Subscribe to Token Pass", "https://fx.sh/token-pass");
+    try std.testing.expectEqualStrings("⚠ Subscribe to the plan", compact_row);
+    try expectLinkedText(alloc, &compact_grid, "Subscribe to the plan", "https://a.example/pass");
 
     const full = try renderSemanticNoticeForPresentation(alloc, .{
         .topic = "",
@@ -4154,7 +4154,7 @@ test "a labeled notice link shows its URL only in the full transcript" {
     try full_grid.feed(full);
     const full_row = try gridFirstRowText(alloc, &full_grid);
     defer alloc.free(full_row);
-    try std.testing.expectEqualStrings("⚠ Subscribe to Token Pass (https://fx.sh/token-pass)", full_row);
+    try std.testing.expectEqualStrings("⚠ Subscribe to the plan (https://a.example/pass)", full_row);
 }
 
 test "a notice keeps a short bare URL whole and still links it" {

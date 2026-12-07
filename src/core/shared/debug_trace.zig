@@ -101,7 +101,7 @@ const scope_blob: []const u8 =
     "host\x00mailbox\x00agent\x00permission\x00gateway\x00subagent\x00" ++
     "worker\x00acp\x00workspace\x00tool\x00mcp-owner\x00convert\x00" ++
     "clipboard\x00scroll\x00recovery\x00monitor\x00theme\x00full_transcript_cache\x00" ++
-    "terminal_host\x00token_pass\x00config\x00ui_activity\x00resize\x00mcp-call\x00" ++
+    "terminal_host\x00config\x00ui_activity\x00resize\x00mcp-call\x00" ++
     "upgrade\x00render\x00frame_plan\x00shell\x00images\x00keychain\x00" ++
     "cache_warming\x00catalog\x00remote run\x00pacer\x00doctor\x00context\x00" ++
     "notifications\x00full_transcript\x00profile\x00indexer\x00stream\x00skills\x00" ++
@@ -119,7 +119,7 @@ const scope_blob: []const u8 =
     "event_loop\x00frame_owner_violation\x00question\x00transcript.block_gap\x00transcript.sgr_drop_partial_tail\x00paint.rows\x00" ++
     "transcript_retention\x00transcript.visual_epoch_reset\x00transcript.raw_class\x00transcript.stream_new_turn\x00";
 
-const scope_count: usize = 124;
+const scope_count: usize = 123;
 
 const scope_offsets: [scope_count + 1]u16 = blk: {
     @setEvalBranchQuota(20_000);

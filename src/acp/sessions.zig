@@ -504,10 +504,8 @@ fn startV2Session(
     var session_host_owned = true;
     defer if (state.cfg.allowsAcpMcp() and session_host_owned) if (session_host) |h| h.destroy();
     const workspace_root = if (start.workspace) |binding| binding.root else state.workspace_root;
-    // The new session replaces the active one, so its prompt ends first and
-    // the wait below holds no prompt's `session/cancel` or EOF.
+    // The new session replaces the active one, so its prompt ends first.
     server.cancelAndReapActivePrompt(state);
-    try server.awaitTokenPassForNewSession(state);
     const sink: session_sink.SessionSink = .{ .v2 = session_adapter.Session.create(alloc, v2_store, workspace_root, .acp, .{
         .preferences = .{
             .provider = state.provider,

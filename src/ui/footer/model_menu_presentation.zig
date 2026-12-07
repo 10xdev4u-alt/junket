@@ -3,7 +3,6 @@ const display_width = @import("../../core/shared/display_width.zig");
 const list_window = @import("../../core/shared/list_window.zig");
 const model_cache_runtime = @import("../../core/app/model_cache_runtime.zig");
 const model_capabilities = @import("../../core/config/model_capabilities.zig");
-const token_pass = @import("../../core/gateway/token_pass.zig");
 const vt_emulator = @import("../../core/terminal/engine.zig");
 const ui_render = @import("../render.zig");
 const render_input = @import("render_input.zig");
@@ -20,21 +19,13 @@ const status_gap_rows: u16 = 1;
 pub const max_visible_items: u16 = 20;
 pub const max_inline_rows: u16 = header_rows + roomy_top_gap_rows + max_visible_items + status_gap_rows + 1;
 
-/// A grouped list adds three rows: the Token Pass heading, the gap before
-/// the second group, and that group's heading.
-const group_heading_rows: u16 = 3;
-
 const ModelMenuLayout = struct {
     match_count: usize = 0,
     selected: usize = 0,
     /// The models the window keeps in view, which navigation pages by.
     visible_items: u16 = 0,
-    /// The rows the list takes below the gap: one per model, plus the
-    /// headings when the list is grouped.
+    /// The rows the list takes below the gap: one per model.
     body_rows: u16 = 0,
-    /// The Token Pass models that lead a grouped list, under their own
-    /// heading; null when the list is not grouped.
-    token_pass_rows: ?usize = null,
     first_item_row: u16 = header_rows,
     item_stride: u16 = item_rows,
     show_header: bool = true,
@@ -92,19 +83,8 @@ const ModelMenuLayout = struct {
         }
         const first_item_row = header_rows + roomy_top_gap_rows;
         const item_budget = @max(row_budget - first_item_row, 1);
-        var token_pass_rows = tokenPassLeadCount(projection, match_count);
-        var body_rows: u16 = @intCast(@min(match_count, item_budget, max_visible_items));
-        var visible_items = body_rows;
-        if (token_pass_rows != null) {
-            const grouped_rows: u16 = @intCast(@min(match_count + group_heading_rows, item_budget, max_visible_items));
-            // The headings need room for at least two models beside them.
-            if (grouped_rows >= group_heading_rows + 2) {
-                body_rows = grouped_rows;
-                visible_items = grouped_rows - group_heading_rows;
-            } else {
-                token_pass_rows = null;
-            }
-        }
+        const body_rows: u16 = @intCast(@min(match_count, item_budget, max_visible_items));
+        const visible_items = body_rows;
         const show_status = loadedCatalogStatusText(projection.catalog_state) != null and item_budget - body_rows >= status_gap_rows + 1;
         const status_row = if (show_status) first_item_row + body_rows + status_gap_rows else null;
         return .{
@@ -112,7 +92,6 @@ const ModelMenuLayout = struct {
             .selected = selected,
             .visible_items = visible_items,
             .body_rows = body_rows,
-            .token_pass_rows = token_pass_rows,
             .first_item_row = first_item_row,
             .item_stride = item_rows,
             .status_row = status_row,
@@ -120,53 +99,6 @@ const ModelMenuLayout = struct {
         };
     }
 };
-
-/// How many Token Pass models lead the list when it shows them under their
-/// own heading: only for a team that has Token Pass, only while nothing is
-/// typed, since a search ranks models by match, and only when other models
-/// follow them.
-fn tokenPassLeadCount(projection: ModelMenuProjection, match_count: usize) ?usize {
-    if (!projection.token_pass or projection.query.len > 0) return null;
-    var count: usize = 0;
-    while (count < match_count) : (count += 1) {
-        const item = projection.itemAt(count) orelse break;
-        if (!item.token_pass) break;
-    }
-    if (count == 0 or count == match_count) return null;
-    return count;
-}
-
-/// One line of a grouped list: the Token Pass heading, its models, a gap,
-/// then the heading and models of every other model.
-const GroupedLine = union(enum) {
-    token_pass_heading,
-    gap,
-    others_heading,
-    item: usize,
-};
-
-fn groupedLine(line: usize, token_pass_rows: usize) GroupedLine {
-    if (line == 0) return .token_pass_heading;
-    if (line <= token_pass_rows) return .{ .item = line - 1 };
-    if (line == token_pass_rows + 1) return .gap;
-    if (line == token_pass_rows + 2) return .others_heading;
-    return .{ .item = line - group_heading_rows };
-}
-
-/// The first line a grouped list shows when the window starts at model
-/// `window_start`. A window that starts at a group's first model also shows
-/// that group's heading, and the window never runs past the last line.
-fn groupedFirstLine(window_start: usize, token_pass_rows: usize, match_count: usize, body_rows: u16) usize {
-    const line = if (window_start == 0)
-        0
-    else if (window_start < token_pass_rows)
-        window_start + 1
-    else if (window_start == token_pass_rows)
-        token_pass_rows + 2
-    else
-        window_start + group_heading_rows;
-    return @min(line, (match_count + group_heading_rows) -| body_rows);
-}
 
 /// The menu holds the rows the whole catalog takes with nothing typed and
 /// every provider shown, so neither a query nor a provider tab moves the
@@ -219,15 +151,8 @@ pub inline fn composeModelMenuRow(
         layout.selected,
         layout.visible_items,
     );
-    const item_row: u16, const display_index: usize = if (layout.token_pass_rows) |token_pass_rows| blk: {
-        const line = groupedFirstLine(window_start, token_pass_rows, layout.match_count, layout.body_rows) + body_offset;
-        switch (groupedLine(line, token_pass_rows)) {
-            .token_pass_heading => return composeGroupHeading(alloc, "Token Pass", width),
-            .gap => return row,
-            .others_heading => return composeGroupHeading(alloc, "All Models", width),
-            .item => |index| break :blk .{ 0, index },
-        }
-    } else .{ body_offset % layout.item_stride, window_start + body_offset / layout.item_stride };
+    const item_row: u16 = body_offset % layout.item_stride;
+    const display_index: usize = window_start + body_offset / layout.item_stride;
     const item = projection.itemAt(display_index) orelse return row;
 
     if (item_row == 0) {
@@ -236,7 +161,7 @@ pub inline fn composeModelMenuRow(
             item.*,
             projection.itemLabel(item.*),
             display_index == layout.selected,
-            FactColumns.build(projection, width, if (layout.token_pass_rows != null) .shown else .hidden),
+            FactColumns.build(projection, width),
             width,
         );
     }
@@ -297,16 +222,13 @@ const fact_gap: usize = 3;
 const min_id_width: usize = 20;
 
 /// The facts beside each model, in columns that line up down the list: the
-/// Token Pass tag, the context window, the output limit, and the speed
-/// options. The widths come from every model in the open tab, so the columns
-/// stay put while the user scrolls or types a search. A row that is too
-/// narrow drops whole columns from the right, the Token Pass tag last.
+/// context window, the output limit, and the speed options. The widths come
+/// from every model in the open tab, so the columns stay put while the user
+/// scrolls or types a search. A row that is too narrow drops whole columns
+/// from the right.
 const FactColumns = struct {
     /// The cell where the first column starts.
     start: usize = 0,
-    token_pass: bool = false,
-    /// Whether the team has Token Pass, which drops Fast mode from its models.
-    token_pass_team: bool = false,
     context_digits: usize = 0,
     output_digits: usize = 0,
     speed: usize = 0,
@@ -314,19 +236,14 @@ const FactColumns = struct {
     const context_label = " context";
     const output_label = " output";
 
-    /// Whether the list shows the Token Pass heading above its models.
-    const Headings = enum { shown, hidden };
-
-    fn build(projection: ModelMenuProjection, row_width: u16, headings: Headings) ?FactColumns {
+    fn build(projection: ModelMenuProjection, row_width: u16) ?FactColumns {
         const indent: usize = if (row_width <= 2) 0 else 2;
         const filter = projection.providerFilter();
-        var columns: FactColumns = .{ .token_pass_team = projection.token_pass };
+        var columns: FactColumns = .{};
         var longest_id: usize = 8;
-        var tab_has_token_pass = false;
         for (projection.items) |item| {
             if (!model_cache_runtime.modelProviderFilterKeeps(item, filter)) continue;
             longest_id = @max(longest_id, row_text.terminalSafeSingleLineWidth(projection.itemLabel(item)));
-            if (projection.token_pass and item.token_pass) tab_has_token_pass = true;
             var buf: [32]u8 = undefined;
             if (item.capabilities.context_window) |tokens| {
                 const text: []const u8 = formatTokenCount(&buf, tokens) catch "";
@@ -336,11 +253,8 @@ const FactColumns = struct {
                 const text: []const u8 = formatTokenCount(&buf, tokens) catch "";
                 columns.output_digits = @max(columns.output_digits, text.len);
             }
-            columns.speed = @max(columns.speed, speedFacts(&buf, itemSpeed(item, projection.token_pass)).len);
+            columns.speed = @max(columns.speed, speedFacts(&buf, item.capabilities).len);
         }
-        // Under the Token Pass heading the tag says nothing new.
-        columns.token_pass = tab_has_token_pass and headings == .hidden;
-
         const id_floor = @min(longest_id, min_id_width);
         while (columns.width() > 0 and indent + id_floor + fact_gap + columns.width() > row_width) columns.dropLast();
         if (columns.width() == 0) return null;
@@ -351,10 +265,6 @@ const FactColumns = struct {
     fn width(self: FactColumns) usize {
         var total: usize = 0;
         var count: usize = 0;
-        if (self.token_pass) {
-            total += token_pass_fact.len;
-            count += 1;
-        }
         if (self.context_digits > 0) {
             total += self.context_digits + context_label.len;
             count += 1;
@@ -377,8 +287,6 @@ const FactColumns = struct {
             self.output_digits = 0;
         } else if (self.context_digits > 0) {
             self.context_digits = 0;
-        } else {
-            self.token_pass = false;
         }
     }
 
@@ -386,9 +294,6 @@ const FactColumns = struct {
     /// only before a fact, so a row never ends in padding.
     fn appendCells(self: FactColumns, alloc: Allocator, out: *std.ArrayList(u8), item: model_cache_runtime.ModelMenuItem) !void {
         var cells: CellWriter = .{ .alloc = alloc, .out = out };
-        if (self.token_pass) {
-            try cells.cell(if (item.token_pass) token_pass_fact else "", token_pass_fact.len);
-        }
         var buf: [32]u8 = undefined;
         if (self.context_digits > 0) {
             try cells.cell(try tokenCell(&buf, item.capabilities.context_window, self.context_digits, context_label), self.context_digits + context_label.len);
@@ -396,7 +301,7 @@ const FactColumns = struct {
         if (self.output_digits > 0) {
             try cells.cell(try tokenCell(&buf, item.capabilities.max_output_tokens, self.output_digits, output_label), self.output_digits + output_label.len);
         }
-        if (self.speed > 0) try cells.cell(speedFacts(&buf, itemSpeed(item, self.token_pass_team)), self.speed);
+        if (self.speed > 0) try cells.cell(speedFacts(&buf, item.capabilities), self.speed);
     }
 };
 
@@ -430,15 +335,6 @@ fn tokenCell(buf: *[32]u8, tokens: ?u32, digits: usize, label: []const u8) ![]co
     @memcpy(buf[pad..][0..text.len], text);
     @memcpy(buf[pad + text.len ..][0..label.len], label);
     return buf[0 .. pad + text.len + label.len];
-}
-
-/// The capabilities whose speed facts `item` shows. Token Pass credit does
-/// not pay for Fast mode, so for a team with Token Pass its models leave
-/// Fast mode out.
-fn itemSpeed(item: model_cache_runtime.ModelMenuItem, token_pass_team: bool) model_capabilities.Capabilities {
-    var capabilities = item.capabilities;
-    capabilities.supports_fast_mode = token_pass.offersFastMode(token_pass_team and item.token_pass, capabilities.supports_fast_mode);
-    return capabilities;
 }
 
 /// The speed options a model has, as one cell: `Fast` for a model that
@@ -512,9 +408,6 @@ fn composeTitleRow(
 const fast_fact = "Fast";
 const fast_mode_fact = "Fast mode";
 const ultrafast_mode_fact = "Ultrafast mode";
-// Listed first, so a narrow row cuts the other facts and keeps this one.
-const token_pass_fact = "Token Pass";
-
 fn composeStateRow(alloc: Allocator, projection: ModelMenuProjection, width: u16) !std.ArrayList(u8) {
     const text = switch (projection.load_state) {
         .loading => "loading models…",
@@ -566,26 +459,6 @@ fn retryableFailureText(failure: ?model_cache_runtime.ModelMenuCatalogState.Fail
         .transport, .gateway_unavailable => "Could not reach AI Gateway; fx retries automatically.",
         else => "Could not refresh model catalog; fx retries automatically.",
     };
-}
-
-/// A group's heading in the list: bold and bright at the rows' indent, with
-/// no count.
-fn composeGroupHeading(alloc: Allocator, name: []const u8, width: u16) !std.ArrayList(u8) {
-    var text: std.ArrayList(u8) = .empty;
-    defer text.deinit(alloc);
-    if (width > 2) try text.appendSlice(alloc, "  ");
-    try text.appendSlice(alloc, ui_render.selected_completion_style);
-    try text.appendSlice(alloc, name);
-    try text.appendSlice(alloc, ui_render.reset_style);
-    return cloneClippedRow(alloc, text.items, width);
-}
-
-fn cloneClippedRow(alloc: Allocator, text: []const u8, width: u16) !std.ArrayList(u8) {
-    var row: std.ArrayList(u8) = .empty;
-    errdefer row.deinit(alloc);
-    try row_text.appendClipped(alloc, &row, text, width);
-    try row.appendSlice(alloc, ui_render.reset_style);
-    return row;
 }
 
 test "model menu renders provider tabs and compact model facts" {
@@ -867,7 +740,6 @@ test "model menu holds its height while a query or a provider tab narrows it" {
             .id = try std.mem.print(id, "{s}/model-{d:0>2}", .{ if (index < 4) "anthropic" else "openai", index }),
             .provider = if (index < 4) "anthropic" else "openai",
             .capabilities = .{},
-            .token_pass = index < 2,
         };
     }
     var projection: ModelMenuProjection = .{
@@ -884,15 +756,14 @@ test "model menu holds its height while a query or a provider tab narrows it" {
         try std.testing.expectEqual(full, menuRowCount(projection, 120, budget));
     }
 
-    // A Token Pass team groups the whole list under two headings; a single
-    // provider's tab keeps those rows instead of shrinking under the composer.
+    // A single provider's tab keeps the whole list's rows instead of
+    // shrinking under the composer.
     projection.query = "";
-    projection.token_pass = true;
-    const grouped = menuRowCount(projection, 120, 40);
+    const whole_rows = menuRowCount(projection, 120, 40);
     projection.provider_index = @backingInt(model_cache_runtime.ModelProviderFilter.anthropic);
-    try std.testing.expectEqual(grouped, menuRowCount(projection, 120, 40));
-    for (0..grouped) |index| {
-        var row = try composeModelMenuRow(alloc, projection, @intCast(index), 120, grouped);
+    try std.testing.expectEqual(whole_rows, menuRowCount(projection, 120, 40));
+    for (0..whole_rows) |index| {
+        var row = try composeModelMenuRow(alloc, projection, @intCast(index), 120, whole_rows);
         row.deinit(alloc);
     }
     try std.testing.expectEqual(@as(u16, 4), visibleNavigationItemsForBudget(projection, 40));
@@ -1156,63 +1027,6 @@ test "model menu labels -fast models Fast and models that offer Fast mode as Fas
     try std.testing.expect(std.mem.find(u8, fast_with_option.items, "1M context   Fast, Fast mode") != null);
 }
 
-test "model menu tags Token Pass models for a team with Token Pass and leaves their Fast mode out" {
-    const alloc = std.testing.allocator;
-    const items = [_]model_cache_runtime.ModelMenuItem{
-        .{
-            .id = @constCast("zai/glm-5.3"),
-            .provider = "zai",
-            .capabilities = .{ .context_window = 200_000, .supports_fast_mode = true },
-            .token_pass = true,
-        },
-        .{
-            .id = @constCast("zai/glm-5.3-fast"),
-            .provider = "zai",
-            .capabilities = .{ .context_window = 200_000 },
-        },
-    };
-    const projection: ModelMenuProjection = .{
-        .active = true,
-        .load_state = .ready,
-        .items = &items,
-        .token_pass = true,
-    };
-    const rows = menuRowCount(projection, 100, 20);
-    try std.testing.expectEqual(@as(u16, 7), rows);
-
-    // Under the Token Pass heading the rows leave the tag out, and Fast mode
-    // too, since Token Pass credit does not pay for it.
-    var featured = try composeModelMenuRow(alloc, projection, 3, 100, rows);
-    defer featured.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, featured.items, "zai/glm-5.3") != null);
-    try std.testing.expect(std.mem.find(u8, featured.items, "200K context") != null);
-    try std.testing.expect(std.mem.find(u8, featured.items, "Fast mode") == null);
-    try std.testing.expect(std.mem.find(u8, featured.items, "Token Pass") == null);
-
-    var other = try composeModelMenuRow(alloc, projection, 6, 100, rows);
-    defer other.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, other.items, "zai/glm-5.3-fast") != null);
-    try std.testing.expect(std.mem.find(u8, other.items, "Token Pass") == null);
-
-    // A search has no headings, so the tag gets its own column, and the
-    // other model's facts still line up after the empty tag cell.
-    var searched = projection;
-    searched.query = "glm";
-    const searched_rows = menuRowCount(searched, 100, 20);
-    var tagged = try composeModelMenuRow(alloc, searched, 2, 100, searched_rows);
-    defer tagged.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, tagged.items, "Token Pass   200K context") != null);
-    try std.testing.expect(std.mem.find(u8, tagged.items, "Fast mode") == null);
-    var untagged = try composeModelMenuRow(alloc, searched, 3, 100, searched_rows);
-    defer untagged.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, untagged.items, "zai/glm-5.3-fast") != null);
-    try std.testing.expect(std.mem.find(u8, untagged.items, "Token Pass") == null);
-    try std.testing.expectEqual(
-        display_width.visibleWidthIgnoringAnsi(tagged.items[0..std.mem.find(u8, tagged.items, "200K context").?]),
-        display_width.visibleWidthIgnoringAnsi(untagged.items[0..std.mem.find(u8, untagged.items, "200K context").?]),
-    );
-}
-
 /// Draws every row of the menu into a VT grid of `width` columns, as the
 /// terminal would show it.
 fn renderMenuGrid(alloc: Allocator, projection: ModelMenuProjection, width: u16, max_rows: u16) !vt_emulator.Grid {
@@ -1240,8 +1054,8 @@ fn gridColumnOf(alloc: Allocator, grid: *vt_emulator.Grid, row: u16, needle: []c
 }
 
 const column_test_items = [_]model_cache_runtime.ModelMenuItem{
-    .{ .id = @constCast("moonshotai/kimi-k3"), .provider = "moonshotai", .capabilities = .{ .context_window = 1_000_000, .max_output_tokens = 131_072, .supports_fast_mode = true }, .token_pass = true },
-    .{ .id = @constCast("zai/glm-5.3-flash"), .provider = "zai", .capabilities = .{ .context_window = 1_000_000, .max_output_tokens = 131_000 }, .token_pass = true },
+    .{ .id = @constCast("moonshotai/kimi-k3"), .provider = "moonshotai", .capabilities = .{ .context_window = 1_000_000, .max_output_tokens = 131_072, .supports_fast_mode = true } },
+    .{ .id = @constCast("zai/glm-5.3-flash"), .provider = "zai", .capabilities = .{ .context_window = 1_000_000, .max_output_tokens = 131_000 } },
     .{ .id = @constCast("openai/gpt-6.1-terra"), .provider = "openai", .capabilities = .{ .context_window = 1_050_000, .max_output_tokens = 128_000, .supports_fast_mode = true } },
     .{ .id = @constCast("amazon/nova-pro"), .provider = "amazon", .capabilities = .{ .context_window = 300_000, .max_output_tokens = 8_192 } },
     .{ .id = @constCast("anthropic/claude-opus-5.5-fast"), .provider = "anthropic", .capabilities = .{ .context_window = 1_000_000, .max_output_tokens = 128_000, .intrinsic_fast = true } },
@@ -1249,10 +1063,9 @@ const column_test_items = [_]model_cache_runtime.ModelMenuItem{
 
 test "model menu facts line up in columns through the VT and drop whole columns as the terminal narrows" {
     const alloc = std.testing.allocator;
-    const projection: ModelMenuProjection = .{ .active = true, .load_state = .ready, .items = &column_test_items, .token_pass = true };
-    // Grid rows: 1 header, 2 gap, 3 Token Pass heading, 4-5 its models, 6 gap,
-    // 7 All Models heading, 8-10 the rest.
-    const model_rows = [_]u16{ 4, 5, 8, 9, 10 };
+    const projection: ModelMenuProjection = .{ .active = true, .load_state = .ready, .items = &column_test_items };
+    // Grid rows: 1 header, 2 gap, 3-7 the models in catalog order.
+    const model_rows = [_]u16{ 3, 4, 5, 6, 7 };
     const cases = [_]struct { width: u16, context: bool, output: bool, speed: bool }{
         .{ .width = 120, .context = true, .output = true, .speed = true },
         .{ .width = 80, .context = true, .output = true, .speed = true },
@@ -1264,9 +1077,6 @@ test "model menu facts line up in columns through the VT and drop whole columns 
     for (cases) |case| {
         var grid = try renderMenuGrid(alloc, projection, case.width, 20);
         defer grid.deinit();
-        try std.testing.expectEqual(@as(?usize, 2), try gridColumnOf(alloc, &grid, 3, "Token Pass"));
-        try std.testing.expectEqual(@as(?usize, 2), try gridColumnOf(alloc, &grid, 7, "All Models"));
-
         // Every label sits in one column down the list, whatever the number
         // before it, and a dropped column leaves no trace.
         var context_column: ?usize = null;
@@ -1286,12 +1096,10 @@ test "model menu facts line up in columns through the VT and drop whole columns 
             }
         }
         try std.testing.expectEqual(case.output, output_column != null);
-        try std.testing.expectEqual(case.speed, (try gridColumnOf(alloc, &grid, 8, "Fast mode")) != null);
+        try std.testing.expectEqual(case.speed, (try gridColumnOf(alloc, &grid, 5, "Fast mode")) != null);
         if (case.speed) {
-            try std.testing.expectEqual(try gridColumnOf(alloc, &grid, 8, "Fast mode"), try gridColumnOf(alloc, &grid, 10, "Fast"));
+            try std.testing.expectEqual(try gridColumnOf(alloc, &grid, 5, "Fast mode"), try gridColumnOf(alloc, &grid, 7, "Fast"));
         }
-        // The Token Pass model that offers Fast mode leaves it out.
-        try std.testing.expect((try gridColumnOf(alloc, &grid, 4, "Fast")) == null);
     }
 
     // At 120 columns the cells read as the design shows them.
@@ -1300,11 +1108,11 @@ test "model menu facts line up in columns through the VT and drop whole columns 
     var text: std.ArrayList(u8) = .empty;
     defer text.deinit(alloc);
     const expected = [_]struct { row: u16, text: []const u8 }{
-        .{ .row = 4, .text = "moonshotai/kimi-k3                  1M context   128K output" },
-        .{ .row = 5, .text = "zai/glm-5.3-flash                   1M context   131K output" },
-        .{ .row = 8, .text = "openai/gpt-6.1-terra             1.05M context   128K output   Fast mode" },
-        .{ .row = 9, .text = "amazon/nova-pro                   300K context     8K output" },
-        .{ .row = 10, .text = "anthropic/claude-opus-5.5-fast      1M context   128K output   Fast" },
+        .{ .row = 3, .text = "moonshotai/kimi-k3                  1M context   128K output   Fast mode" },
+        .{ .row = 4, .text = "zai/glm-5.3-flash                   1M context   131K output" },
+        .{ .row = 5, .text = "openai/gpt-6.1-terra             1.05M context   128K output   Fast mode" },
+        .{ .row = 6, .text = "amazon/nova-pro                   300K context     8K output" },
+        .{ .row = 7, .text = "anthropic/claude-opus-5.5-fast      1M context   128K output   Fast" },
     };
     for (expected) |line| {
         text.clearRetainingCapacity();
@@ -1313,9 +1121,9 @@ test "model menu facts line up in columns through the VT and drop whole columns 
     }
 }
 
-test "model menu fits a short terminal and keeps the Token Pass tag when a search narrows the row" {
+test "model menu fits a short terminal and keeps the selection in view" {
     const alloc = std.testing.allocator;
-    var projection: ModelMenuProjection = .{ .active = true, .load_state = .ready, .items = &column_test_items, .token_pass = true };
+    var projection: ModelMenuProjection = .{ .active = true, .load_state = .ready, .items = &column_test_items };
 
     // Too few rows for headings and two models: a plain list that still
     // shows the selection.
@@ -1331,90 +1139,12 @@ test "model menu fits a short terminal and keeps the Token Pass tag when a searc
             // The tag column can leave the id too little room, so match the
             // end of the id, which its middle ellipsis keeps.
             if ((try gridColumnOf(alloc, &grid, row, "5.5-fast")) != null) found = true;
-            try std.testing.expect((try gridColumnOf(alloc, &grid, row, "All Models")) == null);
         }
         try std.testing.expect(found);
     }
-
-    // A search drops the headings; on a narrow terminal the tag outlasts the
-    // other facts, so a Token Pass model stays marked.
-    projection.selected_index = 0;
-    projection.query = "a";
-    var narrow = try renderMenuGrid(alloc, projection, 40, 20);
-    defer narrow.deinit();
-    const kimi_row: u16 = for (3..8) |row| {
-        if ((try gridColumnOf(alloc, &narrow, @intCast(row), "kimi-k3")) != null) break @intCast(row);
-    } else return error.TestUnexpectedResult;
-    try std.testing.expect((try gridColumnOf(alloc, &narrow, kimi_row, "Token Pass")) != null);
-    try std.testing.expect((try gridColumnOf(alloc, &narrow, kimi_row, " context")) == null);
 }
 
-test "model menu groups Token Pass models under their own heading until a search ranks the list" {
-    const alloc = std.testing.allocator;
-    var items: [13]model_cache_runtime.ModelMenuItem = undefined;
-    var ids: [10][16]u8 = undefined;
-    for (&items, 0..) |*item, index| {
-        const id: []u8 = switch (index) {
-            0 => @constCast("moonshotai/kimi-k3"),
-            1 => @constCast("zai/glm-5.3"),
-            2 => @constCast("zai/glm-5.3-flash"),
-            else => try std.mem.print(&ids[index - 3], "acme/model-{d:0>2}", .{index - 3}),
-        };
-        item.* = .{ .id = id, .provider = "other", .capabilities = .{}, .token_pass = index < 3 };
-    }
-    var projection: ModelMenuProjection = .{ .active = true, .load_state = .ready, .items = &items, .token_pass = true };
-
-    // Header, gap, then the Token Pass group, a gap, and every other model.
-    const all_rows = menuRowCount(projection, 100, 40);
-    try std.testing.expectEqual(@as(u16, 2 + 13 + group_heading_rows), all_rows);
-    const expected = [_]?[]const u8{ null, null, "Token Pass", "moonshotai/kimi-k3", "zai/glm-5.3", "zai/glm-5.3-flash", null, "All Models", "acme/model-00" };
-    for (expected, 0..) |text, index| {
-        var row = try composeModelMenuRow(alloc, projection, @intCast(index), 100, all_rows);
-        defer row.deinit(alloc);
-        if (index == 0) continue;
-        if (text) |needle| {
-            try std.testing.expect(std.mem.find(u8, row.items, needle) != null);
-        } else {
-            try std.testing.expectEqual(@as(usize, 0), row.items.len);
-        }
-    }
-    // Headings are bold and bright at the rows' indent, with no count.
-    for ([_]struct { row: u16, name: []const u8 }{
-        .{ .row = 2, .name = "Token Pass" },
-        .{ .row = 7, .name = "All Models" },
-    }) |heading| {
-        var row = try composeModelMenuRow(alloc, projection, heading.row, 100, all_rows);
-        defer row.deinit(alloc);
-        const expected_heading = try std.mem.concat(alloc, u8, &.{ "  ", ui_render.selected_completion_style, heading.name, ui_render.reset_style });
-        defer alloc.free(expected_heading);
-        try std.testing.expect(std.mem.startsWith(u8, row.items, expected_heading));
-        try std.testing.expect(std.mem.find(u8, row.items, ui_render.dim_style) == null);
-    }
-
-    // A short menu keeps the same height and pages by the models it shows,
-    // and the last model stays in view below the headings.
-    const short_rows = menuRowCount(projection, 100, 9);
-    try std.testing.expectEqual(@as(u16, 9), short_rows);
-    try std.testing.expectEqual(@as(u16, 4), visibleNavigationItemsForBudget(projection, 9));
-    projection.selected_index = 12;
-    try std.testing.expectEqual(short_rows, menuRowCount(projection, 100, 9));
-    var last = try composeModelMenuRow(alloc, projection, short_rows - 1, 100, short_rows);
-    defer last.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, last.items, "acme/model-09") != null);
-    try std.testing.expect(std.mem.find(u8, last.items, ui_render.selected_completion_style) != null);
-
-    // A search ranks models by match, so the list has no headings, and the
-    // menu keeps the height it had before the search.
-    projection.selected_index = 0;
-    projection.query = "a";
-    const searched_rows = menuRowCount(projection, 100, 40);
-    try std.testing.expectEqual(@as(u16, 2 + 13 + group_heading_rows), searched_rows);
-    var first = try composeModelMenuRow(alloc, projection, 2, 100, searched_rows);
-    defer first.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, first.items, "/") != null);
-}
-
-test "model menu for a team without Token Pass shows no Token Pass heading or tag and keeps Fast mode" {
+test "model menu lists models in catalog order and keeps their Fast mode facts" {
     const alloc = std.testing.allocator;
     var projection: ModelMenuProjection = .{ .active = true, .load_state = .ready, .items = &column_test_items };
 
@@ -1424,10 +1154,7 @@ test "model menu for a team without Token Pass shows no Token Pass heading or ta
     var grid = try renderMenuGrid(alloc, projection, 120, 20);
     defer grid.deinit();
     var row: u16 = 1;
-    while (row <= rows) : (row += 1) {
-        try std.testing.expect((try gridColumnOf(alloc, &grid, row, "Token Pass")) == null);
-        try std.testing.expect((try gridColumnOf(alloc, &grid, row, "All Models")) == null);
-    }
+    while (row <= rows) : (row += 1) {}
     // Grid rows: 1 header, 2 gap, 3 the first model.
     var text: std.ArrayList(u8) = .empty;
     defer text.deinit(alloc);
@@ -1437,14 +1164,13 @@ test "model menu for a team without Token Pass shows no Token Pass heading or ta
         std.mem.trimStart(u8, text.items, " "),
     );
 
-    // A search has no tag column either.
+    // A search keeps the same facts.
     projection.query = "kimi";
     var searched = try renderMenuGrid(alloc, projection, 120, 20);
     defer searched.deinit();
     text.clearRetainingCapacity();
     try searched.rowTextTrimmed(3, &text);
     try std.testing.expect(std.mem.find(u8, text.items, "kimi-k3") != null);
-    try std.testing.expect(std.mem.find(u8, text.items, "Token Pass") == null);
     try std.testing.expect(std.mem.find(u8, text.items, "1M context   128K output   Fast mode") != null);
 }
 

@@ -46,7 +46,6 @@ test {
     _ = @import("core/compactor/compactor.zig");
     _ = @import("core/app/host_record.zig");
     _ = @import("core/config/tool_placement.zig");
-    _ = @import("core/gateway/token_pass_memory.zig");
     _ = @import("core/auth/chatgpt_oauth.zig");
     _ = @import("core/auth/subscription_session.zig");
     _ = @import("core/hooks_host/decoder_tests.zig");

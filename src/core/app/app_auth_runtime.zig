@@ -27,9 +27,6 @@ const auth_transition = @import("../auth/auth_transition.zig");
 const model_provider = @import("../config/model_provider.zig");
 const model_catalog = @import("../gateway/model_catalog.zig");
 const catalog_failure_text = @import("../gateway/catalog_failure_text.zig");
-const token_pass = @import("../gateway/token_pass.zig");
-const token_pass_check = @import("../gateway/token_pass_check.zig");
-const token_pass_runtime = @import("token_pass_runtime.zig");
 const provider_runtime = @import("provider_runtime.zig");
 const picker_state = @import("../input/picker_state.zig");
 const provider_picker_runtime = @import("provider_picker_runtime.zig");
@@ -95,7 +92,6 @@ const TeamCatalogValidation = union(enum) {
     rejected: team_readiness.State,
     accepted: struct {
         model: ?[]u8 = null,
-        has_token_pass_marks: bool = false,
         /// AI Gateway did not answer: fx switches and warns. The HTTP
         /// status, or 0 when there was no connection
         /// (`tests/tla/team_readiness/TeamPick.tla` PassingNeverRefused).
@@ -2710,12 +2706,6 @@ pub fn Runtime(comptime App: type) type {
                     .intent = .{ .team = .{ .index = index, .activate_gateway = provider_runtime.providerOf(app, agent) != .gateway } },
                     .preferred_model = io_mod.getenv("FX_MODEL") orelse settings.models.get(.gateway),
                     .catalog_provider = catalog_provider,
-                    .credits_provider = if (comptime @hasDecl(App, "providerCredits"))
-                        app.providerCredits(.gateway)
-                    else if (comptime @hasDecl(App, "creditsProvider"))
-                        app.creditsProvider()
-                    else
-                        null,
                     .models_path = app.model_cache.models_path,
                     .candidate = candidate,
                 });
@@ -2809,17 +2799,6 @@ pub fn Runtime(comptime App: type) type {
             };
             defer selected_team.deinit(app.alloc);
 
-            const catalog_has_marks = validation.accepted.has_token_pass_marks;
-            const credits_snapshot = if (prepared) |task| task.credits else null;
-            const credits_answer = if (credits_snapshot) |snapshot| token_pass_check.answerOf(snapshot) else null;
-            const remaining = if (credits_snapshot) |snapshot|
-                if (snapshot.token_pass) |credit| credit.remaining else null
-            else
-                null;
-            const team_notice = token_pass.resolveTeamNotice(credits_answer, remaining, catalog_has_marks);
-            const detail = try token_pass.formatTeamNotice(app.alloc, team_notice, .osc8);
-            defer if (detail) |line| app.alloc.free(line);
-
             if (comptime provider_runtime.supported(App) and @hasDecl(App, "providerCatalog") and @hasDecl(@TypeOf(app.auth), "beginProviderPreparation")) {
                 if (activate_gateway) {
                     if (prepared) |task| {
@@ -2827,9 +2806,8 @@ pub fn Runtime(comptime App: type) type {
                         if (!try finishProviderSwitch(app, agent, task)) return false;
                         rememberCredentialSource(app, .fx_login);
                         app.auth.closePicker(app.alloc);
-                        try app.writeDomainNotice(.{ .topic = "", .tone = .neutral, .body = body, .detail = detail orelse "" }, true);
+                        try app.writeDomainNotice(.{ .topic = "", .tone = .neutral, .body = body }, true);
                         if (unanswered_warning) |text| try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = text }, true);
-                        try token_pass_runtime.Runtime(App).adoptPrepared(app, credits_answer, catalog_has_marks);
                         return true;
                     }
                 }
@@ -2880,10 +2858,8 @@ pub fn Runtime(comptime App: type) type {
                 .topic = "",
                 .tone = .neutral,
                 .body = body,
-                .detail = detail orelse "",
             }, true);
             if (unanswered_warning) |text| try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = text }, true);
-            try token_pass_runtime.Runtime(App).adoptPrepared(app, credits_answer, catalog_has_marks);
             try resumePromptAfterAuth(app, agent);
             return true;
         }
@@ -2955,28 +2931,20 @@ pub fn Runtime(comptime App: type) type {
                 .catalog => |catalog_value| result: {
                     const catalog = catalog_value;
                     if (catalog.items.len == 0) break :result .{ .rejected = .{ .refused = .{ .reason = .no_models, .http_status = 200 } } };
-                    var has_token_pass_marks = false;
-                    for (catalog.items) |entry| {
-                        if (entry.token_pass) {
-                            has_token_pass_marks = true;
-                            break;
-                        }
-                    }
                     if (comptime provider_runtime.supported(App)) {
                         const current_model = provider_runtime.model(app);
                         for (catalog.items) |entry| {
                             if (std.mem.eql(u8, entry.id, current_model)) {
-                                break :result .{ .accepted = .{ .has_token_pass_marks = has_token_pass_marks } };
+                                break :result .{ .accepted = .{} };
                             }
                         }
                         break :result .{
                             .accepted = .{
                                 .model = try app.alloc.dupe(u8, catalog.items[0].id),
-                                .has_token_pass_marks = has_token_pass_marks,
                             },
                         };
                     }
-                    break :result .{ .accepted = .{ .has_token_pass_marks = has_token_pass_marks } };
+                    break :result .{ .accepted = .{} };
                 },
             };
         }

@@ -24,7 +24,6 @@ const tool_contracts = @import("../agent/runtime/tool_contracts.zig");
 const result_commit = @import("result_commit.zig");
 const vision_executor = @import("../agent/runtime/vision_executor.zig");
 const image_provider = @import("../agent/runtime/image_provider.zig");
-const token_pass_team = @import("../gateway/token_pass_team.zig");
 const change_tracker = @import("../workspace/change_tracker.zig");
 const diff_mod = @import("../output/diff.zig");
 const file_mutation_contract = @import("file_mutation_contract.zig");
@@ -2515,11 +2514,8 @@ fn executeVisionRequest(
         .trace_ctx = .{},
         .output_limit = state.runtime.context_limits.image_adapter_output_bytes,
         .gateway_routing = state.runtime.gatewayRouting(),
-        // A Token Pass session of a team with Token Pass reads images with a
-        // Token Pass model. A custom connection reads images with its own
-        // vision_model.
         .model = if (state.runtime.provider == .gateway)
-            token_pass_team.modelForSideCall(.vision, state.runtime.model, image_provider.default_model)
+            image_provider.default_model
         else
             state.runtime.provider_capabilities.vision_model orelse image_provider.default_model,
     };

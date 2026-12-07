@@ -11,8 +11,6 @@ const debug_trace = @import("../shared/debug_trace.zig");
 const display_width = @import("../shared/display_width.zig");
 const list_window = @import("../shared/list_window.zig");
 const model_capabilities = @import("../config/model_capabilities.zig");
-const token_pass = @import("../gateway/token_pass.zig");
-const token_pass_team = @import("../gateway/token_pass_team.zig");
 const command_specs = @import("../slash_commands/command_specs.zig");
 const session_codec = @import("../session/session_codec.zig");
 const session_commands = @import("../session/session_commands.zig");
@@ -1659,14 +1657,8 @@ pub fn CompletionRuntime(comptime App: type) type {
             app.shell.render_requests.request(.footer);
         }
 
-        /// The capabilities the model picker offers for `model`, from
-        /// `capabilities`, the model's read by the caller. Token Pass credit
-        /// does not pay for Fast mode, so for a team with Token Pass its models
-        /// offer none, and the picker has no speed stage for them.
-        fn pickerCapabilitiesFrom(model: []const u8, capabilities: model_capabilities.Capabilities) model_capabilities.Capabilities {
-            var offered = capabilities;
-            offered.supports_fast_mode = token_pass.offersFastMode(token_pass_team.paysFor(model), capabilities.supports_fast_mode);
-            return offered;
+        fn pickerCapabilitiesFrom(_: []const u8, capabilities: model_capabilities.Capabilities) model_capabilities.Capabilities {
+            return capabilities;
         }
 
         /// Whether the effort step still shows the level it preselected and
@@ -1700,10 +1692,8 @@ pub fn CompletionRuntime(comptime App: type) type {
         }
 
         /// The Fast mode a pick without a speed stage keeps: the target agent's
-        /// own setting, but normal speed for a Token Pass model of a team with
-        /// Token Pass.
-        fn pickerFastMode(app: *App, agent: *AppAgent, model: []const u8) bool {
-            if (token_pass_team.paysFor(model)) return false;
+        /// own setting.
+        fn pickerFastMode(app: *App, agent: *AppAgent, _: []const u8) bool {
             return session_commands.Commands(App).fastModeOf(app, pickerTarget(app, agent));
         }
 

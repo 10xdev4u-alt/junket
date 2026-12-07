@@ -133,7 +133,6 @@ test {
     _ = @import("core/app/provider_picker_runtime.zig");
     _ = @import("core/app/provider_runtime.zig");
     _ = @import("core/app/terminal_clipboard_runtime.zig");
-    _ = @import("core/app/token_pass_runtime.zig");
     _ = @import("core/app/trace_report.zig");
     _ = @import("core/app/usage_host.zig");
     _ = @import("core/auth/api_key_validator.zig");
@@ -242,10 +241,6 @@ test {
     _ = @import("core/gateway/model_catalog.zig");
     _ = @import("core/gateway/model_catalog_metadata.zig");
     _ = @import("core/gateway/provider_set.zig");
-    _ = @import("core/gateway/token_pass.zig");
-    _ = @import("core/gateway/token_pass_check.zig");
-    _ = @import("core/gateway/token_pass_memory.zig");
-    _ = @import("core/gateway/token_pass_team.zig");
     _ = @import("core/github/git_context.zig");
     _ = @import("core/github/github_publish.zig");
     _ = @import("core/github/github_workflows.zig");

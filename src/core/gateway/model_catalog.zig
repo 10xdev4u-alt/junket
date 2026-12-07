@@ -398,9 +398,6 @@ pub const ModelCatalogEntry = struct {
     /// The id of the model whose Fast mode runs this one; null when the
     /// catalog names none.
     fast_variant_of: ?[]u8 = null,
-    /// Whether AI Gateway marks this model as paid by the team's Token Pass.
-    /// Only an AI Gateway catalog for a team with Token Pass marks any.
-    token_pass: bool = false,
 };
 
 pub fn freeModelCatalog(alloc: std.mem.Allocator, entries: *std.ArrayList(ModelCatalogEntry)) void {
@@ -475,7 +472,6 @@ fn cloneModelCatalogEntry(alloc: std.mem.Allocator, entry: ModelCatalogEntry) !M
         .context_window = entry.context_window,
         .max_tokens = entry.max_tokens,
         .web_search_price = null,
-        .token_pass = entry.token_pass,
     };
     errdefer if (cloned.web_search_price) |price| alloc.free(price);
     if (entry.web_search_price) |price| {
@@ -1361,31 +1357,23 @@ test "featured deepseek slot prefers the pro variant at equal recency" {
     try std.testing.expectEqualStrings("deepseek/deepseek-v4-flash", curated.items[2].id);
 }
 
-test "picker keeps its highlights first and every Token Pass mark" {
+test "picker keeps its highlights first" {
     const candidates = [_]ModelCatalogEntry{
         .{ .id = @constCast("anthropic/claude-fable-5"), .model_type = @constCast("language"), .released = 300, .has_tool_use = true },
         .{ .id = @constCast("openai/gpt-6-sol"), .model_type = @constCast("language"), .released = 290, .has_tool_use = true },
         .{ .id = @constCast("deepseek/deepseek-v4-pro"), .model_type = @constCast("language"), .released = 260, .has_tool_use = true },
-        .{ .id = @constCast("deepseek/deepseek-v4.1-flash"), .model_type = @constCast("language"), .released = 255, .has_tool_use = true, .token_pass = true },
-        .{ .id = @constCast("zai/glm-5.3"), .model_type = @constCast("language"), .released = 250, .has_tool_use = true, .token_pass = true },
-        .{ .id = @constCast("zai/glm-5.3-flash"), .model_type = @constCast("language"), .released = 240, .has_tool_use = true, .token_pass = true },
-        .{ .id = @constCast("moonshotai/kimi-k3.1-pro"), .model_type = @constCast("language"), .released = 235, .has_tool_use = true, .token_pass = true },
-        .{ .id = @constCast("moonshotai/kimi-k3"), .model_type = @constCast("language"), .released = 230, .has_tool_use = true, .token_pass = true },
+        .{ .id = @constCast("deepseek/deepseek-v4.1-flash"), .model_type = @constCast("language"), .released = 255, .has_tool_use = true },
+        .{ .id = @constCast("zai/glm-5.3"), .model_type = @constCast("language"), .released = 250, .has_tool_use = true },
+        .{ .id = @constCast("zai/glm-5.3-flash"), .model_type = @constCast("language"), .released = 240, .has_tool_use = true },
+        .{ .id = @constCast("moonshotai/kimi-k3.1-pro"), .model_type = @constCast("language"), .released = 235, .has_tool_use = true },
+        .{ .id = @constCast("moonshotai/kimi-k3"), .model_type = @constCast("language"), .released = 230, .has_tool_use = true },
         .{ .id = @constCast("zai/glm-5.2"), .model_type = @constCast("language"), .released = 100, .has_tool_use = true },
     };
 
     var curated = try projectPickerModelCatalog(std.testing.allocator, &candidates);
     defer freeModelCatalog(std.testing.allocator, &curated);
 
-    // The catalog does not know the team, so Token Pass models keep their
-    // usual places; the model menu moves them up for a team with Token Pass.
     const highlights = [_][]const u8{ "anthropic/claude-fable-5", "openai/gpt-6-sol", "zai/glm-5.3", "deepseek/deepseek-v4-pro" };
     for (highlights, curated.items[0..highlights.len]) |id, entry| try std.testing.expectEqualStrings(id, entry.id);
     try std.testing.expectEqual(candidates.len, curated.items.len);
-    for (candidates) |candidate| {
-        const kept = for (curated.items) |entry| {
-            if (std.mem.eql(u8, entry.id, candidate.id)) break entry;
-        } else return error.TestExpectedModel;
-        try std.testing.expectEqual(candidate.token_pass, kept.token_pass);
-    }
 }

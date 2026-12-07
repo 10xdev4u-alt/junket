@@ -8,7 +8,6 @@ const provider_runtime = @import("provider_runtime.zig");
 const app_input_runtime = @import("app_input_runtime.zig");
 const app_instances_runtime = @import("app_instances_runtime.zig");
 const app_permission_runtime = @import("app_permission_runtime.zig");
-const token_pass_check = @import("../gateway/token_pass_check.zig");
 const app_render_runtime = @import("app_render_runtime.zig");
 const skill_loading = @import("../skills/skill_loading.zig");
 const app_session_runtime = @import("app_session_runtime.zig");
@@ -561,9 +560,6 @@ pub fn Runtime(comptime App: type) type {
                 launch_overrides.fast,
                 launch_overrides.provider,
             );
-            if (comptime @hasField(App, "token_pass_check")) {
-                app.token_pass_check.start_model_source = startup.model_source;
-            }
             // Every later instance starts from what the first did.
             if (comptime @hasField(App, "instances")) {
                 try app.instances.seed.capturePreferences(
@@ -903,7 +899,6 @@ const TestApp = struct {
     instances: struct {
         seed: app_instances_runtime.Seed = .{},
     } = .{},
-    token_pass_check: token_pass_check.State = .{},
     permission_state: app_permission_runtime.State = .{},
     statusline_context: bool = false,
     statusline_session: bool = false,
@@ -928,7 +923,6 @@ const TestApp = struct {
             self.workspace_root = &.{};
         }
         self.auth.deinit(self.alloc);
-        self.token_pass_check.deinit();
         self.instances.seed.deinit(self.alloc);
         self.workspace_identity.deinit(self.alloc);
         self.selected_model.deinit(self.alloc);
@@ -1651,7 +1645,6 @@ test "app_bootstrap_runtime keeps launch profile model for main agent while keep
         .model_from_profile = true,
     });
 
-    try std.testing.expectEqual(config_runtime.ModelSource.process_override, app.token_pass_check.start_model_source);
     try std.testing.expectEqualStrings("profile-model", app.selected_model.items);
     try std.testing.expectEqual(config_runtime.ModelSource.compiled_default, app.instances.seed.model_source);
     try std.testing.expectEqualStrings("model-x", app.instances.seed.selected_model);

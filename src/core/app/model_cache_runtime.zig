@@ -9,8 +9,6 @@ const model_catalog = @import("../gateway/model_catalog.zig");
 const model_catalog_metadata = @import("../gateway/model_catalog_metadata.zig");
 const model_capabilities = @import("../config/model_capabilities.zig");
 const model_provider = @import("../config/model_provider.zig");
-const token_pass_mod = @import("../gateway/token_pass.zig");
-const token_pass_team = @import("../gateway/token_pass_team.zig");
 const debug_trace = @import("../shared/debug_trace.zig");
 const diagnostics = @import("../workspace/diagnostics.zig");
 const io_mod = @import("../shared/io.zig");
@@ -266,9 +264,6 @@ pub const ModelMenuItem = struct {
     name: ?[]u8 = null,
     provider: []const u8,
     capabilities: model_capabilities.Capabilities,
-    /// Whether the catalog marks this model as paid by the team's Token Pass.
-    token_pass: bool = false,
-
     pub fn displayName(self: ModelMenuItem, shows_display_names: bool) []const u8 {
         return if (shows_display_names) self.name orelse self.id else self.id;
     }
@@ -530,16 +525,6 @@ pub const Runtime = struct {
     /// The provider whose catalog this is. The menu's Ultrafast badge follows its route.
     catalog_provider: model_provider.ProviderId = .gateway,
     menu: ModelMenu = .{},
-    /// Whether this credential's team has Token Pass: the answer fx saved
-    /// for the team, then the credits check, the provider that served its
-    /// requests, and Token Pass denials. It resets with the catalog, since
-    /// both belong to one credential and team, and every change is published
-    /// to `token_pass_team`. Main thread only, so the mutex does not guard
-    /// it.
-    token_pass: token_pass_mod.Tracker = .{},
-    /// Counts credential changes, so a credits reply that started for an
-    /// earlier credential does not speak for this one.
-    token_pass_epoch: u32 = 0,
     first_frame_painted: bool = false,
     deferred_trigger: ?LoadTrigger = null,
     /// A `/model <name>` typed before a loaded catalog could resolve it. It
@@ -770,38 +755,6 @@ pub const Runtime = struct {
         self.requested_access = null;
         self.mutex.unlock(io_mod.getIo());
         self.cancel_requested.store(false, .seq_cst);
-        if (self.token_pass.status != .unknown) {
-            debug_trace.logf("catalog", "token pass status reset reason=credential_changed", .{});
-        }
-        self.token_pass = .{};
-        token_pass_team.clear();
-        self.token_pass_epoch +%= 1;
-    }
-
-    /// Starts this credential's status from the answer fx saved for its
-    /// team, before the credits check answers.
-    pub fn adoptSavedTokenPass(self: *Self, saved: ?token_pass_mod.Answer) void {
-        self.token_pass = token_pass_mod.Tracker.fromSaved(saved);
-        if (saved != null) debug_trace.logf("catalog", "token pass status={t} source=saved", .{self.token_pass.status});
-        token_pass_team.publishAnswer(saved, false);
-    }
-
-    /// Records what AI Gateway said about this team; `source` names how,
-    /// for the trace.
-    pub fn observeTokenPassAnswer(self: *Self, answer: token_pass_mod.Answer, source: []const u8) void {
-        // Published even when the status stays: an answer AI Gateway gives
-        // in this run outranks the catalog's marks from then on.
-        token_pass_team.publishAnswer(answer, !std.mem.eql(u8, source, token_pass_team.catalog_source));
-        const changed = switch (answer) {
-            .has_pass => self.token_pass.observeCredit(),
-            .no_pass => self.token_pass.observeNoPass(),
-        };
-        if (!changed) return;
-        debug_trace.logf("catalog", "token pass status={t} source={s}", .{ self.token_pass.status, source });
-    }
-
-    pub fn tokenPassStatus(self: *const Self) token_pass_mod.Status {
-        return self.token_pass.status;
     }
 
     pub fn resetForProviderChange(self: *Self) void {
@@ -836,7 +789,6 @@ pub const Runtime = struct {
         model_catalog.freeModelCatalog(self.alloc, &self.catalog);
         self.catalog = owned_catalog.*;
         owned_catalog.* = .empty;
-        token_pass_team.publishCatalog(self.catalog.items);
         self.outcome = .{ .loaded = .{
             .access = model_catalog.AccessMetadata.init(access),
         } };
@@ -1245,7 +1197,6 @@ pub const Runtime = struct {
                     model_catalog.freeModelCatalog(self.alloc, &self.catalog);
                     self.catalog = catalog;
                     self.outcome = .{ .loaded = loaded.provenance };
-                    token_pass_team.publishCatalog(self.catalog.items);
                 }
                 self.state = .ready;
                 return .{ .ready = .{
@@ -1307,7 +1258,7 @@ pub const Runtime = struct {
                 // A retry runs behind the failed state; the picker shows it.
                 menu.load_state = if (self.fetch_in_flight) .loading else .failed;
             },
-            .ready => try hydrateMenuSnapshot(self.alloc, menu, self.catalog.items, self.token_pass.hasPass(), self.shows_display_names, self.catalog_provider),
+            .ready => try hydrateMenuSnapshot(self.alloc, menu, self.catalog.items, self.shows_display_names, self.catalog_provider),
         }
         menu.catalog_state = modelMenuCatalogState(self.outcome, self.from_profile_settings);
     }
@@ -1365,20 +1316,16 @@ fn appendMenuItem(alloc: Allocator, items: *std.ArrayList(ModelMenuItem), entry:
             provider,
             id,
         ),
-        .token_pass = entry.token_pass,
     };
     try items.append(alloc, item);
 }
 
-/// Fills `menu` from `catalog`, in catalog order. With `token_pass_first`,
-/// for a team that has Token Pass, the models the catalog marks as paid by
-/// its Token Pass lead the list, in catalog order. A model that Fast mode on
+/// Fills `menu` from `catalog`, in catalog order. A model that Fast mode on
 /// another listed model runs gets no row; see `model_catalog.foldsIntoFastMode`.
 fn hydrateMenuSnapshot(
     alloc: Allocator,
     menu: *ModelMenu,
     catalog: []const model_catalog.ModelCatalogEntry,
-    token_pass_first: bool,
     shows_display_names: bool,
     provider: model_provider.ProviderId,
 ) !void {
@@ -1389,13 +1336,7 @@ fn hydrateMenuSnapshot(
     }
     try items.ensureTotalCapacity(alloc, catalog.len);
 
-    if (token_pass_first) {
-        for (catalog) |entry| {
-            if (entry.token_pass and !model_catalog.foldsIntoFastMode(entry, catalog)) try appendMenuItem(alloc, &items, entry, provider);
-        }
-    }
     for (catalog) |entry| {
-        if (token_pass_first and entry.token_pass) continue;
         // Fast mode on the base model's row already selects this model.
         if (model_catalog.foldsIntoFastMode(entry, catalog)) continue;
         try appendMenuItem(alloc, &items, entry, provider);
@@ -2508,7 +2449,7 @@ test "model menu shows Ultrafast only on an openai/ Gateway model" {
 
     var gateway_menu: ModelMenu = .{};
     defer gateway_menu.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &gateway_menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &gateway_menu, &entries, false, .gateway);
     gateway_menu.active = true;
     try std.testing.expect(gateway_menu.itemAt(0).?.capabilities.supports_ultrafast_mode);
     try std.testing.expect(!gateway_menu.itemAt(1).?.capabilities.supports_ultrafast_mode);
@@ -2516,7 +2457,7 @@ test "model menu shows Ultrafast only on an openai/ Gateway model" {
     // Under another provider no model on the list has the Gateway route.
     var codex_menu: ModelMenu = .{};
     defer codex_menu.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &codex_menu, &entries, false, false, .codex);
+    try hydrateMenuSnapshot(alloc, &codex_menu, &entries, false, .codex);
     codex_menu.active = true;
     try std.testing.expect(!codex_menu.itemAt(0).?.capabilities.supports_ultrafast_mode);
 }
@@ -2555,7 +2496,7 @@ test "model menu owns resolved catalog state and filters without changing catalo
         },
     };
     runtime.state = .ready;
-    try hydrateMenuSnapshot(alloc, &runtime.menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &runtime.menu, &entries, false, .gateway);
     runtime.menu.active = true;
 
     try std.testing.expectEqual(ModelMenuLoadState.ready, runtime.menu.load_state);
@@ -2616,7 +2557,7 @@ test "model menu leaves out a fast variant that Fast mode on a listed model runs
         },
     };
     runtime.state = .ready;
-    try hydrateMenuSnapshot(alloc, &runtime.menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &runtime.menu, &entries, false, .gateway);
     runtime.menu.active = true;
 
     // `provider/plain` has no Fast mode, so its variant is the only way to run fast.
@@ -2627,40 +2568,6 @@ test "model menu leaves out a fast variant that Fast mode on a listed model runs
 
     // A session that names the left-out model still finds it in the catalog.
     try std.testing.expect(findCatalogModel(&entries, "anthropic/claude-opus-5-fast") != null);
-
-    // For a team with Token Pass, a variant the catalog marks as Token Pass
-    // stays out too, while its base keeps the Fast mode row.
-    var marked = entries;
-    marked[1].token_pass = true;
-    try hydrateMenuSnapshot(alloc, &runtime.menu, &marked, true, false, .gateway);
-    try std.testing.expectEqual(@as(usize, 3), runtime.menu.filteredItemCount());
-    for (runtime.menu.items.items) |item| {
-        try std.testing.expect(!std.mem.eql(u8, item.id, "anthropic/claude-opus-5-fast"));
-    }
-}
-
-test "model menu leads with the models the catalog marks as Token Pass, for a team with Token Pass" {
-    const alloc = std.testing.allocator;
-    const entries = [_]model_catalog.ModelCatalogEntry{
-        .{ .id = @constCast("openai/gpt-6-sol"), .model_type = @constCast("language") },
-        .{ .id = @constCast("acme/new-pass-model"), .model_type = @constCast("language"), .token_pass = true },
-        .{ .id = @constCast("deepseek/deepseek-v4.1-flash"), .model_type = @constCast("language") },
-        .{ .id = @constCast("zai/glm-5.3"), .model_type = @constCast("language"), .token_pass = true },
-    };
-    var menu: ModelMenu = .{};
-    defer menu.deinit(alloc);
-
-    // The marks, not a list in fx, pick the models, in catalog order.
-    try hydrateMenuSnapshot(alloc, &menu, &entries, true, false, .gateway);
-    const led = [_][]const u8{ "acme/new-pass-model", "zai/glm-5.3", "openai/gpt-6-sol", "deepseek/deepseek-v4.1-flash" };
-    for (led, menu.items.items) |id, item| {
-        try std.testing.expectEqualStrings(id, item.id);
-        try std.testing.expectEqual(std.mem.eql(u8, id, "acme/new-pass-model") or std.mem.eql(u8, id, "zai/glm-5.3"), item.token_pass);
-    }
-
-    // Without Token Pass the catalog order stands.
-    try hydrateMenuSnapshot(alloc, &menu, &entries, false, false, .gateway);
-    for (entries, menu.items.items) |entry, item| try std.testing.expectEqualStrings(entry.id, item.id);
 }
 
 test "model menu ranks fuzzy matches below verbatim ones and keeps the selection" {
@@ -2673,7 +2580,7 @@ test "model menu ranks fuzzy matches below verbatim ones and keeps the selection
     };
     var menu: ModelMenu = .{};
     defer menu.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &menu, &entries, false, .gateway);
     menu.active = true;
 
     menu.setQuery("gpt5");
@@ -2697,7 +2604,7 @@ test "model menu ranks fuzzy matches below verbatim ones and keeps the selection
     const revalidated = [_]model_catalog.ModelCatalogEntry{
         .{ .id = @constCast("acme/gpt5-pro"), .model_type = @constCast("language") },
     } ++ entries;
-    try hydrateMenuSnapshot(alloc, &menu, &revalidated, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &menu, &revalidated, false, .gateway);
     try std.testing.expectEqual(@as(usize, 2), menu.selected_index);
     try std.testing.expectEqualStrings("openai/gpt-5", menu.itemAt(menu.selected_index).?.id);
 }
@@ -2709,7 +2616,7 @@ test "a model menu move starts from the rows a short terminal draws" {
     for (&entries, ids) |*entry, id| entry.* = .{ .id = @constCast(id), .model_type = @constCast("language") };
     var menu: ModelMenu = .{};
     defer menu.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &menu, &entries, false, .gateway);
     menu.active = true;
     try std.testing.expectEqual(@as(usize, ids.len), menu.filteredItemCount());
 
@@ -2732,7 +2639,7 @@ test "a model's own name ranks it above longer ids that contain it" {
     };
     var menu: ModelMenu = .{};
     defer menu.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &menu, &entries, false, .gateway);
     menu.active = true;
 
     menu.setQuery("GPT-4o");
@@ -2789,7 +2696,7 @@ test "model menu provider navigation skips absent and redundant filters" {
     };
     var mixed: ModelMenu = .{};
     defer mixed.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &mixed, &mixed_entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &mixed, &mixed_entries, false, .gateway);
     mixed.active = true;
 
     try std.testing.expect(mixed.moveProvider(1));
@@ -2805,7 +2712,7 @@ test "model menu provider navigation skips absent and redundant filters" {
     };
     var codex: ModelMenu = .{};
     defer codex.deinit(alloc);
-    try hydrateMenuSnapshot(alloc, &codex, &codex_entries, false, false, .gateway);
+    try hydrateMenuSnapshot(alloc, &codex, &codex_entries, false, .gateway);
     codex.active = true;
 
     try std.testing.expect(!codex.moveProvider(1));
@@ -2821,14 +2728,14 @@ test "model menu snapshot construction cleans every allocation failure" {
 
     var probe = std.testing.FailingAllocator.init(backing, .{});
     var menu: ModelMenu = .{};
-    try hydrateMenuSnapshot(probe.allocator(), &menu, &entries, false, false, .gateway);
+    try hydrateMenuSnapshot(probe.allocator(), &menu, &entries, false, .gateway);
     menu.deinit(probe.allocator());
     try std.testing.expectEqual(probe.allocated_bytes, probe.freed_bytes);
 
     for (0..probe.alloc_index) |fail_index| {
         var failing = std.testing.FailingAllocator.init(backing, .{ .fail_index = fail_index });
         var failed_menu: ModelMenu = .{};
-        if (hydrateMenuSnapshot(failing.allocator(), &failed_menu, &entries, false, false, .gateway)) {
+        if (hydrateMenuSnapshot(failing.allocator(), &failed_menu, &entries, false, .gateway)) {
             failed_menu.deinit(failing.allocator());
         } else |err| try std.testing.expectEqual(error.OutOfMemory, err);
         try std.testing.expect(failing.has_induced_failure);

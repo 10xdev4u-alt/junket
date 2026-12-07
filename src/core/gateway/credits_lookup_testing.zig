@@ -11,9 +11,6 @@ pub const HeldCredits = struct {
     saw_input: std.atomic.Value(bool) = .init(false),
     /// Runs until released however it is cancelled, as a sign-in renewal does.
     ignores_cancel: bool = false,
-    /// Whether the reply says the team has Token Pass.
-    has_pass: bool = false,
-
     pub fn provider(self: *HeldCredits) gateway_provider.CreditsProvider {
         return .{ .context = self, .fetch_fn = fetch };
     }
@@ -55,7 +52,6 @@ pub const HeldCredits = struct {
         }
         return .{
             .balance = alloc.dupe(u8, "42") catch null,
-            .token_pass = if (self.has_pass) .{} else null,
         };
     }
 };

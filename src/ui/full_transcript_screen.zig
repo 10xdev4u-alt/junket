@@ -737,7 +737,7 @@ test "full transcript shows a notice link as its label and URL" {
         .id = 1,
         .topic = "",
         .tone = .warning,
-        .body = "Needs a pass.\n├ \x1b]8;;https://a.example/pass\x1b\\Subscribe to Token Pass\x1b]8;;\x1b\\",
+        .body = "Needs a plan.\n├ \x1b]8;;https://a.example/pass\x1b\\Subscribe to the plan\x1b]8;;\x1b\\",
         .visibility = .compact_and_full,
     } }};
     var projection = try buildProjection(
@@ -752,7 +752,7 @@ test "full transcript shows a notice link as its label and URL" {
     defer projection.deinit(alloc);
     const source = try renderProjectionViewportSource(alloc, &projection, null, 80, 20, 0);
     defer alloc.free(source);
-    try std.testing.expect(std.mem.find(u8, source, "├ Subscribe to Token Pass (https://a.example/pass)") != null);
+    try std.testing.expect(std.mem.find(u8, source, "├ Subscribe to the plan (https://a.example/pass)") != null);
     try std.testing.expect(std.mem.find(u8, source, "\\x1b]8") == null);
     try std.testing.expect(std.mem.find(u8, source, "\x1b") == null);
 }

@@ -4164,21 +4164,8 @@ pub const CreditsSnapshot = struct {
     balance: ?[]const u8 = null,
     used: ?[]const u8 = null,
     plan: ?[]const u8 = null,
-    /// The team's Token Pass credit, a separate balance, while it has an
-    /// active Token Pass.
-    token_pass: ?TokenPassCredit = null,
-    /// The Gateway said the team has no active Token Pass (`token_pass: null`),
-    /// as opposed to a reply that does not mention Token Pass.
-    no_token_pass: bool = false,
     raw_json: ?[]const u8 = null,
     err_message: ?[]const u8 = null,
-
-    pub const TokenPassCredit = struct {
-        /// The credit left, or null when the Gateway could not read it.
-        remaining: ?[]const u8 = null,
-        /// When the credit resets, as the Gateway writes it.
-        resets_at: ?[]const u8 = null,
-    };
 
     /// Frees provider-owned fields. `raw_json` remains borrowed presentation
     /// input and is not released here.
@@ -4186,16 +4173,12 @@ pub const CreditsSnapshot = struct {
         if (self.balance) |value| alloc.free(value);
         if (self.used) |value| alloc.free(value);
         if (self.plan) |value| alloc.free(value);
-        if (self.token_pass) |credit| {
-            if (credit.remaining) |value| alloc.free(value);
-            if (credit.resets_at) |value| alloc.free(value);
-        }
         if (self.err_message) |value| alloc.free(value);
         self.* = undefined;
     }
 
     fn hasFields(self: CreditsSnapshot) bool {
-        return self.balance != null or self.used != null or self.plan != null or self.token_pass != null;
+        return self.balance != null or self.used != null or self.plan != null;
     }
 
     pub fn render(self: CreditsSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
@@ -4222,10 +4205,6 @@ pub const CreditsSnapshot = struct {
         }
         if (self.plan) |p| {
             try out.writer.print("[credits] plan={f}\n", .{text_utils.terminalSafe(p)});
-        }
-        if (self.token_pass) |credit| {
-            if (credit.remaining) |remaining| try out.writer.print("[credits] token_pass_remaining={f}\n", .{text_utils.terminalSafe(remaining)});
-            if (credit.resets_at) |resets_at| try out.writer.print("[credits] token_pass_resets_at={f}\n", .{text_utils.terminalSafe(resets_at)});
         }
 
         if (!self.hasFields()) {
@@ -4258,18 +4237,6 @@ pub const CreditsSnapshot = struct {
             if (wrote_field) try out.writer.writeByte('\n');
             try out.writer.print("plan={f}", .{text_utils.terminalSafe(plan)});
             wrote_field = true;
-        }
-        if (self.token_pass) |credit| {
-            if (credit.remaining) |remaining| {
-                if (wrote_field) try out.writer.writeByte('\n');
-                try out.writer.print("token_pass_remaining={f}", .{text_utils.terminalSafe(remaining)});
-                wrote_field = true;
-            }
-            if (credit.resets_at) |resets_at| {
-                if (wrote_field) try out.writer.writeByte('\n');
-                try out.writer.print("token_pass_resets_at={f}", .{text_utils.terminalSafe(resets_at)});
-                wrote_field = true;
-            }
         }
         if (!self.hasFields()) {
             if (self.raw_json) |raw| {
@@ -4304,13 +4271,6 @@ pub const CreditsSnapshot = struct {
                 try out.writer.writeAll("null");
             }
         }
-        try out.writer.writeAll(",\"token_pass\":");
-        if (self.token_pass) |credit| {
-            try text_utils.writeJsonCompact(credit, &out.writer);
-        } else {
-            try out.writer.writeAll("null");
-        }
-
         try out.writer.writeByte('}');
         return try out.toOwnedSlice();
     }
@@ -6373,7 +6333,7 @@ test "core credits snapshot renders parsed, raw, and empty fallbacks" {
     const parsed_json = try parsed.renderJson(std.testing.allocator);
     defer std.testing.allocator.free(parsed_json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"credits\",\"balance\":\"10\",\"used\":\"2\",\"plan\":\"pro\",\"token_pass\":null}",
+        "{\"kind\":\"credits\",\"balance\":\"10\",\"used\":\"2\",\"plan\":\"pro\"}",
         parsed_json,
     );
 
@@ -6386,7 +6346,7 @@ test "core credits snapshot renders parsed, raw, and empty fallbacks" {
     const raw_json = try raw.renderJson(std.testing.allocator);
     defer std.testing.allocator.free(raw_json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"credits\",\"balance\":null,\"used\":null,\"plan\":null,\"token_pass\":null}",
+        "{\"kind\":\"credits\",\"balance\":null,\"used\":null,\"plan\":null}",
         raw_json,
     );
 
@@ -6419,56 +6379,6 @@ test "core credits snapshot never lets Gateway text add lines or reach the termi
         \\[credits] error: denied\x1b[2J
         \\
     , failed_text);
-}
-
-test "core credits snapshot renders the Token Pass balance on every surface" {
-    const snapshot = CreditsSnapshot{
-        .balance = "10",
-        .token_pass = .{ .remaining = "79.92906", .resets_at = "2026-12-05T08:00:00.000Z" },
-    };
-
-    const text = try snapshot.renderText(std.testing.allocator);
-    defer std.testing.allocator.free(text);
-    try std.testing.expectEqualStrings(
-        "[credits] balance=10\n[credits] token_pass_remaining=79.92906\n[credits] token_pass_resets_at=2026-12-05T08:00:00.000Z\n",
-        text,
-    );
-
-    const body = try snapshot.renderInteractiveBody(std.testing.allocator);
-    defer std.testing.allocator.free(body);
-    try std.testing.expectEqualStrings(
-        "balance=10\ntoken_pass_remaining=79.92906\ntoken_pass_resets_at=2026-12-05T08:00:00.000Z",
-        body,
-    );
-
-    const json = try snapshot.renderJson(std.testing.allocator);
-    defer std.testing.allocator.free(json);
-    try std.testing.expectEqualStrings(
-        "{\"kind\":\"credits\",\"balance\":\"10\",\"used\":null,\"plan\":null,\"token_pass\":{\"remaining\":\"79.92906\",\"resets_at\":\"2026-12-05T08:00:00.000Z\"}}",
-        json,
-    );
-}
-
-test "core credits snapshot leaves out a Token Pass balance the Gateway could not read" {
-    const snapshot = CreditsSnapshot{
-        .token_pass = .{ .resets_at = "2026-12-05T08:00:00.000Z" },
-    };
-
-    const text = try snapshot.renderText(std.testing.allocator);
-    defer std.testing.allocator.free(text);
-    try std.testing.expectEqualStrings("[credits] token_pass_resets_at=2026-12-05T08:00:00.000Z\n", text);
-
-    const body = try snapshot.renderInteractiveBody(std.testing.allocator);
-    defer std.testing.allocator.free(body);
-    try std.testing.expectEqualStrings("token_pass_resets_at=2026-12-05T08:00:00.000Z", body);
-
-    // JSON keeps the object, so it still says the team has Token Pass.
-    const json = try snapshot.renderJson(std.testing.allocator);
-    defer std.testing.allocator.free(json);
-    try std.testing.expectEqualStrings(
-        "{\"kind\":\"credits\",\"balance\":null,\"used\":null,\"plan\":null,\"token_pass\":{\"remaining\":null,\"resets_at\":\"2026-12-05T08:00:00.000Z\"}}",
-        json,
-    );
 }
 
 test "workspace snapshot renders source availability and mutation in text and json" {
