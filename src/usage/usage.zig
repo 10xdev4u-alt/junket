@@ -23,7 +23,7 @@ pub const Scope = report.Scope;
 
 /// Which service a request goes to; fx resolves the origin.
 pub const Service = enum {
-    /// `ai-gateway.vercel.sh` (`/v1/report`).
+    /// The gateway (`/v1/report`).
     gateway,
     /// `api.vercel.com` (`/ai-gateway/usage-report`).
     vercel_api,
@@ -37,7 +37,7 @@ pub const Request = struct {
     service: Service,
     path: []const u8,
     bearer: []const u8,
-    /// Sent as `x-vercel-ai-gateway-team` when set.
+    /// The gateway team, when the request names one.
     team: ?[]const u8,
     /// The provider account: `chatgpt-account-id` for ChatGPT, `x-userid`
     /// for Grok.

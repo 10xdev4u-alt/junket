@@ -57,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
         .default_model = vercel_defaults.default_model,
         .default_agent_step_limit = agent_steps.default_max_agent_steps,
         .gateway_retry_count = 0,
-        .gateway_chat_url = vercel_defaults.default_chat_url,
+        .gateway_chat_url = vercel_defaults.agentChatUrl(),
         .gateway_models_path = vercel_model_catalog.models_path,
         .gateway_provider = js_host_gateway_provider,
         .provider_set = providers,

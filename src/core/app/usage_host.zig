@@ -211,6 +211,7 @@ fn send(
         .chatgpt => chatgptOrigin(),
         .grok => grokOrigin(),
     };
+    if (origin.len == 0) return error.Unavailable;
     const account: client.UsageAccount = if (request.account_id) |id| switch (request.service) {
         .chatgpt => .{ .chatgpt = id },
         .grok => .{ .grok = id },

@@ -4,7 +4,6 @@ const gateway_provider = @import("../core/gateway/gateway_provider.zig");
 const io_mod = @import("../core/shared/io.zig");
 
 pub const default_model = "google/gemini-4-neon";
-pub const default_chat_url = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 const chat_url_env = "FX_GATEWAY_CHAT_URL";
 
 pub const chat_url_provider = gateway_provider.ChatUrlProvider{
@@ -12,7 +11,7 @@ pub const chat_url_provider = gateway_provider.ChatUrlProvider{
 };
 
 pub fn agentChatUrl() []const u8 {
-    return resolveChatUrl(default_chat_url, io_mod.getenv(chat_url_env));
+    return resolveChatUrl("", io_mod.getenv(chat_url_env));
 }
 
 fn chatUrl(fallback: []const u8) []const u8 {
@@ -33,7 +32,6 @@ fn resolveChatUrl(fallback: []const u8, override: ?[]const u8) []const u8 {
 
 test "built-in gateway defaults preserve active provider policy" {
     try std.testing.expectEqualStrings("google/gemini-4-neon", default_model);
-    try std.testing.expectEqualStrings("https://ai-gateway.vercel.sh/v4/ai/language-model", default_chat_url);
     try std.testing.expectEqualStrings("FX_GATEWAY_CHAT_URL", chat_url_env);
 }
 
@@ -49,7 +47,7 @@ test "built-in gateway chat url honors loopback override before fallback" {
 }
 
 test "built-in gateway chat url ignores untrusted overrides and falls back" {
-    const fallback = "https://ai-gateway.vercel.sh/v4/ai/language-model";
+    const fallback = "https://fallback.example.test/chat";
     for ([_][]const u8{
         "https://evil.example/chat",
         "http://evil.example/chat",

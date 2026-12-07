@@ -84,7 +84,7 @@ pub fn warningText(alloc: Allocator, value: []const u8, refusal: Refusal) error{
     const ellipsis: []const u8 = if (cut < shown.len) "…" else "";
     return fmt_rt.allocPrint(
         alloc,
-        "{s}={s}{s} is ignored: {s}. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+        "{s}={s}{s} is ignored: {s}. This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
         .{ env_name, shown[0..cut], ellipsis, refusal.reason() },
     );
 }
@@ -205,7 +205,7 @@ test "warningText redacts credentials, the query, and the fragment" {
     const text = try warningText(alloc, "http://user:pa@ss@127.0.0.1:8080/v1?token=abc#frag", .has_credentials);
     defer alloc.free(text);
     try std.testing.expectEqualStrings(
-        "FX_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080/v1?[redacted]#[redacted] is ignored: it has a user name or password. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+        "FX_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080/v1?[redacted]#[redacted] is ignored: it has a user name or password. This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
         text,
     );
 
@@ -215,7 +215,7 @@ test "warningText redacts credentials, the query, and the fragment" {
     try std.testing.expect(std.mem.find(u8, plain, "[redacted]@host?[redacted]") != null);
 }
 
-const warning_tail = " fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.";
+const warning_tail = " This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.";
 
 fn expectWarning(value: []const u8, refusal: Refusal, expected: []const u8, secrets: []const []const u8) !void {
     const alloc = std.testing.allocator;

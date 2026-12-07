@@ -309,11 +309,11 @@ test "drainIfStale skips within-ttl and never-active pools" {
     var pool = HttpPool.init(std.testing.allocator);
     defer _ = pool.deinit();
     pool.noteActivity();
-    _ = pool.clientFor("https://ai-gateway.vercel.sh/v4/ai/language-model");
+    _ = pool.clientFor("https://gateway.example.test/v4/ai/language-model");
     const stamp = pool.last_activity_ms.load(.acquire);
     try std.testing.expect(stamp > 0);
     pool.ttl_ms = 0; // force stale on next call; empty pool drains zero
-    _ = pool.clientFor("https://ai-gateway.vercel.sh/v4/ai/language-model");
+    _ = pool.clientFor("https://gateway.example.test/v4/ai/language-model");
     try std.testing.expect(pool.last_activity_ms.load(.acquire) >= stamp);
 }
 

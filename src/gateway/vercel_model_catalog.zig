@@ -10,17 +10,14 @@ const text_utils = @import("../core/shared/text_utils.zig");
 const Allocator = std.mem.Allocator;
 
 pub const models_path = "/coding-agent/v1/models";
-pub const default_model_catalog_base_url = "https://ai-gateway.vercel.sh";
 
 const ModelCatalogEntry = model_catalog.ModelCatalogEntry;
 const ModelCatalogView = model_catalog.View;
 const freeModelCatalog = model_catalog.freeModelCatalog;
 
 /// The catalog follows the same team contract as `/v1/credits`: it rejects an
-/// fx login unless the request names the team in a `teamId` query value, and
-/// the `x-vercel-ai-gateway-team` header does not satisfy it. Other
-/// credentials carry their team in that header. Every catalog transport builds
-/// its request from this function and `modelCatalogHeaderTeam` so they agree.
+/// fx login unless the request names the team in a `teamId` query value.
+/// Every catalog transport builds its request from this function.
 /// Returns a caller-owned path, or null when `path` is used unchanged.
 pub fn modelCatalogTeamPath(
     alloc: Allocator,
@@ -33,25 +30,17 @@ pub fn modelCatalogTeamPath(
     return try alloc.print("{s}?teamId={s}", .{ path, team });
 }
 
-/// Returns the `x-vercel-ai-gateway-team` value for a catalog request, borrowed
-/// from `access`, or null for an fx login, whose team travels in the query.
-pub fn modelCatalogHeaderTeam(access: credentials.CatalogAccess) ?[]const u8 {
-    if (access.credentialSource() == .fx_login) return null;
-    return access.teamContext();
-}
-
-test "model catalog names an fx login team in the query and other teams in the header" {
+test "model catalog names an fx login team in the query" {
     const alloc = std.testing.allocator;
     const cases = [_]struct {
         access: credentials.CatalogAccess,
         path: ?[]const u8,
-        header: ?[]const u8,
     }{
-        .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", "team_123"), .path = models_path ++ "?teamId=team_123", .header = null },
-        .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", "team a/../b"), .path = null, .header = null },
-        .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", null), .path = null, .header = null },
-        .{ .access = credentials.catalogAccessForCredential(.ai_gateway_api_key, "api-key", "team_123"), .path = null, .header = "team_123" },
-        .{ .access = credentials.catalogAccessForCredential(.ai_gateway_api_key, "api-key", null), .path = null, .header = null },
+        .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", "team_123"), .path = models_path ++ "?teamId=team_123" },
+        .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", "team a/../b"), .path = null },
+        .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", null), .path = null },
+        .{ .access = credentials.catalogAccessForCredential(.ai_gateway_api_key, "api-key", "team_123"), .path = null },
+        .{ .access = credentials.catalogAccessForCredential(.ai_gateway_api_key, "api-key", null), .path = null },
     };
     for (cases) |case| {
         const path = try modelCatalogTeamPath(alloc, models_path, case.access);
@@ -60,11 +49,6 @@ test "model catalog names an fx login team in the query and other teams in the h
             try std.testing.expectEqualStrings(want, path orelse return error.TestExpectedTeamPath);
         } else {
             try std.testing.expect(path == null);
-        }
-        if (case.header) |want| {
-            try std.testing.expectEqualStrings(want, modelCatalogHeaderTeam(case.access) orelse return error.TestExpectedHeaderTeam);
-        } else {
-            try std.testing.expect(modelCatalogHeaderTeam(case.access) == null);
         }
     }
 }

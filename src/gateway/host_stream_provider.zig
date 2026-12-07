@@ -185,7 +185,6 @@ fn stream(raw: ?*anyopaque, alloc: Allocator, request: stream_provider.ModelRequ
     defer headers.deinit(alloc);
     try headers.appendSlice(alloc, &.{
         .{ .name = "content-type", .value = "application/json" },
-        .{ .name = "HTTP-Referer", .value = "https://github.com/vercel-labs/fx" },
         .{ .name = "X-Title", .value = "fx" },
         .{ .name = "ai-gateway-protocol-version", .value = "0.0.1" },
         .{ .name = "ai-language-model-specification-version", .value = "4" },
@@ -193,7 +192,6 @@ fn stream(raw: ?*anyopaque, alloc: Allocator, request: stream_provider.ModelRequ
         .{ .name = "ai-language-model-streaming", .value = "true" },
     });
     if (auth) |value| try headers.append(alloc, .{ .name = "authorization", .value = value });
-    if (request.credential.tenant()) |team| if (team.len > 0) try headers.append(alloc, .{ .name = "x-vercel-ai-gateway-team", .value = team });
     if (request.session_id) |session_id| if (session_id.len > 0) try headers.appendSlice(alloc, &.{
         .{ .name = "x-session-id", .value = session_id },
         .{ .name = "x-session-affinity", .value = session_id },
@@ -1223,7 +1221,7 @@ test "host provider sends AI Gateway's agent trace headers" {
             .session_id = "main_123",
             .agent_trace = .{ .kind = .main },
             .present = &.{ "{\"name\":\"x-ai-trace-id\",\"value\":\"main_123\"}", "{\"name\":\"x-ai-trace-kind\",\"value\":\"main\"}" },
-            .absent = &.{"x-ai-parent-trace-id"},
+            .absent = &.{ "x-ai-parent-trace-id", "HTTP-Referer", "x-vercel-ai-gateway-team" },
         },
         .{
             .session_id = "child_456",

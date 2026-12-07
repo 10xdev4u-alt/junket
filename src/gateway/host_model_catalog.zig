@@ -15,16 +15,15 @@ pub fn provider(transport: *host_stream.Transport) model_catalog.Provider {
 
 fn fetch(raw: ?*anyopaque, alloc: Allocator, input: model_catalog.FetchInput) Allocator.Error!model_catalog.ProviderResult {
     const transport: *host_stream.Transport = @ptrCast(@alignCast(raw.?));
+    if (input.endpoint.len == 0 or std.mem.indexOf(u8, input.endpoint, "://") == null) return .{ .failure = .{ .category = .transport } };
     const team_path = try vercel_model_catalog.modelCatalogTeamPath(alloc, input.endpoint, input.access);
     defer if (team_path) |owned| alloc.free(owned);
-    const url = try fmt_rt.allocPrint(alloc, "{s}{s}", .{ vercel_model_catalog.default_model_catalog_base_url, team_path orelse input.endpoint });
-    defer alloc.free(url);
+    const url = team_path orelse input.endpoint;
     const auth = if (input.access.authorizationCredential()) |credential| try fmt_rt.allocPrint(alloc, "Bearer {s}", .{credential}) else null;
     defer if (auth) |value| alloc.free(value);
     var headers: std.ArrayList(std.http.Header) = .empty;
     defer headers.deinit(alloc);
     if (auth) |value| try headers.append(alloc, .{ .name = "authorization", .value = value });
-    if (vercel_model_catalog.modelCatalogHeaderTeam(input.access)) |team| try headers.append(alloc, .{ .name = "x-vercel-ai-gateway-team", .value = team });
     const body = switch (try get(alloc, transport.*, url, headers.items, input.cancel_flag, max_catalog_bytes)) {
         .body => |body| body,
         .failure => |failure| return .{ .failure = failure },
@@ -132,7 +131,7 @@ test "catalog GET fails cleanly on a status outside the HTTP range" {
     }
 }
 
-test "catalog sends an fx login team as teamId and other teams in the team header" {
+test "catalog sends an fx login team as teamId and sends no team header" {
     const credentials = @import("../core/auth/credentials.zig");
     const RecordingTransport = struct {
         url: [256]u8 = undefined,
@@ -158,14 +157,14 @@ test "catalog sends an fx login team as teamId and other teams in the team heade
         }
         fn close(_: ?*anyopaque, _: i32) void {}
     };
-    const catalog_url = vercel_model_catalog.default_model_catalog_base_url ++ vercel_model_catalog.models_path;
+    const catalog_url = "https://catalog.example.test" ++ vercel_model_catalog.models_path;
     const cases = [_]struct {
         access: credentials.CatalogAccess,
         url: []const u8,
         team_header: ?[]const u8,
     }{
         .{ .access = credentials.catalogAccessForCredential(.fx_login, "login-token", "team_123"), .url = catalog_url ++ "?teamId=team_123", .team_header = null },
-        .{ .access = credentials.catalogAccessForCredential(.ai_gateway_api_key, "api-key", "team_123"), .url = catalog_url, .team_header = "team_123" },
+        .{ .access = credentials.catalogAccessForCredential(.ai_gateway_api_key, "api-key", "team_123"), .url = catalog_url, .team_header = null },
     };
 
     for (cases) |case| {
@@ -179,7 +178,7 @@ test "catalog sends an fx login team as teamId and other teams in the team heade
         };
         const result = try provider(&transport).fetch(std.testing.allocator, .{
             .access = case.access,
-            .endpoint = vercel_model_catalog.models_path,
+            .endpoint = catalog_url,
         });
         try std.testing.expect(result == .failure);
         try std.testing.expectEqualStrings(case.url, recorder.url[0..recorder.url_len]);

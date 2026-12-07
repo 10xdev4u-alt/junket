@@ -32,13 +32,10 @@ fn fetch(
         if (flag.load(.seq_cst)) return .{ .failure = .{ .category = .cancellation } };
     }
 
+    if (input.endpoint.len == 0 or std.mem.indexOf(u8, input.endpoint, "://") == null) return .{ .failure = .{ .category = .transport } };
     const team_path = try vercel_model_catalog.modelCatalogTeamPath(alloc, input.endpoint, input.access);
     defer if (team_path) |owned| alloc.free(owned);
-    const url = try fmt_rt.allocPrint(alloc, "{s}{s}", .{
-        vercel_model_catalog.default_model_catalog_base_url,
-        team_path orelse input.endpoint,
-    });
-    defer alloc.free(url);
+    const url = team_path orelse input.endpoint;
 
     const Header = struct { name: []const u8, value: []const u8 };
     var headers: std.ArrayList(Header) = .empty;
@@ -50,9 +47,6 @@ fn fetch(
     defer if (authorization) |value| alloc.free(value);
     if (authorization) |value| {
         try headers.append(alloc, .{ .name = "authorization", .value = value });
-    }
-    if (vercel_model_catalog.modelCatalogHeaderTeam(input.access)) |team| {
-        try headers.append(alloc, .{ .name = "x-vercel-ai-gateway-team", .value = team });
     }
 
     var headers_json: std.Io.Writer.Allocating = .init(alloc);

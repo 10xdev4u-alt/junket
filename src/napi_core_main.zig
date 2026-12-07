@@ -1081,10 +1081,10 @@ fn createRuntime(env: c.napi_env, options: c.napi_value) CreateError!*Runtime {
         error.JavaScriptException => return error.JavaScriptException,
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidGatewayUrl,
-    }) orelse (alloc.dupe(u8, vercel_defaults.default_chat_url) catch return error.OutOfMemory);
+    }) orelse (alloc.dupe(u8, "") catch return error.OutOfMemory);
     errdefer alloc.free(gateway_chat_url);
-    http_config.validateEndpoint(gateway_chat_url) catch return error.InvalidGatewayUrl;
-    if (!std.mem.eql(u8, gateway_chat_url, vercel_defaults.default_chat_url)) {
+    if (gateway_chat_url.len > 0) {
+        http_config.validateEndpoint(gateway_chat_url) catch return error.InvalidGatewayUrl;
         const uri = std.Uri.parse(gateway_chat_url) catch return error.InvalidGatewayUrl;
         if (!std.ascii.eqlIgnoreCase(uri.scheme, "http")) return error.InvalidGatewayUrl;
         // A local gateway names its port, as `sdk/engine.js` and `sdk/NAPI.md` require.

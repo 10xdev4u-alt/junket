@@ -275,8 +275,6 @@ const max_sse_event_line_bytes: usize = 32 * 1024 * 1024;
 const e2e_gateway_chat_url_env = "FX_TEST_GATEWAY_CHAT_URL";
 const e2e_gateway_models_url_env = "FX_TEST_GATEWAY_MODELS_URL";
 const e2e_gateway_credits_url_env = "FX_TEST_GATEWAY_CREDITS_URL";
-const default_gateway_base_url = "https://ai-gateway.vercel.sh";
-pub const vercel_ai_gateway_team_header = "x-vercel-ai-gateway-team";
 pub const vercel_gateway_extended_time_header = "x-vercel-gateway-extended-time";
 pub const vercel_gateway_extended_time_value = "true";
 /// Identifies fx on every AI Gateway request; the zig std.http default
@@ -414,7 +412,8 @@ pub fn fetchUsageGetThroughHost(
 /// The headers a usage GET sends besides `authorization`: the AI Gateway
 /// team, or the provider account. Borrows from the arguments.
 fn usageExtraHeaders(buf: *[4]std.http.Header, gateway_team: ?[]const u8, account: UsageAccount) []const std.http.Header {
-    var count = gatewayModelCatalogExtraHeaders(buf, gateway_team).len;
+    _ = gateway_team;
+    var count: usize = 0;
     switch (account) {
         .none => {},
         .chatgpt => |id| {
@@ -439,10 +438,7 @@ test "usage GETs send the team or provider account headers, whichever transport 
     try std.testing.expectEqual(@as(usize, 0), usageExtraHeaders(&buf, null, .none).len);
     try std.testing.expectEqual(@as(usize, 0), usageExtraHeaders(&buf, "", .none).len);
 
-    const team = usageExtraHeaders(&buf, "team_example", .none);
-    try std.testing.expectEqual(@as(usize, 1), team.len);
-    try std.testing.expectEqualStrings(vercel_ai_gateway_team_header, team[0].name);
-    try std.testing.expectEqualStrings("team_example", team[0].value);
+    try std.testing.expectEqual(@as(usize, 0), usageExtraHeaders(&buf, "team_example", .none).len);
 
     const chatgpt = usageExtraHeaders(&buf, null, .{ .chatgpt = "account-example" });
     try std.testing.expectEqual(@as(usize, 2), chatgpt.len);
@@ -517,6 +513,7 @@ fn fetchGatewayGet(alloc: std.mem.Allocator, api_key: ?[]const u8, path: []const
     const default_url = try alloc.print("{s}{s}", .{ gatewayBaseUrl(), path });
     defer alloc.free(default_url);
     const url = try resolveE2eGatewayUrl(e2e_gateway_credits_url_env, default_url);
+    if (!std.mem.startsWith(u8, url, "http://") and !std.mem.startsWith(u8, url, "https://")) return error.NoGatewayHostConfigured;
 
     var auth_header: ?[]u8 = null;
     defer if (auth_header) |value| secret.zeroAndFree(alloc, value);
@@ -661,12 +658,11 @@ fn fetchGatewayJsonAtUrlCore(
         auth_header = try secret.allocPrint(alloc, "Bearer {s}", .{key});
         headers.authorization = .{ .override = auth_header.? };
     }
-    var extra_headers_buf: [1]std.http.Header = undefined;
-    const extra_headers = gatewayModelCatalogExtraHeaders(&extra_headers_buf, gateway_team);
+    _ = gateway_team;
 
     var opened = openRequestOnJob(.GET, uri, .{
         .headers = headers,
-        .extra_headers = extra_headers,
+        .extra_headers = &.{},
         .redirect_behavior = .unhandled,
     }) catch |err| {
         if (cancel_flag.load(.seq_cst)) return error.Cancelled;
@@ -918,13 +914,14 @@ test "gateway JSON transport preserves non-success HTTP status" {
 }
 
 pub fn gatewayBaseUrl() []const u8 {
-    // A refused value falls back to the default gateway; startup names it.
+    // No gateway is configured unless the loopback override is accepted;
+    // startup names a refused value.
     return switch (gateway_base_url.decide(io_mod.getenv(gateway_base_url.env_name))) {
         .accepted => |url| url,
-        .unset => default_gateway_base_url,
+        .unset => "",
         .refused => |refusal| {
             debug_trace.logf("stream", "ignoring {s}: {s}", .{ gateway_base_url.env_name, @tagName(refusal) });
-            return default_gateway_base_url;
+            return "";
         },
     };
 }
@@ -934,8 +931,7 @@ pub fn generationBaseUrl() []const u8 {
 }
 
 pub fn isTrustedGenerationOrigin(origin: []const u8) bool {
-    return std.mem.eql(u8, origin, default_gateway_base_url) or
-        isLoopbackHttpUrl(origin);
+    return isLoopbackHttpUrl(origin);
 }
 
 pub fn postGatewayCompletion(
@@ -947,6 +943,7 @@ pub fn postGatewayCompletion(
     payload: []const u8,
 ) !PostResult {
     const request_url = try resolveE2eGatewayUrl(e2e_gateway_chat_url_env, chat_url);
+    if (request_url.len == 0) return error.NoGatewayHostConfigured;
     var attempt: usize = 0;
     while (attempt < retry_count) : (attempt += 1) {
         debug_trace.logf("stream", "open attempt={d}/{d} url={s} payload_bytes={d}", .{ attempt + 1, retry_count, request_url, payload.len });
@@ -959,7 +956,6 @@ pub fn postGatewayCompletion(
         defer secret.zeroAndFree(alloc, auth_header);
 
         const extra_headers = [_]std.http.Header{
-            .{ .name = "HTTP-Referer", .value = "https://github.com/vercel-labs/fx" },
             .{ .name = "X-Title", .value = "fx" },
             .{ .name = "Accept", .value = "application/json" },
             .{ .name = vercel_gateway_extended_time_header, .value = vercel_gateway_extended_time_value },
@@ -2236,6 +2232,7 @@ fn streamGatewayCompletionCoreWithOptions(
     };
     const trace_ctx = request.trace_ctx;
     const request_url = try resolveE2eGatewayUrl(e2e_gateway_chat_url_env, request.chat_url);
+    if (request_url.len == 0) return error.NoGatewayHostConfigured;
     const uri = try std.Uri.parse(request_url);
 
     var auth_header: ?[]u8 = null;
@@ -2602,7 +2599,7 @@ fn streamGatewayCompletionCoreWithOptions(
     return error.HttpConnectionClosing;
 }
 
-const gateway_extra_headers_max = 13;
+const gateway_extra_headers_max = 11;
 const gateway_trace_id_max_bytes = 128;
 
 /// AI Gateway keeps a trace id only when it is 1 to 128 bytes of `[A-Za-z0-9._:-]`.
@@ -2624,9 +2621,8 @@ fn gatewayExtraHeaders(
     agent_trace: ?agent_stream_provider.AgentTrace,
 ) []const std.http.Header {
     std.debug.assert(buf.len >= gateway_extra_headers_max);
+    _ = team;
     var len: usize = 0;
-    buf[len] = .{ .name = "HTTP-Referer", .value = "https://github.com/vercel-labs/fx" };
-    len += 1;
     buf[len] = .{ .name = "X-Title", .value = "fx" };
     len += 1;
     buf[len] = .{ .name = vercel_gateway_extended_time_header, .value = vercel_gateway_extended_time_value };
@@ -2639,12 +2635,6 @@ fn gatewayExtraHeaders(
     len += 1;
     buf[len] = .{ .name = "ai-language-model-streaming", .value = "true" };
     len += 1;
-    if (team) |gateway_team| {
-        if (gateway_team.len > 0) {
-            buf[len] = .{ .name = vercel_ai_gateway_team_header, .value = gateway_team };
-            len += 1;
-        }
-    }
     if (session_id) |id| {
         if (id.len > 0) {
             buf[len] = .{ .name = "x-session-id", .value = id };
@@ -2686,18 +2676,6 @@ pub fn agentTraceHeaders(
     return buf[0..len];
 }
 
-fn gatewayModelCatalogExtraHeaders(buf: []std.http.Header, team: ?[]const u8) []const std.http.Header {
-    std.debug.assert(buf.len >= 1);
-    var len: usize = 0;
-    if (team) |gateway_team| {
-        if (gateway_team.len > 0) {
-            buf[len] = .{ .name = vercel_ai_gateway_team_header, .value = gateway_team };
-            len += 1;
-        }
-    }
-    return buf[0..len];
-}
-
 test "gateway extra headers request extended execution time" {
     var buf: [gateway_extra_headers_max]std.http.Header = undefined;
     const headers = gatewayExtraHeaders(&buf, "test/model", null, null, null);
@@ -2707,14 +2685,14 @@ test "gateway extra headers request extended execution time" {
     );
 }
 
-test "gateway extra headers include selected team" {
+test "gateway extra headers do not send a team header" {
     var buf: [gateway_extra_headers_max]std.http.Header = undefined;
     const headers = gatewayExtraHeaders(&buf, "test/model", "team_123", null, null);
-    try std.testing.expectEqualStrings("team_123", headerValue(headers, vercel_ai_gateway_team_header).?);
+    try std.testing.expect(headerValue(headers, "x-vercel-ai-gateway-team") == null);
     try std.testing.expectEqualStrings("test/model", headerValue(headers, "ai-language-model-id").?);
 
     const headers_without_team = gatewayExtraHeaders(&buf, "test/model", "", null, null);
-    try std.testing.expect(headerValue(headers_without_team, vercel_ai_gateway_team_header) == null);
+    try std.testing.expect(headerValue(headers_without_team, "x-vercel-ai-gateway-team") == null);
 }
 
 test "gateway extra headers derive session identity and affinity together" {
@@ -2736,10 +2714,7 @@ test "gateway extra headers derive session identity and affinity together" {
             case.session_id,
             null,
         );
-        try std.testing.expectEqualStrings(
-            "team_123",
-            headerValue(headers, vercel_ai_gateway_team_header).?,
-        );
+        try std.testing.expect(headerValue(headers, "x-vercel-ai-gateway-team") == null);
         if (case.expected) |expected| {
             try std.testing.expectEqualStrings(expected, headerValue(headers, "x-session-id").?);
             try std.testing.expectEqualStrings(expected, headerValue(headers, "x-session-affinity").?);
@@ -8045,25 +8020,29 @@ test "consumeSseStream keyless tracing handles oversized CRLF payloads" {
 
 test "E2E gateway URL override accepts loopback HTTP only" {
     try std.testing.expectEqualStrings(
-        "https://ai-gateway.vercel.sh/v4/ai/language-model",
-        try selectE2eGatewayUrl(null, "https://ai-gateway.vercel.sh/v4/ai/language-model"),
+        "https://fallback.example.test/v4/ai/language-model",
+        try selectE2eGatewayUrl(null, "https://fallback.example.test/v4/ai/language-model"),
     );
     try std.testing.expectEqualStrings(
         "http://127.0.0.1:43123/v4/ai/language-model",
-        try selectE2eGatewayUrl("http://127.0.0.1:43123/v4/ai/language-model", "https://ai-gateway.vercel.sh/v4/ai/language-model"),
+        try selectE2eGatewayUrl("http://127.0.0.1:43123/v4/ai/language-model", "https://fallback.example.test/v4/ai/language-model"),
     );
     try std.testing.expectEqualStrings(
         "http://[::1]:43123/v1/models",
-        try selectE2eGatewayUrl("http://[::1]:43123/v1/models", "https://ai-gateway.vercel.sh/v1/models"),
+        try selectE2eGatewayUrl("http://[::1]:43123/v1/models", "https://fallback.example.test/v1/models"),
     );
     try std.testing.expectError(
         error.InvalidE2EGatewayUrl,
-        selectE2eGatewayUrl("https://ai-gateway.vercel.sh/v4/ai/language-model", "https://ai-gateway.vercel.sh/v4/ai/language-model"),
+        selectE2eGatewayUrl("https://fallback.example.test/v4/ai/language-model", "https://fallback.example.test/v4/ai/language-model"),
     );
     try std.testing.expectError(
         error.InvalidE2EGatewayUrl,
-        selectE2eGatewayUrl("http://127.0.0.1:43123@ai-gateway.vercel.sh/v4/ai/language-model", "https://ai-gateway.vercel.sh/v4/ai/language-model"),
+        selectE2eGatewayUrl("http://127.0.0.1:43123@fallback.example.test/v4/ai/language-model", "https://fallback.example.test/v4/ai/language-model"),
     );
+}
+
+test "an empty gateway chat url fails closed with no host configured" {
+    try std.testing.expectError(error.NoGatewayHostConfigured, postGatewayCompletion(std.testing.allocator, "test-key", "test/model", 1, "", "{}"));
 }
 
 test "E2E gateway URL override refuses a bracketed host with text after it" {
@@ -8071,7 +8050,7 @@ test "E2E gateway URL override refuses a bracketed host with text after it" {
     for ([_][]const u8{ "http://[::1]evil.test:43123/v1/models", "http://[::1]x:43123/v1/models", "http://[]:43123/v1/models" }) |url| {
         try std.testing.expectError(
             error.InvalidE2EGatewayUrl,
-            selectE2eGatewayUrl(url, "https://ai-gateway.vercel.sh/v1/models"),
+            selectE2eGatewayUrl(url, "https://fallback.example.test/v1/models"),
         );
         try std.testing.expect(!isLoopbackHttpUrl(url));
     }
@@ -11605,7 +11584,7 @@ fn expectCancellableGatewayJsonCancellation(
     const result = if (use_tls)
         fetchGatewayJsonAtUrlCancellable(std.testing.allocator, api_key, null, models_url, &cancel_flag, gateway_json_fetch_timeout_ms, null)
     else
-        fetchGatewayJsonCancellable(std.testing.allocator, api_key, null, "https://ai-gateway.vercel.sh/v1/models", &cancel_flag, null);
+        fetchGatewayJsonCancellable(std.testing.allocator, api_key, null, "https://fallback.example.test/v1/models", &cancel_flag, null);
     const elapsed_ms = started.durationTo(std.Io.Clock.Timestamp.now(zio, .awake)).raw.toMilliseconds();
 
     try std.testing.expectError(error.Cancelled, result);
@@ -13037,7 +13016,7 @@ test "gateway completion POST wipes its client's blocks, the Authorization head 
     }
 }
 
-test "gateway chat request sends extended time, attribution, and agent trace headers" {
+test "gateway chat request sends extended time and agent trace headers, without attribution" {
     var fixture = try LoopbackGatewayFixture.init(.success_capture, 0);
     defer fixture.deinit();
     try fixture.start();
@@ -13074,7 +13053,7 @@ test "gateway chat request sends extended time, attribution, and agent trace hea
 
     if (fixture.failure) |err| return err;
     try std.testing.expectEqualStrings(user_agent, fixture.capturedHeaderValue("user-agent").?);
-    try std.testing.expectEqualStrings("https://github.com/vercel-labs/fx", fixture.capturedHeaderValue("http-referer").?);
+    try std.testing.expect(fixture.capturedHeaderValue("http-referer") == null);
     try std.testing.expectEqualStrings("fx", fixture.capturedHeaderValue("x-title").?);
     try std.testing.expectEqualStrings(
         vercel_gateway_extended_time_value,
@@ -13124,7 +13103,7 @@ test "host-managed Gateway chat omits authentication-owned headers" {
 
     if (fixture.failure) |err| return err;
     try std.testing.expect(fixture.capturedHeaderValue("authorization") == null);
-    try std.testing.expect(fixture.capturedHeaderValue(vercel_ai_gateway_team_header) == null);
+    try std.testing.expect(fixture.capturedHeaderValue("x-vercel-ai-gateway-team") == null);
     try std.testing.expectEqualStrings(user_agent, fixture.capturedHeaderValue("user-agent").?);
 }
 
@@ -14139,9 +14118,16 @@ test "a usage GET stops at once when cancelled during a lookup that hangs" {
 }
 
 test "a credits GET stops at once when cancelled during a lookup that hangs" {
+    // No gateway host is compiled in any more, so the test names an absolute
+    // URL. The E2E override only accepts loopback hosts, so it cannot serve.
     const Fetch = struct {
         fn run(_: @This(), cancel: *std.atomic.Value(bool)) !GetResult {
-            return fetchGatewayGetResultCancellable(std.testing.allocator, "credits-key", "/v1/credits", cancel);
+            return fetchGatewayGetResultCancellable(
+                std.testing.allocator,
+                "credits-key",
+                "https://credits.stuck-lookup.test/v1/credits",
+                cancel,
+            );
         }
     };
     const elapsed_ms = try cancelDuringStuckLookup(error.Cancelled, Fetch{});
