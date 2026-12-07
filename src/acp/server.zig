@@ -83,9 +83,7 @@ const Allocator = std.mem.Allocator;
 const ErrorCode = jsonrpc.ErrorCode;
 const writeJsonStr = jsonrpc.writeJsonStr;
 const legacy_url_completion_timeout_ms: i64 = 10 * 60 * 1000;
-const libfx_provider_tools = [_]tool_dispatch.Tool{
-    host_tool_runtime.providerProjection(builtin_tools.web_search),
-};
+const libfx_provider_tools = [_]tool_dispatch.Tool{};
 const libfx_provider_tool_registry = tool_dispatch.Registry{ .tools = &libfx_provider_tools };
 
 const AcpMethod = enum {
@@ -3516,21 +3514,6 @@ test "ACP initialize owns libfx tools and instructions" {
     try std.testing.expectEqual(@as(usize, 1), request.host_tools.tools.len);
     try std.testing.expectEqualStrings("lookup", request.host_tools.tools[0].name);
     try std.testing.expectEqualStrings("Be concise.", request.host_instructions);
-}
-
-test "ACP initialize accepts registered provider-executed libfx tools" {
-    const alloc = std.testing.allocator;
-    var request = try parseInitializeRequest(
-        alloc,
-        \\{"protocolVersion":1,"clientCapabilities":{"libfx":{"tools":[{"name":"web_search","providerExecuted":true}]}}}
-    ,
-        true,
-    );
-    defer request.deinit(alloc);
-    try std.testing.expectEqual(@as(usize, 1), request.host_tools.tools.len);
-    try std.testing.expectEqual(@as(usize, 0), request.host_tools.dynamic_tools.len);
-    try std.testing.expect(request.host_tools.tools[0].provider_executed);
-    try std.testing.expect(request.host_tools.tools[0].write_provider_advertisement_fn != null);
 }
 
 test "ordinary ACP ignores private libfx capabilities" {

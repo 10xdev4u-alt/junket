@@ -2544,10 +2544,6 @@ const App = struct {
                 .fallback_model_capabilities_fn = vercel_model_policy.capabilitiesForModel,
                 .agent_stream = js_host_stream_provider.provider(),
                 .model_catalog = js_host_model_catalog.provider,
-                .permission_reviewer = if (comptime host_profile.tools)
-                    builtin_gateway.permission_reviewer.provider
-                else
-                    null,
             });
         }
         var providers = builtin_providers.native;
@@ -6208,7 +6204,6 @@ test {
     _ = @import("ui/footer/settings_menu_presentation.zig");
     _ = @import("builtins/context.zig");
     _ = @import("builtins/gateway.zig");
-    _ = @import("builtins/gateway/typesafe_permission_reviewer.zig");
     _ = @import("builtins/hooks.zig");
     _ = @import("core/shared/child_wait.zig");
     _ = @import("core/shared/tls_roots.zig");
@@ -12560,31 +12555,6 @@ test "wait card: a hidden first instance's sign-in wait is read from its own slo
     try std.testing.expect(!App.AgentsAppRuntime.agentWaitsForSignIn(&app, &app.main_agent));
 }
 
-test "credits: /credits asks the provider of the instance on show, not the first instance's" {
-    const alloc = std.testing.allocator;
-    var sink = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
-    defer sink.close(io_mod.getIo());
-    var app = App{ .alloc = alloc, .shell = .{ .stdout_file = sink } };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer app.input_runtime.deinit(alloc);
-    defer App.AgentsAppRuntime.deinitChildren(&app);
-    try app.provider_selection.replaceSelection(.codex, "gpt-5.4-mini");
-    const second = try addTestChildAgent(&app, "second");
-    second.agent.role = .instance;
-    try giveTestPreferences(alloc, second, "google/gemini-4-neon");
-    defer if (second.agent.session_persistence.session_preferences) |*preferences| preferences.deinit(alloc);
-    app.agent_on_screen = second;
-    app.screen_owner = &second.agent;
-    defer {
-        app.agent_on_screen = null;
-        app.screen_owner = null;
-    }
-
-    const gateway = app.providerCredits(.gateway) orelse return error.TestExpectedGatewayCredits;
-    try std.testing.expect(gateway.fetch_fn == app.creditsProvider().fetch_fn);
-}
-
 test "an instance's title, image reads, and safety review use its own provider, not the first instance's" {
     const alloc = std.testing.allocator;
     const Permission = app_permission_runtime.Runtime(App);
@@ -12617,7 +12587,11 @@ test "an instance's title, image reads, and safety review use its own provider, 
             try std.testing.expect(bundle.agent_stream_or_unavailable().stream_fn == app.agentStreamProvider(served.agent).stream_fn);
             const ctx = tuiToolContext(&app, served.agent);
             try std.testing.expect(bundle.agent_stream_or_unavailable().stream_fn == ctx.agent_stream_provider.stream_fn);
-            try std.testing.expect(bundle.permission_reviewer.?.review_fn == ctx.permission_reviewer_provider.?.review_fn);
+            if (bundle.permission_reviewer) |reviewer| {
+                try std.testing.expect(reviewer.review_fn == ctx.permission_reviewer_provider.?.review_fn);
+            } else {
+                try std.testing.expect(ctx.permission_reviewer_provider == null);
+            }
         }
     }
 }

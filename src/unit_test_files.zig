@@ -22,8 +22,6 @@ test {
     _ = @import("builtins/commands.zig");
     _ = @import("builtins/context.zig");
     _ = @import("builtins/gateway.zig");
-    _ = @import("builtins/gateway/permission_reviewer.zig");
-    _ = @import("builtins/gateway/typesafe_permission_reviewer.zig");
     _ = @import("builtins/hooks.zig");
     _ = @import("builtins/hooks/herdr.zig");
     _ = @import("builtins/hooks/notifications.zig");

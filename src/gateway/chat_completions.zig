@@ -537,7 +537,7 @@ test "a custom connection's review send ends like the other reviewers' sends" {
         kind: ?classifier.TransportFailure.Kind = null,
     }{
         .{ .sent = error.Cancelled, .outcome = .cancelled },
-        // The proxy tunnel spells a cancel `Canceled` (`typesafe_permission_reviewer.zig`).
+        // The proxy tunnel spells a cancel `Canceled`.
         .{ .sent = error.Canceled, .outcome = .cancelled },
         // An Esc that lands while the send fails is a cancel, never a failure the person is asked about.
         .{ .sent = error.ProxyAuthenticationRequired, .cancelled = true, .outcome = .cancelled },

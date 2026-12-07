@@ -9298,7 +9298,7 @@ test "ACP admits default-safe web_fetch before execution" {
     try std.testing.expectEqual(ToolPermissionDecision.once, decision);
 }
 
-test "ACP full advertisement includes direct provider search with explicit permission" {
+test "ACP full advertisement lists an allowed provider tool without guidance" {
     var rules = [_]types.PermissionRule{
         .{ .permission = @constCast("web_search"), .pattern = @constCast("*"), .action = .allow },
     };
@@ -9307,7 +9307,9 @@ test "ACP full advertisement includes direct provider search with explicit permi
     });
     defer projection.deinit(std.testing.allocator);
     try std.testing.expect(tool_projection_mod.containsName(projection.advertised_names, "web_search"));
-    try std.testing.expectEqualStrings(builtin_tools.web_search.description, projection.custom_guidance);
+    // A settled allow keeps the name, but no built-in advertisement writer
+    // remains, so no guidance text reaches the request.
+    try std.testing.expectEqualStrings("", projection.custom_guidance);
 }
 
 test "ACP turn sign-in outlives a refreshed credential the server publishes" {

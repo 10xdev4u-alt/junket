@@ -47,7 +47,7 @@ test "built-in modes register the CLI permission modes in ACP order" {
     try std.testing.expect(lookup("unknown") == null);
 }
 
-test "built-in mode projections carry included custom provider guidance" {
+test "built-in mode projections list web_search without provider guidance" {
     inline for (&.{ "auto", "ask", "full-access" }) |mode_id| {
         var projection = try registry.buildModelToolProjection(
             std.testing.allocator,
@@ -58,7 +58,10 @@ test "built-in mode projections carry included custom provider guidance" {
         defer projection.deinit(std.testing.allocator);
 
         try std.testing.expect(tool_projection.containsName(projection.advertised_names, "web_search"));
-        try std.testing.expectEqualStrings(builtin_tools.web_search.description, projection.custom_guidance);
+        // No built-in tool advertises itself to a provider any more, so the
+        // only custom guidance left is a subagent's profile list, and these
+        // modes carry none.
+        try std.testing.expectEqualStrings("", projection.custom_guidance);
     }
 }
 
