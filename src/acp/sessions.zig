@@ -2642,10 +2642,9 @@ test "provider option lists the catalog providers in order, then configured conn
     defer parsed.deinit();
     try std.testing.expectEqualStrings("google", parsed.value.object.get("currentValue").?.string);
     const expected = if (comptime host_target.is_wasm)
-        &[_][2][]const u8{ .{ "gateway", "Vercel AI Gateway" }, .{ "codex", "Codex subscription" } }
+        &[_][2][]const u8{.{ "codex", "Codex subscription" }}
     else
         &[_][2][]const u8{
-            .{ "gateway", "Vercel AI Gateway" },
             .{ "google", "Google" },
             .{ "codex", "Codex subscription" },
             .{ "grok", "Grok subscription" },

@@ -158,9 +158,9 @@ pub fn providerOptions(out: *[max_provider_options][]const u8) usize {
 
 pub fn providerMethods(id: model_provider.ProviderId) []const Method {
     return switch (id) {
-        .gateway => &.{ .oauth, .api_key },
         .google => &.{ .plan, .api_key },
-        .codex, .grok, .configured => &.{},
+        // The host-managed gateway offers no sign-in methods to pick.
+        .gateway, .codex, .grok, .configured => &.{},
     };
 }
 
@@ -179,15 +179,15 @@ test "provider options expose the catalog slugs the composer accepts" {
     const count = providerOptions(&buf);
 
     try std.testing.expect(count >= 2);
-    try std.testing.expectEqualStrings("vercel", buf[0]);
+    try std.testing.expectEqualStrings(if (comptime host_target.is_wasm) "codex" else "google", buf[0]);
     for (buf[0..count]) |slug| {
         try std.testing.expect(provider_catalog.parse(slug) != null);
         try std.testing.expect(std.mem.findScalar(u8, slug, ' ') == null);
     }
 }
 
-test "gateway and google expose method columns while direct subscription providers do not" {
-    try std.testing.expectEqual(@as(usize, 2), providerMethods(.gateway).len);
+test "google exposes a method column while the gateway and direct subscription providers do not" {
+    try std.testing.expectEqual(@as(usize, 0), providerMethods(.gateway).len);
     try std.testing.expectEqualSlices(Method, &.{ .plan, .api_key }, providerMethods(.google));
     try std.testing.expectEqual(@as(usize, 0), providerMethods(.codex).len);
     try std.testing.expectEqual(@as(usize, 0), providerMethods(.grok).len);
@@ -254,9 +254,9 @@ test "provider options follow the catalog order" {
     var buf: [max_provider_options][]const u8 = undefined;
     const count = providerOptions(&buf);
     const expected = if (comptime host_target.is_wasm)
-        &[_][]const u8{ "vercel", "codex" }
+        &[_][]const u8{"codex"}
     else
-        &[_][]const u8{ "vercel", "google", "codex", "grok" };
+        &[_][]const u8{ "google", "codex", "grok" };
     try std.testing.expectEqual(expected.len, count);
     for (expected, buf[0..count]) |want, got| try std.testing.expectEqualStrings(want, got);
 }
@@ -270,5 +270,5 @@ test "with experimental.google off, no provider list offers google" {
     var buf: [max_provider_options][]const u8 = undefined;
     const count = providerOptions(&buf);
     for (buf[0..count]) |slug| try std.testing.expect(!std.mem.eql(u8, slug, "google"));
-    try std.testing.expectEqualStrings("vercel", buf[0]);
+    try std.testing.expectEqualStrings("codex", buf[0]);
 }

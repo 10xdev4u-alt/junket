@@ -15,17 +15,10 @@ pub const Entry = struct {
 };
 
 /// The order here is the order of every list of providers to choose from.
+/// The gateway is not a provider a person can choose: host-managed runtimes
+/// still build a gateway bundle, so its presentation lives in `gateway_entry`
+/// below, outside this user-facing list.
 pub const entries = [_]Entry{
-    .{
-        .id = .gateway,
-        .slug = "vercel",
-        .aliases = &.{ "gateway", "ai-gateway" },
-        .name = "Vercel AI Gateway",
-        .route_name = "Vercel AI Gateway",
-        .description = "Vercel account or AI Gateway billing",
-        .subscription = false,
-        .login_source = .fx_login,
-    },
     .{
         .id = .google,
         .slug = "google",
@@ -87,6 +80,20 @@ pub fn parse(value: []const u8) ?model_provider.ProviderId {
     return null;
 }
 
+/// Presentation for the host-managed gateway bundle. Kept out of `entries`
+/// so no user-facing list, parse, or picker offers the gateway, while
+/// `find(.gateway)` still serves the hosts that build that bundle.
+const gateway_entry = Entry{
+    .id = .gateway,
+    .slug = "vercel",
+    .aliases = &.{ "gateway", "ai-gateway" },
+    .name = "Vercel AI Gateway",
+    .route_name = "Vercel AI Gateway",
+    .description = "Vercel account or AI Gateway billing",
+    .subscription = false,
+    .login_source = .fx_login,
+};
+
 const configured_entry = Entry{
     .id = model_provider.parse("configured").?,
     .slug = "configured",
@@ -98,6 +105,7 @@ const configured_entry = Entry{
 };
 
 pub fn find(id: model_provider.ProviderId) *const Entry {
+    if (id == .gateway) return &gateway_entry;
     if (id == .configured) return &configured_entry;
     for (&entries) |*entry| if (entry.id.eql(id)) return entry;
     unreachable;
@@ -108,8 +116,9 @@ pub fn label(id: model_provider.ProviderId) []const u8 {
 }
 
 test "auth provider catalog uses the model provider identity and explicit aliases" {
-    try std.testing.expectEqual(model_provider.ProviderId.gateway, parse("vercel").?);
-    try std.testing.expectEqual(model_provider.ProviderId.gateway, parse("gateway").?);
+    try std.testing.expect(parse("vercel") == null);
+    try std.testing.expect(parse("gateway") == null);
+    try std.testing.expect(parse("ai-gateway") == null);
     try std.testing.expectEqual(model_provider.ProviderId.codex, parse("codex").?);
     try std.testing.expectEqual(model_provider.ProviderId.grok, parse("grok").?);
     try std.testing.expectEqual(model_provider.ProviderId.google, parse("google").?);
@@ -128,15 +137,21 @@ test "auth provider catalog uses the model provider identity and explicit aliase
     try std.testing.expectEqual(types.CredentialSource.gemini_api_key, google.login_source);
 }
 
-test "catalog lists Vercel first, then Google, Codex, and Grok" {
-    const expected = [_]model_provider.ProviderId{ .gateway, .google, .codex, .grok };
+test "catalog lists Google, Codex, and Grok, with no gateway to choose" {
+    const expected = [_]model_provider.ProviderId{ .google, .codex, .grok };
     try std.testing.expectEqual(expected.len, entries.len);
     for (expected, entries) |id, entry| try std.testing.expect(entry.id.eql(id));
+    // The host-managed gateway keeps its presentation for `find`, even
+    // though it is no longer a catalog entry a person can pick or name.
+    const gateway = find(.gateway);
+    try std.testing.expectEqualStrings("vercel", gateway.slug);
+    try std.testing.expectEqualStrings("Vercel AI Gateway", gateway.name);
+    try std.testing.expectEqualStrings("Vercel AI Gateway", gateway.route_name);
 }
 
 test "the catalog names its providers in its own order" {
-    try std.testing.expectEqualStrings("vercel|google|codex|grok", slug_choices);
-    try std.testing.expectEqualStrings("gateway, google, codex, grok", provider_name_list);
+    try std.testing.expectEqualStrings("google|codex|grok", slug_choices);
+    try std.testing.expectEqualStrings("google, codex, grok", provider_name_list);
     for (provider_names, entries) |name, entry| try std.testing.expect(model_provider.parse(name).?.eql(entry.id));
 }
 
@@ -145,6 +160,6 @@ test "with experimental.google off, google is no sign-in name" {
     defer experiments.forceForTest(.google, true);
     try std.testing.expect(parse("google") == null);
     try std.testing.expect(parse("Google") == null);
-    try std.testing.expectEqual(model_provider.ProviderId.gateway, parse("vercel").?);
+    try std.testing.expect(parse("vercel") == null);
     try std.testing.expectEqual(model_provider.ProviderId.codex, parse("codex").?);
 }

@@ -4204,7 +4204,10 @@ fn parseLogoutCommandArgs(alloc: std.mem.Allocator, raw: []const u8) !LogoutComm
     if (provider_arg) |name| {
         parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
     }
-    if (parsed.disconnect and parsed.provider != null and parsed.provider.? != .google) {
+    // A provider is required: with none named there is no default left to
+    // sign out of, matching `fx logout`.
+    if (parsed.provider == null) return error.InvalidLogoutArgs;
+    if (parsed.disconnect and parsed.provider.? != .google) {
         return error.DisconnectNeedsGoogle;
     }
     return parsed;
@@ -5651,9 +5654,10 @@ test "parseLogoutCommandArgs parses google --disconnect and rejects invalid flag
     try std.testing.expectEqual(@as(?model_provider.ProviderId, .google), g_plain.provider);
     try std.testing.expect(!g_plain.disconnect);
 
-    const empty = try parseLogoutCommandArgs(alloc, "   ");
-    try std.testing.expect(empty.provider == null);
-    try std.testing.expect(!empty.disconnect);
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "   "));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "--disconnect"));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "vercel"));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "gateway"));
 
     try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutCommandArgs(alloc, "codex --disconnect"));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "google --bogus"));

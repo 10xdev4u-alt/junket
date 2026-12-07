@@ -118,11 +118,10 @@ pub fn Runtime(comptime App: type) type {
             var count: usize = 0;
             switch (query.stage) {
                 .provider => {
-                    var slugs: [provider_picker_catalog.max_provider_options][]const u8 = undefined;
-                    count = provider_picker_catalog.providerOptions(&slugs);
-                    for (slugs[0..count], 0..) |slug, i| {
-                        column.labels[i] = slug;
-                        const id = provider_catalog.parse(slug) orelse .gateway;
+                    const offered = provider_picker_catalog.offeredProviders();
+                    count = offered.len;
+                    for (offered, 0..) |id, i| {
+                        column.labels[i] = provider_catalog.find(id).slug;
                         column.provider_rows[i] = .{ .builtin = id };
                         const is_current = id.eql(active_provider) and
                             model_provider.authorizesCredential(id, app.auth.credentialSource());
@@ -409,7 +408,7 @@ pub fn Runtime(comptime App: type) type {
                     try app.auth.refreshSourceInventory(app.alloc);
                     const provider = provider_catalog.parse(
                         app.input_runtime.picker.provider_picker_pending_provider.items,
-                    ) orelse .gateway;
+                    ) orelse return false;
                     if (method == .plan) {
                         const view = app.auth.pickerView();
                         if (view.available_sources.contains(.google_subscription)) {
@@ -454,7 +453,7 @@ pub fn Runtime(comptime App: type) type {
                     const key_source = provider_picker_catalog.parseKeySource(selected) orelse return false;
                     const pending_provider = provider_catalog.parse(
                         app.input_runtime.picker.provider_picker_pending_provider.items,
-                    ) orelse .gateway;
+                    ) orelse return false;
                     if (provider_picker_catalog.keySourceCredential(key_source)) |credential| {
                         try commitSource(app, agents.screenAgentOf(app), credential, pending_provider);
                     } else {
@@ -469,7 +468,7 @@ pub fn Runtime(comptime App: type) type {
                     const index = teamIndex(app, selected) orelse return false;
                     const provider = provider_catalog.parse(
                         app.input_runtime.picker.provider_picker_pending_provider.items,
-                    ) orelse .gateway;
+                    ) orelse return false;
                     try commitTeam(app, agents.screenAgentOf(app), index, provider);
                     return true;
                 },
@@ -626,7 +625,12 @@ pub fn Runtime(comptime App: type) type {
             }
             const provider = provider_catalog.parse(
                 app.input_runtime.picker.provider_picker_pending_provider.items,
-            ) orelse .gateway;
+            ) orelse {
+                debug_trace.logf("provider", "team list dropped reason=unknown_pending_provider", .{});
+                var dropped = loaded;
+                if (dropped) |*selection| selection.deinit(app.alloc) else |_| {}
+                return;
+            };
             const teams = try app_auth_runtime.Runtime(App).finishTeamsForProviderPicker(app, loaded);
             try continueOauthChoice(app, query.?.prefix, provider, teams);
         }
@@ -917,8 +921,8 @@ fn typedLabelMatches(raw_query: []const u8, label: []const u8) bool {
 }
 
 /// The first row whose label is the typed text. A built-in row comes first, so
-/// typed `vercel` picks it, and a Down onto a connection of that name picks the
-/// connection (see `typedIndex`).
+/// typed `google` picks it over a connection of that name, and a Down onto
+/// the connection picks the connection (see `typedIndex`).
 fn exactIndex(raw_query: []const u8, column: *const ColumnBuffer) ?usize {
     for (column.labels[0..column.count], 0..) |candidate, index| {
         if (typedLabelMatches(raw_query, candidate)) return index;
@@ -1053,12 +1057,13 @@ test "provider column lists every provider and marks the active one" {
     const alloc = std.testing.allocator;
     var app = ColumnTestApp.init(alloc);
     defer app.deinit();
-    app.auth.source = .ai_gateway_api_key;
+    try app.provider_selection.replaceSelection(.google, "gemini-4-hydrogen");
+    app.auth.source = .gemini_api_key;
 
     const column = columnFor(&app, .provider, "");
-    try std.testing.expect(column.count >= 4);
-    try std.testing.expectEqualStrings("vercel", column.labels[0]);
-    try std.testing.expectEqualStrings("current", column.annotations[0]);
+    try std.testing.expect(column.count >= 3);
+    try std.testing.expectEqualStrings("google", column.labels[0]);
+    try std.testing.expectEqualStrings("Gemini API key · current", column.annotations[0]);
     for (column.annotations[1..column.count]) |annotation| {
         try std.testing.expectEqualStrings("", annotation);
     }
@@ -1074,8 +1079,9 @@ test "provider column requires matching authentication for a current annotation"
             try std.testing.expect(std.mem.find(u8, annotation, "current") == null);
         }
     }
+    try app.provider_selection.replaceSelection(.google, "gemini-4-hydrogen");
     app.auth.source = .host_managed;
-    try std.testing.expectEqualStrings("current", columnFor(&app, .provider, "").annotations[0]);
+    try std.testing.expectEqualStrings("Gemini API key · current", columnFor(&app, .provider, "").annotations[0]);
 }
 
 test "google provider and method columns show approved labels and active state" {
@@ -1168,15 +1174,16 @@ test "method column marks the credential the active provider is using" {
     const alloc = std.testing.allocator;
     var app = ColumnTestApp.init(alloc);
     defer app.deinit();
-    app.auth.source = .ai_gateway_api_key;
-    try app.input_runtime.picker.beginProviderPickerFlow(alloc, "vercel", "", .method);
+    try app.provider_selection.replaceSelection(.google, "gemini-4-hydrogen");
+    app.auth.source = .gemini_api_key;
+    try app.input_runtime.picker.beginProviderPickerFlow(alloc, "google", "", .method);
 
     const column = columnFor(&app, .method, "");
     try std.testing.expectEqual(@as(usize, 2), column.count);
-    try std.testing.expectEqualStrings("oauth", column.labels[0]);
-    try std.testing.expectEqualStrings("", column.annotations[0]);
+    try std.testing.expectEqualStrings("plan", column.labels[0]);
+    try std.testing.expectEqualStrings("Sign in with Google (AI Ultra)", column.annotations[0]);
     try std.testing.expectEqualStrings("api-key", column.labels[1]);
-    try std.testing.expectEqualStrings("current", column.annotations[1]);
+    try std.testing.expectEqualStrings("Gemini API key · current", column.annotations[1]);
 }
 
 test "a subscription provider has no method column to open" {
@@ -1262,24 +1269,24 @@ test "provider column lists configured connections after built-ins with source a
 
     var column: ColumnBuffer = .{};
     fillColumn(&app, .provider, "", &column);
-    try std.testing.expectEqual(@as(usize, 6), column.count);
-    try std.testing.expectEqualStrings("vercel", column.labels[0]);
-    try std.testing.expectEqualStrings("local", column.labels[4]);
-    try std.testing.expectEqualStrings("settings", column.annotations[4]);
-    try std.testing.expectEqualStrings("gw-demo", column.labels[5]);
-    try std.testing.expectEqualStrings("mod demo-kit", column.annotations[5]);
+    try std.testing.expectEqual(@as(usize, 5), column.count);
+    try std.testing.expectEqualStrings("google", column.labels[0]);
+    try std.testing.expectEqualStrings("local", column.labels[3]);
+    try std.testing.expectEqualStrings("settings", column.annotations[3]);
+    try std.testing.expectEqualStrings("gw-demo", column.labels[4]);
+    try std.testing.expectEqualStrings("mod demo-kit", column.annotations[4]);
 
     const demo_id = try model_provider.parse("gw-demo").?.bind(app.provider_selection.definitions);
     try app.provider_selection.replaceSelection(demo_id, "openai/gpt-4.1-mini");
     fillColumn(&app, .provider, "", &column);
-    try std.testing.expectEqualStrings("settings", column.annotations[4]);
-    try std.testing.expectEqualStrings("mod demo-kit \u{00b7} current", column.annotations[5]);
+    try std.testing.expectEqualStrings("settings", column.annotations[3]);
+    try std.testing.expectEqualStrings("mod demo-kit \u{00b7} current", column.annotations[4]);
 
     const local_id = try model_provider.parse("local").?.bind(app.provider_selection.definitions);
     try app.provider_selection.replaceSelection(local_id, "local-model");
     fillColumn(&app, .provider, "", &column);
-    try std.testing.expectEqualStrings("settings \u{00b7} current", column.annotations[4]);
-    try std.testing.expectEqualStrings("mod demo-kit", column.annotations[5]);
+    try std.testing.expectEqualStrings("settings \u{00b7} current", column.annotations[3]);
+    try std.testing.expectEqualStrings("mod demo-kit", column.annotations[4]);
 
     fillColumn(&app, .provider, "gw-", &column);
     try std.testing.expectEqual(@as(usize, 1), column.count);
@@ -1309,7 +1316,7 @@ test "provider column fits all built-ins plus max configured connections" {
 
     var column: ColumnBuffer = .{};
     fillColumn(&app, .provider, "", &column);
-    try std.testing.expectEqual(@as(usize, 4 + configured_provider.max_providers), column.count);
+    try std.testing.expectEqual(@as(usize, 3 + configured_provider.max_providers), column.count);
     try std.testing.expectEqualStrings("conn-31", column.labels[column.count - 1]);
     try std.testing.expectEqualStrings("mod pack", column.annotations[column.count - 1]);
 }
@@ -1331,7 +1338,7 @@ test "configured rows keep their kind when a connection shares a built-in's name
         .mod_name = null,
     };
     defs[1] = .{
-        .id = "vercel",
+        .id = "google",
         .protocol = .@"openai-chat-completions",
         .base_url = "http://127.0.0.1:11435/v1",
         .auth = .none,
@@ -1341,12 +1348,12 @@ test "configured rows keep their kind when a connection shares a built-in's name
 
     var column: ColumnBuffer = .{};
     fillColumn(&app, .provider, "", &column);
-    try std.testing.expectEqual(@as(usize, 6), column.count);
-    try std.testing.expectEqual(ProviderRow{ .builtin = .gateway }, column.provider_rows[0]);
-    try std.testing.expectEqual(ProviderRow{ .configured = 0 }, column.provider_rows[4]);
-    try std.testing.expectEqualStrings("ai-gateway", column.labels[4]);
-    try std.testing.expectEqual(ProviderRow{ .configured = 1 }, column.provider_rows[5]);
-    try std.testing.expectEqualStrings("vercel", column.labels[5]);
+    try std.testing.expectEqual(@as(usize, 5), column.count);
+    try std.testing.expectEqual(ProviderRow{ .builtin = .google }, column.provider_rows[0]);
+    try std.testing.expectEqual(ProviderRow{ .configured = 0 }, column.provider_rows[3]);
+    try std.testing.expectEqualStrings("ai-gateway", column.labels[3]);
+    try std.testing.expectEqual(ProviderRow{ .configured = 1 }, column.provider_rows[4]);
+    try std.testing.expectEqualStrings("google", column.labels[4]);
 
     // A filter keeps each connection's row with its own label and annotation.
     fillColumn(&app, .provider, "ai-gate", &column);
@@ -1357,15 +1364,15 @@ test "configured rows keep their kind when a connection shares a built-in's name
 
     // Typed text that matches a built-in row and a connection picks the built-in
     // row, because it comes first; the arrow keys reach the connection's row.
-    fillColumn(&app, .provider, "vercel", &column);
+    fillColumn(&app, .provider, "google", &column);
     try std.testing.expectEqual(@as(usize, 2), column.count);
-    try std.testing.expectEqual(@as(?usize, 0), exactIndex("vercel", &column));
-    try std.testing.expectEqual(ProviderRow{ .builtin = .gateway }, column.provider_rows[0]);
+    try std.testing.expectEqual(@as(?usize, 0), exactIndex("google", &column));
+    try std.testing.expectEqual(ProviderRow{ .builtin = .google }, column.provider_rows[0]);
     try std.testing.expectEqual(ProviderRow{ .configured = 1 }, column.provider_rows[1]);
 }
 
 test "only a built-in provider with methods opens a method column on Space" {
-    try std.testing.expect(providerRowOpensMethods(.{ .builtin = .gateway }));
+    try std.testing.expect(!providerRowOpensMethods(.{ .builtin = .gateway }));
     try std.testing.expect(providerRowOpensMethods(.{ .builtin = .google }));
     try std.testing.expect(!providerRowOpensMethods(.{ .builtin = .codex }));
     try std.testing.expect(!providerRowOpensMethods(.{ .configured = 0 }));
@@ -1381,14 +1388,14 @@ test "the highlighted row wins when it has the typed label, else the first exact
     const owned = arena.allocator();
     const defs = try owned.alloc(configured_provider.Definition, 2);
     defs[0] = .{
-        .id = "vercel",
+        .id = "google",
         .protocol = .@"openai-chat-completions",
         .base_url = "http://127.0.0.1:11434/v1",
         .auth = .none,
         .mod_name = null,
     };
     defs[1] = .{
-        .id = "my-vercel",
+        .id = "my-google",
         .protocol = .@"openai-chat-completions",
         .base_url = "http://127.0.0.1:11435/v1",
         .auth = .none,
@@ -1397,16 +1404,16 @@ test "the highlighted row wins when it has the typed label, else the first exact
     app.provider_selection.definitions = .{ .definitions = defs, .arena = arena };
 
     var column: ColumnBuffer = .{};
-    fillColumn(&app, .provider, "vercel", &column);
+    fillColumn(&app, .provider, "google", &column);
     try std.testing.expectEqual(@as(usize, 3), column.count);
     const query = picker_state.ProviderPickerQuery{
         .stage = .provider,
         .prefix = "/provider ",
-        .query = "vercel",
+        .query = "google",
         .token_start = 0,
     };
 
-    // The built-in and the connection both read `vercel`: the highlight decides,
+    // The built-in and the connection both read `google`: the highlight decides,
     // for Enter and for Space alike, so Space on the connection opens nothing.
     const rt = Runtime(ColumnTestApp);
     app.input_runtime.picker.provider_column_index = 0;
@@ -1418,7 +1425,7 @@ test "the highlighted row wins when it has the typed label, else the first exact
     try std.testing.expectEqual(@as(?usize, 1), rt.typedIndex(&app, query, &column));
     try std.testing.expect(!providerRowOpensMethods(column.provider_rows[1]));
 
-    // The highlight rests on a row that does not read `vercel`, so the first exact match wins.
+    // The highlight rests on a row that does not read `google`, so the first exact match wins.
     app.input_runtime.picker.provider_column_index = 2;
     try std.testing.expectEqual(@as(?usize, 0), rt.selectedIndex(&app, query, &column));
     try std.testing.expectEqual(@as(?usize, 0), rt.typedIndex(&app, query, &column));
@@ -1427,10 +1434,10 @@ test "the highlighted row wins when it has the typed label, else the first exact
     const partial = picker_state.ProviderPickerQuery{
         .stage = .provider,
         .prefix = "/provider ",
-        .query = "verc",
+        .query = "goog",
         .token_start = 0,
     };
-    fillColumn(&app, .provider, "verc", &column);
+    fillColumn(&app, .provider, "goog", &column);
     app.input_runtime.picker.provider_column_index = 1;
     try std.testing.expectEqual(@as(?usize, null), rt.typedIndex(&app, partial, &column));
     try std.testing.expectEqual(@as(?usize, 1), rt.selectedIndex(&app, partial, &column));
@@ -1497,7 +1504,7 @@ test "Space on a highlighted connection named vercel is consumed and keeps the t
     try std.testing.expectEqual(@as(usize, 1), picker.provider_column_index);
 }
 
-test "Tab on a highlighted connection named vercel keeps that connection highlighted" {
+test "Tab on a highlighted connection named google keeps that connection highlighted" {
     const alloc = std.testing.allocator;
     var app = ColumnTestApp.init(alloc);
     defer app.deinit();
@@ -1508,7 +1515,7 @@ test "Tab on a highlighted connection named vercel keeps that connection highlig
     const owned = arena.allocator();
     const defs = try owned.alloc(configured_provider.Definition, 1);
     defs[0] = .{
-        .id = "vercel",
+        .id = "google",
         .protocol = .@"openai-chat-completions",
         .base_url = "http://127.0.0.1:11434/v1",
         .auth = .none,
@@ -1516,19 +1523,19 @@ test "Tab on a highlighted connection named vercel keeps that connection highlig
     };
     app.provider_selection.definitions = .{ .definitions = defs, .arena = arena };
 
-    // `verc` matches the built-in Vercel row (0) and the connection (1). The
+    // `goog` matches the built-in Google row (0) and the connection (1). The
     // highlight rests on the connection.
-    try app.input_runtime.textReplacementState().replace(alloc, "/provider verc");
+    try app.input_runtime.textReplacementState().replace(alloc, "/provider goog");
     const picker = &app.input_runtime.picker;
     picker.provider_column_index = 1;
 
     try rt.autocomplete(&app);
-    try std.testing.expectEqualStrings("/provider vercel", app.input_runtime.edit_state.input.items);
+    try std.testing.expectEqualStrings("/provider google", app.input_runtime.edit_state.input.items);
 
-    // The composer now reads `vercel`. The highlight must stay on the
-    // connection, so Enter switches to it and does not open Vercel methods.
+    // The composer now reads `google`. The highlight must stay on the
+    // connection, so Enter switches to it and does not open Google methods.
     var column: ColumnBuffer = .{};
-    fillColumn(&app, .provider, "vercel", &column);
+    fillColumn(&app, .provider, "google", &column);
     try std.testing.expectEqual(@as(usize, 2), column.count);
     try std.testing.expectEqual(ProviderRow{ .configured = 0 }, column.provider_rows[1]);
     try std.testing.expectEqual(@as(usize, 1), picker.provider_column_index);

@@ -6412,7 +6412,7 @@ test "connections picker closes before returning its typed choice" {
     try std.testing.expect(runtime.takePickerChoice(alloc) == null);
     try std.testing.expectEqual(PickerStage.connections, runtime.pickerView().stage);
 
-    try std.testing.expect((Choice{ .action = .login }).eql(runtime.takePickerChoice(alloc).?));
+    try std.testing.expect((Choice{ .action = .google_login }).eql(runtime.takePickerChoice(alloc).?));
     try std.testing.expect(!runtime.pickerView().active);
 }
 
@@ -6437,17 +6437,16 @@ test "auth onboarding picker exposes the setup paths" {
 
     const picker = runtime.pickerView();
     try std.testing.expect(picker.include_skip);
-    try std.testing.expectEqual(@as(usize, 6), picker.choiceCount());
-    try std.testing.expect((Choice{ .action = .login }).eql(picker.choiceAt(0).?));
-    try std.testing.expect((Choice{ .action = .google_login }).eql(picker.choiceAt(1).?));
-    try std.testing.expectEqualStrings("Sign in with Google (AI Ultra)", picker.choiceLabel(picker.choiceAt(1).?));
-    try std.testing.expect((Choice{ .action = .gemini_api_key }).eql(picker.choiceAt(2).?));
-    try std.testing.expectEqualStrings("Gemini API key", picker.choiceLabel(picker.choiceAt(2).?));
-    try std.testing.expect((Choice{ .action = .chatgpt_login }).eql(picker.choiceAt(3).?));
-    try std.testing.expect((Choice{ .action = .grok_login }).eql(picker.choiceAt(4).?));
-    try std.testing.expect((Choice{ .action = .setup }).eql(picker.choiceAt(5).?));
-    try std.testing.expectEqualStrings("Add an API key", picker.choiceLabel(picker.choiceAt(5).?));
-    try std.testing.expect(picker.choiceAt(6) == null);
+    try std.testing.expectEqual(@as(usize, 5), picker.choiceCount());
+    try std.testing.expect((Choice{ .action = .google_login }).eql(picker.choiceAt(0).?));
+    try std.testing.expectEqualStrings("Sign in with Google (AI Ultra)", picker.choiceLabel(picker.choiceAt(0).?));
+    try std.testing.expect((Choice{ .action = .gemini_api_key }).eql(picker.choiceAt(1).?));
+    try std.testing.expectEqualStrings("Gemini API key", picker.choiceLabel(picker.choiceAt(1).?));
+    try std.testing.expect((Choice{ .action = .chatgpt_login }).eql(picker.choiceAt(2).?));
+    try std.testing.expect((Choice{ .action = .grok_login }).eql(picker.choiceAt(3).?));
+    try std.testing.expect((Choice{ .action = .setup }).eql(picker.choiceAt(4).?));
+    try std.testing.expectEqualStrings("Add an API key", picker.choiceLabel(picker.choiceAt(4).?));
+    try std.testing.expect(picker.choiceAt(5) == null);
 }
 
 test "setup provider and connections pickers expose Google on native builds" {
@@ -6473,8 +6472,8 @@ test "setup provider and connections pickers expose Google on native builds" {
     runtime.openProviderPicker(alloc, .google);
     const providers = runtime.pickerView();
     try std.testing.expectEqual(PickerStage.provider, providers.stage);
-    try std.testing.expectEqual(@as(usize, 4), providers.choiceCount());
-    try std.testing.expect((Choice{ .provider = .google }).eql(providers.choiceAt(1).?));
+    try std.testing.expectEqual(@as(usize, 3), providers.choiceCount());
+    try std.testing.expect((Choice{ .provider = .google }).eql(providers.choiceAt(0).?));
     try std.testing.expectEqualStrings("current", providers.choiceDescription(.{ .provider = .google }));
 }
 
@@ -6702,7 +6701,7 @@ test "api key save from setup returns to the selected Connections row" {
     runtime.openPicker(alloc);
     try std.testing.expect(runtime.takePickerChoice(alloc) == null);
     try std.testing.expectEqual(PickerStage.connections, runtime.pickerView().stage);
-    for (0..5) |_| try std.testing.expect(runtime.movePicker(1));
+    for (0..4) |_| try std.testing.expect(runtime.movePicker(1));
     try std.testing.expect((Choice{ .action = .setup }).eql(runtime.takePickerChoice(alloc).?));
 
     runtime.openApiKeyPickerFromRoot(alloc);
@@ -6717,8 +6716,8 @@ test "api key save from setup returns to the selected Connections row" {
     const picker = runtime.pickerView();
     try std.testing.expectEqual(PickerStage.connections, picker.stage);
     try std.testing.expect((Choice{ .action = .setup }).eql(picker.selected_choice.?));
-    try std.testing.expect((Choice{ .action = .grok_login }).eql(picker.choiceAt(4).?));
-    try std.testing.expect(picker.choiceIsSelected(picker.choiceAt(5).?));
+    try std.testing.expect((Choice{ .action = .grok_login }).eql(picker.choiceAt(3).?));
+    try std.testing.expect(picker.choiceIsSelected(picker.choiceAt(4).?));
 }
 
 test "auth runtime saves and reloads through its injected secret store" {
@@ -7586,7 +7585,7 @@ test "with experimental.google off, the provider stage and the connections list 
     var picker: Runtime = .{};
     var view = picker.pickerView();
     view.stage = .provider;
-    const expected = [_]model_provider.ProviderId{ .gateway, .codex, .grok };
+    const expected = [_]model_provider.ProviderId{ .codex, .grok };
     try std.testing.expectEqual(expected.len, view.choiceCount());
     for (expected, 0..) |id, index| {
         try std.testing.expect((Choice{ .provider = id }).eql(view.choiceAt(index).?));
@@ -7601,11 +7600,11 @@ test "with experimental.google off, the provider stage and the connections list 
     try std.testing.expect(view.choiceAt(view.choiceCount()) == null);
 }
 
-test "auth provider stage lists Vercel, Google, Codex, then Grok" {
+test "auth provider stage lists Google, Codex, then Grok" {
     var picker: Runtime = .{};
     var view = picker.pickerView();
     view.stage = .provider;
-    const expected = [_]model_provider.ProviderId{ .gateway, .google, .codex, .grok };
+    const expected = [_]model_provider.ProviderId{ .google, .codex, .grok };
     try std.testing.expectEqual(expected.len, view.choiceCount());
     for (expected, 0..) |id, index| {
         try std.testing.expect((Choice{ .provider = id }).eql(view.choiceAt(index).?));

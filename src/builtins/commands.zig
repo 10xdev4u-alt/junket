@@ -39,17 +39,16 @@ fn inCatalogOrder(comptime docs: []const command_specs.SubcommandDoc) [provider_
 }
 
 pub const login_usage = "login [" ++ provider_catalog.slug_choices ++ "] [--api-key]";
-pub const logout_usage = "logout [" ++ provider_catalog.slug_choices ++ "] [--disconnect]";
+pub const logout_usage = "logout " ++ provider_catalog.slug_choices ++ " [--disconnect]";
 
 const login_providers = inCatalogOrder(&.{
-    .{ .usage = "vercel", .description = "Vercel AI Gateway (the default when fx can't ask in a terminal)", .options = &login_option_docs },
     .{ .usage = "google", .description = "Sign in with Google (AI Ultra), or paste a Gemini API key with --api-key", .options = &google_login_options },
     .{ .usage = "codex", .description = "ChatGPT subscription" },
     .{ .usage = "grok", .description = "Grok subscription" },
 });
 
 const login_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--api-key", .description = "Paste an AI Gateway or Gemini API key instead of signing in through the browser" },
+    .{ .flag = "--api-key", .description = "Paste a Gemini API key instead of signing in through the browser" },
 };
 
 const google_login_options = [_]command_specs.OptionDoc{
@@ -61,7 +60,6 @@ const google_logout_option_docs = [_]command_specs.OptionDoc{
 };
 
 const logout_providers = inCatalogOrder(&.{
-    .{ .usage = "vercel", .description = "Vercel AI Gateway (the default)" },
     .{ .usage = "google", .description = "Google AI Ultra plan or Gemini API key", .options = &google_logout_option_docs },
     .{ .usage = "codex", .description = "ChatGPT subscription" },
     .{ .usage = "grok", .description = "Grok subscription" },
@@ -390,7 +388,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .kind = .login,
         .token = "login",
         .usage = login_usage,
-        .summary = "Sign in to Vercel or a selected provider",
+        .summary = "Sign in to a selected provider",
         .subcommands = &login_providers,
         .options = &login_option_docs,
     },
@@ -398,7 +396,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .kind = .logout,
         .token = "logout",
         .usage = logout_usage,
-        .summary = "Sign out of Vercel or a selected provider session",
+        .summary = "Sign out of a selected provider session",
         .subcommands = &logout_providers,
         .options = &google_logout_option_docs,
         .details = &.{

@@ -306,7 +306,7 @@ fn leave(at: ?*FailurePath) void {
 
 // `model_provider.zig` imports this file, so the advice spells the providers
 // out; a test keeps them in the catalog's order.
-const reserved_provider_advice = "gateway, google, codex, and grok are fx's own providers; give the connection another name";
+const reserved_provider_advice = "google, codex, and grok are fx's own providers; give the connection another name";
 
 /// What the person does about a setting fx refused with `err`, or null when
 /// `err` is not one the settings parser returns.
@@ -854,6 +854,9 @@ pub fn is_late_reserved_id(id: []const u8) bool {
 
 // Named connection IDs are ASCII [A-Za-z][A-Za-z0-9_-]*. Built-in names are
 // reserved case-insensitively, matching the existing provider selector.
+// "gateway" stays reserved even though it is no longer a provider a person
+// can name, so saved settings that spell it fail instead of becoming a
+// configured connection of that name.
 pub fn validate_id(id: []const u8) error{ LimitExceeded, InvalidProviderId, ReservedProviderId }!void {
     if (id.len > max_id_bytes) return error.LimitExceeded;
     if (id.len == 0 or !std.ascii.isAlphabetic(id[0])) return error.InvalidProviderId;

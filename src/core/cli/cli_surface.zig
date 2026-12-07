@@ -302,7 +302,7 @@ fn parseLoginProvider(rest: []const [:0]const u8) !?model_provider.ProviderId {
 
 const LoginArgs = struct {
     provider: ?model_provider.ProviderId = null,
-    /// Paste an AI Gateway or Gemini API key instead of signing in through the browser.
+    /// Paste a Gemini API key instead of signing in through the browser.
     api_key: bool = false,
 };
 
@@ -310,7 +310,7 @@ const LoginFlag = enum { api_key };
 const login_flag_ids = cli_flags.idTable(LoginFlag, builtin_commands.login_options);
 
 /// `fx login [<provider>] [--api-key]`, in either order.
-fn parseLoginArgs(rest: []const [:0]const u8) error{ InvalidLoginProviderArgs, ApiKeyNeedsVercelOrGoogle }!LoginArgs {
+fn parseLoginArgs(rest: []const [:0]const u8) error{ InvalidLoginProviderArgs, ApiKeyNeedsGoogle }!LoginArgs {
     var parsed: LoginArgs = .{};
     var provider_arg: ?[]const u8 = null;
     var parser: cli_flags.Parser = .init(builtin_commands.login_options, rest);
@@ -326,20 +326,23 @@ fn parseLoginArgs(rest: []const [:0]const u8) error{ InvalidLoginProviderArgs, A
     if (provider_arg) |name| {
         parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLoginProviderArgs;
     }
-    const provider = parsed.provider orelse .gateway;
-    if (parsed.api_key and provider != .gateway and provider != .google) return error.ApiKeyNeedsVercelOrGoogle;
+    if (parsed.api_key) {
+        const provider = parsed.provider orelse return error.ApiKeyNeedsGoogle;
+        if (provider != .google) return error.ApiKeyNeedsGoogle;
+    }
     return parsed;
 }
 
-/// The provider `fx login` signs in to. With none named, fx asks in a terminal,
-/// as `/login` does in the TUI. `--api-key`, pipes, and scripts keep Vercel,
-/// so a run with no terminal never waits on the question (R5.2). Null when
-/// the person leaves the question without a choice.
+/// The provider `fx login` signs in to. With none named, fx asks in a
+/// terminal, as `/login` does in the TUI. With no terminal there is no
+/// second choice to fall back to, so the run stops instead of signing in
+/// to a provider nobody picked. Null when the person leaves the question
+/// without a choice, or when there was no question to ask.
 fn loginProvider(alloc: Allocator, deps: RunDeps, args: LoginArgs) !?model_provider.ProviderId {
     if (args.provider) |provider| return provider;
-    if (args.api_key) return .gateway;
+    if (args.api_key) return null;
     return switch (try deps.pick_login_provider(deps.setup_ctx, alloc)) {
-        .no_terminal => .gateway,
+        .no_terminal => null,
         .cancelled => null,
         .chosen => |provider| provider,
     };
@@ -365,7 +368,8 @@ const LogoutArgs = struct {
 const LogoutFlag = enum { disconnect };
 const logout_flag_ids = cli_flags.idTable(LogoutFlag, builtin_commands.google_logout_options);
 
-/// `fx logout [<provider>] [--disconnect]`, in either order.
+/// `fx logout <provider> [--disconnect]`, in either order. A provider is
+/// required: with none named there is no default left to sign out of.
 fn parseLogoutArgs(rest: []const [:0]const u8) error{ InvalidLogoutArgs, DisconnectNeedsGoogle }!LogoutArgs {
     var parsed: LogoutArgs = .{};
     var provider_arg: ?[]const u8 = null;
@@ -382,7 +386,7 @@ fn parseLogoutArgs(rest: []const [:0]const u8) error{ InvalidLogoutArgs, Disconn
     if (provider_arg) |name| {
         parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
     }
-    const provider = parsed.provider orelse .gateway;
+    const provider = parsed.provider orelse return error.InvalidLogoutArgs;
     if (parsed.disconnect and provider != .google) return error.DisconnectNeedsGoogle;
     return parsed;
 }
@@ -2015,7 +2019,7 @@ fn runNonInteractiveWithDeps(
         .login => |rest| {
             const login_args = parseLoginArgs(rest) catch |err| {
                 switch (err) {
-                    error.ApiKeyNeedsVercelOrGoogle => try writeStderr(deps, "fx login: --api-key works only with vercel or google\n"),
+                    error.ApiKeyNeedsGoogle => try writeStderr(deps, "fx login: --api-key works only with google\n"),
                     error.InvalidLoginProviderArgs => {
                         try writeFlagFailure(alloc, deps, .login, rest);
                         try writeStderr(deps, "usage: fx " ++ builtin_commands.login_usage ++ "\n");
@@ -2099,7 +2103,8 @@ fn runNonInteractiveWithDeps(
             }
             configureCommandTrace(alloc);
             // Preserve the original `fx logout` behavior for scripts and users.
-            const login_provider = logout_args.provider orelse .gateway;
+            // `parseLogoutArgs` required a provider, so this unwrap is safe.
+            const login_provider = logout_args.provider.?;
             if (login_provider == .codex) {
                 const wait_line: LogoutWaitLine = .{ .deps = deps, .text = LogoutWaitLine.codex };
                 const outcome = chatgpt_oauth.logout(alloc, cfg.gateway_provider.oauth_transport, wait_line.notice()) catch {
@@ -6392,7 +6397,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
         error.RemovedResumeCommand => "fx: fx resume was removed; use fx --resume [last|<id>] or fx session resume [last|<id>]\n",
         error.RemovedResumeIdFlag => "fx session resume: --id was removed; use fx session resume <id>\n",
         error.RemovedResumeLastFlag => "fx session resume: --resume --last was removed; use fx session resume last\n",
-        error.RemovedSetupCommand => "fx: fx setup was removed; use fx login vercel --api-key\n",
+        error.RemovedSetupCommand => "fx: fx setup was removed; use fx login google --api-key\n",
         else => null,
     };
 }
@@ -7261,7 +7266,7 @@ test "removed setup exits 2 with a hint that names its replacement, without a te
         .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
         else => return error.TestExpectedEqual,
     }
-    try std.testing.expectEqualStrings("fx: fx setup was removed; use fx login vercel --api-key\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("fx: fx setup was removed; use fx login google --api-key\n", capture.stderr.written());
     try std.testing.expectEqualStrings("", capture.stdout.written());
     try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
 }
@@ -7657,7 +7662,7 @@ test "runIfRequested version flags reject extra args" {
     }
 }
 
-test "login --api-key is a paste-only stored-key adapter" {
+test "login --api-key without google is a usage failure and stores nothing" {
     var capture = CaptureOutput.init(std.testing.allocator);
     defer capture.deinit();
     var cfg = testConfig();
@@ -7670,40 +7675,17 @@ test "login --api-key is a paste-only stored-key adapter" {
         capture.deps(),
     );
 
-    try std.testing.expectEqual(RunResult.handled_success, result);
-    try std.testing.expectEqual(@as(usize, 1), capture.setup_store_calls);
-    try std.testing.expectEqual(@as(usize, 1), capture.setup_read_calls);
-    try std.testing.expect(capture.setup_value_matched);
-    try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "Paste AI Gateway API key") != null);
-    try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "Vercel CLI") == null);
-    try std.testing.expect(std.mem.find(u8, capture.stdout.written(), cfg.secret_store.backend_label) != null);
-}
-
-test "login --api-key delegates secure input to an interactive host store" {
-    var capture = CaptureOutput.init(std.testing.allocator);
-    defer capture.deinit();
-    capture.setup_interactive_store = true;
-    var cfg = testConfig();
-    cfg.secret_store = capture.secretStore();
-
-    const result = try runIfRequestedWithDeps(
-        std.testing.allocator,
-        &.{ @constCast("login"), @constCast("--api-key") },
-        cfg,
-        capture.deps(),
-    );
-
-    try std.testing.expectEqual(RunResult.handled_success, result);
-    try std.testing.expectEqual(@as(usize, 1), capture.setup_store_calls);
+    try std.testing.expectEqual(usage_failure, result);
+    try std.testing.expectEqualStrings("fx login: --api-key works only with google\n", capture.stderr.written());
+    try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
     try std.testing.expectEqual(@as(usize, 0), capture.setup_read_calls);
-    try std.testing.expect(!capture.setup_value_matched);
 }
 
-test "login --api-key stores a pasted key without a warning" {
+test "login vercel --api-key is rejected as an unknown provider" {
     for ([_][]const [:0]const u8{
-        &.{"--api-key"},
         &.{ "vercel", "--api-key" },
         &.{ "--api-key", "vercel" },
+        &.{ "gateway", "--api-key" },
     }) |rest| {
         var capture = CaptureOutput.init(std.testing.allocator);
         defer capture.deinit();
@@ -7714,33 +7696,33 @@ test "login --api-key stores a pasted key without a warning" {
         @memcpy(argv[1 .. rest.len + 1], rest);
 
         const result = try runIfRequestedWithDeps(std.testing.allocator, argv[0 .. rest.len + 1], cfg, capture.deps());
-        try std.testing.expectEqual(RunResult.handled_success, result);
-        try std.testing.expectEqual(@as(usize, 1), capture.setup_store_calls);
-        try std.testing.expect(capture.setup_value_matched);
-        try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "deprecated") == null);
-        try std.testing.expect(std.mem.find(u8, capture.stdout.written(), cfg.secret_store.backend_label) != null);
+        try std.testing.expectEqual(usage_failure, result);
+        try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "usage: fx login [google|codex|grok] [--api-key]\n") != null);
+        try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
     }
-
-    var capture = CaptureOutput.init(std.testing.allocator);
-    defer capture.deinit();
-    capture.setup_store_disabled = true;
-    var cfg = testConfig();
-    cfg.secret_store = capture.secretStore();
-    const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ "login", "--api-key" }, cfg, capture.deps());
-    try std.testing.expectEqual(RunResult.handled_failure, result);
-    try std.testing.expectEqualStrings("fx login: stored API keys are disabled by FX_DISABLE_KEYCHAIN\n", capture.stderr.written());
 }
 
-test "login arguments take one provider and --api-key only for vercel and google" {
+test "login arguments take one provider and --api-key only for google" {
     try std.testing.expectEqual(LoginArgs{}, try parseLoginArgs(&.{}));
     try std.testing.expectEqual(LoginArgs{ .provider = .codex }, try parseLoginArgs(&.{"codex"}));
     try std.testing.expectEqual(LoginArgs{ .provider = .google }, try parseLoginArgs(&.{"google"}));
-    try std.testing.expectEqual(LoginArgs{ .provider = .gateway, .api_key = true }, try parseLoginArgs(&.{ "--api-key", "vercel" }));
     try std.testing.expectEqual(LoginArgs{ .provider = .google, .api_key = true }, try parseLoginArgs(&.{ "google", "--api-key" }));
     try std.testing.expectEqual(LoginArgs{ .provider = .google, .api_key = true }, try parseLoginArgs(&.{ "--api-key", "google" }));
-    try std.testing.expectError(error.ApiKeyNeedsVercelOrGoogle, parseLoginArgs(&.{ "codex", "--api-key" }));
+    try std.testing.expectError(error.ApiKeyNeedsGoogle, parseLoginArgs(&.{"--api-key"}));
+    try std.testing.expectError(error.ApiKeyNeedsGoogle, parseLoginArgs(&.{ "codex", "--api-key" }));
+    try std.testing.expectError(error.InvalidLoginProviderArgs, parseLoginArgs(&.{ "vercel", "--api-key" }));
     try std.testing.expectError(error.InvalidLoginProviderArgs, parseLoginArgs(&.{ "vercel", "codex" }));
     try std.testing.expectError(error.InvalidLoginProviderArgs, parseLoginArgs(&.{"--bogus"}));
+}
+
+test "logout arguments require one of the remaining providers" {
+    try std.testing.expectEqual(LogoutArgs{ .provider = .codex }, try parseLogoutArgs(&.{"codex"}));
+    try std.testing.expectEqual(LogoutArgs{ .provider = .google, .disconnect = true }, try parseLogoutArgs(&.{ "google", "--disconnect" }));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{}));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"--disconnect"}));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"vercel"}));
+    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"gateway"}));
+    try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutArgs(&.{ "codex", "--disconnect" }));
 }
 
 test "fx login asks for a provider only when none is named and no key is pasted" {
@@ -7750,12 +7732,12 @@ test "fx login asks for a provider only when none is named and no key is pasted"
 
     capture.login_choice = .{ .chosen = .grok };
     try std.testing.expectEqual(model_provider.ProviderId.codex, (try loginProvider(std.testing.allocator, deps, .{ .provider = .codex })).?);
-    try std.testing.expectEqual(model_provider.ProviderId.gateway, (try loginProvider(std.testing.allocator, deps, .{ .api_key = true })).?);
+    try std.testing.expect((try loginProvider(std.testing.allocator, deps, .{ .api_key = true })) == null);
     try std.testing.expectEqual(@as(usize, 0), capture.login_pick_calls);
 
     try std.testing.expectEqual(model_provider.ProviderId.grok, (try loginProvider(std.testing.allocator, deps, .{})).?);
     capture.login_choice = .no_terminal;
-    try std.testing.expectEqual(model_provider.ProviderId.gateway, (try loginProvider(std.testing.allocator, deps, .{})).?);
+    try std.testing.expect((try loginProvider(std.testing.allocator, deps, .{})) == null);
     capture.login_choice = .cancelled;
     try std.testing.expect((try loginProvider(std.testing.allocator, deps, .{})) == null);
     try std.testing.expectEqual(@as(usize, 3), capture.login_pick_calls);
@@ -7880,7 +7862,7 @@ test "login google --api-key refuses without a terminal and saves nothing" {
     try std.testing.expect((try gemini_api_key.load(alloc)) == null);
 }
 
-test "login --api-key on a terminal that hung up ends quietly and saves nothing" {
+test "login google --api-key on a terminal that hung up ends quietly and saves nothing" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -7892,7 +7874,6 @@ test "login --api-key on a terminal that hung up ends quietly and saves nothing"
     defer io_mod.resetEnvironForTest();
 
     for ([_][]const [:0]const u8{
-        &.{ "login", "--api-key" },
         &.{ "login", "google", "--api-key" },
     }) |args| {
         var capture = CaptureOutput.init(alloc);
