@@ -3750,7 +3750,6 @@ tmuxTest(
     await waitForTrace(tracePath, "prompt credential prewarm start outcome=started");
     await openProviderPicker(session);
     await session.sendKeys("Down");
-    await session.sendKeys("Down");
     await session.sendKeys("Enter");
     await session.waitForText("Switched to Codex subscription", TIMEOUT);
 
@@ -3796,7 +3795,6 @@ tmuxTest(
     await session.sendText("/model openai/gpt-5.6-sol");
     await session.waitForText("Switched to openai/gpt-5.6-sol", TIMEOUT);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
     await session.sendKeys("Down");
     await session.sendKeys("Enter");
     await session.waitForText("Sign in with Codex", TIMEOUT);
@@ -3904,7 +3902,7 @@ tmuxTest(
     await openProviderPicker(session);
     await session.sendKeys("Down");
     await session.sendKeys("Enter");
-    await session.waitForText("Switched to Codex subscription", TIMEOUT);
+    await session.waitForText("Already using Codex subscription.", TIMEOUT);
     const restoredCodex = JSON.parse(readFileSync(settingsPath, "utf8"));
     expect(restoredCodex.provider).toBe("codex");
     expect(restoredCodex.models.gateway).toBe(gatewayModelBefore);
@@ -3925,7 +3923,6 @@ tmuxTest(
       { slug: "gpt-5.6-luna", visibility: "list", supported_in_api: true, supported_reasoning_levels: [{ effort: "medium" }], additional_speed_tiers: [], input_modalities: ["text"], context_window: 272000 },
     ]);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
     await session.sendKeys("Down");
     await session.sendKeys("Enter");
     await session.waitForText("Sign in with Codex", TIMEOUT);

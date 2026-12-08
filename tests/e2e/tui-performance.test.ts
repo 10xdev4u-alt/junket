@@ -839,7 +839,7 @@ test.skipIf(!ENABLED || !tmuxAvailable())(
             (pane) => pane.includes("codex") && pane.includes("grok"),
             TIMEOUT,
           ),
-          "login-open",
+          "codex",
         );
         if (cycle >= WARMUPS) appendMeasured(samples.loginOpen, open);
       }
