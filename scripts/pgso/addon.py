@@ -339,7 +339,7 @@ def check_llvm_version(tools: Tools) -> None:
 
 
 def build_control(tools: Tools, paths: AddonPaths, target_flags: Sequence[str], update_channel: str) -> list[str]:
-    """Build the ReleaseSafe addon as publish-libfx.yml does, and return its compile."""
+    """Build the ReleaseSafe addon as the release lanes do, and return its compile."""
     result = run_checked(
         zig_build_argv(tools, paths, target_flags, update_channel), cwd=REPO_ROOT, env=os.environ.copy(),
         timeout_s=ZIG_BUILD_TIMEOUT_S, log_path=paths.logs / "build-control.json",
@@ -734,7 +734,7 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--output-dir", required=True, type=pathlib.Path)
     command.add_argument(
         "--target-flags", default="",
-        help="the -Dtarget= and -Dcpu= flags publish-libfx.yml builds with; write one flag as --target-flags=<flag>",
+        help="the -Dtarget= and -Dcpu= flags the release build uses; write one flag as --target-flags=<flag>",
     )
     command.add_argument("--update-channel", choices=("stable", "dev"), default="stable")
     command.add_argument("--zig", default="zig")

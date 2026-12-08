@@ -17,7 +17,6 @@ The relevant ownership boundaries are:
 | Bundled asset URLs under webpack | `sdk/bundled-asset.js` |
 | Public JavaScript agent implementation | `sdk/engine.js` |
 | Native build configuration | `build.zig` |
-| npm artifact assembly | `sdk/scripts/package-libfx.mjs` |
 | Native regression and security tests | `sdk/tests/test-native-core-*.mjs` |
 
 The architecture deliberately reuses the same ACP client and event translation used by the WebAssembly backend. The addon is a native byte transport around the existing ACP server, not an independently maintained agent implementation.
@@ -263,11 +262,9 @@ packaged discovery.
 
 ## Build and packaging
 
-Linux package builds pin `x86_64-linux-gnu.2.34` or
-`aarch64-linux-gnu.2.34` with baseline CPUs. The release checks reject newer
-glibc requirements and exercise the addon on Amazon Linux 2023 before package
-assembly. Building against the CI host's glibc can introduce imports such as
-`arc4random_buf@GLIBC_2.36` that cannot load on the deployment runtime.
+Linux builds pin `x86_64-linux-gnu.2.34` or `aarch64-linux-gnu.2.34` with
+baseline CPUs. Building against the CI host's glibc can introduce imports such
+as `arc4random_buf@GLIBC_2.36` that cannot load on the deployment runtime.
 
 The build is enabled with:
 
@@ -275,85 +272,40 @@ The build is enabled with:
 zig build libfx-napi -Dnapi-surface=core
 ```
 
-`addNapiArtifact()` builds `src/napi_core_main.zig` as a stripped dynamic library, links libc, includes `node_api.h`, allows unresolved shared-library symbols for Node to resolve, and installs the artifact as `zig-out/lib/libfx.node`.
+`addNapiArtifact()` builds `src/napi_core_main.zig` as a stripped dynamic
+library, links libc, includes `node_api.h`, allows unresolved shared-library
+symbols for Node to resolve, and installs the artifact as
+`zig-out/lib/libfx.node`.
 
-The addon always builds `ReleaseSafe` (`napi_optimize` in `build.zig`); `-Doptimize` does not change it. Retaining safety checks is intentional for code processing untrusted JavaScript and protocol input.
+The addon always builds `ReleaseSafe` (`napi_optimize` in `build.zig`);
+`-Doptimize` does not change it. Retaining safety checks is intentional for
+code processing untrusted JavaScript and protocol input.
 
-The published Linux addons keep those checks and are smaller. `python3 -m scripts.pgso.addon build` builds the `ReleaseSafe` addon as the control, trains an instrumented build on the native SDK lane and the libfx benchmarks, and compiles the functions that the profile finds cold for size, with the junket PGSO flags (`scripts/pgso/README.md`). It trains on the host, so each platform builds on a runner of its own. `python3 -m scripts.pgso.addon measure` times both in alternating rounds and fails when, in the median round, the candidate is more than 10% slower than the control on any p50 or p95 of `benchmarks/libfx/bench-runtime.mjs` and `bench-capacity.mjs`. The publish workflow runs both, and the native SDK lane, before it ships each Linux addon, and CI does the same, so its package size checks measure the shipped Linux addons. The macOS addons ship the `ReleaseSafe` build: on Intel Macs profile use left the bulk stream more than 10% slower, and on the Apple silicon runner the speed check measured two copies of one addon more than 10% apart.
+The release-grade addons keep those checks and are smaller.
+`python3 -m scripts.pgso.addon build` builds the `ReleaseSafe` addon as the
+control, trains an instrumented build on the native SDK lane and the libfx
+benchmarks, and compiles the functions that the profile finds cold for size,
+with the junket PGSO flags (`scripts/pgso/README.md`). It trains on the host,
+so each platform builds on a runner of its own.
+`python3 -m scripts.pgso.addon measure` times both in alternating rounds and
+fails when, in the median round, the candidate is more than 10% slower than
+the control on any p50 or p95 of `benchmarks/libfx/bench-runtime.mjs` and
+`bench-capacity.mjs`.
 
-Each supported tuple has one platform package:
+Junket does not publish libfx to npm. The in-repo adapter exists so the host
+lanes can embed the same Zig engine, and D-21 keeps it for that reason. The npm
+package assembly, the terminal demo page, and the publish workflow were
+removed, so there is no package to install and no trusted-publisher
+configuration to maintain.
 
-| Tuple | Package | `os`, `cpu`, `libc` |
-| --- | --- | --- |
-| `linux-x64` | `@libfx/libfx-linux-x64-gnu` | `linux`, `x64`, `glibc` |
-| `linux-arm64` | `@libfx/libfx-linux-arm64-gnu` | `linux`, `arm64`, `glibc` |
-| `darwin-x64` | `@libfx/libfx-darwin-x64` | `darwin`, `x64` |
-| `darwin-arm64` | `@libfx/libfx-darwin-arm64` | `darwin`, `arm64` |
-
-`package-libfx.mjs <out-dir> [libfx.<tuple>.node ...]` writes libfx to
-`<out-dir>/libfx` and each platform package beside it. A publishable set
-requires exactly one addon for each of the four tuples and rejects missing,
-duplicate, or unexpected addon names. With no addons, it packages
-`zig-out/lib/libfx.node` as the local tuple's package. `LIBFX_VERSION` sets
-the version of every package and of libfx's optional dependencies.
 `node.cjs` is `module.exports = require("./node.js")`. Node.js 20.19 and 22.12
 load an ES module with `require()`, so CommonJS and ES module callers share one
 copy of libfx and bundlers follow the same imports for both. Each durable
 bundle links a sourcemap that names its sources relative to `sdk/durable` and
-leaves their text out. The publish workflow builds and tests each addon on its native runner
-before combining the artifacts with both WebAssembly surfaces, the README, and
-the Apache-2.0 license. Both WebAssembly surfaces are built ReleaseSmall and
-stripped, then `sdk/scripts/optimize-wasm.mjs` shrinks them with
-`wasm-opt -Oz`. CI runs the same pass before its SDK jobs, so they test the
-modules the package ships. A local `zig build` skips it.
+leaves their text out.
 
-Package assembly and Next tests run without npm publishing credentials. The
-OIDC publisher uploads each platform package, skipping any version npm
-already has, and then libfx, so libfx never pins a package npm lacks. The
-workflow then downloads every immutable registry version and compares each
-byte-for-byte with its tested archive. Failed package qualification blocks publication. Next
-logs and structured results are retained as workflow artifacts, including
-on failure.
-
-CI and publication also run the package resilience matrix with a bounded
-lifecycle, tool, and concurrent workload. CI's SDK package guards job also
-checks which of libfx's modules Node.js loads with and without the native
-addon, what agent-only and terminal browser bundles carry, the package sizes
-against the ceilings in `sdk/tests/package-size-ceilings.json` and against the
-sizes measured on the base commit (`sdk/tests/package-size-rules.mjs`), and the
-manifest and types with publint and attw. Longer soak runs remain manual.
-The Next and Vercel harnesses retain completed scenarios and structured errors
-when qualification fails, and report success only after cleanup succeeds.
-
-npm trusted publishing cannot create a package. Before the workflow can
-publish a new platform package, an owner of the `@libfx` scope publishes a
-placeholder version of it by hand, then adds two trusted publishers on
-npmjs.com for `vercel-labs/fx` and workflow `publish-libfx.yml`, one for
-environment `npm` and one for environment `npm-dev`, each with `npm publish`
-allowed. A dev publish that a passing CI run on `main` starts runs in
-`npm-dev`, which has no reviewer. Stable publishes and every manual run, dev
-included, run in `npm`, which needs an approval. Both environments accept only
-`main`.
-npm does not limit the tag a trusted publisher may set, so a guard in the
-workflow stops any run that is not stable from publishing a tag other than
-`dev`. npm expires a trusted publisher if the workflow does not publish within
-two days.
-Until every pinned package can be published, the workflow stops before libfx.
-
-Live Vercel qualification is a separate release check. Run
-`node sdk/tests/test-vercel-package.mjs <tarball>` before publication, then run
-the same command with the immutable npm version afterward. Repeat both checks
-with `--webpack` for Next.js 16 webpack and `--next15` for Next.js 15 webpack;
-the default is Next.js 16 Turbopack. The local `test-next-package.mjs` harness
-accepts the same selectors and verifies emitted native assets in the route
-trace before exercising production and relocated standalone output. Set
-`LIBFX_VERCEL_PROJECT_ID`, `LIBFX_VERCEL_ORG_ID`, and `AI_GATEWAY_API_KEY` in
-the environment. The harness uses the local Vercel CLI login, or
-`LIBFX_VERCEL_TOKEN` when supplied; npm publication does not require a Vercel
-token in GitHub. The dedicated verification project uses Node.js 24 and the
-fixture's per-deployment request token. Platform deployment protection must
-allow those requests, including the fixture's HTTP MCP calls. The harness
-retains redacted logs and results and removes its temporary deployment.
+Both WebAssembly surfaces are built ReleaseSmall and stripped, then
+`sdk/scripts/optimize-wasm.mjs` shrinks them with `wasm-opt -Oz`.
 
 ## Error model
 
