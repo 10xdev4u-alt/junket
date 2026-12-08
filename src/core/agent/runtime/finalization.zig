@@ -108,7 +108,7 @@ pub const TurnFinalizationGuard = struct {
         };
     }
 
-    /// The execution memory fx's history and the recovery checkpoint keep of
+    /// The execution memory junket's history and the recovery checkpoint keep of
     /// this turn: the part after any in-turn compaction cut, with the runtime
     /// context the turn captured, the effort it asked for and the model calls
     /// it made. `execution`
@@ -312,7 +312,7 @@ pub const TurnFinalizationGuard = struct {
 
 /// What a finish tells its host about the turn's place in the history. A
 /// disposition the caller passed stays. A failed finish that carries a
-/// finished prompt and no disposition is a kept failure: fx attaches a finished
+/// finished prompt and no disposition is a kept failure: junket attaches a finished
 /// prompt exactly where it saves the turn in the history, so the next request
 /// holds this turn and the host must not report it as left out
 /// (`tests/tla/acp/AcpStopReasons.tla` RefusalLeavesTurnOut, DroppedTurnRefuses).
@@ -330,7 +330,7 @@ test "settledDisposition fills a null disposition only for a failed finish with 
     const Disposition = types.ProviderCompletionDisposition;
     // The rule.
     try std.testing.expectEqual(@as(?Disposition, .kept_failure), settledDisposition(.failed, null, true));
-    // A failed turn fx did not save has no finished prompt.
+    // A failed turn junket did not save has no finished prompt.
     try std.testing.expectEqual(@as(?Disposition, null), settledDisposition(.failed, null, false));
     // No other outcome is a failure.
     for ([_]types.TurnPresentationOutcome{ .completed, .interrupted, .paused }) |outcome| {

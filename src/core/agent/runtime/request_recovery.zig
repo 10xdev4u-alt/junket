@@ -24,13 +24,13 @@
 //! newest one to resume the request (`tests/tla/recovery/Resume.tla`). Every
 //! request that keeps a record registers for `closeActive`, which SIGHUP and
 //! SIGTERM call from the closer thread, and a terminal that hangs up calls
-//! from the main thread. One fx process runs main, its subagents and other
+//! from the main thread. One junket process runs main, its subagents and other
 //! instances, and each can have a request in flight.
 //!
 //! Without a retry budget (`retry_budget_ms == null`), the module retries every
 //! transient failure for as long as it lasts, except for unreadable replies and
 //! OS errors that Zig has no name for: only Esc ends a request whose other
-//! failures keep coming. `fx ask` sets `retry_budget_ms` (5 minutes from the
+//! failures keep coming. `junket ask` sets `retry_budget_ms` (5 minutes from the
 //! request's first failure), after which transient failures end the request on
 //! its error.
 
@@ -65,7 +65,7 @@ const ticker_interval_ns: i96 = if (builtin.is_test) 5 * std.time.ns_per_ms else
 /// The virtual boot clock tests start at.
 const test_epoch_ms: u64 = 1_000_000;
 
-/// The module's failure kind for each of fx's transient causes, and null for
+/// The module's failure kind for each of junket's transient causes, and null for
 /// a cause that never reaches it. Every failure site in the turn loop reports
 /// through this.
 pub fn failureKind(cause: types.ModelRecoveryCause) ?Failure.Kind {
@@ -91,14 +91,14 @@ const max_unreadable_replies = 3;
 const max_unnamed_os_errors = 3;
 
 /// Whether the store now holds a login the waiting request can send, other
-/// than the one the provider refused, as another fx process that signs in
+/// than the one the provider refused, as another junket process that signs in
 /// saves.
 const SignInRenewed = struct {
     ctx: *anyopaque,
     check: *const fn (ctx: *anyopaque) bool,
 };
 
-/// Told after each failure whether fx sends the request again on its own:
+/// Told after each failure whether junket sends the request again on its own:
 /// when it does not, the turn loop shows the failed call's Ctrl+O line as a
 /// final error at once.
 pub const FailureNoted = struct {
@@ -115,12 +115,12 @@ pub const RequestRecovery = struct {
     /// end the turn instead (`canAskUser`).
     continue_flag: ?*std.atomic.Value(bool) = null,
     /// Optional retry budget in milliseconds from a request's first failure.
-    /// Only `fx ask` sets this; null keeps retrying without a time cap.
+    /// Only `junket ask` sets this; null keeps retrying without a time cap.
     retry_budget_ms: ?u64 = null,
     /// Set by the same host when the sign-in it opened for this request
     /// closes without a new login (`recovery.Event.sign_in_closed`).
     sign_in_closed_flag: ?*std.atomic.Value(bool) = null,
-    /// Set by fx while the request waits for a sign-in. Asked about once a
+    /// Set by junket while the request waits for a sign-in. Asked about once a
     /// second; a new login answers the wait as the user's continue does.
     sign_in_renewed: ?SignInRenewed = null,
     failure_noted: ?FailureNoted = null,
@@ -144,7 +144,7 @@ pub const RequestRecovery = struct {
     state: recovery.State = .{},
     /// Sends the module asked for in this process, including the first.
     attempts: u16 = 0,
-    /// The try number of the request's latest send, counted across the fx
+    /// The try number of the request's latest send, counted across the junket
     /// processes it ran in (`recovery.currentTry`), or of the try a resume
     /// cut off while it asks the user first. Kept after the module ends the
     /// request, so `recovered` and `failed` name the try the status line
@@ -166,7 +166,7 @@ pub const RequestRecovery = struct {
     /// other send, including a sign-in wait's own resend, since the request
     /// still waits for the user, and the resend after the user signs in. The
     /// turn loop's next send takes it (`takeOwnResend`), so a resend of
-    /// fx's own inside it, such as after a compaction, is none, and the
+    /// junket's own inside it, such as after a compaction, is none, and the
     /// send's failure, answer or cancel drops one no send took.
     own_resend: ?types.OwnResend = null,
     /// The kind of this request's last failed send (`failed`), reported with every status after it.
@@ -188,7 +188,7 @@ pub const RequestRecovery = struct {
     /// A record on disk says a send is or was in flight; a completed
     /// response or the request's end clears it.
     record_live: bool = false,
-    /// `closeActive` saved the record marked clean: fx is exiting, and
+    /// `closeActive` saved the record marked clean: junket is exiting, and
     /// nothing after that may replace it.
     closed: bool = false,
     /// The module ended this request because its `retry_budget_ms` passed.
@@ -340,7 +340,7 @@ pub const RequestRecovery = struct {
         if (self.closed) return false;
         // The person cancelled this turn: its cancel mark, which the close
         // writes next, decides the next launch, and a clean record would say
-        // fx closed it instead (D108).
+        // junket closed it instead (D108).
         if (self.deps.cancel_intent) |flag| if (flag.load(.seq_cst)) {
             self.closed = true;
             debug_trace.eventf("recovery", "closed", self.trace_ctx, "record_written=false reason=cancelled", .{});
@@ -355,7 +355,7 @@ pub const RequestRecovery = struct {
         return written;
     }
 
-    /// Whether fx closed this request for a closed window, leaving its turn
+    /// Whether junket closed this request for a closed window, leaving its turn
     /// open with a clean record for the next launch to resume
     /// (`tests/tla/recovery/Resume.tla` Close).
     pub fn isClosed(self: *RequestRecovery) bool {
@@ -383,7 +383,7 @@ pub const RequestRecovery = struct {
             debug_trace.eventf("recovery", "answer_dropped", self.trace_ctx, "event=sign_in_closed origin=failed_send reason=the_failed_send_tried_the_saved_login", .{});
         };
         const send = try self.event(.{ .failed = failure });
-        // fx compacts a request before it reports it too long, so the turn
+        // junket compacts a request before it reports it too long, so the turn
         // loop reports a compacted send's failure again at once
         // (`orchestrator.zig` waitForUser), and the hook hears that answer.
         if (send) |planned| if (planned.compact_first) return send;
@@ -402,7 +402,7 @@ pub const RequestRecovery = struct {
     }
 
     /// Whether the host can answer a request that needs the user. Hosts that
-    /// cannot keep fx's own handling and end the turn.
+    /// cannot keep junket's own handling and end the turn.
     pub fn canAskUser(self: *const RequestRecovery) bool {
         return self.continue_flag != null;
     }
@@ -499,8 +499,8 @@ pub const RequestRecovery = struct {
         _ = try self.event(.user_cancel);
     }
 
-    /// fx's own terminal status replaces the module's on the host. Terminal
-    /// failures keep fx's handling and wording in this change. The terminal
+    /// junket's own terminal status replaces the module's on the host. Terminal
+    /// failures keep junket's handling and wording in this change. The terminal
     /// status is the request's result, so nothing reports over it.
     pub fn replaceStatus(self: *RequestRecovery, status: types.RouteRecoveryStatus) !void {
         const io = io_mod.getIo();
@@ -515,7 +515,7 @@ pub const RequestRecovery = struct {
     }
 
     /// The request ended on an error with no success, cancel, or terminal
-    /// status of fx's own, for example an HTTP error after a retry or a
+    /// status of junket's own, for example an HTTP error after a retry or a
     /// resend that never reached the transport. After the host showed a
     /// status, hosts that report a result get `failed`, which also clears the
     /// TUI's status line; otherwise a module status still shown is cleared.
@@ -586,9 +586,9 @@ pub const RequestRecovery = struct {
 
     /// For a send the turn loop makes now: its try number and cause when it
     /// is the module's own resend after a failure, and null when it is the
-    /// first send, the user's answer, a resume, or a resend of fx's own
+    /// first send, the user's answer, a resume, or a resend of junket's own
     /// inside the module's send. A call's record keeps them, so a replay can
-    /// tell a failure fx retried from one it did not, and name it as the
+    /// tell a failure junket retried from one it did not, and name it as the
     /// status line did.
     pub fn takeOwnResend(self: *RequestRecovery) ?types.OwnResend {
         const io = io_mod.getIo();
@@ -599,7 +599,7 @@ pub const RequestRecovery = struct {
         return taken;
     }
 
-    /// The try number of the request's latest send, counted across the fx
+    /// The try number of the request's latest send, counted across the junket
     /// processes it ran in, as the status line names it
     /// (`recovery.currentTry`). `attempt` counts this process's sends only.
     pub fn tryNumber(self: *RequestRecovery) u16 {
@@ -624,7 +624,7 @@ pub const RequestRecovery = struct {
     /// refresh the sign-in status the turn loop already published for it
     /// (`recovery.zig` `onTick`, phase `sending`): no clear, no send. Until
     /// `endSend`, every other route status for the request also comes from
-    /// this file under `mutex` (`responding`'s clear), and fx's terminal
+    /// this file under `mutex` (`responding`'s clear), and junket's terminal
     /// statuses go through `replaceStatus` only after the stream returns.
     /// The turn loop keeps calling the host's other callbacks meanwhile, and
     /// each host takes a status from another thread safely:
@@ -634,10 +634,10 @@ pub const RequestRecovery = struct {
     /// - ACP (`AcpContext.sendModelRecoveryStatus`): formats into a local
     ///   writer and writes one frame under `jsonrpc.Writer.mutex`; libfx's
     ///   writer callback queues under its own mutex. The allocator is the
-    ///   server loop's (`processAllocator()` for `fx acp`, `c_allocator` for
+    ///   server loop's (`processAllocator()` for `junket acp`, `c_allocator` for
     ///   libfx, and `state.alloc` for subagent children), never an arena, and
     ///   the loop thread already shares it with the prompt thread.
-    /// - `fx ask` (`pushRouteRecoveryStatus`): writes only its three recovery
+    /// - `junket ask` (`pushRouteRecoveryStatus`): writes only its three recovery
     ///   fields. During a send their only other writer is the clear from
     ///   `responding`, under `mutex`, and the result reads them after the
     ///   ticker is joined. It prints only when the kind or the attempt
@@ -743,12 +743,12 @@ pub const RequestRecovery = struct {
             .failed => |failure| self.last_failure = failure.kind,
             else => {},
         }
-        // fx is exiting with the clean record saved; nothing replaces it.
+        // junket is exiting with the clean record saved; nothing replaces it.
         if (self.closed) return null;
         const now_ms = self.nowMs();
         const plan = recovery.step(&self.state, value, now_ms);
         // A failure, an answer or a cancel ends the latest send, and with it
-        // a resend of fx's own that no send of the turn loop took.
+        // a resend of junket's own that no send of the turn loop took.
         switch (value) {
             .failed, .succeeded, .user_cancel => self.own_resend = null,
             else => {},
@@ -798,7 +798,7 @@ pub const RequestRecovery = struct {
                 self.recovery_shown = false;
                 self.stopped_by_crash_loop = true;
             },
-            // The retry budget passed (`fx ask`): drop any saved record and
+            // The retry budget passed (`junket ask`): drop any saved record and
             // keep `recovery_shown` set so `endWithError` emits `failed` even
             // when the first failure exceeded the budget.
             .failed => {
@@ -847,7 +847,7 @@ pub const RequestRecovery = struct {
     fn showLocked(self: *RequestRecovery, status: recovery.Status) !void {
         // After a content filter's last resend, a host that cannot ask has
         // nobody to answer the question, and the turn loop ends the request
-        // on fx's own content-filter status next, so the question never
+        // on junket's own content-filter status next, so the question never
         // reaches it.
         if (status.need == .content_filter and !self.canAskUser()) {
             debug_trace.eventf("recovery", "status_not_shown", self.trace_ctx, "need=content_filter reason=host_cannot_ask", .{});
@@ -1216,7 +1216,7 @@ test "a sign-in that finishes while a sign-in resend is on the wire sends again 
 
     _ = try request.start(false, null);
     try std.testing.expect(try request.failed(.{ .kind = .sign_in }) == null);
-    // The sign-in fx opened closes, so the request tries its saved login.
+    // The sign-in junket opened closes, so the request tries its saved login.
     closed_flag.store(true, .seq_cst);
     try std.testing.expectEqual(Send{}, (try request.waitForSend()).?);
     try std.testing.expectEqual(@as(u16, 2), request.attempt());
@@ -1414,7 +1414,7 @@ test "a failure tells its hook whether junket sends the request again on its own
     _ = (try request.waitForSend()).?;
     _ = try request.failed(.{ .kind = .server });
     _ = (try request.waitForSend()).?;
-    // Only the user can fix this one, so fx makes no try on its own.
+    // Only the user can fix this one, so junket makes no try on its own.
     _ = try request.failed(.{ .kind = .quota });
 
     try std.testing.expectEqual(@as(usize, 3), hook.count);
@@ -1454,7 +1454,7 @@ fn tryOf(resend: ?types.OwnResend) ?u16 {
     return value.try_number;
 }
 
-test "fx's own resend keeps the status row's cause, as it was when the module sent it" {
+test "junket's own resend keeps the status row's cause, as it was when the module sent it" {
     var fake = recordingFake();
     defer fake.deinit();
     const deps = fake.deps();
@@ -1497,13 +1497,13 @@ test "only a send the module makes on its own after a failure counts as its own 
     _ = (try request.waitForSend()).?;
     try std.testing.expectEqual(@as(?u16, 2), request.ownResendTry());
     try std.testing.expectEqual(@as(?u16, 2), tryOf(request.takeOwnResend()));
-    // A send fx makes inside the module's send, such as after a compaction,
+    // A send junket makes inside the module's send, such as after a compaction,
     // finds it taken.
     try std.testing.expectEqual(@as(?u16, null), tryOf(request.takeOwnResend()));
-    // A blocked reply goes again at once, on fx's own.
+    // A blocked reply goes again at once, on junket's own.
     try std.testing.expect(try request.failed(.{ .kind = .content_filter }) != null);
     try std.testing.expectEqual(@as(?u16, 3), tryOf(request.takeOwnResend()));
-    // The user's answer sends it again, which is no resend of fx's own.
+    // The user's answer sends it again, which is no resend of junket's own.
     _ = try request.failed(.{ .kind = .rejected });
     _ = (try request.userContinue()).?;
     try std.testing.expectEqual(@as(?u16, null), tryOf(request.takeOwnResend()));
@@ -1515,7 +1515,7 @@ test "only a send the module makes on its own after a failure counts as its own 
     try std.testing.expectEqual(@as(?u16, null), tryOf(request.takeOwnResend()));
 }
 
-test "no resend of fx's own outlives the send it was for" {
+test "no resend of junket's own outlives the send it was for" {
     var fake = support.FakeAgentRuntimeDeps.init(std.testing.allocator);
     defer fake.deinit();
     const deps = fake.deps();
@@ -1536,7 +1536,7 @@ test "no resend of fx's own outlives the send it was for" {
     try std.testing.expectEqual(@as(?u16, null), request.ownResendTry());
 }
 
-test "a resend after a sign-in that finished on the wire is the user's, not fx's own" {
+test "a resend after a sign-in that finished on the wire is the user's, not junket's own" {
     var fake = support.FakeAgentRuntimeDeps.init(std.testing.allocator);
     defer fake.deinit();
     const deps = fake.deps();
@@ -1568,7 +1568,7 @@ test "a resumed request names its tries from the try that was cut off" {
     var request = RequestRecovery.init(&deps, &cancel_flag, .{});
     defer request.deinit();
 
-    // The resume is try 2 and no retry of fx's own; this process made one send.
+    // The resume is try 2 and no retry of junket's own; this process made one send.
     try std.testing.expect(try request.start(false, .{ .record = on_the_wire }) != null);
     try std.testing.expectEqual(@as(u16, 2), request.tryNumber());
     try std.testing.expectEqual(@as(u16, 1), request.attempt());
@@ -1749,7 +1749,7 @@ test "an error after a status reports failed and every exit clears the status" {
         defer request.deinit();
         _ = try request.start(false, null);
         _ = try request.failed(.{ .kind = .dropped });
-        // fx's terminal status reports the result itself.
+        // junket's terminal status reports the result itself.
         try request.replaceStatus(.{ .kind = .terminal_provider_error, .attempt = 1 });
         request.endWithError();
     }
@@ -1801,7 +1801,7 @@ test "a send's save travels with its write, and a wait's is written at once" {
     try std.testing.expectEqual(@as(usize, 0), fake.recovery_record_clears);
 }
 
-test "only the record that goes before fx's own resend names its try" {
+test "only the record that goes before junket's own resend names its try" {
     var fake = recordingFake();
     defer fake.deinit();
     const deps = fake.deps();
@@ -1823,7 +1823,7 @@ test "only the record that goes before fx's own resend names its try" {
     request.flushRecord();
     try std.testing.expectEqual(@as(?u16, 3), tryOf(fake.recovery_own_resend));
     _ = request.takeOwnResend();
-    // The user's answer is no resend of fx's own.
+    // The user's answer is no resend of junket's own.
     _ = try request.failed(.{ .kind = .rejected });
     _ = (try request.userContinue()).?;
     try std.testing.expectEqual(@as(?u16, null), tryOf(request.sendRecord().save.own_resend));
@@ -2058,7 +2058,7 @@ test "a sign-in closed before a request does not end the sign-in wait it resumes
     try std.testing.expect(!closed_flag.load(.seq_cst));
     try std.testing.expect(recovery.usesAnswer(&request.state, .sign_in_closed));
     try std.testing.expectEqual(@as(u16, 0), request.attempt());
-    // The sign-in fx opens for this wait closes, and the request tries its
+    // The sign-in junket opens for this wait closes, and the request tries its
     // saved login.
     closed_flag.store(true, .seq_cst);
     try std.testing.expectEqual(Send{}, (try request.waitForSend()).?);

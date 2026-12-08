@@ -33,13 +33,13 @@ const recordings_dir_name = "recordings";
 const review_records_dir_name = "review-records";
 
 /// The folder `JUNKET_HOME` names, set once at startup by `useFxHome` before any
-/// other thread runs. Null means fx keeps its files in `~/.junket`.
+/// other thread runs. Null means junket keeps its files in `~/.junket`.
 var fx_home: ?[]const u8 = null;
 
 pub const FxHomeError = error{ FxHomeNotAbsolute, FxHomeIsRoot, FxHomeIsHome };
 
 /// Points every profile path at `value`, which must be an absolute path
-/// other than `/` and other than `home`: fx keeps its folder private, which
+/// other than `/` and other than `home`: junket keeps its folder private, which
 /// would close the home folder to everyone else. Trailing slashes are
 /// ignored, and an empty value leaves the default. `value` must outlive the
 /// process, as an environment string does.
@@ -57,7 +57,7 @@ pub fn resetFxHomeForTest() void {
     fx_home = null;
 }
 
-/// The folder that holds `$JUNKET_HOME`, or null when it isn't set. fx uses it
+/// The folder that holds `$JUNKET_HOME`, or null when it isn't set. junket uses it
 /// as the home folder when `HOME` is unset, since profile paths then come
 /// from `JUNKET_HOME` alone.
 pub fn fxHomeParent() ?[]const u8 {
@@ -65,7 +65,7 @@ pub fn fxHomeParent() ?[]const u8 {
     return std.Io.Dir.path.dirname(root) orelse "/";
 }
 
-/// Whether `JUNKET_HOME` moved fx's folder for this process.
+/// Whether `JUNKET_HOME` moved junket's folder for this process.
 pub fn fxHomeActive() bool {
     return fx_home != null;
 }
@@ -73,7 +73,7 @@ pub fn fxHomeActive() bool {
 const display_default = "~/" ++ root_dir_name;
 const display_moved = "$JUNKET_HOME";
 
-/// How messages name fx's folder: `~/.junket`, or `$JUNKET_HOME` when it is set.
+/// How messages name junket's folder: `~/.junket`, or `$JUNKET_HOME` when it is set.
 pub fn displayRoot() []const u8 {
     return if (fx_home != null) display_moved else display_default;
 }
@@ -110,22 +110,22 @@ pub fn writeDisplayText(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.
     try writer.writeAll(rest);
 }
 
-/// The folder that holds fx's folder: `home`, or the parent of `$JUNKET_HOME`.
-/// Code that opens fx's folder without following symlinks opens this, then
+/// The folder that holds junket's folder: `home`, or the parent of `$JUNKET_HOME`.
+/// Code that opens junket's folder without following symlinks opens this, then
 /// `rootName()` inside it.
 pub fn rootParent(home: []const u8) []const u8 {
     const root = fx_home orelse return home;
     return std.Io.Dir.path.dirname(root) orelse "/";
 }
 
-/// The name of fx's folder inside `rootParent`: `.junket`, or the last part of
+/// The name of junket's folder inside `rootParent`: `.junket`, or the last part of
 /// `$JUNKET_HOME`.
 pub fn rootName() []const u8 {
     const root = fx_home orelse return root_dir_name;
     return std.Io.Dir.path.basename(root);
 }
 
-/// Joins `parts` under fx's folder. The caller owns the result.
+/// Joins `parts` under junket's folder. The caller owns the result.
 pub fn rootPath(alloc: Allocator, home: []const u8, parts: []const []const u8) ![]u8 {
     var all: std.ArrayList([]const u8) = .empty;
     defer all.deinit(alloc);
@@ -138,7 +138,7 @@ pub fn rootDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{});
 }
 
-/// fx's folder as `fx status` shows it, or null when neither `JUNKET_HOME` nor
+/// junket's folder as `junket status` shows it, or null when neither `JUNKET_HOME` nor
 /// `home` names one. The caller owns the result.
 pub fn activeRoot(alloc: Allocator, home: ?[]const u8) !?[]u8 {
     if (fx_home == null and home == null) return null;
@@ -170,13 +170,13 @@ pub fn modsDir(alloc: Allocator, home: []const u8) ![]u8 {
 }
 
 /// The mods folder that sits beside a managed skills folder under the same
-/// fx folder (`rootPath` joins both). Null when the path has no parent.
+/// junket folder (`rootPath` joins both). Null when the path has no parent.
 pub fn modsDirBesideSkills(alloc: Allocator, managed_skills_dir: []const u8) !?[]u8 {
     const fx_folder = std.Io.Dir.path.dirname(managed_skills_dir) orelse return null;
     return try std.Io.Dir.path.join(alloc, &.{ fx_folder, mods_dir_name });
 }
 
-/// `managedSkillsDir` inside `root_parent`, the folder that holds fx's
+/// `managedSkillsDir` inside `root_parent`, the folder that holds junket's
 /// folder, such as the real path of `rootParent`. The caller owns the result.
 pub fn managedSkillsDirIn(alloc: Allocator, root_parent: []const u8) ![]u8 {
     return std.Io.Dir.path.join(alloc, &.{ root_parent, rootName(), managed_skills_dir_name });
@@ -214,7 +214,7 @@ pub fn sessionsDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{sessions_dir_name});
 }
 
-/// The host records, which list the sessions that ran together in one fx
+/// The host records, which list the sessions that ran together in one junket
 /// process.
 pub fn hostsDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{hosts_dir_name});
@@ -228,7 +228,7 @@ pub fn backupsDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{backups_dir_name});
 }
 
-/// Workspace file index snapshots. Follows `JUNKET_HOME` like every fx folder.
+/// Workspace file index snapshots. Follows `JUNKET_HOME` like every junket folder.
 pub fn fileIndexDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{file_index_dir_name});
 }

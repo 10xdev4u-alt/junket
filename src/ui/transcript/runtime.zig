@@ -519,7 +519,7 @@ fn writtenAfterAcceptedRows(written: u32, accepted_rows: u32, total_visual_rows:
 /// Whether the rows between scrollback and the view are owed after a
 /// recovery: the frame it recovers from owed them, or wrote behind the live
 /// view. A recovery from such a frame moves no view by scrolling, so rows
-/// the view moves past while fx recovers, as live rows land, never reach
+/// the view moves past while junket recovers, as live rows land, never reach
 /// scrollback (`tests/tla/flow_ledger/FlowLedger.tla` LedgerExact, Completes).
 fn recoveryOwesRows(receipt: TranscriptRecoveryReceipt, history_visual_offset: u32, visual_offset: u32) bool {
     return (receipt.history_catchup_pending or receipt.history_behind_live_view) and
@@ -3235,7 +3235,7 @@ test "a provider's search that streamed in and ran no longer streams, whether it
     defer runtime.deinit(alloc);
     const arguments_json = "{\"query\":\"zig 0.17\",\"include_domains\":[\"github.com\"]}";
     // A provider runs its own search, so the call goes from its streamed
-    // arguments to its result with no start of fx's own.
+    // arguments to its result with no start of junket's own.
     const done = types.ToolLifecycleId{ .turn_id = 7, .call_id = "provider-search" };
     _ = try runtime.applyToolLifecycle(alloc, .{ .provisional = .{ .id = done, .tool_name = "exa_search", .activity_kind = .read, .arguments_json = arguments_json } });
     _ = try runtime.applyToolLifecycle(alloc, .{ .terminal = .{ .id = done, .outcome = .{ .kind = .completed, .summary = "Searched zig 0.17" }, .result = "{\"results\":[]}" } });
@@ -5732,28 +5732,28 @@ pub const TranscriptRuntime = struct {
     layout: Layout = undefined,
     cursor_row: u16 = 1,
     cursor_col: u16 = 1,
-    /// Top terminal row owned by fx. Rows above this contain pre-fx scrollback
-    /// and must not be touched by fx repaint logic.
+    /// Top terminal row owned by junket. Rows above this contain pre-junket scrollback
+    /// and must not be touched by junket repaint logic.
     /// Initialized to the cursor row captured at `initViewport`, and
     /// decreased as the transcript scrolls until it reaches row 1.
     viewport_top_row: u16 = 1,
-    /// First row fx is allowed to clear or repaint. This is set after
-    /// launch-time reservation has created fx-owned rows. Rows above it
-    /// belong to pre-fx terminal content and must not be touched by
+    /// First row junket is allowed to clear or repaint. This is set after
+    /// launch-time reservation has created junket-owned rows. Rows above it
+    /// belong to pre-junket terminal content and must not be touched by
     /// resize/layout repair.
     owned_top_row: u16 = 1,
     /// Set when a resize leaves no drawable rows below `owned_top_row`.
     /// The next successful repaint uses natural terminal scroll to
     /// compact older visible rows into scrollback before drawing the
-    /// latest fx frame.
+    /// latest junket frame.
     pending_scroll_compact: bool = false,
-    /// Minimum body rows fx should keep available for the visible
+    /// Minimum body rows junket should keep available for the visible
     /// viewport. Startup sets this to the welcome banner height so a
     /// later resize cannot leave the renderer with a partial banner
     /// band and stale resize-reflow cells above it.
     min_visible_viewport_rows: u16 = 0,
     /// Resize-only guard rows to clear above `viewport_top_row` on the
-    /// next replay. Real terminals can reflow old fx cells just above
+    /// next replay. Real terminals can reflow old junket cells just above
     /// the logical band during a drag; this lets the settled pass erase
     /// that residue without widening normal streaming paints.
     reflow_clear_guard_rows: u16 = 0,
@@ -5874,8 +5874,8 @@ pub const TranscriptRuntime = struct {
     /// frame on its own.
     transcript_band_dirty: bool = false,
     /// False until the first non-empty viewport paint has established
-    /// fx's transcript band. Before that point transcript writes are
-    /// model updates only: emitting scroll newlines would move pre-fx
+    /// junket's transcript band. Before that point transcript writes are
+    /// model updates only: emitting scroll newlines would move pre-junket
     /// shell rows before the renderer has had a chance to respect
     /// `viewport_top_row`.
     has_painted_transcript: bool = false,
@@ -6164,7 +6164,7 @@ pub const TranscriptRuntime = struct {
         self.staged_assistant_tails.clearRetainingCapacity();
     }
 
-    /// None of the installed flow is on this terminal yet: fx just started,
+    /// None of the installed flow is on this terminal yet: junket just started,
     /// a reset clears the terminal, or the terminal took only part of the
     /// flow's first frame, which writes no history row. Its rows reach the
     /// terminal with the first stable commit, which ends the fact; a stable
@@ -7434,7 +7434,7 @@ pub const TranscriptRuntime = struct {
     /// Names a started command call's row from the call's own arguments,
     /// or a call that acts on a terminal session from the command the
     /// session runs (`tooling_presentation.startedCommandRow`), as the TUI
-    /// and `fx ask` both do.
+    /// and `junket ask` both do.
     pub fn nameStartedCommand(
         self: *TranscriptRuntime,
         alloc: Allocator,
@@ -7706,7 +7706,7 @@ pub const TranscriptRuntime = struct {
         detail.mcp_tool = tool;
     }
 
-    /// Gives a resumed row of a call made through `fx mcp call` the detail
+    /// Gives a resumed row of a call made through `junket mcp call` the detail
     /// its live row had once the call ended: the MCP tool and how the call
     /// ended. The session keeps neither its arguments nor its result, so
     /// Ctrl+O shows the row alone.
@@ -8044,7 +8044,7 @@ pub const TranscriptRuntime = struct {
         detail.outcome = outcome;
         // A call that ran had its whole arguments: one that completed, or
         // one with a result, as a provider's own search that failed has. A
-        // provider's search ends with no start of fx's own to say so. One
+        // provider's search ends with no start of junket's own to say so. One
         // cancelled or refused while its arguments streamed in has no result
         // and keeps what came.
         if (outcome == .completed or pending.result != null or pending.result_handle != null) detail.streaming = false;
@@ -8712,7 +8712,7 @@ pub const TranscriptRuntime = struct {
         self.notebook.assistant_attempt_first_entry_id = self.notebook.next_entry_id;
     }
 
-    /// The text just shown is a line fx wrote between steps. Marks the text
+    /// The text just shown is a line junket wrote between steps. Marks the text
     /// entry that holds it, so the main screen draws the calls after it below
     /// it, as it does after a notice.
     pub fn markOperationalText(self: *TranscriptRuntime) void {
@@ -8759,7 +8759,7 @@ pub const TranscriptRuntime = struct {
         return true;
     }
 
-    /// Whether any row of entry `id` has entered terminal history, where fx
+    /// Whether any row of entry `id` has entered terminal history, where junket
     /// can no longer change it.
     fn entryReachedHistory(self: *const TranscriptRuntime, alloc: Allocator, id: u32) !bool {
         var source = (try self.prepareCommittedRetentionSourceInterruptible(alloc, null)) orelse return false;
@@ -13206,10 +13206,10 @@ pub const TranscriptRuntime = struct {
         return transcript_io.terminalTakesBytes(self);
     }
 
-    /// The terminal holds the last frame fx committed, whole: no frame a busy
+    /// The terminal holds the last frame junket committed, whole: no frame a busy
     /// terminal cut is being recovered from, and no byte is owed to it. Only
     /// then does its cursor stand where the committed footer says, so only
-    /// then can a cursor report tell that the screen was cleared outside fx.
+    /// then can a cursor report tell that the screen was cleared outside junket.
     pub fn terminalHoldsCommittedFrame(self: *const TranscriptRuntime) bool {
         return self.transcript_commit_state != .recovering and self.terminal_owed.len == 0;
     }

@@ -65,7 +65,7 @@ pub const Cli = struct {
             if (self.cancel.load(.acquire)) return false;
             if (remaining == 0) return true;
             const step: u64 = @min(remaining, poll_step_ms);
-            // Rex reads fx's report on its own schedule and sends no event, so fx waits
+            // Rex reads junket's report on its own schedule and sends no event, so junket waits
             // between asks, in short steps so a cancel at exit stops it at once.
             io_mod.sleep(step * std.time.ns_per_ms);
             remaining -= step;
@@ -256,7 +256,7 @@ fn expectGone(pid: std.posix.pid_t) !void {
     while (true) {
         if (std.c.errno(std.c.kill(pid, @fromBackingInt(@intCast(0)))) == .SRCH) return;
         if (io_mod.awakeMilliTimestamp() - started > gone_deadline_ms) return error.ProcessStillRunning;
-        // The process is not fx's child, so no wait call reports its exit; the test polls kill(pid, 0).
+        // The process is not junket's child, so no wait call reports its exit; the test polls kill(pid, 0).
         io_mod.sleep(poll_step_ms * std.time.ns_per_ms);
     }
 }

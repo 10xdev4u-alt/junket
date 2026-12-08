@@ -1,4 +1,4 @@
-//! Hook events: their names, what each one may change, and the data fx sends with it.
+//! Hook events: their names, what each one may change, and the data junket sends with it.
 
 const std = @import("std");
 
@@ -161,7 +161,7 @@ pub const Capabilities = struct {
     match: MatchKind = .none,
 };
 
-/// Which fx front end runs the session.
+/// Which junket front end runs the session.
 pub const Surface = enum { interactive, ask, acp, libfx, subagent };
 
 /// Where and when an event happened. Slices are borrowed from the caller for one run.

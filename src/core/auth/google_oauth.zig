@@ -49,12 +49,12 @@ pub const http_date_len: usize = 29;
 
 const placeholder_client_id = "GOOGLE_DESKTOP_CLIENT_ID_PLACEHOLDER";
 const placeholder_client_secret = "GOOGLE_DESKTOP_CLIENT_SECRET_PLACEHOLDER";
-// fx's Desktop app client in the `fx-cli` Google Cloud project. Forks must
+// junket's Desktop app client in the `fx-cli` Google Cloud project. Forks must
 // register their own client. The secret comes from the build (build.zig
 // `readGoogleOAuthClientSecret`) and is empty in builds without it.
 const fx_desktop_client_id = "4117256784-doof8aerdr54fofhim6jcsajalvrp9gf.apps.googleusercontent.com";
 const fx_desktop_client_secret = build_options.google_oauth_client_secret;
-// Unit tests keep the placeholder so that no test can reach Google with fx's client.
+// Unit tests keep the placeholder so that no test can reach Google with junket's client.
 pub const client_id = if (builtin.is_test) placeholder_client_id else fx_desktop_client_id;
 pub const client_secret = if (builtin.is_test) placeholder_client_secret else fx_desktop_client_secret;
 
@@ -99,7 +99,7 @@ pub const LocalDisconnect = struct {
     local_deleted: bool,
     /// Owned by caller; release with `secret.zeroAndFree`.
     refresh_token: ?[]u8 = null,
-    /// The lease this fx holds on `refresh_token`, kept to revoke later
+    /// The lease this junket holds on `refresh_token`, kept to revoke later
     /// (`pending_revocation`), while it sends the revocation; null when it was
     /// not kept.
     kept: ?pending_revocation.Lease = null,
@@ -593,7 +593,7 @@ pub fn runLoginWithOptions(
     var runtime: login_flow.SignInRuntime = .{};
     defer {
         // A Ctrl+C or a hang-up after the grant leaves its tokens to the next
-        // `fx login`, `fx logout`, or TUI start, which revokes them.
+        // `junket login`, `junket logout`, or TUI start, which revokes them.
         _ = runtime.cancel(alloc);
         runtime.keepDiscarded(alloc, .google);
         runtime.deinit(alloc);
@@ -1884,7 +1884,7 @@ fn saveTestAccount(alloc: Allocator, sub: []const u8, access_token: []const u8, 
     try mutation.save(alloc, record);
 }
 
-test "Google release client is fx's Desktop client in the fx-cli project" {
+test "Google release client is junket's Desktop client in the fx-cli project" {
     try testing.expect(std.mem.startsWith(u8, fx_desktop_client_id, "4117256784-"));
     try testing.expect(std.mem.endsWith(u8, fx_desktop_client_id, ".apps.googleusercontent.com"));
 }

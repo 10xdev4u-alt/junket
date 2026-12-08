@@ -1,6 +1,6 @@
-//! The documented `FX_*` variables that override a setting for the whole
-//! process, read the way fx reads them, so `fx config list` and `get` can show
-//! the value fx uses and where it came from.
+//! The documented `JUNKET_*` variables that override a setting for the whole
+//! process, read the way junket reads them, so `junket config list` and `get` can show
+//! the value junket uses and where it came from.
 
 const std = @import("std");
 const fmt_rt = @import("../shared/fmt_rt.zig");
@@ -19,7 +19,7 @@ pub const Override = struct {
     variable: []const u8,
     /// The dotted setting it overrides, such as `max_agent_steps`.
     key: []const u8,
-    /// The value fx uses, in settings-file form.
+    /// The value junket uses, in settings-file form.
     value: std.json.Value,
 };
 
@@ -55,10 +55,10 @@ pub fn testSwitchOn(raw: ?[]const u8) bool {
     return !std.mem.eql(u8, trimmed, "0") and !std.ascii.eqlIgnoreCase(trimmed, "false");
 }
 
-/// Every documented `FX_*` setting override set in this process, in a fixed
-/// order, with the value fx uses. A value fx ignores or rejects, such as
+/// Every documented `JUNKET_*` setting override set in this process, in a fixed
+/// order, with the value junket uses. A value junket ignores or rejects, such as
 /// `JUNKET_MAX_AGENT_STEPS=many`, is left out. `JUNKET_MODEL` overrides the model of
-/// `provider`, the provider fx would use without it. Everything, including
+/// `provider`, the provider junket would use without it. Everything, including
 /// the returned slice, is allocated with `arena`.
 pub fn collect(arena: Allocator, provider: model_provider.ProviderId) ![]Override {
     var list: std.ArrayList(Override) = .empty;
@@ -107,7 +107,7 @@ pub fn collect(arena: Allocator, provider: model_provider.ProviderId) ![]Overrid
         }
     }
     if (agent_steps.parseMaxAgentSteps(getenv("JUNKET_MAX_AGENT_STEPS"))) |steps| {
-        // fx accepts any usize, which can exceed a JSON integer.
+        // junket accepts any usize, which can exceed a JSON integer.
         const value: std.json.Value = if (std.math.cast(i64, steps)) |fits|
             .{ .integer = fits }
         else
@@ -175,7 +175,7 @@ test "collect shows each set override as the setting junket uses, and skips igno
         .{ "JUNKET_PROVIDER", "codex" },
         .{ "JUNKET_MODEL", " gpt-test " },
         .{ "JUNKET_MAX_AGENT_STEPS", "12" },
-        // Out of range, so fx ignores it.
+        // Out of range, so junket ignores it.
         .{ "JUNKET_AUTO_COMPACT_PERCENT", "5" },
         .{ "JUNKET_PERMISSION_MODE", "yolo" },
         .{ "JUNKET_SOUND", "max" },

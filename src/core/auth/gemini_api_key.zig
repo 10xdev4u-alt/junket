@@ -35,7 +35,7 @@ fn selectBackendLabel(uses_keychain: bool) []const u8 {
     return if (uses_keychain) keychain_label else profile_label;
 }
 
-/// Lets the Keychain prompt for the key in its own process, so fx never holds
+/// Lets the Keychain prompt for the key in its own process, so junket never holds
 /// it. Returns false, without prompting, where `save` writes the profile file;
 /// the caller then reads the key itself.
 pub fn storeInteractive() host.SecretStoreWriteError!bool {

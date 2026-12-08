@@ -111,7 +111,7 @@ pub const ValueSource = enum {
     settings,
     /// The launch profile that is active.
     profile,
-    /// fx's own default.
+    /// junket's own default.
     default,
 };
 
@@ -134,7 +134,7 @@ pub const RunValues = struct {
 };
 
 /// What a run chose for its session: the values its flags set, and nothing
-/// else. An environment value, a settings file, a launch profile and fx's
+/// else. An environment value, a settings file, a launch profile and junket's
 /// defaults shape the run, but are not the session's choices. A session
 /// keeps a provider only with a model of that provider: a flagged provider
 /// is kept with the flagged model, else with `durable_provider_model`, never
@@ -418,7 +418,7 @@ pub const RecoveryCheckpoint = struct {
 };
 
 /// An owned copy of `pending`, a turn a stop left, ready to go on. An
-/// interrupted turn that does not hold fx's resume notice yet gets it after
+/// interrupted turn that does not hold junket's resume notice yet gets it after
 /// its finished steps, then each text of `inputs` follows as steering the
 /// model reads for the first time. The attempt budget starts over and no
 /// reservation is outstanding. The CLI and libfx both go on through it, so the
@@ -809,7 +809,7 @@ pub fn decodeSessionMetadata(
     }
     // Every text field must be UTF-8 (`validateSessionMetadata`), which a
     // JSON writer saves as a string, so one saved as an array of numbers is
-    // not fx's.
+    // not junket's.
     var parsed = json_decode.text_only.parseFromSlice(SessionMetadata, alloc, bytes, .{
         .allocate = .alloc_always,
         .ignore_unknown_fields = false,
@@ -1078,7 +1078,7 @@ pub fn namesImages(user: session.UserTurn, stored: ?*const StoredImages) bool {
 
 /// Whether `execution` is written as schema 11, 12, 13 or 14, with context
 /// notes (D93), a saved runtime context (D94), a toolbox record (D103) or a
-/// saved turn effort (D106), which an fx from before them rejects. A journal
+/// saved turn effort (D106), which a junket from before them rejects. A journal
 /// event, checkpoint, or snapshot that holds one says so
 /// in its own version, so an older reader reports a newer format instead of
 /// a corrupt one. Matches the choice in `writeExecutionMemoryJsonFrom`.
@@ -2152,8 +2152,8 @@ pub fn parseRecoveryCheckpointWithImages(alloc: Allocator, value: std.json.Value
     };
 }
 
-/// Checkpoints from before fx stopped closing connections when the Mac wakes
-/// can name the cause `system_resumed`. fx recovered from it exactly like a
+/// Checkpoints from before junket stopped closing connections when the Mac wakes
+/// can name the cause `system_resumed`. junket recovered from it exactly like a
 /// lost connection, so it loads as one.
 fn recoveryCauseFromText(text: []const u8) ?types.ModelRecoveryCause {
     if (std.mem.eql(u8, text, "system_resumed")) return .connectivity_lost;
@@ -2363,7 +2363,7 @@ noinline fn writeExecutionMemoryJsonFrom(
     // (D94), version 13 `toolbox_menu` and `toolbox_noted` (D103) and
     // version 14 `turn_effort` and `effort_update` (D106). Only an execution
     // that has them uses them, so one without keeps version 10 and its exact
-    // bytes; an older fx rejects each version as it rejects every newer
+    // bytes; an older junket rejects each version as it rejects every newer
     // version.
     const with_effort = format == .durable and executionHasEffort(execution);
     // Whether the toolbox keys are written: version 14 names them too.
@@ -3412,7 +3412,7 @@ fn parseToolSteps(
     return steps;
 }
 
-/// A saved step's provider replay, or null for none. fx writes its model
+/// A saved step's provider replay, or null for none. junket writes its model
 /// and its parts as JSON strings, and a typed parse also takes an array of
 /// numbers as text's bytes, so each must be a JSON string.
 fn parseProviderReplay(alloc: Allocator, value: std.json.Value) !?types.ProviderReplay {
@@ -3444,7 +3444,7 @@ test "a saved provider replay reads its model and parts only from JSON strings" 
         try std.testing.expectEqualStrings("[]", replay.parts_json);
     }
     // The model as the escape ESC [2J, and the parts as "[]", each as an
-    // array of its bytes, which fx never writes.
+    // array of its bytes, which junket never writes.
     for ([_][2][]const u8{
         .{ "\"model\":\"m\"", "\"model\":[27,91,50,74]" },
         .{ "\"parts_json\":\"[]\"", "\"parts_json\":[91,93]" },
@@ -5638,7 +5638,7 @@ test "execution memory codec writes context notes only for a turn that has them 
         try std.testing.expect(std.mem.find(u8, shown.written(), "context_notes") == null);
     }
 
-    // Data an fx without notes wrote parses; notes need version 11, and notes
+    // Data a junket without notes wrote parses; notes need version 11, and notes
     // past the turn's steps do not parse.
     for ([_]struct { json: []const u8, valid: bool }{
         .{ .json = "{\"schema_version\":10,\"tool_steps\":[],\"files\":[],\"steering\":[],\"turn_summary\":null}", .valid = true },
@@ -5791,7 +5791,7 @@ test "execution memory codec writes the toolbox menu and noted hash only for a t
             try std.testing.expect(execution.toolbox_menu == null);
         }
         try std.testing.expectEqual(if (case.noted) noted else null, execution.toolbox_noted);
-        // fx's own state for the model, never shown.
+        // junket's own state for the model, never shown.
         var shown: std.Io.Writer.Allocating = .init(alloc);
         defer shown.deinit();
         try writeExecutionMemoryJson(&shown.writer, turn.assistant.execution, .presentation);
@@ -6079,7 +6079,7 @@ test "version 12 execution memory reads its tool results (D94)" {
 test "committed file presentation codec reads shipped and spilled shapes" {
     const alloc = std.testing.allocator;
 
-    // Shipped shape: every record written by released fx has exactly these
+    // Shipped shape: every record written by released junket has exactly these
     // nine keys, with the snapshots inline and no content_handle key.
     const shipped =
         "{\"path\":\"note.txt\",\"kind\":\"added\",\"lines\":[{\"kind\":\"addition\",\"old_line\":null,\"new_line\":1,\"text\":\"line\"}],\"additions\":1,\"deletions\":0,\"truncated\":false,\"previous_content\":null,\"after_content\":\"line\\n\",\"lifecycle_id\":{\"turn_id\":9,\"call_id\":\"call_write\"}}";

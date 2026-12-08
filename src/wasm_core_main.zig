@@ -187,7 +187,7 @@ fn fetchCredits(
     return .{};
 }
 
-/// Parses an JUNKET_FAST or JUNKET_ULTRAFAST host toggle: "true"/"1" enable the
+/// Parses a JUNKET_FAST or JUNKET_ULTRAFAST host toggle: "true"/"1" enable the
 /// lane, "false"/"0" disable it, and anything else leaves the default in place.
 fn fastOverrideFromEnv(value: ?[]const u8) ?bool {
     const raw = value orelse return null;

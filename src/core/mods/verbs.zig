@@ -1,4 +1,4 @@
-//! Shared mod commands. Both `fx mod` / `fx mods` and `/mods` parse, execute,
+//! Shared mod commands. Both `junket mod` / `junket mods` and `/mods` parse, execute,
 //! and format output through this module (`RULES.md` R1.4, R4.6).
 
 const std = @import("std");
@@ -1054,7 +1054,7 @@ fn mcpHeaders(arena: Allocator, config: *const mcp_config.McpServerConfig) ![]co
     return list.items;
 }
 
-/// The views of a mod's `mcp` map, read with the same strict parser that `fx mod
+/// The views of a mod's `mcp` map, read with the same strict parser that `junket mod
 /// add` and `update` run. An invalid map shows no servers, because those commands
 /// refuse it before a screen is drawn.
 fn mcpViewsFromRaw(arena: Allocator, raw: ?std.json.Value, name: []const u8, dir: []const u8) ![]const output_contracts.ModMcpView {
@@ -2034,7 +2034,7 @@ test "mods update confirmation paths cover no-tty, tty yes/no, --yes, batch skip
     try std.testing.expect(std.mem.find(u8, out.items, "Mod: alpha (2.0.0)") != null);
     try std.testing.expect(std.mem.find(u8, out.items, "Run /mods update alpha --yes to update.") != null);
 
-    // 4. CLI batch update without TTY: skips alpha naming `fx mod update alpha --yes`, updates beta to 2.0.0, exits 1.
+    // 4. CLI batch update without TTY: skips alpha naming `junket mod update alpha --yes`, updates beta to 2.0.0, exits 1.
     out.clearRetainingCapacity();
     err.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 1), try runTestVerbs(alloc, .cli, home, &.{"update"}, &prompt, &out, &err));

@@ -365,7 +365,7 @@ pub const Writer = struct {
     /// does not fit. A full segment is not touched: once its offset passed capacity, a producer loads it and stops,
     /// so drops add neither offset nor count. An overflow that did reserve is counted in `overflowed`.
     /// The 24-bit count wraps only if more than `max_racing_reservations` (65,536) producers reserve in one window at
-    /// once. `segment.max_file_bytes` leaves that headroom below the limit, and fx runs a few threads.
+    /// once. `segment.max_file_bytes` leaves that headroom below the limit, and junket runs a few threads.
     fn reserve(seg: *segment.Segment, needed: usize) ?format.Cursor {
         if (format.unpackCursor(seg.cursorPtr().load(.acquire)).offset >= seg.capacity) return null;
         const prev = format.unpackCursor(seg.cursorPtr().fetchAdd(@as(u64, needed) + format.cursor_count_one, .acq_rel));

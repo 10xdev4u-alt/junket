@@ -55,7 +55,7 @@ const stream_limits = responses_protocol.StreamLimits{
 };
 
 /// The request body. Caller owns it. The settings' fields come last, so
-/// every field above them is fx's own and a fragment cannot name one.
+/// every field above them is junket's own and a fragment cannot name one.
 pub fn build_request(alloc: Allocator, request: stream_provider.RequestData, options: Options) ![]u8 {
     try request.validatePrompt();
     configured_provider.validate_model_id(request.model) catch return error.InvalidModel;
@@ -90,7 +90,7 @@ pub fn build_request(alloc: Allocator, request: stream_provider.RequestData, opt
     const writer = &out.writer;
     try writer.writeAll("{\"model\":");
     try text_utils.writeJsonCompact(request.model, writer);
-    // fx keeps the conversation itself, so the server stores nothing.
+    // junket keeps the conversation itself, so the server stores nothing.
     try writer.writeAll(",\"stream\":true,\"store\":false");
     try writer.writeAll(",\"input\":[");
     // The system text leads `input`, so its bytes stay the same from turn to turn.
@@ -231,7 +231,7 @@ fn test_request() stream_provider.RequestData {
     };
 }
 
-test "configured responses body has fx's fields, then the model's, with a declared level's over them" {
+test "configured responses body has junket's fields, then the model's, with a declared level's over them" {
     const alloc = std.testing.allocator;
     const provider = test_provider();
     var registry = try configured_provider.Registry.parse_json(alloc,
@@ -485,7 +485,7 @@ fn test_call_ids(alloc: Allocator, completion: types.ModelCompletion) ![]u8 {
     return out.toOwnedSlice(alloc);
 }
 
-test "configured responses gives a call the id an earlier step used an junket id" {
+test "configured responses gives a call the id an earlier step used a junket id" {
     const alloc = std.testing.allocator;
     const earlier = [_]types.ToolCall{.{ .id = "dup", .name = "read_file", .arguments_json = "{\"path\":\"old\"}" }};
     const messages = [_]types.ChatMessage{

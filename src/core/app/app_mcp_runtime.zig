@@ -42,10 +42,10 @@ fn typedLoginServer(arena: Allocator, args: []const []const u8) Allocator.Error!
     };
 }
 
-/// What decides the servers fx runs in `workspace_root`, hashed: the
+/// What decides the servers junket runs in `workspace_root`, hashed: the
 /// profile's `mcp.json`, the project's `.mcp.json`, and the project servers
 /// the user approved or rejected, read the way `loadNativeConfigs` in
-/// `src/builtins/mcp.zig` reads them. A file fx can't read hashes as its
+/// `src/builtins/mcp.zig` reads them. A file junket can't read hashes as its
 /// error, so a lasting problem changes the stamp once, not at every check.
 fn configStamp(alloc: Allocator, home: ?[]const u8, workspace_root: []const u8) u64 {
     var h: std.hash.Wyhash = .init(0);
@@ -188,7 +188,7 @@ pub const State = struct {
         /// Only a change a `/mcp` command made.
         requested,
         /// Also the config files, for a change made outside this session:
-        /// `fx mcp add` in a shell, an edit, or another fx.
+        /// `junket mcp add` in a shell, an edit, or another junket.
         files,
     };
 
@@ -725,7 +725,7 @@ pub const State = struct {
         args: []const []const u8 = &.{},
         home: []const u8 = "",
         workspace_root: []const u8 = "",
-        /// Whether the job starts inside fx's own agent (`AI_AGENT=fx`). Read on the UI thread when the job starts.
+        /// Whether the job starts inside junket's own agent (`AI_AGENT=junket`). Read on the UI thread when the job starts.
         agent_is_fx: bool = false,
 
         fn free(job: *VerbJob) void {
@@ -1214,8 +1214,8 @@ pub const startup_trust_notice = "This repo contains .mcp.json – it's ignored 
 
 pub const TrustRefusal = enum { special_folder, no_servers };
 
-/// Why `/trust` does nothing for the MCP servers of `workspace_root`: fx does not trust the folder as a whole (the
-/// rule `fx hook trust` keeps too), or its .mcp.json has no servers.
+/// Why `/trust` does nothing for the MCP servers of `workspace_root`: junket does not trust the folder as a whole (the
+/// rule `junket hook trust` keeps too), or its .mcp.json has no servers.
 pub fn trustRefusal(
     workspace_root: []const u8,
     home: ?[]const u8,
@@ -1859,7 +1859,7 @@ test "the host loads again when its config files change outside the session, onc
     try std.testing.expectEqual(@as(usize, 1), TestLoader.loads);
     try std.testing.expect(!state.refreshHost(alloc, home, root, registry, .files));
 
-    // `fx mcp add` in a shell writes the profile; only a check that reads the
+    // `junket mcp add` in a shell writes the profile; only a check that reads the
     // files notices.
     try writeTestFile(&tmp, "home/.junket/mcp.json",
         \\{"mcp":{"linear":{"url":"https://mcp.linear.app/mcp"}}}

@@ -41,7 +41,7 @@ const max_server_id_bytes: usize = 256;
 
 pub const OwnedServerConfigs = struct {
     items: std.ArrayList(mcp_contract.McpServerConfig) = .empty,
-    /// What fx skipped from the profile and the project, as a host holds it: the notes `/mcp list` shows. Owned, in
+    /// What junket skipped from the profile and the project, as a host holds it: the notes `/mcp list` shows. Owned, in
     /// `alloc`; `prepare` and `reloadHost` give a host its own copy.
     notes: []const []const u8 = &.{},
     mod_pins: if (build_options.libfx) struct {} else ?mods_mod.ModPins = if (build_options.libfx) .{} else null,
@@ -172,7 +172,7 @@ pub fn prepare(
         else => return .{ .failed = try alloc.print("MCP servers could not read the environment: {s}", .{@errorName(err)}) },
     };
     defer inherited.deinit();
-    // Servers shared with other fx sessions live under the profile's folder;
+    // Servers shared with other junket sessions live under the profile's folder;
     // when it can't be named, each server stays in this process.
     const fx_home: ?[]u8 = profile_paths.rootDir(alloc, home) catch |err| blk: {
         debug_trace.logf("mcp", "MCP servers run in this session reason=no junket home err={s}", .{@errorName(err)});
@@ -351,7 +351,7 @@ fn sharedPreference(object: std.json.ObjectMap) bool {
     return acp_types.fxMetaBool(object, "shared") orelse true;
 }
 
-/// MCP over ACP, a draft ACP proposal fx doesn't speak: the server is kept,
+/// MCP over ACP, a draft ACP proposal junket doesn't speak: the server is kept,
 /// so the model's server catalog says why it is unavailable.
 fn parseAcpServerInto(
     out: *mcp_contract.McpServerConfig,

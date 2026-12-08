@@ -304,7 +304,7 @@ fn testLifecycle(workspace: []const u8, runtime: ?*runtime_lifecycle.UserHooksRu
     };
 }
 
-/// Approves the hook files under `home`, as `fx hook trust` does, so the check can run their hooks.
+/// Approves the hook files under `home`, as `junket hook trust` does, so the check can run their hooks.
 fn trustHooks(alloc: std.mem.Allocator, home: []const u8) !void {
     var listed = try hooks_host.folder_trust.review(alloc, .{ .home = home, .workspace_root = home });
     defer listed.deinit();

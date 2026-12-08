@@ -1,6 +1,6 @@
-//! What a build is, for the version label and `fx status`: its channel
+//! What a build is, for the version label and `junket status`: its channel
 //! (`stable` or `dev`, from the build), its version, and its git revision.
-//! fx no longer checks for or downloads a newer build, so this file holds no
+//! junket no longer checks for or downloads a newer build, so this file holds no
 //! target to install; the channel only names the build that is running.
 
 const std = @import("std");

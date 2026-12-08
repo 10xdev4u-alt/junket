@@ -12,7 +12,7 @@
 //!
 //! Every hold reads two paths from the environment and uses them only when
 //! both are absolute (`holdFiles`): the file calls take no other kind, and a
-//! relative path would otherwise crash fx or put a marker in the workspace.
+//! relative path would otherwise crash junket or put a marker in the workspace.
 //!
 //! A second hold sits in the host, after it has told the owner of any work's
 //! end and before it settles the child's busy flag (`holdBeforeSettle`). With

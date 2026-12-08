@@ -1,5 +1,5 @@
-//! Builds the JSON fx writes to a hook's stdin, and reads what a command hook
-//! printed into the answer fx acts on.
+//! Builds the JSON junket writes to a hook's stdin, and reads what a command hook
+//! printed into the answer junket acts on.
 
 const std = @import("std");
 const event = @import("event.zig");
@@ -12,7 +12,7 @@ const Exit = struct {
     stderr: []const u8,
 };
 
-/// Builds the JSON object fx writes to a hook's stdin. The caller owns the result.
+/// Builds the JSON object junket writes to a hook's stdin. The caller owns the result.
 pub fn buildInput(alloc: std.mem.Allocator, ev: event.Event) std.mem.Allocator.Error![]u8 {
     var out: std.Io.Writer.Allocating = .init(alloc);
     defer out.deinit();
@@ -359,7 +359,7 @@ fn jsonResult(
 /// The most arrays and objects one value may nest and still be stringified:
 /// std.json.Stringify asserts this depth in safe builds (its private
 /// `checked_to_fixed_depth` is 256). src/core/shared/json_depth.zig keeps the
-/// same number for the rest of fx, but the hooks engine may not import it, so
+/// same number for the rest of junket, but the hooks engine may not import it, so
 /// it keeps its own copy here.
 const stringify_max_depth: usize = 256;
 

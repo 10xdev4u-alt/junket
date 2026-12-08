@@ -201,7 +201,7 @@ pub fn buildExplicitPromptSection(
 /// saves as sent (D95).
 pub const explicit_heading = "Explicitly invoked skill content for this query:\n";
 
-/// Opens the short note an older fx saved in place of the named skills' text
+/// Opens the short note an older junket saved in place of the named skills' text
 /// (D95). A turn recovered from such a checkpoint sends the text there again.
 pub const skill_used_open_tag = "<" ++ model_context_encoding.skill_used_tag ++ ">";
 
@@ -523,7 +523,7 @@ fn appendExplicitSkill(
     const result = try loadByIdentityWithOptions(alloc, catalog, name, location, null, 0, limits, null, .{ .mode = .whole, .cancel_flag = cancel_flag });
     defer freeExecuteResult(alloc, result);
     if (result.modelOutput().len +| 1 > remaining_bytes) return error.SkillContextTooLarge;
-    // The text rides on the user's message, where only fx opens a carried block.
+    // The text rides on the user's message, where only junket opens a carried block.
     try model_context_encoding.writeCarriedEscaped(out, result.modelOutput());
     try out.writeByte('\n');
     if (result.contextNotice()) |notice| {
@@ -1044,7 +1044,7 @@ const missing_at_location_suffix = "\". Refresh available skills and retry with 
 const missing_at_location_fallback = "Skill was not found at the advertised location. Refresh available skills and retry with an advertised name and location.";
 
 /// Whether `output` is the failure for a skill no name or location found, as
-/// against one fx found and couldn't read, such as a name two skills share.
+/// against one junket found and couldn't read, such as a name two skills share.
 pub fn isNotFound(output: []const u8) bool {
     return std.mem.endsWith(u8, output, missing_suffix) or
         std.mem.eql(u8, output, missing_fallback) or

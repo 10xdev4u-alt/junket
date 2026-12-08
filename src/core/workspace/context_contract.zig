@@ -109,7 +109,7 @@ pub const InstructionFileError = Allocator.Error || error{
     HostUnreadable,
     /// The host failed, timed out, or returned malformed or non-UTF-8 content.
     Unreadable,
-    /// The path is outside what the host allows fx to read.
+    /// The path is outside what the host allows junket to read.
     UnsafePath,
 };
 
@@ -226,7 +226,7 @@ fn hashUsize(hasher: *std.crypto.hash.sha2.Sha256, value: usize) void {
     hasher.update(&bytes);
 }
 
-/// Why fx is about to load an instruction file, as hooks name it.
+/// Why junket is about to load an instruction file, as hooks name it.
 pub const InstructionLoadReason = enum {
     /// The profile, project, or launch-ancestor file, loaded when the context gathers.
     session_start,
@@ -234,7 +234,7 @@ pub const InstructionLoadReason = enum {
     nested_traversal,
 };
 
-/// Asks whether an instruction file may load. fx leaves the file out, and records a
+/// Asks whether an instruction file may load. junket leaves the file out, and records a
 /// `hook_denied` omission, when `allow` returns false. `stamp` is the file's `sourceStamp`.
 pub const InstructionFilter = struct {
     context: *anyopaque,

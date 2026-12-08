@@ -1,5 +1,5 @@
-//! The `fx mcp call` bridge: the shell around the pure core in
-//! `mcp_call.zig`. A command that fx's shell tool runs can call the
+//! The `junket mcp call` bridge: the shell around the pure core in
+//! `mcp_call.zig`. A command that junket's shell tool runs can call the
 //! session's MCP tools through it, so a large result can go to a file
 //! instead of into the model's context.
 //!
@@ -445,7 +445,7 @@ fn startLocked(io: std.Io) !void {
     var listener = try address.listen(io, .{});
     errdefer listener.deinit(io);
     // Errdefers run in reverse: the listener closes, then the socket file goes, then the directory, which needs to be empty.
-    // Close-on-exec, so the commands fx starts do not inherit the wake pipe.
+    // Close-on-exec, so the commands junket starts do not inherit the wake pipe.
     const wake = try std.Io.Threaded.pipe2(.{ .CLOEXEC = true });
     errdefer closeWake(wake);
     bridge.listener = listener;
@@ -588,7 +588,7 @@ fn acceptLoop() void {
     while (!bridge.stop.load(.acquire)) {
         bridge.mutex.lockUncancelable(io);
         // At the most connections, new clients wait in the listener's queue,
-        // unaccepted and costing fx nothing, until a connection ends.
+        // unaccepted and costing junket nothing, until a connection ends.
         while (bridge.connections >= max_connections and !bridge.stop.load(.acquire)) {
             bridge.changed.waitTimeout(io, &bridge.mutex, .{ .duration = .{ .raw = .fromMilliseconds(wake_safety_poll_ms), .clock = .awake } }) catch |err| switch (err) {
                 error.Timeout => {},
@@ -1841,7 +1841,7 @@ test "a check that needs a person waits for a turn of its agent, and runs once t
     try std.testing.expectEqual(@as(u32, 2), tool.opens.load(.acquire));
 }
 
-test "a request whose wait for a turn runs out hears that it needed a person, in words an junket v0.0.18 client reads, and runs nothing" {
+test "a request whose wait for a turn runs out hears that it needed a person, in words a junket v0.0.18 client reads, and runs nothing" {
     if (!supported) return error.SkipZigTest;
     const prev_limit = test_turn_wait_ms.load(.acquire);
     test_turn_wait_ms.store(50, .release);
@@ -2107,7 +2107,7 @@ test "the turn-wait limit is two minutes unless a positive number of millisecond
     try std.testing.expectEqual(mcp_call.turn_wait_ms, parseTurnWaitMs("99999999999"));
 }
 
-/// The refusal reasons that `fx mcp call` in fx v0.0.18 knows. That client
+/// The refusal reasons that `junket mcp call` in junket v0.0.18 knows. That client
 /// reads a reply with any other reason as a lost connection that may have run
 /// the call, and exits 1.
 const v0_0_18_reasons = [_][]const u8{ "closed", "unauthorized", "unsupported_version", "busy", "malformed", "too_large" };
@@ -2444,7 +2444,7 @@ test "the bridge holds the lock on its live file while it runs, and removes the 
     const live_path = wire.livePath(&path_buffer, registration.environment()[0].value).?;
     const live = try std.Io.Dir.cwd().openFile(io, live_path, .{});
     defer live.close(io);
-    // A client's shared lock fails while fx runs.
+    // A client's shared lock fails while junket runs.
     try std.testing.expect(!(try live.tryLock(io, .shared)));
 
     endCommandAndUnfollow(registration);

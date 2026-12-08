@@ -1,6 +1,6 @@
 //! The libfx journal: one session as the ordered events a host stores.
 //!
-//! A host passes a `persistence` store to `createFxEngine`; fx appends an
+//! A host passes a `persistence` store to `createFxEngine`; junket appends an
 //! event for each state change and rebuilds the session from the stored
 //! events. This file
 //! only encodes and folds events. Sending them is the ACP layer's job.
@@ -11,7 +11,7 @@
 //!
 //! `seq` counts from 1 with no gaps. `turn` is the turn the event belongs to:
 //! one more than the number of turns committed before it. `data` uses the
-//! session codecs fx already persists, so its shape is fx's to change.
+//! session codecs junket already persists, so its shape is junket's to change.
 //!
 //! - `turn_committed`: a finished turn, as one history entry
 //! - `turn_progress`: the open turn so far, before each model request
@@ -36,12 +36,12 @@
 //! while `steps` counts all of the turn's tool steps. The first progress of a
 //! turn carries everything, and so does one after anything earlier changed,
 //! such as a compaction during the turn. Events that use `base` or are a
-//! `tool_result` are version 2; every other event stays version 1, so an fx
+//! `tool_result` are version 2; every other event stays version 1, so a junket
 //! that reads only version 1 still loads a journal without them.
 //! An event that names an image instead of holding its bytes, one the host
-//! stored or one the session dropped, is version 3, so an fx that reads only
+//! stored or one the session dropped, is version 3, so a junket that reads only
 //! up to version 2 refuses it as newer. A `turn_resumed` is version 5, so an
-//! fx that reads only up to version 4 reports it as newer too.
+//! junket that reads only up to version 4 reports it as newer too.
 //!
 //! A `turn_progress` event lists the inputs its model request carries for
 //! the first time in `inputs`, so placement is stored with the text it
@@ -61,7 +61,7 @@ const compactor = @import("../../compactor/compactor.zig");
 
 const Allocator = std.mem.Allocator;
 
-/// The newest event version this fx reads and writes.
+/// The newest event version this junket reads and writes.
 pub const version: u8 = resumed_version;
 /// The version of an event that needs none of the later additions.
 const plain_version: u8 = 1;
@@ -69,15 +69,15 @@ const plain_version: u8 = 1;
 const delta_version: u8 = 2;
 /// The version of an event that names an image instead of holding its
 /// bytes, one the host stored (`inline_ref`) or one the session dropped, so an
-/// fx that reads only up to version 2 reports a newer journal instead of an
+/// junket that reads only up to version 2 reports a newer journal instead of an
 /// invalid one.
 const naming_version: u8 = 3;
 /// The version of an event that holds a turn `session_codec` writes at
 /// execution schema 11 or later (`executionUsesNotesSchema`: D93, D94, D103,
-/// D106), whatever else it holds, so an fx that reads only up to version 3
+/// D106), whatever else it holds, so a junket that reads only up to version 3
 /// reports a newer journal instead of an invalid one.
 const notes_version: u8 = 4;
-/// The version of a `turn_resumed` event, so an fx that reads only up to
+/// The version of a `turn_resumed` event, so a junket that reads only up to
 /// version 4 reports a newer journal instead of an invalid one.
 const resumed_version: u8 = 5;
 /// The most event bytes one load accepts, and the most bytes one snapshot
@@ -325,7 +325,7 @@ fn eventNamesImages(event: Event, stored: ?*const session_codec.StoredImages) bo
 /// checkpoint of the history. Version 2, a snapshot taken where a turn
 /// yielded, adds the open turn before the checkpoint: a little-endian u32
 /// length, then the JSON `writeOpenTurn` writes. A quiet snapshot stays
-/// version 1, so an fx that reads only version 1 still loads it. Hosts store
+/// version 1, so a junket that reads only version 1 still loads it. Hosts store
 /// it as opaque bytes.
 const snapshot_magic = "FXSN";
 const snapshot_version_quiet: u8 = 1;
@@ -490,7 +490,7 @@ fn writeOpenTurnWith(
         try text_utils.writeJsonCompact(id, writer);
         try writer.writeByte(',');
     }
-    // Only a turn that counted a death writes the key, so an older fx reads the
+    // Only a turn that counted a death writes the key, so an older junket reads the
     // same bytes it always did, and a reader that ignores it still reads the turn.
     if (crashes > 0) try fmt_rt.print(writer, "\"crashes\":{d},", .{crashes});
     try writer.writeAll("\"progress\":");
@@ -504,7 +504,7 @@ fn writeOpenTurnWith(
 pub const LoadError = Allocator.Error || error{
     /// An event is not the shape this version writes.
     InvalidJournal,
-    /// An event was written by a newer fx.
+    /// An event was written by a newer junket.
     UnsupportedJournalVersion,
     /// A `seq` or `turn` is missing, repeated, or out of order.
     OutOfOrderJournalEvent,
@@ -1059,7 +1059,7 @@ fn integerField(object: std.json.ObjectMap, name: []const u8) LoadError!u64 {
 }
 
 /// The abrupt deaths a `turn_resumed` event holds: one byte, so a larger
-/// count is not one fx wrote.
+/// count is not one junket wrote.
 fn crashesOf(data: std.json.Value) LoadError!u8 {
     if (data != .object) return error.InvalidJournal;
     const count = try integerField(data.object, "crashes");
@@ -1079,8 +1079,8 @@ test "a journal crash count reads or is refused on fuzzed bytes, and what reads 
         .corpus = &(@import("fuzz_seed").slices(.{
             "",
             "{}",
-            // A `turn_resumed` event's data and a snapshot's open turn, as fx
-            // writes them, and ones fx refuses.
+            // A `turn_resumed` event's data and a snapshot's open turn, as junket
+            // writes them, and ones junket refuses.
             "{\"crashes\":2}",
             "{\"crashes\":0}",
             "{\"crashes\":255}",
@@ -2196,7 +2196,7 @@ test "a turn with context notes or a saved runtime context is a version 4 event 
         try out.writer.writeByte('[');
         _ = try (Cursor{}).write(&out.writer, .{ .turn_committed = turn });
         try out.writer.writeByte(']');
-        // An fx that reads up to version 3 returns UnsupportedJournalVersion
+        // A junket that reads up to version 3 returns UnsupportedJournalVersion
         // for it, which libfx reports as FxJournalVersionError.
         try std.testing.expect(std.mem.startsWith(u8, out.written(), "[{\"v\":4,"));
         var folded = try fold(alloc, out.written());

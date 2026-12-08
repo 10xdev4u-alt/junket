@@ -1,7 +1,7 @@
 //! Request fields a custom model connection's settings add to a request body
 //! (`configured_provider.zig`): a model's own `request` fields and the fields
 //! of each effort level it declares. A fragment is a JSON object whose keys
-//! go into the top level of the body. fx keeps the fields it writes itself,
+//! go into the top level of the body. junket keeps the fields it writes itself,
 //! so a fragment that names one fails when settings load
 //! (`tests/tla/configured_provider/ConfiguredRequest.tla` OwnedKeysKeepFxValue).
 const std = @import("std");
@@ -18,7 +18,7 @@ pub const max_depth = 16;
 pub const Error = Allocator.Error || error{
     /// Not an object, an empty key, or a value nested too deeply.
     InvalidRequestFields,
-    /// A key fx writes itself.
+    /// A key junket writes itself.
     ReservedRequestField,
     LimitExceeded,
 };
@@ -42,7 +42,7 @@ pub const Fragment = struct {
 
 /// Copies `value` into `alloc`, which owns the result: the caller frees it by
 /// freeing each key and value and then the field list, or by using an arena.
-/// `reserved` lists the fields fx writes for the connection's protocol.
+/// `reserved` lists the fields junket writes for the connection's protocol.
 pub fn parse(alloc: Allocator, value: std.json.Value, reserved: []const []const u8) Error!Fragment {
     return parseReporting(alloc, value, reserved, null);
 }
@@ -179,14 +179,14 @@ test "request fragment sends a field both fragments set once, with the level's v
     try std.testing.expectEqualStrings("{\"model\":\"m\"}", try testBody(arena, .{}, .{}));
 }
 
-test "request fragment refuses fx's own fields, other shapes, and anything past its limits" {
+test "request fragment refuses junket's own fields, other shapes, and anything past its limits" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const reserved = [_][]const u8{ "model", "messages" };
     try std.testing.expectError(error.ReservedRequestField, testParse(arena, "{\"temperature\":1,\"messages\":[]}", &reserved));
     try std.testing.expectError(error.ReservedRequestField, testParse(arena, "{\"model\":\"other\"}", &reserved));
-    // Only the top level is fx's: a nested key of the same name is the server's.
+    // Only the top level is junket's: a nested key of the same name is the server's.
     _ = try testParse(arena, "{\"extra_body\":{\"model\":\"x\"},\"Model\":1}", &reserved);
     for ([_][]const u8{ "[]", "null", "\"temperature\"", "3", "{\"\":1}" }) |json| {
         try std.testing.expectError(error.InvalidRequestFields, testParse(arena, json, &reserved));

@@ -403,7 +403,7 @@ test "agent requests carry delivered rules in the tool result for every family, 
         // request's only system message.
         try std.testing.expect(std.mem.find(u8, body, carried) != null);
         try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, body, "\"role\":\"system\""));
-        // Only the stable instructions carry a marker, for the families fx marks.
+        // Only the stable instructions carry a marker, for the families junket marks.
         const markers: usize = @intFromBool(vercel_model_policy.cacheMarkers(model) != .none);
         try std.testing.expectEqual(markers, std.mem.count(u8, body, "\"cacheControl\"") + std.mem.count(u8, body, "\"promptCacheBreakpoint\"") + std.mem.count(u8, body, "\"cachePoint\""));
     }

@@ -327,7 +327,7 @@ pub fn Runtime(comptime App: type) type {
         /// approvals, followed by a copy of its instance's taken now, in
         /// `arena`. `executeToolCallAuthorized` takes the list a call runs
         /// under from the request and overwrites any list set on the context,
-        /// so the nested check of a command's own `fx mcp call` reads this one.
+        /// so the nested check of a command's own `junket mcp call` reads this one.
         fn requestForExecution(app: *App, agent: *AppAgent, arena: Allocator, request: agent_runtime.ToolExecutionRequest) agent_runtime.ToolExecutionRequest {
             var execution = request;
             execution.session_grants = mergeLiveGrants(app, agent, arena, request.session_grants);
@@ -680,7 +680,7 @@ pub fn Runtime(comptime App: type) type {
             return profiles.allowsMcpServer(profile, server);
         }
 
-        /// A question fx declined, in the notice row the host's other warnings use.
+        /// A question junket declined, in the notice row the host's other warnings use.
         fn tellMcpDeclined(raw_ctx: *anyopaque, text: []const u8) void {
             const agent: *AppAgent = @ptrCast(@alignCast(raw_ctx));
             app_agents_runtime.appOf(App, agent).addMcpHostNotice(text);
@@ -1174,7 +1174,7 @@ pub fn Runtime(comptime App: type) type {
             ctx.root_user_evidence_complete = request.root_user_evidence_complete;
             // The execution reads the approvals the call began with, from the
             // request, and the copy ends with the call. A command's
-            // `fx mcp call` never reads it: each request reads the agent's own
+            // `junket mcp call` never reads it: each request reads the agent's own
             // approvals then (`serviceMcpCallBuilds`).
             var copy = std.heap.ArenaAllocator.init(app.alloc);
             defer copy.deinit();
@@ -1215,7 +1215,7 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
-        /// What `agent` lends its commands' `fx mcp call` for their whole life:
+        /// What `agent` lends its commands' `junket mcp call` for their whole life:
         /// a check and a call built for each request on the app's thread, from
         /// the agent's state then (`serviceMcpCallBuilds`).
         pub fn mcpCallAgent(agent: *AppAgent) mcp_call_capability.AgentCapability {
@@ -1234,7 +1234,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// On the app's thread, at each pass of its loop: builds the context of
-        /// every `fx mcp call` request of `agent` that waits for one.
+        /// every `junket mcp call` request of `agent` that waits for one.
         pub fn serviceMcpCallBuilds(
             app: *App,
             agent: *AppAgent,
@@ -1319,7 +1319,7 @@ pub fn Runtime(comptime App: type) type {
             return built;
         }
 
-        /// The prompter of a command's `fx mcp call` of `agent` in the
+        /// The prompter of a command's `junket mcp call` of `agent` in the
         /// terminal app: the person is asked on the agent's own screen at
         /// once, whether or not a turn runs, and a subagent's prompt shows
         /// on its instance's screen too, even in a run its parent started.
@@ -1497,7 +1497,7 @@ pub fn Runtime(comptime App: type) type {
             try refreshProjectContext(app, agent);
         }
 
-        /// `ensureProjectContext` for a turn fx starts for an agent's mail,
+        /// `ensureProjectContext` for a turn junket starts for an agent's mail,
         /// such as a subagent's report. A failed read does not hold the
         /// mail back: the turn goes out without the instructions, and a
         /// notice names the error and what the person can do.
@@ -1733,7 +1733,7 @@ pub fn Runtime(comptime App: type) type {
                 .max_output_tokens = model_capabilities.requestOutputTokens(capabilities),
                 .capabilities_context = deps.ctx,
                 .capabilities_fn = deps.available_model_capabilities,
-                // A sign-in another fx process renewed since `/compact`
+                // A sign-in another junket process renewed since `/compact`
                 // started gets one more send, as an agent turn does.
                 .renewal_deps = &deps,
             };
@@ -1757,7 +1757,7 @@ pub fn Runtime(comptime App: type) type {
                 agent.worker.settleCompactionActivity(operation_id, .{ .outcome = .no_op, .stopped_by_hook = true });
                 return;
             }
-            // Raw turns fx's own summary kept with reasoning this route binds
+            // Raw turns junket's own summary kept with reasoning this route binds
             // go into a new summary with every other turn, however small, as
             // the next turn would compact them.
             const refold = try agent_runtime.keptReasoningToRefold(arena, deps.agent_stream_provider, job.history);
@@ -2185,7 +2185,7 @@ fn formatToolAction(
     denied_label: ?[]const u8,
 ) ![]const u8 {
     // A toolbox run of a built-in tool reads as a direct call of that tool,
-    // as a saved call does on resume and the call fx runs for it does live.
+    // as a saved call does on resume and the call junket runs for it does live.
     const call = try toolbox.shownBuiltinRun(arena, ctx.tool_registry, model_call) orelse model_call;
     if (std.mem.eql(u8, call.name, "web_search") or tool_presentation.isProviderSearchAlias(call.name)) {
         return formatWebSearchAction(arena, call, state, denied_label);
@@ -3549,7 +3549,7 @@ test "a toolbox run of a built-in tool reads as a direct call of it in every sta
         }
     }
 
-    // An MCP tool's run reads as a direct call of it already, and a name fx
+    // An MCP tool's run reads as a direct call of it already, and a name junket
     // doesn't hold keeps toolbox's own row, which names it.
     const mcp: ToolCall = .{ .id = "mcp", .name = "toolbox", .arguments_json = "{\"run\":\"mcp_fixture_echo\",\"arguments\":{}}" };
     try std.testing.expectEqualStrings("● Running MCP\x1b[0m \x1b[38;5;245mmcp_fixture_echo\x1b[0m", try app.describeToolAction(app.agent(), arena, mcp));
@@ -4042,7 +4042,7 @@ test "manual compaction worker call commits a checkpoint without a continuation"
     try std.testing.expect(std.mem.find(u8, model_text, "second user request") == null);
 }
 
-test "a manual compaction summarizes the one turn fx's summary kept with reasoning the route binds" {
+test "a manual compaction summarizes the one turn junket's summary kept with reasoning the route binds" {
     // Two small turns need no notes, so the summary may ask nothing; any
     // request it sends gets a plain answer.
     const Gateway = struct {
@@ -4059,7 +4059,7 @@ test "a manual compaction summarizes the one turn fx's summary kept with reasoni
     defer app.deinit();
     app.agent_stream_provider = testAgentStreamProvider(Gateway.stream);
 
-    // On Gemini, an older fx's summary kept one small turn Claude 4.6
+    // On Gemini, an older junket's summary kept one small turn Claude 4.6
     // signed. A compaction keeps the newest turns and compacts at least the
     // oldest, so with one turn it finds nothing to compact: only the repair
     // compacts it.

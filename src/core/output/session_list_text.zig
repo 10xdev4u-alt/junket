@@ -1,4 +1,4 @@
-//! The text `fx sessions` and `fx sessions --live` print for a person: one
+//! The text `junket sessions` and `junket sessions --live` print for a person: one
 //! row per session in fixed columns, title first, then the session's
 //! status or turns, how long ago it changed, and its id. A live session's
 //! subagents follow it as a tree. `--json` is written elsewhere and keeps
@@ -26,7 +26,7 @@ pub const Style = struct {
     home: ?[]const u8 = null,
 };
 
-/// `fx sessions`: one page of saved sessions, newest first.
+/// `junket sessions`: one page of saved sessions, newest first.
 pub const Saved = struct {
     sessions: []const session_store.SessionSummary,
     has_more: bool = false,
@@ -238,7 +238,7 @@ fn commonModel(sessions: []const session_store.LiveSession, order: []const usize
     return best;
 }
 
-/// `fx sessions --live`.
+/// `junket sessions --live`.
 pub fn writeLive(writer: *std.Io.Writer, alloc: Allocator, sessions: []const session_store.LiveSession, all_workspaces: bool, style: Style) !void {
     if (sessions.len == 0) {
         return writer.writeAll(if (all_workspaces) "No live sessions.\n" else "No live sessions in this workspace.\n");
@@ -335,7 +335,7 @@ fn appendAgentRows(arena: Allocator, rows: *std.ArrayList(Row), agents: []const 
     }
 }
 
-/// `fx sessions`.
+/// `junket sessions`.
 pub fn writeSaved(writer: *std.Io.Writer, alloc: Allocator, list: Saved, style: Style) !void {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -493,7 +493,7 @@ test "a session list colors only when asked, and every row still lines up" {
     defer testing.allocator.free(colored);
     try testing.expect(std.mem.find(u8, colored, "\x1b[32mworking\x1b[0m") != null);
     try testing.expect(std.mem.find(u8, colored, "\x1b[2m└─ \x1b[0m\x1b[2mlead\x1b[0m") != null);
-    // The title's own escape stays escaped; only fx's codes are real.
+    // The title's own escape stays escaped; only junket's codes are real.
     try testing.expect(std.mem.find(u8, colored, "Fix \\x1b[31mred") != null);
     // Without the color codes, the colored text is the plain text.
     var stripped: std.ArrayList(u8) = .empty;

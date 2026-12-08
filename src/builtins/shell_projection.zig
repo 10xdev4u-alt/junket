@@ -14,7 +14,7 @@ const tool_set_contract = @import("../core/tooling/tool_set.zig");
 
 pub const ShellVariant = builtin_tools.ShellVariant;
 
-/// Builds through `registry`, the mode-aware path that `fx ask` and ACP use.
+/// Builds through `registry`, the mode-aware path that `junket ask` and ACP use.
 /// The default variant is the plain build.
 pub fn buildModelToolProjection(
     alloc: std.mem.Allocator,
@@ -51,7 +51,7 @@ fn swappedTools(
     tool_set: tool_set_contract.ToolSet,
     variant: ShellVariant,
 ) !?[]tool_dispatch.Tool {
-    // libfx's addon is built without fx's built-in tools (builtin_tools in build.zig). Its shell
+    // libfx's addon is built without junket's built-in tools (builtin_tools in build.zig). Its shell
     // schema is then never swapped, so the tools' descriptions stay out of the addon.
     if (comptime !build_options.builtin_tools) return null;
     if (!variant.process_only and !variant.runner) return null;

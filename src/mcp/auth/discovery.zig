@@ -15,7 +15,7 @@ const Allocator = std.mem.Allocator;
 /// The longest `error` a challenge keeps.
 pub const max_error_bytes = 64;
 /// The longest `error_description` a challenge keeps. A server chooses these
-/// words, and fx shows them to the person, so they are cut where they are kept.
+/// words, and junket shows them to the person, so they are cut where they are kept.
 pub const max_description_bytes = 240;
 
 pub const Challenge = struct {
@@ -242,7 +242,7 @@ pub fn secureOrLoopback(url: []const u8) bool {
     return std.ascii.eqlIgnoreCase(u.scheme, "https") or isLoopback(u.host);
 }
 
-/// Why fx won't contact a URL for an MCP server.
+/// Why junket won't contact a URL for an MCP server.
 pub const Refusal = enum { insecure, internal };
 
 /// Why `url` may not be contacted for the MCP server at `server_url`, or null
@@ -257,7 +257,7 @@ pub fn refusal(url: []const u8, server_url: []const u8) ?Refusal {
     return if (isLoopback(s.host) and isLoopback(u.host)) null else .internal;
 }
 
-/// An authorization server's metadata may be fetched, and the endpoints fx
+/// An authorization server's metadata may be fetched, and the endpoints junket
 /// itself contacts used, only where `refusal` finds nothing.
 pub fn fetchable(url: []const u8, server_url: []const u8) bool {
     return refusal(url, server_url) == null;
@@ -359,7 +359,7 @@ pub fn parseServerMetadata(a: Allocator, raw: []const u8, issuer: []const u8, se
     if (!(wire.arrayHasString(pkce, "S256") catch return error.Malformed)) return error.NoPkce;
     var m: ServerMetadata = .{
         .issuer = got,
-        // The browser opens it; fx itself never contacts it.
+        // The browser opens it; junket itself never contacts it.
         .authorization_endpoint = try endpoint(a, f[1] orelse return error.Malformed),
         .token_endpoint = try contacted(a, f[2] orelse return error.Malformed, server_url),
         .registration_endpoint = null,
@@ -380,7 +380,7 @@ fn endpoint(a: Allocator, raw: []const u8) DocumentError![]const u8 {
     return url;
 }
 
-/// An endpoint fx itself contacts, where `refusal` must find nothing.
+/// An endpoint junket itself contacts, where `refusal` must find nothing.
 fn contacted(a: Allocator, raw: []const u8, server_url: []const u8) DocumentError![]const u8 {
     const url = (try wire.decodeString(a, raw)) orelse return error.Malformed;
     return switch (refusal(url, server_url) orelse return url) {
@@ -464,7 +464,7 @@ test "an error written with escapes is read as the word it spells" {
     try testing.expectEqualStrings("insufficient_scope", spelled.error_code.?);
     const after_broken = (try parseChallenge(a, "\"alm=\"a\", Bearer error=\"insuffic\\ient_scope\",Q=")).?;
     try testing.expect(after_broken.insufficient_scope);
-    // An escaped quote stays part of the value: it is kept as written, no step-up, and the words fx
+    // An escaped quote stays part of the value: it is kept as written, no step-up, and the words junket
     // shows leave a code like it out (`login_words.isLogSafeCode`).
     const quoted = (try parseChallenge(a, "Bearer error=\"inv\\\"alid\"")).?;
     try testing.expect(!quoted.insufficient_scope);
@@ -615,7 +615,7 @@ test "the endpoints junket contacts follow the fetch rule; the browser's needs o
     }
     // Plain HTTP to another host is insecure, wherever it is.
     try testing.expectError(error.InsecureEndpoint, parseServerMetadata(a, try a.print(doc, .{ "https://auth.x.com/a", "http://auth.x.com/t", "" }), "https://auth.x.com", remote));
-    // The browser opens the authorization endpoint; fx never contacts it.
+    // The browser opens the authorization endpoint; junket never contacts it.
     _ = try parseServerMetadata(a, try a.print(doc, .{ "https://10.0.0.5/a", "https://auth.x.com/t", "" }), "https://auth.x.com", remote);
     // A loopback MCP server may use a loopback authorization server, but no other internal host.
     const loopback = "http://127.0.0.1:8000/mcp";

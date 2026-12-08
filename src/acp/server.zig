@@ -14,7 +14,7 @@ const runtime_lifecycle = @import("../core/agent/runtime/lifecycle.zig");
 const sandbox_policy = if (host_target.is_wasm) struct {} else @import("../core/runner/runner.zig");
 const runtime_profile = @import("../core/hosts/runtime_profile.zig");
 
-/// Only hosts with `durable_sessions` enabled open an fx v2 session store.
+/// Only hosts with `durable_sessions` enabled open a junket v2 session store.
 /// Every wasm surface sets `.durable_sessions = false`, so v2 accepted-input
 /// records and notices compile out of all wasm builds under that shared rule.
 pub const has_v2_session_store = runtime_profile.host.durable_sessions;
@@ -222,7 +222,7 @@ pub const OutboundResponse = struct {
 const PendingOutbound = struct {
     kind: OutboundKind,
     response: ?OutboundResponse = null,
-    /// A permission request of a command's `fx mcp call`, which its turn's
+    /// A permission request of a command's `junket mcp call`, which its turn's
     /// end takes back (`cancelBridgePermissionRequests`).
     from_bridge: bool = false,
 };
@@ -291,7 +291,7 @@ pub const ActiveSessionState = struct {
     title_task: ?*session_title_generation.Task = null,
     /// The session's MCP servers; null when it has none.
     mcp_host: ?*mcp_host.Host = null,
-    /// Session-scoped client system prompt, appended after fx's instructions.
+    /// Session-scoped client system prompt, appended after junket's instructions.
     /// Owned by the server allocator; empty when the client supplied none.
     client_system_prompt: []u8 = &.{},
     /// MCP identities shown for earlier tool calls, for session/load replay.
@@ -389,7 +389,7 @@ pub const ServerState = struct {
     /// of a subagent it left out, owned here until the open sends them
     /// after the history it replays (`prompt.sendHeldStoreNotices`).
     store_notices: std.ArrayList([]u8) = .empty,
-    /// Selects fx's terminal or embedded base prompt for this connection.
+    /// Selects junket's terminal or embedded base prompt for this connection.
     terminal_ui: bool = true,
     client_fs_read: bool = false,
     client_fs_write: bool = false,
@@ -446,7 +446,7 @@ pub const ServerState = struct {
     sandbox_policy: if (host_target.is_wasm) void else ?*sandbox_policy.Policy = if (host_target.is_wasm) {} else null,
     active_session: ?ActiveSessionState = null,
     active_prompt: ?*ActivePrompt = null,
-    /// `fx acp`'s own process, which ends when its input ends. False inside
+    /// `junket acp`'s own process, which ends when its input ends. False inside
     /// libfx, whose process is the host's.
     owns_process: bool = false,
     subagent_authority_mutex: std.Io.Mutex = .init,
@@ -492,7 +492,7 @@ pub const ServerState = struct {
     pending_outbound: std.AutoHashMapUnmanaged(u64, PendingOutbound) = .empty,
     legacy_url_mutex: std.Io.Mutex = .init,
     pending_legacy_urls: std.ArrayList(PendingLegacyUrl) = .empty,
-    /// The open session's agent for its commands' `fx mcp call`, and the
+    /// The open session's agent for its commands' `junket mcp call`, and the
     /// prompter its running prompt turn lends them.
     mcp_call_lease: mcp_call_lease.TurnLease = .{},
 
@@ -528,7 +528,7 @@ pub const ServerState = struct {
         // A subagent inside a command uses `managed_executions` until it stops. Ended first, the runtime
         // leaves that subagent waiting for ever on the ended runtime's mutex while `closeActiveSession` waits
         // for it, or fails the assert that no operation is in flight. So the subagents stop first, as in
-        // `fx ask`. A prompt that is still running, or a `session/cancel` that left one at work, can leave a
+        // `junket ask`. A prompt that is still running, or a `session/cancel` that left one at work, can leave a
         // subagent inside a command here.
         disableSubagentHost(self);
         if (self.cfg.allowsNativeTools()) {
@@ -1332,7 +1332,7 @@ pub fn disableSubagentHost(state: *ServerState) void {
     }
 }
 
-/// `fx acp`: the server on stdin and stdout, in a process of its own.
+/// `junket acp`: the server on stdin and stdout, in a process of its own.
 pub fn run(alloc: Allocator, cfg: Config) !void {
     return serve(alloc, cfg, jsonrpc.Reader.init(), jsonrpc.Writer.init(), true);
 }
@@ -1473,7 +1473,7 @@ fn endOfInput(state: *ServerState) void {
 /// person cancelled, whose cancel mark the close writes, so nothing
 /// continues it (`tests/tla/acp_eof/AcpEof.tla` CancelledNeverLeftOpen,
 /// `tests/tla/recovery/HeadlessClose.tla` CloseKeepsCancel). A prompt whose
-/// cancel flag fx set without the person's cancel, such as a steer that cut
+/// cancel flag junket set without the person's cancel, such as a steer that cut
 /// its reply, is left to end on its own.
 fn promptRuns(state: *ServerState) bool {
     const active = state.active_prompt orelse return false;
@@ -1488,7 +1488,7 @@ fn promptRuns(state: *ServerState) bool {
     return !session.cancel_flag.load(.seq_cst);
 }
 
-/// The client's input ended while a prompt runs: `fx acp` closes as a closed
+/// The client's input ended while a prompt runs: `junket acp` closes as a closed
 /// window does. It saves the request in flight marked clean and ends at
 /// once, so the turn stays open and a prompt with `continueRecovery`
 /// continues it (`tests/tla/acp_eof/AcpEof.tla` EofLeavesRunningTurnOpen,
@@ -1496,8 +1496,8 @@ fn promptRuns(state: *ServerState) bool {
 /// does, would end the turn for good.
 fn closeOnEndOfInput() noreturn {
     // A close signal can come with the end of the input. Only one of the two
-    // closes and ends fx: when the signal came first, this waits, and the
-    // closer ends fx by it (`tests/tla/recovery/HeadlessClose.tla` OneEnd).
+    // closes and ends junket: when the signal came first, this waits, and the
+    // closer ends junket by it (`tests/tla/recovery/HeadlessClose.tla` OneEnd).
     closer.claimClose(null);
     const saved = closer.saveAndStop();
     debug_trace.logf("acp", "event=closing cause=end_of_input records_saved={d} turn=left_open", .{saved});
@@ -1950,13 +1950,13 @@ pub fn cancelPermissionRequest(state: *ServerState, id: u64) void {
     cancelOutboundRequest(state, id);
 }
 
-/// `beginPermissionRequest` for a command's `fx mcp call`, which the turn's
+/// `beginPermissionRequest` for a command's `junket mcp call`, which the turn's
 /// end takes back with `cancelBridgePermissionRequests`.
 pub fn beginBridgePermissionRequest(state: *ServerState) ?u64 {
     return beginOutboundRequestFrom(state, .permission, true) catch null;
 }
 
-/// Takes back every `fx mcp call` permission request still open: each
+/// Takes back every `junket mcp call` permission request still open: each
 /// waiting check hears no answer, and the client is told to close each one.
 pub fn cancelBridgePermissionRequests(state: *ServerState) void {
     var cancelled_ids: [max_pending_outbound]u64 = undefined;
@@ -1974,7 +1974,7 @@ pub fn cancelBridgePermissionRequests(state: *ServerState) void {
     for (cancelled_ids[0..cancelled_count]) |id| publishRequestCancellation(state, id);
 }
 
-/// The open session ends, and with it the agent its commands' `fx mcp call`
+/// The open session ends, and with it the agent its commands' `junket mcp call`
 /// acts for. Those commands can outlive it, so the bridge lets their
 /// requests go, and this returns once none uses the session.
 fn endMcpCallAgent(state: *ServerState) void {
@@ -2023,8 +2023,8 @@ fn dispatch(state: *ServerState, alloc: Allocator, msg: *jsonrpc.Message) !void 
     if (method == .session_cancel) {
         if (!try requireActiveSessionTarget(state, alloc, msg)) return;
         if (handleUserCancel(state)) return state.writer.writeResponse(alloc, msg.id, "null");
-        // fx never answers success for a cancel it did not take, and the
-        // client hears why at once, before the closer ends fx.
+        // junket never answers success for a cancel it did not take, and the
+        // client hears why at once, before the closer ends junket.
         return state.writer.writeError(alloc, msg.id, cancel_not_taken_closing);
     }
 
@@ -3060,7 +3060,7 @@ fn handleKernelSteer(
             },
         });
     };
-    // While the model streams a reply, the steer cuts it short, as in the fx
+    // While the model streams a reply, the steer cuts it short, as in the junket
     // CLI. The turn shows the steer when a boundary places it.
     if (active.steering.claimInterrupt(&active.cancel_flag)) {
         debug_trace.logf("acp", "libfx steer interrupts the streaming reply bytes={d}", .{text.string.len});
@@ -3415,7 +3415,7 @@ fn cloneMessage(alloc: Allocator, msg: *const jsonrpc.Message) !jsonrpc.Message 
 }
 
 const InitializeRequest = struct {
-    /// False when the client presents fx inside an application rather than a
+    /// False when the client presents junket inside an application rather than a
     /// terminal, set through `_meta.fx.terminal`.
     terminal_ui: bool = true,
     client_fs_read: bool = false,
@@ -3850,7 +3850,7 @@ fn handleInitialize(state: *ServerState, alloc: Allocator, msg: *jsonrpc.Message
         .mcp_servers = state.cfg.allowsAcpMcp(),
         .steering = !host_target.is_wasm and !state.cfg.minimalKernel(),
         .system_prompt = !host_target.is_wasm and !state.cfg.minimalKernel(),
-        // fx takes only what ACP v1 defines and fx's MCP engine speaks: stdio and
+        // junket takes only what ACP v1 defines and junket's MCP engine speaks: stdio and
         // HTTP.
         .mcp_over_acp = false,
         .mcp_sse = false,
@@ -3904,7 +3904,7 @@ fn awaitSkills(state: *ServerState) !void {
 
 /// The selected model's capabilities from `provider`'s catalog, loading it
 /// first if needed. A first load whose request cannot connect gives up after
-/// `gateway_provider.catalog_connect_wait_ms`, as `fx ask`'s does, so a
+/// `gateway_provider.catalog_connect_wait_ms`, as `junket ask`'s does, so a
 /// dead network doesn't hold up the reply for the 20 to 30 seconds its DNS
 /// lookup or connect takes to fail (`CapabilityResolver.resolveWithin`).
 /// EOF or a cancel of the request ends the wait with `error.Cancelled`.
@@ -4283,10 +4283,10 @@ const cancel_not_taken_closing: jsonrpc.RpcError = .{
 /// The client cancelled the running turn: the session's cancel marker writes
 /// the turn's durable cancel mark, off this reader thread, so the next
 /// launch never continues it (D108, `RULES.md` R2.1), and the turn stops.
-/// Returns whether fx took the cancel.
+/// Returns whether junket took the cancel.
 fn handleUserCancel(state: *ServerState) bool {
     // After a close signal or the end of input, the closer saves the turn
-    // open and ends fx, as for `fx ask`'s Ctrl+C: a cancel now would mark or
+    // open and ends junket, as for `junket ask`'s Ctrl+C: a cancel now would mark or
     // end the turn the close leaves open for the next launch
     // (`tests/tla/recovery/HeadlessClose.tla` LateCancelLoses, CloseResumes).
     if (closer.closeTaken()) {
@@ -4748,12 +4748,12 @@ fn handleSetConfigOption(state: *ServerState, alloc: Allocator, msg: *jsonrpc.Me
 
 /// Loads the catalog when it is due, before a reply that lists its models. A
 /// due load whose request cannot connect gives up after
-/// `gateway_provider.catalog_connect_wait_ms` and keeps the catalog fx
+/// `gateway_provider.catalog_connect_wait_ms` and keeps the catalog junket
 /// already has (`CapabilityResolver.refreshWithin`), so a dead network does
 /// not hold up the reply, or the prompt sent after it, for the 20 to 30
 /// seconds its DNS lookup or connect takes to fail. EOF or a cancel of the
 /// request gives up the wait the same way: the request has done its work,
-/// such as opening a chat, so its reply goes out with the catalog fx has.
+/// such as opening a chat, so its reply goes out with the catalog junket has.
 pub fn refreshModelCatalogForOptions(state: *ServerState) !void {
     refreshModelCatalog(state) catch |err| switch (err) {
         error.Cancelled => {},
@@ -5481,7 +5481,7 @@ fn selectSessionMode(
 }
 
 /// Saves a chosen permission mode to the profile so new sessions, here and
-/// in other fx processes, start in it. Hosts without a profile keep it for
+/// in other junket processes, start in it. Hosts without a profile keep it for
 /// this process only.
 fn saveSessionPermissionMode(state: *ServerState, alloc: Allocator, mode: types.PermissionMode) void {
     state.permission_mode = mode;
@@ -5508,7 +5508,7 @@ pub const StartingMode = struct {
 };
 
 /// Reads the saved permission mode as it is now, so a running process
-/// follows a mode another fx process saved, and returns the registered mode
+/// follows a mode another junket process saved, and returns the registered mode
 /// that applies it, or the default mode when none does.
 pub fn loadStartingMode(state: *ServerState, alloc: Allocator) StartingMode {
     if (comptime !host_target.is_wasm) {
@@ -5523,7 +5523,7 @@ pub fn loadStartingMode(state: *ServerState, alloc: Allocator) StartingMode {
             }
         }
     }
-    // `fx acp --permission-mode` beats the saved mode, as JUNKET_PERMISSION_MODE does.
+    // `junket acp --permission-mode` beats the saved mode, as JUNKET_PERMISSION_MODE does.
     if (state.cfg.permission_override) |mode| state.permission_mode = mode;
     return .{
         .id = state.cfg.mode_registry.startingModeId(state.permission_mode),
@@ -5865,7 +5865,7 @@ test "ACP initialize reads the junket login from the Keychain once, and every la
     try std.testing.expect(try auth_runtime.refreshCredentialForAccount(transport, alloc, .fx_login, .stored, null, "keychain-access") == null);
     try std.testing.expectEqual(@as(usize, 3), keychain.load_calls);
 
-    // A login that fx writes is what the next read finds.
+    // A login that junket writes is what the next read finds.
     var next = try oauth_session.parse(alloc, "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
         "\"access_token\":\"next-access\",\"refresh_token\":\"refresh\",\"expires_at_ms\":4102444800000," ++
         "\"scope\":\"openid offline_access\",\"token_type\":\"Bearer\",\"team_id\":\"team_fixture\"}");

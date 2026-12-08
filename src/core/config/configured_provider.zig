@@ -14,7 +14,7 @@ pub const max_model_bytes = durable_model.max_bytes;
 const max_url_bytes = 2048;
 const max_env_bytes = 128;
 const max_json_bytes = 1024 * 1024;
-/// As many levels as fx offers for any model (`types.ReasoningEffort.max_options`).
+/// As many levels as junket offers for any model (`types.ReasoningEffort.max_options`).
 pub const max_effort_levels = 16;
 const max_effort_name_bytes = 64;
 const max_headers = 16;
@@ -66,8 +66,8 @@ pub const Protocol = enum {
         };
     }
 
-    /// The top-level request fields fx writes itself, plus `instructions`:
-    /// fx sends the system text as the first `input` item instead, so a
+    /// The top-level request fields junket writes itself, plus `instructions`:
+    /// junket sends the system text as the first `input` item instead, so a
     /// fragment cannot add a second copy. A model's `request` fields and its
     /// effort levels cannot name one
     /// (`tests/tla/configured_provider/ConfiguredRequest.tla`
@@ -104,7 +104,7 @@ pub const Header = struct {
     env: []const u8,
 };
 
-/// How long one request may wait. Null keeps fx's own bound for that wait
+/// How long one request may wait. Null keeps junket's own bound for that wait
 /// (`tests/tla/configured_provider/ConfiguredDeadlines.tla`).
 pub const Timeouts = struct {
     connect_ms: ?u32 = null,
@@ -128,7 +128,7 @@ pub const ModelMetadata = struct {
     output_limit_field: ?OutputLimitField = null,
     /// Fields sent with every request for the model.
     request: ?request_fragment.Fragment = null,
-    /// The levels fx offers for the model, in the settings' order. Null means
+    /// The levels junket offers for the model, in the settings' order. Null means
     /// the settings do not say; an empty list says the model has none.
     reasoning_efforts: ?[]const EffortLevel = null,
 
@@ -168,7 +168,7 @@ pub const Definition = struct {
     headers: []const Header = &.{},
     timeouts: Timeouts = .{},
     /// Ask the server for its model list (`GET {base_url}/models`). Off unless
-    /// the settings turn it on, so fx never probes a server on its own
+    /// the settings turn it on, so junket never probes a server on its own
     /// (`tests/tla/configured_provider/ConfiguredCatalog.tla` NoRequestWhenOff).
     fetch_models: bool = false,
     /// Metadata for every model on the connection that does not set a field
@@ -308,7 +308,7 @@ fn leave(at: ?*FailurePath) void {
 // out; a test keeps them in the catalog's order.
 const reserved_provider_advice = "google, codex, and grok are fx's own providers; give the connection another name";
 
-/// What the person does about a setting fx refused with `err`, or null when
+/// What the person does about a setting junket refused with `err`, or null when
 /// `err` is not one the settings parser returns.
 pub fn failure_advice(err: anyerror) ?[]const u8 {
     return switch (err) {
@@ -346,7 +346,7 @@ pub fn mod_failure_advice(err: anyerror) ?[]const u8 {
     };
 }
 
-/// The longest header value fx sends from an environment variable.
+/// The longest header value junket sends from an environment variable.
 pub const max_header_value_bytes = 16 * 1024;
 
 /// Whether an environment variable's value can travel as a header value.
@@ -499,7 +499,7 @@ pub const Registry = struct {
 /// `owned` is the registry's arena: a failure frees nothing here.
 fn parse_definition(owned: Allocator, id: []const u8, value: std.json.Value, at: ?*FailurePath, mod_source: ?ModSource) ParseError!Definition {
     try validate_id(id);
-    // A mod is new, so it has no old connection to keep: fx's later own
+    // A mod is new, so it has no old connection to keep: junket's later own
     // providers are refused like the first ones, not skipped with a warning.
     if (mod_source != null and is_late_reserved_id(id)) return error.ReservedProviderId;
     try check_fields(value, &.{ "protocol", "base_url", "auth", "tool_choice_mode", "reviewer_model", "title_model", "vision_model", "headers", "timeouts", "fetch_models", "model_defaults", "model_metadata" }, at);
@@ -637,7 +637,7 @@ fn environment_name(value: std.json.Value) ParseError![]const u8 {
     return env;
 }
 
-/// Headers fx sets on every request, or that the transport owns. `auth` is
+/// Headers junket sets on every request, or that the transport owns. `auth` is
 /// how a connection sets Authorization.
 const reserved_headers = [_][]const u8{ "authorization", "content-type", "content-length", "host", "accept", "accept-encoding", "user-agent", "connection", "transfer-encoding" };
 
@@ -791,7 +791,7 @@ fn parse_fragment(owned: Allocator, value: std.json.Value, fx_fields: []const []
     };
 }
 
-/// A level's name follows the rule for an effort anywhere in fx
+/// A level's name follows the rule for an effort anywhere in junket
 /// (`types.ReasoningEffort`), and is never one of the words for "no level".
 fn validate_effort_name(name: []const u8) error{ LimitExceeded, InvalidEffortLevel }!void {
     if (name.len > max_effort_name_bytes) return error.LimitExceeded;
@@ -1149,7 +1149,7 @@ test "late reserved provider name is skipped with warning while sibling connecti
     );
 }
 
-test "a mod connection named after one of fx's own providers is refused, also a later one" {
+test "a mod connection named after one of junket's own providers is refused, also a later one" {
     const alloc = std.testing.allocator;
     const mod_dir = "/tmp/fx-home/mods/glm";
     for ([_][]const u8{ "google", "Google", "gateway" }) |name| {
@@ -1460,7 +1460,7 @@ test "configured provider connection options do not change a connection's identi
     try std.testing.expect(!std.mem.eql(u8, &identity, &other.binding_identity()));
 }
 
-test "configured provider refuses fx's own fields and headers, and malformed options, at their path" {
+test "configured provider refuses junket's own fields and headers, and malformed options, at their path" {
     const cases = [_]struct { json: []const u8, err: ParseError, path: []const u8 }{
         .{ .json = "\"model_metadata\":{\"m\":{\"request\":{\"messages\":[]}}}", .err = error.ReservedRequestField, .path = "local.model_metadata.m.request.messages" },
         .{ .json = "\"model_metadata\":{\"m\":{\"request\":{\"max_tokens\":1}}}", .err = error.ReservedRequestField, .path = "local.model_metadata.m.request.max_tokens" },
@@ -1624,8 +1624,8 @@ test "every saved input of the configured_provider_definition fuzz target starts
 }
 
 /// Whatever bytes the settings hold, the parser refuses them or returns a
-/// registry that keeps its own limits: no fragment names a field fx writes
-/// for the connection's protocol, and no model offers more levels than fx can.
+/// registry that keeps its own limits: no fragment names a field junket writes
+/// for the connection's protocol, and no model offers more levels than junket can.
 fn fuzzDefinition(_: void, smith: *std.testing.Smith) anyerror!void {
     const alloc = std.testing.allocator;
     var buffer: [4096]u8 = undefined;
@@ -1746,11 +1746,11 @@ test "every saved input of the configured_request_fragments fuzz target starts w
 }
 
 /// Two fragments from arbitrary bytes, the model's and a level's, split at
-/// the first NUL, written after fx's own fields: the body stays one valid
-/// JSON object, every field fx writes keeps fx's value, and a field both set
+/// the first NUL, written after junket's own fields: the body stays one valid
+/// JSON object, every field junket writes keeps junket's value, and a field both set
 /// carries the level's value
 /// (`tests/tla/configured_provider/ConfiguredRequest.tla` OwnedKeysKeepFxValue,
-/// LevelBeatsRequest). The input's length picks the protocol whose fields fx owns.
+/// LevelBeatsRequest). The input's length picks the protocol whose fields junket owns.
 fn fuzzFragments(_: void, smith: *std.testing.Smith) anyerror!void {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -1857,7 +1857,7 @@ test "configured provider mod parsing resolves relative commands, rejects .., an
     try std.testing.expect(!std.mem.eql(u8, &rel.binding_identity(), &changed.binding_identity()));
 }
 
-test "the reserved-name advice names fx's providers in catalog order, for settings and for mods" {
+test "the reserved-name advice names junket's providers in catalog order, for settings and for mods" {
     const provider_catalog = @import("../auth/provider_catalog.zig");
     const settings_advice = failure_advice(error.ReservedProviderId).?;
     const mod_advice = mod_failure_advice(error.ReservedProviderId).?;

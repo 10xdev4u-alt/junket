@@ -788,7 +788,7 @@ pub fn composeResumeMenuHintRow(alloc: Allocator, width: u16, ctrl_c_pending: bo
     return composeCatalogMenuHintRow(alloc, width, ctrl_c_pending, .scope, .{});
 }
 
-/// fx's hint line: the widest of `variants` that fits, or the warning that
+/// junket's hint line: the widest of `variants` that fits, or the warning that
 /// a second Ctrl+C exits.
 pub fn composeVariantHintRow(alloc: Allocator, width: u16, ctrl_c_pending: bool, variants: []const []const u8) !std.ArrayList(u8) {
     var row: std.ArrayList(u8) = .empty;

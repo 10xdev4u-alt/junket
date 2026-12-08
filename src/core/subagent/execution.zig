@@ -27,11 +27,11 @@ const Allocator = std.mem.Allocator;
 /// What a child reads when its approval request could not be announced.
 const unannounced_approval_feedback = "junket could not tell your parent about this request, so it was refused.";
 
-/// What a child reads when fx could not hold the request for an answer.
+/// What a child reads when junket could not hold the request for an answer.
 const unheld_approval_feedback = "junket could not hold this request for your parent's answer, so it was refused.";
 
 /// What a child reads when the approval screen for its request could not
-/// open, so fx denied the request without asking (`failApprovalScreen` in
+/// open, so junket denied the request without asking (`failApprovalScreen` in
 /// `src/core/app/app_render_runtime.zig`).
 pub const unshown_approval_feedback = "junket could not show this request, so it was refused.";
 
@@ -542,7 +542,7 @@ pub const TurnContext = struct {
             review,
             .{ .context = &context, .observe_fn = PermissionObservation.observe },
         ) catch |err| switch (err) {
-            // A request whose note went nowhere, or that fx could not hold for
+            // A request whose note went nowhere, or that junket could not hold for
             // an answer, is refused at once with the reason the subagent reads
             // (RULES.md R4.2): waiting would be for ever.
             error.PermissionRegistrationFailed, error.PermissionCapacityExceeded => return permission_request.OwnedPermissionResponse.init(
@@ -560,7 +560,7 @@ pub const TurnContext = struct {
         /// The exact call the request is for, which the parent's answer checks.
         call: types.ToolCall,
         /// Set when the note to the parent could not be posted, so the refusal
-        /// names that reason instead of a request fx could not hold.
+        /// names that reason instead of a request junket could not hold.
         note_failed: bool = false,
         grants: []const types.PermissionGrant,
 

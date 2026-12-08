@@ -79,10 +79,10 @@ pub const Config = struct {
     allow_native_tools: KernelSwitch = kernelSwitch(true),
     minimal_kernel: KernelSwitch = kernelSwitch(false),
     /// Raw prompt image and checkpoint bytes from a libfx host. Null for
-    /// hosts that only speak standard ACP, such as `fx acp`.
+    /// hosts that only speak standard ACP, such as `junket acp`.
     host_attachments: ?host_attachments.Store = null,
 
-    /// libfx's kernel: fx-core.wasm and the Node addon. `fx acp` runs the full one.
+    /// libfx's kernel: fx-core.wasm and the Node addon. `junket acp` runs the full one.
     pub inline fn minimalKernel(self: *const Config) bool {
         if (comptime builtin.is_test) return self.minimal_kernel;
         return build_options.libfx_kernel;

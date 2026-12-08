@@ -1,6 +1,6 @@
-//! Every tmux command fx runs, such as the pane checks and the history clear
+//! Every tmux command junket runs, such as the pane checks and the history clear
 //! that reset a tmux pane in `shell_runtime.zig`. Outside tests, tmux finds the
-//! server that fx runs in from `TMUX`. A test build reaches only a server of
+//! server that junket runs in from `TMUX`. A test build reaches only a server of
 //! the test's own, by a socket in the test's tmp folder (`-S`), and never the
 //! default server or the one `TMUX` names, so a test never touches the
 //! developer's tmux. `scripts/check-tmux-door-boundary.sh` keeps every other
@@ -90,7 +90,7 @@ test "a tmux call names a private socket only in a test build" {
     var buf: [max_argv][]const u8 = undefined;
     const args = [_][]const u8{ "capture-pane", "-p", "-t", "%3" };
 
-    // Outside tests, tmux finds fx's own server from TMUX.
+    // Outside tests, tmux finds junket's own server from TMUX.
     try expectArgv(
         &.{ "tmux", "capture-pane", "-p", "-t", "%3" },
         try argvFor(&buf, try socketFor(false, "/x/.zig-cache/tmp/a/s"), &args),

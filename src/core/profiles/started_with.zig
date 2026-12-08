@@ -1,4 +1,4 @@
-//! What a subagent's profile set when the subagent started. fx saves it with
+//! What a subagent's profile set when the subagent started. junket saves it with
 //! the child, on each of its spawn lines (`src/core/subagent/child_state.zig`),
 //! so a restart, a resume in another repository, or an edit of the profile
 //! file cannot change what the child may do.
@@ -6,7 +6,7 @@
 //! Only what the profile itself set is saved: its tool list, its MCP server
 //! list, and its permission mode, with where it came from. What a profile left
 //! unset has no entry, and follows the agent that started the child, live. The
-//! lists are saved as written, patterns included, so fx's own tools and the
+//! lists are saved as written, patterns included, so junket's own tools and the
 //! live MCP servers still decide what they name. A profile's prompt, model,
 //! effort, and description are not saved here. The prompt is read again by
 //! name, from the folder of the source saved here. The model and effort are
@@ -35,8 +35,8 @@ pub const max_bytes: usize = 3072;
 const version: u32 = 1;
 
 pub const StartedWith = struct {
-    /// Where the profile came from. A mod's, a repository's, and fx's own
-    /// profiles never set a mode, and fx's own set no lists.
+    /// Where the profile came from. A mod's, a repository's, and junket's own
+    /// profiles never set a mode, and junket's own set no lists.
     source: profiles.Source,
     /// Set when `source == .mod`: the name of the mod that supplied it.
     mod_name: ?[]const u8 = null,
@@ -81,7 +81,7 @@ const Wire = struct {
     mcp_servers: ?[]const []const u8 = null,
 };
 
-/// The block as fx saves it: one JSON object with nothing in it for what the
+/// The block as junket saves it: one JSON object with nothing in it for what the
 /// profile left unset. The caller checks `fits`. The text belongs to `arena`.
 pub fn encode(arena: Allocator, started: StartedWith) Allocator.Error![]u8 {
     var out: std.Io.Writer.Allocating = .init(arena);
@@ -104,20 +104,20 @@ const Read = union(enum) {
     /// The data has no block: a child from before blocks, or one a profile
     /// did not start.
     none,
-    /// The data has a block that fx would not have written.
+    /// The data has a block that junket would not have written.
     invalid,
     started: StartedWith,
 };
 
-/// The block in a spawn line's `data`, if fx wrote it. What it accepts is a
+/// The block in a spawn line's `data`, if junket wrote it. What it accepts is a
 /// block whose parsed value is what `encode` gives for what it says: the same
-/// keys in the same order with values fx can write. Another JSON spelling of
+/// keys in the same order with values junket can write. Another JSON spelling of
 /// that value, with spaces or `\u` escapes, reads the same. Anything else, such
-/// as a version fx does not know, an unknown key, a mode on a repository's
+/// as a version junket does not know, an unknown key, a mode on a repository's
 /// profile, or a repeated key anywhere in the data, reads as `.invalid`, and
 /// the child is treated as if it had none. A repeated key is the one way saved
 /// data fails to parse and still gets here: data cut short breaks its log line,
-/// which fx refuses with the whole session, and a repeated key in a field the
+/// which junket refuses with the whole session, and a repeated key in a field the
 /// child's own load reads fails that load first. The result belongs to `arena`.
 pub fn read(arena: Allocator, spawn_data: []const u8) Allocator.Error!Read {
     const root = std.json.parseFromSliceLeaky(std.json.Value, arena, spawn_data, .{}) catch |err| switch (err) {
@@ -243,7 +243,7 @@ test "a block holds only what the profile set, and nothing for what it left unse
     const arena = arena_state.allocator();
     var failure: ?[]const u8 = null;
 
-    // A profile that sets nothing: fx's own `agent`, a copy of its parent.
+    // A profile that sets nothing: junket's own `agent`, a copy of its parent.
     const builtin = profiles.builtin(profiles.agent_name).?;
     try testing.expectEqualStrings("{\"v\":1,\"from\":\"builtin\"}", try encode(arena, of(&builtin)));
 
@@ -304,20 +304,20 @@ test "a block junket would not write reads as invalid" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const cases = [_][]const u8{
-        // A version fx does not know, or none.
+        // A version junket does not know, or none.
         "{\"v\":2,\"from\":\"home\"}",
         "{\"from\":\"home\"}",
-        // No source, or one fx does not have.
+        // No source, or one junket does not have.
         "{\"v\":1}",
         "{\"v\":1,\"from\":\"elsewhere\"}",
-        // A key fx does not write.
+        // A key junket does not write.
         "{\"v\":1,\"from\":\"home\",\"model\":\"openai/gpt-5\"}",
-        // A repository's or fx's own profile never sets a mode.
+        // A repository's or junket's own profile never sets a mode.
         "{\"v\":1,\"from\":\"project\",\"permission_mode\":\"yolo\"}",
         "{\"v\":1,\"from\":\"builtin\",\"permission_mode\":\"ask\"}",
-        // fx's own profiles set no lists.
+        // junket's own profiles set no lists.
         "{\"v\":1,\"from\":\"builtin\",\"tools\":[]}",
-        // A mode fx does not have, including a name `PermissionMode.parse` takes.
+        // A mode junket does not have, including a name `PermissionMode.parse` takes.
         "{\"v\":1,\"from\":\"home\",\"permission_mode\":\"full-access\"}",
         "{\"v\":1,\"from\":\"home\",\"permission_mode\":3}",
         // Lists that are not lists of names.
@@ -325,7 +325,7 @@ test "a block junket would not write reads as invalid" {
         "{\"v\":1,\"from\":\"home\",\"tools\":[\"\"]}",
         "{\"v\":1,\"from\":\"home\",\"tools\":[7]}",
         "{\"v\":1,\"from\":\"home\",\"mcp_servers\":[null]}",
-        // The keys in the order fx writes them.
+        // The keys in the order junket writes them.
         "{\"from\":\"home\",\"v\":1}",
         // A repeated key, which the parser refuses, so the data does not parse.
         // (The same data with a repeated key outside the block is checked below.)
@@ -358,7 +358,7 @@ test "a block spelled with spaces or escapes reads as the block it says, and is 
     const expected: StartedWith = .{ .source = .project, .tools = &.{ "read_file", "glob_files" } };
     try testing.expect(eql(expected, got.started));
     try testing.expectEqualStrings("{\"v\":1,\"from\":\"project\",\"tools\":[\"read_file\",\"glob_files\"]}", try encode(arena, got.started));
-    // Spelled another way, a value fx would not write is still refused.
+    // Spelled another way, a value junket would not write is still refused.
     try testing.expectEqual(Read.invalid, try read(arena, "{\"started_with\": { \"v\": 1, \"from\": \"pr\\u006fject\", \"permission_mode\": \"yolo\" } }"));
 }
 
@@ -399,7 +399,7 @@ fn fuzzRead(_: void, smith: *std.testing.Smith) anyerror!void {
         .none, .invalid => {},
         .started => |started| {
             // What is accepted is what `encode` writes: it fits, a mode only
-            // comes with a profile of the user's own, and fx's own set no lists.
+            // comes with a profile of the user's own, and junket's own set no lists.
             const encoded = try encode(arena, started);
             try testing.expect(fits(encoded));
             if (started.source != .home) try testing.expect(started.permission_mode == null);

@@ -1,4 +1,4 @@
-//! The sandbox policy for one fx home: the parsed `~/.junket/sandbox/config.json`,
+//! The sandbox policy for one junket home: the parsed `~/.junket/sandbox/config.json`,
 //! the provider that runs placed commands, and the launch for each placed
 //! command. An app loads one `Policy` and calls `place` for each shell
 //! command. This file does I/O, so it is native only: a WASM build must not
@@ -23,7 +23,7 @@ const profile_paths = @import("../shared/profile_paths.zig");
 
 const Allocator = std.mem.Allocator;
 
-/// The largest config file fx reads.
+/// The largest config file junket reads.
 const max_config_bytes: usize = config.max_bytes;
 
 /// Why `place` refuses. The login error is E5; its text is the one remote setup
@@ -133,7 +133,7 @@ pub const Policy = struct {
     /// The built-in provider, behind a pointer so `provisionBuiltin` can
     /// prepare it through a `*const Policy`. Freed by `destroy`.
     provider: *Provider,
-    /// The fx home and PATH this policy loaded with, to prepare the provider later.
+    /// The junket home and PATH this policy loaded with, to prepare the provider later.
     fx_home: []const u8 = "",
     path_env: ?[]const u8 = null,
     profiles: []const launch.Profile = &.{},
@@ -342,7 +342,7 @@ pub fn load(alloc: Allocator, fx_home: []const u8, home: []const u8, path_env: ?
     return self;
 }
 
-/// The remote setup host of `self`: its slot, the fx home and the config
+/// The remote setup host of `self`: its slot, the junket home and the config
 /// fingerprint that this load read, and the login sources this process has. The
 /// strings it keeps live in the policy's arena. It holds no token: the token is
 /// read from the environment for each check.
@@ -374,7 +374,7 @@ fn ownedEnv(arena: Allocator, key: []const u8) Allocator.Error!?[]const u8 {
     return try arena.dupe(u8, value);
 }
 
-/// Loads the policy for this process's fx home, for an app that runs tools. A
+/// Loads the policy for this process's junket home, for an app that runs tools. A
 /// missing config is a valid policy that places nothing. The load starts no
 /// process: no sweep runs at startup (spec I1). When the load runs out of memory,
 /// this logs it and returns null, so the sandbox switch has no effect.
@@ -390,8 +390,8 @@ pub fn loadForProcess(alloc: Allocator) ?*Policy {
     return load(alloc, real_home, home, io_mod.getenv("PATH")) catch |err| return loadFailed(err);
 }
 
-/// The fx home with its links resolved. The no-follow opens below refuse a link in any
-/// part of the path, and a home can reach fx through one: macOS reaches $TMPDIR through
+/// The junket home with its links resolved. The no-follow opens below refuse a link in any
+/// part of the path, and a home can reach junket through one: macOS reaches $TMPDIR through
 /// /var, a link to /private/var. A home that does not exist stays as given, so its
 /// "not found" answer does not change.
 fn realFxHome(alloc: Allocator, fx_home: []const u8) Allocator.Error![]u8 {
@@ -489,13 +489,13 @@ fn prepare(
 }
 
 /// The provider's argv: the configured one, or the built-in runner (spec L1),
-/// which is this fx binary with the `__fx_runner__` subcommand. No script is
+/// which is this junket binary with the `__fx_runner__` subcommand. No script is
 /// written.
 fn providerArgv(arena: Allocator, configured: ?[]const []const u8) ![]const []const u8 {
     if (configured) |argv| return argv;
     const argv = try arena.alloc([]const u8, 2);
     // The launch runs under `/bin/sh -c`, so `/proc/self/exe` would name that shell.
-    // The peer path names fx itself, as a process other than fx must launch it.
+    // The peer path names junket itself, as a process other than junket must launch it.
     argv[0] = try self_exe.pathForPeerReexec(arena);
     argv[1] = runner_main.subcommand;
     return argv;
@@ -627,7 +627,7 @@ fn writeConfigFile(dir: std.Io.Dir, text: []const u8) !void {
     try dir.writeFile(testing.io, .{ .sub_path = "fxhome/sandbox/config.json", .data = text });
 }
 
-/// A real workspace folder beside the fx home, because `place` resolves its root.
+/// A real workspace folder beside the junket home, because `place` resolves its root.
 fn makeRepo(alloc: Allocator, dir: std.Io.Dir) ![]u8 {
     try dir.createDirPath(testing.io, "repo");
     return io_mod.dirRealpathAlloc(alloc, dir, "repo");
@@ -753,7 +753,7 @@ test "the built-in provider is this junket binary's runner, and no script is wri
     try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().statFile(testing.io, providers, .{}));
 }
 
-test "an junket home reached through a symlink loads a valid policy, and its state path has no link" {
+test "a junket home reached through a symlink loads a valid policy, and its state path has no link" {
     try self_exe.requireInstalledForTest();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();

@@ -699,8 +699,8 @@ pub fn parse(alloc: Allocator, bytes: []const u8) ParseError!Record {
     var arena: std.heap.ArenaAllocator = .init(alloc);
     defer arena.deinit();
 
-    // fx writes every field as a JSON string, after `validateAccountInput`
-    // checks it is text, so one saved as an array of numbers is not fx's.
+    // junket writes every field as a JSON string, after `validateAccountInput`
+    // checks it is text, so one saved as an array of numbers is not junket's.
     const parsed = json_decode.text_only.parseFromSliceLeaky(JsonRecord, arena.allocator(), bytes, .{
         .ignore_unknown_fields = true,
     }) catch |err| switch (err) {
@@ -1382,7 +1382,7 @@ test "a Google session record parses or is refused on fuzzed bytes, and what par
             "",
             "{}",
             "{\"schema_version\":2,\"active_account_sub\":\"1\",\"accounts\":{}}",
-            // An email as an array of its bytes, which fx never writes.
+            // An email as an array of its bytes, which junket never writes.
             "{\"schema_version\":1,\"active_account_sub\":\"1\",\"accounts\":{\"1\":{\"subject\":\"1\",\"email\":[117],\"client_id\":\"c\",\"refresh_token\":\"r\",\"refresh_token_expires_at_s\":10,\"access_token\":\"a\",\"access_token_expires_at_s\":5,\"dpop_private_key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE\",\"granted_scopes\":[]}}}",
             "{\"schema_version\":1,\"active_account_sub\":\"1\",\"accounts\":{\"1\":{\"subject\":\"1\",\"email\":\"u@example.com\",\"client_id\":\"c\",\"refresh_token\":\"r\",\"refresh_token_expires_at_s\":10,\"access_token\":\"a\",\"access_token_expires_at_s\":5,\"dpop_private_key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE\",\"granted_scopes\":[]}}}",
             "{\"schema_version\":1,\"active_account_sub\":\"1\",\"accounts\":{\"1\":{\"subject\":\"1\",\"email\":\"u@example.com\",\"client_id\":\"c\",\"refresh_token\":\"r\",\"refresh_token_expires_at_s\":10,\"access_token\":\"a\",\"access_token_expires_at_s\":5,\"dpop_private_key\":\"bad\",\"granted_scopes\":[\"openid\"]}}}",

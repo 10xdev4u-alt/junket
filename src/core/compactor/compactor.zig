@@ -1,4 +1,4 @@
-//! fx-compactor: the one way fx compacts a conversation. Manual `/compact`,
+//! fx-compactor: the one way junket compacts a conversation. Manual `/compact`,
 //! automatic compaction and recovery from a provider overflow all call
 //! `compact`.
 //!
@@ -162,7 +162,7 @@ pub const Request = struct {
     /// message text each. A provider block keeps it, so the turns after the
     /// block go on after the same instructions.
     runtime_context: []const []const u8 = &.{},
-    /// The runtime context the requests after fx's own summary send, when
+    /// The runtime context the requests after junket's own summary send, when
     /// the summary starts a new copy: the summary saves it, so later turns
     /// and resumes send it unchanged (D94). Empty when the copy stays where
     /// it is. A provider block keeps `runtime_context` instead.
@@ -170,7 +170,7 @@ pub const Request = struct {
     /// The toolbox menu the conversation sends. The checkpoint keeps it, so
     /// a resume after the compaction sends it too (D103).
     toolbox_menu: ?ToolboxMenu = null,
-    /// The name a call has when it is fx's toolbox tool, whose calls open and
+    /// The name a call has when it is junket's toolbox tool, whose calls open and
     /// run skills and MCP tools (`toolbox.call_name`), or null in a build
     /// without it, where a host's own tool may have the name: its calls are
     /// that tool's, and open or run nothing.
@@ -178,9 +178,9 @@ pub const Request = struct {
     /// The effort the conversation's requests named, for a model that takes
     /// effort changes as messages. A provider block keeps it (D106).
     reasoning_anchor: ?[]const u8 = null,
-    /// Compacts every turn into fx's own summary, whatever the size, and asks
+    /// Compacts every turn into junket's own summary, whatever the size, and asks
     /// for no provider block: the repair of a session saved with raw turns
-    /// after fx's summary whose reasoning a provider binds
+    /// after junket's summary whose reasoning a provider binds
     /// (`keptReasoningToRefold`, `tests/tla/compaction/ProviderCompaction.tla`
     /// Refold). The caller sends no conversation, since the conversation
     /// still holds that reasoning.
@@ -268,7 +268,7 @@ pub fn compact(alloc: Allocator, work: Allocator, request: Request) !?Result {
     const bound_kept = if (caller.bindsReasoning() or request.fold_every_turn) null else boundReasoningModel(caller, chosen.kept);
     if (bound_kept) |bound_model| trace.log(false, "kept turns hold reasoning that model={f} binds; fx's summary keeps no turns", .{text_utils.terminalSafe(bound_model)});
     if (!request.fold_every_turn and (caller.bindsReasoning() or bound_kept != null)) {
-        // fx's own summary keeps no turn whose reasoning a provider binds: it
+        // junket's own summary keeps no turn whose reasoning a provider binds: it
         // would follow a summary the provider never read before it
         // (`tests/tla/compaction/ProviderCompaction.tla` Commit). The
         // conversation's own model may bind, or a kept turn may hold another
@@ -347,8 +347,8 @@ fn finished(
     };
 }
 
-/// The model whose reasoning a raw turn kept right after fx's own summary
-/// still binds, or null. A session fx saved before its summary kept no such
+/// The model whose reasoning a raw turn kept right after junket's own summary
+/// still binds, or null. A session junket saved before its summary kept no such
 /// turn holds them; the request after the summary sends that reasoning after
 /// a summary the model never read, and the provider refuses it. Turns written
 /// after the summary are not kept ones (`CompactedSummaryHistoryTurn.kept_turns`).
@@ -397,7 +397,7 @@ fn boundReasoningModel(binds: anytype, turns: []const types.HistoryTurn) ?[]cons
 /// send when the turn in progress is compacted too. The block replaces the
 /// older part and the kept turns follow it unchanged
 /// (`tests/tla/compaction/ProviderCompaction.tla` KeepCompaction and
-/// WholeCompaction). The checkpoint also holds fx's exact text of the same
+/// WholeCompaction). The checkpoint also holds junket's exact text of the same
 /// turns, written without asking any model, which every other model reads.
 /// Null when the provider writes no block; nothing is saved but the turn and
 /// tool call records.
@@ -493,7 +493,7 @@ fn earlierFrom(arena: Allocator, store: ?Store, earlier: ?[]const u8) !?summariz
 }
 
 /// The first user message starts each turn; later ones are messages the user
-/// added while it ran. Notes that fx itself added stay notes, so they never
+/// added while it ran. Notes that junket itself added stay notes, so they never
 /// count as user messages.
 fn turnsFrom(arena: Allocator, history: []const types.HistoryTurn, append_messages: AppendMessages) ![]const summarize.Turn {
     var turns: std.ArrayList(summarize.Turn) = .empty;
@@ -528,7 +528,7 @@ fn appendItems(arena: Allocator, items: *std.ArrayList(summarize.Item), message:
     const content = message.content orelse "";
     switch (message.role) {
         // A saved turn's context notes come back as system messages, which
-        // are fx's context, not the conversation, and never reach the
+        // are junket's context, not the conversation, and never reach the
         // summarizer's messages (D93).
         .system => {},
         .user => if (message.context_origin == .user_turn) {
@@ -619,7 +619,7 @@ test "a finished turn counts as bound when only one of its tool steps holds boun
     try std.testing.expectEqualStrings("anthropic/claude-fable-5.2", boundReasoningModel(caller, &.{bound_step}) orelse "none");
 }
 
-test "turns fx's own summary kept with reasoning a provider binds are found, and turns written after it are not" {
+test "turns junket's own summary kept with reasoning a provider binds are found, and turns written after it are not" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -655,7 +655,7 @@ test "turns fx's own summary kept with reasoning a provider binds are found, and
     try std.testing.expectEqualStrings("anthropic/claude-sonnet-4.6", (try keptReasoningToRefold(arena, &.{ summary(fx_summary, 9), signed }, binds)).?);
 }
 
-test "fx's own summary counts the raw turns it keeps, as a resumed session counts them" {
+test "junket's own summary counts the raw turns it keeps, as a resumed session counts them" {
     const Refusing = struct {
         fn capabilities(_: *anyopaque, _: []const u8) @import("../config/model_capabilities.zig").Capabilities {
             return .{};
@@ -716,13 +716,13 @@ test "fx's own summary counts the raw turns it keeps, as a resumed session count
     try std.testing.expectEqual(@as(usize, 0), everything.checkpoint.kept_turns);
 }
 
-test "a provider's block counts the raw turns it keeps, as fx's own summary does" {
+test "a provider's block counts the raw turns it keeps, as junket's own summary does" {
     const Provider = struct {
         fn capabilities(_: *anyopaque, _: []const u8) @import("../config/model_capabilities.zig").Capabilities {
             return .{};
         }
 
-        // fx's text of the compacted turns asks no model, so nothing is sent.
+        // junket's text of the compacted turns asks no model, so nothing is sent.
         fn send(_: *anyopaque, alloc: Allocator, _: Call) CallError!Reply {
             return .{ .failed = .{ .reason = .provider, .detail = try alloc.dupe(u8, "kind=bad_request") } };
         }
@@ -807,7 +807,7 @@ test "a message junket sent the model on its own is a note for the summary, neve
     try std.testing.expectEqualStrings("use the staging key", items.items[2].user);
 }
 
-/// The handle of a tool's whole output that fx saved separately, when the
+/// The handle of a tool's whole output that junket saved separately, when the
 /// text the model saw was clipped and does not name it. A clipped
 /// `read_tool_result` page, for one, keeps its whole output only there.
 fn savedOutputHandle(memory: ?types.ToolResultMemory, content: []const u8) []const u8 {
@@ -929,8 +929,8 @@ test "every saved input of the checkpoint_provider_block fuzz target starts with
     try @import("fuzz_seed").expectSavedSlices(@import("fuzz_corpus").checkpoint_provider_block);
 }
 
-/// A provider block a saved checkpoint holds reads back unchanged after fx
-/// writes it again, and another model still gets fx's text for it. So does
+/// A provider block a saved checkpoint holds reads back unchanged after junket
+/// writes it again, and another model still gets junket's text for it. So does
 /// the runtime context the checkpoint keeps.
 fn fuzzProviderBlock(_: void, smith: *std.testing.Smith) anyerror!void {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);

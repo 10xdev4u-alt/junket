@@ -28,7 +28,7 @@ pub fn shellKind(path: []const u8) ?ShellKind {
 }
 
 /// Candidates for the shell that runs when the login shell is neither Bash nor
-/// Zsh, in the order fx tries them. Only fixed system paths belong here: the
+/// Zsh, in the order junket tries them. Only fixed system paths belong here: the
 /// login shell's directory and `PATH` are never searched (`RULES.md` R4.4).
 /// The last entry covers NixOS hosts without `/bin/bash`.
 const bash_fallbacks = [_][]const u8{
@@ -46,7 +46,7 @@ fn fallbackCandidates() []const []const u8 {
     return if (builtin.target.os.tag == .macos) &zsh_fallbacks else &bash_fallbacks;
 }
 
-/// Reports whether `path` names a file that fx can run as a shell.
+/// Reports whether `path` names a file that junket can run as a shell.
 const FallbackProbe = *const fn (path: []const u8) bool;
 
 /// Returns the first candidate that `is_executable` accepts. When none does,
@@ -242,8 +242,8 @@ pub fn profileShell(
 const captured_zsh_user_prelude = "\\builtin trap - TERM; ";
 
 /// A startup file can define a function named `builtin`, and zsh and bash run
-/// a function before a builtin of the same name, so every `\builtin` line fx
-/// adds would run the user's function instead. fx removes such a function
+/// a function before a builtin of the same name, so every `\builtin` line junket
+/// adds would run the user's function instead. junket removes such a function
 /// before its own lines. The zsh test runs no command when there is no such
 /// function, so it can't fail under `errexit`; bash's `unset -f` succeeds
 /// either way.
@@ -261,7 +261,7 @@ const zsh_command_prelude = zsh_unshadow_builtin ++ "\\builtin unsetopt equals; 
 const runner_launch_shell = "/bin/sh";
 
 /// The runner launch kind (spec L3): `/bin/sh -c` without `-l`. A non-interactive
-/// POSIX shell reads no startup file, and the runner keeps fx's own environment, so
+/// POSIX shell reads no startup file, and the runner keeps junket's own environment, so
 /// there is no clean start, no zsh prelude and no snapshot replay.
 pub fn runnerLaunch(command: []const u8) Invocation {
     var invocation = Invocation{ .path = runner_launch_shell };
@@ -471,7 +471,7 @@ pub fn buildBootstrap(
 
     try output.appendSlice(alloc, "set +x; ");
     // The shell's startup files run before this text, so each value here
-    // wins over one they set, and a value fx has none for is unset.
+    // wins over one they set, and a value junket has none for is unset.
     for (child_env.variables(identity)) |variable| {
         if (variable.value) |value| {
             try output.appendSlice(alloc, "export ");

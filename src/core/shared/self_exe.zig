@@ -19,16 +19,16 @@ fn productionPathForReexec(alloc: Allocator) ![]u8 {
     return std.process.executablePathAlloc(io_mod.getIo(), alloc);
 }
 
-/// Returns an owned path another process can use to launch fx. Linux prefers
+/// Returns an owned path another process can use to launch junket. Linux prefers
 /// the on-disk path, falling back to `/proc/<pid>/exe` after replacement.
 pub fn pathForPeerReexec(alloc: Allocator) ![]u8 {
     if (try testProductExe(alloc)) |path| return path;
     return productionPathForPeerReexec(alloc);
 }
 
-/// The path every program and hook that fx starts gets as `JUNKET_BIN`, so it
+/// The path every program and hook that junket starts gets as `JUNKET_BIN`, so it
 /// reaches this same build: `pathForPeerReexec`, resolved on first use and
-/// kept for the life of the process. Null when fx cannot name its own
+/// kept for the life of the process. Null when junket cannot name its own
 /// executable, and on WASI, which starts no programs.
 pub fn programPath() ?[]const u8 {
     if (comptime builtin.target.os.tag == .wasi) return null;
@@ -52,7 +52,7 @@ var program_path: struct {
     mutex: std.Io.Mutex = .init,
     resolved: bool = false,
     path: ?[]const u8 = null,
-    // pathForPeerReexec allocates two copies of the path, so twice the path size fits any path fx can hold.
+    // pathForPeerReexec allocates two copies of the path, so twice the path size fits any path junket can hold.
     buffer: [2 * std.Io.Dir.max_path_bytes]u8 = undefined,
 } = .{};
 
@@ -98,7 +98,7 @@ fn sameFile(left: []const u8, right: []const u8) !bool {
     return left_stat.inode == right_stat.inode;
 }
 
-/// For a test that needs the installed fx binary. `zig build test` installs it first, and
+/// For a test that needs the installed junket binary. `zig build test` installs it first, and
 /// `zig build install-test` does not, so the test says what to build instead of failing on
 /// a missing file.
 pub fn requireInstalledForTest() !void {
@@ -111,7 +111,7 @@ pub fn requireInstalledForTest() !void {
     file.close(io_mod.getIo());
 }
 
-/// Returns an owned absolute path to the installed fx binary that
+/// Returns an owned absolute path to the installed junket binary that
 /// `zig build test` launches, or null outside tests.
 fn testProductExe(alloc: Allocator) !?[]u8 {
     if (comptime !builtin.is_test) return null;

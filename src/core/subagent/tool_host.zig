@@ -99,11 +99,11 @@ fn mailArrivedText(alloc: Allocator, senders: MailSenders, read: MailRead) ![]u8
 
 /// Whether the user's latest steering in `turn_messages` has no answer yet:
 /// no reply with visible text came after it, and no model step has followed
-/// the result of a `wait` fx held back for it. fx knows that result by its
+/// the result of a `wait` junket held back for it. junket knows that result by its
 /// own record, `held_wait_id`, since a tool result's words alone are data
 /// (R4.4). So every `wait` is held back until the model writes visible text
 /// or a model step follows a held result, whether a step's calls run one by
-/// one or together. After fx resumes an interrupted session it has no
+/// one or together. After junket resumes an interrupted session it has no
 /// record, so it can hold back once more.
 fn userAnswerOwed(turn_messages: []const types.ChatMessage, held_wait_id: ?[]const u8) bool {
     var replied_since = false;
@@ -124,7 +124,7 @@ fn userAnswerOwed(turn_messages: []const types.ChatMessage, held_wait_id: ?[]con
     return false;
 }
 
-/// Whether a tool result is the `wait` fx held back: the call fx recorded,
+/// Whether a tool result is the `wait` junket held back: the call junket recorded,
 /// `subagent`'s own or one toolbox carried, which keeps the call's id, and
 /// the held result itself, since a provider can reuse an id in a later step.
 fn isHeldWait(message: types.ChatMessage, held_wait_id: ?[]const u8) bool {
@@ -306,7 +306,7 @@ fn unavailableChildRun(
     return error.ProviderFailed;
 }
 
-/// fx's note from a subagent whose command crossed the quiet limit, as its
+/// junket's note from a subagent whose command crossed the quiet limit, as its
 /// parent reads it. `command` is already one terminal-safe line.
 fn quietNoteText(
     writer: *std.Io.Writer,
@@ -464,7 +464,7 @@ const parent_closed_approval_feedback = "Your parent closed you before answering
 /// What a subagent reads when the person closed it before its request was answered.
 const user_closed_approval_feedback = "The person closed you before this request was answered. Do not retry it.";
 
-/// What a child reads when fx ask refuses a request main left unanswered.
+/// What a child reads when junket ask refuses a request main left unanswered.
 const unanswered_approval_feedback = "Your parent ended its turn without answering, so this request was refused.";
 
 pub const ExecuteOptions = struct {
@@ -582,7 +582,7 @@ pub const Runtime = struct {
     team_turn: u64 = 0,
     team_mutex: std.Io.Mutex = .init,
     /// What each child that worked used since `trackUsage`, for a run that
-    /// reports it (`fx ask --json`). Off for every other host. Guards itself.
+    /// reports it (`junket ask --json`). Off for every other host. Guards itself.
     usage_ledger: usage_ledger.Ledger = .{},
 
     /// A host over a parent whose children live in its log (D22), returned
@@ -1099,7 +1099,7 @@ pub const Runtime = struct {
                                     self.managed.awaitStartChange(seen, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } });
                                     self.admission_mutex.lockUncancelable(io_mod.getIo());
                                     seen = self.managed.startChanges();
-                                    // Main's turn was cancelled, or fx is quitting.
+                                    // Main's turn was cancelled, or junket is quitting.
                                     if (options.cancel_flag) |cancel| if (cancel.load(.seq_cst)) return error.Cancelled;
                                     // The child may have been closed, or a message may
                                     // have queued for it, while the lock was free.
@@ -1355,7 +1355,7 @@ pub const Runtime = struct {
     }
 
     /// Whether nothing in this host's tree can still post to its owner:
-    /// no child works and no message waits for one. `fx ask` and ACP finish
+    /// no child works and no message waits for one. `junket ask` and ACP finish
     /// only then.
     pub fn quiet(self: *Runtime) bool {
         return !self.anyWorking();
@@ -1437,10 +1437,10 @@ pub const Runtime = struct {
     pub const TreeWake = enum { mail, quiet, stopped, approvals_unanswered };
     pub const cancel_poll: std.Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(50), .clock = .awake } };
 
-    /// For a runtime that finishes only once its tree is quiet, as `fx ask`
-    /// and `fx acp` do: blocks until mail is queued for `worker`, nothing in
+    /// For a runtime that finishes only once its tree is quiet, as `junket ask`
+    /// and `junket acp` do: blocks until mail is queued for `worker`, nothing in
     /// this host can still post, `worker` is stopped, or the only work left is
-    /// noted approval requests (`fx ask` refuses them as `Fallback`, and ACP
+    /// noted approval requests (`junket ask` refuses them as `Fallback`, and ACP
     /// asks the client as `AskClient` in `tests/tla/subagent/ParentApproval.tla`).
     /// A child posts its report before it stops counting as working, so `quiet`
     /// never leaves one behind. A set `cancel` stops it too. It is rechecked
@@ -1493,7 +1493,7 @@ pub const Runtime = struct {
         return true;
     }
 
-    /// fx ask's fallback: refuses every approval request main's turn left
+    /// junket ask's fallback: refuses every approval request main's turn left
     /// unanswered, with the reason the subagents read, and returns how many.
     /// Logged so none is dropped silently (RULES.md R3.8).
     pub fn refuseUnansweredApprovals(self: *Runtime) usize {
@@ -1899,7 +1899,7 @@ pub const Runtime = struct {
     /// parent's next report or notice.
     const UserDrop = struct { child_id: []u8, count: usize, closed: bool = false };
 
-    /// fx is quitting: the works its quit cancels say so in their reports.
+    /// junket is quitting: the works its quit cancels say so in their reports.
     /// Call before the quit stops any of this host's children.
     pub fn noteQuitting(self: *Runtime) void {
         self.managed.noteQuitting();
@@ -2218,7 +2218,7 @@ pub const Runtime = struct {
     /// Posts the reports `session`'s log still owes its owner, oldest first,
     /// as each would have been posted when its work ended: a restart, or an
     /// exit, left them untaken. First it tells the user of each child the
-    /// log lists that this fx can't read (`tellUnread`). Once per open of
+    /// log lists that this junket can't read (`tellUnread`). Once per open of
     /// the session. Call it after the report sink is in place.
     pub fn resumeReports(self: *Runtime, parent: *session_adapter.Session) void {
         self.tellUnread(parent);
@@ -2240,11 +2240,11 @@ pub const Runtime = struct {
     }
 
     /// Tells the user of the children the registry's first load left out
-    /// because this fx can't read their saved lines (`child_state.Unread`),
+    /// because this junket can't read their saved lines (`child_state.Unread`),
     /// each by name in at most `max_unread_notices` lines (`namedUnreadCount`),
     /// through the session store's notice, as an open tells what a v1
     /// conversion left out (D61): the terminal shows it as a session notice
-    /// and `fx ask` writes it to stderr. A host with no notice only traces
+    /// and `junket ask` writes it to stderr. A host with no notice only traces
     /// it. No model hears it, so an open starts no turn, and the parent's
     /// next turn goes on with every other child.
     fn tellUnread(self: *Runtime, parent: *session_adapter.Session) void {
@@ -2292,7 +2292,7 @@ pub const Runtime = struct {
 
     /// Posts `end`'s report. With no `work_id` and no start failure it is the
     /// notice that the user's stop or close dropped `dropped` messages. With a
-    /// start failure and no `work_id` it is the report of messages fx lost and
+    /// start failure and no `work_id` it is the report of messages junket lost and
     /// cannot name. True when the sink took it.
     fn postReportWith(self: *Runtime, end: managed_owner.WorkEnd, dropped: Dropped) bool {
         const sink = self.report_sink orelse {
@@ -3007,7 +3007,7 @@ pub const Runtime = struct {
     /// reports as waiting, not working. In the app a child's request waits on
     /// its own agent's worker and the registry says nothing of it, so this
     /// reads the workers: the owner's, for the parent's works, and those of
-    /// the turns the user started on a child's screen. (ACP and `fx ask` keep
+    /// the turns the user started on a child's screen. (ACP and `junket ask` keep
     /// the approval in the registry as `.awaiting_approval`.) Call it under
     /// `admission_mutex` and before taking the state-store lock
     /// (`managed_owner.Owner.userWaits`). The result is in `alloc`, which
@@ -3999,9 +3999,9 @@ pub const Runtime = struct {
         rejected: model_contract.Result,
     };
 
-    /// Loads the profile a new child asks for, from the fx home and the
+    /// Loads the profile a new child asks for, from the junket home and the
     /// session's workspace root (`cache_roots`, the profile cache's), as
-    /// `fx --profile` does in the directory it runs in. The result and any
+    /// `junket --profile` does in the directory it runs in. The result and any
     /// message belong to `arena`.
     fn loadChildProfile(arena: Allocator, cache_roots: authority.ProfileCache.LoadRoots, name: []const u8) !ChildProfile {
         const roots = try profiles.Roots.init(arena, cache_roots.home, cache_roots.workspace_root);
@@ -4335,7 +4335,7 @@ pub const Runtime = struct {
                     },
                     else => return err,
                 };
-                // Without one named it runs in fx's own main, which sets
+                // Without one named it runs in junket's own main, which sets
                 // nothing, so it has what its parent has.
                 try registry.setProfile(alloc, child_id, request.override().profile orelse profiles.main_name);
                 if (started_with) |started| if (request.override().profile) |name| try recordStartedWith(alloc, &registry, child_id, name, started);
@@ -4653,7 +4653,7 @@ const MailboxFixture = struct {
     /// starts (`startPost`, `src/core/app/app_agents_runtime.zig`).
     fails_before_start: bool = false,
     /// While set, a hosted run's start fails after its turn took the work's
-    /// messages, for a cause other than fx's restart, as the app's does when
+    /// messages, for a cause other than junket's restart, as the app's does when
     /// the child's session does not attach (`startPost`,
     /// `src/core/app/app_agents_runtime.zig`). `start_failing` is set once a
     /// run fails so. The failure reaches the slot only when the test nudges
@@ -4673,7 +4673,7 @@ const MailboxFixture = struct {
     /// What each run waits on the user for, through its worker, before it
     /// goes on: a permission request or a question, as a child's tool call
     /// does in the app, or a request to its parent through the turn's own
-    /// prompter, as a child's tool call does in fx ask and ACP.
+    /// prompter, as a child's tool call does in junket ask and ACP.
     asks: enum { nothing, permission, question, parent_approval } = .nothing,
     /// Set once a `parent_approval` request is answered.
     approval_answered: std.Io.Event = .unset,
@@ -4712,7 +4712,7 @@ const MailboxFixture = struct {
     ends: std.ArrayList(child_state.EndFacts) = .empty,
     /// Whether each report said its subagent is idle, in the same order.
     idles: std.ArrayList(bool) = .empty,
-    /// When set, each report is also posted to this worker, as `fx ask`'s sink does.
+    /// When set, each report is also posted to this worker, as `junket ask`'s sink does.
     worker: ?*worker_runtime.WorkerRuntime = null,
 
     fn deinit(self: *MailboxFixture) void {
@@ -5930,7 +5930,7 @@ test "a user's stop drops the parent's messages waiting for a subagent, and its 
     try std.testing.expect(std.mem.find(u8, line, "The user stopped its turn before it finished.") != null);
 }
 
-test "a work fx's quit cancels says so in its report" {
+test "a work junket's quit cancels says so in its report" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -6234,7 +6234,7 @@ test "a work whose start fails before its turn begins tells its parent the cause
         try std.testing.expectEqual(@as(usize, 0), fixture.begun.load(.seq_cst));
     }
 
-    // fx starts again before main reads the report. The next host posts it
+    // junket starts again before main reads the report. The next host posts it
     // again from the log, with the same cause, and not as a failure whose
     // reason is lost.
     var children2 = child_state.V2Children.init(alloc, parent.parent, parent.home);
@@ -6315,7 +6315,7 @@ test "an open tells the user once of a child whose saved lines junket can't read
 test "an open that leaves out more children than its notice lines names the first ones and counts the rest in one line" {
     const alloc = std.testing.allocator;
     const digest = "abababababababababababababababababababababababababababababababab";
-    // How many children fx can't read, beside a writer it can: as many as
+    // How many children junket can't read, beside a writer it can: as many as
     // the lines hold, and two more.
     for ([_]usize{ max_unread_notices, max_unread_notices + 2 }) |count| {
         var parent: child_state.TestParent = undefined;
@@ -8912,7 +8912,7 @@ test "a new subagent starts in the main profile unless its message names one, an
     try std.testing.expectEqualStrings("agent", listing[1].profile);
 
     // A child that started in no profile has nothing of one to keep, and one in
-    // a profile keeps what it set, which for fx's own `agent` is nothing but
+    // a profile keeps what it set, which for junket's own `agent` is nothing but
     // where it came from.
     var registry = try parent.stateStore().load(alloc);
     defer registry.deinit(alloc);
@@ -9186,7 +9186,7 @@ test "wait asks the model to answer the user's message first, once, before it wa
     const after_toolbox = try waitWithTurn(runtime, arena, "w2", &worker, &told_through_toolbox);
     try std.testing.expect(std.mem.find(u8, after_toolbox, answer_owed) == null);
 
-    // Another result in the hold's very words is not fx's record of a hold.
+    // Another result in the hold's very words is not junket's record of a hold.
     const read_call = [_]types.ToolCall{.{ .id = "r1", .name = "read_file", .arguments_json = "{}" }};
     const third_wait = [_]types.ToolCall{.{ .id = "w3", .name = "subagent", .arguments_json = "{\"action\":\"wait\"}" }};
     const look_alike = [_]types.ChatMessage{
@@ -9897,7 +9897,7 @@ fn postFull(_: ?*anyopaque, _: *Runtime, _: Delivery) PostReportError!void {
     return error.QueueFull;
 }
 
-/// A sink that posts into a real worker queue, as the app's, `fx ask`'s and
+/// A sink that posts into a real worker queue, as the app's, `junket ask`'s and
 /// ACP's do, so the cap on messages is that queue's own.
 fn postToWorker(raw: ?*anyopaque, _: *Runtime, delivery: Delivery) PostReportError!void {
     const worker: *worker_runtime.WorkerRuntime = @ptrCast(@alignCast(raw.?));
@@ -11294,7 +11294,7 @@ fn terminalResult(
 
 /// How often a message that waits for a starting work's turn asks again.
 /// How often a message waiting for its child's start looks again at main's
-/// cancel and at fx's wait to restart, which send no signal.
+/// cancel and at junket's wait to restart, which send no signal.
 const start_wait_recheck_ms = 50;
 
 /// A continuation work saved at the open whose slot has not started
@@ -11392,9 +11392,9 @@ const start_failed_stuck_fallback = "The subagent did not start, and your messag
 
 /// `message`'s answer when the slot could not start the work and its end
 /// could not be recorded: the registry keeps the work running with no slot, so
-/// the subagent refuses messages until fx restarts, and a close of it cannot
+/// the subagent refuses messages until junket restarts, and a close of it cannot
 /// be saved either. It names what main can do: the work goes to a subagent
-/// with another name, and only the user can restart fx.
+/// with another name, and only the user can restart junket.
 fn startFailedStuckResult(buf: []u8, agent: []const u8, cause: []const u8) []const u8 {
     return std.mem.print(buf, "{s} did not start: {s}. Your message did not run, and junket could not reset {s}: it refuses messages until junket restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that {s} needs an junket restart.", .{ agent, cause, agent, agent }) catch start_failed_stuck_fallback;
 }
@@ -11420,7 +11420,7 @@ fn startFailedReport(a: Allocator, cause: []const u8, messages: usize, held: boo
     return a.print("The subagent could not start the work your message made: {s}. It never ran. Send the message again if it is still needed.", .{cause});
 }
 
-/// A failed start's report when fx cannot build `startFailedReport`'s text: it
+/// A failed start's report when junket cannot build `startFailedReport`'s text: it
 /// names no cause and no count, and is true for any of them.
 const start_failed_report_fallback = "The subagent could not start the work you sent it. It never ran. Call status before you send it again.";
 
@@ -14655,7 +14655,7 @@ const CancelFirstProbe = struct {
     }
 };
 
-/// A plain child, as fx ask and ACP run one, waits on its parent's approval,
+/// A plain child, as junket ask and ACP run one, waits on its parent's approval,
 /// and the parent's `end` ends it. The request must still wait once the turn
 /// is cancelled, and be answered only after, so the child wakes to a cancelled
 /// turn and its call is saved as cancelled, never as refused

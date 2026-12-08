@@ -91,14 +91,14 @@ pub const OptionDoc = struct {
     replacement: ?[]const u8 = null,
     /// Help omits it, but the parser still reads it, such as `--connect`.
     hidden: bool = false,
-    /// The fixed values the flag takes, which `fx completion` offers. A value
+    /// The fixed values the flag takes, which `junket completion` offers. A value
     /// written in the flag itself, such as `--period <today|7d|month>`, needs no
     /// list here. Leave it empty for free-form values.
     values: []const []const u8 = &.{},
 };
 
-/// A word that may follow a command, such as `set` in `fx config set`. Help
-/// lists these under "Commands:", and `fx completion` offers them.
+/// A word that may follow a command, such as `set` in `junket config set`. Help
+/// lists these under "Commands:", and `junket completion` offers them.
 pub const SubcommandDoc = struct {
     /// The word, then its arguments as help shows them: `set <key> <value>`.
     /// A `<key>` right after the word means the next argument is a setting
@@ -110,7 +110,7 @@ pub const SubcommandDoc = struct {
     /// The flags this word takes. Completion offers these, not the
     /// command's, after the word.
     options: []const OptionDoc = &.{},
-    /// The `<key>` is one `fx config set` changes, so completion offers only
+    /// The `<key>` is one `junket config set` changes, so completion offers only
     /// those keys.
     settable_key: bool = false,
 
@@ -138,7 +138,7 @@ pub const TopLevelSpec = struct {
     subcommands: []const SubcommandDoc = &.{},
     details: []const []const u8 = &.{},
     hidden_from_top_level_help: bool = false,
-    /// The name help shows after `fx `, when it isn't `token`: a command
+    /// The name help shows after `junket `, when it isn't `token`: a command
     /// reached only through an alias, such as `--resume`.
     help_title: ?[]const u8 = null,
 };
@@ -822,7 +822,7 @@ pub const SlashPresentationCategory = enum {
 };
 
 /// What `/compact` does, as the slash command menu says it. ACP clients and
-/// `fx status --json` show it with a capital letter
+/// `junket status --json` show it with a capital letter
 /// (`output_contracts.StatusSnapshot.native_acp_commands`).
 pub const compact_description = "summarize context into a fresh window";
 
@@ -2520,7 +2520,7 @@ test "rendered top-level help is a complete CLI navigation page" {
     try std.testing.expect(std.mem.find(u8, text, "Sign in to a model provider") != null);
     try std.testing.expect(std.mem.find(u8, text, "Sign out of a model provider") != null);
     try std.testing.expect(std.mem.find(u8, text, "Choose the active model provider") != null);
-    // `fx login --api-key` replaced the removed `fx setup`.
+    // `junket login --api-key` replaced the removed `junket setup`.
     try std.testing.expect(std.mem.find(u8, text, "Configure a Vercel AI Gateway API key") == null);
     try std.testing.expect(std.mem.find(u8, text, "login [provider] [--api-key]") != null);
     try std.testing.expect(std.mem.find(u8, text, "logout [provider] [--disconnect]") != null);

@@ -13,19 +13,19 @@ const testing_fifo = @import("../shared/testing_fifo.zig");
 const max_file_bytes = 1024 * 1024;
 
 /// The repo's own hook files, relative to the workspace root. Their hooks need the folder's trust, and
-/// `fx hook untrust` forgets their approvals.
+/// `junket hook untrust` forgets their approvals.
 const project_hook_file = ".junket/hooks.json";
 const claude_project_files = [_][]const u8{ ".claude/settings.json", ".claude/settings.local.json" };
 pub const repo_hook_files = [_][]const u8{project_hook_file} ++ claude_project_files;
 
 /// Where to look. Borrowed for one call.
 pub const Paths = struct {
-    /// The user's home, or null when fx has none; then only the project file loads and nothing is trusted.
+    /// The user's home, or null when junket has none; then only the project file loads and nothing is trusted.
     home: ?[]const u8,
     workspace_root: []const u8,
 };
 
-/// What fx saw of one file, so a later check can tell whether it changed.
+/// What junket saw of one file, so a later check can tell whether it changed.
 pub const Stamp = union(enum) {
     missing,
     present: struct { size: u64, mtime: i96, ctime: i96, inode: u64 },
@@ -34,7 +34,7 @@ pub const Stamp = union(enum) {
 /// One file the snapshot depends on. Owns `path`.
 const Watched = struct { path: []u8, stamp: Stamp };
 
-/// One problem fx found while loading. Owns its strings.
+/// One problem junket found while loading. Owns its strings.
 pub const Problem = struct { path: []u8, where: []u8, message: []u8 };
 
 /// One hook source: the hooks that one file gives one layer. The profile file can be two sources, its own hooks and
@@ -60,7 +60,7 @@ pub const HookFile = struct {
     }
 };
 
-/// Everything fx read for one workspace. Owns its memory; free it with deinit.
+/// Everything junket read for one workspace. Owns its memory; free it with deinit.
 pub const Snapshot = struct {
     /// The parsed files, in run order.
     files: []hooks.config.File = &.{},
@@ -113,7 +113,7 @@ pub const Snapshot = struct {
 
     /// The hooks to run. With `trust_required`, the hooks whose source runs, and those whose approved source changed,
     /// so the check right before each start can deny for them (`Runtime` TrustGate); a hook that waits for trust is
-    /// left out. Otherwise all, as a person's `fx hook test` runs them. A refused trust file or a disabled hook runs
+    /// left out. Otherwise all, as a person's `junket hook test` runs them. A refused trust file or a disabled hook runs
     /// nothing either way.
     /// The caller frees the returned slice (not the hooks).
     pub fn runnable(self: *const Snapshot, alloc: std.mem.Allocator, trust_required: bool) std.mem.Allocator.Error![]*const hooks.config.Hook {
@@ -147,7 +147,7 @@ pub const Snapshot = struct {
     }
 };
 
-/// How fx parses a file it reads as `file_layer`. The load and the check before each run parse the same way.
+/// How junket parses a file it reads as `file_layer`. The load and the check before each run parse the same way.
 fn parseOptions(file_layer: hooks.config.Layer, workspace_root: []const u8) hooks.config.ParseOptions {
     return switch (file_layer) {
         .profile, .workspace => .{ .layer = .profile, .workspace_root = workspace_root },
@@ -311,7 +311,7 @@ pub fn hooksSha256Now(
     return trust.hooksSha256(parsed.hooks, layer);
 }
 
-/// What reading one hook file gave: its bytes (the caller frees them), no file, a file fx refuses with the reason,
+/// What reading one hook file gave: its bytes (the caller frees them), no file, a file junket refuses with the reason,
 /// or a read that failed.
 const ReadResult = union(enum) {
     bytes: []u8,

@@ -82,7 +82,7 @@ pub fn extract(alloc: Allocator, options: ExtractOptions) !tool_mcp_runtime.Call
     };
 }
 
-/// Why fx refused a server's answer, as the model and a command read it.
+/// Why junket refused a server's answer, as the model and a command read it.
 /// The caller owns `model_output`.
 fn protocolFailure(alloc: Allocator, tool_name: []const u8, err: anyerror, max_tool_result_bytes: usize) !tool_mcp_runtime.CallResult {
     const raw = if (err == error.NestingTooDeep)
@@ -107,7 +107,7 @@ pub const CommandDataOptions = struct {
     max_bytes: usize,
 };
 
-/// What a command gets through `fx mcp call` from a call's answer: the
+/// What a command gets through `junket mcp call` from a call's answer: the
 /// structured content as JSON, else each text item on its own line, else the
 /// whole result. Each is what the model's envelope holds (sanitized text,
 /// media without its data), with numbers as the server wrote them. It comes
@@ -141,9 +141,9 @@ pub fn commandData(alloc: Allocator, options: CommandDataOptions) !tool_mcp_runt
     return .{ .model_output = data, .status = if (is_error) .tool_failure else .success };
 }
 
-/// What a command hears when a call's answer is larger than fx takes from one
-/// call, `max_bytes`: the tool ran, and fx kept none of the answer.
-/// `restarted` says fx restarted the tool's stdio server, which it does for
+/// What a command hears when a call's answer is larger than junket takes from one
+/// call, `max_bytes`: the tool ran, and junket kept none of the answer.
+/// `restarted` says junket restarted the tool's stdio server, which it does for
 /// an answer it stops reading (`src/core/mcp_host/runtime.zig` `onCalled`).
 /// The caller owns the text.
 pub fn tooLargeText(alloc: Allocator, tool_name: []const u8, max_bytes: usize, restarted: bool) Allocator.Error![]u8 {
@@ -643,7 +643,7 @@ fn protocolErrorWithoutDataIn(scratch: Allocator, text: []const u8) Allocator.Er
 /// one it wrote. The data can never put a label before the real one: the message comes first. A
 /// message that says `; data=` itself stays whole while no JSON follows it. When the server's own
 /// message has a `; data=` that the start of JSON follows, such as `; data="`, the data can decide
-/// whether fx cuts there, so the cause can lose the fields after it. The cause still never holds a
+/// whether junket cuts there, so the cause can lose the fields after it. The cause still never holds a
 /// word of the data, because every cut is inside the message. The marker that ends a text the result
 /// cap cut is not part of the data.
 fn withoutDataIn(scratch: Allocator, text: []const u8) Allocator.Error![]const u8 {
@@ -1162,7 +1162,7 @@ test "a command's view keeps the text that repeats structured content" {
     );
 }
 
-/// A result whose text repeats its `structuredContent`: over 700 bytes as fx
+/// A result whose text repeats its `structuredContent`: over 700 bytes as junket
 /// writes it, and about 400 without the text copy.
 const structured_copy_response =
     "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{ \\\"blob\\\": \\\"" ++

@@ -1,4 +1,4 @@
-//! Outbound HTTP proxy for every `std.http.Client` fx makes. It reads the
+//! Outbound HTTP proxy for every `std.http.Client` junket makes. It reads the
 //! proxy variables once per process and sends a request straight to a host
 //! that `NO_PROXY` names or that is loopback.
 //!
@@ -7,7 +7,7 @@
 //! Proxy-Authorization header. HTTPS never does. Zig 0.17.1's
 //! `std.http.Client.connectProxied` sends its CONNECT without
 //! Proxy-Authorization, never starts TLS on the tunnel, and after a refused
-//! CONNECT sends the request in plain text to the proxy. So fx opens the
+//! CONNECT sends the request in plain text to the proxy. So junket opens the
 //! tunnel itself (`tunnel`), hands its socket to std through
 //! `net_connect.tunnel_host`, and std runs TLS to the real host on it.
 //! Clients never get an `https_proxy`, so a request that skips `open` goes
@@ -91,7 +91,7 @@ fn parseInto(route: *Route, value: []const u8) Parsed {
     else
         fmt_rt.bufPrint(&url_buf, "http://{s}", .{value}) catch return .invalid;
     // A bracketed host and an explicit port follow one rule, shared with the
-    // rest of fx: a port is digits, and `userinfo@` is not a port.
+    // rest of junket: a port is digits, and `userinfo@` is not a port.
     if (url_authority.bracketedAuthorityIsBad(url)) return .invalid;
     const uri = std.Uri.parse(url) catch return .invalid;
     const protocol = Protocol.fromUri(uri) orelse return .{ .unsupported_scheme = uri.scheme };
@@ -176,7 +176,7 @@ pub fn loadFrom(target: *Settings, lookup: Lookup) void {
     target.loaded = true;
 }
 
-/// The startup note for a proxy variable fx does not use, such as a socks5 or
+/// The startup note for a proxy variable junket does not use, such as a socks5 or
 /// https:// proxy or a URL that does not parse, or null when there is none.
 /// It names the variable and scheme, never the URL, which can hold a
 /// password. The caller owns the text.
@@ -221,7 +221,7 @@ pub fn current() *Settings {
 }
 
 /// A client with the environment's plain-HTTP proxy set. Use it for every
-/// `std.http.Client` fx makes, and send its requests with `open`, which
+/// `std.http.Client` junket makes, and send its requests with `open`, which
 /// tunnels HTTPS. `https_proxy` stays null: std's own CONNECT path is unsafe
 /// (see the top of this file).
 pub fn newClient(alloc: std.mem.Allocator) std.http.Client {
@@ -320,7 +320,7 @@ fn connectPlainDirect(client: *std.http.Client, host: HostName, port: u16) std.h
     return client.connectTcp(host, port, .plain);
 }
 
-/// How a proxy answered fx's CONNECT.
+/// How a proxy answered junket's CONNECT.
 pub const TunnelError = error{
     /// The proxy wants other credentials (407): those in the proxy URL are
     /// wrong or missing. Retrying cannot help.
@@ -351,13 +351,13 @@ pub fn connect(client: *std.http.Client, host: HostName, port: u16, protocol: Pr
 /// follows the proxy rules of `connect`. A direct request goes through
 /// `ipv6_loopback.request`, so plain http to `[::1]` still opens.
 ///
-/// Every request fx sends opens here, a kept connection's too: each model
+/// Every request junket sends opens here, a kept connection's too: each model
 /// request of every agent and provider, the safety reviewer's, and the MCP
 /// servers' and sign-in's around them (`scripts/check-request-door-boundary.sh`). So
 /// once a close saved the turns, no request leaves: each holds here until
-/// the closer ends fx (`tests/tla/recovery/HeadlessClose.tla`
+/// the closer ends junket (`tests/tla/recovery/HeadlessClose.tla`
 /// NoStepAfterClose). A request whose open runs on a job of its own holds on
-/// that job, and fx ends long before its caller's setup deadline.
+/// that job, and junket ends long before its caller's setup deadline.
 pub fn open(
     client: *std.http.Client,
     method: std.http.Method,
@@ -396,7 +396,7 @@ fn ensureRoots(client: *std.http.Client, host: HostName) std.http.Client.Request
 const max_reply_head_bytes = 8192;
 
 /// A TLS connection to `host:port` through the proxy in `route`. A pooled
-/// connection to the same host is reused. Otherwise fx connects to the
+/// connection to the same host is reused. Otherwise junket connects to the
 /// proxy, sends CONNECT with the route's Proxy-Authorization, reads the reply
 /// head and not one byte past it, and hands the socket to std, which runs TLS
 /// to `host` on it and checks its certificate as on a direct connection.
@@ -404,7 +404,7 @@ fn tunnel(client: *std.http.Client, route: *const Route, host: HostName, port: u
     return tunnelWithin(client, route, host, port, connect_reply_timeout);
 }
 
-/// How long fx waits for a proxy to answer its CONNECT. A proxy that takes
+/// How long junket waits for a proxy to answer its CONNECT. A proxy that takes
 /// the connection and never answers fails the tunnel after this, as a
 /// network error that the caller may retry.
 const connect_reply_timeout: std.Io.Duration = .fromSeconds(30);

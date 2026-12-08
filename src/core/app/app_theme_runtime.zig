@@ -1,5 +1,5 @@
-//! Keeps a running fx on the theme the profile names. Another surface can
-//! change it, as `fx config set theme` or an edit to `settings.json` does, and
+//! Keeps a running junket on the theme the profile names. Another surface can
+//! change it, as `junket config set theme` or an edit to `settings.json` does, and
 //! the active theme's file can change. The loop checks both every
 //! `check_interval_ms`: one stat of `settings.json` and one of each file the
 //! theme loads from, with a read only when one changed.
@@ -14,13 +14,13 @@ const ui_render = @import("../../ui/render.zig");
 const profile_shortcuts = @import("../config/profile_shortcuts.zig");
 const settings_store = @import("../config/settings_store.zig");
 
-/// How often a running fx looks for a theme another surface chose. The
+/// How often a running junket looks for a theme another surface chose. The
 /// loop wakes every 250 ms anyway (`src/ui/loop_timeout.zig` `idle_ms`).
 pub const check_interval_ms: i64 = 2_000;
 
 pub const State = struct {
     next_check_ms: i64 = 0,
-    /// The `settings.json` this fx last read the theme from. Null with
+    /// The `settings.json` this junket last read the theme from. Null with
     /// `settings_seen` set means the profile had none.
     settings_stamp: ?profile_shortcuts.Stamp = null,
     settings_seen: bool = false,
@@ -65,7 +65,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Applies the profile's theme when it differs from the one showing.
-        /// `JUNKET_THEME` wins over the setting, as it does when fx starts.
+        /// `JUNKET_THEME` wins over the setting, as it does when junket starts.
         fn followSettings(app: *App) !void {
             if (io_mod.getenv("JUNKET_THEME")) |value| if (value.len > 0) return;
             const home = io_mod.homeDir() orelse return;
@@ -146,7 +146,7 @@ pub fn Runtime(comptime App: type) type {
 /// read. The caller owns the result.
 fn readSettingsTheme(alloc: std.mem.Allocator, home: []const u8) !?[]u8 {
     var store = settings_store.Store.initFromHome(alloc, home, .read_only) catch |err| {
-        // No profile folder, or one fx cannot open: no theme to follow.
+        // No profile folder, or one junket cannot open: no theme to follow.
         debug_trace.logf("theme", "theme_settings_unreadable err={s}", .{@errorName(err)});
         return null;
     };

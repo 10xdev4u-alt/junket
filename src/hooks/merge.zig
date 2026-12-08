@@ -139,7 +139,7 @@ pub fn merge(
         effective[index] = .{};
         switch (result.result) {
             .failure => |failure| {
-                // fx cancelled the hook, so it did not fail: the cancel already shows where it happened.
+                // junket cancelled the hook, so it did not fail: the cancel already shows where it happened.
                 const notes_failure = failure.kind != .cancelled;
                 const blocks = result.on_failure == .block and caps.deny;
                 // Neither a notice nor a block reads the failure text, so it is not built.
@@ -572,7 +572,7 @@ test "merge builds no failure text for a cancelled hook that neither notes nor b
     const floor = try mergeAllocations(.pre_tool_use, &.{answered("A", .{})});
 
     try std.testing.expectEqual(floor, try mergeAllocations(.pre_tool_use, &.{failed("A", .proceed, .{ .kind = .cancelled })}));
-    // PostCompact cannot deny, so a blocking hook that fx cancelled there does not block either.
+    // PostCompact cannot deny, so a blocking hook that junket cancelled there does not block either.
     try std.testing.expectEqual(floor, try mergeAllocations(.post_compact, &.{failed("A", .block, .{ .kind = .cancelled })}));
     // A hook that blocks still builds its reason, and a real failure still builds its notice.
     try std.testing.expect(try mergeAllocations(.pre_tool_use, &.{failed("A", .block, .{ .kind = .cancelled })}) > floor);

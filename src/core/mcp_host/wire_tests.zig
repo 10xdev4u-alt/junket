@@ -1226,8 +1226,8 @@ test "every saved input of the OAuth answers target holds the length of a body t
 
 /// What a token endpoint's answer can make the engine say or do, whatever its bytes and status: every reader
 /// returns, `tokenFailure` gives exactly the words `expectedTokenFailure` gives (the answer's error code when it is
-/// non-empty and printable, with its description after ": " when it has text, and otherwise fx's own phrase for
-/// that answer), and `refreshRefusal` refuses a refresh only with one of fx's own codes, at the status it was given
+/// non-empty and printable, with its description after ": " when it has text, and otherwise junket's own phrase for
+/// that answer), and `refreshRefusal` refuses a refresh only with one of junket's own codes, at the status it was given
 /// and a status that can refuse, and with a code that `tokenFailure` shows too. The description is shown as the
 /// server sent it, because every surface that shows it escapes it.
 fn fuzzOauthAnswers(_: void, smith: *testing.Smith) anyerror!void {
@@ -1331,7 +1331,7 @@ fn fuzzChallenge(_: void, smith: *testing.Smith) anyerror!void {
     try expectSameText(c.resource_metadata, d.resource_metadata, value.len);
     try expectSameText(c.scope, d.scope, value.len);
     try testing.expectEqual(c.insufficient_scope, d.insufficient_scope);
-    // The error a server names and its description, kept for the words fx shows:
+    // The error a server names and its description, kept for the words junket shows:
     // bounded where they are kept, so a huge header can't fill a screen or a log.
     try expectSameText(c.error_code, d.error_code, discovery.max_error_bytes);
     try expectSameText(c.description, d.description, discovery.max_description_bytes);

@@ -1,4 +1,4 @@
-//! How fx resends a model request after a transient failure.
+//! How junket resends a model request after a transient failure.
 //!
 //! `src/core/recovery/` decides when to resend. This file decides what the
 //! resent request says, from what the failed attempt already delivered: a
@@ -16,14 +16,14 @@ pub const Delivery = enum {
 
 pub const ToolEvidence = enum {
     none,
-    /// The stream started a local tool call that fx never ran.
+    /// The stream started a local tool call that junket never ran.
     proven_unexecuted,
-    /// The provider ran the tool and fx admitted its result.
+    /// The provider ran the tool and junket admitted its result.
     confirmed,
     /// A provider-run tool may have run, but it only reads, so running it
     /// again is safe, and no other call from the attempt ran.
     repeatable,
-    /// A tool may have run, and fx cannot prove whether it did.
+    /// A tool may have run, and junket cannot prove whether it did.
     uncertain,
 };
 
@@ -35,7 +35,7 @@ pub const Strategy = enum {
     /// search, may have run without a result.
     repeat_read_only_tool,
     /// The resent request asks the model to reconcile the tool evidence, and
-    /// fx sends it with `tool_choice = none` so no tool can run again.
+    /// junket sends it with `tool_choice = none` so no tool can run again.
     reconcile_tool,
 };
 

@@ -272,13 +272,13 @@ test "empty length retry limit stays inside a known context window" {
     try std.testing.expectEqual(@as(?u32, null), emptyLengthRetryOutputTokens(.{ .context_window = 7 }));
 }
 
-// The raised limit after a reply was cut while calling tools, when fx chose
+// The raised limit after a reply was cut while calling tools, when junket chose
 // the first limit itself. Twice the full-window bound, so a reply that needed
-// a little more room fits, and well inside every provider limit fx has seen.
+// a little more room fits, and well inside every provider limit junket has seen.
 const cut_reply_output_tokens: u32 = 65_536;
 
 /// The output limit for the rest of a turn after a reply was cut off while
-/// calling tools, or null to keep the limit the request had. Only a limit fx
+/// calling tools, or null to keep the limit the request had. Only a limit junket
 /// chose itself goes up: no limit, when the provider's own default ran out,
 /// or its bound on a catalog limit that fills the whole context window. A
 /// catalog limit below the window is the model's own and stays.
@@ -405,7 +405,7 @@ fn ladderRank(effort: types.ReasoningEffort) ?usize {
 /// when none is below. `auto`, a model that lists no level, and a name off the
 /// ladder give `auto`, so the request names no effort and the provider uses
 /// its own default. The levels come only from the provider's data for the
-/// model; fx keeps no default level of its own. The wish itself stays saved,
+/// model; junket keeps no default level of its own. The wish itself stays saved,
 /// so a model that lists it runs at it again.
 pub fn effectiveEffortIn(listed: []const types.ReasoningEffort, wish: types.ReasoningEffort) types.ReasoningEffort {
     if (wish.isDefault() or listsEffort(listed, wish)) return wish;
@@ -461,7 +461,7 @@ fn chosenEffortRejection(
 
 /// What a model's levels say about an effort the person chose for a run.
 /// Every host decides with `effortVerdict` and applies its own rule to the
-/// answer: fx ask refuses the run, fx acp refuses the request that set the
+/// answer: junket ask refuses the run, junket acp refuses the request that set the
 /// effort, and the terminal runs the turn at the session's own effort.
 pub const EffortVerdict = union(enum) {
     /// The model lists it, or it is the default.
@@ -488,7 +488,7 @@ pub const CatalogRead = struct {
 
 /// The one decision on an effort the person chose: `catalog_read` says
 /// whether `capabilities` came from the model's catalog, or only from what
-/// fx knows without it.
+/// junket knows without it.
 pub fn effortVerdict(
     alloc: std.mem.Allocator,
     capabilities: Capabilities,
@@ -514,7 +514,7 @@ test "effortVerdict lists, refuses with a terminal-safe reason, or lets the effo
 }
 
 /// The notice for a launch effort that the model does not list: why, from
-/// `effortVerdict`, and the effort fx uses instead. Caller owns it.
+/// `effortVerdict`, and the effort junket uses instead. Caller owns it.
 pub fn unlistedEffortNotice(alloc: std.mem.Allocator, reason: []const u8, used: types.ReasoningEffort) std.mem.Allocator.Error![]u8 {
     if (used.isDefault()) return alloc.print("{s}. junket uses the model's default effort instead.", .{reason});
     return alloc.print("{s}. junket uses {s} instead.", .{ reason, used.displayLabel() });
@@ -791,7 +791,7 @@ fn ultrafastRoute(provider: model_provider.ProviderId, model: []const u8) bool {
     return provider == .gateway and std.mem.startsWith(u8, model, "openai/");
 }
 
-/// The one rule for whether fx may turn on, offer, or send Ultrafast for `model` under `provider`: the
+/// The one rule for whether junket may turn on, offer, or send Ultrafast for `model` under `provider`: the
 /// model is on the Ultrafast route and its catalog entry has the tier. A catalog entry with the tier off
 /// the route does not count, because every request for it would fail.
 pub fn ultrafastSupported(capabilities: Capabilities, provider: model_provider.ProviderId, model: []const u8) bool {
@@ -810,7 +810,7 @@ pub fn withUltrafastRule(capabilities: Capabilities, provider: model_provider.Pr
 /// catalog finished without it.
 pub const UltrafastAvailability = enum { available, missing, loading, unconfirmed };
 
-/// What fx knows about `model`'s Ultrafast mode, from one read of its capabilities. A model off the
+/// What junket knows about `model`'s Ultrafast mode, from one read of its capabilities. A model off the
 /// Ultrafast route never has it. On the route only a catalog entry can say it has none, so before that
 /// entry loads the answer is unknown.
 pub fn ultrafastAvailability(
@@ -823,10 +823,10 @@ pub fn ultrafastAvailability(
     return if (capabilities.catalog_loading) .loading else .unconfirmed;
 }
 
-/// What fx knows about a model's fast mode, with the same unknown answers as `UltrafastAvailability`.
+/// What junket knows about a model's fast mode, with the same unknown answers as `UltrafastAvailability`.
 pub const FastAvailability = enum { available, missing, loading, unconfirmed };
 
-/// What fx knows about `model`'s fast mode, from one read of its capabilities. The providers whose catalog decides
+/// What junket knows about `model`'s fast mode, from one read of its capabilities. The providers whose catalog decides
 /// fast mode are AI Gateway, Codex, and Grok. A model they do not list is unknown until the catalog finishes loading.
 /// A model the catalog lists without fast mode has none, and so does any model of another provider.
 pub fn fastAvailability(capabilities: Capabilities, provider: model_provider.ProviderId) FastAvailability {

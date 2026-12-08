@@ -1,11 +1,11 @@
 //! Agent profiles: named, saved settings for what an agent may do. Main runs
-//! in one profile, `main` unless `fx --profile` names another, and each
+//! in one profile, `main` unless `junket --profile` names another, and each
 //! subagent starts in the profile main names for it, `main` by default.
 //!
 //! A profile is a folder, `<name>/profile.json` with an optional
 //! `<name>/prompt.md`. A name resolves from the user's `~/.junket/agents/` first,
 //! then enabled mods in name order, then the repository's `.junket/agents/`, then
-//! fx's own `main` and `agent`. A mod's or repository's profile never sets the
+//! junket's own `main` and `agent`. A mod's or repository's profile never sets the
 //! permission mode, so it cannot grant itself access, and its files never
 //! resolve outside its own folder or repository.
 
@@ -51,7 +51,7 @@ pub const IgnoredReason = enum {
     mod_cannot_set_permissions,
 };
 
-/// A key a profile set that fx did not apply.
+/// A key a profile set that junket did not apply.
 pub const Ignored = struct {
     key: []const u8,
     reason: IgnoredReason,
@@ -68,7 +68,7 @@ pub const Profile = struct {
     effort: ?types.ReasoningEffort = null,
     /// Null means the agent runs under its parent's mode.
     permission_mode: ?types.PermissionMode = null,
-    /// Tool names. `*` means every tool fx has and `!name` removes one.
+    /// Tool names. `*` means every tool junket has and `!name` removes one.
     /// Set, it decides the agent's tools, even ones its parent lacks;
     /// null, the agent has its parent's.
     tools: ?[]const []const u8 = null,
@@ -87,7 +87,7 @@ pub const Entry = struct {
     source: Source,
     /// Set when `source == .mod`: the name of the mod that defines it.
     mod_name: ?[]const u8 = null,
-    /// The profile's own model, effort, and tools; null keeps the ones fx
+    /// The profile's own model, effort, and tools; null keeps the ones junket
     /// runs with.
     model: ?[]const u8 = null,
     effort: ?types.ReasoningEffort = null,
@@ -131,7 +131,7 @@ pub const Roots = struct {
     /// inside. Without it they must stay inside `project`.
     repository: ?[]const u8 = null,
 
-    /// Builds roots from the fx home and the workspace. Caller owns the
+    /// Builds roots from the junket home and the workspace. Caller owns the
     /// result through `arena`.
     pub fn init(arena: Allocator, home: ?[]const u8, workspace_root: ?[]const u8) !Roots {
         return .{
@@ -165,12 +165,12 @@ pub const Roots = struct {
 };
 
 /// The profile an agent runs in, with the memory it was loaded into. Starts as
-/// fx's `main`.
+/// junket's `main`.
 pub const Held = struct {
     arena: ?std.heap.ArenaAllocator = null,
     profile: Profile = builtin(main_name).?,
     /// The system prompt with the profile's prompt applied, or null to use
-    /// fx's own.
+    /// junket's own.
     system_prompt: ?[]const u8 = null,
 
     /// Replaces the current profile with `name` from `roots`, applying its
@@ -220,9 +220,9 @@ pub fn validName(name: []const u8) bool {
     return true;
 }
 
-/// fx's own profiles: `main` and `agent`. Neither sets tools, MCP servers,
+/// junket's own profiles: `main` and `agent`. Neither sets tools, MCP servers,
 /// or a mode, so an agent in either is a copy of the one that started it,
-/// and an instance in `main` has every tool fx has.
+/// and an instance in `main` has every tool junket has.
 pub fn builtin(name: []const u8) ?Profile {
     if (std.mem.eql(u8, name, main_name)) return .{
         .name = main_name,
@@ -368,7 +368,7 @@ pub fn systemPrompt(arena: Allocator, profile: *const Profile, base: []const u8)
 }
 
 /// Loads the profile named `name`: the user's own, then enabled mods in name
-/// order, then the repository's, then fx's. `main` is always fx's own. On
+/// order, then the repository's, then junket's. `main` is always junket's own. On
 /// failure, `failure` holds a message for the user. The result belongs to
 /// `arena`.
 pub fn load(arena: Allocator, roots: Roots, name: []const u8, failure: *?[]const u8) LoadError!Profile {
@@ -508,7 +508,7 @@ fn loadFromModRoots(arena: Allocator, mod_roots: []const ModRoot, owned_name: []
 
 fn hasProfileSettings(arena: Allocator, dir_path: []const u8, name: []const u8) Allocator.Error!bool {
     const settings_path = try std.Io.Dir.path.join(arena, &.{ dir_path, name, settings_file_name });
-    // A stat never opens the file, so a FIFO here cannot block fx.
+    // A stat never opens the file, so a FIFO here cannot block junket.
     _ = std.Io.Dir.cwd().statFile(io_mod.getIo(), settings_path, .{}) catch |err| switch (err) {
         error.FileNotFound, error.NotDir => return false,
         else => return true,
@@ -740,7 +740,7 @@ const ListScanner = struct {
 };
 
 /// Every profile main can pick, by name, with the user's own over enabled
-/// mods over the repository's over fx's. A profile that fails to load, or a
+/// mods over the repository's over junket's. A profile that fails to load, or a
 /// name defined by two or more enabled mods, is left out. The result belongs to
 /// `arena` and is sorted by name.
 pub fn list(arena: Allocator, roots: Roots) ![]Entry {
@@ -813,7 +813,7 @@ pub const CompletionList = struct {
 /// Like `list`, but bounded for completion: it reads at most
 /// `max_completion_dir_entries` folder entries and
 /// `max_completion_settings_bytes` of settings, and never reads `prompt.md`.
-/// The user's own still win over enabled mods over the repository's, fx's
+/// The user's own still win over enabled mods over the repository's, junket's
 /// `main` and `agent` are always there (unless shadowed by a mod clash), and
 /// the entries are sorted by name. Every slice of the result belongs to
 /// `alloc`.
@@ -953,7 +953,7 @@ fn freeEntries(alloc: Allocator, entries: []const Entry) void {
 }
 
 /// Returns every profile name defined by two or more enabled mods (when not
-/// shadowed by `~/.junket/agents/`), for `fx doctor`. Caller frees each element
+/// shadowed by `~/.junket/agents/`), for `junket doctor`. Caller frees each element
 /// via `ModClash.deinit` and the outer slice.
 pub fn findModClashes(alloc: Allocator, home: ?[]const u8) ![]ModClash {
     if (comptime build_options.libfx) return &.{};
@@ -1161,7 +1161,7 @@ fn fuzzProfileParse(_: void, smith: *std.testing.Smith) anyerror!void {
 
 /// Reads the profile file at `path`, up to `max_bytes`, into `arena`. It
 /// reads only a regular file, so a link to a terminal, a pipe, or a device
-/// can neither hang fx nor feed it. With `within`, the file's real path must
+/// can neither hang junket nor feed it. With `within`, the file's real path must
 /// lie inside that folder, so a link can't hand a repository's or a mod's
 /// profile a file from elsewhere on the machine.
 fn readFile(arena: Allocator, path: []const u8, max_bytes: usize, within: ?[]const u8) ![]u8 {
@@ -1398,7 +1398,7 @@ test "a profile whose model has a control byte or only spaces is refused, and a 
     try testing.expectEqualStrings("openai/gpt-5", loaded.model.?);
 }
 
-test "fx's main and agent profiles decide nothing, so an agent in either copies its parent" {
+test "junket's main and agent profiles decide nothing, so an agent in either copies its parent" {
     const main = builtin(main_name).?;
     const agent = builtin(agent_name).?;
     try testing.expect(allowsTool(&main, "subagent", &toolbox.default_behind));
@@ -1491,7 +1491,7 @@ test "a profile decides toolbox's open and search as the tools they replaced" {
     try testing.expect(allowsTool(&no_skills, "capability_search", &toolbox.default_behind));
 }
 
-test "a profile's prompt adds to fx's prompt, or replaces it when the profile says so" {
+test "a profile's prompt adds to junket's prompt, or replaces it when the profile says so" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -1534,7 +1534,7 @@ fn writeTestProfile(dir: std.Io.Dir, sub_path: []const u8, json: []const u8) !vo
     try file.writeStreamingAll(io_mod.getIo(), json);
 }
 
-test "a name resolves from the user's profiles, then the repository's, then fx's" {
+test "a name resolves from the user's profiles, then the repository's, then junket's" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -1610,7 +1610,7 @@ fn findEntry(entries: []const Entry, name: []const u8) ?Entry {
     return null;
 }
 
-test "completion keeps the user's profiles over the repository's and fx's, sorted, in memory the caller owns" {
+test "completion keeps the user's profiles over the repository's and junket's, sorted, in memory the caller owns" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

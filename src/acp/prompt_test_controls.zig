@@ -23,7 +23,7 @@ pub fn noteReapBeforeJoin() void {
     if (comptime build_options.libfx) return;
     const control = terminalControls() orelse permissionControls() orelse return;
     // The marker only tells a test that the reap came first, and nothing
-    // waits here, so fx goes on when it cannot be written.
+    // waits here, so junket goes on when it cannot be written.
     hold_marker.write(control.reap_ready_path, "reap_before_join") catch {};
 }
 

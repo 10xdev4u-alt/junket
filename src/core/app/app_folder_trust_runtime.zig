@@ -161,7 +161,7 @@ pub const busy_line = "/trust is still reading or saving. Wait for it to finish.
 pub fn run(app: anytype, state: *State, rest: []const u8, hooks_enabled: bool) !void {
     const words = std.mem.trim(u8, rest, " \t");
     if (words.len > 0 and !std.mem.eql(u8, words, "yes")) return notice(app, .warning, usage_line);
-    // Trust comes only from the person: fx's own agent gets no list and no grant, of hooks or of .mcp.json servers,
+    // Trust comes only from the person: junket's own agent gets no list and no grant, of hooks or of .mcp.json servers,
     // with hooks on or off. This is the one check on this path, and it comes before any file is read.
     if (hooks_trust.refusedForAgent(io_mod.getenv("AI_AGENT"))) return notice(app, .warning, agent_line);
     if (state.running()) return notice(app, .warning, busy_line);
@@ -430,7 +430,7 @@ test "/trust yes refuses hooks that changed after /trust listed them, and saves 
     try testing.expect(!folder.trustFileExists());
 }
 
-test "/trust inside fx's own agent is refused before it reads a hook file, and other words get the usage line" {
+test "/trust inside junket's own agent is refused before it reads a hook file, and other words get the usage line" {
     const alloc = testing.allocator;
     var folder = try TestFolder.init(alloc);
     defer folder.deinit(alloc);
@@ -456,7 +456,7 @@ test "/trust inside fx's own agent is refused before it reads a hook file, and o
     try testing.expectEqualStrings(usage_line, app.last());
 }
 
-test "/trust with hooks off inside fx's own agent is refused, and trusts no .mcp.json server" {
+test "/trust with hooks off inside junket's own agent is refused, and trusts no .mcp.json server" {
     const alloc = testing.allocator;
     var folder = try TestFolder.init(alloc);
     defer folder.deinit(alloc);
@@ -476,7 +476,7 @@ test "/trust with hooks off inside fx's own agent is refused, and trusts no .mcp
     try testing.expect(!folder.settingsFileExists());
 }
 
-test "/trust with hooks on and nothing waiting inside fx's own agent is refused, and /trust yes after a person's list too" {
+test "/trust with hooks on and nothing waiting inside junket's own agent is refused, and /trust yes after a person's list too" {
     const alloc = testing.allocator;
     var folder = try TestFolder.init(alloc);
     defer folder.deinit(alloc);

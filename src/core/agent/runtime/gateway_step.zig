@@ -55,7 +55,7 @@ const InvocationAdmission = struct {
 /// compaction, and the requests beside a turn, such as titles and cache
 /// warming. Safety reviews send from tool admission, outside this path. Once
 /// a close saved the turns, each of them holds where its connection opens
-/// (`net_proxy.open`), with every other request fx sends.
+/// (`net_proxy.open`), with every other request junket sends.
 pub fn streamModelCompletion(
     provider: agent_stream_provider.Provider,
     alloc: Allocator,
@@ -504,7 +504,7 @@ test "the trace names the provider of a finished and a failed call" {
     try std.testing.expect(calls[1].isError());
 }
 
-/// The provider's words for `/trace`, clipped the way fx shows them, with
+/// The provider's words for `/trace`, clipped the way junket shows them, with
 /// the credential this call sent masked. Not every provider masks its error
 /// body, a provider can quote the request's key back, and trace output gets
 /// pasted into chats, so this masks it for every provider: in the body, and

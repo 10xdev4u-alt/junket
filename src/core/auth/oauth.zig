@@ -9,7 +9,7 @@ const url_authority = @import("../shared/url_authority.zig");
 const Allocator = std.mem.Allocator;
 
 // Sign in with Vercel supports exactly openid, email, profile and offline_access,
-// and silently filters anything else. fx only needs identity plus a refresh token,
+// and silently filters anything else. junket only needs identity plus a refresh token,
 // so it asks for those two and nothing more. An earlier `use:ai-gateway` entry was
 // never a real scope: it was dropped on every grant and bought nothing.
 pub const default_scope = "openid offline_access";
@@ -134,8 +134,8 @@ pub const TokenTypeHint = enum {
 /// Whether a refresh forced by a 401 for `rejected_token` rotates a saved
 /// login that holds `saved_access_token`, and is `saved_expired` when past
 /// its refresh deadline: only while it still holds the rejected token or is
-/// past that deadline. Otherwise another fx already replaced it, and rotating
-/// again would make the token every other fx holds fail too
+/// past that deadline. Otherwise another junket already replaced it, and rotating
+/// again would make the token every other junket holds fail too
 /// (`tests/tla/auth/SharedLoginRefresh.tla` NoRedundantRotation).
 pub fn rejectedLoginRotates(saved_access_token: []const u8, rejected_token: []const u8, saved_expired: bool) bool {
     return saved_expired or std.mem.eql(u8, saved_access_token, rejected_token);
@@ -982,7 +982,7 @@ test "a reduced grant names the scope the issuer withheld" {
         "offline_access",
         missingGrantedScope("openid offline_access", "openid").?,
     );
-    // The scope fx used to request was never advertised, so every grant dropped it.
+    // The scope junket used to request was never advertised, so every grant dropped it.
     try std.testing.expectEqualStrings(
         "use:ai-gateway",
         missingGrantedScope("openid offline_access use:ai-gateway", "openid offline_access").?,
@@ -1182,7 +1182,7 @@ test "every saved input of the oauth_reply_secrets fuzz target starts with the l
 
 /// Builds a reply from a fuzzed recipe, three bytes a field, in which only
 /// the secret fields carry the marker; one byte left over cuts the reply
-/// short. Then parses it every way fx parses a reply. Whether a parse
+/// short. Then parses it every way junket parses a reply. Whether a parse
 /// succeeds, refuses the reply, or finds no JSON, no block it gives back may
 /// still hold the marker.
 fn fuzzReplySecrets(_: void, smith: *std.testing.Smith) anyerror!void {

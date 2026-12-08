@@ -212,13 +212,13 @@ fn handleSandboxCommand(app: anytype, rest: []const u8) !void {
         try app.writeDomainNotice(.{ .topic = "", .tone = .@"error", .body = "usage: /sandbox setup" }, true);
         return;
     }
-    // fx in WebAssembly has no remote runner, so it carries none of the setup code.
+    // junket in WebAssembly has no remote runner, so it carries none of the setup code.
     if (comptime host_target.is_wasm) {
         try app.writeDomainNotice(.{ .topic = "sandbox", .tone = .neutral, .body = "Remote commands are not available in this build of junket." }, true);
         return;
     }
     const App = @TypeOf(app.*);
-    // The profile is read now, not at startup, so `fx config set` takes effect without a restart.
+    // The profile is read now, not at startup, so `junket config set` takes effect without a restart.
     var settings = (if (comptime @hasField(App, "home_dir"))
         config_runtime.loadProfileSettingsFromHome(app.alloc, app.home_dir, app.workspace_root)
     else
@@ -602,7 +602,7 @@ pub fn Handlers(comptime App: type) type {
         }
 
         /// `/close` closes the instance on screen; closing the last one ends
-        /// fx.
+        /// junket.
         fn commandCloseInstance(ctx: *anyopaque) !void {
             const app: *App = @ptrCast(@alignCast(ctx));
             if (comptime !@hasDecl(App, "closeInstanceOnScreen")) return;
@@ -1160,7 +1160,7 @@ pub fn Handlers(comptime App: type) type {
             try runHookVerbs(app, rest);
         }
 
-        /// Runs the `fx hook` verbs, the same code the CLI runs, and shows what they print in the transcript:
+        /// Runs the `junket hook` verbs, the same code the CLI runs, and shows what they print in the transcript:
         /// each stdout line as a neutral notice, each stderr line as a warning. `/hook` alone lists the hooks.
         fn runHookVerbs(app: *App, rest: []const u8) !void {
             const alloc = app.alloc;
@@ -1202,7 +1202,7 @@ pub fn Handlers(comptime App: type) type {
             app.shell.render_requests.request(.footer);
         }
 
-        /// Whether this app runs hooks: the `experimental.hooks` setting that `fx hook list` reads.
+        /// Whether this app runs hooks: the `experimental.hooks` setting that `junket hook list` reads.
         fn hooksEnabled(app: *App) bool {
             if (app.user_hooks) |*hooks_runtime| return hooks_runtime.enabled;
             return false;
@@ -1229,7 +1229,7 @@ pub fn Handlers(comptime App: type) type {
                 return;
             }
             // `/mcp` alone opens the menu, and `/mcp VERB` runs the verbs
-            // `fx mcp` has. The router trimmed `rest` and kept a blank after
+            // `junket mcp` has. The router trimmed `rest` and kept a blank after
             // a `\`, which is part of the last word.
             if (rest.len > 0) return app.runMcpVerbs(rest);
             closeFooterMenus(app);
@@ -1249,7 +1249,7 @@ pub fn Handlers(comptime App: type) type {
             }
             if (comptime !@hasField(App, "mcp")) return;
             // Every app with MCP has the /trust state; /trust grants trust only through it, after its check that the
-            // person, not fx's own agent, asks.
+            // person, not junket's own agent, asks.
             if (comptime !@hasField(App, "folder_trust")) return;
             // The hook part runs on its own thread, and the tick shows what it found (collectFolderTrustFacts).
             try app_folder_trust_runtime.run(app, &app.folder_trust, rest, hooksEnabled(app));
@@ -2370,7 +2370,7 @@ fn themeCatalog(app: anytype, held: *?themes.Catalog) !*const themes.Catalog {
 }
 
 /// `/theme <name>` applies a theme now and saves it as the `theme` setting,
-/// as `fx config set theme <name>` does. Bare `/theme` names the current
+/// as `junket config set theme <name>` does. Bare `/theme` names the current
 /// theme and the choices. A theme file that does not load says why, and the
 /// current theme stays.
 fn handleThemeCommand(app: anytype, rest: []const u8) !void {
@@ -2446,7 +2446,7 @@ fn handleThemeCommand(app: anytype, rest: []const u8) !void {
     };
 
     if (parsed == .named and !named_applied) {
-        // fx applies a named theme only in a terminal of its own mode.
+        // junket applies a named theme only in a terminal of its own mode.
         const mode = if (shared_theme.current().light) "light" else "dark";
         const body = try app.alloc.print("{f} · not a {s} theme, so junket shows its own colors in this {s} terminal", .{ text_utils.terminalSafe(value), mode, mode });
         defer app.alloc.free(body);
@@ -4020,7 +4020,7 @@ test "/theme says junket shows its own colors while the active name does not loa
     defer io_mod.resetEnvironForTest();
     defer shared_theme.setSource(null, .none);
 
-    // As after a startup whose settings name a theme this fx does not have.
+    // As after a startup whose settings name a theme this junket does not have.
     shared_theme.setSource("nope", .none);
     var app = ThemeCommandTestApp{ .alloc = alloc };
     defer app.deinit();

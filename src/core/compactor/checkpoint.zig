@@ -156,7 +156,7 @@ pub const Payload = struct {
     /// wrote one: requests to that model send it in place of the compacted
     /// turns, and requests to any other model read the rest of this payload.
     provider: ?ProviderBlock = null,
-    /// The runtime context the requests after fx's own summary are sent
+    /// The runtime context the requests after junket's own summary are sent
     /// with, one system message text each, when the summary starts a new
     /// copy. Later requests send it unchanged, so nothing after the summary
     /// changes (D94). Empty when the copy is kept elsewhere: in `provider`'s
@@ -165,7 +165,7 @@ pub const Payload = struct {
     /// The toolbox menu the conversation sent before this compaction, which
     /// every later request sends unchanged (D103,
     /// `tests/tla/toolbox/Toolbox.tla` MenuFixed). Null in checkpoints written
-    /// before it, and for a conversation that sent none; an older fx ignores
+    /// before it, and for a conversation that sent none; an older junket ignores
     /// it.
     toolbox_menu: ?ToolboxMenu = null,
 };
@@ -199,7 +199,7 @@ pub const ProviderBlock = struct {
     /// The reply's parts as its provider replay records them.
     parts_json: []const u8,
     /// How many whole turns the compaction kept right after the block. Their
-    /// reasoning from any other model goes as text: that model reads fx's
+    /// reasoning from any other model goes as text: that model reads junket's
     /// summary in place of the block, so the reasoning would follow a prefix
     /// it was never written after (ProviderCompaction.tla KeptAfterBlock).
     kept_turns: usize = 0,
@@ -213,7 +213,7 @@ pub const ProviderBlock = struct {
     reasoning_anchor: ?[]const u8 = null,
 
     /// Leaves out an absent anchor, so a block without one keeps the bytes an
-    /// fx from before anchors wrote.
+    /// junket from before anchors wrote.
     pub fn jsonStringify(self: ProviderBlock, writer: anytype) !void {
         try writer.beginObject();
         inline for (.{ "provider", "model", "text", "parts_json", "kept_turns", "runtime_context" }) |name| {
@@ -228,14 +228,14 @@ pub const ProviderBlock = struct {
     }
 };
 
-/// The provider block a checkpoint holds, or null for fx's own summary.
+/// The provider block a checkpoint holds, or null for junket's own summary.
 pub fn providerBlock(arena: Allocator, summary: []const u8) Allocator.Error!?ProviderBlock {
     const payload = try parse(arena, summary) orelse return null;
     return payload.provider;
 }
 
 /// The runtime context a checkpoint keeps for the requests after it: its
-/// provider block's, or the one fx's own summary saved. Empty when it keeps
+/// provider block's, or the one junket's own summary saved. Empty when it keeps
 /// none, as in a checkpoint written before either field. `arena` owns the
 /// result.
 pub fn savedRuntimeContext(arena: Allocator, summary: []const u8) Allocator.Error![]const []const u8 {
@@ -346,7 +346,7 @@ pub fn parseLegacyState(arena: Allocator, ref: LegacyStateRef, bytes: []const u8
 pub fn parse(arena: Allocator, summary: []const u8) Allocator.Error!?Payload {
     if (!isPayload(summary)) return null;
     // `encode` writes every text as a JSON string: each is UTF-8, cut only at
-    // a character boundary, so text saved as an array of numbers is not fx's.
+    // a character boundary, so text saved as an array of numbers is not junket's.
     const payload = json_decode.text_only.parseFromSliceLeaky(Payload, arena, summary[marker.len..], .{
         .allocate = .alloc_always,
         .ignore_unknown_fields = true,
@@ -749,7 +749,7 @@ test "a provider block keeps the request effort it was written at, and an older 
     const arena = arena_state.allocator();
     const runtime_context = [_][]const u8{"ctx"};
     const block: ProviderBlock = .{ .provider = "gateway", .model = "openai/gpt-6.1-sol", .parts_json = "[]", .kept_turns = 2, .runtime_context = &runtime_context };
-    // The bytes an fx from before the anchor wrote for this block, and still
+    // The bytes a junket from before the anchor wrote for this block, and still
     // writes for a block without one.
     const older = "{\"provider\":\"gateway\",\"model\":\"openai/gpt-6.1-sol\",\"text\":\"\",\"parts_json\":\"[]\",\"kept_turns\":2,\"runtime_context\":[\"ctx\"]}";
     var plain: std.Io.Writer.Allocating = .init(arena);
@@ -894,7 +894,7 @@ test "a checkpoint keeps the conversation's toolbox menu, and one written before
     try testing.expectEqualStrings("lead\n- review", kept.text);
     try testing.expectEqual(std.math.maxInt(u64), kept.entries_hash);
 
-    // An fx from before the field wrote the same bytes without it: it reads
+    // A junket from before the field wrote the same bytes without it: it reads
     // with no menu, and written again keeps every other field's bytes.
     const new_bytes = try encode(arena, without);
     const null_field = ",\"toolbox_menu\":null";
@@ -986,7 +986,7 @@ test "a payload saved before the summary kept a runtime context reads the same, 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const empty_field = ",\"runtime_context\":[]";
-    // fx before the field wrote these same bytes without it.
+    // junket before the field wrote these same bytes without it.
     const current = try encode(arena, sample_payload);
     const at = std.mem.find(u8, current, empty_field).?;
     const older = try std.mem.concat(arena, u8, &.{ current[0..at], current[at + empty_field.len ..] });

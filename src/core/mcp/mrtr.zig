@@ -29,11 +29,11 @@ pub const Error = error{
     InvalidInputRequired,
     InvalidInputResponses,
     UnsupportedInputRequest,
-    /// A question whose mode fx cannot take, such as the URL question of a 2025-03-26 or 2025-06-18 server. It stays its
+    /// A question whose mode junket cannot take, such as the URL question of a 2025-03-26 or 2025-06-18 server. It stays its
     /// own error, so the user hears `elicitation_interaction.declinedText`'s words for it, and not a form's.
     UnsupportedMode,
     MetadataLimitExceeded,
-    /// A URL question whose URL fx cannot read, or will not open (`elicitation.classifyUrl`): the user hears which.
+    /// A URL question whose URL junket cannot read, or will not open (`elicitation.classifyUrl`): the user hears which.
     InvalidUrl,
     InsecureUrl,
 } || Allocator.Error || std.Io.Writer.Error;
@@ -505,7 +505,7 @@ test "a question whose mode junket cannot take stays one error, and every other 
     const url = "\"message\":\"m\",\"url\":\"https://example.test/x\",\"elicitationId\":\"e\"";
     const Case = struct { wire: elicitation.Wire, params: []const u8, want: []const u8 };
     const cases = [_]Case{
-        // A 2025-03-26 and 2025-06-18 server has no modes: a -32042 URL question and an explicit mode are not for fx.
+        // A 2025-03-26 and 2025-06-18 server has no modes: a -32042 URL question and an explicit mode are not for junket.
         .{ .wire = .legacy_mcp_2025_06, .params = "{\"mode\":\"url\"," ++ url ++ "}", .want = "UnsupportedMode" },
         .{ .wire = .legacy_mcp_2025_06, .params = "{\"mode\":\"form\"," ++ form ++ "}", .want = "UnsupportedMode" },
         .{ .wire = .modern_mcp, .params = "{\"mode\":\"banana\"," ++ form ++ "}", .want = "UnsupportedMode" },
@@ -652,7 +652,7 @@ test "a round of the engine's slices gets the answer the text form gets at the c
         try expectAnswer(case.expected, object, "");
         try expectAnswer(case.expected, "", object);
     }
-    // A name of 256 bytes in an object fx does not read is kept, and one of 257 is not, written plain or with escapes.
+    // A name of 256 bytes in an object junket does not read is kept, and one of 257 is not, written plain or with escapes.
     for ([_]struct { piece: []const u8, count: usize, expected: []const u8 }{
         .{ .piece = "k", .count = 256, .expected = "ok" },
         .{ .piece = "k", .count = 257, .expected = "MetadataLimitExceeded" },

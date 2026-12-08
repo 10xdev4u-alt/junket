@@ -1,4 +1,4 @@
-//! `fx config schema`: a JSON Schema for the profile `settings.json` or a
+//! `junket config schema`: a JSON Schema for the profile `settings.json` or a
 //! project `.junket.json`, built from the settings list so editors can complete
 //! and check those files. github.com/10xdev4u-alt/junket serves a copy at each file's `$id`.
 
@@ -67,7 +67,7 @@ fn includes(place: Place, key: settings_keys.Key) bool {
 }
 
 /// `type`, `properties` for every key that may appear in `place`, and no
-/// other keys: the same ones `fx doctor` reports as unknown.
+/// other keys: the same ones `junket doctor` reports as unknown.
 fn writeObjectBody(jw: *std.json.Stringify, place: Place) !void {
     try field(jw, "type", "object");
     try jw.objectField("properties");
@@ -161,7 +161,7 @@ fn writeKey(jw: *std.json.Stringify, key: settings_keys.Key) !void {
         .object => try field(jw, "type", "object"),
         .shortcuts => {
             // Chord names are not listed here: the key grammar decides which are valid,
-            // and fx checks each name when it loads the profile.
+            // and junket checks each name when it loads the profile.
             try field(jw, "type", "object");
             try jw.objectField("propertyNames");
             try jw.beginObject();
@@ -186,7 +186,7 @@ fn writeKey(jw: *std.json.Stringify, key: settings_keys.Key) !void {
             try field(jw, "$ref", "#/$defs/workspace");
             try jw.endObject();
         },
-        // No value is valid: fx refuses a file that sets the key.
+        // No value is valid: junket refuses a file that sets the key.
         .refused => {
             try jw.objectField("not");
             try jw.beginObject();
@@ -201,7 +201,7 @@ fn field(jw: *std.json.Stringify, name: []const u8, value: []const u8) !void {
     try jw.write(value);
 }
 
-/// One `shortcuts` value: an fx command line as a string, or a saved model
+/// One `shortcuts` value: a junket command line as a string, or a saved model
 /// preset object with exactly the four preset fields.
 fn writeShortcutDef(jw: *std.json.Stringify) !void {
     try jw.beginObject();

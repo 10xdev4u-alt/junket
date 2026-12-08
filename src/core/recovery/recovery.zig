@@ -1,13 +1,13 @@
 //! Recovery for one model request.
 //!
-//! fx reports what happened to a request through `step`, and `step` answers
+//! junket reports what happened to a request through `step`, and `step` answers
 //! with a `Plan`: save a record, send the request, replace the status line, or
-//! finish. The module decides and fx acts. It performs no I/O, reads no clock,
+//! finish. The module decides and junket acts. It performs no I/O, reads no clock,
 //! starts no thread, keeps no global state, and never allocates, so the same
 //! events at the same times always produce the same plans.
 //!
 //! Only `succeeded` finishes a request successfully. `user_cancel` ends it, an
-//! `fx ask` retry budget (`retry_budget_ms`) ends it
+//! `junket ask` retry budget (`retry_budget_ms`) ends it
 //! (`tests/tla/recovery/Recovery.tla` BudgetEnds), and so does a start that
 //! counts `crash_loop_after` crashes of its turn (CrashLoopStops). Otherwise
 //! every failure waits: for time, or for the user when only they can fix it
@@ -25,7 +25,7 @@
 const std = @import("std");
 
 /// The one entry point. `now_ms` is `std.Io.Clock.boot` in milliseconds,
-/// which keeps counting while the machine sleeps. fx carries out the plan's
+/// which keeps counting while the machine sleeps. junket carries out the plan's
 /// fields in declaration order and reports what happens as later events.
 pub fn step(state: *State, event: Event, now_ms: u64) Plan {
     return switch (event) {
@@ -41,9 +41,9 @@ pub fn step(state: *State, event: Event, now_ms: u64) Plan {
     };
 }
 
-/// What fx reports.
+/// What junket reports.
 pub const Event = union(enum) {
-    /// A new request, or one a previous fx process was running.
+    /// A new request, or one a previous junket process was running.
     start: Start,
     /// The first byte of the current send's response arrived.
     responding,
@@ -54,18 +54,18 @@ pub const Event = union(enum) {
     tick,
     /// Enter, a successful sign-in, or a picker choice that retries.
     user_continue,
-    /// The sign-in fx opened for this request closed without a new login,
+    /// The sign-in junket opened for this request closed without a new login,
     /// for example because its code expired. The saved login may still
     /// work, so a request that waits for a sign-in tries it once now.
     sign_in_closed,
-    /// Esc, or quitting fx.
+    /// Esc, or quitting junket.
     user_cancel,
-    /// SIGHUP or SIGTERM: fx is exiting, and the request resumes next launch.
+    /// SIGHUP or SIGTERM: junket is exiting, and the request resumes next launch.
     closing,
 };
 
 pub const Start = struct {
-    /// A record saved by a previous fx process; null starts a new request,
+    /// A record saved by a previous junket process; null starts a new request,
     /// or resumes one that had no request in flight.
     resume_from: ?Record = null,
     /// The request uses the Fast route, so dropping Fast is a real option.
@@ -74,14 +74,14 @@ pub const Start = struct {
     /// the death this start resumes from. At `crash_loop_after` the request
     /// ends as a crash loop before anything is decoded, saved, or sent.
     crashes: u8 = 0,
-    /// The request continues a turn that fx stopped between steps for its
+    /// The request continues a turn that junket stopped between steps for its
     /// host's restart, at the save before this send, so nothing went out for
     /// it. The record's questions still apply; then the planned send goes out
     /// with no new attempt and nothing on the status line
     /// (`tests/tla/recovery/Recovery.tla` NoFalseAlarm).
     continues: bool = false,
     /// Optional retry budget in milliseconds from the request's first failure;
-    /// null keeps retrying transient failures without a time cap. Only `fx ask`
+    /// null keeps retrying transient failures without a time cap. Only `junket ask`
     /// sets this (`tests/tla/recovery/Recovery.tla` BudgetEnds).
     retry_budget_ms: ?u64 = null,
 };
@@ -95,7 +95,7 @@ pub const Failure = struct {
     /// send carried, as a provider the AI Gateway falls back to that takes
     /// none does. Sending again without them is then a real option.
     updates_refused: bool = false,
-    /// fx's own words for what failed, such as a custom connection that sent
+    /// junket's own words for what failed, such as a custom connection that sent
     /// no first response within its bound. The status line shows them in
     /// place of the kind's name until the next failure. Borrowed for the
     /// `step` call; text longer than `max_cause_text_bytes` is left out. The
@@ -119,17 +119,17 @@ pub const Failure = struct {
         quota,
         daily_limit,
         content_filter,
-        /// The server answered with a stream fx could not read. Waits and
+        /// The server answered with a stream junket could not read. Waits and
         /// resends as `dropped` does, under its own name.
         unreadable,
-        /// The gateway refused a login that fx had just refreshed, so the
+        /// The gateway refused a login that junket had just refreshed, so the
         /// login itself is good. Waits and resends as `server` does, under
         /// its own name, and never drops Fast: Fast is not the problem.
         refused,
     };
 };
 
-/// What the module asks fx to do, in field order.
+/// What the module asks junket to do, in field order.
 pub const Plan = struct {
     /// Persist, replacing any saved record.
     save: ?Record = null,
@@ -154,13 +154,13 @@ pub const Send = packed struct {
 /// saved, and the request ends as `cancelled` does.
 pub const Finish = enum { succeeded, cancelled, failed, crash_loop };
 
-/// Opaque saved state. fx stores the bytes and hands them back unchanged.
+/// Opaque saved state. junket stores the bytes and hands them back unchanged.
 pub const Record = [32]u8;
 
 /// What the status line shows.
 pub const Status = struct {
     kind: Kind,
-    /// Set when `kind` is `need_user`; tells fx which prompt to show.
+    /// Set when `kind` is `need_user`; tells junket which prompt to show.
     need: ?Need = null,
     /// Canonical wording, shared by every host.
     text: Text = .{},
@@ -194,7 +194,7 @@ pub const Text = struct {
     }
 };
 
-/// One request's recovery state. fx holds it and passes it to `step`, but
+/// One request's recovery state. junket holds it and passes it to `step`, but
 /// never reads or writes its fields. `State{}` comes before the first `start`.
 pub const State = struct {
     phase: Phase = .idle,
@@ -214,7 +214,7 @@ pub const State = struct {
     offline_step: u8 = 0,
     /// Jitter state, seeded from `now_ms` at `start` so replays stay exact.
     seed: u32 = 1,
-    /// Request time carried over from earlier fx processes.
+    /// Request time carried over from earlier junket processes.
     carried_ms: u32 = 0,
     /// When this process started or resumed the request.
     started_ms: u64 = 0,
@@ -226,7 +226,7 @@ pub const State = struct {
     no_effort_updates: bool = false,
     flowing: bool = false,
     retry_label: RetryLabel = .after_failure,
-    /// Key of the status line fx is showing; 0 means clear.
+    /// Key of the status line junket is showing; 0 means clear.
     shown: u32 = 0,
     /// When the current wait for a sign-in began. A resend that fails the
     /// same way keeps it, so the status counts the whole wait.
@@ -235,7 +235,7 @@ pub const State = struct {
     polling: bool = false,
     /// The user continued while that resend was on the wire.
     continue_pending: bool = false,
-    /// Optional budget in milliseconds from `first_failure_ms` (`fx ask`).
+    /// Optional budget in milliseconds from `first_failure_ms` (`junket ask`).
     retry_budget_ms: ?u64 = null,
     /// When the first failure of this request happened, for `retry_budget_ms`.
     first_failure_ms: ?u64 = null,
@@ -268,7 +268,7 @@ const jitter_floor_percent: u32 = 80;
 /// host that asks a copy of `State` how it would send next can look this far
 /// ahead.
 pub const escalate_after: u8 = 3;
-/// Abrupt deaths of one turn, at any point in it, after which fx stops the
+/// Abrupt deaths of one turn, at any point in it, after which junket stops the
 /// turn. A close or a yield is not one (`tests/tla/recovery/Recovery.tla`
 /// CrashLoopStops).
 pub const crash_loop_after: u8 = 3;
@@ -284,12 +284,12 @@ pub fn stopsTurn(crashes: u8) bool {
 
 /// How a turn's last run ended, as its host read it back.
 pub const Stop = enum {
-    /// fx died with the turn running: a crash or a kill.
+    /// junket died with the turn running: a crash or a kill.
     crash,
-    /// fx closed the turn: SIGHUP, SIGTERM, a terminal hang-up, or a host
+    /// junket closed the turn: SIGHUP, SIGTERM, a terminal hang-up, or a host
     /// that cut the turn off at its own deadline.
     close,
-    /// fx stopped the turn between steps for its host's restart.
+    /// junket stopped the turn between steps for its host's restart.
     yield,
 };
 
@@ -321,7 +321,7 @@ const short_columns = 46;
 /// connection's longest one is 147 bytes: a 64-byte name, a bound such as
 /// `86399999 ms`, and its setting.
 pub const max_cause_text_bytes = 160;
-/// Default retry budget for `fx ask`: 5 minutes from the request's first
+/// Default retry budget for `junket ask`: 5 minutes from the request's first
 /// failure (`tests/tla/recovery/Recovery.tla` BudgetEnds).
 pub const default_retry_budget_ms: u64 = 5 * 60 * 1_000;
 /// Shortest budget `JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS` may set.
@@ -413,7 +413,7 @@ fn onFailed(state: *State, failure: Failure, now_ms: u64) Plan {
     state.continue_pending = false;
     return switch (failure.kind) {
         // A sign-in wait's own resend that fails on the way says nothing
-        // about the login, so the request waits for the sign-in again and fx
+        // about the login, so the request waits for the sign-in again and junket
         // opens no second one (`tests/tla/recovery/Recovery.tla`
         // PollKeepsSignIn). After a sign-in that finished while it was on
         // the wire, it is an ordinary failure: a short wait, then a resend
@@ -470,7 +470,7 @@ fn onTick(state: *State, now_ms: u64) Plan {
 
 /// Whether a user's answer would change anything now: `user_continue`
 /// answers a wait for the user, or waits for the answer of a sign-in resend
-/// on the wire, and `sign_in_closed` resends a wait for a sign-in. fx traces
+/// on the wire, and `sign_in_closed` resends a wait for a sign-in. junket traces
 /// an answer that would not, since that drops what the user did.
 pub fn usesAnswer(state: *const State, event: Event) bool {
     return switch (event) {
@@ -484,7 +484,7 @@ pub fn usesAnswer(state: *const State, event: Event) bool {
 /// the resend on the wire, or the one at the end of the wait. Null for the
 /// first send, a send the user's answer or sign-in made, a compacted request,
 /// which is a new request rather than a resend, a wait for the user, and an
-/// idle request. fx names it on a failed call's line in Ctrl+O.
+/// idle request. junket names it on a failed call's line in Ctrl+O.
 pub fn nextAutomaticTry(state: *const State) ?u16 {
     return switch (state.phase) {
         .sending => if (state.attempt > 1 and !state.polling and resendsOnItsOwn(state.retry_label)) state.attempt else null,
@@ -502,7 +502,7 @@ fn resendsOnItsOwn(label: RetryLabel) bool {
     };
 }
 
-/// The try number of the request's latest send, counted across the fx
+/// The try number of the request's latest send, counted across the junket
 /// processes it ran in, as the status line names it: a resumed request
 /// goes on from the try that was cut off.
 pub fn currentTry(state: *const State) u16 {
@@ -583,7 +583,7 @@ fn sendPlanned(state: *State, now_ms: u64) Plan {
 }
 
 /// A transient failure waits before the next send, unless a budgeted host
-/// (`fx ask`) would pass its budget (`tests/tla/recovery/Recovery.tla`
+/// (`junket ask`) would pass its budget (`tests/tla/recovery/Recovery.tla`
 /// NoHotRetry, BudgetEnds).
 fn waitAfter(state: *State, failure: Failure, now_ms: u64) Plan {
     if (state.first_failure_ms == null) state.first_failure_ms = now_ms;
@@ -688,8 +688,8 @@ fn waitForSignInAgain(state: *State, now_ms: u64) Plan {
 }
 
 /// Resends while waiting for a sign-in, in case the saved login works again:
-/// the gateway stopped refusing it, or another fx process signed in. The
-/// send keeps the sign-in status, so fx opens no second sign-in for it
+/// the gateway stopped refusing it, or another junket process signed in. The
+/// send keeps the sign-in status, so junket opens no second sign-in for it
 /// (`tests/tla/recovery/Recovery.tla` SignInPoll, StatusHonest). A failure
 /// the same way waits again.
 fn poll(state: *State, now_ms: u64) Plan {
@@ -741,7 +741,7 @@ fn resendAfterSignIn(state: *State, now_ms: u64) Plan {
     return sendNow(state, now_ms, .{});
 }
 
-/// Records the failure the status line names, with fx's own words for it
+/// Records the failure the status line names, with junket's own words for it
 /// when they fit.
 fn noteCause(state: *State, kind: Failure.Kind, cause_text: ?[]const u8) void {
     state.cause = kind;
@@ -789,7 +789,7 @@ fn jittered(state: *State, base_ms: u32) u32 {
     return @intCast(@as(u64, base_ms) * percent / 100);
 }
 
-/// Time since the request's first send, across relaunches. Time while no fx
+/// Time since the request's first send, across relaunches. Time while no junket
 /// process was running is not counted, since the record holds no clock values.
 fn elapsedMs(state: *const State, now_ms: u64) u64 {
     return @as(u64, state.carried_ms) +| (now_ms -| state.started_ms);
@@ -800,7 +800,7 @@ fn elapsedMs(state: *const State, now_ms: u64) u64 {
 /// The status line's name for a reply the content filter blocked.
 const content_filter_name = "Blocked by the content filter";
 
-/// The status line's name for what failed: fx's own words for it, else its
+/// The status line's name for what failed: junket's own words for it, else its
 /// kind's. Null for a kind the status line names in its question instead,
 /// and when nothing failed. Borrows `state`.
 fn causeName(state: *const State) ?[]const u8 {
@@ -977,7 +977,7 @@ fn show(state: *State, status: Status) Status {
     return status;
 }
 
-/// Emits the status only when its text changed since fx last showed one.
+/// Emits the status only when its text changed since junket last showed one.
 fn refresh(state: *State, status: Status) Plan {
     const key = statusKey(&status);
     if (key == state.shown) return .{};
@@ -1033,7 +1033,7 @@ pub fn closedCleanly(record: Record) bool {
     return state.flags.clean_exit;
 }
 
-/// Need bytes older fx wrote for questions this version no longer asks: 6 was
+/// Need bytes older junket wrote for questions this version no longer asks: 6 was
 /// the crash-loop question, 7 the day-old one. A record waiting on one of them
 /// resends at once.
 const retired_need_bytes = [_]u8{ 6, 7 };
@@ -1277,7 +1277,7 @@ test "a resend after the user's sign-in or a compaction is no try the module mad
     try testing.expectEqual(@as(?u16, 3), nextAutomaticTry(&blocked));
 }
 
-test "a cause is named by fx's words, else its kind's, and a kind the status line asks about is unnamed" {
+test "a cause is named by junket's words, else its kind's, and a kind the status line asks about is unnamed" {
     var state: State = .{};
     try testing.expectEqual(@as(?[]const u8, null), causeName(&state));
     const names = [_]struct { kind: Failure.Kind, name: ?[]const u8 }{
@@ -1317,7 +1317,7 @@ test "the cause of the module's own resend is the status row's, and a send it do
     try testing.expectEqualStrings("Gateway error", automaticRetryCause(&state).?);
     _ = fail(&state, .dropped, retry.at_ms + 500);
     try testing.expectEqualStrings("Connection lost", automaticRetryCause(&state).?);
-    // fx's own words, as the status row shows them.
+    // junket's own words, as the status row shows them.
     const words = "local did not send a first response within 120 s";
     _ = tickUntilSend(&state, retry.at_ms + 500);
     _ = step(&state, .{ .failed = .{ .kind = .dropped, .cause_text = words } }, retry.at_ms + 10_000);
@@ -1344,7 +1344,7 @@ test "a resumed request's try goes on from the try that was cut off" {
     var state: State = .{};
     const first = step(&state, .{ .start = .{} }, 1_000);
     try testing.expectEqual(@as(u16, 1), currentTry(&state));
-    // fx dies with the first try on the wire; the next launch resumes it.
+    // junket dies with the first try on the wire; the next launch resumes it.
     var resumed: State = .{};
     const plan = step(&resumed, .{ .start = .{ .resume_from = first.save.? } }, 60_000);
     try testing.expect(plan.send != null);
@@ -1799,7 +1799,7 @@ test "a closed window resumes without a question" {
 test "a request that continues a turn stopped for a restart shows nothing and keeps its attempt" {
     var state: State = .{};
     _ = startNew(&state, 0, false);
-    // fx stops the turn at the save before this send, for its restart.
+    // junket stops the turn at the save before this send, for its restart.
     const record = step(&state, .closing, 100).save.?;
     state = .{};
     const continued = step(&state, .{ .start = .{ .resume_from = record, .continues = true } }, 5_000);
@@ -1860,7 +1860,7 @@ test "two crashes resend at once with no question" {
 }
 
 /// The record a request saved while it waited for a quota question, with its
-/// need byte replaced, as an older fx wrote it.
+/// need byte replaced, as an older junket wrote it.
 fn recordWithNeedByte(need_byte: u8) Record {
     var state: State = .{};
     _ = startNew(&state, 0, false);
@@ -2253,7 +2253,7 @@ test "a resumed request keeps its run of blocks" {
     try testing.expectEqualStrings("Blocked by the content filter · retrying (2/3)", resend.status.?.text.slice());
 }
 
-// Simulation: random hosts that follow fx's side of the contract, with
+// Simulation: random hosts that follow junket's side of the contract, with
 // junk events mixed in, checked against the rules after every step.
 
 const SimHost = struct {
@@ -2398,7 +2398,7 @@ const SimHost = struct {
         try host.deliver(.user_continue);
     }
 
-    /// The process dies, gracefully or not, and fx starts again.
+    /// The process dies, gracefully or not, and junket starts again.
     fn relaunch(host: *SimHost, graceful: bool) !void {
         if (graceful) {
             try host.deliver(.closing);

@@ -48,7 +48,7 @@ pub const ToolboxMenu = struct {
     }
 
     /// Keeps `text`, a lead and a menu as `get` returned them, listing
-    /// entries whose hash is `entries_hash`. Text larger than any menu fx
+    /// entries whose hash is `entries_hash`. Text larger than any menu junket
     /// renders, which only a damaged session holds, is left out and the menu
     /// stays unset.
     fn keepSaved(self: *ToolboxMenu, alloc: Allocator, text: []const u8, entries_hash: u64) Allocator.Error!void {
@@ -367,7 +367,7 @@ pub const Agent = struct {
     }
 
     /// Whether a saved estimate measured the conversation after the newest
-    /// compaction. Its count says so exactly. One an older fx saved has no
+    /// compaction. Its count says so exactly. One an older junket saved has no
     /// count, so its turn decides: a turn the summary kept was measured
     /// before it, and a compaction earlier in the same turn clears what came
     /// before it (`restoreCalibrationFromCalls`).
@@ -573,7 +573,7 @@ test "a resumed Agent takes its calibration from the last saved turn request for
     var calls = [_]types.ModelCallRecord{
         .{ .at_ms = 1, .provider = "gateway", .model = "fixture/model", .finish = "stop", .input_tokens = 90, .request_estimate = runtime_prompt_context.estimateOf(measured) },
         .{ .at_ms = 2, .provider = "gateway", .model = "other/model", .input_tokens = 700, .request_estimate = runtime_prompt_context.estimateOf(other) },
-        // A record an older fx wrote has no estimate, so it sets nothing.
+        // A record an older junket wrote has no estimate, so it sets nothing.
         .{ .at_ms = 3, .provider = "gateway", .model = "fixture/model", .input_tokens = 45 },
     };
     var history = calibratedHistory(&calls);
@@ -692,7 +692,7 @@ test "a resumed Agent takes no calibration from a turn the compaction kept" {
 
 test "a resumed Agent takes no calibration from a request its turn sent before compacting" {
     const alloc = std.testing.allocator;
-    // fx saves the compaction count with every estimate.
+    // junket saves the compaction count with every estimate.
     var estimate = runtime_prompt_context.estimateOf(.{ .serialized_bytes = 400, .text_tokens = 100, .estimated_input_tokens = 100 });
     estimate.compaction_count = 0;
     // The turn compacted before its second request without asking a model,
@@ -731,8 +731,8 @@ test "a request its turn sent after compacting calibrates a resumed Agent" {
 
 test "a resumed Agent calibrates from a call an older junket saved after the newest compaction" {
     const alloc = std.testing.allocator;
-    // An fx from before the compaction count saved none: the session
-    // compacted, then went on with that fx.
+    // A junket from before the compaction count saved none: the session
+    // compacted, then went on with that junket.
     const estimate = runtime_prompt_context.estimateOf(.{ .serialized_bytes = 400, .text_tokens = 100, .estimated_input_tokens = 100 });
     var calls = [_]types.ModelCallRecord{.{ .at_ms = 1, .provider = "gateway", .model = "fixture/model", .finish = "stop", .input_tokens = 90, .request_estimate = estimate }};
     var history = [_]types.HistoryTurn{ checkpointTurn("<context_handoff>summary</context_handoff>", 6), calibratedHistory(&calls)[0] };
@@ -950,7 +950,7 @@ test "a checkpoint that saved no menu leaves the next request to render one (D10
     defer debug_trace.resetForTest();
     try debug_trace.configureForTest(alloc, trace_path);
     const before = menuTurn(.{ .toolbox_menu = .{ .text = @constCast("- review"), .entries_hash = 7 } });
-    // An fx from before D103 wrote these: a payload without the field, and
+    // A junket from before D103 wrote these: a payload without the field, and
     // the plain summary of an older compactor.
     for ([_][]const u8{ "fx-compactor-v1\n{\"earlier\":\"e\"}", "<context_handoff>summary</context_handoff>" }) |summary| {
         const history = [_]types.HistoryTurn{ before, checkpointTurn(summary, 1), menuTurn(.{}) };

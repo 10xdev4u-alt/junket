@@ -587,7 +587,7 @@ fn write_request(writer: *std.Io.Writer, alloc: Allocator, request: stream_provi
         try text_utils.writeJsonCompact(format.schema, writer);
         try writer.writeAll("}}");
     }
-    // Last, so every field above is fx's own: the settings cannot name one.
+    // Last, so every field above is junket's own: the settings cannot name one.
     const effort_fields = if (request.provider_options.reasoning != null) options.effort_fields orelse request_fragment.Fragment{} else request_fragment.Fragment{};
     try request_fragment.write(writer, options.request_fields, effort_fields);
     try writer.writeByte('}');
@@ -696,7 +696,7 @@ pub const Reducer = struct {
         try check_json_depth(data);
         var parsed = std.json.parseFromSlice(std.json.Value, self.alloc, data, .{ .duplicate_field_behavior = .@"error", .parse_numbers = false }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            // Valid JSON that fx refuses ends the turn. Text that is not JSON
+            // Valid JSON that junket refuses ends the turn. Text that is not JSON
             // at all was damaged on the way, so the request is resent.
             error.DuplicateField => return error.InvalidChunk,
             else => return error.MalformedChatCompletionsChunk,
@@ -855,7 +855,7 @@ pub const Reducer = struct {
     }
 
     /// A call's id may come in any delta, but stays the same. An empty or
-    /// oversized one is no id: the call gets an fx id when the reply ends.
+    /// oversized one is no id: the call gets a junket id when the reply ends.
     fn accept_tool_id(self: *Reducer, tool: *Tool, value: ?std.json.Value) Error!void {
         const text = try string(value orelse return);
         if (text.len == 0 or text.len > self.limits.identity_bytes) return;
@@ -864,7 +864,7 @@ pub const Reducer = struct {
         } else tool.id = try self.alloc.dupe(u8, text);
     }
 
-    /// Gives every call the id it keeps in fx (`tool_call_ids.ReplyIds`).
+    /// Gives every call the id it keeps in junket (`tool_call_ids.ReplyIds`).
     fn assign_tool_ids(self: *Reducer) Error!void {
         for (self.tools.items) |*tool| {
             if (try self.call_ids.sameCallAgain(tool.id, tool.name.items, tool.arguments.items)) continue;
@@ -3070,7 +3070,7 @@ fn test_call_ids(alloc: Allocator, calls: []const types.ToolCall) ![]u8 {
     return out.toOwnedSlice(alloc);
 }
 
-test "chat completions gives a call the id an earlier step used an junket id" {
+test "chat completions gives a call the id an earlier step used a junket id" {
     const alloc = std.testing.allocator;
     var request = test_tool_request();
     const earlier = [_]types.ToolCall{.{ .id = "dup", .name = "read_file", .arguments_json = "{\"path\":\"old\"}" }};

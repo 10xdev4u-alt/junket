@@ -64,7 +64,7 @@ pub const Config = struct {
     provider: ?[]const []const u8 = null,
     /// Passed to the provider before its subcommand.
     provider_args: []const []const u8 = &.{},
-    /// How long fx waits after SIGTERM before SIGKILL for a provider run.
+    /// How long junket waits after SIGTERM before SIGKILL for a provider run.
     grace_ms: u32 = default_grace_ms,
     /// Checked in order. The first rule that matches wins.
     rules: []const Rule = &.{},
@@ -180,7 +180,7 @@ pub fn parse(
     };
 }
 
-/// The largest config file fx reads.
+/// The largest config file junket reads.
 pub const max_bytes: usize = 256 * 1024;
 
 pub const Fingerprint = [std.crypto.hash.sha2.Sha256.digest_length]u8;

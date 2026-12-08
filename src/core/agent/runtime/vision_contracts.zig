@@ -526,7 +526,7 @@ fn write_image_references(
 }
 
 /// Whether `message` is the user's own message that starts a turn, as a saved
-/// turn restores it, and not steering, feedback, or a message fx sent.
+/// turn restores it, and not steering, feedback, or a message junket sent.
 fn isTurnUserMessage(message: types.ChatMessage) bool {
     return message.role == .user and message.context_origin == .user_turn and
         !message.restored_steering and !message.permission_feedback and !message.recovery_prompt;
@@ -1380,7 +1380,7 @@ test "Vision provider parsing accepts one long evidence string within the total 
     try std.testing.expectEqual(@as(usize, 5000), parsed.images[0].outcome.ok.visible_text[0].len);
 }
 
-test "Vision result serialization emits the five fx-owned diagnostics" {
+test "Vision result serialization emits the five junket-owned diagnostics" {
     const Case = struct {
         failure: VisionFailure,
         expected: []const u8,
@@ -1437,7 +1437,7 @@ test "Vision provider diagnostic prose cannot cross the trust boundary" {
     );
 }
 
-test "Vision provider cannot mint fx-owned local diagnostic codes" {
+test "Vision provider cannot mint junket-owned local diagnostic codes" {
     inline for (.{
         "image_unavailable",
         "provider_response_invalid",

@@ -21,7 +21,7 @@ pub const SlashRegistry = command_specs.SlashRegistry;
 
 const json_option = command_specs.OptionDoc{ .flag = "--json", .description = "Emit machine-readable JSON instead of text" };
 
-/// Options for `fx ask`. `cli_ask` parses against this list and its help is
+/// Options for `junket ask`. `cli_ask` parses against this list and its help is
 /// rendered from it, so the two can't disagree.
 /// Options for local commands that only take `--json`.
 const json_only_option_docs = [_]command_specs.OptionDoc{json_option};
@@ -89,7 +89,7 @@ const usage_option_docs = [_]command_specs.OptionDoc{
     json_option,
 };
 
-/// Options for `fx doctor`. Its parser in `src/core/cli/cli_surface.zig`
+/// Options for `junket doctor`. Its parser in `src/core/cli/cli_surface.zig`
 /// reads this list, so help and parsing can't disagree.
 const doctor_option_docs = [_]command_specs.OptionDoc{
     json_option,
@@ -118,7 +118,7 @@ const config_schema_options = [_]command_specs.OptionDoc{
     .{ .flag = "--project", .description = "Print the schema for a project .junket.json instead" },
 };
 
-/// Every flag `fx config` parses: its own and `schema --project`.
+/// Every flag `junket config` parses: its own and `schema --project`.
 const config_parse_option_docs = config_options ++ config_schema_options;
 
 const config_options = [_]command_specs.OptionDoc{
@@ -136,8 +136,8 @@ const session_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "recover <id>", .description = "Copy a recoverable corrupt session into a new session" },
 };
 
-/// The most turns `fx session --tail` shows. Its help, its parser, and the
-/// auto-mode check of `fx session current` read it from here.
+/// The most turns `junket session --tail` shows. Its help, its parser, and the
+/// auto-mode check of `junket session current` read it from here.
 pub const session_tail_max_turns = 1_000;
 const session_tail_flag = std.fmt.comptimePrint("--tail <1-{d}>", .{session_tail_max_turns});
 
@@ -173,28 +173,28 @@ const replay_option_docs = [_]command_specs.OptionDoc{
     json_option,
 };
 
-/// `fx hook` options for list, show, enable, and disable: `--json` only.
+/// `junket hook` options for list, show, enable, and disable: `--json` only.
 const hook_option_docs = [_]command_specs.OptionDoc{json_option};
 
-/// `--match <value>` for `fx hook test`: the tool name, trigger, or other value hooks match on.
+/// `--match <value>` for `junket hook test`: the tool name, trigger, or other value hooks match on.
 const hook_match_option = command_specs.OptionDoc{ .flag = "--match <value>", .description = "Tool name, trigger, or other value the hooks match on" };
 
-/// `--input <json>` for `fx hook test`: a JSON object whose keys become the event's fields.
+/// `--input <json>` for `junket hook test`: a JSON object whose keys become the event's fields.
 const hook_input_option = command_specs.OptionDoc{ .flag = "--input <json>", .description = "JSON object whose keys become the event's fields" };
 
-/// `fx hook test` options.
+/// `junket hook test` options.
 const hook_test_options = [_]command_specs.OptionDoc{ hook_match_option, hook_input_option, json_option };
 
-/// `--limit <n>` for `fx hook log`: how many recent runs to show.
+/// `--limit <n>` for `junket hook log`: how many recent runs to show.
 const hook_limit_option = command_specs.OptionDoc{ .flag = "--limit <n>", .description = "Most recent runs to show, at least 1 (default 20)" };
 
-/// `fx hook log` options.
+/// `junket hook log` options.
 const hook_log_options = [_]command_specs.OptionDoc{ hook_limit_option, json_option };
 
-/// Every flag the `fx hook` parser reads. Each subcommand offers only its own.
+/// Every flag the `junket hook` parser reads. Each subcommand offers only its own.
 const hook_parse_option_docs = [_]command_specs.OptionDoc{ json_option, hook_match_option, hook_input_option, hook_limit_option };
 
-/// `fx hook` subcommands. `ls` names the list action and is not listed.
+/// `junket hook` subcommands. `ls` names the list action and is not listed.
 const hook_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "list", .description = "List the hooks for this workspace and whether each runs", .options = &hook_option_docs },
     .{ .usage = "show ID", .description = "Show one hook: its event, matcher, command, file, and trust", .options = &hook_option_docs },
@@ -206,7 +206,7 @@ const hook_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "log", .description = "Show the most recent hook runs: the event, how many hooks ran, and what they decided", .options = &hook_log_options },
 };
 
-/// `fx mcp list` options; `fx mcp --help` shows them in its usage line.
+/// `junket mcp list` options; `junket mcp --help` shows them in its usage line.
 const mcp_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "list", .description = "List configured servers; never connects", .options = &mcp_list_option_docs },
     .{ .usage = "show NAME", .description = "Connect to a server: status, version, and tools", .options = &mcp_show_option_docs },
@@ -232,7 +232,7 @@ const mcp_subcommands = [_]command_specs.SubcommandDoc{
     },
 };
 
-// The flags of the `fx mcp` and `/mcp` verbs, which `src/core/mcp_host/verbs.zig`
+// The flags of the `junket mcp` and `/mcp` verbs, which `src/core/mcp_host/verbs.zig`
 // parses and completion offers.
 
 /// `--global` names ~/.junket/mcp.json, the default, and `--project` the
@@ -287,9 +287,9 @@ const builtin_providers = provider_catalog.provider_names;
 const ProviderOrder = enum { with_provider_order, without_provider_order };
 
 /// The flags that shape an agent run, the same on every command that runs the
-/// agent: `fx ask`, `fx pr`, `fx issue`, and `fx acp`. `scope` names what they
+/// agent: `junket ask`, `junket pr`, `junket issue`, and `junket acp`. `scope` names what they
 /// shape, such as "this request". `src/core/cli/agent_run_flags.zig` parses
-/// them. `fx acp` leaves out the provider-order flags, because ACP sessions
+/// them. `junket acp` leaves out the provider-order flags, because ACP sessions
 /// don't apply gateway provider routing.
 /// What a run's choice flags add for a command that saves them as its
 /// session's choices (`session_codec.RunChoices`); routing flags stay per run.
@@ -431,7 +431,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .kind = .mcp,
         .token = "mcp",
         .usage = "mcp <command> ...",
-        // `fx mcp -h` is the verbs' own help (`mcp_host/verbs.zig` writeUsage).
+        // `junket mcp -h` is the verbs' own help (`mcp_host/verbs.zig` writeUsage).
         .summary = "Manage MCP servers without opening the interactive shell",
         .subcommands = &mcp_subcommands,
     },
@@ -653,9 +653,9 @@ const launch_wide_option_docs = [_]command_specs.OptionDoc{
     .{ .flag = "--tool-placement <spec>", .description = "" },
 };
 
-/// The flags `fx` reads before a command or an interactive launch, in the
+/// The flags `junket` reads before a command or an interactive launch, in the
 /// form the shared flag parser reads. `top_level_flags_src` documents them in
-/// `fx --help`, and a test checks that the two lists match. The usage line
+/// `junket --help`, and a test checks that the two lists match. The usage line
 /// after a launch-flag mistake is built from this list.
 pub const launch_option_docs = launch_wide_option_docs ++ [_]command_specs.OptionDoc{
     .{ .flag = "--provider <name>", .description = "", .values = &builtin_providers },
@@ -677,7 +677,7 @@ pub const launch_option_docs = launch_wide_option_docs ++ [_]command_specs.Optio
     .{ .flag = "--instances <n>", .description = "" },
 };
 
-/// `usage: fx [--context-limit <spec>] ... <command>`, from `launch_option_docs`,
+/// `usage: junket [--context-limit <spec>] ... <command>`, from `launch_option_docs`,
 /// with each `--x` and `--no-x` pair written as `[--x|--no-x]`.
 pub const launch_usage: []const u8 = blk: {
     @setEvalBranchQuota(20_000);
@@ -869,7 +869,7 @@ pub const ask_options = top_level_registry.optionRange(top_level_packed.extra.as
 pub const launch_wide_options = top_level_registry.optionRange(top_level_packed.extra.launch_wide);
 pub const launch_options = top_level_registry.optionRange(top_level_packed.extra.launch);
 
-/// The commands this process offers. While `experimental.mods` is off, `fx mod`
+/// The commands this process offers. While `experimental.mods` is off, `junket mod`
 /// leaves the registry, so dispatch, typo suggestions, help, and completion all
 /// treat it as an unknown word.
 pub fn topLevelRegistry() TopLevelRegistry {
@@ -958,9 +958,9 @@ pub fn slashRegistry() SlashRegistry {
     return if (experiments.on(.mods)) slash_registry else slash_registry.withoutMods();
 }
 
-/// Whether a personal shortcut may bind this fx command line: the same command-kind
+/// Whether a personal shortcut may bind this junket command line: the same command-kind
 /// rule the key press applies. A refused command is refused when the profile loads,
-/// when `fx config` writes it, and again when its key is pressed.
+/// when `junket config` writes it, and again when its key is pressed.
 pub fn shortcutMayBind(command: []const u8) bool {
     return command_router.chordCommandRoute(command_router.parse(slash_registry, command)) != .refuse;
 }
@@ -1176,7 +1176,7 @@ test "every launch flag appears in junket --help" {
         return error.TestExpectedEqual;
     }
     // And the other way: help shows no launch flag the parser doesn't read,
-    // apart from the resume words, help, and version, which fx reads first.
+    // apart from the resume words, help, and version, which junket reads first.
     for (top_level_registry.flags) |flag| {
         var parts = std.mem.splitSequence(u8, flag.usage.slice(top_level_registry.blob), ", ");
         part: while (parts.next()) |part| {

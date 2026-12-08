@@ -205,7 +205,7 @@ test "worker status shows the recovery module's text behind the sign its kind ca
     try std.testing.expect(state.projection() == null);
 }
 
-test "worker status keeps fx's wording for terminal outcomes" {
+test "worker status keeps junket's wording for terminal outcomes" {
     var state: State = .none;
     state.set_route_recovery(.{
         .kind = .terminal_provider_error,

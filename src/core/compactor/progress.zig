@@ -31,7 +31,7 @@ pub const TextSink = struct {
 };
 
 /// Receives the share of the notes written, from 1 to 100, each time it
-/// goes up. The row that shows it holds it below 100% until fx has saved
+/// goes up. The row that shows it holds it below 100% until junket has saved
 /// the notes.
 pub const Sink = struct {
     context: *anyopaque,

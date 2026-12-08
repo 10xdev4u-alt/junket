@@ -33,7 +33,7 @@ pub fn setIo(zio: std.Io) void {
     real_io = processIo(zio);
 }
 
-/// `zio` with fx's process spawn on Darwin and fx's TCP connect, and with the
+/// `zio` with junket's process spawn on Darwin and junket's TCP connect, and with the
 /// errno kept for `/trace` when a network read, write, receive, send, or DNS
 /// lookup returns `error.Unexpected`.
 fn processIo(zio: std.Io) std.Io {
@@ -1265,7 +1265,7 @@ pub fn getenv(key: []const u8) ?[]const u8 {
 
 /// The value of `key` when it is an absolute path, else null. A test control
 /// reads its file path with this: the absolute file calls take no other kind,
-/// and a relative path would crash fx or put a file in the workspace.
+/// and a relative path would crash junket or put a file in the workspace.
 pub fn getenvAbsolutePath(key: []const u8) ?[]const u8 {
     return absolutePath(getenv(key));
 }
@@ -1283,17 +1283,17 @@ fn liveLibcEnviron() ?RawEnviron {
     return @ptrCast(std.c.environ);
 }
 
-/// What fx tells the user when `homeDir` returns null, after a prefix such as
-/// `fx mcp: `.
+/// What junket tells the user when `homeDir` returns null, after a prefix such as
+/// `junket mcp: `.
 pub const no_home_dir_reason = "HOME is not set to an absolute path";
 
-/// The home directory fx keeps its own files under: `HOME` when it is an
+/// The home directory junket keeps its own files under: `HOME` when it is an
 /// absolute path, otherwise `JUNKET_HOME`'s parent, or null when `JUNKET_HOME` is
-/// unset too. An empty or relative `HOME` counts as unset, so fx never builds
+/// unset too. An empty or relative `HOME` counts as unset, so junket never builds
 /// profile paths relative to the current folder. Child processes still
 /// inherit `HOME` unchanged.
 pub fn homeDir() ?[]const u8 {
-    // With HOME unset, JUNKET_HOME alone names fx's files, so its parent serves.
+    // With HOME unset, JUNKET_HOME alone names junket's files, so its parent serves.
     const home = getenv("HOME") orelse return profile_paths.fxHomeParent();
     if (!std.Io.Dir.path.isAbsolute(home)) return profile_paths.fxHomeParent();
     return home;
@@ -1780,9 +1780,9 @@ pub fn durableReplaceVerifiedWithOps(
 /// What an existing lock file's mode must be. A missing one is always
 /// created private.
 const LockFileMode = enum {
-    /// 0600, as fx makes every lock file.
+    /// 0600, as junket makes every lock file.
     private,
-    /// Writable by its owner only, readable by anyone: a lock an older fx
+    /// Writable by its owner only, readable by anyone: a lock an older junket
     /// release left readable by others.
     owner_writable,
 };
@@ -1791,7 +1791,7 @@ const LockFileMode = enum {
 const others_write_bits = 0o022;
 
 /// Whether a group or other write bit is set: the one rule for state an
-/// older fx release left readable by others, which fx reads only while no
+/// older junket release left readable by others, which junket reads only while no
 /// one else can change it (D61 in `tests/tla/session_manager/system-design.md`).
 pub fn othersCanWrite(permissions: std.Io.File.Permissions) bool {
     return permissions.toMode() & others_write_bits != 0;
@@ -1865,7 +1865,7 @@ pub fn acquireTimedAdvisoryLock(
     return acquireTimedAdvisoryLockControlled(dir, name, deadline_ms, null, .{});
 }
 
-/// `acquireTimedAdvisoryLock` on a lock file an older fx release made,
+/// `acquireTimedAdvisoryLock` on a lock file an older junket release made,
 /// which may be readable by others, as such a release left its session
 /// folders (D61 in `tests/tla/session_manager/system-design.md`). The file
 /// keeps its mode; one others can write is refused.
@@ -2002,7 +2002,7 @@ pub fn sleep(ns: u64) void {
     getIo().sleep(.{ .nanoseconds = @intCast(ns) }, .real) catch {};
 }
 
-/// How long a closer waits for a lock before it skips what it holds, so fx's
+/// How long a closer waits for a lock before it skips what it holds, so junket's
 /// close path always reaches its exit (`session_adapter.closeOpenTurns`,
 /// `request_recovery.closeActive`).
 pub const close_wait_ms: u64 = 1_000;
@@ -3327,10 +3327,10 @@ test "FXC-2444: readFileToEnd makes no second reservation after a short read" {
 }
 
 /// Holds each standard stream the parent left closed open on /dev/null,
-/// read-only, so no file fx opens later takes its number. A write meant for a
+/// read-only, so no file junket opens later takes its number. A write meant for a
 /// closed stdout then fails, instead of landing in that file, such as the
 /// session store's lock, and a read of a closed stdin ends at once. Call it
-/// before fx opens anything.
+/// before junket opens anything.
 pub fn reserveClosedStandardStreams() void {
     if (comptime !builtin.link_libc or builtin.target.os.tag == .windows) return;
     for ([_]std.c.fd_t{ 0, 1, 2 }) |fd| {

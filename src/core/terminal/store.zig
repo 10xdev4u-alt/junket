@@ -516,7 +516,7 @@ pub const ProfileStore = struct {
     ) !ProfileStore {
         try options.validate();
         // The folder above JUNKET_HOME may be a link, as macOS's /tmp is, so it is
-        // followed; fx's own folders below it still refuse links (D67).
+        // followed; junket's own folders below it still refuse links (D67).
         const parent = profile_paths.rootParent(home);
         var home_dir = io_mod.VerifiedDir{
             .dir = std.Io.Dir.openDirAbsolute(io_mod.getIo(), parent, .{
@@ -1087,7 +1087,7 @@ pub const ProfileStore = struct {
     }
 
     /// Reconciles the terminal records of the single owner session named by
-    /// `claim`, after authorizing it. A record owned by a running fx process
+    /// `claim`, after authorizing it. A record owned by a running junket process
     /// instance, including this one, is never modified. A record whose owner
     /// instance is gone is repaired and, if it still claims to be live,
     /// recorded as lost: nothing can reach its terminal any more. Other
@@ -1394,7 +1394,7 @@ pub const RecoveredList = struct {
     }
 };
 
-/// `Record.host_identity` names the fx process instance that owns a terminal:
+/// `Record.host_identity` names the junket process instance that owns a terminal:
 /// `junket-process-v1/<instance>/<pid>/<start token>`. The instance is random per
 /// process, and the pid and start token prove whether that process still runs.
 /// Records written by the retired terminal host daemon hold a bare instance id
@@ -2426,7 +2426,7 @@ pub fn loadOrCreateOwnerCatalogClaim(
     return operation.ownOwnerCatalogClaim(alloc, claim);
 }
 
-/// Reloads authority for the current fx owner without trusting caller-supplied
+/// Reloads authority for the current junket owner without trusting caller-supplied
 /// cwd, backend, or generation. Those facts are recovered from durable state;
 /// the active profile/session/workspace/transport identity must still match.
 pub fn reloadOwnerAuthorityClaim(
@@ -2518,7 +2518,7 @@ pub fn reloadHumanTakeoverAuthorityClaim(
     }, .humanTakeover());
 }
 
-/// Reloads a proof only through the managed-child capability of the durable fx
+/// Reloads a proof only through the managed-child capability of the durable junket
 /// session that owns it. A terminal id alone cannot select proof storage.
 pub fn reloadAuthorityClaim(
     alloc: Allocator,

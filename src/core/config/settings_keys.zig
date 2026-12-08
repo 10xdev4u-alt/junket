@@ -1,6 +1,6 @@
-//! The settings fx knows, like the kernel's sysctl table: every key it reads
+//! The settings junket knows, like the kernel's sysctl table: every key it reads
 //! from the profile `settings.json`, a workspace override inside it, or a
-//! project `.junket.json`. Startup ignores keys missing from this list; `fx doctor`
+//! project `.junket.json`. Startup ignores keys missing from this list; `junket doctor`
 //! reports them.
 
 const std = @import("std");
@@ -18,7 +18,7 @@ pub const Where = enum {
     project_safe,
     /// No longer used. Read only so it is ignored without being reported.
     retired,
-    /// Known in every settings file and never read by fx: `$schema`, which
+    /// Known in every settings file and never read by junket: `$schema`, which
     /// editors use to check the file.
     editor,
 };
@@ -53,9 +53,9 @@ pub fn fitsText(rule: Text, value: []const u8) bool {
     }
 }
 
-/// The JSON value fx accepts for a key, as `fx config schema` describes it.
+/// The JSON value junket accepts for a key, as `junket config schema` describes it.
 pub const Kind = enum {
-    /// Anything. Only retired keys, which fx ignores, use it.
+    /// Anything. Only retired keys, which junket ignores, use it.
     any,
     boolean,
     integer,
@@ -68,13 +68,13 @@ pub const Kind = enum {
     string_map,
     /// An object of switches, named by `children`.
     switches,
-    /// An object that fx checks with its own rules, such as `permission`.
+    /// An object that junket checks with its own rules, such as `permission`.
     object,
     /// The `workspaces` map from a workspace path to its overrides.
     workspaces,
     /// The `shortcuts` object: each key is a chord, each value a command or a preset.
     shortcuts,
-    /// A key fx refuses to load, so a file that has it fails.
+    /// A key junket refuses to load, so a file that has it fails.
     refused,
 };
 
@@ -85,10 +85,10 @@ const Extra = struct {
     children: []const []const u8 = &.{},
     /// What each of `children` does, in the same order.
     child_descriptions: []const []const u8 = &.{},
-    /// Child keys fx reads but no list, schema, or completion shows: the
+    /// Child keys junket reads but no list, schema, or completion shows: the
     /// features that ship dark in `experiments.zig`.
     secret_children: []const []const u8 = &.{},
-    /// The strings fx accepts for a string key, or for each value of a string
+    /// The strings junket accepts for a string key, or for each value of a string
     /// map, with a fixed set.
     values: []const []const u8 = &.{},
     /// Inclusive bounds of an integer key.
@@ -96,7 +96,7 @@ const Extra = struct {
     maximum: ?i64 = null,
     /// The most items a `strings` key may hold.
     max_items: ?usize = null,
-    /// The key that replaced an older form fx still reads but no longer writes.
+    /// The key that replaced an older form junket still reads but no longer writes.
     superseded_by: ?[]const u8 = null,
 };
 
@@ -227,7 +227,7 @@ pub const keys = [_]Key{
     .{ .name = "sandbox_team", .where = .profile, .kind = .string, .text = .resource_name, .description = "Vercel team slug the remote runner copies the repository into; unset uses the Vercel CLI's current team" },
     .{ .name = "session_titles", .where = .profile, .kind = .boolean, .description = "Name each session from its first prompt" },
     .{ .name = "shortcuts", .where = .profile, .kind = .shortcuts, .map = true, .top_level_only = true, .description = "Personal key shortcuts: a key chord such as ctrl+1 or alt+m runs one junket command line, such as \"/fast\", or a saved model preset" },
-    // Retired, but still read so that fx can explain the migration.
+    // Retired, but still read so that junket can explain the migration.
     .{ .name = "skill_match_fuzzy", .where = .profile, .kind = .refused, .description = "No longer supported; junket refuses a file that sets it, so remove it" },
     .{ .name = "skill_symlink_authorities", .where = .profile, .kind = .strings, .description = "Absolute directories that symlinked skills may resolve into" },
     .{ .name = "slash_menu_categories", .where = .profile, .kind = .boolean, .description = "Show command categories and skill sources in slash menu results" },
@@ -279,7 +279,7 @@ pub const UnknownKey = struct {
     known: []const []const u8,
 };
 
-/// Lists the keys in `root` that fx doesn't know. A profile `settings.json`
+/// Lists the keys in `root` that junket doesn't know. A profile `settings.json`
 /// is also checked inside each `workspaces` override. Values of the wrong
 /// type are left to the settings parser. Caller owns the returned slice;
 /// its strings borrow from `root`.

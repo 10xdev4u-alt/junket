@@ -1,6 +1,6 @@
 //! The MCP owner process: one per profile, running every shared server once
-//! for all fx sessions (`tests/tla/mcp_host/SharedServers.tla`). It is started
-//! detached as `fx --fx-internal-mcp-owner <fx_home>` (`run`), or on a thread
+//! for all junket sessions (`tests/tla/mcp_host/SharedServers.tla`). It is started
+//! detached as `junket --fx-internal-mcp-owner <fx_home>` (`run`), or on a thread
 //! by a test (`serve`).
 //!
 //! It takes an advisory lock under `<fx_home>/run`, and a second owner that
@@ -35,7 +35,7 @@ const process_door = @import("process_door.zig");
 const Allocator = std.mem.Allocator;
 const engine = mcp.engine;
 
-/// The internal mode's flag; exactly one argument follows it, fx's home.
+/// The internal mode's flag; exactly one argument follows it, junket's home.
 pub const mode = "--fx-internal-mcp-owner";
 pub const run_dir_name = "run";
 /// The socket and the lock carry the wire version, so a build that speaks
@@ -178,7 +178,7 @@ const Owner = struct {
     io: std.Io,
     gpa: Allocator,
     stop: *std.atomic.Value(bool),
-    /// The fx version every server this owner runs is told, the one a session
+    /// The junket version every server this owner runs is told, the one a session
     /// that runs its own copy sends, so sharing changes nothing a server sees.
     client_version: []const u8,
     /// Test seam: makes the next connection's reader or writer task fail to
@@ -1360,7 +1360,7 @@ fn stepEngineEvent(owner: *Owner, state: *core.State, engine_value: *engine.Engi
                 // happens to name one is still a form.
                 var form: mcp.elicitation.Form = undefined;
                 const kind = questionKind(elicit.params, &form) orelse {
-                    // No session could show a question fx cannot read: decline
+                    // No session could show a question junket cannot read: decline
                     // it, so the server does not wait for an answer.
                     debug_trace.logf("mcp-owner", "owner question declined reason=unreadable params key={s} slot={d} n={d}", .{ key[0..], elicit.id.slot, elicit.id.n });
                     engine_value.answerElicitation(&key, .{ .slot = elicit.id.slot, .n = elicit.id.n }, .{ .action = .cancel, .content = null }) catch |err| {
@@ -1396,7 +1396,7 @@ fn stepEngineEvent(owner: *Owner, state: *core.State, engine_value: *engine.Engi
 
 /// The kind of a 2025 question, read from its params as JSON
 /// (`mcp.elicitation.parse`): a formatted `"mode": "url"` is a URL question,
-/// and a form whose text names one is still a form. Null for params fx cannot
+/// and a form whose text names one is still a form. Null for params junket cannot
 /// read, which the owner declines rather than showing.
 fn questionKind(params: []const u8, form: *mcp.elicitation.Form) ?core.QuestionKind {
     const request = mcp.elicitation.parse(params, form) catch return null;
@@ -1540,7 +1540,7 @@ const testing_pid = @import("../shared/testing_pid.zig");
 const fake_server = @import("fake_server.zig");
 
 const test_key: core.Key = "00112233445566778899aabbccddeeff".*;
-/// What a test owner tells every server it runs, in place of the fx version.
+/// What a test owner tells every server it runs, in place of the junket version.
 pub const test_client_version = "0.0.0-test";
 
 fn socketPath(alloc: Allocator, home: []const u8) ![]u8 {
@@ -1667,7 +1667,7 @@ fn testSocketPair(tag: []const u8) !struct { server: std.Io.net.Stream, peer: st
     return .{ .server = server, .peer = peer };
 }
 
-/// A short fx home, because a Unix socket path is limited to 103 bytes and a
+/// A short junket home, because a Unix socket path is limited to 103 bytes and a
 /// test's tmpDir path is longer than that.
 fn shortHome(alloc: Allocator) ![]u8 {
     const n = home_count.fetchAdd(1, .monotonic);
@@ -2130,7 +2130,7 @@ test "a question's kind comes from its JSON mode, not from its text" {
     // A form whose message names a URL question is still a form.
     try testing.expectEqual(core.QuestionKind.form, questionKind("{\"mode\":\"form\",\"message\":\"Type \\\"mode\\\":\\\"url\\\" to continue\"," ++ schema ++ "}", &form).?);
     try testing.expectEqual(core.QuestionKind.form, questionKind("{\"message\":\"m\"," ++ schema ++ "}", &form).?);
-    // Params fx cannot read have no kind: the owner declines that question.
+    // Params junket cannot read have no kind: the owner declines that question.
     try testing.expectEqual(@as(?core.QuestionKind, null), questionKind("not json", &form));
     try testing.expectEqual(@as(?core.QuestionKind, null), questionKind("{\"mode\":\"popup\",\"message\":\"m\"}", &form));
 }

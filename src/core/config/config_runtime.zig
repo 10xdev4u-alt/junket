@@ -83,7 +83,7 @@ pub const Settings = struct {
     provider_strict: ?bool = null,
     slash_menu_categories: ?bool = null,
     collapse_tool_calls: ?bool = null,
-    /// Whether fx adds its resume command to Rex. Profile-only.
+    /// Whether junket adds its resume command to Rex. Profile-only.
     rex_resume_rule: ?bool = null,
     theme: ?[]const u8 = null,
     prompt_history_enabled: ?bool = null,
@@ -273,7 +273,7 @@ pub const ConfigDiagnosticCause = enum {
     invalid_skill_symlink_authorities,
     invalid_ultrafast_mode_override,
     /// `JUNKET_PROVIDER_ORDER`, `JUNKET_PROVIDER_STRICT` or `JUNKET_REVIEW_MODEL` holds a
-    /// value fx refuses, as it refuses the same value in a settings file.
+    /// value junket refuses, as it refuses the same value in a settings file.
     invalid_provider_order_override,
     invalid_provider_strict_override,
     invalid_review_model_override,
@@ -462,8 +462,8 @@ pub fn selectProviderModel(
     return .{ .provider = provider, .model = model };
 }
 
-/// What fx says about a provider name that isn't built in and isn't defined
-/// under "providers". `fx provider` and `fx ask --provider` both print it.
+/// What junket says about a provider name that isn't built in and isn't defined
+/// under "providers". `junket provider` and `junket ask --provider` both print it.
 pub fn unknownProviderMessage(alloc: Allocator, name: []const u8) ![]u8 {
     return alloc.print(
         "unknown provider {s}; expected " ++ provider_catalog.provider_name_list ++ ", or a name under \"providers\" in {s}",
@@ -712,8 +712,8 @@ pub fn sessionConnectionNotice(err: anyerror) ?[]const u8 {
     };
 }
 
-/// fx's words when `/provider` picks a custom connection that changed or went
-/// away in the settings after fx loaded them, or null for any other error.
+/// junket's words when `/provider` picks a custom connection that changed or went
+/// away in the settings after junket loaded them, or null for any other error.
 pub fn switchConnectionNotice(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.ConfiguredProviderChanged => profile_paths.displayText("This custom connection changed in ~/.junket/settings.json or its mod after junket started: its protocol, base_url, or auth. Restart junket to use it."),
@@ -722,7 +722,7 @@ pub fn switchConnectionNotice(err: anyerror) ?[]const u8 {
     };
 }
 
-/// fx's words for an error a custom connection's settings caused: the file,
+/// junket's words for an error a custom connection's settings caused: the file,
 /// the setting's path, and what to do, the header whose environment variable
 /// cannot be sent, or a saved session's changed or removed connection. Null
 /// for any other error, and when the settings no longer show it. Reads the
@@ -2019,12 +2019,12 @@ pub const SettingOverride = struct {
 };
 
 /// Applies one run's `--config` values as the top settings layer, above every
-/// settings file. Flags and FX_* variables are resolved later, so they still
+/// settings file. Flags and JUNKET_* variables are resolved later, so they still
 /// win, as they do over the files. A later override for a key replaces an
 /// earlier one. Nothing is saved.
-/// The `FX_*` setting overrides whose value fx refuses. Such a value never
+/// The `JUNKET_*` setting overrides whose value junket refuses. Such a value never
 /// applies, and the loader records each as a diagnostic, which startup
-/// refuses: a routing value fx cannot use must not turn into no restriction
+/// refuses: a routing value junket cannot use must not turn into no restriction
 /// without the person knowing.
 pub const RefusedEnvOverrides = struct {
     provider_order: bool = false,
@@ -2032,9 +2032,9 @@ pub const RefusedEnvOverrides = struct {
     review_model: bool = false,
 };
 
-/// The `FX_*` overrides the loader applies to merged settings:
+/// The `JUNKET_*` overrides the loader applies to merged settings:
 /// `JUNKET_PROVIDER_ORDER`, `JUNKET_PROVIDER_STRICT`, and `JUNKET_REVIEW_MODEL`. They beat
-/// every settings layer, including `fx ask --config`, so
+/// every settings layer, including `junket ask --config`, so
 /// `applySettingOverrides` runs them again after its merge.
 pub fn applyEnvSettingOverrides(alloc: Allocator, settings: *Settings) !RefusedEnvOverrides {
     var refused: RefusedEnvOverrides = .{};
@@ -2099,12 +2099,12 @@ pub fn applySettingOverrides(alloc: Allocator, settings: *Settings, overrides: [
     var incoming = try parseSettingsValueForLayer(alloc, .{ .object = root }, .profile, true);
     defer incoming.deinit(alloc);
     try mergeSettings(settings, &incoming, alloc);
-    // Like git's GIT_* variables over -c, an FX_* override still wins. The
+    // Like git's GIT_* variables over -c, a JUNKET_* override still wins. The
     // loader recorded any value it refused, which never applies.
     _ = try applyEnvSettingOverrides(alloc, settings);
 }
 
-/// Reads and parses one settings file for inspection, such as `fx doctor`'s
+/// Reads and parses one settings file for inspection, such as `junket doctor`'s
 /// unknown-key check, with the same size limit as loading. Null when the file
 /// is absent. Caller deinits the result, which owns all of its strings.
 pub fn readSettingsFileJson(alloc: Allocator, path: []const u8) !?std.json.Parsed(std.json.Value) {
@@ -2522,7 +2522,7 @@ fn parseProfileOnlyFields(
     }
 
     // `status_line` and `sound` are read as they are saved. A value that isn't
-    // an object is ignored, as fx ignores any key it doesn't use.
+    // an object is ignored, as junket ignores any key it doesn't use.
     if (root.object.get("status_line")) |value| {
         if (value != .object) {
             debug_trace.logf("config", "ignoring status_line: not an object", .{});
@@ -3932,7 +3932,7 @@ test "old renamed groups are not read; status_line and sound are" {
     try std.testing.expect(stray.statusline_context == null);
 }
 
-test "an FX_* override beats a setting override for one run" {
+test "a JUNKET_* override beats a setting override for one run" {
     const alloc = std.testing.allocator;
     var env = try TestHome.install(alloc, null);
     defer env.deinit();
@@ -6044,7 +6044,7 @@ test "JUNKET_REVIEW_MODEL takes a model id with spaces around it, and its rule d
     defer loaded.deinit(alloc);
     try std.testing.expectEqualStrings("openai/review", loaded.settings.review_model.?);
     for (loaded.diagnostics) |diagnostic| try std.testing.expect(diagnostic.cause != .invalid_review_model_override);
-    // fx shows the rule when it refuses a value, so it names only what fx refuses.
+    // junket shows the rule when it refuses a value, so it names only what junket refuses.
     try std.testing.expect(std.mem.find(u8, types.review_model_override_rule, "space") == null);
 }
 
@@ -6071,7 +6071,7 @@ fn expectSettingForTest(layer: SettingsLayer, name: []const u8, value_json: []co
 test "the settings list gives the types, values, and bounds the settings parser accepts" {
     const alloc = std.testing.allocator;
     for (settings_keys.keys) |key| {
-        // fx reads these elsewhere or not at all: one workspace's own keys,
+        // junket reads these elsewhere or not at all: one workspace's own keys,
         // the workspace map, retired keys, and `$schema`, which editors read.
         if (key.workspace_only or key.kind == .workspaces or key.where == .retired or key.where == .editor) continue;
         // A bad `shortcuts` value is reported and skipped, not refused: the
@@ -6260,7 +6260,7 @@ test "attemptProjectMcpMutationInHome revoke_all takes back approve_all, and an 
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
 
-    // `fx hook trust` with no per-server choice leaves the folder's entry as the flag alone.
+    // `junket hook trust` with no per-server choice leaves the folder's entry as the flag alone.
     var approved = attemptProjectMcpMutationInHome(alloc, home, workspace, .approve_all);
     defer approved.deinit(alloc);
     try std.testing.expect(approved == .outcome);

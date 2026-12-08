@@ -1,6 +1,6 @@
 //! Bounded, always-on model-catalog breadcrumbs for the user-initiated
 //! /trace report. Records catalog load outcomes, capability lookup misses, and
-//! image gate rejections so a shared trace explains why fx could not verify a
+//! image gate rejections so a shared trace explains why junket could not verify a
 //! model's capabilities even when JUNKET_TRACE is off. Callers supply model slugs,
 //! enum names, and internal counters only, never credentials or user prompts.
 //! A second ring keeps only the failed events, so a failure stays in the

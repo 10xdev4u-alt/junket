@@ -5,7 +5,7 @@
 //! cached history stays intact. The turn that captures the copy saves it
 //! with its execution memory. When the current runtime context differs from
 //! what the model last saw, an update note with the whole current context
-//! joins the conversation at the step boundary where fx noticed it: on that
+//! joins the conversation at the step boundary where junket noticed it: on that
 //! turn's user message, or on the tool result of the step that changed it
 //! (D94, `tests/tla/prompt_context/PromptCache.tla` "outside" and "switch").
 
@@ -60,7 +60,7 @@ pub const State = struct {
             index -= 1;
             const execution = switch (history[index]) {
                 // A provider's compaction block keeps the copy the turns after
-                // it were sent with, so nothing before them changes; fx's own
+                // it were sent with, so nothing before them changes; junket's own
                 // summary keeps the new copy the turn that wrote it started,
                 // or none, and then the next turn starts one.
                 .compacted_summary => |entry| {
@@ -109,7 +109,7 @@ pub const State = struct {
         return note;
     }
 
-    /// Sends what later turns will send after fx's own summary, written in
+    /// Sends what later turns will send after junket's own summary, written in
     /// this turn: the copy `init` finds after it, which is a kept turn's own
     /// copy when one holds it, or else the current runtime context the
     /// summary saved (D94, `compactor.Request.summary_runtime_context`). The
@@ -394,7 +394,7 @@ fn summaryTurn(summary: []const u8) types.HistoryTurn {
 
 const claude_summary = "fx-compactor-v1\n{\"earlier\":\"e\",\"runtime_context\":[\"<fx-turn-context>\\nmodel: anthropic/claude-fable-5.2\\n</fx-turn-context>\"]}";
 
-test "a later turn sends the runtime context fx's own summary saved" {
+test "a later turn sends the runtime context junket's own summary saved" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -409,7 +409,7 @@ test "a later turn sends the runtime context fx's own summary saved" {
     try std.testing.expect(state.captured == null);
 }
 
-test "fx's own summary in a turn that sent an earlier turn's copy sends the copy it saved and forgets the update it cut" {
+test "junket's own summary in a turn that sent an earlier turn's copy sends the copy it saved and forgets the update it cut" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -431,7 +431,7 @@ test "fx's own summary in a turn that sent an earlier turn's copy sends the copy
     try std.testing.expect(try state.refresh(arena, arena, &claude) == null);
 }
 
-test "an update kept after fx's own summary still counts, so a turn that takes the summary's copy notes the current context once more" {
+test "an update kept after junket's own summary still counts, so a turn that takes the summary's copy notes the current context once more" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -481,7 +481,7 @@ test "a provider's block, a turn's own copy, and a summary that saved none keep 
     try std.testing.expectEqualStrings("Runtime context: permission mode is ask.", own.messages()[0].content.?);
 }
 
-test "a turn kept after fx's own summary with its own copy keeps sending it, and the summary's copy goes unused" {
+test "a turn kept after junket's own summary with its own copy keeps sending it, and the summary's copy goes unused" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -507,7 +507,7 @@ test "a turn kept after fx's own summary with its own copy keeps sending it, and
     try std.testing.expect((try later.refresh(arena, arena, &auto)) != null);
 }
 
-test "an update the running turn kept after fx's own summary is not noted again" {
+test "an update the running turn kept after junket's own summary is not noted again" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -531,7 +531,7 @@ test "an update the running turn kept after fx's own summary is not noted again"
     try std.testing.expect(try state.refresh(arena, arena, &auto) == null);
 }
 
-test "an empty history after fx's own summary gives no restart and leaves the turn's state as it was" {
+test "an empty history after junket's own summary gives no restart and leaves the turn's state as it was" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

@@ -63,7 +63,7 @@ pub const Binding = types.McpToolBinding;
 
 /// Who reads a call's result.
 pub const ResultView = enum {
-    /// A command, through `fx mcp call`: not an envelope but the data itself,
+    /// A command, through `junket mcp call`: not an envelope but the data itself,
     /// from every content item the server sent (`src/core/mcp/tool_result.zig`
     /// `commandData`).
     as_sent,
@@ -83,7 +83,7 @@ pub const CallOptions = struct {
     input_responder: ?InputResponder = null,
     continuation: ?Continuation = null,
     access: Access = .unrestricted,
-    /// The model, unless the caller is `fx mcp call`'s bridge, which names `.as_sent`.
+    /// The model, unless the caller is `junket mcp call`'s bridge, which names `.as_sent`.
     view: ResultView = .model,
 };
 
@@ -119,7 +119,7 @@ pub const LegacyUrlCompletionSignal = struct {
 };
 
 /// Who asked. An MCP server asks through its tool call, and its prompts name it.
-/// The host (fx itself) asks for its own setup and names no server. Only fx code
+/// The host (junket itself) asks for its own setup and names no server. Only junket code
 /// that builds an origin sets the kind; a server's request data never does.
 pub const OriginKind = enum { mcp_server, host };
 
@@ -152,8 +152,8 @@ pub const InputResponder = struct {
     legacy_url_manual_completion: bool = false,
     callback: *const fn (*anyopaque, Allocator, InputOrigin, InputRequired) anyerror![]const u8,
     continuation_terminal: ?*const fn (*anyopaque, Allocator, InputOrigin, ContinuationTerminal) void = null,
-    /// Tells the user, where this surface shows MCP warnings, that fx declined a question it could not take.
-    /// The text is fx's reason (`elicitation_interaction.declinedText`), safe for a terminal, and valid for the call.
+    /// Tells the user, where this surface shows MCP warnings, that junket declined a question it could not take.
+    /// The text is junket's reason (`elicitation_interaction.declinedText`), safe for a terminal, and valid for the call.
     declined_notice: ?*const fn (*anyopaque, text: []const u8) void = null,
     /// Set (release) once the terminal behind this responder has hung up. A reader on another task checks it
     /// with an acquire load, so a question is not asked again on a dead terminal.
@@ -248,8 +248,8 @@ pub const CallStatus = enum {
     success,
     tool_failure,
     protocol_failure,
-    /// The tool ran, and its answer was larger than fx takes from one call
-    /// in the `as_sent` view, so fx kept none of it. A command hears so and
+    /// The tool ran, and its answer was larger than junket takes from one call
+    /// in the `as_sent` view, so junket kept none of it. A command hears so and
     /// never gets a cut (`tool_result.tooLargeText`).
     too_large,
 

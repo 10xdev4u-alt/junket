@@ -1,4 +1,4 @@
-//! The messages fx sends the model on its own: the prompts that get a turn going
+//! The messages junket sends the model on its own: the prompts that get a turn going
 //! again, "Summarize what you just did." after silent tool steps, a request to
 //! continue after a reply with no text and no tool call
 //! (`src/core/agent/runtime/orchestrator.zig` `appendContinuationPrompt`), and

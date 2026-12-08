@@ -1,7 +1,7 @@
 //! The session's side of the MCP owner (`tests/tla/mcp_host/SharedServers.tla`).
 //!
 //! One client connects lazily, at the first need or call for a shared server.
-//! If no owner answers, it starts one, detached, as `fx --fx-internal-mcp-owner
+//! If no owner answers, it starts one, detached, as `junket --fx-internal-mcp-owner
 //! <fx_home>` with stdout piped (`CLOEXEC`). The owner writes one ready byte to
 //! stdout once its socket is listening and 0600, or exits (giving EOF) if
 //! another owner holds the lock. The client polls that pipe until the ready
@@ -78,7 +78,7 @@ pub const Client = struct {
     spawned: std.ArrayList(std.c.pid_t) = .empty,
     /// The connection's entry in the process door's list, from the reader's
     /// start until `close`. A close's pass shuts the connection down, as
-    /// fx's end would, so the owner drops this process's calls and stops
+    /// junket's end would, so the owner drops this process's calls and stops
     /// each server only it held; a server another session holds runs on
     /// (`process_group.stopEvery`).
     connection_slot: ?process_group.Slot = null,
@@ -315,7 +315,7 @@ pub const Client = struct {
     fn connect(c: *Client, deadline: i64) !void {
         const address = std.Io.net.UnixAddress.init(c.socket_path) catch return error.SharingUnavailable;
         // The door holds a connect from a close's save, as it holds a child's
-        // start, and refuses it once fx's end began; a connection it lists
+        // start, and refuses it once junket's end began; a connection it lists
         // after the save is shut down at once
         // (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose).
         process_group.beginConnection() catch return error.SharingUnavailable;
@@ -640,7 +640,7 @@ fn removeTestDir(path: []const u8) void {
     std.Io.Dir.cwd().deleteTree(testing.io, path) catch {}; // Cleanup only: nothing the test asserts on depends on the folder.
 }
 
-/// A short fx home under `/tmp`: a Unix socket path stops at 103 bytes and a
+/// A short junket home under `/tmp`: a Unix socket path stops at 103 bytes and a
 /// test's tmpDir real path is longer than that.
 fn shortHome(alloc: Allocator, tag: []const u8) ![]u8 {
     const path = try alloc.print("/tmp/fx-owner-{s}-{d}", .{ tag, std.c.getpid() });
@@ -1009,7 +1009,7 @@ test "an owner the session starts is reaped once it exits, so none stays a zombi
     var client = try Client.init(testing.io, alloc, home, true, wake);
     defer client.deinit();
     if (client.spawn()) |pipe| pipe.close(testing.io);
-    // The owner starts on the same fx home and exits on its own: it has no
+    // The owner starts on the same junket home and exits on its own: it has no
     // client, so it goes after its grace period.
     if (client.spawned.items.len != 1) return error.OwnerNotStarted;
     const pid = client.spawned.items[0];
@@ -1028,7 +1028,7 @@ test "an owner the session starts is reaped once it exits, so none stays a zombi
     try testing.expectEqual(std.c.E.CHILD, std.c.errno(again));
 }
 
-test "an junket home whose socket path is too long cannot share" {
+test "a junket home whose socket path is too long cannot share" {
     const long = "/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/home";
     const alloc = testing.allocator;
     var woken: u8 = 0;

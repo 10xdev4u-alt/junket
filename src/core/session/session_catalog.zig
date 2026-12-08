@@ -41,7 +41,7 @@ pub fn classifyResumeFailure(err: anyerror) ResumeFailure {
     };
 }
 
-/// What fx says when opening a session failed with `failure`: on its row,
+/// What junket says when opening a session failed with `failure`: on its row,
 /// or in a notice that names it once the selection moved away.
 pub fn resumeFailureText(failure: ResumeFailure) []const u8 {
     return switch (failure) {

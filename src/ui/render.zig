@@ -36,7 +36,7 @@ pub var warning_style: []const u8 = shared_theme.fx_dark.warning_style;
 pub var green_style: []const u8 = shared_theme.fx_dark.green_style;
 pub var red_style: []const u8 = shared_theme.fx_dark.red_style;
 /// A failed tool call's ✗ and the words that say it failed: the red of a
-/// named theme that sets its own, and dim under fx's themes, where a failure
+/// named theme that sets its own, and dim under junket's themes, where a failure
 /// the model works past stays quiet.
 pub var failure_style: []const u8 = shared_theme.fx_dark.dim_style;
 pub var diff_added_style: []const u8 = shared_theme.fx_dark.diff_added_style;
@@ -66,7 +66,7 @@ pub fn themeInputLocked() bool {
     return shared_theme.variantPinned();
 }
 
-test "a theme picked after an JUNKET_THEME pin lets terminal mode updates in" {
+test "a theme picked after a JUNKET_THEME pin lets terminal mode updates in" {
     var env = std.process.Environ.Map.init(std.testing.allocator);
     defer env.deinit();
     try env.put("JUNKET_THEME", "dark");
@@ -85,22 +85,22 @@ pub fn truecolorIsEnabled() bool {
 }
 
 /// The failure style under `theme`: its own red when it is a named theme
-/// that sets one, and its dim otherwise, since fx's themes have no red.
+/// that sets one, and its dim otherwise, since junket's themes have no red.
 fn failureStyle(theme: shared_theme.Theme, named: bool) []const u8 {
     const base = shared_theme.builtin(theme.light);
     if (named and !std.mem.eql(u8, theme.red_style, base.red_style)) return theme.red_style;
     return theme.dim_style;
 }
 
-test "a failure is dim under fx's themes and red under a named theme that sets red" {
+test "a failure is dim under junket's themes and red under a named theme that sets red" {
     try std.testing.expectEqualStrings(shared_theme.fx_dark.dim_style, failureStyle(shared_theme.fx_dark, false));
     try std.testing.expectEqualStrings(shared_theme.fx_light.dim_style, failureStyle(shared_theme.fx_light, false));
-    // A named theme that keeps fx's red, which is not red, stays dim too.
+    // A named theme that keeps junket's red, which is not red, stays dim too.
     try std.testing.expectEqualStrings(shared_theme.fx_dark.dim_style, failureStyle(shared_theme.fx_dark, true));
     var named = shared_theme.fx_dark;
     named.red_style = "\x1b[38;2;227;70;113m";
     try std.testing.expectEqualStrings("\x1b[38;2;227;70;113m", failureStyle(named, true));
-    // Without a name, the theme is fx's own.
+    // Without a name, the theme is junket's own.
     try std.testing.expectEqualStrings(named.dim_style, failureStyle(named, false));
 }
 
@@ -167,7 +167,7 @@ pub fn messageBackgroundEnabled() bool {
 }
 
 /// The terminal's own light or dark mode, last detected at startup or told
-/// by a terminal theme notification. Null when fx never detected it, as
+/// by a terminal theme notification. Null when junket never detected it, as
 /// when it started with the theme pinned to light or dark. The applied
 /// theme's mode can differ from it, so `/theme` reads this, not `is_light`.
 var terminal_light: ?bool = null;
@@ -183,8 +183,8 @@ pub fn resetTerminalModeForTest() void {
     terminal_light = null;
 }
 
-/// The terminal's mode for resolving a theme: the last one fx detected, or
-/// the applied theme's when fx never detected one, as when it started
+/// The terminal's mode for resolving a theme: the last one junket detected, or
+/// the applied theme's when junket never detected one, as when it started
 /// pinned.
 pub fn themeModeLight() bool {
     return terminal_light orelse is_light;
@@ -828,7 +828,7 @@ fn titleOutput(raw: ?*anyopaque) std.Io.File {
 
 // OSC 0 sets both icon/tab title and window title (OSC 2 only sets the window
 // title and is ignored by iTerm2 tabs and some tab strips). Terminating with
-// ST (`ESC \`) matches fx's other OSC sequences and avoids emitting stray BEL
+// ST (`ESC \`) matches junket's other OSC sequences and avoids emitting stray BEL
 // (`0x07`) bytes.
 const terminal_title_osc_prefix = "\x1b]0;";
 const terminal_title_osc_suffix = "\x1b\\";

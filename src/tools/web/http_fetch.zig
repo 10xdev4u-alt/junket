@@ -555,7 +555,7 @@ fn collectLookup(alloc: Allocator, host_name: std.Io.net.HostName, port: u16, op
     // web_fetch resolves and connects on its own, past `net_proxy.open`, so
     // that it can pin the addresses it checked. Its lookup and its connect
     // hold the same way once a close saved the turns: no query or
-    // connection leaves fx after the save
+    // connection leaves junket after the save
     // (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose).
     close_latch.holdWhileClosing("web_fetch_lookup");
     const zio = io_mod.getIo();

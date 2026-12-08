@@ -708,7 +708,7 @@ fn collect(arena: Allocator, io: std.Io, ready: safe_git.StoreReady, store_dir: 
 
 /// The store command that packs and prunes, pruning only unreachable
 /// objects older than `locked_unix_seconds`, when maintenance took the
-/// store's every capture lock. A prune still running after fx dies, its locks
+/// store's every capture lock. A prune still running after junket dies, its locks
 /// gone, then never deletes an object a new capture wrote.
 fn gcCommand(locked_unix_seconds: i64) safe_git.StoreCommand {
     return .{ .gc_locked = .{ .locked_unix = locked_unix_seconds } };

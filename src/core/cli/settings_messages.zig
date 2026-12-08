@@ -1,5 +1,5 @@
-//! Messages about settings keys fx doesn't know, shared by `fx doctor` and
-//! `fx config`.
+//! Messages about settings keys junket doesn't know, shared by `junket doctor` and
+//! `junket config`.
 
 const std = @import("std");
 const fmt_rt = @import("../shared/fmt_rt.zig");

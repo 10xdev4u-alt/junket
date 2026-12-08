@@ -1,4 +1,4 @@
-//! The built-in remote runner's process, `fx __fx_runner__ run …` (spec 3.5,
+//! The built-in remote runner's process, `junket __fx_runner__ run …` (spec 3.5,
 //! L1 to L7). Block 5e2 has the command line, the contract (N12), the login
 //! check (V1, N10), the push (V2 to V5), the extend before exec (V12), and the
 //! exec with its reattach and stop (V6 to V10). Outside this folder, code imports
@@ -357,7 +357,7 @@ fn refusalLine(arena: Allocator, refusal: Refusal) Allocator.Error![]const u8 {
 }
 
 /// The process entry. `words` is the whole argv, so `words[1]` is the subcommand. It reads
-/// fx's login environment and the disk, writes its output (command output to stdout, notes
+/// junket's login environment and the disk, writes its output (command output to stdout, notes
 /// to stderr), and returns the exit code.
 pub fn runBuiltin(arena: Allocator, words: []const []const u8) u8 {
     if (words.len < 2) return exit_did_not_run;
@@ -392,7 +392,7 @@ fn refuse(arena: Allocator, stderr: *std.Io.Writer, refusal: Refusal) u8 {
     return exit_did_not_run;
 }
 
-/// A note is one `fx: ` line on stderr. A failed write has no reader left to tell, and the
+/// A note is one `junket: ` line on stderr. A failed write has no reader left to tell, and the
 /// exit code still reports the result.
 fn writeNote(stderr: *std.Io.Writer, line: []const u8) void {
     // No reader is left to tell when stderr fails, and the exit code still reports the result.
@@ -664,7 +664,7 @@ fn sandboxFailed(arena: Allocator, stderr: *std.Io.Writer, context: *const verce
     return failedRun(arena, stderr, err);
 }
 
-/// N27: a profile argument fx does not understand. Nothing is created (I2).
+/// N27: a profile argument junket does not understand. Nothing is created (I2).
 fn refuseProfileArgument(arena: Allocator, stderr: *std.Io.Writer, profile: []const u8, argument: []const u8) u8 {
     const line = arena.print("junket: did not run: profile {f} has an unknown argument {f}\n", .{
         text_utils.terminalSafe(profile),
@@ -793,7 +793,7 @@ fn runRemote(arena: Allocator, run: Run, stdout: *std.Io.Writer, stderr: *std.Io
 }
 
 /// V12: a session with less than 30 minutes left is extended before the exec. A failed extend adds
-/// the one `fx:` line, and the run goes on. A 404 or 410 that the run's one resume cannot cover
+/// the one `junket:` line, and the run goes on. A 404 or 410 that the run's one resume cannot cover
 /// refuses the run before the start request: N1, exit 125, and the command is not sent (V3).
 fn extendBeforeExec(context: *vercel.SandboxContext, session: *vercel.SandboxSession, stderr: *std.Io.Writer) ?u8 {
     if (session.state.expires_at_ms - io_mod.milliTimestamp() >= vercel.extend_below_ms) return null;
@@ -857,7 +857,7 @@ fn newRunId(arena: Allocator) Allocator.Error![]const u8 {
     return arena.dupe(u8, &hex);
 }
 
-/// The `--env` names that are set in fx's environment, with their values (V6).
+/// The `--env` names that are set in junket's environment, with their values (V6).
 fn environmentPairs(arena: Allocator, names: []const []const u8) Allocator.Error![]const vercel.ExecPair {
     var pairs: std.ArrayList(vercel.ExecPair) = .empty;
     for (names) |name| {

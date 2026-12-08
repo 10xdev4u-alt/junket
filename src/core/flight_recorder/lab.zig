@@ -1,5 +1,5 @@
 //! Test-only executable for driving the flight recorder across SIGKILL and
-//! full-disk tests (`tests/tla/drivers/flight_recorder/`). Not part of `fx`.
+//! full-disk tests (`tests/tla/drivers/flight_recorder/`). Not part of `junket`.
 
 const std = @import("std");
 const testing = std.testing;

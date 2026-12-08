@@ -286,10 +286,10 @@ pub const Warmer = struct {
     }
 
     /// Sends a ping without the mutex, and when the gateway refuses its
-    /// credential, sends it once more with the login another fx stored after
+    /// credential, sends it once more with the login another junket stored after
     /// renewing it. The ping only reads the store, as a session title does,
     /// and never calls the issuer: only the main turn renews the login every
-    /// fx shares, so a login that expired with no fx to renew it stops
+    /// junket shares, so a login that expired with no junket to renew it stops
     /// warming. The stored token replaces the snapshot's, so later pings send
     /// it. The planner allows the resend only for the request it still holds
     /// and before the late cutoff (`cache_warming.resend`); the session can

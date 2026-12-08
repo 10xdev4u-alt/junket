@@ -1,7 +1,7 @@
 //! The session manager: one append-only log per session, one owner for
 //! session storage and the live-session lifecycle.
 //!
-//! This file (L4) is the only public root; fx imports it and nothing else.
+//! This file (L4) is the only public root; junket imports it and nothing else.
 //! A process creates one `Manager` with `init`, which does no disk I/O.
 //! Thirteen operations cover every host (`tests/tla/session_manager/system-design.md`
 //! "API"), plus `verify` and `rebuild` for doctor:
@@ -82,7 +82,7 @@ const RebuildError = error{ Busy, OutOfMemory } || storage.IoFault;
 const Backend = enum { posix };
 
 const InitOptions = struct {
-    /// The sessions root, `~/.junket/sessions/v2` in fx (D19); created on first
+    /// The sessions root, `~/.junket/sessions/v2` in junket (D19); created on first
     /// use, with any missing parent folders, all `0700`.
     root: []const u8,
     backend: Backend = .posix,
@@ -96,7 +96,7 @@ const InitOptions = struct {
     /// per id, once at least half its lines are stale.
     index_compact_bytes: u64 = 1 << 20,
     /// The item types that are messages; a session's `updated_ms` is the
-    /// time of its newest one (D110). fx passes `user`, `assistant` and
+    /// time of its newest one (D110). junket passes `user`, `assistant` and
     /// `steering`; the manager only compares names (D17). Must outlive the
     /// manager.
     message_types: []const []const u8 = &.{},
@@ -513,7 +513,7 @@ pub const Manager = struct {
 
     /// Deletes a session and the children it owns. Busy if any is open.
     /// Order per session (`tests/tla/session_manager/Catalog.tla`): children first, then the
-    /// rename to `.trash`, the index tombstone, and the purge. fx removes
+    /// rename to `.trash`, the index tombstone, and the purge. junket removes
     /// the matching terminal folders (D13).
     pub fn delete(m: *Manager, id: []const u8) DeleteError!void {
         try checkId(id);
@@ -604,7 +604,7 @@ pub const Session = struct {
         if (!s.inner.staysHeld(events)) try s.manager.ready();
         const result = try s.inner.appendReport(events, ts_ms);
         // A turn's start is written at once, one index line per turn, so `-c`
-        // finds the session a host worked in last even when fx dies before
+        // finds the session a host worked in last even when junket dies before
         // the close and another window worked meanwhile (D104, R3.7). Its end
         // is written at once too, so the list's time and turn count are final
         // reaches (D107). A turn whose first message comes after its start
@@ -715,7 +715,7 @@ pub const Session = struct {
 };
 
 /// Test and driver builds only (`-Dhooks=true`): fault injection, the trace
-/// writer and the internals a tracer reads. Empty in the build fx uses. Kept
+/// writer and the internals a tracer reads. Empty in the build junket uses. Kept
 /// `pub` for the standalone trace driver and crash matrix outside this repo
 /// (`tests/tla/session_manager/trace/README.md`).
 pub const hooks = if (storage.hooks) struct {
@@ -794,7 +794,7 @@ test "checkLanguage reports running out of memory, never a bad language" {
 
 const max_language_bytes = 24;
 
-/// What a host may send: valid JSON for fx's content, and only the kinds
+/// What a host may send: valid JSON for junket's content, and only the kinds
 /// and reasons that belong to hosts. The manager writes the rest itself.
 fn checkEvents(gpa: std.mem.Allocator, events: []const Event, import: bool) AppendError!void {
     if (events.len == 0) return error.InvalidArgument;
@@ -890,7 +890,7 @@ test {
 const boundary_tests = struct {
     //! The module boundary, checked on every test run: files under `src/` import
     //! only the standard library, the build options, or a sibling in `src/`.
-    //! Nothing from fx reaches in, and nothing here reaches out.
+    //! Nothing from junket reaches in, and nothing here reaches out.
 
     const build_options = @import("build_options");
 
@@ -967,7 +967,7 @@ test {
 }
 
 const api_tests = struct {
-    //! The API as fx will use it: this file imports only `api.zig`.
+    //! The API as junket will use it: this file imports only `api.zig`.
 
     const api = @import("api.zig");
 
@@ -1036,7 +1036,7 @@ const api_tests = struct {
         }
     };
 
-    /// fx's message types (`session_adapter.message_item_types`).
+    /// junket's message types (`session_adapter.message_item_types`).
     const test_message_types = [_][]const u8{ "user", "assistant", "steering" };
     const piece: api.Event = .{ .item = .{ .type = "assistant", .data = "{\"text\":\"hi\"}" } };
 
@@ -1098,7 +1098,7 @@ const api_tests = struct {
         defer f.deinit();
         try testing.expectError(error.FileNotFound, f.dir());
         // Held settings and a close before any turn: still nothing, not even the
-        // root folder, so fx starting up does no session I/O (D2).
+        // root folder, so junket starting up does no session I/O (D2).
         const s = try f.manager.openNew(.{ .workspace = "/w", .host = .app });
         _ = try s.append(&.{.{ .set = .{ .key = .title, .value = "\"draft\"" } }});
         s.release();
@@ -1269,7 +1269,7 @@ const api_tests = struct {
         (try m.openResume(.{ .target = .{ .id = b_id }, .workspace = "/w", .host = .acp })).release();
 
         // b has the newest turn; the app worked only in a. This check runs
-        // as `fx ask --resume last`.
+        // as `junket ask --resume last`.
         {
             const last = try m.openResume(.{ .target = .last, .workspace = "/w", .host = .ask });
             defer last.release();
@@ -1301,7 +1301,7 @@ const api_tests = struct {
         defer gpa.free(ask_id);
         ask.release();
 
-        // `fx --resume <ask session>`, quit with no turn.
+        // `junket --resume <ask session>`, quit with no turn.
         (try m.openResume(.{ .target = .{ .id = ask_id }, .workspace = "/w", .host = .app })).release();
         const kept = (try m.lastOpened(gpa, "/w", .app)).?;
         defer gpa.free(kept);
@@ -1427,7 +1427,7 @@ const api_tests = struct {
 
         const r = try m.openResume(.{ .target = .{ .id = id }, .workspace = "/w", .host = .app });
         _ = try r.append(&.{ .turn_started, piece });
-        // fx is killed mid-turn: nothing more is written, not even `closed`.
+        // junket is killed mid-turn: nothing more is written, not even `closed`.
         r.inner.abandon();
         const continued = (try m.lastOpened(gpa, "/w", .app)).?;
         defer gpa.free(continued);
@@ -2074,7 +2074,7 @@ const api_tests = struct {
         try testing.expectEqual(@as(u64, 40), listed.items[0].turns);
     }
 
-    /// Holds the index lock from this process, as another fx would, and
+    /// Holds the index lock from this process, as another junket would, and
     /// answers the file that holds it. Free it with `releaseIndexLockOfTest`.
     fn holdIndexLockOfTest(m: *api.Manager) !storage.File {
         const s = m.env.s;
@@ -2313,7 +2313,7 @@ const api_tests = struct {
         }
         try expectListedTimes(m, &.{.{ worked, 2000 }});
 
-        // Rewrite the entry as an older fx wrote it: the stamp of the same
+        // Rewrite the entry as an older junket wrote it: the stamp of the same
         // log, the time of its newest activity line, and no rule.
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
@@ -2379,7 +2379,7 @@ const api_tests = struct {
         const r = try m.openResume(.{ .target = .{ .id = first }, .workspace = "/w", .host = .app });
         defer r.release();
         // A prompt too large to inline: the turn starts alone, its message
-        // follows in its own batch, and fx may die before the turn ends.
+        // follows in its own batch, and junket may die before the turn ends.
         _ = try r.append(&.{.turn_started});
         try nextMillisecond();
         _ = try r.append(&.{user_item});

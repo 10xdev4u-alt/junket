@@ -47,7 +47,7 @@ pub const agent_stream_provider = stream_provider.Provider{
     .build_request_fn = buildRequestForProvider,
     .project_replay_fn = gemini_interactions_protocol.project_replay,
     // Gemini's own replies bind nothing, but a session can keep Claude's or
-    // GPT's from before a switch, and fx's own summary here keeps none of them.
+    // GPT's from before a switch, and junket's own summary here keeps none of them.
     .binds_reasoning_fn = vercel_model_policy.bindsReasoningAnyForm,
     .from_openai_or_anthropic_fn = vercel_model_policy.fromOpenAIOrAnthropic,
 };
@@ -77,7 +77,7 @@ pub fn resolveThinkingLevel(
 ) error{UnsupportedGoogleThinkingLevel}!?gemini_interactions_protocol.ThinkingLevel {
     const effort = reasoning orelse return null;
     // Auto names no level, on every model, so Google uses the model's own
-    // default; fx keeps no default level of its own.
+    // default; junket keeps no default level of its own.
     if (effort == .auto) return null;
     return google_gemini_models.thinkingLevel(model_id, effort) orelse error.UnsupportedGoogleThinkingLevel;
 }
@@ -303,7 +303,7 @@ pub const HttpFailurePlan = struct {
     retry_after_seconds: ?u64,
 };
 
-/// Maps an HTTP error response through `gemini_errors.classify` to fx's
+/// Maps an HTTP error response through `gemini_errors.classify` to junket's
 /// `FailureKind`, a route-appropriate short user message, and preserved `Retry-After`.
 /// Caller owns `message`.
 pub fn classifyHttpFailure(
@@ -1114,7 +1114,7 @@ test "each Google model sends the exact thinking level for every junket effort o
         literal("medium"), literal("high"), literal("xhigh"),   literal("max"),
     };
     // One expected level for each effort above; "" means the body names no
-    // level, so Google uses the model's own default, and null means fx
+    // level, so Google uses the model's own default, and null means junket
     // refuses the effort before it builds a body.
     const Row = struct { model: []const u8, levels: []const ?[]const u8 };
     const rows = [_]Row{

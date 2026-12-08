@@ -11,7 +11,7 @@ const text_utils = @import("../shared/text_utils.zig");
 
 const Allocator = std.mem.Allocator;
 
-/// The newest checkpoint revision this fx reads. `Grid.checkpointRevision`
+/// The newest checkpoint revision this junket reads. `Grid.checkpointRevision`
 /// picks the one a checkpoint is written as.
 pub const checkpoint_schema_revision: u16 = checkpoint_escape_intermediate_revision;
 const checkpoint_legacy_revision: u16 = 1;
@@ -436,7 +436,7 @@ pub const Grid = struct {
     /// Resize the grid. Keeps top-left content, clips anything outside
     /// the new bounds, fills any grown area with blanks. Matches what a
     /// real terminal does when the pane shrinks or grows — content is
-    /// not auto-cleared, so the caller (fx) is responsible for
+    /// not auto-cleared, so the caller (junket) is responsible for
     /// repainting.
     pub fn resize(self: *Grid, cols: u16, rows: u16) !void {
         if (cols == 0 or rows == 0) return error.InvalidGridSize;
@@ -1818,7 +1818,7 @@ pub const Grid = struct {
 
     /// Produce a blank cell in the current erase-style — space
     /// glyph with default fg/flags but the cursor's active bg.
-    /// Real terminals extend the current bg into erased cells; fx's
+    /// Real terminals extend the current bg into erased cells; junket's
     /// user-message card relies on that behaviour to draw the bar
     /// without having to pad with literal spaces.
     fn blankCell(self: Grid) Cell {
@@ -2266,7 +2266,7 @@ pub const Grid = struct {
     }
 
     /// The revision `checkpointPayload` writes, which the envelope must name:
-    /// the oldest one that holds this state. An fx from before revision four
+    /// the oldest one that holds this state. A junket from before revision four
     /// cannot restore a revision four checkpoint, and without an exact raw
     /// journal it loses the screen, so only a checkpoint taken inside an
     /// escape with intermediate bytes uses it (R3.5).
@@ -4547,7 +4547,7 @@ test "a byte that ends no escape ends ESC ( and is read as input" {
     try testing.expect(g.cellAt(2, 2).?.style.fg.eql(.{ .indexed = 1 }));
 }
 
-/// Whether fx before revision four accepts the payload's revision: one to
+/// Whether junket before revision four accepts the payload's revision: one to
 /// three, as its `supportsCheckpointRevision` did.
 fn readableBeforeRevisionFour(payload: []const u8) bool {
     const revision = std.mem.readInt(u16, payload[4..6], .little);
@@ -4560,7 +4560,7 @@ test "a checkpoint outside ESC ( is revision three, which junket before revision
         var live = try Grid.init(testing.allocator, 8, 1);
         defer live.deinit();
         try live.feed(output);
-        // fx before revision four decodes only the states up to `dcs`.
+        // junket before revision four decodes only the states up to `dcs`.
         try testing.expect(@backingInt(live.state) <= @backingInt(State.dcs));
         try testing.expectEqual(@as(u16, 3), live.checkpointRevision());
         const payload = try live.checkpointPayload(testing.allocator);
@@ -4594,7 +4594,7 @@ test "a checkpoint inside ESC ( is revision four and restores the escape" {
     defer testing.allocator.free(actual);
     try testing.expectEqualSlices(u8, expected, actual);
 
-    // fx before revision four never saved this state.
+    // junket before revision four never saved this state.
     const revision_three = try testing.allocator.dupe(u8, payload);
     defer testing.allocator.free(revision_three);
     std.mem.writeInt(u16, revision_three[4..6], 3, .little);
@@ -5911,7 +5911,7 @@ test "OSC 10 sets the default text color the grid records, and OSC 110 and RIS c
     try testing.expectEqual(@as(?u24, null), grid.default_foreground);
     try grid.feed("\x1b]10;#c80df5\x1b\\");
     try testing.expectEqual(@as(?u24, 0xc80df5), grid.default_foreground);
-    // A query or a color form fx never writes keeps the record.
+    // A query or a color form junket never writes keeps the record.
     try grid.feed("\x1b]10;?\x1b\\\x1b]10;rgb:ff/ff/ff\x07\x1b]10;#zzzzzz\x07");
     try testing.expectEqual(@as(?u24, 0xc80df5), grid.default_foreground);
     var copy = try Grid.init(testing.allocator, 10, 2);

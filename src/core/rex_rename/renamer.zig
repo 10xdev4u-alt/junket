@@ -63,7 +63,7 @@ pub const Renamer = struct {
     /// any task starts. Safe to use from the task's thread.
     alloc: std.mem.Allocator = undefined,
     has_alloc: bool = false,
-    /// The label fx last set with a rename that worked. A failed or skipped
+    /// The label junket last set with a rename that worked. A failed or skipped
     /// rename leaves it unchanged. Only the task reads and writes it,
     /// and tasks run one after another.
     last_applied_buf: [plan.max_label_bytes]u8 = undefined,
@@ -228,7 +228,7 @@ pub const Renamer = struct {
         if (cli.capture(&.{ "session", "rename", "--", pending.block, wanted }, &rename_buf) == null) {
             // Rex can apply the label before the call fails, as with a rex
             // that exits non-zero after renaming or a call the deadline
-            // ends late. A label that matches is fx's own.
+            // ends late. A label that matches is junket's own.
             if (labelIs(&cli, a, pending.block, view_buf, wanted)) self.rememberApplied(wanted);
             return .rename_failed;
         }
@@ -392,7 +392,7 @@ test "junket leaves a session that a person named" {
     try testing.expectEqual(Outcome.named_by_someone_else, lab.renamer.last_outcome.?);
     try testing.expectEqualStrings("my project", try lab.label());
 
-    // fx named it, then the person renamed it: fx leaves the new name.
+    // junket named it, then the person renamed it: junket leaves the new name.
     try lab.write("label", "morning-atoll");
     lab.ask("First title", true);
     try testing.expectEqualStrings("First title", try lab.label());
@@ -420,7 +420,7 @@ test "a failed rename leaves junket free to rename on the next title" {
     try testing.expectEqualStrings("Third title", try lab.label());
 }
 
-test "a rename that Rex applied before the call failed still counts as fx's own" {
+test "a rename that Rex applied before the call failed still counts as junket's own" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -436,7 +436,7 @@ test "a rename that Rex applied before the call failed still counts as fx's own"
     try testing.expectEqualStrings("Third title", try lab.label());
 }
 
-test "a title junket did not apply never makes a later name fx's own" {
+test "a title junket did not apply never makes a later name junket's own" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -463,7 +463,7 @@ test "a session a person named the same as the chat's title keeps that name" {
     try testing.expectEqualStrings("Target", try lab.label());
 }
 
-test "junket does not rename when Rex's option or fx's setting is off" {
+test "junket does not rename when Rex's option or junket's setting is off" {
     const lab = try Lab.create();
     defer lab.destroy();
 

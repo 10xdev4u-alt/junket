@@ -22,7 +22,7 @@ pub const Transport = struct {
     consumed_fn: ?*const fn (?*anyopaque, i32) void = null,
     // Optional: an opened response's Retry-After in whole seconds, or -1 when
     // it has none. Read once its status is ready; a host without it leaves
-    // waits on fx's own backoff.
+    // waits on junket's own backoff.
     retry_after_fn: ?*const fn (?*anyopaque, i32) i32 = null,
 
     fn open(self: Transport, method: []const u8, url: []const u8, headers: []const u8, body: []const u8) !i32 {
@@ -505,7 +505,7 @@ test "host provider signals logical consumption only after valid uncancelled com
         .{ .body = text ++ "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"length\"}}\n\n" },
         .{ .body = "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"tool-calls\"}}\n\n" },
         .{ .body = text ++ "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"stop\"},\"code\":\"gateway_stream_timeout\"}\n\n" },
-        // A call with an empty id gets an fx id, so the reply is valid.
+        // A call with an empty id gets a junket id, so the reply is valid.
         .{ .body = "data: {\"type\":\"tool-call\",\"toolCallId\":\"\",\"toolName\":\"test_tool\",\"input\":{}}\n\n" ++
             "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"tool-calls\"}}\n\n", .expected_consumed = true },
         .{ .body = text ++ stop, .cancel_on_content = true },

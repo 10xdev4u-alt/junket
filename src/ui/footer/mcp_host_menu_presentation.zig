@@ -1,5 +1,5 @@
-//! Draws the `/mcp` menu as fx's picker: a
-//! titled list, a server's facts, choices, and tools, and fx's hint line.
+//! Draws the `/mcp` menu as junket's picker: a
+//! titled list, a server's facts, choices, and tools, and junket's hint line.
 //! The logic is `core/mcp_host/menu.zig`; this only turns it into rows.
 
 const std = @import("std");
@@ -54,7 +54,7 @@ pub const Projection = struct {
     /// The project config file, as shown. The profile file is named by
     /// `profile_paths.displayText`.
     project_file: []const u8 = ".mcp.json",
-    /// The phase of fx's animation, which blinks the working marker of a
+    /// The phase of junket's animation, which blinks the working marker of a
     /// server that loads.
     marker_phase: i16 = 0,
 
@@ -318,7 +318,7 @@ fn statusWidth(arena: Allocator, rows: []const menu.Row, width: u16) !usize {
 }
 
 /// A server on its way to ready, to its first tools, or to a login: its status
-/// shows fx's working marker.
+/// shows junket's working marker.
 fn loads(r: menu.Row) bool {
     return r.status.signing_in or r.status.tools_pending or r.status.state == .connecting or r.status.state == .retrying;
 }
@@ -330,7 +330,7 @@ fn serverListRow(alloc: Allocator, arena: Allocator, r: menu.Row, selected: bool
     const source_col = status_col + status_width + 2;
     var row: Row = .empty;
     errdefer row.deinit(alloc);
-    // Like fx's other menus: gray rows, the selected one bright, no marker.
+    // Like junket's other menus: gray rows, the selected one bright, no marker.
     try row.appendSlice(alloc, if (selected) ui_render.selected_completion_style else ui_render.dim_style);
     try row.appendSlice(alloc, "  ");
     try row_text.appendTerminalSafeSingleLine(alloc, &row, r.status.name, name_width);
@@ -366,7 +366,7 @@ fn statusFact(arena: Allocator, s: menu.Row) ![]const u8 {
     return verbs.runStatusText(arena, s.status);
 }
 
-/// The status fact, behind fx's working marker while the server loads.
+/// The status fact, behind junket's working marker while the server loads.
 fn statusFactRow(alloc: Allocator, status: []const u8, server_loads: bool, marker_phase: i16, width: u16) !Row {
     if (!server_loads) return row_text.composeFactRow(alloc, "status", status, width, fact_col, "");
     var row = try row_text.composeFactRow(alloc, "status", "", width, fact_col, "");
@@ -377,7 +377,7 @@ fn statusFactRow(alloc: Allocator, status: []const u8, server_loads: bool, marke
     return row;
 }
 
-/// A dim line of the screen that waits, such as `Loading tools…`, behind fx's
+/// A dim line of the screen that waits, such as `Loading tools…`, behind junket's
 /// working marker.
 fn loadingTextRow(alloc: Allocator, text: []const u8, marker_phase: i16, width: u16) !Row {
     var row: Row = .empty;
@@ -403,7 +403,7 @@ fn serverLine(alloc: Allocator, arena: Allocator, p: Projection, r: menu.Row, l:
             return row_text.composeFactRow(alloc, "file", p.fileOf(r, &file_buf), width, fact_col, "");
         }
         if (line == 2) return statusFactRow(alloc, try statusFact(arena, r), loads(r), p.marker_phase, width);
-        // Then the facts a server has only sometimes, in the order `fx mcp show` prints them: the tools fx left out, its
+        // Then the facts a server has only sometimes, in the order `junket mcp show` prints them: the tools junket left out, its
         // protocol, its error.
         var later = line - 3;
         if (try verbs.droppedText(arena, r.status)) |left_out| {
@@ -692,7 +692,7 @@ fn asksInPlace(p: Projection) bool {
     return c.asksOnRow();
 }
 
-/// fx's hint line for where the menu is, widest first.
+/// junket's hint line for where the menu is, widest first.
 pub fn hintVariants(p: Projection) []const []const u8 {
     return switch (p.state.screen) {
         .list => if (shownServerCount(p) == 0) &.{"esc close"} else &.{ "↑↓ navigate     enter open     esc close", "↑↓ move  enter open  esc", "enter open  esc close", "enter esc" },
@@ -779,7 +779,7 @@ fn stripped(styled: []const u8) ![]const u8 {
     return std.mem.trimEnd(u8, strip_buf[0..n], " ");
 }
 
-test "the list is fx's picker: a title, rows with status and source, and a filter" {
+test "the list is junket's picker: a title, rows with status and source, and a filter" {
     var linear = testStatus("linear", .failed);
     linear.needs_login = true;
     var ctx = testStatus("context7", .ready);
@@ -878,7 +878,7 @@ test "the list says how a server runs; its login shows on its screen" {
     var ready = testStatus("ready", .ready);
     ready.tools = 3;
     try testing.expectEqualStrings("ready", try statusFact(arena.allocator(), .{ .status = ready }));
-    // A ready server whose newest tool list fx refused says so on its screen, and in its row.
+    // A ready server whose newest tool list junket refused says so on its screen, and in its row.
     ready.tools_error = "a field is written twice";
     try testing.expectEqualStrings("ready, 3 tools, newer list refused", try statusFact(arena.allocator(), .{ .status = ready }));
     ready.tools = 0;
@@ -1655,10 +1655,10 @@ test "a login under way says so until its address comes" {
     try testing.expect(std.mem.find(u8, ready, "Signing in…") == null);
 }
 
-/// A phase of the shared blink where fx's working marker is off.
+/// A phase of the shared blink where junket's working marker is off.
 const marker_off_phase: i16 = 2;
 
-test "a server that connects, retries, or signs in blinks fx's working marker before its status in the list" {
+test "a server that connects, retries, or signs in blinks junket's working marker before its status in the list" {
     var ready = testStatus("context7", .ready);
     ready.tools = 2;
     var linear = testStatus("linear", .idle);

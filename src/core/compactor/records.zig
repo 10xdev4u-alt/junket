@@ -328,7 +328,7 @@ fn writeCoverage(writer: *std.Io.Writer, query: Query, docs: []const Doc) !void 
 }
 
 /// Transcripts of earlier conversation saved by the previous compactor. They
-/// hold what came before fx saved numbered turns and tool calls.
+/// hold what came before junket saved numbered turns and tool calls.
 fn isEarlierArchive(name: []const u8) bool {
     return std.mem.startsWith(u8, name, "result-source-") and std.mem.endsWith(u8, name, file_suffix);
 }

@@ -323,7 +323,7 @@ fn parentOf(store: *session_store.Store, alloc: Allocator, id: []const u8) !?[]u
 }
 
 /// The session v1 remembered for `workspace` (`-c`), or null when it
-/// remembers none. A bookmark fx cannot read is `RememberedSessionUnavailable`,
+/// remembers none. A bookmark junket cannot read is `RememberedSessionUnavailable`,
 /// so `-c` says so, as v1 did (D86). Reads only. Caller owns it.
 pub fn rememberedId(alloc: Allocator, home: []const u8, workspace: []const u8) !?[]u8 {
     var store = try session_store.Store.initReadOnlyFromHome(alloc, home, workspace);
@@ -337,7 +337,7 @@ pub fn rememberedId(alloc: Allocator, home: []const u8, workspace: []const u8) !
     };
 }
 
-/// v1's read-only detail of the root `id`, for `fx session {id}` (D61), or
+/// v1's read-only detail of the root `id`, for `junket session {id}` (D61), or
 /// null when v1 holds no such root. It converts and writes nothing. Caller
 /// owns the result.
 pub fn readDetail(alloc: Allocator, home: []const u8, id: []const u8, problem: *Problem) !?session_store.ReadOnlyDetail {
@@ -424,7 +424,7 @@ pub fn hasUnreadable(alloc: Allocator, home: []const u8) !bool {
 /// read bits, as an old release left v1's folders readable by others, but
 /// refused with `error.PrivateStatePermissionsUnsupported` when others can
 /// write it or a file or folder directly in it, which may then not hold
-/// what fx saved (D61). `recordUnsafe` says which, and how to fix it.
+/// what junket saved (D61). `recordUnsafe` says which, and how to fix it.
 fn openMemberDir(store: *session_store.Store, id: []const u8) !?io_mod.VerifiedDir {
     const sessions = &(store.canonical_root.sessions orelse return null);
     var dir = (try io_mod.openRealDirIfPresent(sessions, id)) orelse return null;
@@ -832,7 +832,7 @@ fn countTurns(steps: []const Step) usize {
     return turns;
 }
 
-/// The start of a damaged root that v1's `fx session recover` keeps (D64),
+/// The start of a damaged root that v1's `junket session recover` keeps (D64),
 /// read by v1's own recovery from the locked folder, as a member to import
 /// under a new id. Errors as `session_store.Store.recoverableState`, and
 /// `error.InvalidSessionFormat` with `problem` set when a kept turn is one
@@ -1570,7 +1570,7 @@ test "a v1 child's parent is read only from a JSON string" {
     const Case = struct { id: []const u8, owner: []const u8, parent: ?[]const u8 };
     const cases = [_]Case{
         .{ .id = "v1textchild1", .owner = "{\"parent_id\":\"v1parent1\"}", .parent = "v1parent1" },
-        // The same id as an array of numbers, which no fx writes.
+        // The same id as an array of numbers, which no junket writes.
         .{ .id = "v1textchild2", .owner = "{\"parent_id\":[118,49,112,97,114,101,110,116,49]}", .parent = null },
     };
     for (cases) |case| {

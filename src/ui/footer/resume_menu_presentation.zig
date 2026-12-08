@@ -256,7 +256,7 @@ pub fn composeSessionMenuRow(
     return composeTitleRowOpening(alloc, summary.*, display_index == layout.selected, projection.now_ms, columns, width, opening);
 }
 
-/// A row whose session opens: its right cluster says so, after fx's
+/// A row whose session opens: its right cluster says so, after junket's
 /// loading marker, which blinks while the open runs.
 const OpeningMark = struct {
     marker_phase: i16,
@@ -1086,7 +1086,7 @@ test "resume menu shows the opening session's row as opening, in the column the 
     try std.testing.expect(std.mem.find(u8, plain_text, "Opening") == null);
     try std.testing.expect(std.mem.find(u8, opening_text, "Second session") != null);
     try std.testing.expect(std.mem.find(u8, opening_text, "5 turns") == null);
-    // fx's loading marker, the `•` of `• Thinking`, where the cluster starts.
+    // junket's loading marker, the `•` of `• Thinking`, where the cluster starts.
     try std.testing.expectEqual(std.mem.find(u8, plain_text, "app ·").?, std.mem.find(u8, opening_text, "• Opening…").?);
     var opening = try composeSessionMenuRow(alloc, projection, 3, 100, 5);
     defer opening.deinit(alloc);

@@ -22,7 +22,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Tells the agent which monitors a restart ended, once the session
         /// that held them is open again: a crash or a closed window leaves the
-        /// record that a normal quit removes. fx starts none of them by itself.
+        /// record that a normal quit removes. junket starts none of them by itself.
         fn noteLeftRunning(app: *App) void {
             const home = io_mod.homeDir() orelse return;
             const id = Session.activeSessionId(&app.main_agent) orelse return;

@@ -36,7 +36,7 @@ pub const default_permission_mode = config_runtime.default_permission_mode;
 
 /// Compile-time terminal restoration for one async-signal-safe `write(2)` call.
 /// Resets terminal modes and the default text color a theme may have set,
-/// clears fx's terminal title and program status (plus OSC 9;4 progress when
+/// clears junket's terminal title and program status (plus OSC 9;4 progress when
 /// the terminal supports it), and ends with a newline before the next shell
 /// prompt.
 const abnormal_exit_restore_prefix = "\x1b[?2026l\x1b[?1000l\x1b[?1002l\x1b[?1004l\x1b[?1006l\x1b[?1l\x1b>\x1b[?1049l\x1b[?7h\x1b[4l\x1b[?6l\x1b[0m\x1b[?25h\x1b[?2031l\x1b[?2004l" ++ ui_terminal.foreground_reset_sequence ++ ui_render.terminal_title_clear_sequence ++ program_status.clear_sequence;
@@ -55,11 +55,11 @@ const alternate_mouse_tracking_enter = "\x1b[?1000h\x1b[?1006h";
 var old_sigterm_action: ?std.posix.Sigaction = null;
 var old_sighup_action: ?std.posix.Sigaction = null;
 
-/// The tty mode fx found at startup. Written once, before the close handlers
+/// The tty mode junket found at startup. Written once, before the close handlers
 /// are installed, and only read by them after that.
 var found_termios: ?std.posix.termios = null;
 
-/// Puts back the tty mode fx found at startup. It runs in signal context, so it
+/// Puts back the tty mode junket found at startup. It runs in signal context, so it
 /// uses the raw call, whose result cannot be reported from there, and TCSANOW,
 /// which does not wait for queued output the way DRAIN and FLUSH do.
 /// `tests/tla/tui_close/TuiClose.tla` `TtyRestored` pins this restore.
@@ -68,10 +68,10 @@ fn restoreFoundTty(fd: std.posix.fd_t) void {
     _ = std.c.tcsetattr(fd, .NOW, &found);
 }
 
-/// Kills every child a signal stops, fx's runs in flight and the hook groups
+/// Kills every child a signal stops, junket's runs in flight and the hook groups
 /// among them, restores terminal state, installs the default disposition,
 /// and re-raises. A terminal is left to its launcher's watchdog, which ends
-/// the shell's group once fx's end closes its pipe. The closer reaches this
+/// the shell's group once junket's end closes its pipe. The closer reaches this
 /// too, so the TUI's close path stops hook groups as well (R3.9). Must remain
 /// async-signal-safe: only `kill(2)`, `tcsetattr(3)`, `write(2)`,
 /// `sigaction(2)`, and `raise(3)`.
@@ -109,9 +109,9 @@ fn tmuxAbnormalExitHandler(sig: std.posix.SIG) callconv(.c) void {
     abnormalExitHandlerWithRestore(tmux_abnormal_exit_restore, sig);
 }
 
-/// A terminal that hangs up is a closed window too, and fx often sees the
+/// A terminal that hangs up is a closed window too, and junket often sees the
 /// hang-up before SIGHUP. With any agent's turn running, main's, another
-/// instance's, or a subagent's, fx closes here as the closer does: it saves
+/// instance's, or a subagent's, junket closes here as the closer does: it saves
 /// every request in flight marked clean and ends by SIGHUP. Each turn stays
 /// open, and the next launch resumes main's and each instance's turn
 /// (`tests/tla/recovery/Resume.tla` Close, `tests/tla/tui_close/HangupClose.tla`
@@ -127,12 +127,12 @@ pub fn closeOnHangup(turn_running: bool) void {
         // a close does (`tests/tla/process_group/ProcessGroup.tla`
         // `ForeignRestore`, `tests/tla/recovery/HeadlessClose.tla`
         // StopsByKind). The terminals are left to the shutdown that follows,
-        // which ends each by its own stop once fx gave its own terminal back.
+        // which ends each by its own stop once junket gave its own terminal back.
         _ = process_group.stopEvery(process_group.stop_every_wait_ms, .{ .terminals = false });
         return;
     }
     // The window's SIGHUP often comes with the hang-up. Only one of the two
-    // closes: when the signal came first, its closer ends fx.
+    // closes: when the signal came first, its closer ends junket.
     closer.claimClose(std.posix.SIG.HUP);
     const saved = closer.saveAndStop();
     debug_trace.logf("app", "event=closing cause=hangup records_saved={d} turn=left_open", .{saved});
@@ -149,10 +149,10 @@ pub fn closeOnHangup(turn_running: bool) void {
 }
 
 /// Installs handlers for SIGINT, SIGTERM, and SIGHUP, so an externally ended
-/// fx saves the request in flight and restores the tty and the screen before
+/// junket saves the request in flight and restores the tty and the screen before
 /// dying. Raw mode turns the terminal's own Ctrl-C into a key, so a SIGINT
 /// here comes from outside. Called before raw mode turns on, with the tty
-/// mode fx found at startup.
+/// mode junket found at startup.
 pub fn installAbnormalExitHandlers(tmux: ?[]const u8, found: std.posix.termios) void {
     installAbnormalExitHandlersWithProgress(tmux, false, found);
 }
@@ -165,7 +165,7 @@ fn installAbnormalExitHandlersWithProgress(
     if (!shell_runtime.supports_resize_signal) return;
     found_termios = found;
 
-    // SIGINT, SIGTERM, and SIGHUP close fx through the closer: it saves
+    // SIGINT, SIGTERM, and SIGHUP close junket through the closer: it saves
     // every request in flight marked clean, then this restore re-raises
     // (`closer.zig`). Without the closer, the restore runs as the handler.
     const finish: closer.Finish = if (tmux != null)
@@ -199,7 +199,7 @@ fn installAbnormalExitHandlersWithProgress(
 pub fn uninstallAbnormalExitHandlers() void {
     if (!shell_runtime.supports_resize_signal) return;
     if (old_sigterm_action == null and old_sighup_action == null) return;
-    // fx ends next. A close signal that came first ends it instead, after its
+    // junket ends next. A close signal that came first ends it instead, after its
     // save, and this waits for that (`closer.claimExit`).
     closer.claimExit();
 
@@ -292,7 +292,7 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
     ui_render.setTruecolorSupport(truecolor);
     // Theme selection: JUNKET_THEME wins over the settings "theme" key; an empty
     // JUNKET_THEME counts as unset per the codebase convention. light, dark, and
-    // off pin their theme and skip the OSC 11 probe; fx follows the terminal;
+    // off pin their theme and skip the OSC 11 probe; junket follows the terminal;
     // any other value names a theme.
     var configured_theme: ?[]const u8 = state.theme;
     var theme_origin: themes.Origin = .settings;
@@ -1065,7 +1065,7 @@ pub fn writeLifecycleTerminalBytes(shell: *TranscriptRuntime, metrics: *Metrics,
     feedLifecycleShadow(shell, bytes);
 }
 
-/// Feeds bytes fx wrote outside a frame commit to the shadow grid.
+/// Feeds bytes junket wrote outside a frame commit to the shadow grid.
 pub fn feedLifecycleShadow(shell: *TranscriptRuntime, bytes: []const u8) void {
     if (shell.shadow_vt) |grid| {
         grid.feed(bytes) catch |err| debug_trace.logf(
@@ -1580,7 +1580,7 @@ test "installed close handlers cover SIGINT as they cover SIGTERM" {
     var saved_int: std.posix.Sigaction = undefined;
     std.posix.sigaction(std.posix.SIG.INT, null, &saved_int);
     defer std.posix.sigaction(std.posix.SIG.INT, &saved_int, null);
-    // The install starts the closer and the uninstall claims the end of fx,
+    // The install starts the closer and the uninstall claims the end of junket,
     // so a later test starts from neither.
     defer closer.resetForTest();
 
@@ -1635,7 +1635,7 @@ test "uninstalling the close handlers waits for the closer once junket took a cl
     // Gives the claim back, as only a test can, so the uninstall ends.
     closer.resetForTest();
     thread.join();
-    // The shutdown neither ended fx nor gave SIGTERM and SIGHUP back.
+    // The shutdown neither ended junket nor gave SIGTERM and SIGHUP back.
     try std.testing.expect(held);
 }
 

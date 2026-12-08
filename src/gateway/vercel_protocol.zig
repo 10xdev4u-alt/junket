@@ -25,17 +25,17 @@ const pending_tool_review_result_text = "Tool call has not executed; it is pendi
 
 /// Marks a system message as the end of a cacheable prefix. AI Gateway passes
 /// it to the provider alongside its own `caching: "auto"` markers; Anthropic
-/// accepts at most four markers per request, and fx adds at most two.
+/// accepts at most four markers per request, and junket adds at most two.
 const anthropic_cache_breakpoint = ",\"providerOptions\":{\"anthropic\":{\"cacheControl\":{\"type\":\"ephemeral\"}}}";
 
 /// The same mark for OpenAI GPT-5.6 and later: an explicit breakpoint beside
 /// the implicit one. A request makes at most four cache writes, the implicit
-/// breakpoint takes one, and fx adds at most two.
+/// breakpoint takes one, and junket adds at most two.
 const openai_cache_breakpoint = ",\"providerOptions\":{\"openai\":{\"promptCacheBreakpoint\":{\"mode\":\"explicit\"}}}";
 
 /// The same mark for Amazon Nova, as a Bedrock cache point. Nova caches only
 /// behind an explicit point: its implicit caching is not billed or reported as
-/// cache reads. A request takes at most four, and fx adds at most two.
+/// cache reads. A request takes at most four, and junket adds at most two.
 const bedrock_cache_breakpoint = ",\"providerOptions\":{\"bedrock\":{\"cachePoint\":{\"type\":\"default\"}}}";
 
 pub fn roleName(role: ChatRole) []const u8 {
@@ -1132,8 +1132,8 @@ test "every saved input of the provider_compaction_block fuzz target starts with
     try @import("fuzz_seed").expectSavedSlices(@import("fuzz_corpus").provider_compaction_block);
 }
 
-/// A reply fx takes for a block goes back to its provider as that block,
-/// with the identity the provider gave it, or fx refuses the parts as it
+/// A reply junket takes for a block goes back to its provider as that block,
+/// with the identity the provider gave it, or junket refuses the parts as it
 /// refuses any bad replay: never a request without the block.
 fn fuzzCompactionBlock(_: void, smith: *std.testing.Smith) anyerror!void {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -1890,7 +1890,7 @@ test "a request prints each turn's saved update right before its message, and no
     defer alloc.free(body);
 
     // Byte for byte the request without updates, with each saved update
-    // right before its turn's message; fx's cache marker stays where it was.
+    // right before its turn's message; junket's cache marker stays where it was.
     const turn_two = try withEffortUpdateBefore(alloc, plain, "q2", "low");
     defer alloc.free(turn_two);
     const expected = try withEffortUpdateBefore(alloc, turn_two, "q4", "medium");

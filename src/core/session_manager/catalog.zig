@@ -96,7 +96,7 @@ fn encodeRecord(gpa: std.mem.Allocator, out: *std.ArrayList(u8), record: Record)
             }
             try payload.append(gpa, ']');
             // The log the entry was made from, and the rule its time
-            // follows. An entry without them, such as one an older fx
+            // follows. An entry without them, such as one an older junket
             // wrote, is repaired by the next list (D107, D110).
             try payload.print(gpa, ",\"log\":{d},\"log_mtime\":{d},\"updated_key\":\"{s}\"", .{ p.log.len, p.log.mtime_ms, updated_key });
         },
@@ -150,7 +150,7 @@ pub fn decodeRecord(arena: std.mem.Allocator, line: []const u8) error{OutOfMemor
         const log_len: ?u64 = f.opt(u64, "log") catch |err| return unreadable(err);
         const log_mtime: ?u64 = f.opt(u64, "log_mtime") catch |err| return unreadable(err);
         if ((log_len == null) != (log_mtime == null)) return null;
-        // An entry an older fx wrote holds the time of its newest activity
+        // An entry an older junket wrote holds the time of its newest activity
         // line, not of its newest message, so its stamp proves nothing
         // about its time: the next list repairs it, once (D110).
         const key = f.opt([]const u8, "updated_key") catch |err| return unreadable(err);
@@ -402,7 +402,7 @@ pub const Catalog = struct {
     /// (D107).
     pub fn list(cat: Catalog, gpa: std.mem.Allocator, filter: Filter, cursor: ?Cursor, limit: usize) Error!Page {
         // One refusal to write means the store will not take writes now, such
-        // as when another fx holds the index lock or the profile is read-only.
+        // as when another junket holds the index lock or the profile is read-only.
         // Each attempt can wait out the lock's deadline, so this pass tries
         // once and keeps the rest of its repairs in memory (R2.3, D107).
         var write_allowed = true;
@@ -666,7 +666,7 @@ pub const Catalog = struct {
     /// matches it, and writes the entry again from that log. One stat per
     /// entry, and the log is read only when it changed, so a listing stays
     /// cheap while no entry can keep a time or a turn count the log dropped
-    /// (D107). An entry an older fx wrote carries no stamp, so it is re-read
+    /// (D107). An entry an older junket wrote carries no stamp, so it is re-read
     /// once and then matches.
     fn refreshStale(cat: Catalog, arena: std.mem.Allocator, index: *Index, write_allowed: *bool) error{OutOfMemory}!void {
         var stale: std.ArrayList([]const u8) = .empty;
@@ -696,7 +696,7 @@ pub const Catalog = struct {
             try index.apply(.{ .put = fixed });
             // The listing already holds the repaired entry, so a store that
             // will not take the write, such as one whose index lock another
-            // fx holds or one that is read-only, records a stale index and
+            // junket holds or one that is read-only, records a stale index and
             // returns the right answer anyway (R2.1, D107).
             if (!write_allowed.*) {
                 diag.report(cat.env.diagnostics, .{ .kind = .index_stale, .session_id = id });
@@ -915,7 +915,7 @@ test "a put names the rule of its time, and one that names no rule or another is
     try testing.expectEqual(@as(u64, 40), written.log.len);
     try testing.expectEqual(@as(u64, 9), written.log.mtime_ms);
 
-    // As an older fx wrote it: the same stamp, a time from its newest
+    // As an older junket wrote it: the same stamp, a time from its newest
     // activity line, and no rule. Its stamp may match its log, but its time
     // is not the newest message's, so the next list must read the log.
     const prefix = "{\"op\":\"put\",\"id\":\"abc\",\"role\":\"root\",\"host\":\"app\",\"workspace\":\"/w\",\"created\":1,\"updated\":7,\"turns\":2,\"opened\":[0,0,0,0,0],\"log\":40,\"log_mtime\":9";
@@ -1075,7 +1075,7 @@ fn fuzzRecord(_: void, smith: *testing.Smith) anyerror!void {
 /// session folder, and must write back as something that decodes the same.
 fn checkRecord(a: std.mem.Allocator, bytes: []const u8) !void {
     const record = (try decodeRecord(a, bytes)) orelse return;
-    // Whatever the index gives fx is a name fx will use, so a record it
+    // Whatever the index gives junket is a name junket will use, so a record it
     // accepts must carry a session id (R3.1, R3.2).
     const id = switch (record) {
         .put => |summary| summary.id,
@@ -1234,7 +1234,7 @@ const catalog_model_tests = struct {
             if (k.what == what and std.mem.eql(u8, k.id, id)) t.fault.kill();
         }
 
-        /// fx dies: owed index writes are forgotten.
+        /// junket dies: owed index writes are forgotten.
         fn crash(t: *CatTracer) void {
             t.pending = .{ "none", "none", "none" };
             t.emit("Crash", null);

@@ -360,7 +360,7 @@ pub const DispatchContext = struct {
     /// This tool call's own permission check and MCP call, valid while it
     /// runs; `toolbox {run}` uses it (`mcp_call_capability.zig`).
     mcp_call_capability: ?mcp_call_capability.Capability = null,
-    /// What the agent lends a command's `fx mcp call` for the command's life,
+    /// What the agent lends a command's `junket mcp call` for the command's life,
     /// and where this tool call shows the rows of those calls while it follows
     /// the command. Only the shell tool uses them.
     mcp_call_agent: ?mcp_call_capability.AgentCapability = null,
@@ -583,11 +583,11 @@ pub const Tool = struct {
     description: []const u8,
     model_schema: model_tool_schema.FunctionSchema,
     model_visible: bool = true,
-    /// fx's own discovery or bookkeeping step rather than work the user asked
+    /// junket's own discovery or bookkeeping step rather than work the user asked
     /// for. Hosts may hide these calls.
     internal: bool = false,
     write_provider_advertisement_fn: ?WriteProviderAdvertisementFn = null,
-    /// Set when the provider runs the tool instead of fx dispatch. Such a tool
+    /// Set when the provider runs the tool instead of junket dispatch. Such a tool
     /// never reaches a call-time permission check, so advertisement is its only
     /// enforcement point and requires an already-settled allow.
     provider_executed: bool = false,
@@ -753,7 +753,7 @@ pub fn toolActivityKind(registry: Registry, tool_name: []const u8) core_types.To
 }
 
 /// Whether a cancel that lands while the call runs makes it a cancelled
-/// command, which drops its result. A command fx runs itself is one. A host
+/// command, which drops its result. A command junket runs itself is one. A host
 /// tool reads as a command but runs in the client, which can answer as the user
 /// cancels, and that finished answer is kept like an MCP call's.
 pub fn cancelMakesCommandCancelled(registry: Registry, tool_name: []const u8) bool {
@@ -799,7 +799,7 @@ pub fn toolCallPresentation(
 }
 
 /// What a call does, live and when a saved session replays it. A provider
-/// runs its own web search, such as `exa_search`, which fx does not hold,
+/// runs its own web search, such as `exa_search`, which junket does not hold,
 /// and the search only reads.
 pub fn toolActivityKindForCall(
     registry: Registry,
@@ -1435,7 +1435,7 @@ test "a saved call to a provider's own web search reads as a read, as it does li
         .{ .name = "exa_search", .kind = .read },
         .{ .name = "perplexity_search", .kind = .read },
         .{ .name = "parallel_search", .kind = .read },
-        // Other names fx does not hold keep their kinds.
+        // Other names junket does not hold keep their kinds.
         .{ .name = "mcp_github_search_code", .kind = .mcp },
         .{ .name = "retired_tool", .kind = .command },
     };

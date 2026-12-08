@@ -68,7 +68,7 @@ pub const CurrentFile = struct {
 const max_opens = 3;
 
 /// Opens login file `name` in `dir` for reading, without following a link or
-/// waiting for a writer when it's a fifo. Null when there's none. Another fx
+/// waiting for a writer when it's a fifo. Null when there's none. Another junket
 /// that saves the login replaces the file, and one that signs out deletes it,
 /// so a file opened just before has no links left; the name then holds the
 /// new file, or none, and is opened again. The caller closes the file.
@@ -77,7 +77,7 @@ pub fn openCurrent(dir: std.Io.Dir, name: []const u8) !?CurrentFile {
 }
 
 /// `openCurrent`, with `between` run after each open and before its check,
-/// as another fx's save or logout can.
+/// as another junket's save or logout can.
 fn openCurrentWith(dir: std.Io.Dir, name: []const u8, between: ?*const fn (std.Io.Dir, []const u8) void) !?CurrentFile {
     for (0..max_opens) |_| {
         var file = io_mod.openExistingReadOnlyRegularFile(dir, name, .no_follow) catch |err| switch (err) {
@@ -136,7 +136,7 @@ test "a login file another junket replaces after this one opened it is opened ag
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "auth.json", .data = "old", .flags = .{ .permissions = .fromMode(0o600) } });
-    // Another fx saves a new login over it, by rename, once.
+    // Another junket saves a new login over it, by rename, once.
     const Save = struct {
         var done = false;
         var failed: ?anyerror = null;
@@ -167,7 +167,7 @@ test "a login file another junket deletes after this one opened it is none" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "auth.json", .data = "old", .flags = .{ .permissions = .fromMode(0o600) } });
-    // Another fx signs out.
+    // Another junket signs out.
     const Logout = struct {
         var failed: ?anyerror = null;
         fn run(dir: std.Io.Dir, name: []const u8) void {
@@ -186,7 +186,7 @@ test "a login file another junket replaces after every open is given up after th
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "auth.json", .data = "old", .flags = .{ .permissions = .fromMode(0o600) } });
-    // Another fx saves a new login over it after each open.
+    // Another junket saves a new login over it after each open.
     const Saves = struct {
         var count: usize = 0;
         var failed: ?anyerror = null;

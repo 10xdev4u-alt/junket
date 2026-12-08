@@ -14,7 +14,7 @@ const testing_corpus = @import("testing_corpus.zig");
 /// with a newer `v` makes the session read-only.
 pub const version: u32 = 1;
 
-/// Every kind the manager knows. The manager owns this set; fx content
+/// Every kind the manager knows. The manager owns this set; junket content
 /// lives inside `data` and `value` fields and is never interpreted here.
 pub const Kind = enum {
     session_created,
@@ -107,15 +107,15 @@ pub const Host = enum { app, ask, acp, sdk, child };
 pub const Reason = enum { cancel, failed, closed, crash };
 /// How a child's work item ended (D22). Hosts never write `lost`.
 pub const Outcome = enum { ok, failed, cancelled, interrupted, lost };
-/// `language` is the conversation language fx keeps per session, a JSON
+/// `language` is the conversation language junket keeps per session, a JSON
 /// string such as `"es"` or `"und-Latn"` (D18); the index lists it.
 /// `client_prompt` (a JSON string) is an ACP client's setting, and
 /// `tool_identities` the MCP tools a session called, which ACP and the
-/// terminal both write (D46). `moved_files` records a session moved off fx's
+/// terminal both write (D46). `moved_files` records a session moved off junket's
 /// side folder: its value names the blob that maps old handles to blobs,
 /// and its line lists every moved blob (D47). `compaction_records` names
-/// the blob that maps fx's compactor record names to blobs, and its line
-/// lists the map and the records it adds (D50). `v1_source` is fx's record
+/// the blob that maps junket's compactor record names to blobs, and its line
+/// lists the map and the records it adds (D50). `v1_source` is junket's record
 /// of the v1 session a converted one was copied from (D60).
 pub const SetKey = enum { prefs, title, permissions, usage, workspace, language, client_prompt, tool_identities, moved_files, compaction_records, v1_source };
 
@@ -167,7 +167,7 @@ pub const Body = union(Kind) {
     const Turn = struct { turn: u64 };
     pub const Piece = struct {
         turn: u64,
-        /// fx's name for the piece (`steering`, `tool_call`, ...); checked
+        /// junket's name for the piece (`steering`, `tool_call`, ...); checked
         /// by `validItemType`, never interpreted (D17).
         type: []const u8,
         data: []const u8,
@@ -193,7 +193,7 @@ pub const Body = union(Kind) {
             else => &.{},
         };
     }
-    /// `data` is fx's raw JSON about the child or the work (D22).
+    /// `data` is junket's raw JSON about the child or the work (D22).
     pub const WorkItem = struct { child: []const u8, work_id: []const u8, data: ?[]const u8 = null };
     pub const Finished = struct { child: []const u8, work_id: []const u8, outcome: Outcome, data: ?[]const u8 = null };
     const Snapshot = struct { covers_seq: u64, state: []const u8, compaction_offset: ?u64 };
@@ -396,7 +396,7 @@ pub const Fields = struct {
     ///
     /// It does not tokenize inside a value, so for damage there, such as a
     /// bad literal, number or escape, it can return fields where the strict
-    /// path returns `BadBody`. A line fx wrote holds no such value: each raw
+    /// path returns `BadBody`. A line junket wrote holds no such value: each raw
     /// value passed `checkJson` in `api.zig` when it was appended, and each
     /// line's CRC is checked before it is parsed.
     fn splitObject(arena: std.mem.Allocator, object: []const u8) (error{ OutOfMemory, Unusual })!Fields {
@@ -538,7 +538,7 @@ pub const Fields = struct {
 
     /// A field's value as `T`, or null when the field is absent or `null`.
     /// Every text the value holds is read only from a JSON string, the form
-    /// fx writes, at any depth. A JSON string's text is valid UTF-8, as
+    /// junket writes, at any depth. A JSON string's text is valid UTF-8, as
     /// `appendJsonString` needs to write it again.
     pub fn opt(f: Fields, comptime T: type, field_name: []const u8) BodyError!?T {
         const value = f.raw(field_name) orelse return null;
@@ -1092,7 +1092,7 @@ pub const new_id_len = 12;
 pub const blob_hash_len = 64;
 
 /// Pure: an item type is 1 to 32 of `a-z`, `0-9` and `_` (D17). The name is
-/// fx's; the manager checks only its form.
+/// junket's; the manager checks only its form.
 pub fn validItemType(name: []const u8) bool {
     if (name.len == 0 or name.len > max_item_type_len) return false;
     for (name) |c| switch (c) {
@@ -1120,7 +1120,7 @@ pub fn blobHash(bytes: []const u8) [blob_hash_len]u8 {
 }
 
 /// A fresh id: 9 random bytes as base64url, as v1 does. It never starts
-/// with `-`, so no command reads it as a flag, as `fx session` reads an id
+/// with `-`, so no command reads it as a flag, as `junket session` reads an id
 /// that starts with `--`.
 pub fn newId(io: std.Io, out: *[new_id_len]u8) void {
     var random_bytes: [9]u8 = undefined;
@@ -1688,10 +1688,10 @@ test "a text field reads only from a JSON string of valid UTF-8, at any depth" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     // A parse of text also takes an array of numbers as its bytes, and the
-    // fast path took a string's bytes as they were: neither is text fx can
+    // fast path took a string's bytes as they were: neither is text junket can
     // write again (`appendJsonString`).
     // Inside a list or an object, bytes that are valid UTF-8, such as a
-    // terminal's escape sequence, are still not text fx wrote.
+    // terminal's escape sequence, are still not text junket wrote.
     const f = try Fields.parseObject(arena, "{\"array\":[255],\"escape\":[27,91,50,74],\"raw\":\"/wn\x8f\xb8\",\"text\":\"/w\",\"list\":[[255]],\"list_escape\":[[27,91,50,74]],\"names\":[\"a\",\"b\"],\"origin\":{\"id\":[255],\"seq\":1},\"origin_escape\":{\"id\":[27,91,50,74],\"seq\":1},\"origin_text\":{\"id\":\"p\",\"seq\":1}," ++
         "\"images\":[{\"id\":1,\"path\":[47,119],\"media_type\":\"image/png\",\"snapshot_path\":\"/s\",\"snapshot_sha256\":\"h\"}],\"images_text\":[{\"id\":1,\"path\":\"/w\",\"media_type\":\"image/png\",\"snapshot_path\":\"/s\",\"snapshot_sha256\":\"h\"}]}");
     try std.testing.expectError(error.BadBody, f.opt([]const u8, "array"));
@@ -1713,7 +1713,7 @@ test "a text in a byte array, a fixed list, a pointer or a tagged union reads on
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const Choice = union(enum) { name: []const u8, count: u64 };
-    // Each as fx writes it, then with its text as an array of numbers.
+    // Each as junket writes it, then with its text as an array of numbers.
     const f = try Fields.parseObject(arena, "{\"code\":\"abcd\",\"code_bytes\":[97,98,99,100],\"pair\":[\"a\",\"b\"],\"pair_bytes\":[[97],\"b\"],\"name\":{\"name\":\"x\"},\"name_bytes\":{\"name\":[120]},\"count\":{\"count\":3},\"boxed\":\"p\",\"boxed_bytes\":[112]}");
     const code = (try f.opt([4]u8, "code")).?;
     try std.testing.expectEqualStrings("abcd", &code);
@@ -1775,7 +1775,7 @@ test "a text in a tuple or a vector reads only from a JSON string" {
     const Boxes = @Vector(2, *const []const u8);
     // A vector of bytes is read from numbers, also beside a text.
     const Swatch = struct { name: []const u8, rgb: @Vector(3, u8) };
-    // Each as fx writes it, then with a text as an array of numbers, then a tuple of the wrong length.
+    // Each as junket writes it, then with a text as an array of numbers, then a tuple of the wrong length.
     const f = try Fields.parseObject(arena, "{\"pair\":[\"hello\",42],\"pair_bytes\":[[104],42],\"pair_long\":[\"hello\",42,1],\"boxes\":[\"a\",\"b\"],\"boxes_bytes\":[[255],\"b\"],\"swatch\":{\"name\":\"x\",\"rgb\":[1,2,3]}}");
     const pair = (try f.opt(Pair, "pair")).?;
     try std.testing.expectEqualStrings("hello", pair[0]);
@@ -1967,7 +1967,7 @@ test "Fields fast path refuses damaged brackets, and agrees with the strict pars
     const sibling = "{\"a\":[[1],{\"b\":2]]}";
     try std.testing.expectError(error.Unusual, Fields.splitObject(arena, sibling));
     try Same.check(arena, sibling);
-    // The stated limit: damage inside a value, which a line fx wrote never
+    // The stated limit: damage inside a value, which a line junket wrote never
     // holds, reaches the caller as fields that the strict parse refuses.
     for ([_][]const u8{ "{\"a\":tue}", "{\"a\":-400806[.022}", "{\"a\":\"\\u0}001\"}", "{\"a\":{\"b\" 1}}", "{\"a\":{b:1}}" }) |object| {
         try std.testing.expectError(error.BadBody, Fields.parseObjectStrict(arena, object));

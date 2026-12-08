@@ -402,7 +402,7 @@ fn freeNames(alloc: std.mem.Allocator, names: *collections.List([]u8)) void {
 
 /// The second half of `releaseAndCollect`: a best-effort store cleanup of each
 /// named mod plus any unpinned versions of uninstalled mods. It can wait on
-/// another fx's store lock, up to the lock deadline in `ops`, so a loader on the
+/// another junket's store lock, up to the lock deadline in `ops`, so a loader on the
 /// input or render path runs it on another thread.
 pub fn collectNames(alloc: std.mem.Allocator, root_path: []const u8, ops: ModPins.Ops, names: []const []u8) void {
     collectEach(root_path, ops, names);
@@ -420,7 +420,7 @@ pub fn freeCleanupNames(alloc: std.mem.Allocator, names: [][]u8) void {
 
 /// Takes ownership of `root` and `names`, freeing both with `alloc` once
 /// done. Runs best-effort store cleanup on a detached thread so callers on
-/// input, render, or runtime threads never wait on another fx's store lock.
+/// input, render, or runtime threads never wait on another junket's store lock.
 /// Logs under `"mods"` when the background job cannot start.
 pub fn collectDetached(alloc: std.mem.Allocator, root: []u8, names: [][]u8, ops: ModPins.Ops) void {
     const job = alloc.create(CleanupJob) catch {

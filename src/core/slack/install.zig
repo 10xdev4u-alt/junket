@@ -298,10 +298,10 @@ fn load(alloc: Allocator, dir: *io.VerifiedDir) !?Installation {
     return try decode(alloc, bytes);
 }
 
-/// The installation a saved `installation.json` holds, when fx could have
-/// written it. Every text fx saves here is visible ASCII (`string`,
+/// The installation a saved `installation.json` holds, when junket could have
+/// written it. Every text junket saves here is visible ASCII (`string`,
 /// `validate_config`), written as a JSON string, so one saved as an array of
-/// numbers is not fx's. The result belongs to `alloc`, an arena.
+/// numbers is not junket's. The result belongs to `alloc`, an arena.
 fn decode(alloc: Allocator, bytes: []const u8) !Installation {
     const record = (try json_decode.text_only.parseFromSlice(Installation, alloc, bytes, .{ .allocate = .alloc_always })).value;
     if (record.version != 1 or !valid_id(record.app_id, "A") or !valid_id(record.team_id, "T") or !valid_id(record.bot_user_id, "UW") or !valid_id(record.bot_id, "B") or !valid_id(record.installed_by, "UW") or !std.mem.eql(u8, record.scope, bot_scope) or record.access_token.len == 0 or
@@ -313,7 +313,7 @@ fn decode(alloc: Allocator, bytes: []const u8) !Installation {
 const fuzz_input_buffer_bytes = 8192;
 
 /// A fuzzed `installation.json`: it loads or is refused, and one that loads
-/// writes back as fx saves it, with every text a JSON string, to bytes that
+/// writes back as junket saves it, with every text a JSON string, to bytes that
 /// load the same.
 fn fuzzDecode(_: void, smith: *std.testing.Smith) !void {
     var buffer: [fuzz_input_buffer_bytes]u8 = undefined;
@@ -344,7 +344,7 @@ test "a saved Slack installation loads or is refused on fuzzed bytes, and what l
             "{\"version\":1," ++ fields ++ ",\"access_token\":\"xoxb-1\",\"refresh_token\":null,\"expires_at_ms\":null,\"refresh_expires_at_ms\":null}",
             "{\"version\":1," ++ fields ++ ",\"access_token\":\"xoxe.xoxb-1\",\"refresh_token\":\"xoxe-1\",\"expires_at_ms\":1700000000000,\"refresh_expires_at_ms\":1702592000000}",
             // A token as an array of its bytes, and one that is not UTF-8,
-            // which fx never writes.
+            // which junket never writes.
             "{\"version\":1," ++ fields ++ ",\"access_token\":[120,111,120,98],\"refresh_token\":null,\"expires_at_ms\":null,\"refresh_expires_at_ms\":null}",
             "{\"version\":1," ++ fields ++ ",\"access_token\":[255],\"refresh_token\":null,\"expires_at_ms\":null,\"refresh_expires_at_ms\":null}",
             // A refresh token with no expiry, and another version.

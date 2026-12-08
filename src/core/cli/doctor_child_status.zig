@@ -1,4 +1,4 @@
-//! Reads the answer of a doctor check child, `fx mcp show NAME --json`, as
+//! Reads the answer of a doctor check child, `junket mcp show NAME --json`, as
 //! it arrives on the pipe, in fixed memory.
 const std = @import("std");
 const text_utils = @import("../shared/text_utils.zig");
@@ -9,12 +9,12 @@ const ChildStatus = struct {
     tools: usize = 0,
 };
 
-/// Reads `fx mcp show NAME --json` output as it arrives and keeps only what
+/// Reads `junket mcp show NAME --json` output as it arrives and keeps only what
 /// doctor reports: the status, the error, and how many tools there are. Its
 /// memory is fixed, so an answer of any size is read whole. Strings longer
 /// than doctor shows are cut at a whole character.
 pub const ChildStatusReader = struct {
-    /// Nesting deeper than fx mcp show writes is unreadable.
+    /// Nesting deeper than junket mcp show writes is unreadable.
     const max_depth = 32;
     /// Room for the scanner's stack of one bit per level of nesting.
     const nesting_bytes = 256;
@@ -73,7 +73,7 @@ pub const ChildStatusReader = struct {
         self.drain();
     }
 
-    /// What `end` found. Anything but the object fx mcp show writes, with a
+    /// What `end` found. Anything but the object junket mcp show writes, with a
     /// string status, is `error.Unreadable`. Strings borrow the reader.
     pub fn result(self: *const ChildStatusReader) error{Unreadable}!ChildStatus {
         if (self.unreadable or !self.complete or !self.status_is_string) return error.Unreadable;
@@ -288,7 +288,7 @@ fn fuzzChildStatus(_: void, smith: *std.testing.Smith) anyerror!void {
     try std.testing.expectEqual(want.err == null, have.err == null);
     if (want.err) |text| try std.testing.expectEqualStrings(text, have.err.?);
     try std.testing.expectEqual(want.tools, have.tools);
-    // A status fx reads came from the bytes, so it is no longer than them.
+    // A status junket reads came from the bytes, so it is no longer than them.
     try std.testing.expect(want.status.len <= bytes.len);
 }
 

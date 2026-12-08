@@ -462,7 +462,7 @@ noinline fn approvalScreenNeedsClear(
         prior.cols != layout.cols;
 }
 
-/// What the person reads when the approval screen fails and fx denies the
+/// What the person reads when the approval screen fails and junket denies the
 /// request instead.
 const approval_screen_failure_notice = "The approval screen could not open, so junket denied this request.";
 
@@ -540,10 +540,10 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Applies a `theme` setting value now, as `/theme` does: `light` or
-        /// `dark` pins fx's own theme, `off` pins the terminal's own colors,
+        /// `dark` pins junket's own theme, `off` pins the terminal's own colors,
         /// a name loads that theme for the terminal's mode, and `fx` or null
         /// follows the terminal. Returns whether a named theme took effect;
-        /// false for a name means it does not fit the terminal's mode, so fx
+        /// false for a name means it does not fit the terminal's mode, so junket
         /// shows its own theme, as it would at startup.
         pub fn applyThemeSetting(app: *App, value: ?[]const u8) !bool {
             const rgb = ui_render.activeTerminalBackground();
@@ -577,7 +577,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// The terminal's mode for resolving a theme: the last detected one,
-        /// or the applied theme's when fx never detected it (it started
+        /// or the applied theme's when junket never detected it (it started
         /// pinned); `watchTerminalMode` then corrects it from the terminal.
         fn terminalLight() bool {
             return ui_render.themeModeLight();
@@ -597,7 +597,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Frees the themes the session kept. The theme on screen can point
         /// into them, a named theme or one a failed switch put back, and the
-        /// resume line printed after shutdown reads its dim style, so fx's
+        /// resume line printed after shutdown reads its dim style, so junket's
         /// own theme for the same mode, whose text is static, takes its
         /// place first.
         pub fn releaseAppliedThemes(app: *App) void {
@@ -611,7 +611,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Resolves the configured theme for a `light` or dark terminal and
         /// redraws the transcript in it. Returns whether a named theme took
-        /// effect; false means fx's own theme for that mode is showing.
+        /// effect; false means junket's own theme for that mode is showing.
         pub fn redrawInTheme(app: *App, light: bool, rgb: ?ui_render.TerminalRgb) !bool {
             return redrawInThemeFrom(app, light, rgb, shared_theme.currentSource(), false);
         }
@@ -637,7 +637,7 @@ pub fn Runtime(comptime App: type) type {
             const prior_theme = shared_theme.current();
             var resolved_target: ?shared_theme.Theme = null;
             // The recorded source is the choice: startup records JUNKET_THEME's,
-            // and `/theme` replaces it, so `/theme fx` shows fx's own theme
+            // and `/theme` replaces it, so `/theme fx` shows junket's own theme
             // even when JUNKET_THEME names one.
             if (shared_theme.sourceName()) |name| {
                 // Custom themes re-resolve on live flips: sibling swap or
@@ -3003,7 +3003,7 @@ fn solveFixedPointForTest(
     );
 }
 
-test "freeing the kept themes leaves the theme globals on fx's own static theme" {
+test "freeing the kept themes leaves the theme globals on junket's own static theme" {
     const alloc = std.testing.allocator;
     const FakeApp = struct {
         alloc: std.mem.Allocator,
@@ -3282,7 +3282,7 @@ test "a switch from a theme file or a mod's theme to colors junket draws lets it
     }
 }
 
-test "a failed switch from a mod's theme to fx's own keeps its source and pin" {
+test "a failed switch from a mod's theme to junket's own keeps its source and pin" {
     var home: ThemeTestHome = undefined;
     try home.setUp();
     defer home.tearDown();
@@ -3349,7 +3349,7 @@ test "freeing the kept themes records that the named theme no longer shows" {
     try std.testing.expect(!shared_theme.sourceShown());
 }
 
-test "freeing the kept themes after a failed switch put one back leaves fx's own static theme" {
+test "freeing the kept themes after a failed switch put one back leaves junket's own static theme" {
     const alloc = std.testing.allocator;
     const FakeApp = struct {
         alloc: std.mem.Allocator,
@@ -3363,7 +3363,7 @@ test "freeing the kept themes after a failed switch put one back leaves fx's own
     var theme = shared_theme.builtin(false);
     theme.dim_style = "\x1b[38;5;66m";
     const kept = try app.applied_themes.keep(alloc, theme);
-    // A switch from a named theme to fx's own records no name before it
+    // A switch from a named theme to junket's own records no name before it
     // redraws; when the redraw fails, the kept theme goes back on screen.
     shared_theme.setSource(null, .none);
     ui_render.applyTheme(kept, null);
@@ -7089,7 +7089,7 @@ test "rewrite publication does not delay explicit clear or resume" {
     try checkRewritePublicationRetry(.removed_conversation, .{ .reset = .session_resume });
 }
 
-test "core.app_render_runtime a resumed history keeps the rows above fx's start row and writes every owed row through the coordinator" {
+test "core.app_render_runtime a resumed history keeps the rows above junket's start row and writes every owed row through the coordinator" {
     const alloc = std.testing.allocator;
     const cases = [_]struct { origin: u16, rows: u16, post_top: u16 }{
         .{ .origin = 1, .rows = 3, .post_top = 1 },
@@ -7176,7 +7176,7 @@ test "core.app_render_runtime a resumed history keeps the rows above fx's start 
         }
         try std.testing.expectEqual(.stable, app.shell.transcriptCommitDiagnostic().state);
         try std.testing.expectEqual(history_rows, app.shell.transcriptCommitDiagnostic().history_visual_offset);
-        // The rows above fx's start row reach scrollback first, then every
+        // The rows above junket's start row reach scrollback first, then every
         // history row, and the live view starts right below them.
         try std.testing.expectEqual(history_rows + case.origin - case.post_top, physical_scroll_rows);
         var row: std.ArrayList(u8) = .empty;

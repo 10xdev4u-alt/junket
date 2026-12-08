@@ -50,7 +50,7 @@ pub const FileApprovalScreenRowKind = union(enum) {
     divider,
     header,
     question,
-    /// Why fx asks, such as a safety review that gave no decision. The screen
+    /// Why junket asks, such as a safety review that gave no decision. The screen
     /// has this row only when the request carries an explanation.
     reason,
     choice: u8,

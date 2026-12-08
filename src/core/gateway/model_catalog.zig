@@ -30,7 +30,7 @@ pub const FetchInput = struct {
 };
 
 /// Gives another token for a sign-in whose token the catalog rejected, such
-/// as one another fx process has already stored, or null to fall back. The
+/// as one another junket process has already stored, or null to fall back. The
 /// token stays owned by the context until the fetch returns.
 pub const RenewAfterRejection = struct {
     context: *anyopaque,
@@ -87,7 +87,7 @@ pub const Failure = struct {
     }
 };
 
-/// Who serves `provider`'s model catalog, as a message about a connection fx
+/// Who serves `provider`'s model catalog, as a message about a connection junket
 /// could not make names it.
 pub fn serviceName(provider: model_provider.ProviderId) []const u8 {
     return if (provider == .gateway) "AI Gateway" else "the model provider";
@@ -262,7 +262,7 @@ fn fetchWithPublicFallbackUntraced(
         } },
         .failure => |first_failure| {
             var failure = first_failure;
-            // A 401 can mean only that this token is stale: another fx process
+            // A 401 can mean only that this token is stale: another junket process
             // may have refreshed the shared sign-in. Try the renewed token once
             // before the public list (tests/tla/session_title/SessionTitle.tla
             // CatalogFallsBackOnlyWhenUnrecoverable).
@@ -569,7 +569,7 @@ const featured_picker_families = [_]FeaturedPickerFamily{
     .{ .family = "minimax/minimax", .count = 1 },
 };
 
-/// The Gemini models fx leads with, in the order every model list shows them:
+/// The Gemini models junket leads with, in the order every model list shows them:
 /// these ids on the Google route, and `google/<id>` on AI Gateway. The first is
 /// the Google route's default model.
 pub const gemini_lineup = [_][]const u8{ "gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen" };

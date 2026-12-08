@@ -1,4 +1,4 @@
-//! The text of one stream of a command's output as `fx acp` sends it in
+//! The text of one stream of a command's output as `junket acp` sends it in
 //! progress updates: whole UTF-8 characters, with the unfinished end of a chunk
 //! held for the stream's next chunk.
 

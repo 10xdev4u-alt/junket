@@ -39,7 +39,7 @@ pub fn sessionLabel(scratch: std.mem.Allocator, inspect_json: []const u8, out: *
 }
 
 /// The top-level object of `bytes`, or null for anything else. `std.json`
-/// keeps its own stack, so deep nesting cannot overflow fx's.
+/// keeps its own stack, so deep nesting cannot overflow junket's.
 fn parseObject(scratch: std.mem.Allocator, bytes: []const u8) ?std.json.ObjectMap {
     const value = std.json.parseFromSliceLeaky(std.json.Value, scratch, bytes, .{}) catch return null;
     return if (value == .object) value.object else null;
@@ -109,7 +109,7 @@ fn fuzzAnswers(_: void, smith: *std.testing.Smith) anyerror!void {
     _ = sessionNamingOn(arena.allocator(), bytes);
     var out: [plan.max_label_bytes]u8 = undefined;
     if (sessionLabel(arena.allocator(), bytes, &out)) |label| {
-        // A label fx reads came from the bytes, so it is valid text and fits.
+        // A label junket reads came from the bytes, so it is valid text and fits.
         try std.testing.expect(label.len <= plan.max_label_bytes);
         try std.testing.expect(std.unicode.utf8ValidateSlice(label));
     }

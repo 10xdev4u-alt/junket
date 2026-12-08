@@ -65,7 +65,7 @@ pub const Snapshot = struct {
     permission_mode: types.PermissionMode,
     agent_step_limit: usize,
     checks: []Check,
-    /// The workspace is in a git repository, where fx pr and fx issue work.
+    /// The workspace is in a git repository, where junket pr and junket issue work.
     in_git_repository: bool = false,
 
     pub fn deinit(self: *Snapshot, alloc: Allocator) void {
@@ -213,7 +213,7 @@ fn appendConfigDiagnosticChecks(
             try appendCheckOwnedStaticFix(checks, alloc, "env", .warn, detail, "set JUNKET_GATEWAY_BASE_URL to a loopback http:// address with a port, or unset it");
             continue;
         }
-        // fx refuses to start with such a value, so it fails the check.
+        // junket refuses to start with such a value, so it fails the check.
         if (refusedOverride(diagnostic.cause)) |override| {
             const detail = try alloc.dupe(u8, override.rule);
             try appendCheckPrintedFix(checks, alloc, "env", .fail, detail, "fix or unset {s}, then run junket doctor again", .{override.name});
@@ -262,7 +262,7 @@ fn configWarningFix(alloc: Allocator, diagnostic: config_runtime.ConfigDiagnosti
     };
 }
 
-/// Warns about each key fx doesn't know in the profile and project settings
+/// Warns about each key junket doesn't know in the profile and project settings
 /// files, with the closest known key. Startup ignores these keys silently.
 fn appendUnknownSettingChecks(
     checks: *std.ArrayList(Check),
@@ -342,7 +342,7 @@ fn configLayerRejected(
     return false;
 }
 
-/// The `FX_*` setting override a cause names and what it accepts, or null for
+/// The `JUNKET_*` setting override a cause names and what it accepts, or null for
 /// a cause that is not one.
 fn refusedOverride(cause: @FieldType(config_runtime.ConfigDiagnostic, "cause")) ?struct { name: []const u8, rule: []const u8 } {
     return switch (cause) {
@@ -563,7 +563,7 @@ fn formatConfigLoadFailure(alloc: Allocator, prefix: []const u8, err: anyerror) 
 /// How `appendStateChecks` checks the saved sessions.
 pub const StateOptions = struct {
     orphans: session_adapter.OrphanSweep = .count,
-    /// Plain `fx doctor` uses `exists`; `fx doctor --deep` reads and hashes
+    /// Plain `junket doctor` uses `exists`; `junket doctor --deep` reads and hashes
     /// every blob.
     blobs: @FieldType(session_adapter.DoctorOptions, "blobs") = .hash,
     stop: @FieldType(session_adapter.DoctorOptions, "stop") = null,
@@ -576,7 +576,7 @@ pub const StateOptions = struct {
 
 /// Reports damaged sessions, and counts side folders whose session is gone
 /// or removes them, as `options.orphans` says (D36). Rebuilds nothing.
-/// `collect` leaves these checks out, so `fx doctor` can run them while it
+/// `collect` leaves these checks out, so `junket doctor` can run them while it
 /// waits on the network checks.
 pub fn appendStateChecks(checks: *std.ArrayList(Check), alloc: Allocator, options: StateOptions) !void {
     var store = session_adapter.Store.openFromEnv(alloc) catch |err| {
@@ -666,11 +666,11 @@ fn appendStateFailure(checks: *std.ArrayList(Check), alloc: Allocator, status: C
     try appendCheckOwnedStaticFix(checks, alloc, "state", status, try fmt_rt.allocPrint(alloc, "failed to inspect sessions: {s}", .{@errorName(err)}), fix);
 }
 
-/// A session an older fx saved that can't be converted, with what
-/// `fx session recover` copies of it (D73). Its v1 folder is kept.
+/// A session an older junket saved that can't be converted, with what
+/// `junket session recover` copies of it (D73). Its v1 folder is kept.
 fn appendStuckCheck(checks: *std.ArrayList(Check), alloc: Allocator, stuck: session_adapter.Doctor.Stuck) !void {
     if (stuck.recover == .nothing) {
-        // The one problem with no fix: fx can copy nothing out of it.
+        // The one problem with no fix: junket can copy nothing out of it.
         const detail = try fmt_rt.allocPrint(
             alloc,
             "session {s} saved by an older junket can't be converted: {s}; nothing in it can be copied, so it is kept as it is",
@@ -715,7 +715,7 @@ fn appendSessionsCountCheck(
     older_saved: bool,
 ) !void {
     if (count == 0) {
-        // Sessions only an older fx saved are not "no sessions" (D73).
+        // Sessions only an older junket saved are not "no sessions" (D73).
         if (!older_saved) try appendCheck(checks, alloc, "sessions", .ok, "no saved sessions yet");
         return;
     }
@@ -762,7 +762,7 @@ fn inGitRepository(alloc: Allocator, workspace_root: []const u8) !bool {
     return false;
 }
 
-/// The running fx, and any other `fx` on PATH that a shell could run instead.
+/// The running junket, and any other `junket` on PATH that a shell could run instead.
 fn appendInstallCheck(checks: *std.ArrayList(Check), alloc: Allocator, version: []const u8, channel: []const u8) !void {
     const self_path = std.process.executablePathAlloc(io_mod.getIo(), alloc) catch {
         try appendCheckOwnedStaticFix(checks, alloc, "install", .warn, try fmt_rt.allocPrint(alloc, "junket {s}; junket could not find its own binary", .{version}), "reinstall junket from https://github.com/10xdev4u-alt/junket then run junket doctor again");
@@ -789,7 +789,7 @@ fn appendInstallCheck(checks: *std.ArrayList(Check), alloc: Allocator, version: 
     }
 }
 
-/// Notes the fx at `candidate`, which resolves to `real`, unless that is the running fx (`self_real`) or one already
+/// Notes the junket at `candidate`, which resolves to `real`, unless that is the running junket (`self_real`) or one already
 /// noted. Takes `real`: it is freed, or kept in `seen`, which the caller frees.
 fn noteOtherFx(checks: *std.ArrayList(Check), alloc: Allocator, seen: *std.ArrayList([]u8), self_real: []const u8, candidate: []const u8, real: []u8) !void {
     var known = std.mem.eql(u8, real, self_real);
@@ -816,7 +816,7 @@ fn appendOtherFxCheck(checks: *std.ArrayList(Check), alloc: Allocator, candidate
     );
 }
 
-/// FX_ values that startup cannot read and replaces silently.
+/// JUNKET_ values that startup cannot read and replaces silently.
 fn appendEnvChecks(
     checks: *std.ArrayList(Check),
     alloc: Allocator,
@@ -1364,7 +1364,7 @@ test "session count check preserves empty and latest details" {
 
     try appendSessionsCountCheck(&checks, alloc, 0, "", false);
     try appendSessionsCountCheck(&checks, alloc, 2, "session-2", false);
-    // Sessions only an older fx saved are not "no sessions" (D73).
+    // Sessions only an older junket saved are not "no sessions" (D73).
     try appendSessionsCountCheck(&checks, alloc, 0, "", true);
 
     try std.testing.expectEqual(@as(usize, 2), checks.items.len);
@@ -1718,7 +1718,7 @@ fn checkOtherFxNotes(alloc: Allocator) !void {
         for (seen.items) |item| alloc.free(item);
         seen.deinit(alloc);
     }
-    // The running fx, two others, and one of those again: only the two others are noted, and every path is freed once.
+    // The running junket, two others, and one of those again: only the two others are noted, and every path is freed once.
     for ([_][]const u8{ "/opt/self/fx", "/opt/a/fx", "/opt/b/fx", "/opt/a/fx" }) |real| {
         const owned = try alloc.dupe(u8, real);
         try noteOtherFx(&checks, alloc, &seen, "/opt/self/fx", "/usr/local/bin/fx", owned);

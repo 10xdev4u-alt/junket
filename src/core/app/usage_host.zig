@@ -1,4 +1,4 @@
-//! fx's side of the usage module: HTTP through the gateway client, or the
+//! junket's side of the usage module: HTTP through the gateway client, or the
 //! JS host's `fetch` in WebAssembly, the clock, and which sign-in `/usage`
 //! reads with.
 
@@ -65,8 +65,8 @@ fn io(_: ?*anyopaque) std.Io {
     return io_mod.getIo();
 }
 
-/// A newer token for a sign-in the provider refused, which another fx process
-/// saved since this one read it: the stored fx login for the same team, or
+/// A newer token for a sign-in the provider refused, which another junket process
+/// saved since this one read it: the stored junket login for the same team, or
 /// the stored Codex or Grok sign-in for the same account. Never refreshes the
 /// sign-in; an API key has nothing to renew.
 fn renewFromStore(_: ?*anyopaque, alloc: Allocator, renewal: usage.Renewal) ?[]u8 {
@@ -88,7 +88,7 @@ fn renewFromStore(_: ?*anyopaque, alloc: Allocator, renewal: usage.Renewal) ?[]u
 /// Room for a credential's display label.
 pub const LabelBuffer = [160]u8;
 
-/// The sign-in `/usage` reads with, or null when fx is not signed in to AI
+/// The sign-in `/usage` reads with, or null when junket is not signed in to AI
 /// Gateway. Borrows from `auth` and `label_buf`.
 pub fn credential(auth: *const auth_runtime.Runtime, label_buf: *LabelBuffer) ?usage.Credential {
     const current = auth.gatewayCredential() orelse {
@@ -118,7 +118,7 @@ pub fn missingReason(auth: *const auth_runtime.Runtime) usage.Unavailable {
 }
 
 /// The same mapping for a credential loaded without the auth runtime, as
-/// `fx usage` does. Borrows from `c` and `label_buf`.
+/// `junket usage` does. Borrows from `c` and `label_buf`.
 pub fn fromCredential(c: credentials.Credential, label_buf: *LabelBuffer) ?usage.Credential {
     return fromParts(c.source, c.token, c.gatewayTeam(), c.team_slug, c.account_id, label_buf);
 }
@@ -197,7 +197,7 @@ fn fetch(
     return send(alloc, request, cancel, null);
 }
 
-/// One usage GET: through fx's HTTP client natively, and through the JS
+/// One usage GET: through junket's HTTP client natively, and through the JS
 /// host's `fetch` in WebAssembly, pulsing `pulse` while it waits.
 fn send(
     alloc: Allocator,
@@ -231,7 +231,7 @@ fn send(
                 @tagName(request.service),
                 @errorName(err),
             });
-            // The size cap is fx's own limit, so classify does not sort it.
+            // The size cap is junket's own limit, so classify does not sort it.
             const malformed = err == error.UsageResponseTooLarge or catalog_fetch_failure.classify(err).category == .malformed_response;
             return if (malformed) error.BadResponse else error.Unavailable;
         },
@@ -264,7 +264,7 @@ test "a refused /usage sign-in renews only to a newer stored token for the same 
     var home: stored_login_testing.StoredLoginHome = undefined;
     try home.install(alloc);
     defer home.deinit();
-    // Another fx process renewed the login after this one read it.
+    // Another junket process renewed the login after this one read it.
     try home.store("rotated-token", "team-id", stored_login_testing.far_future_ms);
 
     const renewed = renewFromStore(null, alloc, .{ .scope = .member, .rejected = "launch-token", .team = "team-id", .account_id = null }).?;

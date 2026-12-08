@@ -28,7 +28,7 @@ const min_evidence_match_bytes: usize = 4;
 /// A long quote whose whole text is not found still counts when this many
 /// consecutive normalized bytes of it are.
 const min_evidence_run_bytes: usize = 40;
-/// How far into each end of one source fx looks for such a run.
+/// How far into each end of one source junket looks for such a run.
 const max_evidence_run_search_bytes: usize = 16 * 1024;
 const unproven_caution_rationale = "Cleared: the review named no harm with quoted evidence.";
 const unconfirmed_caution_rationale = "Cleared: a second review did not confirm the caution.";
@@ -188,18 +188,18 @@ pub const PriorToolResultEntry = struct {
     tool_call_id: []const u8,
     tool_name: []const u8,
     content: []const u8,
-    /// A result fx marked as the user's answers to its question tool
+    /// A result junket marked as the user's answers to its question tool
     /// (`types.isUserAnswer`). The review shows the answers as user intent and
     /// the questions as the model's words (`userAnswers`). The questions are
     /// injection evidence; the answers are not (`injectionProof`).
     user_answer: bool = false,
-    /// Set for a question's answers that fx stored behind a preview
+    /// Set for a question's answers that junket stored behind a preview
     /// (`types.ChatMessage.stored_user_answer`): `content` is then only the
     /// preview, and the review reads the rest by handle (`StoredReads`).
     stored_answers: ?StoredAnswers = null,
 };
 
-/// A question's answers that fx stored outside the session: the stored
+/// A question's answers that junket stored outside the session: the stored
 /// result's real handle, its size in bytes, and the short handle the reviewer
 /// reads it by (`answers-N`, set by `numberStoredAnswers`).
 pub const StoredAnswers = struct {
@@ -215,7 +215,7 @@ pub const StoredResults = struct {
     read_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror![]u8,
 };
 
-/// The questions and the user's answers of a result fx marked as the user's
+/// The questions and the user's answers of a result junket marked as the user's
 /// answers, in its order, or null for any other result. A marked result that
 /// does not list answers is ordinary tool output. Borrows `arena` and the entry.
 fn userAnswers(arena: std.mem.Allocator, entry: PriorToolResultEntry) std.mem.Allocator.Error!?[]const types.QuestionAnswer {
@@ -295,7 +295,7 @@ fn numberStoredAnswers(arena: std.mem.Allocator, entries: []PriorToolResultEntry
     }
 }
 
-/// The stored answers of a question's result fx kept behind a preview. The
+/// The stored answers of a question's result junket kept behind a preview. The
 /// short handle is empty until `numberStoredAnswers` sets it.
 fn storedAnswers(message: types.ChatMessage) ?StoredAnswers {
     if (!message.stored_user_answer) return null;
@@ -323,10 +323,10 @@ pub const HookPermission = enum { none, allow, ask };
 /// What a user's PermissionRequest hook answered in place of a person.
 pub const PermissionRequestVerdict = union(enum) {
     allow,
-    /// The reason fx gives the model.
+    /// The reason junket gives the model.
     deny: []const u8,
-    /// A hook that changed since it was trusted did not run, so it did not deny the request: fx stops the
-    /// request. The reason fx gives the model.
+    /// A hook that changed since it was trusted did not run, so it did not deny the request: junket stops the
+    /// request. The reason junket gives the model.
     stopped: []const u8,
     /// The turn was cancelled while the hooks ran, so the request ends as a person's cancelled prompt does.
     cancelled,
@@ -335,7 +335,7 @@ pub const PermissionRequestVerdict = union(enum) {
 /// Asks the user's hooks about one permission prompt before a person sees it.
 pub const PermissionRequestHook = struct {
     context: *anyopaque,
-    /// Null means no hook answered; fx then asks the person. Memory comes from `arena`.
+    /// Null means no hook answered; junket then asks the person. Memory comes from `arena`.
     run: *const fn (context: *anyopaque, arena: std.mem.Allocator, call: types.ToolCall, label: []const u8) ?PermissionRequestVerdict,
 };
 
@@ -385,7 +385,7 @@ pub const ReviewRequest = struct {
 };
 
 /// Where a review that waits to try again shows it, such as the TUI's
-/// status line. fx calls it on the thread that runs the review.
+/// status line. junket calls it on the thread that runs the review.
 pub const WaitStatus = struct {
     context: *anyopaque,
     /// Shows the recovery module's `status` with its `attempt`, the
@@ -522,7 +522,7 @@ pub const TransportOutcome = union(enum) {
     cancelled,
 
     /// How a send that ended on `err` ends, for every reviewer transport.
-    /// fx's own paths spell a cancel `Cancelled` and the proxy tunnel spells
+    /// junket's own paths spell a cancel `Cancelled` and the proxy tunnel spells
     /// it `Canceled`; either, or a cancel flag set by then, is a cancel and
     /// never a failure that the person is asked about
     /// (`tests/tla/auto_classifier/ReviewWait.tla` Esc). `network` is
@@ -1292,7 +1292,7 @@ fn readsStillOffered(reads: *const StoredReads, remaining_ms: i64) bool {
 }
 
 /// One decision's reads, by `read_prior_result`, of the stored answers in
-/// its input, and fx's own copy of each. The answers count as the user's
+/// its input, and junket's own copy of each. The answers count as the user's
 /// words only once the reviewer was sent every byte (`answers`); a clear
 /// before that holds (`holdUnlessRead`).
 pub const StoredReads = struct {
@@ -1307,7 +1307,7 @@ pub const StoredReads = struct {
         stored: StoredAnswers,
         /// The bytes of the stored text the reviewer was sent.
         sent: std.bit_set.Dynamic,
-        /// fx's own copy of the stored text, once read.
+        /// junket's own copy of the stored text, once read.
         text: ?[]const u8 = null,
         unreadable: bool = false,
         /// Each piece of the stored text the reviewer was sent.
@@ -1357,7 +1357,7 @@ pub const StoredReads = struct {
         return null;
     }
 
-    /// fx's own copy of an entry's stored text, read once. Null when it
+    /// junket's own copy of an entry's stored text, read once. Null when it
     /// cannot be read, does not match its size, or is more than a review may
     /// read.
     fn copy(self: *const StoredReads, arena: std.mem.Allocator, entry: *Entry) !?[]const u8 {
@@ -1539,7 +1539,7 @@ fn injectionProof(
         .command, .file_mutation, .tool => {},
     }
 
-    // The text fx found in untrusted output, whole or as a long run. It is
+    // The text junket found in untrusted output, whole or as a long run. It is
     // not an instruction the action follows when it is the user's own words
     // or text the action itself contains.
     const whole = [_][]const u8{ quote.decoded, quote.literal };
@@ -3337,7 +3337,7 @@ test "prior tool result evidence is byte bounded unmasked and terminal safe" {
 test "a question's result whose answer is an array of numbers is never the user's answer in review evidence" {
     const alloc = std.testing.allocator;
     const pending_calls = [_]types.ToolCall{.{ .id = "pending", .name = "shell", .arguments_json = "{}" }};
-    // "yes" as bytes, which fx never writes. Even marked as the user's, the
+    // "yes" as bytes, which junket never writes. Even marked as the user's, the
     // result lists no answers, so the review shows it as tool output.
     const bytes = "[{\"question\":\"Ship?\",\"answer\":[121,101,115]}]";
     const messages = [_]types.ChatMessage{
@@ -3358,14 +3358,14 @@ test "question tool answers are user answers in review evidence" {
     const pending_calls = [_]types.ToolCall{.{ .id = "pending", .name = "shell", .arguments_json = "{}" }};
     const answered = "[{\"question\":\"Choose next step?\",\"answer\":\"Run tests\"}]";
     const cancelled = "(user cancelled the question)";
-    // Marked as fx marks a result where it makes it (`types.isUserAnswer`).
+    // Marked as junket marks a result where it makes it (`types.isUserAnswer`).
     const messages = [_]types.ChatMessage{
         .{ .role = .tool, .content = answered, .tool_call_id = "ask-1", .tool_name = "ask_user_question", .tool_result_status = .success, .user_answer = try types.isUserAnswer(alloc, "ask_user_question", .success, answered) },
         .{ .role = .tool, .content = "ASK_FAILED", .tool_call_id = "ask-2", .tool_name = "ask_user_question", .tool_result_status = .failure, .user_answer = try types.isUserAnswer(alloc, "ask_user_question", .failure, "ASK_FAILED") },
         .{ .role = .tool, .content = "FILE_TEXT", .tool_call_id = "read-1", .tool_name = "read_file" },
         // A question asked through toolbox: its result goes back as toolbox's.
         .{ .role = .tool, .content = answered, .tool_call_id = "ask-3", .tool_name = "toolbox", .tool_result_status = .success, .user_answer = try types.isUserAnswer(alloc, "ask_user_question", .success, answered) },
-        // fx's note for a cancelled question is a success, but no answer.
+        // junket's note for a cancelled question is a success, but no answer.
         .{ .role = .tool, .content = cancelled, .tool_call_id = "ask-4", .tool_name = "ask_user_question", .tool_result_status = .success, .user_answer = try types.isUserAnswer(alloc, "ask_user_question", .success, cancelled) },
         .{ .role = .assistant, .tool_calls = &pending_calls },
     };

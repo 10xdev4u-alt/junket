@@ -651,7 +651,7 @@ const CatalogWorker = struct {
                 else => fallback: {
                     // A legacy upgrade interrupted mid-rename stays listed from
                     // its stable snapshot; opening it refuses it and keeps it
-                    // for `fx session recover` (D70).
+                    // for `junket session recover` (D70).
                     if (self.read.store.readOnlyFencedLegacyCandidate(self.alloc, id, self.read.readCancel())) |value| {
                         fenced = true;
                         break :fallback value;
@@ -676,7 +676,7 @@ const CatalogWorker = struct {
             const managed: ?bool = child_state.isDiscoveredManagedChildSession(self.read.store, self.alloc, candidate.summary.id, candidate.subagent_child) catch |err| switch (err) {
                 error.OutOfMemory => return err,
                 // An unverifiable marker or first event stays listed, as
-                // `fx sessions` always did; exact resume still refuses a real
+                // `junket sessions` always did; exact resume still refuses a real
                 // child. What cannot be verified is not written back.
                 else => null,
             };

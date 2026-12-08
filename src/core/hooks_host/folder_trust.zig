@@ -1,5 +1,5 @@
 //! The one step that trusts a folder's hooks: what it would turn on (`review`), recording exactly that (`apply`), and
-//! taking a folder's trust back (`untrust`). `fx hook trust` and the TUI's `/trust` both call it, so the two record the
+//! taking a folder's trust back (`untrust`). `junket hook trust` and the TUI's `/trust` both call it, so the two record the
 //! same thing (R1.4). The step lists every hook it turns on, and `apply` refuses when a listed file's hooks changed in
 //! between, so the person trusts only what they were shown.
 
@@ -13,7 +13,7 @@ const text_utils = @import("../shared/text_utils.zig");
 const io_mod = @import("../shared/io.zig");
 const debug_trace = @import("../shared/debug_trace.zig");
 
-/// How long the step waits for another fx process to release the trust file. Past it, the step says the file is busy
+/// How long the step waits for another junket process to release the trust file. Past it, the step says the file is busy
 /// and changes nothing.
 pub const trust_lock_wait_ms: u32 = 3000;
 
@@ -42,7 +42,7 @@ pub const Review = struct {
     trust_folder: bool = false,
     /// The sources whose hooks do not run now, in file order: each must be approved with the hash listed here.
     files: []const ListedFile = &.{},
-    /// Set when fx does not trust this folder as a whole. Then the step lists and records nothing.
+    /// Set when junket does not trust this folder as a whole. Then the step lists and records nothing.
     refusal: ?trust.FolderRefusal = null,
     /// Set when the trust file was refused. Then the step records nothing until the person fixes it.
     trust_refused: bool = false,
@@ -119,12 +119,12 @@ fn listFile(arena: std.mem.Allocator, snapshot: *const loader.Snapshot, hook_fil
     };
 }
 
-/// Neither step asks who runs it: each caller refuses fx's own agent (`AI_AGENT=fx`, `trust.refusedForAgent`) at its
+/// Neither step asks who runs it: each caller refuses junket's own agent (`AI_AGENT=junket`, `trust.refusedForAgent`) at its
 /// own entry, before it reads a hook file, so each path has one check.
 pub const ApplyError = std.mem.Allocator.Error || error{
-    /// fx does not trust this folder as a whole, or the trust file was refused.
+    /// junket does not trust this folder as a whole, or the trust file was refused.
     TrustRefused,
-    /// Another fx process held the trust file past `trust_lock_wait_ms`.
+    /// Another junket process held the trust file past `trust_lock_wait_ms`.
     TrustFileBusy,
     /// A listed file's hooks are not what the review listed any more.
     HooksChanged,
@@ -212,8 +212,8 @@ fn traceNotSaved(step: []const u8, err: anyerror) void {
     debug_trace.logf("hooks", "the trust step could not {s} the trust file: {s}", .{ step, @errorName(err) });
 }
 
-/// Writes each listed source and its hooks, one hook to a line with its id first, as `/trust` and `fx hook trust`
-/// print them. The id is what `fx hook disable` names, so a renamed hook shows its new id here:
+/// Writes each listed source and its hooks, one hook to a line with its id first, as `/trust` and `junket hook trust`
+/// print them. The id is what `junket hook disable` names, so a renamed hook shows its new id here:
 ///
 ///     .junket/hooks.json
 ///       guard  PreToolUse shell: ./guard.sh
@@ -230,7 +230,7 @@ pub fn writeListing(writer: *std.Io.Writer, files: []const ListedFile) std.Io.Wr
     }
 }
 
-/// The words for a folder fx does not trust as a whole.
+/// The words for a folder junket does not trust as a whole.
 pub fn refusalText(refusal: trust.FolderRefusal) []const u8 {
     return switch (refusal) {
         .filesystem_root => "junket doesn't trust the filesystem root as a whole.",

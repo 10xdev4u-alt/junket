@@ -58,7 +58,7 @@ pub const Config = struct {
     /// `child_env` gives the command. Borrowed for the run.
     identity: child_env.Identity = .{},
     /// Variables added to the command's environment after `child_env`'s,
-    /// such as the `fx mcp call` bridge's address. Borrowed for the run.
+    /// such as the `junket mcp call` bridge's address. Borrowed for the run.
     extra_environment: []const EnvironmentVariable = &.{},
     /// Optional lifecycle hooks for the spawned command process (`pid` is valid
     /// between `on_process_started` and `on_process_exited`).
@@ -968,7 +968,7 @@ pub fn executeCommandInEnvironment(
 }
 
 /// Runs a placed command's launch text (spec L3) as `/bin/sh -c` without `-l`. The
-/// runner keeps fx's own environment: no clean start, no zsh prelude and no snapshot
+/// runner keeps junket's own environment: no clean start, no zsh prelude and no snapshot
 /// replay, so no startup file can change it.
 pub fn executeRunnerLaunch(
     cfg: Config,
@@ -1855,7 +1855,7 @@ fn executeProcessWithDetachedSession(
 
 /// Starts `argv` in a new session through the foreground supervisor, so it
 /// has no controlling terminal: an interactive login shell can neither stop
-/// on nor draw over the terminal fx runs in. The target's stdin is empty;
+/// on nor draw over the terminal junket runs in. The target's stdin is empty;
 /// stdout and stderr are pipes. `child.stdin` stays open as the supervisor's
 /// lifeline: closing it ends the session. The caller owns the session and
 /// ends it with `finishDetachedSession`.
@@ -1924,7 +1924,7 @@ pub const DetachedSession = struct {
 
 /// Ends a live session from `spawnDetachedSession` and returns how its
 /// supervisor exited. Closing the lifeline makes the supervisor stop the
-/// target and every descendant it tracks, then exit on its own. fx does not
+/// target and every descendant it tracks, then exit on its own. junket does not
 /// signal the supervisor first: it is a child subreaper, and on gVisor
 /// killing a subreaper that still has children ends the whole sandbox. Its
 /// process group is killed only if it is still running after
@@ -3021,12 +3021,12 @@ test "zsh commands keep words that start with = literal in every captured profil
     try std.testing.expectEqualStrings("loaded\nloaded\n", try readAbsoluteFile(arena, loads_path, 4096));
 }
 
-test "a startup file's builtin function never runs in place of fx's shell setup" {
+test "a startup file's builtin function never runs in place of junket's shell setup" {
     if (comptime !shell_snapshot.isSupported() or !supports_foreground_session) return;
     defer shell_snapshot.resetProcessOwnerForTest(shell_snapshot.real_capture_fn);
 
     // zsh and bash run a function before a builtin of the same name, so this
-    // one would run in place of every `\builtin` line fx adds. It leaves a log
+    // one would run in place of every `\builtin` line junket adds. It leaves a log
     // each time it runs.
     const rc = "builtin() { echo hijacked >> \"$HOME/hijack.log\"; }\n";
     const command = "echo before; echo ======; echo after";
@@ -7456,7 +7456,7 @@ test "runtime cancellation observed at the timeout deadline stays graceful" {
         defer alloc.free(term_path);
         // `wait` lets the trap run as soon as TERM arrives. A shell defers it
         // while a foreground `sleep` runs, and a `sleep` that starts after
-        // fx's last look at the process tree outlasts the grace period.
+        // junket's last look at the process tree outlasts the grace period.
         const command = try alloc.print(
             "trap 'printf TERM > {s}; sleep 3; exit 130' TERM; printf 'TIE-READY\n'; while :; do sleep 1 & wait $!; done",
             .{term_name},

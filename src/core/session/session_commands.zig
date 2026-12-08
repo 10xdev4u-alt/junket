@@ -444,7 +444,7 @@ pub fn Commands(comptime App: type) type {
             const resolved = (try resolveModelQuery(app, query)) orelse {
                 // No catalog is loaded yet: the query waits for the load off
                 // the input loop, and `applyHeldModelQuery` finishes it. When
-                // no load can start, it resolves now against what fx has.
+                // no load can start, it resolves now against what junket has.
                 if (comptime @hasDecl(App, "holdModelQueryForCatalog")) {
                     if (!try app.holdModelQueryForCatalog(query)) return applyHeldModelQuery(app, agent, query);
                     const message = try app.alloc.print("Loading the model list to find {f}.", .{text_utils.terminalSafe(query)});
@@ -849,7 +849,7 @@ pub fn Commands(comptime App: type) type {
 
         const ultrafast_unavailable_notice = "This model does not come with an Ultrafast mode.";
 
-        /// What fx knows about the agent's model's Ultrafast mode, from one read of its capabilities. A command
+        /// What junket knows about the agent's model's Ultrafast mode, from one read of its capabilities. A command
         /// takes this once and both decides and explains from it.
         fn ultrafastAvailabilityOf(app: *App, agent: *AppAgent) model_capabilities.UltrafastAvailability {
             const model = provider_runtime.modelOf(app, agent);
@@ -860,7 +860,7 @@ pub fn Commands(comptime App: type) type {
             );
         }
 
-        /// Reports the request, except that a model fx knows has no Ultrafast says so while nothing is requested.
+        /// Reports the request, except that a model junket knows has no Ultrafast says so while nothing is requested.
         /// An active request always shows, because the footer and every prompt still use it.
         fn writeUltrafastStatus(app: *App, agent: *AppAgent) !void {
             if (!agent.worker.agent_turn_settings.ultrafast_mode and ultrafastAvailabilityOf(app, agent) == .missing) {
@@ -876,7 +876,7 @@ pub fn Commands(comptime App: type) type {
         }
 
         /// Says why `/ultrafast on` left Ultrafast off, from the availability the refusal was decided on. Only a
-        /// model fx knows has none gets the "does not come with" line; before its catalog entry loads, fx says it
+        /// model junket knows has none gets the "does not come with" line; before its catalog entry loads, junket says it
         /// cannot tell yet.
         fn writeUltrafastOnRefused(app: *App, refused: UltrafastRefusal) !void {
             const body = switch (refused) {
@@ -917,7 +917,7 @@ pub fn Commands(comptime App: type) type {
             try applyFastModeFrom(app, agent, enabled, availability, true, true);
         }
 
-        /// What fx knows about the agent's model's fast mode, from one read of its capabilities. A command takes this
+        /// What junket knows about the agent's model's fast mode, from one read of its capabilities. A command takes this
         /// once and both decides and applies from it.
         fn fastAvailabilityOf(app: *App, agent: *AppAgent) model_capabilities.FastAvailability {
             const model = provider_runtime.modelOf(app, agent);
@@ -3456,7 +3456,7 @@ test "session_commands /ultrafast status on a model with Ultrafast keeps the req
 
 test "session_commands /ultrafast status never hides an active request" {
     const alloc = std.testing.allocator;
-    // A model fx knows has no Ultrafast, and an OpenAI model whose catalog entry has not loaded.
+    // A model junket knows has no Ultrafast, and an OpenAI model whose catalog entry has not loaded.
     for ([_][]const u8{ "google/gemini-4-neon", "openai/gpt-6-astra" }) |model| {
         for ([_][]const u8{ "", "status" }) |payload| {
             var app = try FakeApp.init(alloc, "/tmp/workspace", model);
@@ -3533,7 +3533,7 @@ test "session_commands /ultrafast on an OpenAI model whose loaded catalog entry 
 
 test "session_commands /ultrafast on refuses a model off the Ultrafast route even when its catalog entry has the tier" {
     const alloc = std.testing.allocator;
-    // The Gateway catalog marks an OpenAI-owned model with an Ultrafast price, but fx sends Ultrafast only to
+    // The Gateway catalog marks an OpenAI-owned model with an Ultrafast price, but junket sends Ultrafast only to
     // `openai/` models, so the request would fail every prompt.
     for ([_][]const u8{ "on", "status" }) |payload| {
         var app = try FakeApp.init(alloc, "/tmp/workspace", "partner/gpt-6-astra");
@@ -3599,7 +3599,7 @@ test "session_commands /ultrafast on asks its hook and applies from the same rea
 test "session_commands /ultrafast on says still loading from the read it refused on" {
     const alloc = std.testing.allocator;
     // The refused read found the catalog still loading. By the time the notice is written the catalog has landed
-    // without this entry, so a second look at the loading state would say fx cannot confirm instead.
+    // without this entry, so a second look at the loading state would say junket cannot confirm instead.
     var app = try FakeApp.init(alloc, "/tmp/workspace", "openai/gpt-6-astra");
     defer app.deinit();
     app.catalog_misses_left = 2;
@@ -3649,7 +3649,7 @@ test "session_commands /effort says still loading from the read it refused on" {
 
 test "session_commands /fast on says still loading from the read it refused on" {
     const alloc = std.testing.allocator;
-    // The refused read found the catalog still loading, so fx says so instead of calling the model unable to take fast mode.
+    // The refused read found the catalog still loading, so junket says so instead of calling the model unable to take fast mode.
     var app = try FakeApp.init(alloc, "/tmp/workspace", "openai/gpt-6-astra");
     defer app.deinit();
     app.setGatewayControls("openai/gpt-6-astra", &.{}, true);

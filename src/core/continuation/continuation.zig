@@ -1,8 +1,8 @@
-//! How a turn that fx stopped goes on.
+//! How a turn that junket stopped goes on.
 //!
-//! fx reports how the process left a turn (`Stop`) and, for each tool call
+//! junket reports how the process left a turn (`Stop`) and, for each tool call
 //! the stop left running, whether its result was recorded. The module answers
-//! each call and says whether the model reads fx's resume notice. The CLI's
+//! each call and says whether the model reads junket's resume notice. The CLI's
 //! session replay and resume and the libfx journal carry out its answers, so
 //! the same stop gives the model the same turn on every host.
 //!
@@ -49,7 +49,7 @@ pub const Notice = enum {
     resumed,
 };
 
-/// Whether a turn already holds fx's resume notice.
+/// Whether a turn already holds junket's resume notice.
 pub const Told = enum { told, untold };
 
 /// The notice a turn that `stop` ended reads when it goes on. A yield is the

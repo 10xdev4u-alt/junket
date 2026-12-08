@@ -926,7 +926,7 @@ fn recoverPartialFrame(
     // A busy terminal that took none of the frame is as the bytes before it
     // left it: there is nothing to clean up, and its cleanup would only go
     // out after bytes it still owes. Any other failure still writes the
-    // cleanup, whose own failure ends fx.
+    // cleanup, whose own failure ends junket.
     const nothing_to_clean = sink_accepted == 0 and sink_err == error.WouldBlock;
     const cleanup_result: FrameSinkWriteResult = if (nothing_to_clean)
         .complete
@@ -955,7 +955,7 @@ fn recoverPartialFrame(
                 "wire_frame bytes={d} accepted_bytes={d} applied_scroll_rows={d} cleanup={s} cleanup_accepted={d} err={s}",
                 .{ wire_frame.len, accepted_write.accepted_bytes, accepted_write.applied_scroll_rows, @tagName(CleanupState.failed), cleanup_accepted, @errorName(partial.err) },
             );
-            // The window is gone, so nothing can repair the frame: fx closes
+            // The window is gone, so nothing can repair the frame: junket closes
             // as a hang-up does.
             if (partial.err == error.TerminalHungUp) {
                 debug_trace.logf(
@@ -973,7 +973,7 @@ fn recoverPartialFrame(
     // A frame that resets the terminal replays the whole flow, and while the
     // reset is pending every next frame replays it all again from the start:
     // on a terminal that cannot take it in one write that never ends. So a
-    // cut redraw ends fx, after its cleanup went out or is owed; only fill
+    // cut redraw ends junket, after its cleanup went out or is owed; only fill
     // and live frames recover from a cut (FXC-3067).
     if (input.surface.plan.reset_terminal) {
         debug_trace.logf(
@@ -2296,7 +2296,7 @@ test "a cleanup a busy terminal does not take is owed to it, not fatal" {
         // The terminal is busy: what it did not take goes out before the next frame.
         .{ .taken = 0, .err = error.WouldBlock, .keeps_owed = true, .expect = null },
         .{ .taken = 5, .err = error.WouldBlock, .keeps_owed = true, .expect = null },
-        // A sink that cannot keep them, or a real write error, still ends fx.
+        // A sink that cannot keep them, or a real write error, still ends junket.
         .{ .taken = 0, .err = error.WouldBlock, .keeps_owed = false, .expect = error.TerminalSyncRecoveryFailed },
         .{ .taken = 0, .err = error.InputOutput, .keeps_owed = true, .expect = error.TerminalSyncRecoveryFailed },
         .{ .taken = 0, .err = error.TerminalHungUp, .keeps_owed = true, .expect = error.TerminalHungUp },
@@ -2685,7 +2685,7 @@ test "a cut anywhere in a normal-screen reset replay ends junket, after its clea
                 .history_reset_uses_ris = reset == .ris,
             });
             // The next frame would replay the whole flow again, so a cut
-            // redraw ends fx; the cleanup still leaves the terminal out of
+            // redraw ends junket; the cleanup still leaves the terminal out of
             // synchronized output.
             try std.testing.expectError(error.TerminalRedrawCut, failure);
             try physical.feed(failing_sink.bytes.items);
@@ -3637,7 +3637,7 @@ test "flushFrame retries a cut resize or external clear to uninterrupted state, 
         defer failing_sink.deinit(std.testing.allocator);
         if (scenario == .reset) {
             // The next frame would replay the reset again from the start, so
-            // a cut reset ends fx (`recoverPartialFrame`).
+            // a cut reset ends junket (`recoverPartialFrame`).
             try std.testing.expectError(error.TerminalRedrawCut, flush_test_frame(
                 &authoritative,
                 &failing_sink,

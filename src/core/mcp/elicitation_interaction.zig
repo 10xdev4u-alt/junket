@@ -78,7 +78,7 @@ const Speaker = struct {
         return .{ .kind = origin.kind, .server_name = origin.server_name };
     }
 
-    /// The subject a prompt names: `MCP server {name}`, or `fx`.
+    /// The subject a prompt names: `MCP server {name}`, or `junket`.
     fn subject(self: Speaker, alloc: Allocator, name: []const u8) Allocator.Error![]u8 {
         return switch (self.kind) {
             .mcp_server => fmt_rt.allocPrint(alloc, "MCP server {s}", .{name}),
@@ -86,7 +86,7 @@ const Speaker = struct {
         };
     }
 
-    /// The opening of a request: `MCP server {name} requests`, or `fx asks`.
+    /// The opening of a request: `MCP server {name} requests`, or `junket asks`.
     fn request(self: Speaker, alloc: Allocator, name: []const u8) Allocator.Error![]u8 {
         return switch (self.kind) {
             .mcp_server => fmt_rt.allocPrint(alloc, "MCP server {s} requests", .{name}),
@@ -95,7 +95,7 @@ const Speaker = struct {
     }
 };
 
-/// What the user hears when fx declines a server's question because it could not take it: fx's reason only,
+/// What the user hears when junket declines a server's question because it could not take it: junket's reason only,
 /// never the form's fields or values. The server's name is made safe for a terminal, so every surface may
 /// print the text as it is. Null when the user ended the question, which is no refusal. Owned by `alloc`.
 pub fn declinedText(alloc: Allocator, server: []const u8, err: anyerror) Allocator.Error!?[]u8 {
@@ -307,7 +307,7 @@ const SingleAnswer = union(enum) {
 const compact_max_choices: usize = 3;
 
 /// A form is compact when it is one single-select field with at most `compact_max_choices` choices.
-/// A host form is always compact, so fx's own question has no review on any surface. An MCP
+/// A host form is always compact, so junket's own question has no review on any surface. An MCP
 /// server's form is compact only when the responder asks for it.
 fn formIsCompact(speaker: Speaker, compact_forms: bool, form: elicitation.FormSchema) bool {
     if (form.fields.len != 1) return false;
@@ -2242,7 +2242,7 @@ test "compact form submits a choice or declines without a review" {
     }
 }
 
-test "a refused form is told to the user in fx's reason, never in the form's words, and a cancel is told to no one" {
+test "a refused form is told to the user in junket's reason, never in the form's words, and a cancel is told to no one" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

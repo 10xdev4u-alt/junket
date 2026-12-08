@@ -21,7 +21,7 @@ pub fn generateMessageId(storage: *MessageIdBuffer) []const u8 {
 pub const protocol_version: u32 = 1;
 
 /// Returns the borrowed value at `_meta.fx.<key>` on an ACP params object.
-/// fx reads and writes its protocol extensions under that one namespace.
+/// junket reads and writes its protocol extensions under that one namespace.
 pub fn fxMetaField(object: std.json.ObjectMap, key: []const u8) ?std.json.Value {
     const meta = object.get("_meta") orelse return null;
     if (meta != .object) return null;
@@ -44,10 +44,10 @@ pub fn fxMetaInteger(object: std.json.ObjectMap, key: []const u8) ?i64 {
 
 const model_recovery_update_prefix = "{\"sessionUpdate\":\"session_info_update\",\"_meta\":{\"fx\":{\"modelResponseRecovery\":";
 
-/// What a session load reports for a request an earlier fx process was
+/// What a session load reports for a request an earlier junket process was
 /// running when it stopped.
 /// `_meta.fx.modelResponseRecovery`: the recovery module's shape, as in
-/// `fx ask --json` (decision 38). Null clears the client's status.
+/// `junket ask --json` (decision 38). Null clears the client's status.
 pub fn writeModelRecoveryInfoUpdate(
     writer: *std.Io.Writer,
     status: ?core_types.RouteRecoveryStatus,
@@ -227,7 +227,7 @@ pub fn writeUserImageChunk(
 /// Host-facing identity of a tool call, sent as `_meta.fx.toolCall` so
 /// clients never need to match on tool names.
 pub const ToolCallMeta = struct {
-    /// fx's own discovery or bookkeeping step, which hosts may hide.
+    /// junket's own discovery or bookkeeping step, which hosts may hide.
     internal: bool = false,
     /// The MCP server and its own tool name, for MCP tool calls.
     mcp: ?struct { server: []const u8, tool: []const u8 } = null,
@@ -324,7 +324,7 @@ pub const AgentCapabilities = struct {
     system_prompt: bool = false,
     /// Serves `type: "acp"` MCP servers over this connection.
     mcp_over_acp: bool = false,
-    /// Speaks MCP's HTTP+SSE transport (2024-11-05), which fx's MCP engine doesn't.
+    /// Speaks MCP's HTTP+SSE transport (2024-11-05), which junket's MCP engine doesn't.
     mcp_sse: bool = true,
 };
 
@@ -752,7 +752,7 @@ test "writeSessionUpdate wraps update with sessionId" {
 }
 
 test "model recovery info update wraps the shared report and is clearable" {
-    // The report's shape is `types.zig` "recovery reports write the shape fx
+    // The report's shape is `types.zig` "recovery reports write the shape junket
     // ask and ACP share"; this pins the ACP envelope around it.
     const alloc = std.testing.allocator;
     var out: std.Io.Writer.Allocating = .init(alloc);

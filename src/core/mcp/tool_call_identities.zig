@@ -166,7 +166,7 @@ pub fn restore(alloc: Allocator, session: *session_adapter.Session) Allocator.Er
     };
 }
 
-/// The record of whichever v2 session fx has open, read from its setting the
+/// The record of whichever v2 session junket has open, read from its setting the
 /// first time that session is asked about, so a switch to another session,
 /// a fork, or `/new` needs no step of its own. The worker thread records a
 /// call as it starts while a resume on the UI thread reads, so one mutex
@@ -219,7 +219,7 @@ test "a session record names the calls of the session junket has open, after a r
     try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
-    // fx keeps `.junket` private, and resuming a session checks that.
+    // junket keeps `.junket` private, and resuming a session checks that.
     const fx_dir = try std.Io.Dir.path.joinZ(alloc, &.{ home, ".junket" });
     defer alloc.free(fx_dir);
     if (std.c.chmod(fx_dir.ptr, 0o700) != 0) return error.TestChmodFailed;

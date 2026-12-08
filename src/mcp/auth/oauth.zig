@@ -338,7 +338,7 @@ pub fn tokenFailure(a: Allocator, status: u16, raw: []const u8) Allocator.Error!
 
 /// An OAuth `error_description` with its surrounding ASCII whitespace
 /// removed, or null when nothing but whitespace and dots is left: the words
-/// fx shows drop both, so such a description would show as nothing.
+/// junket shows drop both, so such a description would show as nothing.
 pub fn descriptionText(description: []const u8) ?[]const u8 {
     const text = std.mem.trim(u8, description, &std.ascii.whitespace);
     if (std.mem.trim(u8, text, "." ++ std.ascii.whitespace).len == 0) return null;
@@ -666,7 +666,7 @@ test "a refresh answer refuses it only for a grant, client or token the server w
     try testing.expect(refreshRefusal(200, "{\"ok\":false}") == null);
     try testing.expect(refreshRefusal(400, "{\"error\":\"\"}") == null);
     try testing.expect(refreshRefusal(400, "{\"error\":7}") == null);
-    // What it names is fx's own copy of the code, with the status: the
+    // What it names is junket's own copy of the code, with the status: the
     // server's bytes never travel further.
     const body = "{\"error\":\"invalid_grant\",\"error_description\":\"Bearer at-secret\"}";
     const refusal = refreshRefusal(400, body) orelse return error.TestExpectedRefusal;

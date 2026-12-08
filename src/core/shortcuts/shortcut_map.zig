@@ -1,6 +1,6 @@
 //! Personal keyboard shortcuts from the profile's top-level `shortcuts` object.
 //! Each key is a chord, as the chord module parses it. Each value is one action:
-//! a string holding one fx command line, such as "/fast", or an object holding
+//! a string holding one junket command line, such as "/fast", or an object holding
 //! a saved model preset. Parsing never reads the rest of the profile. One bad
 //! entry rejects the whole map, so a caller that keeps its last good map never
 //! loses shortcuts to a partial edit.
@@ -15,7 +15,7 @@ const types = @import("../shared/types.zig");
 /// The one chord type. Config reads and writes chords only through shortcuts.zig.
 pub const Chord = key_chord.Chord;
 
-/// A key fx keeps for itself, with the reason, from the chord module's table.
+/// A key junket keeps for itself, with the reason, from the chord module's table.
 pub const Reserved = key_chord.Reserved;
 
 pub const max_model_bytes: usize = durable_model.max_bytes;
@@ -69,7 +69,7 @@ pub const Preset = struct {
     }
 };
 
-/// One fx slash command and its arguments, as one line. The text goes to fx's
+/// One junket slash command and its arguments, as one line. The text goes to junket's
 /// command router, never to a shell, so arguments may hold any terminal-safe UTF-8.
 pub const Command = struct {
     len: u16 = 0,
@@ -81,7 +81,7 @@ pub const Command = struct {
     }
 };
 
-/// What one shortcut runs: a fx command line, or a saved model preset.
+/// What one shortcut runs: a junket command line, or a saved model preset.
 pub const Action = union(enum) {
     command: Command,
     select_model: Preset,
@@ -115,13 +115,13 @@ pub const Map = struct {
 /// Longest explanation a rejected chord carries. Callers size their buffers to it.
 pub const max_reason_bytes: usize = 256;
 
-/// Says whether a fx command line may be bound to a key. The caller supplies the
+/// Says whether a junket command line may be bound to a key. The caller supplies the
 /// rule: the command router and its registry live outside this folder.
 pub const CommandRule = *const fn (command: []const u8) bool;
 
 /// Where a rejected `shortcuts` value went wrong. Slices borrow from the
 /// parsed JSON, so a caller copies them before that JSON is freed. `reserved`
-/// is set when the chord is a key fx keeps for itself; `command` is set when
+/// is set when the chord is a key junket keeps for itself; `command` is set when
 /// the command is one the rule refuses. Each says why.
 pub const Problem = struct {
     chord: []const u8 = "",

@@ -1,7 +1,7 @@
 //! Best-effort lifecycle reporter for the herdr agent multiplexer.
 //!
 //! Each report uses a short-lived Unix socket. Failures and reply timeouts are
-//! ignored so the integration cannot block or terminate an fx session.
+//! ignored so the integration cannot block or terminate a junket session.
 
 const std = @import("std");
 const io_mod = @import("../../core/shared/io.zig");
@@ -16,7 +16,7 @@ pub const State = enum { idle, working, blocked };
 // herdr protocol limits custom status to 32 bytes.
 const custom_status_max = 32;
 /// Maximum wait for herdr's one-line reply.
-/// How long fx waits for herdr's reply to a request.
+/// How long junket waits for herdr's reply to a request.
 const response_wait_ms: i64 = 250;
 
 // Third-party reporters use the `custom:` source prefix.
@@ -108,7 +108,7 @@ pub const Client = struct {
 
     pub fn deinit(self: *Client) void {
         // Clear herdr's pane before freeing paths so exit does not leave a
-        // stale idle "fx" label behind.
+        // stale idle "junket" label behind.
         self.release();
         const io = io_mod.getIo();
         self.mutex.lockUncancelable(io);
@@ -149,14 +149,14 @@ pub const Client = struct {
         };
     }
 
-    /// Report fx's session id so herdr can associate the pane with a resumable
+    /// Report junket's session id so herdr can associate the pane with a resumable
     /// session. Does not affect herdr's semantic state.
     pub fn reportSession(self: *Client, session_id: []const u8) void {
         if (session_id.len == 0) return;
         self.send(.{ .session = session_id });
     }
 
-    /// Name the pane/agent so herdr lists fx even while idle. Best-effort;
+    /// Name the pane/agent so herdr lists junket even while idle. Best-effort;
     /// called once at startup after the first state report.
     pub fn announce(self: *Client) void {
         self.sendAll(&.{
@@ -165,8 +165,8 @@ pub const Client = struct {
         });
     }
 
-    /// Remove fx from the pane on exit: drop the reported agent and clear the
-    /// label/name. Without this the pane keeps showing "fx" after fx is gone.
+    /// Remove junket from the pane on exit: drop the reported agent and clear the
+    /// label/name. Without this the pane keeps showing "junket" after junket is gone.
     pub fn release(self: *Client) void {
         self.sendAll(&.{
             .{ .agent_rename = null },

@@ -108,7 +108,7 @@ pub const OpenedSkillCandidate = struct {
 };
 
 /// Opens a skill resource without following a link. The helper refuses every
-/// non-regular file before it opens, so a FIFO cannot hang fx. A directory and
+/// non-regular file before it opens, so a FIFO cannot hang junket. A directory and
 /// a symlink keep their earlier errors (IsDir, SymLinkLoop). Any other
 /// non-regular file is InvalidSkillResource, the error the caller gives it.
 fn openResourceFile(dir: std.Io.Dir, name: []const u8) !std.Io.File {
@@ -381,7 +381,7 @@ const CanonicalSkillPaths = struct {
     }
 };
 
-/// Pins every enabled mod beside `skills_dir`'s fx folder. Null in libfx and
+/// Pins every enabled mod beside `skills_dir`'s junket folder. Null in libfx and
 /// when the path has no parent. A mods folder that cannot be read is logged
 /// and skipped, so the other skills still load. The caller frees the set with
 /// `deinitModPins`.
@@ -2450,7 +2450,7 @@ fn pinsOf(generation: *const CatalogGeneration) ?*const ModPinsSet {
 /// Frees a generation that no lease reads, on the owner thread. Its pins are
 /// released here without waiting on any lock. The store cleanup of the versions
 /// that `current` does not pin runs on a detached thread, because it may wait
-/// on another fx's lock. Plain `deinit` covers shutdown, where no cleanup runs.
+/// on another junket's lock. Plain `deinit` covers shutdown, where no cleanup runs.
 fn releaseGeneration(generation: *CatalogGeneration, current: ?*const ModPinsSet) void {
     if (comptime !build_options.libfx) {
         if (generation.catalog.mod_pins) |pins| {
@@ -7230,7 +7230,7 @@ test "a generation free on the owner thread takes no store lock, and the backgro
     _ = try runtime.requestRefresh(alloc, home_root, home_root, policy);
     try std.testing.expect(try waitForAdoptedRefreshForTest(&runtime, alloc, home_root, policy));
 
-    // Another fx holds the mod's store lock, so a cleanup that waited for it would stall.
+    // Another junket holds the mod's store lock, so a cleanup that waited for it would stall.
     const ops = mods.realOps();
     var store_lock = switch (try ops.acquire_lock(ops.ctx, ops.io, mods_root, "alpha", ops.lock_deadline_ms)) {
         .acquired => |lock| lock,

@@ -1,5 +1,5 @@
 //! Finds a theme by name and loads it: a file under `~/.junket/themes`, the
-//! themes of one enabled mod, or a named theme fx ships, in that order. A
+//! themes of one enabled mod, or a named theme junket ships, in that order. A
 //! session keeps the source it found, and the mod version it pinned, so a
 //! terminal light/dark flip reads the same files.
 
@@ -40,7 +40,7 @@ pub fn siblingName(alloc: std.mem.Allocator, name: []const u8, want_light: bool)
     return null;
 }
 
-/// Why a theme file that fx found does not load.
+/// Why a theme file that junket found does not load.
 pub const Problem = enum {
     not_json,
     not_a_theme,
@@ -108,7 +108,7 @@ pub const Broken = struct {
 /// What a theme name gives a terminal of one mode.
 pub const Resolved = union(enum) {
     theme: shared_theme.Theme,
-    /// The theme has no variant for this mode, so fx shows its own colors.
+    /// The theme has no variant for this mode, so junket shows its own colors.
     other_mode,
     /// No source has a theme by this name.
     missing,
@@ -223,7 +223,7 @@ pub const PinnedSource = if (build_options.libfx) struct {
                     return resolveFromDir(theme_alloc, dir, name, self.modName(), terminal_light, options);
                 },
                 .clash => if (shared_theme.namedTheme(name) == null) {
-                    // fx ships no theme by this name to fall back on.
+                    // junket ships no theme by this name to fall back on.
                     self.kind = .clash;
                     return .{ .broken = .init(.in_two_mods, name, null) };
                 },
@@ -238,7 +238,7 @@ pub const PinnedSource = if (build_options.libfx) struct {
     /// One number for the files `name` loads from in the folder this source
     /// found: the theme's own file and its light and dark siblings, so an
     /// edit to any of them changes it. Null when `name` is not the name this
-    /// source was found for, or when fx ships the theme.
+    /// source was found for, or when junket ships the theme.
     pub fn filesStamp(self: *const @This(), name: []const u8) ?u64 {
         if (self.kind != .user and self.kind != .mod) return null;
         if (!std.mem.eql(u8, self.bound_name_buf[0..self.bound_name_len], name)) return null;
@@ -428,7 +428,7 @@ fn resolveFromDir(
 
 /// Resolves the named theme for the terminal's detected mode: checks
 /// `~/.junket/themes/<name>.json` first, then enabled mods' `themes/<name>.json`
-/// in name order, then the themes fx ships, and swaps to a sibling variant
+/// in name order, then the themes junket ships, and swaps to a sibling variant
 /// file in the same source when the variant mismatches. Stateless
 /// convenience wrapper; long-lived sessions keep a `PinnedSource` so live
 /// updates stay pinned to startup's mod version.
@@ -448,7 +448,7 @@ fn resolveStateless(alloc: std.mem.Allocator, name: []const u8, terminal_light: 
     return resolveShipped(alloc, name, terminal_light, options);
 }
 
-/// The named theme fx ships, in the variant for the terminal's mode, when no
+/// The named theme junket ships, in the variant for the terminal's mode, when no
 /// theme file of that name was found.
 fn resolveShipped(alloc: std.mem.Allocator, name: []const u8, terminal_light: bool, options: shared_theme.ParseOptions) LoadError!Resolved {
     const named = shared_theme.namedTheme(name) orelse {
@@ -460,9 +460,9 @@ fn resolveShipped(alloc: std.mem.Allocator, name: []const u8, terminal_light: bo
 
 /// Whether a theme called `name` loads, from where startup and live updates
 /// look: a file under ~/.junket/themes, the themes of one enabled mod, or a
-/// named theme fx ships.
+/// named theme junket ships.
 pub const Check = union(enum) {
-    /// It loads for one mode at least; fx stands in for the other with its
+    /// It loads for one mode at least; junket stands in for the other with its
     /// own colors.
     loads,
     missing,
@@ -569,7 +569,7 @@ fn readThemeFile(alloc: std.mem.Allocator, dir_path: []const u8, name: []const u
 }
 
 /// Parses a theme loaded as `name`. A theme without "name", such as a named
-/// theme fx ships, would keep its builtin base's name and pass for that
+/// theme junket ships, would keep its builtin base's name and pass for that
 /// builtin, so a light/dark flip would not retint its colors.
 fn parseNamed(alloc: std.mem.Allocator, bytes: []const u8, name: []const u8, options: shared_theme.ParseOptions) LoadError!shared_theme.Theme {
     var theme = try shared_theme.parse(alloc, bytes, options);
@@ -609,7 +609,7 @@ test "named themes are found by exact name and load without a theme file" {
     for ([_]bool{ false, true }) |light| {
         const theme = (try resolveNamed(arena.allocator(), "dotmatrix", light, .{})).loaded().?;
         try std.testing.expectEqual(light, theme.light);
-        // Named, so a light/dark flip treats it as a theme of its own, not fx's.
+        // Named, so a light/dark flip treats it as a theme of its own, not junket's.
         try std.testing.expectEqualStrings("dotmatrix", theme.name);
     }
 }
@@ -802,7 +802,7 @@ test "a theme file that does not load says why, and never falls through to a the
     try tmp.dir.writeFile(io, .{ .sub_path = "themes/kept.json", .data = theme_json });
     try tmp.dir.writeFile(io, .{ .sub_path = "themes/half.json", .data = "{ \"type\": \"dark\", \"colors\": " });
     try tmp.dir.writeFile(io, .{ .sub_path = "themes/list.json", .data = "[1, 2]" });
-    // A broken file of a name fx ships is still the person's own theme.
+    // A broken file of a name junket ships is still the person's own theme.
     try tmp.dir.writeFile(io, .{ .sub_path = "themes/geist.json", .data = "{" });
     const big = try arena.alloc(u8, shared_theme.max_theme_bytes + 1);
     @memset(big, ' ');

@@ -24,8 +24,8 @@ pub const client_id_env = "JUNKET_OAUTH_CLIENT_ID";
 pub const default_client_id = "cl_zzh5hiOZbwJ9bfqEcYqPIJv3TaPaEYL0";
 const e2e_issuer_url_env = "JUNKET_TEST_OAUTH_ISSUER_URL";
 pub const auth_file_name = profile_paths.auth_file_name;
-/// Keeps the Vercel team of the last fx login that fx retired, so a later
-/// sign-in in any fx process starts on the person's team. It holds the team's
+/// Keeps the Vercel team of the last junket login that junket retired, so a later
+/// sign-in in any junket process starts on the person's team. It holds the team's
 /// id and slug only, never a token.
 pub const kept_team_file_name = "vercel-team.json";
 const max_kept_team_file_bytes = 1024;
@@ -46,7 +46,7 @@ const expiry_skew_ms: i64 = 60 * 1000;
 const mutation_lock_file_name = "auth.lock";
 /// The lock is leased (`leased_lock`): its holder stamps it before each
 /// Keychain call and each request to the issuer, and each ends within
-/// `mutation_step_ms`, the longer of their timeouts. A waiting fx gives up
+/// `mutation_step_ms`, the longer of their timeouts. A waiting junket gives up
 /// `leased_lock.slack_ms` after that, so it waits for another refreshing the
 /// login however slowly, and one frozen holding the lock (ctrl+z) costs it 17 s.
 const mutation_step_ms: i64 = @max(native_keychain.keychain_call_ms, oauth_transport.default_request_timeout_ms);
@@ -124,10 +124,10 @@ fn selectStorageBackend(os_tag: std.Target.Os.Tag, keychain_disabled: bool) Stor
     return .profile_file;
 }
 
-/// Whether the fx login is kept in the macOS Keychain rather than the profile file.
+/// Whether the junket login is kept in the macOS Keychain rather than the profile file.
 pub fn storesInKeychain() bool {
     // A test's fake Keychain stands in for the login item alone. The other
-    // fx login items, such as the kept sign-outs, stay in the profile file,
+    // junket login items, such as the kept sign-outs, stay in the profile file,
     // so no test reaches the host account's Keychain through them.
     if (comptime builtin.is_test) return false;
     return storageBackend() == .macos_keychain;
@@ -507,7 +507,7 @@ const NativeMutation = struct {
         try io_mod.durableReplaceVerified(alloc, &self.fx_dir, auth_file_name, text);
     }
 
-    /// Keeps the team of a login fx is about to retire, so a later sign-in
+    /// Keeps the team of a login junket is about to retire, so a later sign-in
     /// starts on it. A login without a team to keep (`hasKeepableTeam`) is
     /// refused; forget the kept team for it instead.
     pub fn keepTeam(self: *Mutation, alloc: Allocator, team_id: ?[]const u8, team_slug: ?[]const u8) !void {
@@ -843,7 +843,7 @@ fn beginExistingNativeMutation() !?Mutation {
     return @as(?Mutation, try lockMutation(fx_dir));
 }
 
-/// The fx profile folder, null when it does not exist.
+/// The junket profile folder, null when it does not exist.
 fn openExistingNativeFxDir() !?io_mod.VerifiedDir {
     const home = io_mod.homeDir() orelse return error.HomeNotSet;
     var home_dir = io_mod.VerifiedDir{
@@ -858,8 +858,8 @@ fn openExistingNativeFxDir() !?io_mod.VerifiedDir {
 }
 
 /// Reads the login in `fx_dir` and `keychain`, and takes `fx_dir`. Under the
-/// fx login lock, when it is free, a valid profile file also migrates into the
-/// Keychain. A read never waits for the lock: while another fx process holds
+/// junket login lock, when it is free, a valid profile file also migrates into the
+/// Keychain. A read never waits for the lock: while another junket process holds
 /// it, such as through a refresh's token request, the read takes the file and
 /// the Keychain as they are and leaves the migration to a later load. Writers
 /// replace the file in one rename and the Keychain item in one call, so the
@@ -880,7 +880,7 @@ fn loadKeychainProfile(alloc: Allocator, fx_dir: io_mod.VerifiedDir, keychain: K
 }
 
 /// The login as the profile file and the Keychain hold it now, read without
-/// the fx login lock. A valid file wins, as under the lock, but does not
+/// the junket login lock. A valid file wins, as under the lock, but does not
 /// migrate.
 fn loadKeychainUnlocked(alloc: Allocator, fx_dir: *std.Io.Dir, keychain: KeychainBackend) !?Session {
     var file = try observeAuthFile(alloc, fx_dir);
@@ -962,7 +962,7 @@ fn lockMutationWithBackend(
         "auth",
         "junket login",
     ) catch |err| {
-        // A lock fx only tries (`wait_ms` 0) is not a wait, and its busy
+        // A lock junket only tries (`wait_ms` 0) is not a wait, and its busy
         // answer is expected.
         if (wait_ms > 0) sign_in_trace.record(.lock_wait, true, "outcome={s} waited_ms={d} limit_ms={d}", .{
             if (err == error.LockBusy) "given_up" else @errorName(err),
@@ -1169,7 +1169,7 @@ fn fuzzParseKeptTeam(_: void, smith: *std.testing.Smith) anyerror!void {
     try std.testing.expect(kept.id != null or kept.slug != null);
     if (kept.id) |value| try std.testing.expect(types.validGatewayTeam(value));
     if (kept.slug) |value| try std.testing.expect(types.validGatewayTeam(value));
-    // What fx writes for that team reads back as the same team.
+    // What junket writes for that team reads back as the same team.
     const text = (try stringifyKeptTeam(alloc, kept.id, kept.slug)).?;
     defer alloc.free(text);
     var again = try parseKeptTeam(alloc, text);
@@ -1397,7 +1397,7 @@ pub const FakeOAuthKeychain = struct {
         self.* = undefined;
     }
 
-    /// Puts this Keychain in place of the macOS Keychain for every fx login
+    /// Puts this Keychain in place of the macOS Keychain for every junket login
     /// read and write until `uninstall`; `self` must stay in place until then.
     pub fn install(self: *FakeOAuthKeychain) void {
         comptime std.debug.assert(builtin.is_test);
@@ -1581,7 +1581,7 @@ test "a Keychain login read never waits for another process's junket login lock 
     var fake = FakeOAuthKeychain{ .alloc = alloc };
     defer fake.deinit();
 
-    // Another fx process holds the lock, as through a refresh's token request.
+    // Another junket process holds the lock, as through a refresh's token request.
     var holder = try testKeychainMutation(tmp.dir, fake.backend());
     const started = io_mod.milliTimestamp();
     var busy = (try loadKeychainProfile(alloc, .{ .dir = try tmp.dir.openDir(std.testing.io, ".", .{ .iterate = true }) }, fake.backend())).?;
@@ -1965,7 +1965,7 @@ test "the junket login lock records each wait it makes, and none for a lock it o
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    // A lock fx only tries (wait 0) is no wait: taken or busy, it records nothing.
+    // A lock junket only tries (wait 0) is no wait: taken or busy, it records nothing.
     var held = try lockMutationWithOps(.{ .dir = try tmp.dir.openDir(std.testing.io, ".", .{ .iterate = true }) }, 0, .{});
     try std.testing.expectError(
         error.LockBusy,

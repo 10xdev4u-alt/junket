@@ -58,7 +58,7 @@ pub const Journal = struct {
     /// Which step of the pending resume answers the calls the crash left
     /// running, when it left any. The host may have the resume run them again.
     pending_resume_answered: ?usize = null,
-    /// Whether fx waits for the host to store the next progress before the
+    /// Whether junket waits for the host to store the next progress before the
     /// request it saves. Each reason sets it: a turn's prompt (`startTurn`),
     /// inputs the progress places (`notePlaced`), and a resume count whose
     /// store a cancel refused (`storeResumedWithNextProgress`). Only that
@@ -200,7 +200,7 @@ pub const Journal = struct {
     }
 
     /// Starts a turn: its first progress carries the prompt, or the
-    /// resolution of a resumed turn, so fx waits for the host to store it
+    /// resolution of a resumed turn, so junket waits for the host to store it
     /// before the model sees it, unless the host stored the prompt before it
     /// handed it in.
     pub fn startTurn(self: *Journal) void {
@@ -331,7 +331,7 @@ pub const Journal = struct {
     }
 
     /// `append` for an event a later step depends on, such as a send or a
-    /// call that runs: the host is told fx waits for it, and fx stores it
+    /// call that runs: the host is told junket waits for it, and junket stores it
     /// with the returned value before that step (`Unstored`).
     pub fn appendBarrier(self: *Journal, alloc: Allocator, session_id: []const u8, event: Event) !Unstored {
         const seq = self.cursor.next_seq;
@@ -500,7 +500,7 @@ pub const Journal = struct {
     }
 
     /// Records that the open turn resumed after `crashes` abrupt deaths. It is
-    /// a barrier: the host stores it before fx reruns or sends anything.
+    /// a barrier: the host stores it before junket reruns or sends anything.
     pub fn noteResumed(self: *Journal, alloc: Allocator, session_id: []const u8, crashes: u8) !Unstored {
         const unstored = try self.appendBarrier(alloc, session_id, .{ .turn_resumed = crashes });
         self.open_crashes = crashes;
@@ -865,7 +865,7 @@ pub fn resumeCheckpoint(
 /// is safe to run twice starts before its intent is stored. With no intent
 /// after it, none of the response's calls with effects ran, so the model is
 /// asked again instead of being made to reconcile calls it cannot see. A
-/// failed response whose calls are all local needs nothing here: fx never
+/// failed response whose calls are all local needs nothing here: junket never
 /// runs them, so its progress marks them unexecuted. `running` is how many
 /// calls the journal recorded and did not answer.
 fn forgetUnrecordedCalls(turn: *session_codec.RecoveryCheckpoint, running: usize) void {
@@ -1037,7 +1037,7 @@ test "a progress places the follow-up its turn runs" {
 
     try session.placeFollowUp(alloc, "follow-1");
     try std.testing.expectEqual(@as(usize, 1), session.follow_ups_waiting);
-    // A progress that places an input is one fx waits for.
+    // A progress that places an input is one junket waits for.
     try std.testing.expectEqual(@as(?Unstored, .{ .seq = 3 }), try session.appendProgress(alloc, alloc, "session", progress, "fake/model"));
     try std.testing.expectEqual(@as(usize, 0), session.follow_ups_waiting);
     try std.testing.expect(std.mem.find(u8, capture.frames.items, "\"inputs\":[\"follow-1\"]") != null);
@@ -1173,7 +1173,7 @@ test "a progress after its turn's first carries only what is new, and the next t
     var progress = try testProgress(alloc);
     defer progress.deinit(alloc);
 
-    // A turn's first progress is one fx waits for; the host hears so.
+    // A turn's first progress is one junket waits for; the host hears so.
     session.barrier_next_progress = true;
     try std.testing.expect((try session.appendProgress(alloc, alloc, "session", progress, "fake/model")) != null);
     try std.testing.expect(!session.barrier_next_progress);

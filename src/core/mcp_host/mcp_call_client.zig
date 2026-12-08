@@ -1,5 +1,5 @@
-//! `fx mcp call TOOL [JSON | -]`: runs one of the session's MCP tools from
-//! a command that fx's shell tool runs, through the session's bridge
+//! `junket mcp call TOOL [JSON | -]`: runs one of the session's MCP tools from
+//! a command that junket's shell tool runs, through the session's bridge
 //! (`mcp_call_bridge.zig`). It prints just the tool's data on stdout, so
 //! the command can write it to a file or pipe it into `jq`, and only what
 //! the command prints reaches the model. When stdout is not a terminal, one
@@ -12,7 +12,7 @@
 //! on it. A call that needs a person when no one can be asked waits up to 2
 //! minutes for a turn of that agent.
 //!
-//! `fx mcp call list SERVER`, `search QUERY`, and `help TOOL` print plain
+//! `junket mcp call list SERVER`, `search QUERY`, and `help TOOL` print plain
 //! text about the tools that agent may use, so a command can find a tool and
 //! learn its arguments the same way.
 const std = @import("std");
@@ -31,25 +31,25 @@ const wire = @import("mcp_call_wire.zig");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 
-/// What `fx mcp call` exits with.
+/// What `junket mcp call` exits with.
 pub const exit = struct {
     pub const ok: u8 = 0;
-    /// The call failed, or the connection to fx was lost.
+    /// The call failed, or the connection to junket was lost.
     pub const failed: u8 = 1;
-    /// A usage mistake, as for every `fx mcp` verb.
+    /// A usage mistake, as for every `junket mcp` verb.
     pub const usage: u8 = 2;
-    /// No running fx shell command to reach: outside fx, after the command
+    /// No running junket shell command to reach: outside junket, after the command
     /// ended, no turn of its agent within 2 minutes to ask a person, or
-    /// another fx version.
+    /// another junket version.
     pub const unavailable: u8 = 3;
-    /// fx had no room for the call within its wait; nothing ran.
+    /// junket had no room for the call within its wait; nothing ran.
     pub const busy: u8 = 4;
     /// Permission was not granted; nothing ran.
     pub const denied: u8 = 5;
     /// The tool ran and returned an error.
     pub const tool_error: u8 = 6;
-    /// The tool ran, and its result was larger than fx takes from one call;
-    /// none of it came. A result fx takes always comes whole.
+    /// The tool ran, and its result was larger than junket takes from one call;
+    /// none of it came. A result junket takes always comes whole.
     pub const too_large: u8 = 7;
 };
 
@@ -60,7 +60,7 @@ pub const Reply = struct {
 
 pub const CallError = error{ MalformedReply, UnsupportedReply, ConnectionLost, OutOfMemory, FxBusy };
 
-/// What `fx mcp call` was asked: a tool to run, or a question about tools.
+/// What `junket mcp call` was asked: a tool to run, or a question about tools.
 pub const Command = union(enum) {
     /// `arguments` is the JSON argument, `-` for stdin, or null for none.
     call: struct { tool: []const u8, arguments: ?[]const u8 },
@@ -113,9 +113,9 @@ const max_connect_pause_ms: u64 = 500;
 
 /// Connects to the bridge. A bridge with its most connections open lets new
 /// clients wait in its listen queue. Where a full queue refuses a connection,
-/// and the fx that made the socket still runs, the client connects again, with
+/// and the junket that made the socket still runs, the client connects again, with
 /// a growing pause, for up to `wait_ms`, then fails with `error.FxBusy`. A
-/// socket that a killed fx left behind is refused too, and fails at once. A
+/// socket that a killed junket left behind is refused too, and fails at once. A
 /// refused connection sent nothing, so this never sends a request twice.
 fn connect(io: std.Io, socket_path: []const u8, wait_ms: u32) (std.Io.net.UnixAddress.ConnectError || std.Io.net.UnixAddress.InitError || error{FxBusy})!std.Io.net.Stream {
     const address = try std.Io.net.UnixAddress.init(socket_path);
@@ -136,16 +136,16 @@ fn connect(io: std.Io, socket_path: []const u8, wait_ms: u32) (std.Io.net.UnixAd
     }
 }
 
-/// Whether the fx that made the socket at `socket_path` still runs: its bridge
-/// holds the exclusive lock on the live file beside the socket until fx ends
-/// (`wire.live_file`). When that cannot be told, fx counts as running, so the
+/// Whether the junket that made the socket at `socket_path` still runs: its bridge
+/// holds the exclusive lock on the live file beside the socket until junket ends
+/// (`wire.live_file`). When that cannot be told, junket counts as running, so the
 /// client waits as for a full queue.
 fn bridgeRuns(io: std.Io, socket_path: []const u8) bool {
     var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const live_path = wire.livePath(&buffer, socket_path) orelse return true;
     const live = std.Io.Dir.cwd().openFile(io, live_path, .{}) catch |err| return err != error.FileNotFound;
     defer live.close(io);
-    // A shared lock is free only when no fx holds the exclusive one. Closing the file lets it go.
+    // A shared lock is free only when no junket holds the exclusive one. Closing the file lets it go.
     return !(live.tryLock(io, .shared) catch return true);
 }
 
@@ -294,7 +294,7 @@ test "FXC-2444: readStdinArguments reads a piped object and keeps the exact requ
     try std.testing.expectError(error.StreamTooLong, readStdinArguments(arena, over_file));
 }
 
-/// Runs `fx mcp call` and returns the exit code.
+/// Runs `junket mcp call` and returns the exit code.
 pub fn run(arena: Allocator, io: std.Io, out: *Writer, err: *Writer, command: Command) !u8 {
     const operation: wire.Operation = switch (command) {
         .call => |value| .{ .call = .{
@@ -499,7 +499,7 @@ fn writeLine(w: *Writer, text: []const u8) !void {
 }
 
 /// `writeLine` for the text of a reply. It can be an MCP server's own, such as
-/// a JSON-RPC error's message. A person may read it on a terminal, and fx's
+/// a JSON-RPC error's message. A person may read it on a terminal, and junket's
 /// shell tool hands it to the model as it is, so a control byte in it must
 /// show as text instead of acting. Line breaks and tabs stay, so the server's
 /// own lines read as it wrote them (a CRLF becomes a line feed); every other
@@ -640,7 +640,7 @@ test "a reply's text keeps its lines and shows every other control byte as a vis
         .{ .name = "a cut sequence at the end", .text = "ok\xe2\x82", .shown = "ok\\xe2\\x82\n" },
         .{ .name = "an overlong sequence", .text = "\xc0\xaf", .shown = "\\xc0\\xaf\n" },
         .{ .name = "an encoded surrogate", .text = "\xed\xa0\x80", .shown = "\\xed\\xa0\\x80\n" },
-        // fx writes a name it escaped itself with a backslash, which stays.
+        // junket writes a name it escaped itself with a backslash, which stays.
         .{
             .name = "a name junket escaped stays",
             .text = "No MCP tool named mcp_s_\\x1b]0;x\\x07t is available.",
@@ -868,7 +868,7 @@ test "a socket that a killed junket left behind fails at once as unavailable, no
     const io = std.testing.io;
     const paths = try TestBridgeDir.make(io);
     defer paths.remove(io);
-    // What a killed fx leaves: its socket file with no listener, and its live file with no lock on it.
+    // What a killed junket leaves: its socket file with no listener, and its live file with no lock on it.
     {
         const address = try std.Io.net.UnixAddress.init(paths.socket);
         var listener = try address.listen(io, .{});
@@ -886,7 +886,7 @@ test "where a full listen queue refuses a connection, the client connects again 
     const io = std.testing.io;
     const paths = try TestBridgeDir.make(io);
     defer paths.remove(io);
-    // The fx that listens runs: it holds the lock on its live file.
+    // The junket that listens runs: it holds the lock on its live file.
     const live = try std.Io.Dir.cwd().createFile(io, paths.live, .{ .lock = .exclusive });
     defer live.close(io);
     const address = try std.Io.net.UnixAddress.init(paths.socket);

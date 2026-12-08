@@ -23,9 +23,9 @@ pub const Bundle = struct {
         fx_search: bool = false,
         vision_fallback: bool = false,
         /// The model the image fallback asks, borrowed from the provider's
-        /// definition. Null: fx's own vision model, which the gateway serves.
+        /// definition. Null: junket's own vision model, which the gateway serves.
         vision_model: ?[]const u8 = null,
-        /// Whether a request carries fx's output limit. ChatGPT's Codex
+        /// Whether a request carries junket's output limit. ChatGPT's Codex
         /// endpoint chooses its own and rejects the parameter.
         sends_output_limit: bool = true,
         /// Whether the provider's model catalog lists every model it accepts.

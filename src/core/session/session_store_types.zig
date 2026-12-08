@@ -123,7 +123,7 @@ pub const LiveState = enum { working, idle, unknown };
 /// A subagent of a live session, by the name its parent gave it.
 pub const LiveAgent = struct {
     name: []const u8,
-    /// `<session-id>/<name>[/<name>...]`, what `fx session` reads it by.
+    /// `<session-id>/<name>[/<name>...]`, what `junket session` reads it by.
     address: []const u8,
     /// The subagent's own session.
     id: []const u8,
@@ -132,7 +132,7 @@ pub const LiveAgent = struct {
     agents: []const LiveAgent,
 };
 
-/// A root session some fx process has open now.
+/// A root session some junket process has open now.
 pub const LiveSession = struct {
     summary: SessionSummary,
     /// The model saved with the session, null when none can be read. A run
@@ -144,7 +144,7 @@ pub const LiveSession = struct {
     pid: ?i64 = null,
 };
 
-/// `fx sessions --live`, newest first. Every slice lives in `arena`.
+/// `junket sessions --live`, newest first. Every slice lives in `arena`.
 pub const LiveSessionList = struct {
     arena: std.heap.ArenaAllocator,
     sessions: []const LiveSession,

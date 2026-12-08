@@ -47,7 +47,7 @@ const remote_placement_tag = "remote:";
 const isolated_placement_tag = "isolated/";
 /// The name of the default profile, which every isolated run without a profile uses.
 pub const default_profile_name = "default";
-/// The longest profile name fx accepts. The error texts that name the rule use it too.
+/// The longest profile name junket accepts. The error texts that name the rule use it too.
 pub const max_profile_name_len: usize = 40;
 
 pub fn isExplicitPermissionCommandIdentity(value: []const u8) bool {

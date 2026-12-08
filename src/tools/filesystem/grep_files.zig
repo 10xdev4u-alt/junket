@@ -700,7 +700,7 @@ test "grep_files decode parses its arguments in the scratch allocator and leaves
 }
 
 test "grep_files keeps only its result in the turn's allocator" {
-    // fx passes the turn's arena as `allocator`, so a scan left there stays
+    // junket passes the turn's arena as `allocator`, so a scan left there stays
     // until the turn ends and every search adds another.
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});

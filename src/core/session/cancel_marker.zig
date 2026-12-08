@@ -3,7 +3,7 @@
 //! (D108).
 //!
 //! The thread that takes a cancel (the ACP reader, the terminal's input, or
-//! `fx ask`'s signal handler) only sets the turn's cancel flag and calls
+//! `junket ask`'s signal handler) only sets the turn's cancel flag and calls
 //! `wake`, so no input or render path waits on the disk (`RULES.md` R2.1).
 //! The marker then runs the session adapter's scan, which writes each
 //! missing mark. A close calls `waitMarked`, which waits for a scan that

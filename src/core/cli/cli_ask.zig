@@ -139,9 +139,9 @@ const HeadlessInterruptInstallError = error{HeadlessInterruptBusy};
 const headless_interrupt_exit_code: u8 = 130;
 
 /// SIGINT is the user's Ctrl+C, which cancels the turn as Esc does. SIGTERM
-/// and SIGHUP close fx instead: the closer saves every request in flight
+/// and SIGHUP close junket instead: the closer saves every request in flight
 /// marked clean and leaves the turn open for the next launch, then stops the
-/// hook groups and ends fx by the signal (`closer.zig`,
+/// hook groups and ends junket by the signal (`closer.zig`,
 /// `tests/tla/recovery/HeadlessClose.tla` CloseResumes, InterruptCancels).
 const headless_interrupt = if (supports_headless_interrupt) struct {
     var coordinator_mutex: std.Io.Mutex = .init;
@@ -153,11 +153,11 @@ const headless_interrupt = if (supports_headless_interrupt) struct {
         if (std_builtin.is_test) null else {};
 
     fn handle(_: std.posix.SIG) callconv(.c) void {
-        // After a close signal, the closer saves the turn open and ends fx by that signal. A cancel now would end
+        // After a close signal, the closer saves the turn open and ends junket by that signal. A cancel now would end
         // the turn the close leaves open for the next launch (`tests/tla/recovery/HeadlessClose.tla` CloseResumes).
         if (closer.closeTaken()) return;
         // Stops the hook groups too, so a hook that runs after the cancel (SessionEnd) ends with the turn (R3.9). A
-        // cancel stops only what the turns own: fx's own children, a terminal or a server, are left to fx's exit,
+        // cancel stops only what the turns own: junket's own children, a terminal or a server, are left to junket's exit,
         // which ends each by its own stop (`tests/tla/recovery/HeadlessClose.tla` CancelScope).
         hooks_host.killLiveGroups();
         cancel_requested.store(true, .seq_cst);
@@ -184,7 +184,7 @@ const headless_interrupt = if (supports_headless_interrupt) struct {
                 .mask = std.posix.sigemptyset(),
                 .flags = 0,
             };
-            // Without the closer thread, fx still stops the hook groups and
+            // Without the closer thread, junket still stops the hook groups and
             // ends by the signal, but saves nothing marked clean.
             const finish: closer.Finish = hooks_host.exitBySignal;
             const close_action: std.posix.Sigaction = .{
@@ -199,8 +199,8 @@ const headless_interrupt = if (supports_headless_interrupt) struct {
             }
             std.posix.sigaction(std.posix.SIG.INT, &cancel_action, &scope.old_sigint_action);
             std.posix.sigaction(std.posix.SIG.TERM, &close_action, &scope.old_sigterm_action);
-            // A parent that starts fx with SIGHUP ignored, as `nohup` does,
-            // expects fx not to take it.
+            // A parent that starts junket with SIGHUP ignored, as `nohup` does,
+            // expects junket not to take it.
             var hup: std.posix.Sigaction = undefined;
             std.posix.sigaction(std.posix.SIG.HUP, null, &hup);
             if (hup.handler.handler != std.posix.SIG.IGN) {
@@ -216,9 +216,9 @@ const headless_interrupt = if (supports_headless_interrupt) struct {
         fn restore(self: *Scope, redeliver: bool) void {
             if (!self.installed) return;
             // Before the signals go back, so no close signal lands between.
-            // A run that ends after fx took a close signal, such as one whose
+            // A run that ends after junket took a close signal, such as one whose
             // sign-in helper the closer stopped, waits here for the closer to
-            // end fx by the signal (`tests/tla/recovery/HeadlessClose.tla`
+            // end junket by the signal (`tests/tla/recovery/HeadlessClose.tla`
             // OneEnd).
             closer.claimExit();
             coordinator_mutex.lockUncancelable(io_mod.getIo());
@@ -359,7 +359,7 @@ fn runAskChild(
     }, turn, message, admission, cancel);
 }
 
-/// One notice a run showed on stderr, kept for `fx ask --json`. `topic` and
+/// One notice a run showed on stderr, kept for `junket ask --json`. `topic` and
 /// `tone` are static strings; `text` is owned.
 const JsonNotice = struct {
     topic: []const u8,
@@ -367,7 +367,7 @@ const JsonNotice = struct {
     text: []u8,
 };
 
-/// The notices a run showed, kept for `fx ask --json`. Each text is cut to
+/// The notices a run showed, kept for `junket ask --json`. Each text is cut to
 /// `max_text_bytes` on a UTF-8 boundary. Past `max_count`, a notice is only
 /// counted in `dropped`.
 const JsonNoticeLog = struct {
@@ -461,7 +461,7 @@ pub const PromptRunResult = struct {
     /// each first ran; empty when none did. Not part of `usage`, which is
     /// main's alone.
     subagents: []subagent_usage.Entry = &.{},
-    /// Owned. The notices the run showed, for `fx ask --json`; empty when none.
+    /// Owned. The notices the run showed, for `junket ask --json`; empty when none.
     notices: []JsonNotice = &.{},
     /// Notices the run showed but did not keep: past the limit, or a copy failed.
     notices_dropped: usize = 0,
@@ -499,7 +499,7 @@ test "prompt result failure writer preserves exact error type and identity" {
     try std.testing.expectError(error.ImageIdOverflow, failure);
 }
 
-/// Resume selector parsed from fx ask --resume.
+/// Resume selector parsed from junket ask --resume.
 const ResumeTarget = session_store.ResumeTarget;
 
 const AskOptions = struct {
@@ -779,11 +779,11 @@ const AskContext = struct {
     deps: RunDeps,
     workspace_root: []const u8,
     workspace_access: workspace_access.WorkspaceAccess = .{},
-    /// This run's agent in the `fx mcp call` bridge (`mcpCallAgent`), given
+    /// This run's agent in the `junket mcp call` bridge (`mcpCallAgent`), given
     /// on first use.
     mcp_call_agent_id: std.atomic.Value(u32) = .init(0),
     /// One permission prompt on the terminal at a time: a command's
-    /// `fx mcp call` can ask while the turn asks too.
+    /// `junket mcp call` can ask while the turn asks too.
     cli_prompt_mutex: std.Io.Mutex = .init,
     /// Guards the fields below against a refresh on the turn's thread while a
     /// subagent's slot thread copies them (`ChildSignIn.capture`).
@@ -900,13 +900,13 @@ const AskContext = struct {
     /// The user's hooks runtime for this run, or null when hooks are off.
     user_hooks: ?hooks_host.Runtime = null,
     active_turn_id: u64 = 0,
-    /// The turn of this `fx ask` process, set once at its start. Mail turns that
+    /// The turn of this `junket ask` process, set once at its start. Mail turns that
     /// follow run under it too (the known U4 gap).
     user_turn_id: u64 = 0,
     image_snapshot_temp_dir: ?[]u8 = null,
     prompt_snapshot_committed: bool = false,
     last_recovery_status: ?types.RouteRecoveryStatus = null,
-    /// The recovery status kind and attempt last printed as a notice. fx
+    /// The recovery status kind and attempt last printed as a notice. junket
     /// ask cannot redraw a line, so it prints a module status only when its
     /// kind or attempt changes, not on every one-second refresh.
     last_recovery_notice_kind: ?types.RouteRecoveryStatus.Kind = null,
@@ -967,7 +967,7 @@ const AskContext = struct {
         if (self.sandbox_policy) |loaded| loaded.destroy();
         self.sandbox_policy = null;
         self.turn_capture.deinit();
-        // `fx ask` is the whole process: retention's maintenance ends here.
+        // `junket ask` is the whole process: retention's maintenance ends here.
         if (comptime turn_capture.supported) turn_capture.finishMaintenance();
         self.web_fetch_runtime.deinit(self.alloc);
         self.web_search_runtime.deinit();
@@ -986,7 +986,7 @@ const AskContext = struct {
         self.session.deinit(self.alloc);
         if (self.skills_dir.len > 0) self.alloc.free(self.skills_dir);
         self.context_snapshot.deinit(self.alloc);
-        // `fx ask` exits next, so nothing waits for its servers.
+        // `junket ask` exits next, so nothing waits for its servers.
         if (self.mcp_host != null) mcp_host.signalServersForExit();
         if (self.image_snapshot_temp_dir) |path| {
             image_attachments.cleanupSnapshotDir(path);
@@ -1347,7 +1347,7 @@ const AskContext = struct {
         return tc;
     }
 
-    /// What this run's agent lends its commands' `fx mcp call` for their whole
+    /// What this run's agent lends its commands' `junket mcp call` for their whole
     /// life: a check and a call built for each request from the run's state
     /// then. A check that needs a person asks on the terminal when this run
     /// may, as the run's own prompts do, and is refused as a direct call's is
@@ -1620,7 +1620,7 @@ fn askElicitationCapabilities(
     return .{ .form = true, .url = true };
 }
 
-/// The responder `fx ask` gives its tools when a terminal can show a prompt. The
+/// The responder `junket ask` gives its tools when a terminal can show a prompt. The
 /// capabilities come from the terminal alone, so a run with no MCP server has
 /// the same channel as one with a server.
 fn askInputResponder(
@@ -1884,8 +1884,8 @@ pub fn runPromptCapture(alloc: Allocator, prompt: []const u8, agent: agent_run_f
     return runPromptWithRunFlags(alloc, prompt, agent, cfg, context_registry, tool_set, .json);
 }
 
-/// Runs `prompt` with the run flags a caller parsed, such as `fx pr` or
-/// `fx issue`, so every such caller applies the same set.
+/// Runs `prompt` with the run flags a caller parsed, such as `junket pr` or
+/// `junket issue`, so every such caller applies the same set.
 fn runPromptWithRunFlags(
     alloc: Allocator,
     prompt: []const u8,
@@ -2380,7 +2380,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
 
     const job: worker_runtime.QueuedPrompt = .{
         .turn_id = ctx.active_turn_id,
-        // The user gave `fx ask` this prompt. A report's turn after it takes
+        // The user gave `junket ask` this prompt. A report's turn after it takes
         // the report's author.
         .author = .user,
         .prompt = owned_prompt,
@@ -2464,7 +2464,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
     if (try runAskTurn(&ctx, alloc, options, &deps, semantic_presentation, turn_config, job, false)) |early| return early;
     // The ask ends once its whole tree is quiet: mail that waits when a turn
     // ends runs as the ask's next turn, as one wakes an idle main.
-    // When fx ask's own turn ended because its retry budget ran out, stop
+    // When junket ask's own turn ended because its retry budget ran out, stop
     // waiting and let `ctx.deinit()` cancel and join any running subagents.
     while (ctx.subagent_host) |tree| {
         try stopTreeOnTerminalHangUp(&ctx, tree, .none);
@@ -2475,7 +2475,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
         switch (tree.awaitMailOrQuiet(&ctx.worker, ctx.cancelFlag())) {
             .quiet, .stopped => break,
             .mail => {},
-            // fx ask cannot show an approval, and main had its turn: refuse
+            // junket ask cannot show an approval, and main had its turn: refuse
             // what it left unanswered, so the subagents resume, report, and
             // their reports wake main again (`ParentApproval.tla` `Fallback`).
             .approvals_unanswered => {
@@ -2640,7 +2640,7 @@ fn maybeStartAskTitleTask(
     return task;
 }
 
-/// `fx ask` exits as soon as its turn ends without waiting for title generation.
+/// `junket ask` exits as soon as its turn ends without waiting for title generation.
 const title_exit_grace_ms: u32 = 0;
 
 /// Installs a generated title if the task finished before the turn ended, and
@@ -2958,7 +2958,7 @@ fn saveRunChoices(alloc: Allocator, v2: *session_adapter.Session, choices: sessi
 }
 
 /// Why `--effort` names a level the run's model does not list, or null, by
-/// the decision every host makes (`model_capabilities.effortVerdict`). fx ask
+/// the decision every host makes (`model_capabilities.effortVerdict`). junket ask
 /// refuses such a run here, before its turn starts, so the refusal exits 2
 /// before any request and before the session records the prompt. Caller
 /// owns the text.
@@ -3456,7 +3456,7 @@ fn executeToolCallAuthorized(
 
 /// Breaks the raw and JSON text after a question, direct or through toolbox,
 /// as a tool start does in `pushToolLifecycle`: a question starts no visible
-/// tool (`startToolVisibleLifecycle`), and `fx ask` never shows one, so the
+/// tool (`startToolVisibleLifecycle`), and `junket ask` never shows one, so the
 /// reply after it is a new paragraph. A question never runs in a parallel
 /// batch, so only this thread writes the break; other calls touch no state.
 fn markQuestionBreak(ctx: *AskContext, call_allocator: Allocator, call: ToolCall) !void {
@@ -4432,11 +4432,11 @@ fn pushHookNotice(raw_ctx: *anyopaque, tone: agent_runtime.HookNoticeTone, text:
         },
         .body = text,
     });
-    // fx's text output has no warning prefix, so both tones print `[notice]`.
+    // junket's text output has no warning prefix, so both tones print `[notice]`.
     try writeNoticeLine(ctx, text);
 }
 
-/// Keeps a copy of a notice for `fx ask --json`. The notice still prints on stderr either way.
+/// Keeps a copy of a notice for `junket ask --json`. The notice still prints on stderr either way.
 fn recordNotice(ctx: *AskContext, topic: []const u8, tone: []const u8, text: []const u8) void {
     if (!ctx.output_mode.capturesJson()) return;
     ctx.notice_log.record(ctx.alloc, topic, tone, text);
@@ -4449,7 +4449,7 @@ fn writeNoticeLine(ctx: *AskContext, text: []const u8) !void {
 }
 
 /// Keeps the model that answered in place of the requested one for
-/// `fx ask --json`. The last model call of the run decides: a call that
+/// `junket ask --json`. The last model call of the run decides: a call that
 /// matched the requested model clears what an earlier call kept. The
 /// person's notice comes from the agent's session notice path.
 fn noteServedModel(ctx: *AskContext, served: ?[]const u8) !void {
@@ -4574,7 +4574,7 @@ fn onMcpProgress(raw_ctx: *anyopaque, lifecycle_id: types.ToolLifecycleId, text:
     };
 }
 
-/// Why a configured server isn't there, one `note:` line each, as `fx mcp
+/// Why a configured server isn't there, one `note:` line each, as `junket mcp
 /// list` says it; then one line naming the project servers still waiting
 /// for approval.
 fn reportUnapprovedMcpServers(ctx: *AskContext, h: *mcp_host.Host) !void {
@@ -4594,7 +4594,7 @@ fn reportUnapprovedMcpServers(ctx: *AskContext, h: *mcp_host.Host) !void {
     if (listed) try ctx.writeStderr(". Approve with junket mcp approve <name> before retrying.\n");
 }
 
-/// A question fx declined, as a warning in the transcript, where `fx ask` shows its other notices. The responder
+/// A question junket declined, as a warning in the transcript, where `junket ask` shows its other notices. The responder
 /// exists only for a terminal, and a terminal has a presenter.
 fn tellAskMcpDeclined(raw_ctx: *anyopaque, text: []const u8) void {
     const ctx: *AskContext = @ptrCast(@alignCast(raw_ctx));
@@ -4914,7 +4914,7 @@ fn resolveAskSubagentAuthority(
     );
 }
 
-/// What was wrong with an `fx ask` command line, for its error message.
+/// What was wrong with an `junket ask` command line, for its error message.
 const AskUsageProblem = union(enum) {
     none,
     flag: cli_flags.Failure,
@@ -4960,7 +4960,7 @@ fn parseOptionsWithStdin(alloc: Allocator, args: []const [:0]const u8, stdin: St
     return parseAskOptions(alloc, args, stdin, &problem);
 }
 
-/// Parses `fx ask` arguments. On `error.InvalidAskArgs`, `problem` says why;
+/// Parses `junket ask` arguments. On `error.InvalidAskArgs`, `problem` says why;
 /// its slices borrow from `args`. When a flag repeats or conflicts with
 /// another, the last one wins.
 fn parseAskOptions(alloc: Allocator, args: []const [:0]const u8, stdin: StdinSource, problem: *AskUsageProblem) !AskOptions {
@@ -5066,7 +5066,7 @@ fn writeAskUsageProblem(alloc: Allocator, deps: RunDeps, problem: AskUsageProble
     try deps.write_stderr(deps.stderr_ctx, out.written());
 }
 
-/// The resume target `fx ask --resume` names. A folder becomes the ID of the
+/// The resume target `junket ask --resume` names. A folder becomes the ID of the
 /// session it holds, and any other value is an ID. The caller owns an ID.
 fn parseAskResumeTarget(alloc: Allocator, problem: *AskUsageProblem, target: []const u8) !ResumeTarget {
     if (std.mem.eql(u8, target, "last")) return .last;
@@ -6586,8 +6586,8 @@ test "junket ask refuses a refreshed login on another team" {
     ctx.credential_source = .fx_login;
     ctx.gateway_team = "team_123";
 
-    // Another fx process saved the login on another team while this request
-    // ran; fx ask does not move a request to it.
+    // Another junket process saved the login on another team while this request
+    // ran; junket ask does not move a request to it.
     var refreshed = credentials.Credential{
         .token = try alloc.dupe(u8, "fresh-token"),
         .source = .fx_login,
@@ -7943,7 +7943,7 @@ test "headless ask redelivers consumed SIGINT after restoring the previous handl
     scope.restoreAndRedeliver();
 
     try std.testing.expectEqual(@as(usize, 1), test_previous_sigint_count.load(.seq_cst));
-    // Redelivery stops every process group run, as fx does before it ends;
+    // Redelivery stops every process group run, as junket does before it ends;
     // the test binary goes on, so a later test must still start one.
     const later = try process_group.run(std.testing.allocator, std.testing.io, .{ .argv = &.{ "/bin/sh", "-c", "exit 0" } });
     std.testing.allocator.free(later.stdout);
@@ -7975,7 +7975,7 @@ test "a headless ask run that ends after junket took a close signal waits for th
     // Gives the claim back, as only a test can, so the restore ends.
     closer.resetForTest();
     thread.join();
-    // The run neither ended fx nor gave the signals back.
+    // The run neither ended junket nor gave the signals back.
     try std.testing.expect(held);
 }
 
@@ -9076,7 +9076,7 @@ fn testProcessQueuedPromptChecksTurnSettings(_: *agent_runtime.Agent, deps: *con
     try testPushAssistantText(deps, "assistant text");
 }
 
-test "an junket ask turn takes the startup's settings and the run's flags from one value" {
+test "a junket ask turn takes the startup's settings and the run's flags from one value" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -11410,7 +11410,7 @@ test "junket ask persists recovery checkpoints via save_recovery_record and appe
 test "junket ask returns a tool-call write the session refuses to the runtime" {
     // A refused write: after the close marked the session, the tool calls of
     // another prompt would supersede its open turn, and the close holds that
-    // end back. `fx ask` used to trace the error and return, so the runtime
+    // end back. `junket ask` used to trace the error and return, so the runtime
     // ran the tools with no saved intent; now the runtime ends the turn
     // (`src/core/agent/runtime/orchestrator.zig` test "running tool calls
     // reach append_turn_piece before they run").
@@ -12845,7 +12845,7 @@ test "junket ask reads the junket login from the store once, and every later rea
     try std.testing.expect(try auth_runtime.refreshCredentialForAccount(transport, alloc, .fx_login, .stored, null, "keychain-access") == null);
     try std.testing.expectEqual(@as(usize, 3), keychain.load_calls);
 
-    // A login that fx writes is what the next read finds.
+    // A login that junket writes is what the next read finds.
     var next = try oauth_session.parse(alloc, "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
         "\"access_token\":\"next-access\",\"refresh_token\":\"refresh\",\"expires_at_ms\":4102444800000," ++
         "\"scope\":\"openid offline_access\",\"token_type\":\"Bearer\",\"team_id\":\"team_fixture\"}");

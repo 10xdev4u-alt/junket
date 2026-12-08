@@ -240,7 +240,7 @@ fn noInterruptedTurn() TerminalOutcome {
 const content_filter_refusal_text = "Blocked by the content filter. Change your request and send it again.";
 
 /// Whether a prompt that failed with `err` ends as refused: the content
-/// filter blocked the reply and every resend of it, so `fx acp` lets the
+/// filter blocked the reply and every resend of it, so `junket acp` lets the
 /// user change the request, as the terminal does. libfx (`minimal_kernel`)
 /// keeps the failed turn (`tests/e2e/acp.test.ts` "content filter that
 /// blocks every resend ends the prompt as refused and leaves the server usable").
@@ -398,7 +398,7 @@ const AgentMessageKind = enum {
 };
 
 /// How the agent text a request sent so far ends. A client without notices
-/// reads fx's notice as agent text, and many join every message into one
+/// reads junket's notice as agent text, and many join every message into one
 /// text, so a notice is its own paragraph between the text before it and the
 /// text after it (`AcpContext.sendAgentTextPart`).
 const AgentTextEnd = enum {
@@ -551,14 +551,14 @@ const AcpContext = struct {
     message_id: acp_types.MessageIdBuffer = undefined,
     message_kind: ?AgentMessageKind = null,
     text_end: AgentTextEnd = .none,
-    /// The last agent text with more than line breaks in it was fx's notice,
+    /// The last agent text with more than line breaks in it was junket's notice,
     /// so the text after it starts a new paragraph.
     after_notice: bool = false,
     stop_reason: acp_types.StopReason = .end_turn,
-    /// The request ended on fx's content-filter status: the filter blocked
+    /// The request ended on junket's content-filter status: the filter blocked
     /// the reply and every resend of it.
     content_filter_blocked: bool = false,
-    /// finalizeTurn saw fx keep this failed turn in its history. A stop after
+    /// finalizeTurn saw junket keep this failed turn in its history. A stop after
     /// that, such as a content-filter block, keeps end_turn instead of refusal
     /// (`applyRefusalStopReason`).
     turn_kept: bool = false,
@@ -710,7 +710,7 @@ const AcpContext = struct {
         try self.sendAgentTextPart(message_id, text, .text);
     }
 
-    /// fx's notice as agent text, for a client without notices.
+    /// junket's notice as agent text, for a client without notices.
     fn sendNoticeAsText(self: *AcpContext, message_id: []const u8, text: []const u8) !void {
         try self.sendAgentTextPart(message_id, text, .notice);
     }
@@ -721,7 +721,7 @@ const AcpContext = struct {
         const content = std.mem.trimStart(u8, plain, "\n");
         const leading = plain[0 .. plain.len - content.len];
         // Line breaks alone start no paragraph: they only add to how the text
-        // ends. fx sets the line breaks around its notice itself, so the
+        // ends. junket sets the line breaks around its notice itself, so the
         // notice sits one blank line from the text around it, however the
         // agent loop framed it: a notice drops the line breaks it starts
         // with, ends with at most a blank line, and a part of only line
@@ -793,7 +793,7 @@ const AcpContext = struct {
         try self.sendUpdate(out.writer.buffered());
     }
 
-    /// Makes a stop after a failed turn refused, unless fx kept that turn: a
+    /// Makes a stop after a failed turn refused, unless junket kept that turn: a
     /// kept turn stays end_turn, so ACP keeps it in the next prompt
     /// (`tests/tla/acp/AcpStopReasons.tla` RefusalLeavesTurnOut).
     fn applyRefusalStopReason(self: *AcpContext) void {
@@ -2180,7 +2180,7 @@ const PromptExitScope = struct {
     first_grants: ?[]types.PermissionGrant = null,
     dynamic_tool_arena: ?*std.heap.ArenaAllocator = null,
     complete_title_task: bool = false,
-    /// The prompter this turn lent its session's commands' `fx mcp call`.
+    /// The prompter this turn lent its session's commands' `junket mcp call`.
     mcp_call_turn: ?*BridgeTurnAsker = null,
 
     noinline fn release(self: *const PromptExitScope) void {
@@ -2375,7 +2375,7 @@ pub fn handlePromptWithInputId(
     }
     scope.end_observer_turn = true;
     // While this request runs, a person can answer the session's commands'
-    // `fx mcp call` prompts in this turn.
+    // `junket mcp call` prompts in this turn.
     var mcp_call_turn: BridgeTurnAsker = undefined;
     if (mcpCallServes(state)) {
         mcp_call_turn = .{ .ctx = &ctx, .lease = &state.mcp_call_lease, .turn = ctx.user_turn_id, .agent = state.mcp_call_lease.agentId() };
@@ -2610,7 +2610,7 @@ pub fn handlePromptWithInputId(
     agent_config.session_child_capability = sessionChildCapability(session);
     agent_config.toolbox_behind = tool_projection.toolbox_builtins;
     // The toolbox menu lists the configured MCP servers, by name. The host's
-    // own tools stay in the tools fx sends: a durable session reruns them by
+    // own tools stay in the tools junket sends: a durable session reruns them by
     // their name after a crash, which a call through toolbox wouldn't carry.
     if (comptime !host_target.is_wasm) if (state.cfg.allowsAcpMcp()) if (session.mcp_host) |h| {
         const toolbox_arena = dynamic_tool_arena.allocator();
@@ -2682,7 +2682,7 @@ fn endPrompt(
             };
         } else if (refusesAfterContentFilter(err, ctx.content_filter_blocked, state.cfg.minimalKernel())) {
             // The turn ends as a failed one does, but the client gets a
-            // refusal it can show instead of an error. A turn fx kept ends
+            // refusal it can show instead of an error. A turn junket kept ends
             // with end_turn, so ACP keeps it in the next prompt.
             ctx.refuseAfterContentFilter();
             dropRefusedV2Turn(state, session, ctx.stop_reason);
@@ -3534,7 +3534,7 @@ fn agentRuntimeDeps(ctx: *AcpContext) agent_runtime.AgentRuntimeDeps {
             null,
         // ACP leaves a refused or failed turn out of the history, and the host
         // that holds the turn ends it: a libfx journal in `endJournalTurn`, and
-        // native `fx acp`'s v2 log in `dropRefusedV2Turn` and `dropFailedV2Turn`
+        // native `junket acp`'s v2 log in `dropRefusedV2Turn` and `dropFailedV2Turn`
         // (`tests/tla/acp/AcpStopReasons.tla` dropped_failure).
         .session_log_turns = false,
         .record_usage = if (session.sink.keeps(.usage)) SessionCallbacks.replyUsage else null,
@@ -3888,7 +3888,7 @@ fn finalizeTurn(raw_ctx: *anyopaque, turn_id: u64, outcome: types.TurnPresentati
         // (`tests/tla/acp/AcpStopReasons.tla` RefusalLeavesTurnOut).
         ctx.stop_reason = .max_model_turns;
     } else if (disposition == .kept_failure) {
-        // fx saved this failed turn, so the next prompt holds it. ACP drops a
+        // junket saved this failed turn, so the next prompt holds it. ACP drops a
         // refused turn from the next prompt, so the turn ends with end_turn
         // (`tests/tla/acp/AcpStopReasons.tla` RefusalLeavesTurnOut).
         ctx.stop_reason = .end_turn;
@@ -4092,7 +4092,7 @@ fn requestAcpPermission(
     return askAcpPermission(ctx, alloc, request, call, null);
 }
 
-/// The prompter a prompt turn lends its session's commands' `fx mcp call`
+/// The prompter a prompt turn lends its session's commands' `junket mcp call`
 /// for the turn (`mcp_call_lease.zig`): it asks in this turn, as the turn's
 /// own prompts do, and the turn's end takes its question back.
 const BridgeTurnAsker = struct {
@@ -4132,15 +4132,15 @@ fn withdrawMcpCallQuestions(raw: *anyopaque) void {
     server.cancelBridgePermissionRequests(@ptrCast(@alignCast(raw)));
 }
 
-/// Whether the session's commands reach their MCP tools with `fx mcp call`:
-/// where the bridge exists, for a client that can be asked, with fx's own
+/// Whether the session's commands reach their MCP tools with `junket mcp call`:
+/// where the bridge exists, for a client that can be asked, with junket's own
 /// shell tool.
 fn mcpCallServes(state: *const server.ServerState) bool {
     if (comptime !mcp_call_bridge.supported) return false;
     return state.initialized and state.cfg.allowsNativeTools();
 }
 
-/// What the open session's agent lends its commands' `fx mcp call`.
+/// What the open session's agent lends its commands' `junket mcp call`.
 fn mcpCallAgent(state: *server.ServerState) mcp_call_capability.AgentCapability {
     return .{ .context = @ptrCast(state), .id = state.mcp_call_lease.agentId(), .open_fn = openMcpCall };
 }
@@ -4199,7 +4199,7 @@ fn retainAcpBridgeGrant(raw: *anyopaque, tool_name: []const u8, target_path: []c
 }
 
 /// Asks the client, in `ctx`'s turn, whether `call` may run. `bridge` is set
-/// for a command's `fx mcp call`: its question shows only while the turn
+/// for a command's `junket mcp call`: its question shows only while the turn
 /// that lent `bridge` runs, under a card of its own that this finishes with
 /// the answer, since no row of the call shows in ACP.
 fn askAcpPermission(
@@ -4258,7 +4258,7 @@ fn askAcpPermission(
     try jsonrpc.writeJsonStr(mapToolKind(call.name).jsonString(), &params.writer);
     try params.writer.writeAll(",\"status\":\"pending\",\"rawInput\":");
     try params.writer.writeAll(validated_arguments.written());
-    // Why fx asks, such as a safety review that gave no decision.
+    // Why junket asks, such as a safety review that gave no decision.
     if (request.explanation) |explanation| {
         try params.writer.writeAll(",\"content\":[{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":");
         try jsonrpc.writeJsonStr(explanation, &params.writer);
@@ -4762,7 +4762,7 @@ fn reachWorkspace(raw_ctx: *anyopaque, dir: []const u8, tool_name: []const u8) v
 
 /// `AgentRuntimeDeps.append_turn_piece` for a journaled libfx session. The
 /// orchestrator calls it before any call in a batch runs: the calls reach the
-/// journal first, and a batch with a call fx runs itself waits until the host
+/// journal first, and a batch with a call junket runs itself waits until the host
 /// holds them, unless every such call runs ahead (see below). Finished pieces
 /// travel in `turn_progress` instead.
 fn appendJournalToolIntent(raw_ctx: *anyopaque, progress: agent_runtime.TurnProgress) !void {
@@ -5027,7 +5027,7 @@ fn runReportTurns(
 
 /// Drops the v2 turn that a refused prompt left open, so the session never reads
 /// it as interrupted (`tests/tla/acp/AcpStopReasons.tla` dropped_failure). Only
-/// native `fx acp` does this. A libfx host ends its own turns, as it did before.
+/// native `junket acp` does this. A libfx host ends its own turns, as it did before.
 fn dropRefusedV2Turn(state: *server.ServerState, session: *server.ActiveSessionState, stop_reason: acp_types.StopReason) void {
     if (stop_reason != .refused or state.cfg.minimalKernel()) return;
     session.session_write_mutex.lockUncancelable(io_mod.getIo());
@@ -5042,7 +5042,7 @@ fn dropsFailedV2Turn(minimal_kernel: bool, err: anyerror) bool {
 /// Drops the v2 turn that a prompt ended with a JSON-RPC error left open, so the
 /// session never reads it as interrupted on reload. A failed session write is
 /// left alone: the write that failed already said so, as the orchestrator does.
-/// Native `fx acp` only, as `dropRefusedV2Turn`.
+/// Native `junket acp` only, as `dropRefusedV2Turn`.
 fn dropFailedV2Turn(state: *server.ServerState, session: *server.ActiveSessionState, err: anyerror) void {
     if (!dropsFailedV2Turn(state.cfg.minimalKernel(), err)) return;
     session.session_write_mutex.lockUncancelable(io_mod.getIo());
@@ -5067,7 +5067,7 @@ test "a failed ACP prompt drops its open turn only on native junket acp, never o
 /// that failed left no history entry, so its progress is cleared: resuming is
 /// for turns a stopped process left open. Inputs it took and never placed are
 /// settled. `session_alloc` owns the journal's state. With no journal, this
-/// ends nothing: native `fx acp` drops a refused turn in `dropRefusedV2Turn`
+/// ends nothing: native `junket acp` drops a refused turn in `dropRefusedV2Turn`
 /// and a failed one in `dropFailedV2Turn`.
 fn endJournalTurn(alloc: Allocator, session_alloc: Allocator, session: *server.ActiveSessionState) !void {
     session.session_write_mutex.lockUncancelable(io_mod.getIo());
@@ -5371,7 +5371,7 @@ fn pushEvent(raw_ctx: *anyopaque, event: worker_runtime.WorkerEvent) !void {
     const ctx: *AcpContext = @ptrCast(@alignCast(raw_ctx));
     switch (event) {
         .clear_route_recovery_status => try ctx.clearModelRecoveryStatus(),
-        // A libfx steer cuts a streaming reply short, as in the fx CLI, but
+        // A libfx steer cuts a streaming reply short, as in the junket CLI, but
         // waits once the model streams a tool call's arguments.
         .turn_phase_update => |update| if (ctx.state.cfg.minimalKernel()) {
             server.noteSteeringPhase(ctx.state, update.step_id, switch (update.phase) {
@@ -5407,11 +5407,11 @@ fn pushText(raw_ctx: *anyopaque, emission: agent_runtime.TextEmission) !void {
         .assistant_restarted, .operational, .turn_failure, .saved_reply => |text| .{ text, ctx.operationalMessageId() },
     };
     if (text.len == 0) return;
-    // fx's own text about the turn is a notice for a client that shows them,
+    // junket's own text about the turn is a notice for a client that shows them,
     // and a paragraph of its own for one that does not. Why a turn failed and
-    // the reply fx saves stay in the conversation: ACP v1 says an agent must
+    // the reply junket saves stay in the conversation: ACP v1 says an agent must
     // not rely on a notice to report a fatal error, and session/load replays
-    // what fx saved (`tests/tla/acp/AcpNotices.tla` OperationalAsNotice,
+    // what junket saved (`tests/tla/acp/AcpNotices.tla` OperationalAsNotice,
     // FailureReportIsMessage, ConversationStaysMessages).
     // Display only: a failed send (a closed client or no memory) drops this text, but must not end the turn, which still answers session/prompt with its stop reason.
     const notice = switch (emission) {
@@ -5609,7 +5609,7 @@ fn pushSessionNotice(raw_ctx: *anyopaque, _: []const u8, text: []const u8) !void
 
 fn pushContextNotice(raw_ctx: *anyopaque, text: []const u8) !void {
     const ctx: *AcpContext = @ptrCast(@alignCast(raw_ctx));
-    // libfx never shows what fx put in the model's context, so its kernel
+    // libfx never shows what junket put in the model's context, so its kernel
     // sends none: its text stays the model's text and the notices it shows,
     // with no line break for a notice it would hide
     // (`tests/tla/acp/AcpNotices.tla` LibfxShowsNoContext).
@@ -5698,7 +5698,7 @@ const AcpInputResponse = struct {
     }
 };
 
-/// A question fx declined, said by the two paths `pushInfoNotice` chooses between: an ACP v1 notice for a client that
+/// A question junket declined, said by the two paths `pushInfoNotice` chooses between: an ACP v1 notice for a client that
 /// advertised them, else an operational message. A repeat is not dropped, so each refused call is told.
 fn tellAcpMcpDeclined(raw_ctx: *anyopaque, text: []const u8) void {
     const responder: *AcpElicitationResponderContext = @ptrCast(@alignCast(raw_ctx));
@@ -7239,7 +7239,7 @@ test "ACP command output from a worker thread keeps its own lock beside the turn
             }
         }
     };
-    // fx installs its process Io before it starts any thread; a test sets up
+    // junket installs its process Io before it starts any thread; a test sets up
     // its fallback Io on first use, so do that before the worker starts.
     _ = io_mod.getIo();
     const worker = try std.Thread.spawn(.{}, Worker.run, .{&ctx});
@@ -7405,7 +7405,7 @@ const AgentTextCapture = struct {
     }
 };
 
-test "fx's notice that a client without notices reads as text is its own paragraph" {
+test "junket's notice that a client without notices reads as text is its own paragraph" {
     const alloc = std.testing.allocator;
     var state = try initTestAcpState(alloc, "/tmp/workspace", .ask);
     defer state.deinit();
@@ -7434,7 +7434,7 @@ test "fx's notice that a client without notices reads as text is its own paragra
     }
     try std.testing.expectEqual(@as(usize, 0), capture.notices);
 
-    // A reply streams in chunks, and fx's operational text brings its own
+    // A reply streams in chunks, and junket's operational text brings its own
     // line breaks: the agent loop sends a "\n" after a notice line, and one
     // before the notice that follows a cut reply. Either way a notice sits
     // one blank line from the text around it.
@@ -7639,7 +7639,7 @@ test "ACP stream adapter forwards raw Markdown and suppresses rendered duplicate
         source_spans[0],
         source_spans[1],
         source_spans[2],
-        // fx's operational text and the restart line are each a paragraph of
+        // junket's operational text and the restart line are each a paragraph of
         // their own for a client without notices, and so is the reply after them.
         "\nstatus\n[docs](https://example.com)\n",
         "\nResponse interrupted. Restarting.\n",
@@ -7973,7 +7973,7 @@ test "a gateway turn's request and tool context carry the server's provider rout
     try std.testing.expect(gateway_tools.provider_strict);
     try std.testing.expectEqualStrings("openai/test-review-model", gateway_tools.reviewer_model);
 
-    // Another provider has no gateway routing, as in the terminal and `fx ask`.
+    // Another provider has no gateway routing, as in the terminal and `junket ask`.
     session.provider = .codex;
     const codex_config = buildAgentConfig(&state, session, .{ .custom_tool_guidance = "" });
     try std.testing.expectEqual(@as(usize, 0), codex_config.provider_order.len);
@@ -8795,8 +8795,8 @@ test "ACP prompt answers end_turn when a turn after a refused one completes" {
 }
 
 test "ACP finalization maps each turn ending to its stop reason" {
-    // `acp` is what `fx acp` sends and `libfx` is what libfx's result carries.
-    // A failed turn fx keeps in its history ends with end_turn, one it leaves
+    // `acp` is what `junket acp` sends and `libfx` is what libfx's result carries.
+    // A failed turn junket keeps in its history ends with end_turn, one it leaves
     // out ends with refusal (refused for libfx), and a step-limit stop ends
     // with max_turn_requests (max_model_turns for libfx).
     const cases = [_]struct {
@@ -9513,7 +9513,7 @@ test "ACP prompt agent config carries request options from active session" {
 }
 
 test "ACP returns a tool-call write the session refuses to the runtime" {
-    // As `cli_ask.zig` "fx ask returns a tool-call write the session refuses
+    // As `cli_ask.zig` "junket ask returns a tool-call write the session refuses
     // to the runtime": ACP used to trace the error and return.
     if (comptime host_target.is_wasm) return error.SkipZigTest;
     const alloc = std.testing.allocator;
@@ -9645,7 +9645,7 @@ test "a continued turn that junket leaves out gives its stopped turn back before
         defer store.deinit(alloc);
         var state = try initTestAcpState(alloc, workspace, .auto);
         defer state.deinit();
-        // What fx sends the client, which test runs keep off stdout.
+        // What junket sends the client, which test runs keep off stdout.
         const Sent = struct {
             fn write(raw: ?*anyopaque, bytes: []const u8) !void {
                 const out: *std.ArrayList(u8) = @ptrCast(@alignCast(raw.?));
@@ -9698,7 +9698,7 @@ test "a continued turn that junket leaves out gives its stopped turn back before
         deps.recovery_checkpoint = .{ .set = StandIn.set, .clear = StandIn.clear };
         deps.available_model_capabilities = StandIn.capabilities;
         deps.resolve_model_capabilities = StandIn.resolveCapabilities;
-        // The continued turn ended failed with nothing saved, as a turn fx
+        // The continued turn ended failed with nothing saved, as a turn junket
         // leaves out ends: no error, no commit, and a refusal for the client.
         try deps.finalize_turn(deps.ctx, 8, .failed, null);
 

@@ -397,7 +397,7 @@ fn appendCells(alloc: Allocator, row: *std.ArrayList(u8), cells: []const Cell, k
 }
 
 /// Model names and labels come from the network and the credential: keep
-/// them on one line, and show `?` for anything fx would escape on a terminal
+/// them on one line, and show `?` for anything junket would escape on a terminal
 /// (control bytes, C1 controls, bidi and zero-width characters, invalid
 /// UTF-8). Cuts only between characters, so `buf` always holds whole ones.
 fn safeText(buf: []u8, text: []const u8) []const u8 {
