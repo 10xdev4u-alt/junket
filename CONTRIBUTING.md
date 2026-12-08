@@ -45,7 +45,7 @@ There is one GitHub account and one code owner, recorded as the single entry in 
 
 The review is a comment recorded on the pull request by whoever read the diff (RULES.md:81). The comment states what was read, what was run, and any problem that remains open. The author answers each comment either with a new commit or with a reason recorded on the pull request, and every conversation is resolved before the merge, because branch protection on `main` requires conversation resolution.
 
-The merge requires the checks, not an approval. Branch protection on `main` requires two status checks, signed commits, and linear history, and it requires no approving review. You can read that configuration yourself with `gh api repos/10xdev4u-alt/junket/branches/main/protection`. Linear history on `main` means a change lands commits in order rather than through a merge that folds a branch back in, so rebase a branch onto its base instead of merging the base into it.
+The merge requires the checks, not an approval. Branch protection on `main` requires two status checks, signed commits, and a merge commit, and it requires no approving review. You can read that configuration yourself with `gh api repos/10xdev4u-alt/junket/branches/main/protection`. Squash merging and rebase merging are disabled in the repository settings, so `gh pr merge --merge` is the one merge GitHub accepts. Keep a branch current by rebasing it onto its base; merging the base into the branch puts commits in the pull request that the change did not make.
 
 ## CI checks
 
