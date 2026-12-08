@@ -652,7 +652,8 @@ pub const SignInRuntime = struct {
             self.publishFailure(err);
             return;
         };
-        defer completion.deinit(alloc);
+        var taken = false;
+        defer if (!taken) completion.deinit(alloc);
 
         self.mutex.lockUncancelable(io_mod.getIo());
         defer self.mutex.unlock(io_mod.getIo());
@@ -670,6 +671,7 @@ pub const SignInRuntime = struct {
         };
         if (completionAccessToken(&completion)) |access_token| self.saved_token_digest = tokenDigest(access_token);
         self.completion = completion.take();
+        taken = true;
         self.state = .succeeded;
         self.state_changed.broadcast(io_mod.getIo());
     }
@@ -2510,8 +2512,8 @@ test "a sign-in cancelled after the provider granted its tokens hands them over 
         defer discarded.deinit(alloc);
         try std.testing.expectEqualStrings("access", discarded.access_token);
         try std.testing.expectEqualStrings("refresh", discarded.refresh_token.?);
-        try std.testing.expectEqualStrings("", discarded.issuer);
-        try std.testing.expectEqualStrings("", discarded.client_id);
+        try std.testing.expectEqualStrings("https://issuer.test", discarded.issuer);
+        try std.testing.expectEqualStrings("client", discarded.client_id);
         try std.testing.expect(runtime.takeDiscarded() == null);
         try std.testing.expectEqual(@as(usize, 0), cancels.save_count.load(.seq_cst));
     }
