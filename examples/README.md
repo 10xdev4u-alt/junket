@@ -17,8 +17,8 @@ They do not use the CLI's built-in tools.
 Clone this repository, then open the example directory:
 
 ```sh
-git clone https://github.com/vercel-labs/fx.git
-cd fx/examples/node-chat
+git clone https://github.com/10xdev4u-alt/junket.git
+cd junket/examples/node-chat
 npm install
 ```
 

@@ -1,10 +1,10 @@
 # Contributing to Junket
 
-Junket is a fork of junket at commit `21f7415`, held in the repository `10xdev4u-alt/junket` (docs/DECISIONS.md, D-14). This file describes how a change moves through this repository today, and every claim in it can be checked against the workflow files, the pull request template, and the branch protection settings named below. Where this file and upstream habit disagree, this file describes this repository.
+Junket is a fork of fx at commit `21f7415`, held in the repository `10xdev4u-alt/junket` (docs/DECISIONS.md, D-14). This file describes how a change moves through this repository today, and every claim in it can be checked against the workflow files, the pull request template, and the branch protection settings named below. Where this file and upstream habit disagree, this file describes this repository.
 
 Read `AGENTS.md`, `RULES.md`, and `docs/DECISIONS.md` before you change code. `RULES.md` wins over `AGENTS.md` where the two disagree, and `docs/DECISIONS.md` records why the fork took the shape it took. The pull request template at `.github/PULL_REQUEST_TEMPLATE.md` is part of the contract too, because it lists the evidence a pull request must carry (`.github/PULL_REQUEST_TEMPLATE.md:13-18`).
 
-The code in `src/` is still the inherited upstream tree (docs/README.md:3-5). Phase 2 of `docs/ROADMAP.md`, which strips the upstream services and rebrands the tree, is described at `docs/ROADMAP.md:44` and has not landed. Do not write that an upstream service is gone while it is still reachable, and do not describe the binary by its future name: the build still produces a binary named `junket` (build.zig:88).
+The code in `src/` started as the inherited upstream tree (docs/README.md:3-5). Phase 2 of `docs/ROADMAP.md`, which rebrands the tree, lands with this rename; stripping the remaining upstream services is still tracked by #3 and #10. Say the binary is `junket` (build.zig:86), and do not write that an upstream service is gone while it is still reachable.
 
 ## Before you start
 

@@ -1,7 +1,7 @@
 # Junket — architecture
 
 Junket is a Linux-first, Zig-only coding-agent harness forked from
-`vercel-labs/fx` (Apache-2.0, HEAD `21f7415`). It keeps junket's agent kernel and
+`vercel-labs/fx` (Apache-2.0, HEAD `21f7415`). It keeps fx's agent kernel and
 point it at a metered model provider that issues **short-lived** credentials
 instead of a static key. It removes every Vercel-operated surface, ships no
 analytics, and stays a single native binary.
@@ -16,7 +16,7 @@ CLI, and ACP server unchanged.
 │                                                                         │
 │  TUI  ·  CLI (ask/status/sessions)  ·  ACP server (stdio)               │
 │                    │                                                    │
-│             agent kernel (forked from junket, unchanged)                    │
+│             agent kernel (forked from fx, unchanged)                       │
 │             turn loop · tools · compaction · recovery · sessions        │
 │                    │                                                    │
 │          configured transport (Zig, HTTP + SSE)                         │

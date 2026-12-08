@@ -475,15 +475,15 @@ When adding or changing user-facing behavior, update the documentation this repo
 2. `sdk/README.md` if libfx's supported public behavior or setup changes, as `sdk/AGENTS.md` describes
 3. `CONTRIBUTING.md` if build steps, development setup, or collaboration rules change
 
-The user manual at github.com/10xdev4u-alt/junket/docs is built from a private repository. When a change makes a page wrong or incomplete, updating the manual is part of the change:
+The user manual at github.com/vercel-labs/fx/docs is built from a private repository. When a change makes a page wrong or incomplete, updating the manual is part of the change:
 
-* If you are a member of the `vercel-labs` organization on GitHub, you can fetch the private repository behind github.com/10xdev4u-alt/junket. When you can push to it, update the page there in a companion pull request and link it from this one. A page's source is `apps/marketing/app/(site)/(docs)/docs/<path>/page.mdx`, where `<path>` is the part of its URL after `github.com/10xdev4u-alt/junket/docs/`.
+* If you are a member of the `vercel-labs` organization on GitHub, you can fetch the private repository behind github.com/vercel-labs/fx. When you can push to it, update the page there in a companion pull request and link it from this one. A page's source is `apps/marketing/app/(site)/(docs)/docs/<path>/page.mdx`, where `<path>` is the part of its URL after `github.com/vercel-labs/fx/docs/`.
 
 * If you can't push to that repository, add a `## Docs` section to the PR description with the exact change each affected page needs, as `CONTRIBUTING.md` describes, so a maintainer can make it.
 
 Do not move feature descriptions, option lists, or usage examples into `README.md` in place of the manual.
 
-`README.md` is a short introduction that links to github.com/10xdev4u-alt/junket/docs. Change it only when one of its statements becomes false, such as a command, flag, path, or link it names, or when a change adds a capability as broad as the ones in its feature list. A single new option, command, or environment variable belongs in `--help` and the manual, not in `README.md`.
+`README.md` is a short introduction that links to `docs/README.md`. Change it only when one of its statements becomes false, such as a command, flag, path, or link it names, or when a change adds a capability as broad as the ones in its feature list. A single new option, command, or environment variable belongs in `--help` and the manual, not in `README.md`.
 
 Do not document intended behavior as if it already exists.
 
