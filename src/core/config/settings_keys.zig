@@ -7,9 +7,6 @@ const std = @import("std");
 
 const Allocator = std.mem.Allocator;
 
-pub const sandbox_team_key = "sandbox_team";
-pub const sandbox_project_key = "sandbox_project";
-
 pub const Where = enum {
     /// Profile `settings.json` and its workspace overrides. A project
     /// `.junket.json` that sets it is ignored with a warning.
@@ -22,36 +19,6 @@ pub const Where = enum {
     /// editors use to check the file.
     editor,
 };
-
-/// What a string key's text must look like, beyond its kind.
-pub const Text = enum {
-    /// Any text.
-    any,
-    /// A Vercel team slug or project name: 1 to `max_resource_name_bytes`
-    /// bytes of ASCII letters, digits, `-`, `_`, and `.`, excluding `.` and `..`.
-    resource_name,
-};
-
-pub const max_resource_name_bytes = 100;
-/// `Text.resource_name` as a JSON Schema pattern (no lookahead): ASCII
-/// resource characters, excluding `.` and `..`.
-pub const resource_name_pattern = "^(?:[.]*[A-Za-z0-9_-][A-Za-z0-9._-]*|[.]{3,})$";
-
-/// Whether `value` is text that a key with rule `rule` takes.
-pub fn fitsText(rule: Text, value: []const u8) bool {
-    switch (rule) {
-        .any => return true,
-        .resource_name => {
-            if (value.len == 0 or value.len > max_resource_name_bytes) return false;
-            if (std.mem.eql(u8, value, ".") or std.mem.eql(u8, value, "..")) return false;
-            for (value) |byte| switch (byte) {
-                'a'...'z', 'A'...'Z', '0'...'9', '-', '_', '.' => {},
-                else => return false,
-            };
-            return true;
-        },
-    }
-}
 
 /// The JSON value junket accepts for a key, as `junket config schema` describes it.
 pub const Kind = enum {
@@ -106,8 +73,6 @@ pub const Key = struct {
     extra: ?*const Extra = null,
     where: Where,
     kind: Kind,
-    /// The rule a string key's text must follow, beyond being a string.
-    text: Text = .any,
     /// An object whose keys are free-form, such as `models.codex`.
     map: bool = false,
     /// Read only inside a `workspaces` entry, never at the top of the file.
@@ -180,7 +145,7 @@ const experimental_children = [_][]const u8{ "hooks", "monitor", "sandbox_execut
 const experimental_child_descriptions = [_][]const u8{
     "Run hooks from hook files; junket runs only hooks you trust",
     "Offer the monitor tool: the agent starts a command and its output arrives as messages",
-    "Run shell commands in a Vercel Sandbox as rules in ~/.junket/sandbox/config.json say",
+    "Let the sandbox rules in ~/.junket/sandbox/config.json place shell commands; a placed run needs a configured provider",
     "Record the repository's state at each turn's start and end in the session, for evals",
 };
 const retired_description = "No longer used; junket ignores it";
@@ -223,8 +188,6 @@ pub const keys = [_]Key{
     .{ .name = "rex_resume_rule", .where = .profile, .kind = .boolean, .description = "Add fx's resume command to Rex's config, so Rex reopens sessions after a restart" },
     .{ .name = "rex_session_rename", .where = .profile, .kind = .boolean, .description = "In a Rex tab, name the Rex session after the chat's title when Rex lets agents rename sessions" },
     .{ .name = "sandbox", .where = .retired, .kind = .any, .description = retired_description },
-    .{ .name = "sandbox_project", .where = .profile, .kind = .string, .text = .resource_name, .description = "Vercel project name the remote runner copies the repository into; unset uses junket-sandbox" },
-    .{ .name = "sandbox_team", .where = .profile, .kind = .string, .text = .resource_name, .description = "Vercel team slug the remote runner copies the repository into; unset uses the Vercel CLI's current team" },
     .{ .name = "session_titles", .where = .profile, .kind = .boolean, .description = "Name each session from its first prompt" },
     .{ .name = "shortcuts", .where = .profile, .kind = .shortcuts, .map = true, .top_level_only = true, .description = "Personal key shortcuts: a key chord such as ctrl+1 or alt+m runs one junket command line, such as \"/fast\", or a saved model preset" },
     // Retired, but still read so that junket can explain the migration.
@@ -517,36 +480,6 @@ test "a non-object file has no unknown keys" {
     const unknown = try findUnknown(std.testing.allocator, .{ .integer = 3 }, .profile);
     defer std.testing.allocator.free(unknown);
     try std.testing.expectEqual(@as(usize, 0), unknown.len);
-}
-
-test "sandbox names are profile settings that take a Vercel name" {
-    for ([_][]const u8{ "sandbox_team", "sandbox_project" }) |name| {
-        const key = find(name).?;
-        try std.testing.expectEqual(Where.profile, key.where);
-        try std.testing.expectEqual(Kind.string, key.kind);
-        try std.testing.expectEqual(Text.resource_name, key.text);
-        try std.testing.expect(ignoredInProject(name));
-    }
-    try std.testing.expectEqual(Text.any, find("theme").?.text);
-}
-
-test "a resource name is 1 to 100 bytes of letters, digits, dash, underscore, and dot" {
-    try std.testing.expect(fitsText(.resource_name, "acme"));
-    try std.testing.expect(fitsText(.resource_name, "junket-sandbox"));
-    try std.testing.expect(fitsText(.resource_name, "Team.Name_2"));
-    const longest = @as([100]u8, @splat('a'));
-    try std.testing.expect(fitsText(.resource_name, &longest));
-    const too_long = @as([101]u8, @splat('a'));
-    try std.testing.expect(!fitsText(.resource_name, &too_long));
-    for ([_][]const u8{ "", ".", "..", "a b", "a/b", "a;b", "a$b", "../x", "caf\u{e9}", "a\n" }) |bad| {
-        try std.testing.expect(!fitsText(.resource_name, bad));
-    }
-    for ([_][]const u8{ "a.b", ".a", "..." }) |good| {
-        try std.testing.expect(fitsText(.resource_name, good));
-    }
-    try std.testing.expectEqualStrings("^(?:[.]*[A-Za-z0-9_-][A-Za-z0-9._-]*|[.]{3,})$", resource_name_pattern);
-    try std.testing.expect(fitsText(.any, ""));
-    try std.testing.expect(fitsText(.any, "anything at all"));
 }
 
 // This file imports only std, so the description spells the providers out;
