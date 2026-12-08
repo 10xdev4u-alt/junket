@@ -58,7 +58,10 @@ jobs:
           cp zig-out/bin/junket "dist/$name/"
           cp CHANGELOG.md LICENSE NOTICE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          # The bare binary is what "run this" means; the tarball carries the
+          # license and notes beside it. One checksum file covers both.
+          cp zig-out/bin/junket "dist/junket"
+          (cd dist && sha256sum "$name.tar.gz" junket > "$name.sha256")
 
       - name: Publish
         env:
@@ -68,8 +71,8 @@ jobs:
           set -euo pipefail
           notes=$(python3 scripts/release_notes.py "$TAG")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.tar.gz dist/*.sha256 --clobber
+            gh release upload "$TAG" dist/junket dist/*.tar.gz dist/*.sha256 --clobber
           else
-            gh release create "$TAG" dist/*.tar.gz dist/*.sha256 \
+            gh release create "$TAG" dist/junket dist/*.tar.gz dist/*.sha256 \
               --verify-tag --title "Junket $TAG" --notes "$notes"
           fi

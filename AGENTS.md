@@ -501,10 +501,11 @@ Do not document intended behavior as if it already exists.
 A release starts with a tag on `main`, and the tag must name the version
 in `build.zig.zon` (`build.zig.zon:12`). Pushing `v0.1.0` on a tree that
 builds `0.1.0` runs `.github/workflows/release.yml`, which builds the
-tag's commit in `ReleaseSafe`, writes
-`junket-<version>-x86_64-linux.tar.gz` and a SHA-256 file, and publishes
-both with the notes from that version's `CHANGELOG.md` section. A tag
-that does not match the version fails before anything is packaged.
+tag's commit in `ReleaseSafe`, attaches the bare `junket` binary, a
+`junket-<version>-x86_64-linux.tar.gz` with `LICENSE`, `NOTICE`, and
+`CHANGELOG.md`, and one `.sha256` file covering both. The release notes
+are that version's `CHANGELOG.md` section. A tag that does not match the
+version fails before anything is packaged.
 
 To cut one: update `CHANGELOG.md` and `build.zig.zon` in the same change,
 merge it, then `git tag -a v<version> -m "Junket <version>"` on the merge
