@@ -64,7 +64,7 @@ Do not treat the demos or this file as the implementation contract. When prose a
 | Live Gateway request or model-catalog translation | Core tests plus the opt-in live smoke test when a credential is available |
 | How a session saves images: naming, the image store, staging at open | Core and terminal builds, `bun sdk/tests/test-journal.mjs native wasm` and `wasm native`, `test-checkpoint.mjs` both ways, the Zig tests of `checkpoint.zig` and `journal.zig`, then `tests/tla/sdk/check.sh` and `bun tests/tla/drivers/drive-images.mjs` with `--backend native` and `wasm`, which walks the graph of `ImageStore.tla`; change the spec with the code. For durable sessions, also the durable sessions row |
 | Terminal adapter, input encoding, resize, cleanup, config, or prompt history | Terminal build and the headless terminal suite |
-| `libfx/browser` modules, the `.wasm` they name, or what they do on import | `sdk/tests/test-browser-import.mjs` with each bundler, which builds a client page |
+| `libfx/browser` modules, the `.wasm` they name, or what they do on import | `node sdk/tests/test-browser-import.mjs`: no fetch or WebAssembly work on import, no Node-only module in the browser graph, and one factory module per `.wasm`. It does not run a bundler; add one only if a change can break the source graph the test already walks |
 | Terminal session persistence or browser device login | Terminal build plus `sdk/tests/test-term-session-resume.mjs` or `sdk/tests/test-term-login.mjs` |
 | Browser workspace metadata, permissions, execution, limits, or cancellation | Terminal build plus `sdk/node/test-term-workspace.mjs` |
 | Browser workspace AGENTS.md reads | Terminal build plus `sdk/node/test-term-agents-md.mjs` |
