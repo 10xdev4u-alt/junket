@@ -80,7 +80,6 @@ pub const SlashKind = enum {
     theme,
     workspace,
     shell,
-    sandbox,
     version,
 };
 
