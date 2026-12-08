@@ -1139,7 +1139,7 @@ test "loadStartupStatus reports where the selected model came from" {
         // explicit gateway selection rather than an implicit one.
         var env = try TestEnv.install(alloc, &.{
             .{ .key = "HOME", .value = home_root },
-            .{ .key = "FX_PROVIDER", .value = "gateway" },
+            .{ .key = "JUNKET_PROVIDER", .value = "gateway" },
         });
         defer env.deinit();
         var status = try loadStartupStatusWithAuthMode(alloc, host.unavailable_secret_store, "default/model", 25, .host_managed);
@@ -1162,7 +1162,7 @@ test "startup with no connections keeps the gateway placeholder so onboarding ca
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
@@ -1185,7 +1185,7 @@ test "startup with no connections keeps the gateway placeholder so onboarding ca
     // Several connections are ambiguous, so startup stops and names the fix.
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         \\{"providers":{"local":{"protocol":"openai-chat-completions","base_url":"http://localhost:11434/v1","auth":{"type":"none"},"model_metadata":{"local-model":{}}},"remote":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"remote-model":{}}}}}
         ++ "\n",
     );
@@ -1299,8 +1299,8 @@ test "loadStartupState applies core env overrides" {
     var env = try TestEnv.install(std.testing.allocator, &.{
         // This test is about the gateway credential and model sources, so the
         // provider is named explicitly (D-18 removed the implicit default).
-        .{ .key = "FX_PROVIDER", .value = "gateway" },
-        .{ .key = "FX_MODEL", .value = "  env-model  " },
+        .{ .key = "JUNKET_PROVIDER", .value = "gateway" },
+        .{ .key = "JUNKET_MODEL", .value = "  env-model  " },
         .{ .key = "AI_GATEWAY_API_KEY", .value = "gateway-key" },
         .{ .key = "JUNKET_PERMISSION_MODE", .value = "auto" },
         .{ .key = "JUNKET_MAX_AGENT_STEPS", .value = "37" },
@@ -1535,7 +1535,7 @@ test "loadStartupState resolves slash menu categories default and explicit false
     var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "HOME", .value = home_root }});
     defer env.deinit();
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"gateway\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"provider\":\"gateway\"}\n");
     var initial = try loadStartupStateForWorkspace(std.testing.allocator, workspace_root, "default-model", 25);
     defer initial.deinit(std.testing.allocator);
     try std.testing.expect(initial.slash_menu_categories);
@@ -1549,7 +1549,7 @@ test "loadStartupState resolves slash menu categories default and explicit false
 test "loadStartupState resolves max_agent_steps default zero and positive values" {
     // D-18: startup needs a selected provider, so this test names the gateway
     // explicitly instead of relying on the removed implicit default.
-    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "FX_PROVIDER", .value = "gateway" }});
+    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "JUNKET_PROVIDER", .value = "gateway" }});
     defer env.deinit();
 
     var tmp = std.testing.tmpDir(.{});
@@ -1582,7 +1582,7 @@ test "loadStartupState resolves max_agent_steps default zero and positive values
 }
 
 test "loadStartupState resolves max_tool_result_bytes default and explicit values" {
-    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "FX_PROVIDER", .value = "gateway" }});
+    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "JUNKET_PROVIDER", .value = "gateway" }});
     defer env.deinit();
 
     var tmp = std.testing.tmpDir(.{});
@@ -1607,7 +1607,7 @@ test "loadStartupState resolves max_tool_result_bytes default and explicit value
 }
 
 test "loadStartupState falls back to auto for invalid first_call_tool_choice" {
-    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "FX_PROVIDER", .value = "gateway" }});
+    var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "JUNKET_PROVIDER", .value = "gateway" }});
     defer env.deinit();
 
     var tmp = std.testing.tmpDir(.{});

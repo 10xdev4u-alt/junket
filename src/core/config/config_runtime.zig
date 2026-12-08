@@ -5789,8 +5789,8 @@ test "selectProviderModel does not auto-default with zero or several configured 
 
     // The failure reuses the existing configured-connection guidance.
     const guidance = modelNotSelectedMessage(error.ConfiguredModelNotSelected).?;
-    try std.testing.expect(std.mem.find(u8, guidance, "\"models\" in ~/.fx/settings.json") != null);
-    try std.testing.expect(std.mem.find(u8, guidance, "--model or FX_MODEL") != null);
+    try std.testing.expect(std.mem.find(u8, guidance, "\"models\" in ~/.junket/settings.json") != null);
+    try std.testing.expect(std.mem.find(u8, guidance, "--model or JUNKET_MODEL") != null);
 }
 
 test "modelNotSelectedMessage names the provider and both ways to recover" {
