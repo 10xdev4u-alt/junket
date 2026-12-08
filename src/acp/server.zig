@@ -5824,7 +5824,7 @@ test "ACP initialize reads the junket login from the Keychain once, and every la
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\"}",
     });
     const login = "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
