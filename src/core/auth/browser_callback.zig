@@ -518,7 +518,7 @@ test "browser callback page templates inflate byte for byte with pinned SHA-256"
     const markers_len = "@@ICON@@".len + "@@LOGO@@".len + "@@TITLE@@".len + "@@DETAIL@@".len;
     try std.testing.expectEqual(tmpl.len - markers_len + icon.len + logo.len + title.len + detail.len, out.written().len);
     try std.testing.expect(std.mem.startsWith(u8, out.written(), "<!doctype html><html lang=\"en\">"));
-    try std.testing.expect(std.mem.endsWith(u8, out.written(), "Vercel Labs</a></footer></body></html>"));
+    try std.testing.expect(std.mem.endsWith(u8, out.written(), "Junket</a></footer></body></html>"));
 }
 
 fn bindTestListener() !std.Io.net.Server {
@@ -909,7 +909,7 @@ test "browser callback permits the xAI CORS private-network preflight" {
     try std.testing.expect(std.mem.find(u8, callback, "<link rel=\"icon\" href=\"data:image/svg+xml;base64,") != null);
     try std.testing.expect(std.mem.find(u8, callback, "<svg class=\"brand\"") != null);
     try std.testing.expect(std.mem.find(u8, callback, "</p></main><footer>") != null);
-    try std.testing.expect(std.mem.endsWith(u8, callback, "<a href=\"https://vercel.com/labs\">Vercel Labs</a></footer></body></html>"));
+    try std.testing.expect(std.mem.endsWith(u8, callback, "<a href=\"https://github.com/10xdev4u-alt/junket\">Junket</a></footer></body></html>"));
 }
 
 test "a callback request gives its target back without the authorization code" {
