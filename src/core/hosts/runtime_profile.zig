@@ -4,7 +4,6 @@ const host_target = @import("target.zig");
 pub const Profile = struct {
     cooperative_agent: bool,
     durable_sessions: bool,
-    profile_usage: bool,
     native_auth: bool,
     file_index: bool,
     mcp: bool,
@@ -35,7 +34,6 @@ pub fn allows(comptime App: type, comptime capability: Capability) bool {
 pub const native = Profile{
     .cooperative_agent = false,
     .durable_sessions = true,
-    .profile_usage = true,
     .native_auth = true,
     .file_index = true,
     .mcp = true,
@@ -59,8 +57,6 @@ pub const native = Profile{
 pub const wasm = Profile{
     .cooperative_agent = true,
     .durable_sessions = false,
-    // `/usage` reads through the JS host's fetch.
-    .profile_usage = true,
     .native_auth = false,
     .file_index = false,
     .mcp = false,

@@ -1679,8 +1679,7 @@ test.skipIf(!tmuxAvailable())("Enter on a pasted /model <id> <effort> in a card'
 }, TIMEOUT);
 
 /// The menus whose query box is the composer, each with the command that
-/// opens it and what shows while it is open. `/effort` and `/usage` have
-/// their own tests.
+/// opens it and what shows while it is open. `/effort` has its own test.
 const COMPOSER_MENUS: { menu: string; open: string; shown: (pane: string) => boolean }[] = [
   { menu: "help", open: "/help", shown: (pane) => pane.includes("Commands ") },
   { menu: "settings", open: "/settings", shown: (pane) => pane.includes("←→ change") },

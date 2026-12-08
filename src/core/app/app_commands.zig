@@ -51,8 +51,6 @@ const onOffText = setting_change.onOffText;
 const previousOnOff = setting_change.previousOnOff;
 const holdOnOffSetting = app_agent_runtime.holdOnOffSetting;
 const info_panel = @import("../input/info_panel.zig");
-const usage = @import("../../usage/usage.zig");
-const usage_host = @import("usage_host.zig");
 const types = @import("../shared/types.zig");
 const worker_runtime = @import("../agent/worker_runtime.zig");
 const transcript_runtime = @import("../../ui/transcript/runtime.zig");
@@ -344,7 +342,6 @@ pub fn Handlers(comptime App: type) type {
                 .handle_permissions = commandHandlePermissions,
                 .handle_allowlist = commandHandleAllowlist,
                 .show_stats = commandShowStats,
-                .show_usage = commandShowUsage,
                 .undo_last = commandUndoLast,
                 .handle_mcp = commandHandleMcp,
                 .handle_hook = commandHandleHook,
@@ -643,7 +640,7 @@ pub fn Handlers(comptime App: type) type {
             }
         }
 
-        /// `/status` opens its panel in the footer, like `/usage`, and
+        /// `/status` opens its panel in the footer and
         /// writes nothing to the transcript.
         fn commandShowStatus(ctx: *anyopaque) !void {
             const app: *App = @ptrCast(@alignCast(ctx));
@@ -947,94 +944,6 @@ pub fn Handlers(comptime App: type) type {
                 .tone = .neutral,
                 .body = body,
             }, true);
-        }
-
-        pub fn commandShowUsage(ctx: *anyopaque) !void {
-            const app: *App = @ptrCast(@alignCast(ctx));
-            if (comptime !@hasField(App, "usage_dashboard")) {
-                try app.writeDomainNotice(.{
-                    .topic = "usage",
-                    .tone = .neutral,
-                    .body = "Usage is not available in this host.",
-                }, true);
-                return;
-            }
-            const had_active_usage = app.input_runtime.usage_menu.active;
-            if (had_active_usage) {
-                app.shell.render_requests.request(.footer);
-                return;
-            }
-            closeFooterMenus(app);
-            if (comptime @hasDecl(@TypeOf(app.input_runtime), "stashUsageDraft")) {
-                app.input_runtime.stashUsageDraft();
-            }
-            errdefer if (comptime @hasDecl(@TypeOf(app.input_runtime), "restoreUsageDraft")) {
-                _ = app.input_runtime.restoreUsageDraft(app.alloc);
-            };
-            var label_buf: usage_host.LabelBuffer = undefined;
-            if (usage_host.credential(&app.auth, &label_buf)) |credential| {
-                app.usage_dashboard.open(credential);
-            } else {
-                app.usage_dashboard.openUnavailable(usage_host.missingReason(&app.auth));
-            }
-            try installUsageSnapshot(app);
-        }
-
-        /// Tab and ←→: lists `period` in the model table; never fetches.
-        pub fn refreshUsageMenu(app: *App, period: usage.Period) !void {
-            if (comptime !@hasField(App, "usage_dashboard")) return;
-            if (app.input_runtime.usage_menu.setPeriod(period)) app.shell.render_requests.request(.footer);
-        }
-
-        /// `ctrl+r`: fetches unless a fetch is already running, then redraws.
-        pub fn reloadUsageMenu(app: *App, period: usage.Period) !void {
-            if (comptime !@hasField(App, "usage_dashboard")) return;
-            _ = period;
-            _ = app.usage_dashboard.refresh();
-            try installUsageSnapshot(app);
-        }
-
-        /// Runs on every event-loop pass while `/usage` is open: starts the
-        /// periodic refresh when due, and redraws when the dashboard changed
-        /// or the minute turned ("updated 2m ago", and today at midnight).
-        pub fn collectUsageDashboardFacts(app: *App) !bool {
-            if (comptime !@hasField(App, "usage_dashboard")) return false;
-            const menu = &app.input_runtime.usage_menu;
-            if (!menu.active) return false;
-            app.usage_dashboard.tick();
-            const changed = app.usage_dashboard.generationCount() != menu.generation;
-            const shown_minute = if (menu.snapshot) |*s| @divFloor(s.now_ms, std.time.ms_per_min) else 0;
-            const minute_turned = @divFloor(app.usage_dashboard.nowMs(), std.time.ms_per_min) != shown_minute;
-            if (!changed and !minute_turned) return false;
-            try installUsageSnapshot(app);
-            return true;
-        }
-
-        pub fn closeUsageMenu(app: *App, reason: []const u8) void {
-            const closed = if (comptime @hasDecl(@TypeOf(app.input_runtime), "closeUsageMenuClearingQuery"))
-                app.input_runtime.closeUsageMenuClearingQuery(app.alloc, reason)
-            else blk: {
-                const was_active = app.input_runtime.usage_menu.active;
-                app.input_runtime.usage_menu.close();
-                break :blk was_active;
-            };
-            if (!closed) return;
-            if (comptime @hasField(App, "usage_dashboard")) app.usage_dashboard.close();
-            app.shell.render_requests.request(.footer);
-        }
-
-        fn installUsageSnapshot(app: *App) !void {
-            // Read the generation first, so a fetch finishing in between
-            // still triggers a redraw.
-            const generation = app.usage_dashboard.generationCount();
-            const snapshot = try app.usage_dashboard.snapshot(app.alloc);
-            const menu = &app.input_runtime.usage_menu;
-            const query = if (comptime @hasField(@TypeOf(app.input_runtime), "edit_state"))
-                app.input_runtime.edit_state.input.items
-            else
-                "";
-            if (menu.active) menu.replace(snapshot, generation, query) else menu.open(snapshot, generation);
-            app.shell.render_requests.request(.footer);
         }
 
         fn commandUndoLast(ctx: *anyopaque) !void {
@@ -1580,7 +1489,6 @@ pub fn Handlers(comptime App: type) type {
             const InputRuntime = @TypeOf(app.input_runtime);
             if (comptime @hasField(InputRuntime, "statusline_menu")) app.input_runtime.statusline_menu.close();
             if (comptime @hasField(InputRuntime, "info_panel")) app.input_runtime.info_panel.close();
-            if (comptime @hasField(InputRuntime, "usage_menu")) closeUsageMenu(app, "command_menu_opened");
             if (comptime @hasField(InputRuntime, "workspace_menu")) app.input_runtime.workspace_menu.close();
             if (comptime @hasDecl(InputRuntime, "cancelEffortMenu")) _ = app.input_runtime.cancelEffortMenu(app.alloc, "command_menu_opened");
         }
