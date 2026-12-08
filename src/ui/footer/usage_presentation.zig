@@ -2792,7 +2792,7 @@ test "the usage dashboard matches the catalog header, period tabs, selection sty
     var filtered_80 = try draw(filtered_proj, 80, 40);
     defer filtered_80.deinit();
     try testing.expectEqualStrings(
-        "Usage 4  today  7d  [month]  acme-design-tools-platform (junket lo… · updated 2m ago",
+        "Usage 4  today  7d  [month]  acme-design-tools-platform (junke… · updated 2m ago",
         filtered_80.row(0),
     );
     try testing.expectEqualStrings("period        spent  requests  tokens", filtered_80.row(2));
@@ -2819,7 +2819,7 @@ test "the usage dashboard matches the catalog header, period tabs, selection sty
     var empty_match = try draw(.{ .active = true, .query = "zzz", .snapshot = &snapshot }, 80, 40);
     defer empty_match.deinit();
     try testing.expectEqualStrings(
-        "Usage 0  today  7d  [month]  acme-design-tools-platform (junket lo… · updated 2m ago",
+        "Usage 0  today  7d  [month]  acme-design-tools-platform (junke… · updated 2m ago",
         empty_match.row(0),
     );
     try testing.expectEqualStrings("  No matching models", empty_match.row(8));
