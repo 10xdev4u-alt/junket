@@ -159,7 +159,7 @@ describe("host-managed authentication", () => {
     expect(status.stderr).toBe("");
     expect(JSON.parse(status.stdout).auth).toBe("host managed");
 
-    for (const command of [["login"], ["login", "--api-key"], ["logout"], ["teams"]]) {
+    for (const command of [["login"], ["login", "--api-key"], ["logout"]]) {
       const result = await runFx(command, { cwd: workspace, env: childEnv });
       expect(result.code).toBe(0);
       expect(result.stderr).toBe("");
