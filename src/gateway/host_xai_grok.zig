@@ -174,7 +174,7 @@ test "host Grok stream sends the CLI's request with subscription headers but no 
             "{\"name\":\"X-XAI-Token-Auth\",\"value\":\"xai-grok-cli\"}," ++
             "{\"name\":\"x-authenticateresponse\",\"value\":\"authenticate-response\"}," ++
             "{\"name\":\"x-grok-client-version\",\"value\":\"" ++ versions.grok_client_version ++ "\"}," ++
-            "{\"name\":\"x-grok-client-identifier\",\"value\":\"junket\"}," ++
+            "{\"name\":\"x-grok-client-identifier\",\"value\":\"fx\"}," ++
             "{\"name\":\"x-grok-model-override\",\"value\":\"grok-4.5\"}," ++
             "{\"name\":\"x-grok-conv-id\",\"value\":\"session-1\"}]",
         fake.headers[0],
@@ -275,7 +275,7 @@ test "host Grok catalog joins the subscription list and modalities through the h
         "[{\"name\":\"accept\",\"value\":\"application/json\"}," ++
             "{\"name\":\"X-XAI-Token-Auth\",\"value\":\"xai-grok-cli\"}," ++
             "{\"name\":\"x-grok-client-version\",\"value\":\"" ++ versions.grok_client_version ++ "\"}," ++
-            "{\"name\":\"x-grok-client-identifier\",\"value\":\"junket\"}]",
+            "{\"name\":\"x-grok-client-identifier\",\"value\":\"fx\"}]",
         fake.headers[0],
     );
     try std.testing.expectEqualStrings("https://api.x.ai/v1/language-models", fake.urls[1]);

@@ -142,7 +142,7 @@ test "host Codex stream sends the CLI's request without credentials and parses t
     try std.testing.expectEqualStrings("https://chatgpt.com/backend-api/codex/responses", fake.urls[0]);
     try std.testing.expectEqualStrings(
         "[{\"name\":\"content-type\",\"value\":\"application/json\"}," ++
-            "{\"name\":\"originator\",\"value\":\"junket\"}," ++
+            "{\"name\":\"originator\",\"value\":\"fx\"}," ++
             "{\"name\":\"OpenAI-Beta\",\"value\":\"responses=experimental\"}," ++
             "{\"name\":\"accept\",\"value\":\"text/event-stream\"}," ++
             "{\"name\":\"session-id\",\"value\":\"session-1\"}," ++
@@ -229,7 +229,7 @@ test "host Codex catalog sends the pinned client version through the host" {
     try std.testing.expectEqual(@as(usize, 1), fake.calls);
     try std.testing.expectEqualStrings("GET", fake.methods[0]);
     try std.testing.expectEqualStrings("https://chatgpt.com/backend-api/codex/models?client_version=" ++ versions.codex_client_version, fake.urls[0]);
-    try std.testing.expectEqualStrings("[{\"name\":\"originator\",\"value\":\"junket\"}]", fake.headers[0]);
+    try std.testing.expectEqualStrings("[{\"name\":\"originator\",\"value\":\"fx\"}]", fake.headers[0]);
     try std.testing.expectEqualStrings("gpt-6.1-sol", catalog.items[0].id);
 }
 
