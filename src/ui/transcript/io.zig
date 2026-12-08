@@ -1,6 +1,6 @@
 // Host contract:
 // - fields: stdout_file, shadow_vt, shadow_vt_alloc, layout,
-//   viewport_top_row, installed pre-fx document state
+//   viewport_top_row, installed pre-junket document state
 // This module owns the normal frame sink. Exact probes, lifecycle controls,
 // titles, crash recovery, and noninteractive output stay with their domain
 // owners.
@@ -49,7 +49,7 @@ pub fn disableShadowVt(shell: anytype) void {
 /// (`terminal_progress.keepalive_interval_ms`).
 pub const OwedKind = enum { event, terminal_progress };
 
-/// The bytes fx owes the terminal, in the order fx wrote them: only what a
+/// The bytes junket owes the terminal, in the order junket wrote them: only what a
 /// busy terminal did not take. The one tty writer (`writeFrameBytes`,
 /// `writeControlBytes`) sends them from the front before any new byte and
 /// writes new bytes straight to the terminal; only their untaken rest is
@@ -60,13 +60,13 @@ pub const OwedKind = enum { event, terminal_progress };
 pub const OwedBytes = struct {
     /// The queue holds the untaken rest of at most one write that started on
     /// an empty queue (a cut frame owes its cleanup instead, at most 48
-    /// bytes), then what fx wrote while it waited: one progress report, and
-    /// OSC 7501 and 7577 reports and lifecycle controls, which fx writes only
+    /// bytes), then what junket wrote while it waited: one progress report, and
+    /// OSC 7501 and 7577 reports and lifecycle controls, which junket writes only
     /// when what they report changes, not on a timer. 16 KiB holds the
     /// largest status report (4 KiB) several times. A control write that
     /// would not fit is not written at all, so a long stall never leaves the
-    /// terminal inside a sequence and never ends fx; only a cleanup that does
-    /// not fit ends fx. Frames, the approval screen included, never wait in
+    /// terminal inside a sequence and never ends junket; only a cleanup that does
+    /// not fit ends junket. Frames, the approval screen included, never wait in
     /// the queue.
     pub const capacity = 16 * 1024;
     const max_segments = 64;
@@ -176,7 +176,7 @@ pub const OwedBytes = struct {
 /// Writes a frame's `bytes` to the terminal, after the bytes it still owes
 /// (`OwedBytes`). When those cannot all go out, none of `bytes` does. A write
 /// that fails because the terminal hung up reports `error.TerminalHungUp`
-/// (`terminal_hangup.terminalGone`), so the frame commit can close fx as a
+/// (`terminal_hangup.terminalGone`), so the frame commit can close junket as a
 /// hang-up; every other failure reports its own error. A frame the terminal
 /// took only part of is the frame commit's to recover (`terminal_diff`
 /// recoverPartialFrame), which owes its cleanup here (`oweFrameBytes`).
@@ -315,7 +315,7 @@ fn owedBytes(shell: anytype) []const u8 {
 
 /// True unless the last write stopped because the terminal would block and
 /// a poll that does not wait shows it still would. A terminal that hung up
-/// counts as ready, so the next write ends fx as a hang-up does.
+/// counts as ready, so the next write ends junket as a hang-up does.
 pub fn terminalTakesBytes(shell: anytype) bool {
     if (!shell.terminal_owed.would_block) return true;
     if (comptime builtin.target.os.tag == .wasi) return true;
@@ -533,7 +533,7 @@ test "writeFrameBytes keeps the error of a write that fails another way" {
     }
 }
 
-test "enableShadowVt matches fx's no-autowrap terminal mode" {
+test "enableShadowVt matches junket's no-autowrap terminal mode" {
     const FakeShell = struct {
         layout: types.Layout,
         shadow_vt: ?*vt_emulator.Grid = null,

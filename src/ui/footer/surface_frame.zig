@@ -2164,7 +2164,7 @@ test "surface footer parks the hidden cursor on the hint row under a prompt" {
         .{.{ .question = "Which way?", .options = &short_options, .markdown = true }},
         .{.{ .question = tall_question, .options = &tall_options, .markdown = true }},
     };
-    // fx refuses to start below 5 rows (`error.TerminalTooSmall`).
+    // junket refuses to start below 5 rows (`error.TerminalTooSmall`).
     const sizes = [_][2]u16{ .{ 24, 80 }, .{ 12, 60 }, .{ 40, 120 }, .{ 7, 80 }, .{ 6, 60 }, .{ 5, 40 } };
 
     for (&batches) |*batch| {

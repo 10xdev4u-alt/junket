@@ -255,7 +255,7 @@ pub const FrameSurface = struct {
     }
 
     /// Feed ANSI bytes with DECAWM disabled. Footer rows are painted as
-    /// terminal lines, and fx keeps autowrap disabled session-wide.
+    /// terminal lines, and junket keeps autowrap disabled session-wide.
     pub fn writeAnsiBandNoWrap(
         self: *FrameSurface,
         start_row: u16,
@@ -345,7 +345,7 @@ pub const FrameSurface = struct {
         return target;
     }
 
-    /// Removes fx-owned color, emphasis, and hyperlink presentation while
+    /// Removes junket-owned color, emphasis, and hyperlink presentation while
     /// preserving glyphs, geometry, ownership, and shell-owned cells.
     pub fn neutralizeFxOwnedPresentation(self: *FrameSurface) void {
         for (self.cells) |*cell| {

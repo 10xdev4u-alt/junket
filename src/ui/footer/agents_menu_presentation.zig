@@ -1,5 +1,5 @@
 //! The agent list ↓, Ctrl+X, and `/agents` open: a count, then one row per
-//! open agent, in columns. Each fx comes first, named "main", or "junket 2"
+//! open agent, in columns. Each junket comes first, named "main", or "junket 2"
 //! while several are open, with its subagents under it on a branch, and a
 //! subagent's own subagents under that one. A profile other than main
 //! comes last:
@@ -237,7 +237,7 @@ fn composeAgentRow(alloc: Allocator, projection: AgentsMenuProjection, index: us
     var name_start = indent;
     var name_width = columns.name;
     if (row.subagent) {
-        // The branch runs down a fx's subagents and ends at the last one, and
+        // The branch runs down a junket's subagents and ends at the last one, and
         // a subagent's own subagents hang off it on a branch of their own. It
         // is dim on every row, the selected one too, so it reads as one line.
         try line.appendSlice(alloc, ui_render.dim_style);
@@ -475,7 +475,7 @@ test "the agent list draws the model after the state, and a profile other than m
     try std.testing.expect(!state.style.eql(title.style));
 }
 
-test "the agent list puts each fx's subagents under it on a branch that ends at the last one" {
+test "the agent list puts each junket's subagents under it on a branch that ends at the last one" {
     const rows = [_]AgentsMenuRow{
         .{ .name = "junket 1", .title = "Plan the parser work", .state = "idle" },
         .{ .name = "reviewer", .subagent = true, .title = "Review the parser", .state = "working", .state_tone = .active },
@@ -767,7 +767,7 @@ test "an unselected agent's name takes its theme color, and the selected row kee
     defer alloc.free(expected_waiting);
     try std.testing.expectEqualStrings(expected_waiting, waiting.items);
 
-    // An unselected fx's name takes its color too.
+    // An unselected junket's name takes its color too.
     var main_row = try composeAgentsMenuRow(alloc, projection, 2, 80, max_inline_rows);
     defer main_row.deinit(alloc);
     const main_name = try std.mem.concat(alloc, u8, &.{ "  ", shared_theme.agentStyle(theme, "main"), "main", reset });

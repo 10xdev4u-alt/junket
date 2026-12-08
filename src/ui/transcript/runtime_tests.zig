@@ -9714,7 +9714,7 @@ test "replaceable line with ansi wrapper does not accumulate historical entries"
     try std.testing.expectEqualStrings("start\n\x1b[38;5;245mline two\n\x1b[0m", runtime.notebook.transcript.items);
 }
 
-test "updateExtraInputRows shrink preserves pre-fx scrollback" {
+test "updateExtraInputRows shrink preserves pre-junket scrollback" {
     var sink = try std.Io.Dir.openFileAbsolute(io_mod.getIo(), "/dev/null", .{ .mode = .write_only });
     defer sink.close(io_mod.getIo());
 

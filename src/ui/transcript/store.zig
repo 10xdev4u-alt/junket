@@ -972,7 +972,7 @@ pub fn appendSemanticNoticeAtomic(
 }
 
 /// Appends a notice that shows only in the full transcript, such as a model
-/// call's line. fx writes a turn's cancellation line as the person presses
+/// call's line. junket writes a turn's cancellation line as the person presses
 /// Esc, and a line of that turn can come after it, as the line of a call
 /// that settled as the turn stopped does (`SemanticNotice.of_stopped_turn`).
 /// Such a line goes just above the cancellation line, even when a command

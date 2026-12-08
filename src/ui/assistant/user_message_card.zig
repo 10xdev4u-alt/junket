@@ -28,7 +28,7 @@ const osc8_close = osc8_prefix ++ osc8_terminator;
 // The fill behind a sent message's text, for terminals without truecolor.
 const dark_fill_fallback = "\x1b[48;5;236m";
 const light_fill_fallback = "\x1b[48;5;255m";
-// Without the terminal's background color, fx only guesses its side, so the
+// Without the terminal's background color, junket only guesses its side, so the
 // gray brings its own text color: the text stays readable when the guess is
 // wrong, such as JUNKET_THEME=dark in a light terminal.
 const guessed_dark_fill = dark_fill_fallback ++ "\x1b[38;5;255m";
@@ -1259,8 +1259,8 @@ const light_fill_256: vt_emulator.Color = .{ .indexed = 255 };
 const dark_terminal: Rgb = .{ .r = 30, .g = 30, .b = 30 };
 const light_terminal: Rgb = .{ .r = 250, .g = 250, .b = 250 };
 
-/// Turns the `message_background` setting on under `light`'s fx theme, on a
-/// terminal whose background fx read as `terminal_bg`. Tests undo it with
+/// Turns the `message_background` setting on under `light`'s junket theme, on a
+/// terminal whose background junket read as `terminal_bg`. Tests undo it with
 /// `resetCardStyles`.
 fn useFill(light: bool, terminal_bg: ?Rgb, truecolor: bool) void {
     applyTheme(shared_theme.builtin(light), terminal_bg, truecolor);
@@ -1298,7 +1298,7 @@ test "with the message background on, the fill starts in the column after the ra
     var grid = try gridWithCard(alloc, card, cols, 2);
     defer grid.deinit();
     try expectFilledCardRow(&grid, 1, .{ .indexed = 255 }, dark_fill_256);
-    // A background fx read keeps the terminal's own text color.
+    // A background junket read keeps the terminal's own text color.
     try std.testing.expect(grid.cellAt(1, 3).?.style.fg.eql(.default));
 }
 
@@ -1375,7 +1375,7 @@ test "user card fill runs from the column after the rail to the right edge" {
     const text_cell = grid.cellAt(1, 3).?;
     try std.testing.expectEqual(@as(u21, 't'), text_cell.codepoint);
     try std.testing.expect(text_cell.style.flags.bold);
-    // Without the terminal's background fx only guesses its side, so the
+    // Without the terminal's background junket only guesses its side, so the
     // gray brings its own text color.
     try std.testing.expect(text_cell.style.fg.eql(.{ .indexed = 255 }));
 }
@@ -1914,7 +1914,7 @@ test "a glyph too wide for the fill's text area takes the terminal's own colors"
     const alloc = std.testing.allocator;
     defer resetCardStyles();
     const Case = struct { light: bool, terminal: Rgb, terminal_fg: Rgb, fill: vt_emulator.Color, fill_fg: vt_emulator.Color };
-    // No background answer, and a theme on either side of the terminal: fx
+    // No background answer, and a theme on either side of the terminal: junket
     // guesses, so the fill brings its own text color, and text that leaves
     // the fill must go back to the terminal's.
     const cases = [_]Case{
@@ -2111,7 +2111,7 @@ test "user card fill is the same on a queued message" {
 }
 
 /// The color a terminal shows for `color`, with `default` as its own
-/// default; xterm's palette for the indexed colors fx writes.
+/// default; xterm's palette for the indexed colors junket writes.
 fn shownRgb(color: vt_emulator.Color, default: Rgb) Rgb {
     return switch (color) {
         .default => default,
@@ -2166,7 +2166,7 @@ test "sent messages stay readable and keep the rail clear under every theme and 
         name: []const u8,
         theme: shared_theme.Theme,
         terminal: Terminal,
-        // Whether fx read the terminal's background: off for JUNKET_THEME pins
+        // Whether junket read the terminal's background: off for JUNKET_THEME pins
         // and terminals that do not answer.
         answered: bool,
     };

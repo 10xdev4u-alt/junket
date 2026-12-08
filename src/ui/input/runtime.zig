@@ -613,7 +613,7 @@ pub const PendingClipboardRead = union(enum) {
 pub const Runtime = struct {
     terminal_cursor_probe: cursor_probe.Parser = .{},
     terminal_theme_monitor: theme_monitor.Monitor = .{},
-    /// When fx next turns bracketed paste (DEC mode 2004) on again. Without
+    /// When junket next turns bracketed paste (DEC mode 2004) on again. Without
     /// it, the terminal sends a paste as typed keys, and each line break in
     /// the paste presses Enter.
     bracketed_paste_rearm: mode_rearm.Schedule = .{},
@@ -626,7 +626,7 @@ pub const Runtime = struct {
     paste_events_seen: bool = false,
     /// Origin and target of the open OSC 5522 read, owned with the reader.
     pending_clipboard_read: PendingClipboardRead = .none,
-    /// Reads a clipboard image from the terminal when fx cannot read the
+    /// Reads a clipboard image from the terminal when junket cannot read the
     /// clipboard itself, such as over SSH.
     terminal_clipboard_reader: clipboard_protocol.Reader = .{},
     deferred_terminal_input_source: ?DeferredTerminalInputSource = null,
@@ -636,7 +636,7 @@ pub const Runtime = struct {
     native_clear_probe: native_clear_probe_runtime.Runtime = .{},
     terminal_action_decoder: terminal_action_decoder.Decoder = .{},
 
-    /// True while the terminal has shown paste-event support and fx has not
+    /// True while the terminal has shown paste-event support and junket has not
     /// turned paste events off after a denial.
     pub fn pasteEventsProven(self: *const Runtime) bool {
         return self.paste_events_seen and self.paste_events_enabled;

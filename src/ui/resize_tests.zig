@@ -6596,7 +6596,7 @@ test "clean footer frame does not spam trace on idle ticks" {
     try std.testing.expect(std.mem.find(u8, trace, "footer.clean") == null);
 }
 
-test "startup reservation scrolls to fit first paint without wiping pre-fx rows" {
+test "startup reservation scrolls to fit first paint without wiping pre-junket rows" {
     const alloc = std.testing.allocator;
     var h = try Harness.init(alloc, 80, 24, 4);
     defer h.deinit();
@@ -8666,7 +8666,7 @@ test "settled resize reanchors viewport_top_row at row one" {
     try std.testing.expectEqual(@as(u16, 1), h.shell.viewport_top_row);
 }
 
-test "grow after shrink-overflow restores transcript inside fx's viewport band" {
+test "grow after shrink-overflow restores transcript inside junket's viewport band" {
     var h = try Harness.init(std.testing.allocator, 80, 30, 4);
     defer h.deinit();
 
@@ -8884,7 +8884,7 @@ test "rapid settled resizes retain the four-skill transcript" {
     );
 }
 
-test "settled resize clears pre-fx shell history and reanchors at row one" {
+test "settled resize clears pre-junket shell history and reanchors at row one" {
     var h = try Harness.init(std.testing.allocator, 40, 20, 4);
     defer h.deinit();
 
@@ -8909,7 +8909,7 @@ test "settled resize clears pre-fx shell history and reanchors at row one" {
     try expectRowPrefix(&h, 2, "second junket line");
 }
 
-test "settled width resize clears pre-fx shell rows and reanchors at row one" {
+test "settled width resize clears pre-junket shell rows and reanchors at row one" {
     const alloc = std.testing.allocator;
     var h = try Harness.init(alloc, 80, 24, 4);
     defer h.deinit();
@@ -10061,7 +10061,7 @@ test "fresh session publishes the last visible transcript rows before clearing" 
     try expectGridOccurrenceCount(&h, "agent_step_limit=0", 0);
 }
 
-test "fresh session scrollback handoff releases pre-fx rows before the transcript" {
+test "fresh session scrollback handoff releases pre-junket rows before the transcript" {
     const alloc = std.testing.allocator;
     var h = try Harness.init(alloc, 40, 12, 4);
     defer h.deinit();
@@ -11160,7 +11160,7 @@ fn fuzzTranscriptPaint(_: void, smith: *std.testing.Smith) !void {
             else => {
                 cols = smith.valueRangeAtMost(u16, 10, 80);
                 rows = smith.valueRangeAtMost(u16, 6, 24);
-                // fx applies a resize it is still debouncing as unsettled,
+                // junket applies a resize it is still debouncing as unsettled,
                 // then applies it again settled before more output lands.
                 const debounced = smith.value(bool);
                 if (debounced) try h.driveResize(cols, rows, footer_rows, false);
@@ -11286,7 +11286,7 @@ const FillScrollback = struct {
             try self.grid.feedWithStats(&.{byte}, &stats);
             if (stats.scroll_rows != 0 and self.grid.scroll_top == 1 and self.grid.saved_normal_screen == null) {
                 try std.testing.expect(may_scroll);
-                // fx scrolls one row at a time with line feeds, so one byte
+                // junket scrolls one row at a time with line feeds, so one byte
                 // never moves more than one row off the top.
                 try std.testing.expectEqual(@as(u16, 1), stats.scroll_rows);
                 try self.rows.append(alloc, try alloc.dupe(u8, top.items));
@@ -11513,12 +11513,12 @@ fn fuzzResumedHistoryFill(_: void, smith: *std.testing.Smith) !void {
                 typed = true;
             },
             4 => if (live.prompt != 0) {
-                // Esc stops the turn; fx notes the cancellation.
+                // Esc stops the turn; junket notes the cancellation.
                 _ = try h.shell.appendRawTranscriptEntryClassified(alloc, "Interrupted\n", .turn_cancellation);
                 live.rows_after_prompt += 2;
             },
             5 => {
-                // fx draws Ctrl+O's view from its own projection on the
+                // junket draws Ctrl+O's view from its own projection on the
                 // alternate screen and seals no main-screen frame meanwhile
                 // (`error.InvalidFullTranscriptRoute`), so the main screen
                 // gets no frame until the view closes. A row may land while
@@ -11585,7 +11585,7 @@ fn fuzzResumedHistoryFill(_: void, smith: *std.testing.Smith) !void {
             },
             12 => {
                 // The terminal takes only the first bytes of this frame, as a
-                // busy one does; the next steps run while fx recovers from
+                // busy one does; the next steps run while junket recovers from
                 // it, and the frames after them finish the work
                 // (`tests/tla/flow_ledger/FlowLedger.tla` FramePartial,
                 // Recover). The top bit also refuses the cleanup after the
@@ -11602,7 +11602,7 @@ fn fuzzResumedHistoryFill(_: void, smith: *std.testing.Smith) !void {
             },
             14 => {
                 // The terminal stays busy for a few frames and takes only a
-                // few bytes of each, so the bytes fx owes drain across frames
+                // few bytes of each, so the bytes junket owes drain across frames
                 // while new cuts come (`tests/tla/flow_ledger/OwedQueue.tla`
                 // OwedInOrder). Later frames find it reading again.
                 var tty = transcript_io.TestTty{ .file = h.file };
@@ -11644,7 +11644,7 @@ fn fuzzResumedHistoryFill(_: void, smith: *std.testing.Smith) !void {
 
 /// One frame of the fuzzed fill. It fails when the frame leaves a recovery
 /// as it was and still asks for the next frame: nothing changes between such
-/// frames, so fx would draw them without end
+/// frames, so junket would draw them without end
 /// (`tests/tla/flow_ledger/FlowLedger.tla` NoBusyFrames). Only reads the
 /// requests: the ones pending before the frame stay pending.
 fn fillFrameNotBusy(
@@ -11673,7 +11673,7 @@ fn fillFrameNotBusy(
 /// A terminal that takes only part of the next frame write, as a busy
 /// terminal does, then takes every later write whole, or with
 /// `block_cleanup` none of the cleanup write after it. What it owes then goes
-/// to `owed`, the shell's, which fx's own sink writes first on the next frame.
+/// to `owed`, the shell's, which junket's own sink writes first on the next frame.
 const PartialFrameSink = struct {
     file: std.Io.File,
     /// The most bytes it takes, counted from the start of the write.
@@ -12407,7 +12407,7 @@ fn installNumberedHistoryForTest(h: *Harness, lines: usize) !void {
     projection.install(&h.shell);
 }
 
-/// Runs a resumed fill the way fx's event loop does: after the first frame,
+/// Runs a resumed fill the way junket's event loop does: after the first frame,
 /// a frame runs only when one is asked for. After a frame the terminal took
 /// only part of, the frame coordinator keeps the frame's requests, so the
 /// next frame runs anyway. `partial_frame` names that frame, if any.
@@ -12429,7 +12429,7 @@ const FillStepAt = struct {
     cut: ?PartialFrameSink = null,
 };
 
-/// Runs a resumed fill with `steps`, frame by frame as fx's event loop does,
+/// Runs a resumed fill with `steps`, frame by frame as junket's event loop does,
 /// and checks that it ends `.stable` with every row once, in order, and that
 /// no frame that leaves a recovery unchanged asks for another one
 /// (`tests/tla/flow_ledger/FlowLedger.tla` NoBusyFrames, Completes).
@@ -12458,7 +12458,7 @@ fn expectFillStepsOver(history_rows: usize, steps: []const FillStepAt) !void {
     var live: usize = 0;
     while (frames < 200) : (frames += 1) {
         if (frames > last_step and try fillWritten(&h)) break;
-        // What lands before this frame asks for it as it does in fx.
+        // What lands before this frame asks for it as it does in junket.
         var cut: ?PartialFrameSink = null;
         for (steps) |step| if (step.frame == frames) {
             for (0..step.live_rows) |_| {
@@ -12685,7 +12685,7 @@ test "a frame cut inside its history append keeps every owed row owed" {
 }
 
 test "a frame cut inside its history append whose cleanup the terminal refuses too keeps every owed row owed" {
-    // The terminal is still busy when fx writes the cleanup after the cut,
+    // The terminal is still busy when junket writes the cleanup after the cut,
     // so the cleanup goes out first in the next frame.
     try expectPartialFrameKeepsOwedRows(2, .{ .file = undefined, .accept = 200, .block_cleanup = true });
 }
@@ -12693,7 +12693,7 @@ test "a frame cut inside its history append whose cleanup the terminal refuses t
 test "a cut on a resize's redraw ends junket and counts no row as written" {
     // A settled resize redraws the whole flow in one frame. The terminal takes
     // none of it, and the next frame would redraw it all again, so the frame
-    // ends fx. It records no recovery: the commit state stays invalid, so no
+    // ends junket. It records no recovery: the commit state stays invalid, so no
     // row counts as written (`tests/tla/flow_ledger/FlowLedger.tla` ResizeCut).
     const alloc = std.testing.allocator;
     var h = try Harness.init(alloc, 40, 12, 4);
@@ -12723,7 +12723,7 @@ test "a cut on a resize's redraw ends junket and counts no row as written" {
     try std.testing.expectEqual(.invalid, h.shell.transcriptCommitDiagnostic().state);
     try std.testing.expect(h.shell.terminal_reset_pending);
 
-    // Had fx gone on, the whole redraw would have written every row.
+    // Had junket gone on, the whole redraw would have written every row.
     try fillFrame(&h, &screen, &input, &approval);
     const diagnostic = h.shell.transcriptCommitDiagnostic();
     try std.testing.expectEqual(.stable, diagnostic.state);
@@ -12731,7 +12731,7 @@ test "a cut on a resize's redraw ends junket and counts no row as written" {
 }
 
 test "after a frame a busy terminal cut, the terminal holds the committed frame only once the recovery commits" {
-    // fx's native clear probe compares the cursor with the committed footer.
+    // junket's native clear probe compares the cursor with the committed footer.
     // While a cut frame is recovered, or bytes are owed, the cursor is
     // elsewhere, so a report then would look like a clear that never happened.
     const alloc = std.testing.allocator;
