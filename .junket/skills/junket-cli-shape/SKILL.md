@@ -71,7 +71,7 @@ A different job is a subcommand. The same job done another way is a flag.
 | List sessions from every workspace | `junket session list --all` | Same job, wider scope |
 | Get the list as JSON | `junket session list --json` | Same job, other format |
 | Resume one session | `junket session resume <id>` | Another job on one session |
-| Pick one of several values | `junket usage --period <today\|7d\|month>` | One flag takes the value |
+| Pick one of several values | `junket ask --permission-mode <ask\|auto\|full-access>` | One flag takes the value |
 
 `junket session list` is the planned full form of today's `junket sessions ls`.
 
@@ -91,7 +91,7 @@ A new top-level command needs a maintainer's approval, and one of these must be 
 - It is a main job that people start often and that belongs to no group, like `junket ask` and `junket login`.
 - It is a new kind of thing with 2 or more jobs, so it becomes a group, like `junket workspace` with `list`, `add`, `remove`, and `clear`.
 
-A thing with 1 job is a plain command with flags. First check whether a flag on an existing command covers the need, such as a scope flag on `junket usage` instead of a new `junket stats`. Also, `junket "<prompt>"` starts a session, but a word that names a command runs the command, so never use a word that people type as a whole prompt.
+A thing with 1 job is a plain command with flags. First check whether a flag on an existing command covers the need, such as `junket sessions --all` instead of a new `junket all-sessions`. Also, `junket "<prompt>"` starts a session, but a word that names a command runs the command, so never use a word that people type as a whole prompt.
 
 ## Name it
 

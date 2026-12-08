@@ -57,7 +57,7 @@ export const allowlist: AllowRule[] = [
   rule("src/core/cli/cli_surface.zig", "(?:setupTerminalAvailableDefault|enable)", /fixed_descriptor/, "terminal_probe", "masked setup prompt TTY and raw-mode setup"),
   rule("src/core/cli/cli_surface.zig", "stderrIsTerminal", /stdio_acquisition/, "terminal_probe", "junket doctor wait notice TTY probe"),
   rule("src/core/cli/cli_surface.zig", "failIfLoginTerminalHungUp", /fixed_descriptor/, "terminal_probe", "junket login hang-up probe of stdin and stdout before it sends kept sign-outs"),
-  rule("src/core/cli/cli_surface.zig", "sawHangUp", /fixed_descriptor/, "terminal_probe", "junket login, junket provider, junket models, junket teams, junket credits, junket usage, and junket doctor hang-up probe of stdout before and while a request waits"),
+  rule("src/core/cli/cli_surface.zig", "sawHangUp", /fixed_descriptor/, "terminal_probe", "junket login, junket provider, junket models, junket teams, junket credits, and junket doctor hang-up probe of stdout before and while a request waits"),
   rule("src/core/auth/login_flow.zig", "(?:canUseInteractiveTeamPicker|enable)", /fixed_descriptor/, "terminal_probe", "auth login team-picker TTY probe"),
   rule("src/core/auth/login_flow.zig", "writeStdout", /(?:stdio_acquisition_write|fixed_descriptor)/, "noninteractive_output", "CLI auth login output"),
   rule("src/core/auth/chatgpt_oauth.zig", "writeStdout", /(?:stdio_acquisition_write|fixed_descriptor)/, "noninteractive_output", "Codex CLI login output"),

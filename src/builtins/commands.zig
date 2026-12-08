@@ -91,11 +91,6 @@ const models_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "ls", .description = "List available models (default)", .options = &.{json_option} },
 };
 
-const usage_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--period <today|7d|month>", .description = "Select the period, in UTC days (default: month)" },
-    json_option,
-};
-
 /// Options for `junket doctor`. Its parser in `src/core/cli/cli_surface.zig`
 /// reads this list, so help and parsing can't disagree.
 const doctor_option_docs = [_]command_specs.OptionDoc{
@@ -539,18 +534,6 @@ const top_level_specs_src = [_]TopLevelSpec{
         .options = &.{json_option},
     },
     .{
-        .kind = .usage,
-        .token = "usage",
-        .usage = "usage [--period <today|7d|month>] [--json]",
-        .summary = "Show your provider's usage and spend",
-        .options = &usage_option_docs,
-        .details = &.{
-            "With AI Gateway, reads its usage reports: with junket login, your spend on the team and your budget; with an API key, that key's spend.",
-            "With Codex, reads your ChatGPT plan's limits and activity; with Grok, your plan's allowance and credits.",
-            "Finished days are cached under ~/.junket and fetched at most once a day.",
-        },
-    },
-    .{
         .kind = .replay,
         .token = "replay",
         .usage = "replay <tape> [--frames] [--json] [--golden <path>] [--frames-dir <path>]",
@@ -650,9 +633,6 @@ const top_level_help_groups_src = [_]TopLevelHelpGroup{
     .{ .entries = &.{
         .{ .kind = .teams, .usage = "teams", .summary = "Choose a Vercel AI Gateway team" },
         .{ .kind = .credits, .usage = "credits|balance", .summary = "Show Vercel AI Gateway credits" },
-    } },
-    .{ .entries = &.{
-        .{ .kind = .usage, .usage = "usage [--period <today|7d|month>]", .summary = "Show your provider's usage and spend" },
     } },
     .{ .entries = &.{
         .{ .kind = .status, .usage = "status" },
@@ -836,7 +816,6 @@ const top_level_packed = command_specs.packCatalog(.{
     .google_logout = &google_logout_option_docs,
     .sessions = &sessions_option_docs,
     .sessions_convert = &sessions_convert_option_docs,
-    .usage = &usage_option_docs,
     .doctor = &doctor_option_docs,
     .workspace = &workspace_option_docs,
     .config_parse = &config_parse_option_docs,
@@ -871,7 +850,6 @@ pub const login_options = top_level_registry.optionRange(top_level_packed.extra.
 pub const google_logout_options = top_level_registry.optionRange(top_level_packed.extra.google_logout);
 pub const sessions_options = top_level_registry.optionRange(top_level_packed.extra.sessions);
 pub const sessions_convert_options = top_level_registry.optionRange(top_level_packed.extra.sessions_convert);
-pub const usage_options = top_level_registry.optionRange(top_level_packed.extra.usage);
 pub const doctor_options = top_level_registry.optionRange(top_level_packed.extra.doctor);
 pub const workspace_options = top_level_registry.optionRange(top_level_packed.extra.workspace);
 pub const config_parse_options = top_level_registry.optionRange(top_level_packed.extra.config_parse);
@@ -944,7 +922,6 @@ const slash_specs_src = [_]SlashSpec{
     .{ .kind = .logout, .command = "/logout", .help_entry = "/" ++ logout_usage, .completion_description = "sign out of a provider session", .presentation_category = .account, .has_args = true, .accepts_payload = true },
     .{ .kind = .provider, .command = "/provider", .help_entry = "/provider", .completion_description = "choose the model provider and how it signs in", .presentation_category = .account, .has_args = true },
     .{ .kind = .stats, .command = "/stats", .help_entry = "/stats", .completion_description = "show terminal rendering counters", .presentation_category = .account },
-    .{ .kind = .usage, .command = "/usage", .aliases = &.{}, .help_entry = "/usage", .completion_description = "show your provider's usage and spend", .presentation_category = .account },
     .{ .kind = .status, .command = "/status", .help_entry = "/status", .completion_description = "show runtime configuration and the session ID", .presentation_category = .general, .show_in_welcome = true },
     .{ .kind = .image, .command = "/image", .aliases = &.{"/img"}, .help_entry = "/image <path> (/img)", .completion_description = "attach an image by path", .presentation_category = .media, .has_args = true, .requires_args = true, .accepts_payload = true },
     .{ .kind = .images, .command = "/images", .help_entry = "/images [clear]", .completion_description = "manage pending image attachments", .presentation_category = .media, .has_args = true, .accepts_payload = true },
@@ -1076,7 +1053,6 @@ test "built-in slash commands register exact active order" {
         "/logout",
         "/provider",
         "/stats",
-        "/usage",
         "/status",
         "/image",
         "/images",
@@ -1117,9 +1093,6 @@ test "built-in slash commands register exact active order" {
 test "built-in slash registry resolves primary commands and aliases" {
     const image = slash_registry.lookup("/img") orelse return error.TestExpectedEqual;
     try std.testing.expectEqual(SlashKind.image, image.kind);
-
-    const usage = slash_registry.lookup("/usage") orelse return error.TestExpectedEqual;
-    try std.testing.expectEqual(SlashKind.usage, usage.kind);
 
     const trust = slash_registry.lookup("/trust") orelse return error.TestExpectedEqual;
     try std.testing.expectEqual(SlashKind.trust, trust.kind);
