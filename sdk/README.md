@@ -1,15 +1,13 @@
 # libfx
 
-libfx is the agent from [fx](https://github.com/vercel-labs/fx), the open source coding agent from Vercel Labs, as a JavaScript library. You give it a model, instructions and your own tools, and it runs the conversation: the model loop, streaming, tool calls, retries, steering and images. It's the same Zig engine that runs junket in a terminal, built as a Node.js addon and as WebAssembly.
+libfx is the agent engine that runs Junket, as a JavaScript library. You give it a model, instructions and your own tools, and it runs the conversation: the model loop, streaming, tool calls, retries, steering and images. It is the same Zig engine that runs Junket in a terminal, built as a Node.js addon and as WebAssembly.
+
+Junket does not publish libfx to npm. The adapter ships in this repository so the host lanes can embed the same engine. Build it from source with `zig build libfx-napi -Dnapi-surface=core`; the addon lands at `zig-out/lib/libfx.node`, and the browser module at `zig-out/bin/fx-core.wasm`.
 
 The hard part of running an agent on a server is that the server goes away. A function reaches its time limit in the middle of a reply, a deploy replaces the process, or it crashes during a tool call. libfx stores every prompt before it accepts it and every step of a turn as the turn runs, so the next process that picks up the session continues the turn where it stopped. On Vercel, that takes one route and one line of `vercel.json`.
 
-```sh
-npm install libfx
-```
-
 ```js
-import { createFxAgent } from "libfx";
+import { createFxAgent } from "./sdk/node.js";
 
 const agent = createFxAgent({
   model: "anthropic/claude-haiku-5.5",
@@ -547,7 +545,7 @@ A journal or `checkpoint` from a newer libfx fails with `FxJournalVersionError`.
 
 The default `backend: "auto"` tries the native addon first. Pass `"native"` or `"wasm"` to require one, and call `getBackendInfo()` to see what would load without creating anything.
 
-Each platform's addon is its own package, such as `@libfx/libfx-linux-x64-gnu`, and npm installs only the one for your machine as an optional dependency of libfx. When it is missing, for example because optional dependencies were omitted or the lockfile came from another platform, `getBackendInfo()` names the package and `"auto"` uses WebAssembly instead. Node.js loads the WebAssembly backend only for that fallback.
+The native backend loads `zig-out/lib/libfx.node` for the machine that built it. When the addon is missing, `getBackendInfo()` says so and `"auto"` uses WebAssembly instead. Node.js loads the WebAssembly backend only for that fallback.
 
 Next.js works in Node.js route handlers, with webpack or Turbopack, and doesn't need `serverExternalPackages`. CommonJS apps can `require("libfx")`. With TypeScript's `moduleResolution: "bundler"`, add `"node"` to `customConditions` to get the Node.js types.
 
@@ -594,7 +592,7 @@ Every entry point ships TypeScript types, and the package has no runtime depende
 - **Several agents:** give each durable agent its own `name`, and never rename one that has sessions.
 - **Credentials:** keep keys and ChatGPT or Grok credentials on the server, and the object `startSignIn()` returns too.
 - **Checking a setup:** `getBackendInfo()` reports which backend would load without creating anything or making requests.
-- **Changing libfx:** the source is in the [fx repository](https://github.com/vercel-labs/fx) under `sdk/`. Its `AGENTS.md` files name the tests each change needs.
+- **Changing libfx:** the source is in the [Junket repository](https://github.com/10xdev4u-alt/junket) under `sdk/`. Its `AGENTS.md` files name the tests each change needs.
 
 ## Upgrading from 0.0.13
 
@@ -608,8 +606,8 @@ Your tools, MCP clients and skill loaders have whatever access your code gives t
 
 ## Contributing
 
-libfx is developed in the [fx repository](https://github.com/vercel-labs/fx), under `sdk/`. Bug reports and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/vercel-labs/fx/blob/main/CONTRIBUTING.md) to get started.
+libfx is developed in the [Junket repository](https://github.com/10xdev4u-alt/junket), under `sdk/`. Bug reports and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/10xdev4u-alt/junket/blob/main/CONTRIBUTING.md) to get started.
 
 ## License
 
-[Apache-2.0](https://github.com/vercel-labs/fx/blob/main/LICENSE)
+[Apache-2.0](https://github.com/10xdev4u-alt/junket/blob/main/LICENSE)

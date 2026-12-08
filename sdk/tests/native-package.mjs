@@ -3,8 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-// Each supported platform's package. node.js imports the same names, and
-// test-node-package.mjs checks that the packager publishes them.
+// Each supported platform's package. node.js imports the same names.
 export const nativePackages = {
   "linux-x64": "@libfx/libfx-linux-x64-gnu",
   "linux-arm64": "@libfx/libfx-linux-arm64-gnu",
