@@ -391,7 +391,6 @@ function startIssuer(c: Case, helpers: any) {
       JUNKET_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
       JUNKET_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
       JUNKET_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
-      JUNKET_TEST_GROK_ORIGIN: base,
       JUNKET_TEST_GROK_VERSION_URL: `${base}/version`,
       JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
       JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,

@@ -5,7 +5,6 @@ const effort_menu = @import("effort_menu.zig");
 const model_capabilities = @import("../config/model_capabilities.zig");
 const types = @import("../shared/types.zig");
 const info_panel = @import("info_panel.zig");
-const usage_menu = @import("../session/usage_menu.zig");
 const workspace_menu = @import("../workspace/workspace_menu.zig");
 const composer_deletion = @import("composer_deletion.zig");
 const composer_insertion = @import("composer_insertion.zig");
@@ -58,7 +57,6 @@ pub const Runtime = struct {
     statusline_menu: settings_catalog.StatuslineMenu = .{},
     info_panel: info_panel.State = .{},
     effort_menu: effort_menu.State = .{},
-    usage_menu: usage_menu.State = .{},
     workspace_menu: workspace_menu.State = .{},
     composer_history: composer_history.State = .{},
     paste: paste_framing.State = .{},
@@ -74,9 +72,6 @@ pub const Runtime = struct {
     /// that set it aside. Every close gives it back once
     /// (`giveBackModelPickerDraft`).
     model_picker_draft: ?ModelPickerDraft = null,
-    /// Set while `/usage` opens over an existing composer draft (e.g. via a
-    /// personal shortcut) and borrows the composer as its search box.
-    usage_draft: ?composer_stash.State = null,
     /// The draft the composer held when the `/effort` menu opened. The menu
     /// borrows the composer as its query box and gives the draft back when
     /// it closes, as the model picker shortcut does.
@@ -99,7 +94,6 @@ pub const Runtime = struct {
         self.paste.deinit(alloc);
         self.info_panel.close();
         self.effort_menu.close(alloc);
-        self.usage_menu.close();
         self.edit_state.deinit(alloc);
         self.picker.deinit(alloc);
         self.composer_history.deinit(alloc);
@@ -107,7 +101,6 @@ pub const Runtime = struct {
         self.kill_ring.deinit(alloc);
         self.edit_history.deinit(alloc);
         if (self.model_picker_draft) |*set_aside| set_aside.draft.deinit(alloc);
-        if (self.usage_draft) |*draft| draft.deinit(alloc);
         if (self.effort_menu_draft) |*draft| draft.deinit(alloc);
         if (self.help_menu_draft) |*draft| draft.deinit(alloc);
     }
@@ -216,54 +209,18 @@ pub const Runtime = struct {
         return true;
     }
 
-    pub fn stashUsageDraft(self: *Runtime) void {
-        if (self.usage_draft != null) return;
-        if (!self.composerHoldsInput()) return;
-        self.usage_draft = composer_stash.State.capture(self.composerStashView());
-    }
-
-    pub fn restoreUsageDraft(self: *Runtime, alloc: Allocator) bool {
-        var draft = self.usage_draft orelse return false;
-        self.usage_draft = null;
-        draft.restore(alloc, self.composerStashView());
-        return true;
-    }
-
-    pub fn closeUsageMenuClearingQuery(self: *Runtime, alloc: Allocator, reason: []const u8) bool {
-        if (!self.usage_menu.active) return false;
-        debug_trace.logf("input", "usage menu closed and its query cleared reason={s} query_bytes={d} pasted_blocks={d} image_tokens={d} draft_restored={}", .{
-            reason,
-            self.edit_state.input.items.len,
-            self.entities.pasted_blocks.items.len,
-            self.entities.image_tokens.items.len,
-            self.usage_draft != null,
-        });
-        self.usage_menu.close();
-        self.inputResetState().clearCurrent(alloc);
-        pasted_blocks.clearBlocks(alloc, &self.entities.pasted_blocks);
-        if (self.usage_draft) |*draft| {
-            draft.restore(alloc, self.composerStashView());
-            self.usage_draft = null;
-        }
-        return true;
-    }
-
     pub fn hasActiveMenu(self: *const Runtime) bool {
         return self.help_menu.active or
             self.settings_menu.active or
             self.statusline_menu.active or
             self.info_panel.active or
             self.effort_menu.active or
-            self.usage_menu.active or
             self.workspace_menu.active;
     }
 
     pub fn hasStashedDraft(self: *const Runtime) bool {
         if (self.model_picker_draft) |*set_aside| {
             if (set_aside.draft.holdsInput()) return true;
-        }
-        if (self.usage_draft) |*draft| {
-            if (draft.holdsInput()) return true;
         }
         if (self.effort_menu_draft) |*draft| {
             if (draft.holdsInput()) return true;
@@ -415,27 +372,6 @@ test "runtime owns product input state without terminal mechanics" {
     try std.testing.expectEqualStrings("draft", runtime.edit_state.input.items);
     try std.testing.expect(!@hasField(Runtime, "terminal_action_decoder"));
     try std.testing.expect(!@hasField(Runtime, "terminal_cursor_probe"));
-}
-
-test "closing /usage gives back a draft that history browsing set aside behind the empty composer" {
-    const alloc = std.testing.allocator;
-    var runtime: Runtime = .{};
-    defer runtime.deinit(alloc);
-    // Up recalled an entry over a typed draft, and the entry was cleared.
-    try runtime.composer_history.installTextEntries(alloc, &.{"history entry"});
-    runtime.composer_history.index = 0;
-    runtime.composer_history.draft = .{};
-    try runtime.composer_history.draft.?.text.appendSlice(alloc, "kept draft");
-
-    runtime.stashUsageDraft();
-    runtime.usage_menu.active = true;
-    try std.testing.expect(runtime.closeUsageMenuClearingQuery(alloc, "escape"));
-
-    try std.testing.expectEqualStrings("", runtime.edit_state.input.items);
-    try std.testing.expectEqual(@as(?usize, 0), runtime.composer_history.index);
-    const browsed = runtime.composer_history.draftView();
-    try std.testing.expect(browsed != null);
-    try std.testing.expectEqualStrings("kept draft", browsed.?.text);
 }
 
 test "runtime initInto preserves defaults without copying file picker scratch buffers" {

@@ -582,9 +582,6 @@ pub fn PasteEditRuntime(comptime App: type) type {
         pub fn catalogMenuOwnsComposer(app: *App) bool {
             const input = &app.input_runtime;
             if (input.effort_menu.active or input.help_menu.active or input.settings_menu.active) return true;
-            if (comptime @hasField(@TypeOf(app.input_runtime), "usage_menu")) {
-                if (input.usage_menu.active) return true;
-            }
             if (comptime @hasField(App, "model_cache")) {
                 if (app.model_cache.menu.active) return true;
             }

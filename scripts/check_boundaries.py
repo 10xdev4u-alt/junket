@@ -271,7 +271,6 @@ THREAD_STARTS_BEFORE: tuple[tuple[str, str], ...] = (
     ("src/gateway/stuck_lookup_testing.zig", "cancelOnceStuck"),
     ("src/napi_core_main.zig", "createRuntime"),
     ("src/tools/web/http_fetch.zig", "start"),
-    ("src/usage/usage.zig", "maybeStartLocked"),
 )
 
 

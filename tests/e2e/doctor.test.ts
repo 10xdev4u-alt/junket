@@ -3,7 +3,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { writeChatGptLogin, writeGrokLogin } from "./usage-fakes";
 import { createConfiguredProviderFixture } from "./fixtures/chat-completions";
 import { endPending, untilStopped } from "./fixtures/held-replies";
 import { join } from "node:path";
@@ -13,6 +12,38 @@ import { TmuxSession, tmuxAvailable } from "./tmux-helpers";
 const MODEL = "fake/doctor-model";
 const MODERN_FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
 const TIMEOUT = 40_000;
+
+function writePrivateLogin(home: string, name: string, value: object): void {
+  const fxDir = join(home, ".junket");
+  mkdirSync(fxDir, { recursive: true, mode: 0o700 });
+  chmodSync(fxDir, 0o700);
+  const path = join(fxDir, name);
+  writeFileSync(path, JSON.stringify(value) + "\n", { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
+function writeChatGptLogin(home: string, accountId = "acct_e2e"): void {
+  const claims = Buffer.from(JSON.stringify({
+    "https://api.openai.com/auth": { chatgpt_account_id: accountId },
+  })).toString("base64url");
+  writePrivateLogin(home, "chatgpt-auth.json", {
+    version: 1,
+    access_token: `header.${claims}.signature`,
+    refresh_token: "chatgpt-refresh",
+    expires_at_ms: Date.now() + 60 * 60 * 1000,
+    account_id: accountId,
+  });
+}
+
+function writeGrokLogin(home: string, accountId = "acct_grok_e2e"): void {
+  writePrivateLogin(home, "grok-auth.json", {
+    version: 1,
+    access_token: "grok-access-e2e",
+    refresh_token: "grok-refresh",
+    expires_at_ms: Date.now() + 60 * 60 * 1000,
+    account_id: accountId,
+  });
+}
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {

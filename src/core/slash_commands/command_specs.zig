@@ -26,7 +26,6 @@ pub const TopLevelKind = enum {
     sessions,
     @"resume",
     credits,
-    usage,
     replay,
     workspace,
     config,
@@ -59,7 +58,6 @@ pub const SlashKind = enum {
     permissions,
     allowlist,
     stats,
-    usage,
     undo,
     mcp,
     hook,
@@ -2599,7 +2597,7 @@ test "top-level help renders flags as compact aligned rows" {
     try std.testing.expect(lineContainsBoth(wide, "-r, --resume [last|<id>|<folder>]", "Pick a saved session, or resume the latest or an exact ID"));
     try std.testing.expect(std.mem.find(u8, wide, "Print the junket version and exit\n\nExamples:") != null);
     try std.testing.expect(std.mem.find(u8, wide, "List available models\n\n  teams") != null);
-    try std.testing.expect(std.mem.find(u8, wide, "Show Vercel AI Gateway credits\n\n  usage") != null);
+    try std.testing.expect(std.mem.find(u8, wide, "Show Vercel AI Gateway credits\n\n  status") != null);
     try expectAllLinesFit(narrow, 60);
 }
 
@@ -2753,7 +2751,7 @@ test "top-level slash completion metadata is complete" {
 test "slash completion categories follow canonical entries" {
     const registry = testSlashRegistry();
     try std.testing.expectEqual(SlashPresentationCategory.general, nthSlashCompletionCategory(registry, "/he", 0).?);
-    try std.testing.expectEqual(SlashPresentationCategory.account, nthSlashCompletionCategory(registry, "/us", 0).?);
+    try std.testing.expectEqual(SlashPresentationCategory.account, nthSlashCompletionCategory(registry, "/lo", 0).?);
     try std.testing.expectEqualStrings("General", SlashPresentationCategory.general.label());
     try std.testing.expect(nthSlashCompletionCategory(registry, "/permissions ", 0) == null);
 }
@@ -2779,7 +2777,7 @@ test "/theme completes the app's theme list with its descriptions" {
 test "help catalog groups visible commands and searches all command metadata" {
     const registry = testSlashRegistry();
 
-    try std.testing.expectEqual(@as(usize, 44), helpCatalogCount(registry, ""));
+    try std.testing.expectEqual(@as(usize, 43), helpCatalogCount(registry, ""));
     try std.testing.expectEqualStrings("/help", registry.commandText(helpCatalogSpecAt(registry, "", 0).?.*));
     try std.testing.expectEqual(@as(usize, 5), helpCatalogCategoryCount(registry, "", .general));
     try std.testing.expectEqual(@as(usize, 4), helpCatalogCount(registry, "appearance"));

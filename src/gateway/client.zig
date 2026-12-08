@@ -24,13 +24,11 @@ const sse = @import("sse.zig");
 const tool_call_ids = @import("tool_call_ids.zig");
 const request_deadlines = @import("request_deadlines.zig");
 const json_depth = @import("../core/shared/json_depth.zig");
-const host_stream_provider = @import("host_stream_provider.zig");
 const open_job = @import("../core/shared/open_job.zig");
 const text_utils = @import("../core/shared/text_utils.zig");
 const durable_model = @import("../core/shared/durable_model.zig");
 const gateway_base_url = @import("../core/shared/gateway_base_url.zig");
 const raw_answer_testing = @import("raw_answer_testing.zig");
-const host_transport_testing = @import("host_transport_testing.zig");
 
 pub fn isRetryableGatewayError(err: anyerror) bool {
     return err == error.HttpConnectionClosing or
@@ -325,178 +323,6 @@ pub const StreamResult = struct {
 pub const ProviderAttemptOwner = enum {
     transport,
     agent,
-};
-
-const usage_response_max_bytes: usize = 1024 * 1024;
-const usage_request_timeout_ms: i64 = 15_000;
-
-/// The provider account a usage GET names, with the headers that provider
-/// expects.
-pub const UsageAccount = union(enum) {
-    none,
-    /// ChatGPT, for Codex: `chatgpt-account-id`.
-    chatgpt: []const u8,
-    /// The Grok CLI proxy: `x-userid`.
-    grok: []const u8,
-};
-
-/// One bounded GET for usage. `gateway_team` sends the AI Gateway team
-/// header; `account` sends a provider's account headers. Redirects are
-/// refused, so the bearer never leaves the URL's origin.
-pub fn fetchUsageGet(
-    alloc: std.mem.Allocator,
-    bearer: []const u8,
-    gateway_team: ?[]const u8,
-    account: UsageAccount,
-    url: []const u8,
-    cancel_flag: *std.atomic.Value(bool),
-) !GetResult {
-    var operation = UsageGetOperation{
-        .alloc = alloc,
-        .bearer = bearer,
-        .gateway_team = gateway_team,
-        .account = account,
-        .url = url,
-    };
-    return runBoundedHttpOperation(
-        GetResult,
-        alloc,
-        cancel_flag,
-        std.Io.Clock.Timestamp.fromNow(io_mod.getIo(), .{
-            .clock = .awake,
-            .raw = .fromMilliseconds(usage_request_timeout_ms),
-        }),
-        &operation,
-    );
-}
-
-/// The same GET as `fetchUsageGet`, through a host transport instead of
-/// junket's own HTTP client: the JS host in WebAssembly, which cannot open
-/// sockets. Pulses `cooperative_pulse` while the host has nothing ready.
-/// Redirects are the host's: `fetch` follows them and drops `authorization`
-/// when one leaves the origin.
-pub fn fetchUsageGetThroughHost(
-    alloc: std.mem.Allocator,
-    transport: host_stream_provider.Transport,
-    bearer: []const u8,
-    gateway_team: ?[]const u8,
-    account: UsageAccount,
-    url: []const u8,
-    cancel_flag: *std.atomic.Value(bool),
-    cooperative_pulse: ?agent_stream_provider.CooperativePulse,
-) !GetResult {
-    const authorization = try secret.allocPrint(alloc, "Bearer {s}", .{bearer});
-    defer secret.zeroAndFree(alloc, authorization);
-    var headers_buf: [5]std.http.Header = undefined;
-    headers_buf[0] = .{ .name = "authorization", .value = authorization };
-    const extra = usageExtraHeaders(headers_buf[1..5], gateway_team, account);
-    const response = host_stream_provider.getBounded(
-        alloc,
-        transport,
-        url,
-        headers_buf[0 .. 1 + extra.len],
-        usage_response_max_bytes,
-        cancel_flag,
-        std.Io.Clock.Timestamp.fromNow(io_mod.getIo(), .{
-            .clock = .awake,
-            .raw = .fromMilliseconds(usage_request_timeout_ms),
-        }),
-        cooperative_pulse,
-    ) catch |err| switch (err) {
-        error.ResponseTooLarge => return error.UsageResponseTooLarge,
-        else => return err,
-    };
-    return .{ .status = response.status, .body = response.body };
-}
-
-/// The headers a usage GET sends besides `authorization`: the AI Gateway
-/// team, or the provider account. Borrows from the arguments.
-fn usageExtraHeaders(buf: *[4]std.http.Header, gateway_team: ?[]const u8, account: UsageAccount) []const std.http.Header {
-    _ = gateway_team;
-    var count: usize = 0;
-    switch (account) {
-        .none => {},
-        .chatgpt => |id| {
-            buf[count] = .{ .name = "chatgpt-account-id", .value = id };
-            buf[count + 1] = .{ .name = "originator", .value = "fx" };
-            count += 2;
-        },
-        // The proxy reads a subscription token only with the Grok CLI's
-        // token-auth marker, the same one junket's Grok requests send.
-        .grok => |id| {
-            buf[count] = .{ .name = "X-XAI-Token-Auth", .value = "xai-grok-cli" };
-            buf[count + 1] = .{ .name = "x-userid", .value = id };
-            buf[count + 2] = .{ .name = "x-grok-client-identifier", .value = "fx" };
-            count += 3;
-        },
-    }
-    return buf[0..count];
-}
-
-test "usage GETs send the team or provider account headers, whichever transport carries them" {
-    var buf: [4]std.http.Header = undefined;
-    try std.testing.expectEqual(@as(usize, 0), usageExtraHeaders(&buf, null, .none).len);
-    try std.testing.expectEqual(@as(usize, 0), usageExtraHeaders(&buf, "", .none).len);
-
-    try std.testing.expectEqual(@as(usize, 0), usageExtraHeaders(&buf, "team_example", .none).len);
-
-    const chatgpt = usageExtraHeaders(&buf, null, .{ .chatgpt = "account-example" });
-    try std.testing.expectEqual(@as(usize, 2), chatgpt.len);
-    try std.testing.expectEqualStrings("chatgpt-account-id", chatgpt[0].name);
-    try std.testing.expectEqualStrings("account-example", chatgpt[0].value);
-    try std.testing.expectEqualStrings("originator", chatgpt[1].name);
-
-    const grok = usageExtraHeaders(&buf, null, .{ .grok = "user-example" });
-    try std.testing.expectEqual(@as(usize, 3), grok.len);
-    try std.testing.expectEqualStrings("X-XAI-Token-Auth", grok[0].name);
-    try std.testing.expectEqualStrings("x-userid", grok[1].name);
-    try std.testing.expectEqualStrings("user-example", grok[1].value);
-    try std.testing.expectEqualStrings("x-grok-client-identifier", grok[2].name);
-}
-
-const UsageGetOperation = struct {
-    alloc: std.mem.Allocator,
-    bearer: []const u8,
-    gateway_team: ?[]const u8,
-    account: UsageAccount,
-    url: []const u8,
-
-    fn run(self: *@This()) !GetResult {
-        const uri = try std.Uri.parse(self.url);
-        const auth_header = try secret.allocPrint(self.alloc, "Bearer {s}", .{self.bearer});
-        defer secret.zeroAndFree(self.alloc, auth_header);
-        var extra_headers_buf: [4]std.http.Header = undefined;
-        var opened = try openRequestOnJob(.GET, uri, .{
-            .headers = .{
-                .accept_encoding = .omit,
-                .user_agent = .{ .override = user_agent },
-                .authorization = .{ .override = auth_header },
-            },
-            .extra_headers = usageExtraHeaders(&extra_headers_buf, self.gateway_team, self.account),
-            .redirect_behavior = .unhandled,
-        });
-        defer opened.deinit();
-        const req = &opened.request;
-        try req.sendBodiless();
-        if (req.connection) |conn| try conn.flush();
-
-        var response = try req.receiveHead(&.{});
-        var transfer_buffer: [16 * 1024]u8 = undefined;
-        const reader = response.reader(&transfer_buffer);
-        const body = reader.allocRemaining(
-            self.alloc,
-            .limited(usage_response_max_bytes),
-        ) catch |err| switch (err) {
-            error.StreamTooLong => return error.UsageResponseTooLarge,
-            error.ReadFailed => return bodyReadError(&response),
-            else => return err,
-        };
-        if (plainBodyCutOff(&response, body.len)) {
-            self.alloc.free(body);
-            return error.HttpBodyCutOff;
-        }
-        return .{ .status = response.head.status, .body = body };
-    }
 };
 
 pub fn fetchGatewayGetResult(alloc: std.mem.Allocator, api_key: ?[]const u8, path: []const u8) !GetResult {
@@ -11972,70 +11798,6 @@ test "fetchOnRequest reports a corrupt zstd answer larger than the loopback buff
     try std.testing.expectError(error.BadMagic, fetchZstdLoopbackAnswer(alloc, answer, &out));
 }
 
-test "usage GET reports a 200 body cut inside its Content-Length as cut off" {
-    const alloc = std.testing.allocator;
-    var server = try raw_answer_testing.AnswerServer.start(alloc, short_plain_answer);
-    const url = try server.url(alloc, "/v1/usage");
-    defer alloc.free(url);
-    var cancel = std.atomic.Value(bool).init(false);
-    const result = fetchUsageGet(alloc, "usage-key", null, .none, url, &cancel);
-    try server.finish();
-    try std.testing.expectError(error.HttpBodyCutOff, result);
-}
-
-test "usage GET returns a whole 200 body" {
-    const alloc = std.testing.allocator;
-    var server = try raw_answer_testing.AnswerServer.start(alloc, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"data\":[]}");
-    const url = try server.url(alloc, "/v1/usage");
-    defer alloc.free(url);
-    var cancel = std.atomic.Value(bool).init(false);
-    const result = fetchUsageGet(alloc, "usage-key", null, .none, url, &cancel);
-    try server.finish();
-    var fetched = try result;
-    defer fetched.deinit(alloc);
-    try std.testing.expectEqual(std.http.Status.ok, fetched.status);
-    try std.testing.expectEqualStrings("{\"data\":[]}", fetched.body);
-}
-
-test "usage GET keeps the status of a 503 whose body is short" {
-    const alloc = std.testing.allocator;
-    var server = try raw_answer_testing.AnswerServer.start(alloc, "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n{\"error\":");
-    const url = try server.url(alloc, "/v1/usage");
-    defer alloc.free(url);
-    var cancel = std.atomic.Value(bool).init(false);
-    const result = fetchUsageGet(alloc, "usage-key", null, .none, url, &cancel);
-    try server.finish();
-    var fetched = try result;
-    defer fetched.deinit(alloc);
-    try std.testing.expectEqual(std.http.Status.service_unavailable, fetched.status);
-}
-
-test "usage GET reports a chunked answer cut before its last chunk as HttpChunkTruncated" {
-    const alloc = std.testing.allocator;
-    var server = try raw_answer_testing.AnswerServer.start(alloc, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nb\r\n{\"data\":[]}\r\n");
-    const url = try server.url(alloc, "/v1/usage");
-    defer alloc.free(url);
-    var cancel = std.atomic.Value(bool).init(false);
-    const result = fetchUsageGet(alloc, "usage-key", null, .none, url, &cancel);
-    try server.finish();
-    try std.testing.expectError(error.HttpChunkTruncated, result);
-}
-
-test "usage GET through a host reports an answer over its size cap as too large" {
-    const alloc = std.testing.allocator;
-    const body = try alloc.alloc(u8, usage_response_max_bytes + 1);
-    defer alloc.free(body);
-    @memset(body, 'x');
-    const responses = [_]host_transport_testing.FakeTransport.Response{.{ .status = 200, .body = body }};
-    var fake: host_transport_testing.FakeTransport = .{ .responses = &responses };
-    defer fake.deinit();
-    var cancel = std.atomic.Value(bool).init(false);
-    try std.testing.expectError(
-        error.UsageResponseTooLarge,
-        fetchUsageGetThroughHost(alloc, fake.transport(), "usage-key", null, .none, "https://usage.example.test/v1/usage", &cancel, null),
-    );
-}
-
 test "credits GET reports a 200 body cut inside its Content-Length as cut off" {
     const alloc = std.testing.allocator;
     var server = try raw_answer_testing.AnswerServer.start(alloc, short_plain_answer);
@@ -12643,56 +12405,6 @@ test "server error response preserves delivery ambiguity" {
 
 test "bounded gateway retry sleep uses the original absolute deadline" {
     try expectBoundedLoopbackTimeout(.retry_once, "{}", 2, 250, 0, 1500);
-}
-
-test "usage GET cancellation interrupts TLS setup" {
-    var fixture = try LoopbackGatewayFixture.init(.tls_handshake_stall, 1500);
-    defer fixture.deinit();
-    try fixture.start();
-    try std.testing.expect(fixture.waitForAcceptStart(5000));
-    const url = try std.testing.allocator.print(
-        "https://127.0.0.1:{d}/v1/report",
-        .{fixture.port()},
-    );
-    defer std.testing.allocator.free(url);
-
-    var cancel_flag = std.atomic.Value(bool).init(false);
-    var request_done = std.atomic.Value(bool).init(false);
-    const Cancel = struct {
-        fn run(
-            server_fixture: *LoopbackGatewayFixture,
-            flag: *std.atomic.Value(bool),
-            done: *std.atomic.Value(bool),
-        ) void {
-            if (!server_fixture.waitForStageOrDone(done)) return;
-            LoopbackGatewayFixture.sleepBlocking(20);
-            if (!done.load(.seq_cst)) flag.store(true, .seq_cst);
-        }
-    };
-    const cancel_thread = try std.Thread.spawn(
-        .{},
-        Cancel.run,
-        .{ &fixture, &cancel_flag, &request_done },
-    );
-    const started = std.Io.Clock.Timestamp.now(io_mod.getIo(), .awake);
-    const result = fetchUsageGet(
-        std.testing.allocator,
-        "test-key",
-        null,
-        .none,
-        url,
-        &cancel_flag,
-    );
-    const elapsed_ms = started.durationTo(
-        std.Io.Clock.Timestamp.now(io_mod.getIo(), .awake),
-    ).raw.toMilliseconds();
-    request_done.store(true, .seq_cst);
-    cancel_thread.join();
-    fixture.deinit();
-
-    try std.testing.expectError(error.Cancelled, result);
-    try waitForOwnClientOpenJobs();
-    try std.testing.expect(elapsed_ms < 1000);
 }
 
 test "gateway retry sleep rejects cancellation before waiting" {
@@ -14105,16 +13817,6 @@ fn cancelDuringStuckLookup(comptime expected: anyerror, fetch: anytype) !i64 {
     const started = std.Io.Clock.Timestamp.now(io_mod.getIo(), .awake);
     try std.testing.expectError(expected, fetch.run(&cancel));
     return elapsedMsSince(started);
-}
-
-test "a usage GET stops at once when cancelled during a lookup that hangs" {
-    const Fetch = struct {
-        fn run(_: @This(), cancel: *std.atomic.Value(bool)) !GetResult {
-            return fetchUsageGet(std.testing.allocator, "usage-key", null, .none, "https://usage.stuck-lookup.test/v1/usage", cancel);
-        }
-    };
-    const elapsed_ms = try cancelDuringStuckLookup(error.Cancelled, Fetch{});
-    try std.testing.expect(elapsed_ms < 1_000);
 }
 
 test "a credits GET stops at once when cancelled during a lookup that hangs" {

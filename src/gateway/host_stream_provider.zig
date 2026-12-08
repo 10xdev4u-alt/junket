@@ -861,7 +861,7 @@ test "a host GET waits for its status and body while pulsing, then closes" {
     const response = try getBounded(
         std.testing.allocator,
         host.transport(),
-        "https://usage.example.test/v1/report",
+        "https://host.example.test/v1/data",
         &.{.{ .name = "authorization", .value = "Bearer test-key" }},
         64,
         &cancel_flag,
@@ -904,7 +904,7 @@ test "a host GET stops on cancellation, on a failed status and at its deadline" 
         try std.testing.expectError(case.expected, getBounded(
             std.testing.allocator,
             host.transport(),
-            "https://usage.example.test/v1/report",
+            "https://host.example.test/v1/data",
             &.{},
             64,
             &cancel_flag,
@@ -918,7 +918,7 @@ test "a host GET stops on cancellation, on a failed status and at its deadline" 
 }
 
 test "a host GET over its limit reports ResponseTooLarge" {
-    const url = "https://usage.example.test/v1/report";
+    const url = "https://host.example.test/v1/data";
     var cancel_flag = std.atomic.Value(bool).init(false);
     var bounded_host: ScriptedGet = .{ .chunks = &.{ "hello ", "world" } };
     try std.testing.expectError(error.ResponseTooLarge, getBounded(std.testing.allocator, bounded_host.transport(), url, &.{}, 5, &cancel_flag, null, null));

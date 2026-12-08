@@ -83,8 +83,6 @@ const hooks_host = @import("../hooks_host/hooks_host.zig");
 const hook_verbs = @import("hook_verbs.zig");
 const tool_set_contract = @import("../tooling/tool_set.zig");
 const workspace_commands = @import("../workspace/workspace_commands.zig");
-const usage = @import("../../usage/usage.zig");
-const usage_host = @import("../app/usage_host.zig");
 
 const slack_install = @import("../slack/install.zig");
 const Allocator = std.mem.Allocator;
@@ -114,7 +112,6 @@ pub const Command = union(enum) {
     sessions: []const [:0]const u8,
     resume_session: ResumeInvocation,
     credits: []const [:0]const u8,
-    usage: []const [:0]const u8,
     replay: []const [:0]const u8,
     workspace: []const [:0]const u8,
     config: []const [:0]const u8,
@@ -414,11 +411,6 @@ const SessionListOptions = struct {
     live: bool = false,
     /// The first paging flag given, which `--live` refuses.
     paging_flag: ?[]const u8 = null,
-};
-
-const UsageOptions = struct {
-    format: output_contracts.OutputFormat = .text,
-    period: usage.Period = .month,
 };
 
 const WorkspaceOptions = struct {
@@ -928,9 +920,6 @@ pub fn parse(command_catalog: CommandCatalog, args: []const [:0]const u8) Comman
         't' => {
             if (command_specs.matchesTopLevel(command_catalog, command, .teams)) return .{ .teams = args[1..] };
         },
-        'u' => {
-            if (command_specs.matchesTopLevel(command_catalog, command, .usage)) return .{ .usage = args[1..] };
-        },
         'w' => {
             if (command_specs.matchesTopLevel(command_catalog, command, .workspace)) return .{ .workspace = args[1..] };
         },
@@ -1046,6 +1035,7 @@ pub fn parseInteractiveLaunch(
             .unknown_flag => return error.UnknownLaunchFlag,
             .command_typo => return error.UnknownCommandTypo,
             .removed_setup => return error.RemovedSetupCommand,
+            .removed_usage => return error.RemovedUsageCommand,
             .prompt => {
                 // Read the whole line again so launch flags may also follow
                 // the prompt, as in `junket "fix the bug" --model x`.
@@ -1108,16 +1098,20 @@ const LaunchWord = enum {
     command_typo,
     /// `junket setup`, a removed spelling that names its replacement.
     removed_setup,
+    /// `junket usage`, a removed command.
+    removed_usage,
     prompt,
 };
 
 /// Decides what plain `junket` does with a first argument that isn't a command.
 const removed_setup_word = "setup";
+const removed_usage_word = "usage";
 
 fn classifyLaunchWord(command_catalog: CommandCatalog, word: []const u8) LaunchWord {
     // `junket -- "-x"` lets a prompt start with a dash.
     if (std.mem.eql(u8, word, "--")) return .prompt;
     if (std.mem.eql(u8, word, removed_setup_word)) return .removed_setup;
+    if (std.mem.eql(u8, word, removed_usage_word)) return .removed_usage;
     if (word.len > 0 and word[0] == '-') {
         if (isVersionFlag(word)) return .command_line;
         if (isPrintFlag(word)) return .print_flag;
@@ -1504,8 +1498,8 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
 
 /// Watches stdout while a CLI command waits on requests: the sign-in refresh,
 /// the model list, and the team's credits of `junket login` and `junket provider`,
-/// the sign-in refresh and the list or lookup of `junket models`, `junket credits`,
-/// and `junket usage`, the team list and checks of `junket teams`, and the checks of
+/// the sign-in refresh and the list or lookup of `junket models` and `junket credits`,
+/// the team list and checks of `junket teams`, and the checks of
 /// `junket doctor`. When the terminal hangs up, it sets `cancel`,
 /// which the requests watch, so the command exits 129 quietly instead of
 /// waiting out a request that hangs (`tests/tla/cli_hangup/CliHangup.tla`
@@ -2754,69 +2748,6 @@ fn runNonInteractiveWithDeps(
             }
             try writeFormattedOutput(deps, text, opts.format);
             return .handled_success;
-        },
-        .usage => |rest| {
-            const opts = parseUsageArgs(rest) catch |err| {
-                try writeUsageOrJsonError(alloc, cfg.command_catalog, deps, .usage, "usage", err, rest);
-                return usage_failure;
-            };
-            const home = io_mod.homeDir() orelse {
-                try writeUsageCommandFailure(alloc, deps, error.HomeNotSet, opts.format);
-                return .handled_failure;
-            };
-            var hangup_watch: StdoutHangupWatch = .{};
-            hangup_watch.start();
-            defer hangup_watch.stop();
-            var sign_in_transport = hangup_watch.signInTransport(cfg.gateway_provider.oauth_transport);
-            var startup = (if (cfg.auth_mode == .host_managed)
-                deps.load_startup_state_with_auth_mode(
-                    alloc,
-                    sign_in_transport.provider(),
-                    cfg.secret_store,
-                    cfg.default_model,
-                    cfg.default_agent_step_limit,
-                    cfg.auth_mode,
-                )
-            else
-                deps.load_startup_state(
-                    alloc,
-                    sign_in_transport.provider(),
-                    cfg.secret_store,
-                    cfg.default_model,
-                    cfg.default_agent_step_limit,
-                )) catch |err| {
-                if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
-                try writeUsageCommandFailure(alloc, deps, err, opts.format);
-                return .handled_failure;
-            };
-            defer startup.deinit(alloc);
-            // The terminal hung up while a sign-in refresh waited: junket exits
-            // quietly before it asks for the usage.
-            if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
-
-            var dashboard = usage.Dashboard.init(alloc, usage_host.host(home));
-            defer dashboard.deinit();
-            var label_buf: usage_host.LabelBuffer = undefined;
-            if (startup.credential) |c| {
-                if (usage_host.fromCredential(c, &label_buf)) |credential| {
-                    dashboard.open(credential);
-                } else {
-                    dashboard.openUnavailable(.unsupported_provider);
-                }
-            } else {
-                dashboard.openUnavailable(.no_gateway_sign_in);
-            }
-            dashboard.waitForFetchUnless(&hangup_watch.hung_up);
-            // The terminal hung up while the usage loaded: junket cancelled the
-            // fetch and exits quietly.
-            if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
-            hangup_watch.stop();
-            var snapshot = try dashboard.snapshot(alloc);
-            defer snapshot.deinit();
-            const text = try (output_contracts.UsageSnapshot{ .snapshot = &snapshot, .period = opts.period }).render(alloc, opts.format);
-            defer alloc.free(text);
-            try writeFormattedOutput(deps, text, opts.format);
-            return if (snapshot.status == .ready) .handled_success else .handled_failure;
         },
         .completion => |rest| {
             const shell = if (rest.len == 1) completion.parseShell(rest[0]) else null;
@@ -4185,7 +4116,6 @@ fn parsedOptions(kind: TopLevelKind) ?command_specs.PackedOptionList {
         .sessions => builtin_commands.sessions_options,
         .login => builtin_commands.login_options,
         .logout => builtin_commands.google_logout_options,
-        .usage => builtin_commands.usage_options,
         .workspace => builtin_commands.workspace_options,
         .hook => builtin_commands.hook_parse_options,
         .config => builtin_commands.config_parse_options,
@@ -4238,37 +4168,6 @@ test "a doctor usage error names the flag that is wrong, not --fix" {
     defer alloc.free(problem);
     try std.testing.expect(std.mem.find(u8, problem, "--bogus") != null);
     try std.testing.expect(std.mem.find(u8, problem, "--fix") == null);
-}
-
-fn writeUsageCommandFailure(
-    alloc: Allocator,
-    deps: RunDeps,
-    err: anyerror,
-    format: output_contracts.OutputFormat,
-) !void {
-    const message = usageFailureMessage(err);
-    if (format == .json) {
-        return writeJsonCommandFailure(
-            alloc,
-            deps,
-            "usage",
-            err,
-            message,
-        );
-    }
-    try writeStderr(deps, "junket usage: ");
-    try writeStderr(deps, message);
-    try writeStderr(deps, "\n");
-}
-
-fn usageFailureMessage(err: anyerror) []const u8 {
-    return switch (err) {
-        error.HomeNotSet => io_mod.no_home_dir_reason,
-        error.DurablePathUnsafe,
-        error.PrivateStatePermissionsUnsupported,
-        => "the ~/.junket folder is unsafe",
-        else => "couldn't load the junket profile",
-    };
 }
 
 fn writeWorkspaceCommandError(
@@ -6231,32 +6130,6 @@ test "junket sessions --live reads through the shared parser and names the pagin
     try std.testing.expectError(error.InvalidLocalSurfaceArgs, parseSessionListArgs(&.{"--liv"}));
 }
 
-const UsageFlag = enum { period, json };
-const usage_flag_ids = cli_flags.idTable(UsageFlag, builtin_commands.usage_options);
-
-fn parseUsageArgs(args: []const [:0]const u8) !UsageOptions {
-    var options = UsageOptions{};
-    var parser: cli_flags.Parser = .init(builtin_commands.usage_options, args);
-    while (parser.next() catch return error.InvalidUsageArgs) |item| switch (item) {
-        .positional => return error.InvalidUsageArgs,
-        .option => |match| switch (usage_flag_ids[match.index].?) {
-            .period => {
-                const period = match.value.?;
-                options.period = if (std.mem.eql(u8, period, "today"))
-                    .today
-                else if (std.mem.eql(u8, period, "7d"))
-                    .days_7
-                else if (std.mem.eql(u8, period, "month"))
-                    .month
-                else
-                    return error.InvalidUsageArgs;
-            },
-            .json => options.format = .json,
-        },
-    };
-    return options;
-}
-
 fn parseSessionListCursor(raw: []const u8) !session_store.ResumableSessionContinuation {
     if (raw.len == 0 or raw.len > 320) return error.InvalidLocalSurfaceArgs;
     var fields = std.mem.splitScalar(u8, raw, ':');
@@ -6489,6 +6362,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
         error.RemovedResumeIdFlag => "junket session resume: --id was removed; use junket session resume <id>\n",
         error.RemovedResumeLastFlag => "junket session resume: --resume --last was removed; use junket session resume last\n",
         error.RemovedSetupCommand => "junket: junket setup was removed; use junket login google --api-key\n",
+        error.RemovedUsageCommand => "junket: junket usage was removed; /status shows token counts and junket credits shows the gateway balance\n",
         else => null,
     };
 }
@@ -6671,10 +6545,6 @@ test "parse recognizes every top-level command and preserves unknown commands" {
         .credits => |rest| try std.testing.expectEqual(@as(usize, 1), rest.len),
         else => return error.TestExpectedEqual,
     }
-    switch (parse(command_catalog, &.{ @constCast("usage"), @constCast("--period"), @constCast("24h") })) {
-        .usage => |rest| try std.testing.expectEqual(@as(usize, 2), rest.len),
-        else => return error.TestExpectedEqual,
-    }
     switch (parse(command_catalog, &.{ @constCast("replay"), @constCast("tape") })) {
         .replay => |rest| try std.testing.expectEqual(@as(usize, 1), rest.len),
         else => return error.TestExpectedEqual,
@@ -6697,36 +6567,6 @@ test "help aliases route to help" {
     const command_catalog = testCommandCatalog();
     try std.testing.expectEqual(Command.help, parse(command_catalog, &.{@constCast("--help")}));
     try std.testing.expectEqual(Command.help, parse(command_catalog, &.{@constCast("-h")}));
-}
-
-test "usage arguments accept today, 7d or 30d and one JSON flag" {
-    const defaults = try parseUsageArgs(&.{});
-    try std.testing.expectEqual(usage.Period.month, defaults.period);
-    try std.testing.expectEqual(output_contracts.OutputFormat.text, defaults.format);
-
-    const selected = try parseUsageArgs(&.{
-        @constCast("--json"),
-        @constCast("--period"),
-        @constCast("7d"),
-    });
-    try std.testing.expectEqual(usage.Period.days_7, selected.period);
-    try std.testing.expectEqual(usage.Period.today, (try parseUsageArgs(&.{ @constCast("--period"), @constCast("today") })).period);
-    try std.testing.expectEqual(output_contracts.OutputFormat.json, selected.format);
-
-    for ([_][]const [:0]const u8{
-        &.{@constCast("--period")},
-        &.{ @constCast("--period"), @constCast("session") },
-        &.{ @constCast("--period"), @constCast("24h") },
-        &.{@constCast("--period=")},
-        &.{@constCast("--json=1")},
-        &.{@constCast("30d")},
-    }) |invalid| {
-        try std.testing.expectError(error.InvalidUsageArgs, parseUsageArgs(invalid));
-    }
-
-    const last = try parseUsageArgs(&.{ "--period", "today", "--period=7d", "--json", "--json" });
-    try std.testing.expectEqual(usage.Period.days_7, last.period);
-    try std.testing.expectEqual(output_contracts.OutputFormat.json, last.format);
 }
 
 test "global launch modifiers preserve repeatable context limits before the command" {
@@ -7366,6 +7206,27 @@ test "removed setup exits 2 with a hint that names its replacement, without a te
     try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
 }
 
+test "removed usage exits 2 with a hint that names what replaced it, without a terminal" {
+    var capture = CaptureOutput.init(std.testing.allocator);
+    defer capture.deinit();
+    var cfg = testConfig();
+    cfg.secret_store = capture.secretStore();
+
+    const result = try runIfRequestedWithDeps(
+        std.testing.allocator,
+        &.{@constCast("usage")},
+        cfg,
+        capture.deps(),
+    );
+
+    switch (result) {
+        .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
+        else => return error.TestExpectedEqual,
+    }
+    try std.testing.expectEqualStrings("junket: junket usage was removed; /status shows token counts and junket credits shows the gateway balance\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("", capture.stdout.written());
+}
+
 test "parse resume args accepts an operand on the top-level resume flag" {
     var target = try parseResumeArgs(std.testing.allocator, &.{
         @constCast("--resume"),
@@ -7589,7 +7450,7 @@ test "top-level MCP approve runs without interactive startup" {
     try std.testing.expectEqualStrings("No project server named fixture in .mcp.json.\n", capture.stderr.written());
 }
 
-test "top-level MCP and usage treat a relative HOME as unset" {
+test "top-level MCP treats a relative HOME as unset" {
     const alloc = std.testing.allocator;
     var environ = std.process.Environ.Map.init(alloc);
     defer environ.deinit();
@@ -7600,7 +7461,6 @@ test "top-level MCP and usage treat a relative HOME as unset" {
 
     const commands = [_][]const [:0]u8{
         &.{ @constCast("mcp"), @constCast("add"), @constCast("probe"), @constCast("/bin/echo") },
-        &.{@constCast("usage")},
     };
     for (commands) |argv| {
         var capture = CaptureOutput.init(alloc);

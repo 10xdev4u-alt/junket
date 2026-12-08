@@ -27,7 +27,7 @@ pub const composeDividerRow = row_text.composeDividerRow;
 pub const appendClipped = row_text.appendClipped;
 pub const appendAbsoluteColumn = row_text.appendAbsoluteColumn;
 
-pub const PickerKind = enum { model_stage, copy_stage, provider_stage, models, effort, file, slash, skills, help, settings, sessions, fork, agents, mcp, usage, auth };
+pub const PickerKind = enum { model_stage, copy_stage, provider_stage, models, effort, file, slash, skills, help, settings, sessions, fork, agents, mcp, auth };
 pub const CappedInputRows = struct {
     row_limit: usize,
     total_lines: u16,
@@ -878,34 +878,6 @@ pub fn composeCompactCommandMenuHintRow(
         },
     };
     return composeVariantHintRow(alloc, width, false, &variants);
-}
-
-pub fn composeUsageMenuHintRow(
-    alloc: Allocator,
-    width: u16,
-    ctrl_c_pending: bool,
-    usage_menu: render_input.UsageMenuProjection,
-) !std.ArrayList(u8) {
-    const variants: []const []const u8 = if (!render_input.usageShowsTables(usage_menu)) &.{
-        "esc close",
-        "esc",
-    } else if (render_input.usageCodexHasPeriods(usage_menu)) &.{
-        "↑↓ navigate     tab period     ctrl+r refresh     esc close",
-        "↑↓ move  tab period  ctrl+r  esc",
-        "tab  ctrl+r  esc",
-    } else if (render_input.usageIsPlan(usage_menu)) &.{
-        "ctrl+r refresh     esc close",
-        "ctrl+r  esc",
-    } else if (usage_menu.detail) &.{
-        "↑↓ next model     esc back     ctrl+r refresh",
-        "↑↓ model  esc back  ctrl+r",
-        "↑↓  esc  ctrl+r",
-    } else &.{
-        "↑↓ navigate     tab period     enter detail     ctrl+r refresh     esc close",
-        "↑↓ move  tab period  enter detail  ctrl+r  esc",
-        "↑↓  enter  tab  ctrl+r  esc",
-    };
-    return composeVariantHintRow(alloc, width, ctrl_c_pending, variants);
 }
 
 const CatalogTabKind = enum {

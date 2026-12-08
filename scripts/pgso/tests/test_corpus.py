@@ -75,7 +75,6 @@ VERIFICATION_E2E_TESTS = (
     "tui-composer-edit-contracts.test.ts",
     "tui-permissions-panel.test.ts",
     "tui-effort-menu.test.ts",
-    "tui-usage.test.ts",
     "tui-decision-prompts.test.ts",
     "poisoned-repository.test.ts",
     "tui-file-picker.test.ts",

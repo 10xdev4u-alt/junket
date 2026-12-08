@@ -45,8 +45,6 @@ const credentials = @import("core/auth/credentials.zig");
 const secret = @import("core/auth/secret.zig");
 const model_cache_runtime = @import("core/app/model_cache_runtime.zig");
 const personal_shortcut_runtime = @import("core/app/personal_shortcut_runtime.zig");
-const usage = @import("usage/usage.zig");
-const usage_host = @import("core/app/usage_host.zig");
 const credits_lookup = @import("core/gateway/credits_lookup.zig");
 const app_auth_runtime = @import("core/app/app_auth_runtime.zig");
 const app_host_config_runtime = @import("core/app/app_host_config_runtime.zig");
@@ -622,8 +620,6 @@ const App = struct {
     model_cache: model_cache_runtime.Runtime = model_cache_runtime.Runtime.init(std.heap.c_allocator, "/coding-agent/v1/models"),
     /// Personal keyboard shortcuts from the profile, reloaded at turn ends.
     personal_shortcuts: personal_shortcut_runtime.State = .{},
-    /// Replaced in `init` with the real home directory.
-    usage_dashboard: usage.Dashboard = usage.Dashboard.init(std.heap.c_allocator, usage_host.unset),
     /// The `/credits` lookup in flight, if any.
     credits_lookup: credits_lookup.Lookup = .{},
     workspace_root: []u8 = &.{},
@@ -776,7 +772,6 @@ const App = struct {
         var app = Self{
             .alloc = alloc,
             .auth = undefined,
-            .usage_dashboard = undefined,
             .input_runtime = undefined,
             .shell = TranscriptRuntime.init(),
             .lifecycle_runtime = hooks.Runtime.init(alloc),
@@ -793,10 +788,6 @@ const App = struct {
             app_oauth_transport,
             app_secret_store,
             auth_mode,
-        );
-        app.usage_dashboard = usage.Dashboard.init(
-            std.heap.c_allocator,
-            usage_host.host(io_mod.homeDir() orelse ""),
         );
         app_session_runtime.Persistence.initInto(&app.main_agent.session_persistence);
         InputRuntime.initInto(&app.input_runtime);
@@ -932,11 +923,6 @@ const App = struct {
     pub fn rebindAfterInit(self: *App, agent: *agents.Agent) void {
         SessionAppRuntime.rebindAfterMove(self, agent);
         self.auth.picker_opening = .{ .context = self, .run = closeQueryMenusForAuthPicker };
-        // The WebAssembly terminal runs `/usage` fetches in its event loop,
-        // which they pulse through the app while they wait.
-        if (comptime host_target.is_wasm) {
-            self.usage_dashboard.host = usage_host.cooperativeHost(App, self, self.usage_dashboard.host.home);
-        }
     }
 
     pub fn setNotificationPreferences(
@@ -1088,8 +1074,7 @@ const App = struct {
         WorkerAppRuntime.settleFinishedPromptsForShutdown(self, main_agent) catch |err| {
             SessionAppRuntime.recordShutdownFailure(main_agent, err);
         };
-        // Cancel a /usage or /credits fetch in flight before shutdown continues.
-        self.usage_dashboard.deinit();
+        // Cancel a /credits fetch in flight before shutdown continues.
         self.credits_lookup.leaveForExit();
         InputSubmitRuntime.clearPendingSubmission(self, main_agent, "shutdown");
         InputSubmitRuntime.discardLaunchPrompt(self, "shutdown");
@@ -1194,7 +1179,6 @@ const App = struct {
         main_agent.monitors.deinit();
         self.clipboard_read.deinit(self.alloc);
         self.model_cache.deinit();
-        self.usage_dashboard.deinit();
         self.credits_lookup.deinit();
         InputSubmitRuntime.clearPendingSubmission(self, main_agent, "shutdown");
         InputSubmitRuntime.discardLaunchPrompt(self, "shutdown");
@@ -1481,8 +1465,7 @@ const App = struct {
         const session_loading = session_picker.isLoading() or
             (session_picker.active and session_picker.loading_more) or
             self.screenAgent().session_persistence.session_picker_open.busy();
-        return self.input_runtime.usage_menu.active or
-            file_listing_in_flight or
+        return file_listing_in_flight or
             model_loading or
             mcp_loading or
             session_loading;
@@ -3672,9 +3655,6 @@ const App = struct {
         if (try app_commands.Handlers(App).collectHeldModelQueryFacts(self, self.screenAgent())) {
             RenderAppRuntime.requestActiveSurfaceFrame(self, .footer);
         }
-        if (try app_commands.Handlers(App).collectUsageDashboardFacts(self)) {
-            RenderAppRuntime.requestActiveSurfaceFrame(self, .footer);
-        }
         if (try app_commands.Handlers(App).collectInfoPanelFacts(self)) {
             RenderAppRuntime.requestActiveSurfaceFrame(self, .footer);
         }
@@ -4844,8 +4824,6 @@ fn needsEarlyThreadedIo(args: []const [:0]const u8) bool {
         std.mem.eql(u8, command, "models") or
         std.mem.eql(u8, command, "credits") or
         std.mem.eql(u8, command, "balance") or
-        // Reads AI Gateway usage reports over HTTP with a deadline.
-        std.mem.eql(u8, command, "usage") or
         // `add` and `update` run git, and starting a program allocates.
         std.mem.eql(u8, command, "mod") or
         std.mem.eql(u8, command, "mods");
@@ -4857,7 +4835,6 @@ test "auth commands use early threaded io" {
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "logout")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "teams")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "provider")}));
-    try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "usage")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{ @as([:0]const u8, "mod"), "add", "https://example.com/glm.git" }));
     try std.testing.expect(needsEarlyThreadedIo(&.{ @as([:0]const u8, "mods"), "update" }));
 }
@@ -6179,8 +6156,6 @@ test {
     _ = @import("core/app/app_hook_gate_runtime.zig");
     _ = @import("core/app/app_callbacks.zig");
     _ = @import("core/app/app_commands.zig");
-    _ = @import("core/app/usage_host.zig");
-    _ = @import("usage/usage.zig");
     _ = credits_lookup;
     _ = @import("core/app/app_entry_runtime.zig");
     _ = @import("core/app/app_input_runtime.zig");
@@ -7583,31 +7558,6 @@ test "main's failed prompt on screen leaves a draft its history browsing set asi
     defer alloc.free(trace);
     try std.testing.expect(std.mem.find(u8, trace, "event=restore_failed_prompt_skipped reason=composer_occupied prompt_bytes=18") != null);
     try std.testing.expect(std.mem.find(u8, trace, "main failed prompt") == null);
-}
-
-test "main's failed prompt over /usage leaves a draft its history browsing set aside for Down" {
-    const alloc = std.testing.allocator;
-    var sink = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
-    defer sink.close(io_mod.getIo());
-    var app = App{ .alloc = alloc, .shell = .{ .stdout_file = sink } };
-    defer app.shell.deinit(alloc);
-    defer app.pacer.deinit(alloc);
-    defer app.input_runtime.deinit(alloc);
-
-    try app.input_runtime.composer_history.installTextEntries(alloc, &.{"history entry"});
-    try app.input_runtime.insertionState().insertSlice(alloc, "kept draft", .preserve);
-    try input_completion_runtime.CompletionRuntime(App).navigatePromptHistory(&app, &app.main_agent, -1);
-    try app.input_runtime.textReplacementState().replace(alloc, "");
-    // A personal shortcut opens /usage over the empty composer.
-    app.input_runtime.stashUsageDraft();
-    app.input_runtime.usage_menu.active = true;
-
-    try failPromptOnScreen(&app, "main failed prompt");
-    try std.testing.expect(!app.input_runtime.usage_menu.active);
-    try std.testing.expectEqualStrings("", app.input_runtime.edit_state.input.items);
-
-    try input_completion_runtime.CompletionRuntime(App).navigatePromptHistory(&app, &app.main_agent, 1);
-    try std.testing.expectEqualStrings("kept draft", app.input_runtime.edit_state.input.items);
 }
 
 test "main's failed prompt on screen drops a separator left pending from before" {
@@ -12960,36 +12910,25 @@ test "a subagent's Google API key prompt that opens over the agent list closes t
     try std.testing.expect(!app.auth.picker_active);
 }
 
-test "a worker's Google API key prompt closes /effort and /usage, which give back the draft they set aside" {
+test "a worker's Google API key prompt closes /effort, which gives back the draft it set aside" {
     const alloc = std.testing.allocator;
-    const Menu = enum { effort, usage };
-    for ([_]Menu{ .effort, .usage }) |menu| {
-        var sink = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
-        defer sink.close(io_mod.getIo());
-        var app = App{ .alloc = alloc, .shell = .{ .stdout_file = sink } };
-        defer app.shell.deinit(alloc);
-        defer app.pacer.deinit(alloc);
-        defer app.input_runtime.deinit(alloc);
-        try app.input_runtime.textReplacementState().replace(alloc, "keep my draft");
-        switch (menu) {
-            .effort => try app.input_runtime.openEffortMenu(alloc, "openai/gpt-5", .{}, .auto),
-            .usage => {
-                app.input_runtime.stashUsageDraft();
-                app.input_runtime.usage_menu.active = true;
-            },
-        }
-        try app.input_runtime.textReplacementState().replace(alloc, "lo");
-        const handlers = app_callbacks.Bindings(App).workerEventHandlers(&app.main_agent);
+    var sink = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
+    defer sink.close(io_mod.getIo());
+    var app = App{ .alloc = alloc, .shell = .{ .stdout_file = sink } };
+    defer app.shell.deinit(alloc);
+    defer app.pacer.deinit(alloc);
+    defer app.input_runtime.deinit(alloc);
+    try app.input_runtime.textReplacementState().replace(alloc, "keep my draft");
+    try app.input_runtime.openEffortMenu(alloc, "openai/gpt-5", .{}, .auto);
+    try app.input_runtime.textReplacementState().replace(alloc, "lo");
+    const handlers = app_callbacks.Bindings(App).workerEventHandlers(&app.main_agent);
 
-        try handlers.open_google_api_key_picker(handlers.ctx);
+    try handlers.open_google_api_key_picker(handlers.ctx);
 
-        try std.testing.expect(!app.input_runtime.effort_menu.active);
-        try std.testing.expect(!app.input_runtime.usage_menu.active);
-        try std.testing.expect(app.input_runtime.effort_menu_draft == null);
-        try std.testing.expect(app.input_runtime.usage_draft == null);
-        try std.testing.expect(app.auth.picker_active);
-        try std.testing.expectEqualStrings("/provider google api-key ", app.input_runtime.edit_state.input.items);
-    }
+    try std.testing.expect(!app.input_runtime.effort_menu.active);
+    try std.testing.expect(app.input_runtime.effort_menu_draft == null);
+    try std.testing.expect(app.auth.picker_active);
+    try std.testing.expectEqualStrings("/provider google api-key ", app.input_runtime.edit_state.input.items);
 }
 
 test "a worker's model picker that opens over /help closes it and sets the draft aside" {

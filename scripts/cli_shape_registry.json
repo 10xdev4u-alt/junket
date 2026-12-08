@@ -169,10 +169,6 @@
       "job": "test",
       "stability": "internal"
     },
-    "JUNKET_TEST_CHATGPT_ORIGIN": {
-      "job": "test",
-      "stability": "internal"
-    },
     "JUNKET_TEST_CANCEL_END_HELD": {
       "job": "test",
       "stability": "internal"
@@ -262,10 +258,6 @@
       "stability": "internal"
     },
     "JUNKET_TEST_GROK_ISSUER_URL": {
-      "job": "test",
-      "stability": "internal"
-    },
-    "JUNKET_TEST_GROK_ORIGIN": {
       "job": "test",
       "stability": "internal"
     },
@@ -474,10 +466,6 @@
       "stability": "internal"
     },
     "JUNKET_TEST_TERMINAL_WRITE_DELAY_MS": {
-      "job": "test",
-      "stability": "internal"
-    },
-    "JUNKET_TEST_USAGE_CLOCK_FILE": {
       "job": "test",
       "stability": "internal"
     },

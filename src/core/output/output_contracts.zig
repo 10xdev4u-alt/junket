@@ -20,7 +20,6 @@ const compactor = @import("../compactor/compactor.zig");
 const command_specs = @import("../slash_commands/command_specs.zig");
 const session_store = @import("../session/session_store.zig");
 const session_list_text = @import("session_list_text.zig");
-const usage = @import("../../usage/usage.zig");
 const local_time = @import("../shared/local_time.zig");
 const text_utils = @import("../shared/text_utils.zig");
 const display_width = @import("../shared/display_width.zig");
@@ -1231,358 +1230,6 @@ pub const CommandFailureSnapshot = struct {
         return try out.toOwnedSlice();
     }
 };
-
-pub const UsageSnapshot = struct {
-    snapshot: *const usage.Snapshot,
-    /// The period the totals and model rows cover.
-    period: usage.Period = .month,
-
-    pub fn render(
-        self: UsageSnapshot,
-        alloc: Allocator,
-        format: OutputFormat,
-    ) ![]u8 {
-        return switch (format) {
-            .text => self.renderText(alloc),
-            .json => self.renderJson(alloc),
-        };
-    }
-
-    pub fn renderText(self: UsageSnapshot, alloc: Allocator) ![]u8 {
-        const s = self.snapshot;
-        if (s.scope == .codex) return self.renderCodexText(alloc);
-        if (s.scope == .grok) return self.renderGrokText(alloc);
-        const v = s.of(self.period);
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-
-        // The period stays in UTC days, the days AI Gateway reports by.
-        try out.writer.print("Usage ({s}, UTC) from AI Gateway", .{v.period.label()});
-        if (v.fetched_at_ms) |ms| try writeLocalClock(&out.writer, ", updated ", ms);
-        try out.writer.writeByte('\n');
-        switch (s.status) {
-            .ready, .fetching => {},
-            .failed => |f| try writeUsageFailure(&out.writer, f, "AI Gateway"),
-            .unavailable => |u| try out.writer.print("{s}\n", .{switch (u) {
-                .no_gateway_sign_in => "Usage needs an AI Gateway sign-in: run junket login or set an API key.",
-                .no_team => "Usage needs a team: run junket login and pick one.",
-                .unsupported_provider => "Usage isn't shown for this provider yet; it reads AI Gateway.",
-                .refresh_needed => "The sign-in needs a refresh: send a message in junket, then run junket usage again.",
-            }}),
-        }
-        if (v.budget) |b| {
-            try out.writer.print("Budget        ${d:.2} of ${d:.2}{s}\n", .{ b.spent, b.limit, switch (b.period) {
-                .daily => " today",
-                .weekly => " this week",
-                .monthly => " this month",
-                .none => "",
-            } });
-        }
-        const t = v.totals;
-        try out.writer.print("Spend         ${d:.4}\nRequests      {d}\n", .{ t.total_cost, t.request_count });
-        try out.writer.print(
-            "Tokens        {d} (input {d} · output {d} · cache read {d} · cache write {d} · reasoning {d})\n",
-            .{ t.totalTokens(), t.input_tokens, t.output_tokens, t.cache_read_tokens, t.cache_write_tokens, t.reasoning_tokens },
-        );
-        if (v.models.len > 0) {
-            try out.writer.writeAll("\nBy model\n");
-            for (v.models) |model| {
-                try out.writer.writeAll("- ");
-                try writeTerminalSafe(&out.writer, alloc, model.model);
-                try out.writer.print("  ${d:.4}  {d} requests  {d} tokens\n", .{
-                    model.totals.total_cost,
-                    model.totals.request_count,
-                    model.totals.totalTokens(),
-                });
-            }
-        }
-        return try out.toOwnedSlice();
-    }
-
-    /// A ChatGPT plan through Codex: the plan, credits and each limit window.
-    fn renderCodexText(self: UsageSnapshot, alloc: Allocator) ![]u8 {
-        const s = self.snapshot;
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-
-        const profile: ?usage.codex.Profile = if (s.codex_usage) |u| u.profile else null;
-        try out.writer.writeAll("Codex usage from ChatGPT");
-        if (profile) |p| if (p.name) |name| {
-            try out.writer.writeAll(" for ");
-            try writeTerminalSafe(&out.writer, alloc, name);
-        };
-        if (s.fetchedAtMs()) |ms| try writeLocalClock(&out.writer, ", updated ", ms);
-        try out.writer.writeByte('\n');
-        switch (s.status) {
-            .ready => {},
-            .fetching => if (s.codex_usage == null) try out.writer.writeAll("Fetching usage from ChatGPT.\n"),
-            .failed => |f| try writeUsageFailure(&out.writer, f, "ChatGPT"),
-            .unavailable => {},
-        }
-        const u = s.codex_usage orelse return try out.toOwnedSlice();
-        if (profile) |p| try writeCodexProfileText(&out.writer, alloc, s, p);
-        if (s.codexBreakdown() != null) try writeCodexSharesText(&out.writer, alloc, s, self.period);
-        try out.writer.writeAll("Plan          ");
-        try writeTerminalSafe(&out.writer, alloc, u.plan);
-        try out.writer.writeAll("\nCredits       ");
-        if (u.credits) |c| {
-            if (c.unlimited) {
-                try out.writer.writeAll("unlimited");
-            } else if (c.balance) |b| {
-                try writeTerminalSafe(&out.writer, alloc, b);
-            } else {
-                try out.writer.writeAll(if (c.has_credits) "yes" else "none");
-            }
-        } else try out.writer.writeAll("-");
-        try out.writer.print("\nSpend limit   {s}\n", .{if (u.spend_limit_reached) "reached" else "not reached"});
-        if (!u.hasWindows()) {
-            try out.writer.writeAll("Limits        none on this plan\n");
-            return try out.toOwnedSlice();
-        }
-        try out.writer.writeAll("\nLimits\n");
-        for (u.limits) |limit| {
-            for ([_]?usage.codex.Window{ limit.primary, limit.secondary }) |maybe| {
-                const w = maybe orelse continue;
-                try out.writer.writeAll("- ");
-                try writeTerminalSafe(&out.writer, alloc, limit.name);
-                try out.writer.print(" ({d}h window): {d:.0}% used", .{ @divFloor(w.window_seconds, 3600), w.used_percent });
-                if (w.resets_at_ms) |at| try writeLocalClock(&out.writer, ", resets ", at);
-                try out.writer.writeByte('\n');
-            }
-        }
-        return try out.toOwnedSlice();
-    }
-
-    /// A Grok plan: its allowance this period, by product, and its credits.
-    fn renderGrokText(self: UsageSnapshot, alloc: Allocator) ![]u8 {
-        const s = self.snapshot;
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-
-        try out.writer.writeAll("Grok usage from xAI");
-        if (s.fetchedAtMs()) |ms| try writeLocalClock(&out.writer, ", updated ", ms);
-        try out.writer.writeByte('\n');
-        switch (s.status) {
-            .ready => {},
-            .fetching => if (s.grok_usage == null) try out.writer.writeAll("Fetching usage from Grok.\n"),
-            .failed => |f| try writeUsageFailure(&out.writer, f, "Grok"),
-            .unavailable => {},
-        }
-        const u = s.grok_usage orelse return try out.toOwnedSlice();
-        try out.writer.writeAll("Plan          ");
-        if (u.plan()) |plan| try writeTerminalSafe(&out.writer, alloc, plan) else try out.writer.writeAll("-");
-        try out.writer.writeByte('\n');
-        if (u.settings) |settings| if (settings.usage_url) |url| {
-            try out.writer.writeAll("Usage page    ");
-            try writeTerminalSafe(&out.writer, alloc, url);
-            try out.writer.writeAll(" (managed by your team)\n");
-        };
-        if (!u.hasBilling()) {
-            try out.writer.writeAll("Billing       none reported for this plan\n");
-            return try out.toOwnedSlice();
-        }
-        if (u.used_percent) |used| {
-            try out.writer.print("Used          {d:.0}% of the {s} allowance", .{ @floor(used), if (u.period) |p| @tagName(p) else "plan's" });
-            if (u.resets_at_ms) |at| {
-                try out.writer.writeAll(", resets ");
-                if (local_time.local(at)) |reading| {
-                    var date_buf: [24]u8 = undefined;
-                    try out.writer.print("{s} ", .{formatDate(&date_buf, &reading)});
-                    try writeClock(&out.writer, &reading);
-                } else try out.writer.writeAll("unknown");
-            }
-            try out.writer.writeByte('\n');
-        }
-        for (u.products, 0..) |product, i| {
-            try out.writer.writeAll(if (i == 0) "By product    " else ", ");
-            try writeTerminalSafe(&out.writer, alloc, product.name);
-            try out.writer.print(" {d:.1}%", .{product.used_percent});
-        }
-        if (u.products.len > 0) try out.writer.writeByte('\n');
-        try out.writer.writeAll("Credits       ");
-        if ((u.prepaid_cents orelse 1) == 0) try out.writer.writeAll("none") else try writeOptionalCents(&out.writer, u.prepaid_cents);
-        try out.writer.writeAll("\nPay as you go ");
-        const turned_off = if (u.settings) |settings| (if (settings.on_demand_enabled) |on| !on else false) else false;
-        if (turned_off or (u.on_demand_cap_cents orelse 0) == 0) {
-            try out.writer.writeAll("off");
-        } else {
-            try writeOptionalCents(&out.writer, u.on_demand_used_cents orelse 0);
-            try out.writer.writeAll(" of ");
-            try writeOptionalCents(&out.writer, u.on_demand_cap_cents);
-            try out.writer.writeAll(" this month");
-        }
-        try out.writer.writeByte('\n');
-        return try out.toOwnedSlice();
-    }
-
-    pub fn renderJson(self: UsageSnapshot, alloc: Allocator) ![]u8 {
-        const s = self.snapshot;
-        const v = s.of(self.period);
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-        var j: JsonOut = .{ .w = &out.writer };
-        try j.beginObj();
-        try j.fields(.{
-            .kind = strVal("usage"),
-            .schema_version = u64Val(2),
-            .source = strVal(switch (s.scope orelse .member) {
-                .codex => "chatgpt",
-                .grok => "grok",
-                .member, .api_key => "ai_gateway",
-            }),
-            .period = v.period.label(),
-            .status = @tagName(s.status),
-            .reason = optStr(switch (s.status) {
-                .failed => |f| @tagName(f),
-                .unavailable => |u| @tagName(u),
-                .ready, .fetching => null,
-            }),
-            .fetched_at_ms = optI64Null(s.fetchedAtMsFor(self.period)),
-        });
-        try j.key("budget");
-        if (v.budget) |b| {
-            try j.obj(.{
-                .limit = b.limit,
-                .spent = b.spent,
-                .period = @tagName(b.period),
-            });
-        } else {
-            try j.w.writeAll("null");
-        }
-        try j.key("totals");
-        try writeUsageTotalsJson(&j, v.totals);
-        try j.beginArrayField("models");
-        for (v.models, 0..) |model, index| {
-            if (index > 0) try j.w.writeByte(',');
-            try j.beginObj();
-            try j.fields(.{ .model = model.model });
-            try j.key("totals");
-            try writeUsageTotalsJson(&j, model.totals);
-            try j.endObj();
-        }
-        try j.endArray();
-        try j.key("codex");
-        try text_utils.writeJsonCompact(s.codex_usage, j.w);
-        try j.key("grok");
-        try text_utils.writeJsonCompact(s.grok_usage, j.w);
-        try j.endObj();
-        return try out.toOwnedSlice();
-    }
-};
-
-/// Tokens by period, then records, habits and the most used plugins and
-/// skills. Missing numbers read `-`.
-fn writeCodexProfileText(writer: *std.Io.Writer, alloc: Allocator, s: *const usage.Snapshot, p: usage.codex.Profile) !void {
-    try writer.writeAll("Tokens        ");
-    const periods = [_]struct { value: ?u64, label: []const u8 }{
-        .{ .value = s.codexTokens(.today), .label = "today" },
-        .{ .value = s.codexTokens(.days_7), .label = "7d" },
-        .{ .value = s.codexTokens(.month), .label = "month" },
-        .{ .value = p.lifetime_tokens, .label = "lifetime" },
-    };
-    for (periods, 0..) |period, i| {
-        if (i > 0) try writer.writeAll(", ");
-        try writeOptionalCount(writer, period.value);
-        try writer.print(" {s}", .{period.label});
-    }
-    try writer.writeAll("\nRecord        peak day ");
-    try writeOptionalCount(writer, p.peak_day_tokens);
-    try writer.writeAll(" tokens, longest chat ");
-    if (p.longest_turn_seconds) |sec| try writer.print("{d}h {d}m", .{ sec / 3600, sec % 3600 / 60 }) else try writer.writeAll("-");
-    try writer.writeAll(", streak ");
-    try writeOptionalCount(writer, p.streak_days);
-    try writer.writeAll(" days (best ");
-    try writeOptionalCount(writer, p.best_streak_days);
-    try writer.writeAll("), ");
-    try writeOptionalCount(writer, p.chats);
-    try writer.writeAll(" chats\nHabits        fast mode ");
-    if (p.fast_mode_percent) |pct| try writer.print("{d:.0}%", .{pct}) else try writer.writeAll("-");
-    try writer.writeAll(", reasoning ");
-    if (p.reasoning) |r| try writeTerminalSafe(writer, alloc, r) else try writer.writeAll("-");
-    if (p.reasoning_percent) |pct| try writer.print(" ({d:.0}%)", .{pct});
-    try writer.writeByte('\n');
-}
-
-/// Each model's and surface's share of `period`, largest first.
-fn writeCodexSharesText(writer: *std.Io.Writer, alloc: Allocator, s: *const usage.Snapshot, period: usage.Period) !void {
-    var buf: [usage.codex.max_shares]usage.codex.Share = undefined;
-    inline for (.{ "model", "surface" }) |what| {
-        const shares = if (comptime std.mem.eql(u8, what, "model")) s.codexModelShares(period, &buf) else s.codexSurfaceShares(period, &buf);
-        try writer.print("Share by {s} ({s}): ", .{ what, period.label() });
-        if (shares.len == 0) try writer.writeAll("none");
-        for (shares, 0..) |share, i| {
-            if (i > 0) try writer.writeAll(", ");
-            try writeTerminalSafe(writer, alloc, share.name);
-            if (share.speed.len > 0) {
-                try writer.writeByte(' ');
-                try writeTerminalSafe(writer, alloc, share.speed);
-            }
-            var share_buf: [8]u8 = undefined;
-            try writer.print(" {s}", .{usage.codex.formatShare(&share_buf, share.percent)});
-        }
-        try writer.writeByte('\n');
-    }
-}
-
-fn writeOptionalCount(writer: *std.Io.Writer, value: ?u64) !void {
-    if (value) |v| try writer.print("{d}", .{v}) else try writer.writeAll("-");
-}
-
-/// `<prefix>08:14 PDT` for a timestamp in milliseconds, in local time.
-fn writeLocalClock(writer: *std.Io.Writer, prefix: []const u8, ms: i64) !void {
-    try writer.writeAll(prefix);
-    const reading = local_time.local(ms) orelse return writer.writeAll("unknown");
-    try writeClock(writer, &reading);
-}
-
-/// `08:14 PDT`.
-fn writeClock(writer: *std.Io.Writer, reading: *const local_time.Reading) !void {
-    try writer.print("{d:0>2}:{d:0>2} {s}", .{ reading.hour, reading.minute, reading.zoneName() });
-}
-
-/// `Oct 11, 2026`.
-fn formatDate(buf: *[24]u8, reading: *const local_time.Reading) []const u8 {
-    const months = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-    const month = months[reading.month.numeric() - 1];
-    return std.mem.print(buf, "{s} {d}, {d}", .{ month, reading.day, reading.year }) catch "Unknown";
-}
-
-/// `Refresh failed: <why>.`, naming the service the numbers come from.
-fn writeUsageFailure(writer: *std.Io.Writer, failure: usage.Failure, service: []const u8) !void {
-    try writer.writeAll("Refresh failed: ");
-    switch (failure) {
-        .network => try writer.print("couldn't reach {s}", .{service}),
-        .refused => try writer.print("{s} refused this sign-in", .{service}),
-        .not_available => try writer.writeAll(if (std.mem.eql(u8, service, "AI Gateway"))
-            "usage reports aren't available for this team"
-        else
-            "usage isn't available for this plan"),
-        .rate_limited => try writer.writeAll("rate limited, try again shortly"),
-        .server => try writer.print("{s} error", .{service}),
-        .bad_response => try writer.print("unexpected {s} response", .{service}),
-        .cache => try writer.writeAll("couldn't save the usage cache"),
-    }
-    try writer.writeAll(".\n");
-}
-
-/// `$12.50` for an amount in US cents, or `-`.
-fn writeOptionalCents(writer: *std.Io.Writer, value: ?i64) !void {
-    const cents: u64 = @intCast(@max(value orelse return writer.writeAll("-"), 0));
-    try writer.print("${d}.{d:0>2}", .{ cents / 100, cents % 100 });
-}
-
-noinline fn writeUsageTotalsJson(j: *JsonOut, totals: usage.report.Totals) !void {
-    try j.obj(.{
-        .total_tokens = totals.totalTokens(),
-        .input_tokens = totals.input_tokens,
-        .output_tokens = totals.output_tokens,
-        .cache_read_tokens = totals.cache_read_tokens,
-        .cache_write_tokens = totals.cache_write_tokens,
-        .reasoning_tokens = totals.reasoning_tokens,
-        .request_count = totals.request_count,
-        .spend = totals.total_cost,
-    });
-}
 
 pub fn workspaceErrorMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
@@ -6480,269 +6127,6 @@ test "workspace text snapshot terminal-encodes paths" {
     try std.testing.expect(std.mem.findScalar(u8, output, '\r') == null);
 }
 
-test "usage text and JSON render the same AI Gateway facts" {
-    const alloc = std.testing.allocator;
-    const models = [_]usage.report.ModelRow{
-        .{ .model = "anthropic/claude-opus-5.5", .totals = .{ .request_count = 3, .input_tokens = 10, .output_tokens = 5, .total_cost = 1.5 } },
-    };
-    var views: [usage.Period.all.len]usage.View = undefined;
-    for (&views, usage.Period.all) |*v, period| {
-        v.* = .{
-            .arena = std.heap.ArenaAllocator.init(alloc),
-            .period = period,
-            .models = &models,
-            .totals = models[0].totals,
-            .today_current = true,
-            .finished_current = true,
-            .fetched_at_ms = 20737 * std.time.ms_per_day + 8 * std.time.ms_per_hour + 14 * std.time.ms_per_min,
-            .budget = .{ .limit = 100, .spent = 25, .period = .monthly },
-        };
-    }
-    var snapshot: usage.Snapshot = .{
-        .arena = std.heap.ArenaAllocator.init(alloc),
-        .views = views,
-        .status = .{ .failed = .rate_limited },
-        .label = "",
-        .now_ms = 0,
-    };
-    defer snapshot.deinit();
-    const contract: UsageSnapshot = .{ .snapshot = &snapshot, .period = .days_7 };
-
-    const text = try contract.render(alloc, .text);
-    defer alloc.free(text);
-    try std.testing.expect(std.mem.startsWith(u8, text, "Usage (7d, UTC) from AI Gateway, updated 08:14 UTC\nRefresh failed: rate limited, try again shortly.\nBudget        $25.00 of $100.00 this month\n"));
-    try std.testing.expect(std.mem.find(u8, text, "- anthropic/claude-opus-5.5  $1.5000  3 requests  15 tokens") != null);
-
-    const json = try contract.render(alloc, .json);
-    defer alloc.free(json);
-    const parsed = try std.json.parseFromSlice(std.json.Value, alloc, json, .{});
-    defer parsed.deinit();
-    const root = parsed.value.object;
-    try std.testing.expectEqualStrings("7d", root.get("period").?.string);
-    try std.testing.expectEqualStrings("failed", root.get("status").?.string);
-    try std.testing.expectEqualStrings("rate_limited", root.get("reason").?.string);
-    try std.testing.expectEqual(@as(i64, 3), root.get("totals").?.object.get("request_count").?.integer);
-    try std.testing.expectEqual(@as(i64, 15), root.get("models").?.array.items[0].object.get("totals").?.object.get("total_tokens").?.integer);
-    try std.testing.expectEqualStrings("monthly", root.get("budget").?.object.get("period").?.string);
-    try std.testing.expect(root.get("codex").? == .null);
-    try std.testing.expectEqualStrings("ai_gateway", root.get("source").?.string);
-}
-
-test "usage text and JSON render a Grok plan's allowance and credits" {
-    const alloc = std.testing.allocator;
-    var views: [usage.Period.all.len]usage.View = undefined;
-    for (&views, usage.Period.all) |*v, period| {
-        v.* = .{
-            .arena = std.heap.ArenaAllocator.init(alloc),
-            .period = period,
-            .models = &.{},
-            .totals = .{},
-            .today_current = false,
-            .finished_current = false,
-            .fetched_at_ms = null,
-            .budget = null,
-        };
-    }
-    const at = 20737 * std.time.ms_per_day + 8 * std.time.ms_per_hour + 14 * std.time.ms_per_min;
-    var snapshot: usage.Snapshot = .{
-        .arena = std.heap.ArenaAllocator.init(alloc),
-        .views = views,
-        .status = .ready,
-        .label = "grok (xAI)",
-        .now_ms = at,
-        .scope = .grok,
-        .grok_usage = .{
-            .used_percent = 42.7,
-            .period = .weekly,
-            .resets_at_ms = 20741 * std.time.ms_per_day,
-            .products = &.{.{ .name = "grok build", .used_percent = 61.2 }},
-            .prepaid_cents = 0,
-            .on_demand_used_cents = 300,
-            .on_demand_cap_cents = 10000,
-            .settings = .{ .plan = "SuperGrok" },
-        },
-        .grok_at_ms = at,
-    };
-    defer snapshot.deinit();
-
-    const text = try (UsageSnapshot{ .snapshot = &snapshot }).render(alloc, .text);
-    defer alloc.free(text);
-    try std.testing.expectEqualStrings(
-        "Grok usage from xAI, updated 08:14 UTC\n" ++
-            "Plan          SuperGrok\n" ++
-            "Used          42% of the weekly allowance, resets Oct 15, 2026 00:00 UTC\n" ++
-            "By product    grok build 61.2%\n" ++
-            "Credits       none\n" ++
-            "Pay as you go $3.00 of $100.00 this month\n",
-        text,
-    );
-
-    {
-        // West of UTC, the reset falls on the previous calendar day.
-        local_time.test_zone = .{ .offset_s = -5 * std.time.s_per_hour, .name = "EST" };
-        defer local_time.test_zone = .utc;
-        const local_text = try (UsageSnapshot{ .snapshot = &snapshot }).render(alloc, .text);
-        defer alloc.free(local_text);
-        try std.testing.expect(std.mem.startsWith(u8, local_text, "Grok usage from xAI, updated 03:14 EST\n"));
-        try std.testing.expect(std.mem.find(u8, local_text, ", resets Oct 14, 2026 19:00 EST\n") != null);
-    }
-
-    var failed = snapshot;
-    failed.status = .{ .failed = .network };
-    const failed_text = try (UsageSnapshot{ .snapshot = &failed }).render(alloc, .text);
-    defer alloc.free(failed_text);
-    try std.testing.expect(std.mem.find(u8, failed_text, "Refresh failed: couldn't reach Grok.\n") != null);
-
-    const json = try (UsageSnapshot{ .snapshot = &snapshot }).render(alloc, .json);
-    defer alloc.free(json);
-    const parsed = try std.json.parseFromSlice(std.json.Value, alloc, json, .{});
-    defer parsed.deinit();
-    const root = parsed.value.object;
-    try std.testing.expectEqualStrings("grok", root.get("source").?.string);
-    try std.testing.expect(root.get("codex").? == .null);
-    const grok = root.get("grok").?.object;
-    try std.testing.expectEqual(@as(f64, 42.7), grok.get("used_percent").?.float);
-    try std.testing.expectEqualStrings("weekly", grok.get("period").?.string);
-    try std.testing.expectEqualStrings("SuperGrok", grok.get("settings").?.object.get("plan").?.string);
-}
-
-test "usage text and JSON render a Codex plan's limits" {
-    const alloc = std.testing.allocator;
-    var views: [usage.Period.all.len]usage.View = undefined;
-    for (&views, usage.Period.all) |*v, period| {
-        v.* = .{
-            .arena = std.heap.ArenaAllocator.init(alloc),
-            .period = period,
-            .models = &.{},
-            .totals = .{},
-            .today_current = false,
-            .finished_current = false,
-            .fetched_at_ms = null,
-            .budget = null,
-        };
-    }
-    const at = 20737 * std.time.ms_per_day + 8 * std.time.ms_per_hour + 14 * std.time.ms_per_min;
-    var snapshot: usage.Snapshot = .{
-        .arena = std.heap.ArenaAllocator.init(alloc),
-        .views = views,
-        .status = .ready,
-        .label = "codex (ChatGPT)",
-        .now_ms = at,
-        .scope = .codex,
-        .codex_usage = .{
-            .plan = "plus",
-            .limits = &.{.{ .name = "codex", .primary = .{ .used_percent = 42, .window_seconds = 18000, .resets_at_ms = at + 2 * std.time.ms_per_hour } }},
-            .credits = .{ .has_credits = false, .unlimited = false },
-        },
-        .codex_at_ms = at,
-    };
-    defer snapshot.deinit();
-    const contract: UsageSnapshot = .{ .snapshot = &snapshot };
-
-    // With activity: tokens by period, records, habits, and shares by model
-    // and surface for the period asked for.
-    var with_profile = snapshot;
-    var limits = snapshot.codex_usage.?;
-    limits.profile = .{
-        .name = "samdoe",
-        .as_of_day = 20737,
-        .lifetime_tokens = 315686778511,
-        .peak_day_tokens = 11594630891,
-        .longest_turn_seconds = 110473,
-        .streak_days = 132,
-        .best_streak_days = 132,
-        .chats = 11374,
-        .fast_mode_percent = 66.5,
-        .reasoning = "xhigh",
-        .reasoning_percent = 85.1,
-        .days = &.{ .{ .day = 20736, .tokens = 52293426 }, .{ .day = 20737, .tokens = 39877412 } },
-    };
-    limits.breakdown = .{ .days = &.{.{
-        .day = 20737,
-        .models = &.{ .{ .model = "gpt-6.1-sol", .speed = "fast", .value = 3 }, .{ .model = "gpt-6.1-sol", .speed = "standard", .value = 1 } },
-        .surfaces = &.{.{ .surface = "desktop_app", .value = 4 }},
-    }} };
-    with_profile.codex_usage = limits;
-    const profile_text = try (UsageSnapshot{ .snapshot = &with_profile }).render(alloc, .text);
-    defer alloc.free(profile_text);
-    try std.testing.expectEqualStrings(
-        "Codex usage from ChatGPT for samdoe, updated 08:14 UTC\n" ++
-            "Tokens        39877412 today, 92170838 7d, 92170838 month, 315686778511 lifetime\n" ++
-            "Record        peak day 11594630891 tokens, longest chat 30h 41m, streak 132 days (best 132), 11374 chats\n" ++
-            "Habits        fast mode 67%, reasoning xhigh (85%)\n" ++
-            "Share by model (month): gpt-6.1-sol fast 75.0%, gpt-6.1-sol standard 25.0%\n" ++
-            "Share by surface (month): desktop app 100.0%\n" ++
-            "Plan          plus\nCredits       none\nSpend limit   not reached\n\nLimits\n- codex (5h window): 42% used, resets 10:14 UTC\n",
-        profile_text,
-    );
-
-    const text = try contract.render(alloc, .text);
-    defer alloc.free(text);
-    try std.testing.expectEqualStrings(
-        "Codex usage from ChatGPT, updated 08:14 UTC\nPlan          plus\nCredits       none\nSpend limit   not reached\n\nLimits\n- codex (5h window): 42% used, resets 10:14 UTC\n",
-        text,
-    );
-
-    {
-        local_time.test_zone = .{ .offset_s = 5 * std.time.s_per_hour + 30 * std.time.s_per_min, .name = "IST" };
-        defer local_time.test_zone = .utc;
-        const local_text = try contract.render(alloc, .text);
-        defer alloc.free(local_text);
-        try std.testing.expectEqualStrings(
-            "Codex usage from ChatGPT, updated 13:44 IST\nPlan          plus\nCredits       none\nSpend limit   not reached\n\nLimits\n- codex (5h window): 42% used, resets 15:44 IST\n",
-            local_text,
-        );
-    }
-
-    const json = try contract.render(alloc, .json);
-    defer alloc.free(json);
-    const parsed = try std.json.parseFromSlice(std.json.Value, alloc, json, .{});
-    defer parsed.deinit();
-    const root = parsed.value.object;
-    try std.testing.expectEqualStrings("chatgpt", root.get("source").?.string);
-    try std.testing.expectEqual(@as(i64, at), root.get("fetched_at_ms").?.integer);
-    const codex = root.get("codex").?.object;
-    try std.testing.expectEqualStrings("plus", codex.get("plan").?.string);
-    try std.testing.expectEqual(@as(i64, 18000), codex.get("limits").?.array.items[0].object.get("primary").?.object.get("window_seconds").?.integer);
-}
-
-pub const SlackSnapshot = struct {
-    action: []const u8,
-    installed: bool,
-    app_id: ?[]const u8,
-    team_id: ?[]const u8,
-    bot_user_id: ?[]const u8,
-    expires_at_ms: ?i64,
-    refresh_expires_at_ms: ?i64,
-
-    pub fn render(self: SlackSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
-        var out: std.Io.Writer.Allocating = .init(alloc);
-        defer out.deinit();
-        if (format == .json) {
-            try text_utils.writeJsonCompact(self, &out.writer);
-        } else if (!self.installed) {
-            try out.writer.writeAll("No local Slack bot installation. Run junket slack install.\n");
-        } else {
-            try out.writer.writeAll(if (std.mem.eql(u8, self.action, "install"))
-                "junket is now installed in your Slack workspace.\n"
-            else
-                "Your junket Slack bot credentials are saved on this computer.\n");
-            if (self.expires_at_ms) |expiry| {
-                if (local_time.local(expiry)) |reading| {
-                    var date_buf: [24]u8 = undefined;
-                    try out.writer.print("Access expires on {s} at ", .{formatDate(&date_buf, &reading)});
-                    try writeClock(&out.writer, &reading);
-                    try out.writer.writeAll(".\n");
-                } else {
-                    try out.writer.writeAll("Access expiration time is unavailable.\n");
-                }
-                try out.writer.writeAll("Run junket slack refresh to renew locally.\n");
-            }
-        }
-        return out.toOwnedSlice();
-    }
-};
-
 test "hook list renders text and JSON from one snapshot" {
     const alloc = std.testing.allocator;
     const hooks = [_]HookRow{
@@ -7145,6 +6529,55 @@ test "hook log with no run says so, names the log, and counts lines it could not
     try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.junket/logs/hooks.jsonl\n2 lines could not be read.\n", broken_text);
 }
 
+/// `08:14 PDT`.
+fn writeClock(writer: *std.Io.Writer, reading: *const local_time.Reading) !void {
+    try writer.print("{d:0>2}:{d:0>2} {s}", .{ reading.hour, reading.minute, reading.zoneName() });
+}
+
+/// `Oct 11, 2026`.
+fn formatDate(buf: *[24]u8, reading: *const local_time.Reading) []const u8 {
+    const months = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    const month = months[reading.month.numeric() - 1];
+    return std.mem.print(buf, "{s} {d}, {d}", .{ month, reading.day, reading.year }) catch "Unknown";
+}
+
+pub const SlackSnapshot = struct {
+    action: []const u8,
+    installed: bool,
+    app_id: ?[]const u8,
+    team_id: ?[]const u8,
+    bot_user_id: ?[]const u8,
+    expires_at_ms: ?i64,
+    refresh_expires_at_ms: ?i64,
+
+    pub fn render(self: SlackSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
+        var out: std.Io.Writer.Allocating = .init(alloc);
+        defer out.deinit();
+        if (format == .json) {
+            try text_utils.writeJsonCompact(self, &out.writer);
+        } else if (!self.installed) {
+            try out.writer.writeAll("No local Slack bot installation. Run junket slack install.\n");
+        } else {
+            try out.writer.writeAll(if (std.mem.eql(u8, self.action, "install"))
+                "junket is now installed in your Slack workspace.\n"
+            else
+                "Your junket Slack bot credentials are saved on this computer.\n");
+            if (self.expires_at_ms) |expiry| {
+                if (local_time.local(expiry)) |reading| {
+                    var date_buf: [24]u8 = undefined;
+                    try out.writer.print("Access expires on {s} at ", .{formatDate(&date_buf, &reading)});
+                    try writeClock(&out.writer, &reading);
+                    try out.writer.writeAll(".\n");
+                } else {
+                    try out.writer.writeAll("Access expiration time is unavailable.\n");
+                }
+                try out.writer.writeAll("Run junket slack refresh to renew locally.\n");
+            }
+        }
+        return out.toOwnedSlice();
+    }
+};
+
 test "slack text reads the access expiry in the local zone" {
     const alloc = std.testing.allocator;
     var snapshot: SlackSnapshot = .{
@@ -7363,53 +6796,6 @@ test "status omits Vercel AI Gateway when only Google plan or key is connected" 
         "{\"kind\":\"status\",\"model\":\"gemini-4-hydrogen\",\"model_source\":\"Google\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"Gemini API key\",\"connected_providers\":[\"google\"],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         key_json,
     );
-}
-
-test "1874_U4: failed unarrived month with no cache renders no updated timestamp in text or JSON" {
-    const alloc = std.testing.allocator;
-    const now: i64 = 20737 * std.time.ms_per_day + 15 * std.time.ms_per_hour + 30 * std.time.ms_per_min;
-    const entry: usage.cache.Entry = .{
-        .today = .{
-            .day = 20737,
-            .at_ms = now,
-            .models = &.{.{ .model = "provider/today", .totals = .{ .request_count = 2, .total_cost = 0.5 } }},
-        },
-    };
-    const available: usage.view.Availability = .{ .days_7 = false, .month = false };
-    var views: [usage.Period.all.len]usage.View = undefined;
-    var built: usize = 0;
-    var views_owned = true;
-    errdefer if (views_owned) for (views[0..built]) |*v| v.deinit();
-    for (usage.Period.all, 0..) |period, i| {
-        views[i] = try usage.view.buildParts(alloc, entry, period, now, available);
-        built += 1;
-    }
-    var snapshot: usage.Snapshot = .{
-        .arena = std.heap.ArenaAllocator.init(alloc),
-        .views = views,
-        .status = .{ .failed = .server },
-        .label = "",
-        .now_ms = now,
-    };
-    views_owned = false;
-    defer snapshot.deinit();
-
-    const contract: UsageSnapshot = .{ .snapshot = &snapshot, .period = .month };
-    const text = try contract.render(alloc, .text);
-    defer alloc.free(text);
-    try std.testing.expect(std.mem.startsWith(u8, text, "Usage (month, UTC) from AI Gateway\nRefresh failed:"));
-    try std.testing.expect(std.mem.find(u8, text, ", updated ") == null);
-    try std.testing.expect(std.mem.find(u8, text, "Spend         $0.0000\n") != null);
-
-    const json = try contract.render(alloc, .json);
-    defer alloc.free(json);
-    const parsed = try std.json.parseFromSlice(std.json.Value, alloc, json, .{});
-    defer parsed.deinit();
-    const root = parsed.value.object;
-    try std.testing.expectEqualStrings("month", root.get("period").?.string);
-    try std.testing.expectEqualStrings("failed", root.get("status").?.string);
-    try std.testing.expect(root.get("fetched_at_ms").? == .null);
-    try std.testing.expectEqual(@as(usize, 0), root.get("models").?.array.items.len);
 }
 
 test "ModListSnapshot, ModShowSnapshot, and ModInstallPreviewSnapshot render terminal-safe text and json" {

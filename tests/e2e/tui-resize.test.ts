@@ -3328,19 +3328,6 @@ describe.skipIf(SKIP)("tui: resize", () => {
       },
     },
     {
-      issue: "FXC-125",
-      label: "usage",
-      width: 120,
-      height: 36,
-      surfaceMarker: "not signed in to AI Gateway",
-      editedInput: "x",
-      async openSurface(active) {
-        await active.sendText("/usage");
-        await active.waitForText("not signed in to AI Gateway", TIMEOUT);
-        await active.resizeWindow(60, 12, 500);
-      },
-    },
-    {
       issue: "FXC-126",
       label: "model",
       width: 120,

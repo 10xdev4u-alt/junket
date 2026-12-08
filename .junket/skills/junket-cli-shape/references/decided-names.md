@@ -75,7 +75,6 @@ Removed. `junket mcp --profile` fails with exit 2 and names `--global`. `/allowl
 | Shell completion | `junket completion bash\|zsh\|fish` |
 | Settings JSON Schema | `junket config schema [--project]`, served at `https://github.com/10xdev4u-alt/junket` and `https://github.com/10xdev4u-alt/junket` |
 | MCP servers | `junket mcp` (stays the command) |
-| Usage and spend | `junket usage`, `/usage` |
 | Terminal rendering counters | `/stats` |
 | Exit codes | 0 success, 1 failure, 2 usage error |
 | Start a session with a first prompt | `junket "<prompt>"`, one quoted argument; after a resume target, `junket -c "<prompt>"` or `junket -r <id\|last> "<prompt>"` |

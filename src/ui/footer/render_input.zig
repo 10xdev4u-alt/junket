@@ -11,7 +11,6 @@ const session_adapter = @import("../../core/session/session_adapter.zig");
 const session_catalog = @import("../../core/session/session_catalog.zig");
 const session_store = @import("../../core/session/session_store.zig");
 const info_panel_presentation = @import("info_panel_presentation.zig");
-const usage_presentation = @import("usage_presentation.zig");
 const command_specs = @import("../../core/slash_commands/command_specs.zig");
 const settings_catalog = @import("../../core/config/settings_catalog.zig");
 const skill_runtime = @import("../../core/skills/skill_runtime.zig");
@@ -25,7 +24,6 @@ const activity_runtime = @import("../../core/output/activity_runtime.zig");
 const transcript_presentation = @import("../../core/output/transcript_presentation.zig");
 const effort_menu = @import("../../core/input/effort_menu.zig");
 const info_panel = @import("../../core/input/info_panel.zig");
-const usage_menu = @import("../../core/session/usage_menu.zig");
 const core_input_runtime = @import("../../core/input/runtime.zig");
 const ui_render = @import("../render.zig");
 const render_engine = @import("../render_engine.zig");
@@ -313,26 +311,6 @@ pub fn statuslineMenuProjection(
     };
 }
 
-pub const UsageMenuProjection = usage_presentation.Projection;
-pub const usageShowsTables = usage_presentation.showsTables;
-pub const usageIsPlan = usage_presentation.isPlan;
-pub const usageCodexHasPeriods = usage_presentation.codexHasPeriods;
-
-pub fn usageMenuProjection(
-    menu: *const usage_menu.State,
-    query: []const u8,
-) UsageMenuProjection {
-    return .{
-        .active = menu.active,
-        .period = menu.period,
-        .selected_model = menu.selected_model,
-        .model_window_start = menu.model_window_start,
-        .detail = menu.detail,
-        .query = query,
-        .snapshot = if (menu.snapshot) |*snapshot| snapshot else null,
-    };
-}
-
 pub const WorkspaceMenuProjection = struct {
     active: bool = false,
     selected_row: usize = 0,
@@ -511,7 +489,6 @@ pub const RenderContext = struct {
     agents_menu: AgentsMenuProjection = .{},
     statusline_menu: StatuslineMenuProjection = .{},
     info_panel: InfoPanelProjection = .{},
-    usage_menu: UsageMenuProjection = .{},
     workspace_menu: WorkspaceMenuProjection = .{},
     /// The agent indicator on the footer's right, such as "junket 2/3 ↓": the
     /// agent on screen and the key that opens the agent list. Empty with a

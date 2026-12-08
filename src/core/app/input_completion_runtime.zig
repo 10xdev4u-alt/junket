@@ -41,7 +41,6 @@ const app_agents_runtime = @import("app_agents_runtime.zig");
 const help_menu_presentation = @import("../../ui/footer/help_menu_presentation.zig");
 const mcp_host_menu_presentation = @import("../../ui/footer/mcp_host_menu_presentation.zig");
 const settings_menu_presentation = @import("../../ui/footer/settings_menu_presentation.zig");
-const usage_presentation = @import("../../ui/footer/usage_presentation.zig");
 const surface_frame = @import("../../ui/footer/surface_frame.zig");
 const footer_paint_plan = @import("../../ui/footer/paint_plan.zig");
 const render_request = @import("../../ui/render_request.zig");
@@ -405,7 +404,6 @@ pub fn CompletionRuntime(comptime App: type) type {
             if (try routeHelpMenuMove(app, agent, delta)) return true;
             if (try routeModelMenuMove(app, agent, delta)) return true;
             if (try routeEffortMenuMove(app, agent, delta)) return true;
-            if (try routeUsageMenuMove(app, agent, delta)) return true;
             if (routeAuthPickerMove(app, agent, delta)) return true;
             if (try routeSkillsMenuMove(app, agent, delta)) return true;
             if (comptime runtime_profile.allows(App, .durable_sessions)) {
@@ -565,24 +563,6 @@ pub fn CompletionRuntime(comptime App: type) type {
             menu.window_start = effort_menu_presentation.windowStart(render_input.effortMenuProjection(menu), row_budget);
             menu.move(delta);
             menu.window_start = effort_menu_presentation.windowStart(render_input.effortMenuProjection(menu), row_budget);
-            return true;
-        }
-
-        fn routeUsageMenuMove(app: *App, agent: *AppAgent, delta: i32) !bool {
-            const menu = &app.input_runtime.usage_menu;
-            if (!menu.active) return false;
-            const query = app.input_runtime.edit_state.input.items;
-            const projection = render_input.usageMenuProjection(menu, query);
-            const visible_rows = try inlineMenuRowBudget(
-                app,
-                agent,
-                @intCast(@min(usage_presentation.desiredRowCount(projection), std.math.maxInt(u16))),
-            );
-            const visible_models = std.math.cast(
-                u16,
-                usage_presentation.visibleModelItems(projection, visible_rows),
-            ) orelse std.math.maxInt(u16);
-            _ = menu.moveModel(delta, visible_models, query);
             return true;
         }
 
@@ -925,9 +905,6 @@ pub fn CompletionRuntime(comptime App: type) type {
                 }
             }
             if (app.input_runtime.effort_menu.active) return true;
-            if (comptime @hasField(@TypeOf(app.input_runtime), "usage_menu")) {
-                if (app.input_runtime.usage_menu.active) return true;
-            }
             if (comptime agents.hasAgentField(App, "session_persistence")) {
                 if (agent.session_persistence.session_picker.active) return true;
             }
@@ -1555,7 +1532,7 @@ pub fn CompletionRuntime(comptime App: type) type {
         /// A model picker or key prompt that a worker or a card opens takes
         /// the composer, so every menu that holds the composer or the footer
         /// closes first: one left open would hide it or take Enter, Esc, and
-        /// Ctrl+C ahead of it. `/effort`, `/usage`, help, and the agent list
+        /// Ctrl+C ahead of it. `/effort`, help, and the agent list
         /// give back the draft they set aside. A menu that searches with the
         /// composer has its query cleared (`closeQueryMenus`), so the picker
         /// never sets the query aside as the draft. The panels set nothing
@@ -1565,7 +1542,6 @@ pub fn CompletionRuntime(comptime App: type) type {
         pub fn closeComposerMenusForPicker(app: *App, reason: []const u8) void {
             const InputRuntime = @TypeOf(app.input_runtime);
             if (comptime @hasDecl(InputRuntime, "cancelEffortMenu")) _ = app.input_runtime.cancelEffortMenu(app.alloc, reason);
-            if (comptime @hasField(InputRuntime, "usage_menu")) app_commands.Handlers(App).closeUsageMenu(app, reason);
             if (comptime @hasDecl(InputRuntime, "closeHelpMenu")) {
                 _ = app.input_runtime.closeHelpMenu(app.alloc, reason);
             } else if (comptime @hasField(InputRuntime, "help_menu")) app.input_runtime.help_menu.close();

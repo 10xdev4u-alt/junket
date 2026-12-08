@@ -28,7 +28,6 @@ pub const ParsedCommand = union(enum) {
     permissions: []const u8,
     allowlist: []const u8,
     stats,
-    usage,
     undo,
     mcp: []const u8,
     hook: []const u8,
@@ -62,7 +61,7 @@ pub const ChordCommandRoute = enum { run_now, open_catalog, preview, refuse };
 
 pub fn chordCommandRoute(parsed: ParsedCommand) ChordCommandRoute {
     return switch (parsed) {
-        .fast, .version, .status, .stats, .usage, .help => .run_now,
+        .fast, .version, .status, .stats, .help => .run_now,
         .effort => |level| if (blankArgs(level)) .preview else .run_now,
         .ultrafast => |rest| if (ultrafastReadOrToggle(rest)) .run_now else .preview,
         .model => |query| if (blankArgs(query)) .open_catalog else .preview,
@@ -88,7 +87,6 @@ fn ultrafastReadOrToggle(rest: []const u8) bool {
 test "chord commands: read-only and reversible run now, the rest waits" {
     try std.testing.expectEqual(ChordCommandRoute.run_now, chordCommandRoute(.status));
     try std.testing.expectEqual(ChordCommandRoute.run_now, chordCommandRoute(.stats));
-    try std.testing.expectEqual(ChordCommandRoute.run_now, chordCommandRoute(.usage));
     try std.testing.expectEqual(ChordCommandRoute.run_now, chordCommandRoute(.help));
     try std.testing.expectEqual(ChordCommandRoute.run_now, chordCommandRoute(.version));
     try std.testing.expectEqual(ChordCommandRoute.run_now, chordCommandRoute(.{ .fast = "" }));
@@ -138,7 +136,6 @@ pub const CommandHandlers = struct {
     handle_permissions: *const fn (ctx: *anyopaque, rest: []const u8) anyerror!void,
     handle_allowlist: *const fn (ctx: *anyopaque, rest: []const u8) anyerror!void,
     show_stats: *const fn (ctx: *anyopaque) anyerror!void,
-    show_usage: *const fn (ctx: *anyopaque) anyerror!void,
     undo_last: *const fn (ctx: *anyopaque) anyerror!void,
     handle_mcp: *const fn (ctx: *anyopaque, rest: []const u8) anyerror!void,
     handle_hook: *const fn (ctx: *anyopaque, rest: []const u8) anyerror!void,
@@ -200,7 +197,6 @@ fn parsedCommand(kind: SlashKind, payload: []const u8) ParsedCommand {
         .permissions => .{ .permissions = payload },
         .allowlist => .{ .allowlist = payload },
         .stats => .stats,
-        .usage => .usage,
         .undo => .undo,
         .mcp => .{ .mcp = payload },
         .hook => .{ .hook = payload },
@@ -270,7 +266,6 @@ pub fn route(registry: SlashRegistry, handlers: *const CommandHandlers, cmd: []c
         .permissions => |rest| try handlers.handle_permissions(handlers.ctx, rest),
         .allowlist => |rest| try handlers.handle_allowlist(handlers.ctx, rest),
         .stats => try handlers.show_stats(handlers.ctx),
-        .usage => try handlers.show_usage(handlers.ctx),
         .undo => try handlers.undo_last(handlers.ctx),
         .mcp => |rest| try handlers.handle_mcp(handlers.ctx, rest),
         .hook => |rest| try handlers.handle_hook(handlers.ctx, rest),
@@ -662,7 +657,6 @@ fn testHandlers(ctx: *TestContext) CommandHandlers {
         .handle_permissions = unexpectedPayload,
         .handle_allowlist = unexpectedPayload,
         .show_stats = unexpectedNoPayload,
-        .show_usage = unexpectedNoPayload,
         .undo_last = unexpectedNoPayload,
         .handle_mcp = unexpectedPayload,
         .handle_hook = unexpectedPayload,
