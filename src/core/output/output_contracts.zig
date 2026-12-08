@@ -6529,6 +6529,18 @@ test "hook log with no run says so, names the log, and counts lines it could not
     try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.junket/logs/hooks.jsonl\n2 lines could not be read.\n", broken_text);
 }
 
+/// `08:14 PDT`.
+fn writeClock(writer: *std.Io.Writer, reading: *const local_time.Reading) !void {
+    try writer.print("{d:0>2}:{d:0>2} {s}", .{ reading.hour, reading.minute, reading.zoneName() });
+}
+
+/// `Oct 11, 2026`.
+fn formatDate(buf: *[24]u8, reading: *const local_time.Reading) []const u8 {
+    const months = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    const month = months[reading.month.numeric() - 1];
+    return std.mem.print(buf, "{s} {d}, {d}", .{ month, reading.day, reading.year }) catch "Unknown";
+}
+
 pub const SlackSnapshot = struct {
     action: []const u8,
     installed: bool,
