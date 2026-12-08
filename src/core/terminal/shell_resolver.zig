@@ -1024,7 +1024,7 @@ test "bootstrap quotes private paths and separates command completion" {
     );
     defer std.testing.allocator.free(with_session);
     try std.testing.expectEqualStrings(
-        "set +x; export AI_AGENT='fx'; export JUNKET_SESSION_ID='chat'\"'\"'1'; export JUNKET_AGENT='reviewer/helper'; " ++
+        "set +x; export AI_AGENT='junket'; export JUNKET_SESSION_ID='chat'\"'\"'1'; export JUNKET_AGENT='reviewer/helper'; " ++
             "export JUNKET_PARENT_SESSION_ID='outer'\"'\"'chat'; export JUNKET_BIN='/opt/fx'\"'\"'bin'; '/tmp/fx' '--fx-internal-terminal-control' " ++
             "'/tmp/control' 'nonce' 'shell-ready' || exit 125\n",
         with_session,
