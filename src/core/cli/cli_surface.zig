@@ -1388,7 +1388,7 @@ fn configureCommandTrace(alloc: Allocator) void {
 /// Its callers, `junket login` and `junket provider`, start the command trace first.
 fn runProviderLogin(alloc: Allocator, cfg: Config, provider: model_provider.ProviderId) !void {
     switch (provider) {
-        .gateway => try login_flow.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
+        .gateway => return error.VercelLoginRetired,
         .codex => try chatgpt_oauth.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
         .grok => try grok_oauth.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
         .google => return error.GoogleLoginUsesDedicatedRunner,
@@ -1406,7 +1406,6 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
         return;
     }
     try writeProviderActivationError(alloc, deps, caller, switch (err) {
-        error.ClientIdMissing => "missing JUNKET_OAUTH_CLIENT_ID; configure the junket Vercel App client id first",
         error.AccessDenied, error.ChatGptAuthorizationFailed, error.GrokAuthorizationFailed => "authorization denied",
         error.ExpiredToken, error.LoginTimedOut, error.ChatGptLoginTimedOut, error.GrokLoginTimedOut => "authorization expired; run junket login again",
         else => "failed to sign in",
@@ -1414,7 +1413,7 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
 }
 
 /// Watches stdout while a CLI command waits on requests: the sign-in refresh,
-/// the model list, and the team's credits of `junket login` and `junket provider`,
+/// the model list, and the credits of `junket login` and `junket provider`,
 /// the sign-in refresh and the list or lookup of `junket models` and `junket credits`,
 /// and the checks of
 /// `junket doctor`. When the terminal hangs up, it sets `cancel`,
@@ -7475,6 +7474,14 @@ test "login vercel --api-key is rejected as an unknown provider" {
         try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "usage: junket login [google|codex|grok] [--api-key]\n") != null);
         try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
     }
+}
+
+test "junket provider gateway never starts a Vercel sign-in" {
+    var capture = CaptureOutput.init(std.testing.allocator);
+    defer capture.deinit();
+    var cfg = testConfig();
+    cfg.secret_store = capture.secretStore();
+    try std.testing.expectError(error.VercelLoginRetired, runProviderLogin(std.testing.allocator, cfg, .gateway));
 }
 
 test "login arguments take one provider and --api-key only for google" {

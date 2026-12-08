@@ -1752,7 +1752,7 @@ test "compose hint row replaces model status with setup navigation" {
     try std.testing.expect(std.mem.find(u8, root.items, "gpt-5.1") == null);
 
     ctx.auth_picker.stage = .connections;
-    ctx.auth_picker.selected_choice = .{ .action = .login };
+    ctx.auth_picker.selected_choice = .{ .action = .gemini_api_key };
     var child = try composeHintRow(std.testing.allocator, false, ctx, 96);
     defer child.deinit(std.testing.allocator);
     try std.testing.expect(std.mem.find(u8, child.items, "esc back") != null);

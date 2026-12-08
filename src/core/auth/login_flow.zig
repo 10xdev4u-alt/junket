@@ -2,7 +2,6 @@ const std = @import("std");
 const testing_allocator = @import("../shared/testing_allocator.zig");
 const testing_listener = @import("../shared/testing_listener.zig");
 const builtin = @import("builtin");
-const credentials = @import("credentials.zig");
 const chatgpt_session = @import("chatgpt_session.zig");
 const google_session = @import("google_session.zig");
 const grok_session = @import("grok_session.zig");
@@ -11,18 +10,14 @@ const display_width = @import("../shared/display_width.zig");
 const host = @import("../hosts/host.zig");
 const host_target = @import("../hosts/target.zig");
 const io_mod = @import("../shared/io.zig");
-const js_host_auth = @import("js_host_auth.zig");
 const oauth = @import("oauth.zig");
 const oauth_session = @import("oauth_session.zig");
 const oauth_transport = @import("oauth_transport.zig");
 const pending_revocation = @import("pending_revocation.zig");
 const secret = @import("secret.zig");
 const text_utils = @import("../shared/text_utils.zig");
-const types = @import("../shared/types.zig");
 const terminal_env = @import("../shared/terminal_env.zig");
 const terminal_hangup = @import("../shared/terminal_hangup.zig");
-const team_readiness = @import("../team_readiness/team_readiness.zig");
-const sign_in_trace = @import("sign_in_trace.zig");
 const fake_gateway = if (builtin.is_test)
     @import("../gateway/provider_bundle_testing.zig")
 else
@@ -33,29 +28,15 @@ else
     struct {};
 
 const Allocator = std.mem.Allocator;
-const teams_endpoint = "https://api.vercel.com/v2/teams";
-/// A team list page returns full team objects, so it can far exceed the
-/// OAuth transport's default response limit.
-const teams_response_max_bytes: usize = 4 * 1024 * 1024;
-/// The cap of a page's first request. The transport reserves and zeroes the
-/// whole cap for each request, and junket reads up to `max_team_pages` pages, so
-/// a page asks for 1 MiB, about 52 KiB for each of its 20 teams, and asks
-/// again with `teams_response_max_bytes` only when its reply is larger.
-const teams_page_first_max_bytes: usize = 1024 * 1024;
-/// Pages of `/v2/teams` junket reads, at the default 20 teams a page.
-const max_team_pages: usize = 10;
 const poll_wait_slice_ms: u64 = 100;
 pub const poll_request_timeout_ms: i64 = 15_000;
 const max_poll_interval_ms = std.math.maxInt(u64) / std.time.ns_per_ms;
 
 pub const LoginError = error{
-    ClientIdMissing,
     LoginTimedOut,
     NoSession,
     SessionChanged,
     NoRefreshToken,
-    NoTeams,
-    InvalidTeamSelection,
 };
 
 const LogoutError = error{SessionDeleteFailed};
@@ -72,499 +53,6 @@ pub const LogoutResult = struct {
     /// The unconfirmed revocation's tokens are kept, and junket revokes them later.
     retry_kept: bool = false,
 };
-
-pub const Team = struct {
-    id: []u8,
-    slug: []u8,
-    name: []u8,
-    /// What the team list says about the login's access to the team.
-    listed: team_readiness.Listed = .{},
-    /// What junket knows about the team; `checkTeams` fills it in.
-    state: team_readiness.State = .unchecked,
-
-    pub fn deinit(self: *Team, alloc: Allocator) void {
-        alloc.free(self.id);
-        alloc.free(self.slug);
-        alloc.free(self.name);
-        self.* = undefined;
-    }
-
-    pub fn clone(self: Team, alloc: Allocator) Allocator.Error!Team {
-        var copy = try dupeTeam(alloc, self.id, self.slug, self.name, self.listed);
-        copy.state = self.state;
-        return copy;
-    }
-};
-
-pub const SelectedTeam = struct {
-    id: []u8,
-    slug: []u8,
-
-    pub fn deinit(self: *SelectedTeam, alloc: Allocator) void {
-        alloc.free(self.id);
-        alloc.free(self.slug);
-        self.* = undefined;
-    }
-};
-
-pub const TeamSelection = struct {
-    session: ?oauth_session.Session = null,
-    teams: std.ArrayList(Team) = .empty,
-
-    pub fn deinit(self: *TeamSelection, alloc: Allocator) void {
-        if (self.session) |*session| session.deinit(alloc);
-        freeTeams(alloc, &self.teams);
-        self.* = .{};
-    }
-
-    pub fn take(self: *TeamSelection) TeamSelection {
-        const selection = self.*;
-        self.* = .{};
-        return selection;
-    }
-
-    pub fn currentTeam(self: *const TeamSelection) ?[]const u8 {
-        const session = self.session orelse return null;
-        return session.team_id orelse session.team_slug;
-    }
-
-    /// Returns an owned candidate for authenticated Gateway validation without
-    /// changing the durable session. The caller must deinitialize the result.
-    pub fn validationCredential(
-        self: *const TeamSelection,
-        alloc: Allocator,
-        selected_index: usize,
-    ) !credentials.Credential {
-        const session = self.session orelse return LoginError.NoSession;
-        if (selected_index >= self.teams.items.len) return LoginError.InvalidTeamSelection;
-        const selected = self.teams.items[selected_index];
-
-        const token = try alloc.dupe(u8, session.access_token);
-        errdefer secret.zeroAndFree(alloc, token);
-        const team_id = try alloc.dupe(u8, selected.id);
-        errdefer alloc.free(team_id);
-        const team_slug = try alloc.dupe(u8, selected.slug);
-        errdefer alloc.free(team_slug);
-        return .{
-            .token = token,
-            .source = .fx_login,
-            .team_id = team_id,
-            .team_slug = team_slug,
-        };
-    }
-
-    pub fn select(self: *const TeamSelection, alloc: Allocator, selected_index: usize) !SelectedTeam {
-        const session = self.session orelse return LoginError.NoSession;
-        if (selected_index >= self.teams.items.len) return LoginError.InvalidTeamSelection;
-        const selected = self.teams.items[selected_index];
-
-        var mutation = (try oauth_session.beginExistingMutation()) orelse return LoginError.SessionChanged;
-        defer mutation.deinit();
-        var current = (try mutation.load(alloc)) orelse return LoginError.SessionChanged;
-        defer current.deinit(alloc);
-        if (!sameCredentialState(session, current)) return LoginError.SessionChanged;
-
-        const selected_team_id = try alloc.dupe(u8, selected.id);
-        const selected_team_slug = alloc.dupe(u8, selected.slug) catch |err| {
-            alloc.free(selected_team_id);
-            return err;
-        };
-        if (current.team_id) |value| alloc.free(value);
-        if (current.team_slug) |value| alloc.free(value);
-        current.team_id = selected_team_id;
-        current.team_slug = selected_team_slug;
-
-        try mutation.save(alloc, current);
-        current.team_id = null;
-        current.team_slug = null;
-        return .{
-            .id = selected_team_id,
-            .slug = selected_team_slug,
-        };
-    }
-};
-
-/// Asks AI Gateway for one team's model list with `credential`, and says
-/// what it answered. The context must outlive every `checkTeams` call.
-pub const TeamChecker = struct {
-    context: ?*anyopaque = null,
-    check_fn: *const fn (
-        ?*anyopaque,
-        Allocator,
-        credentials.Credential,
-        *std.atomic.Value(bool),
-    ) Allocator.Error!team_readiness.Answer,
-
-    pub fn check(
-        self: TeamChecker,
-        alloc: Allocator,
-        credential: credentials.Credential,
-        cancel_flag: *std.atomic.Value(bool),
-    ) Allocator.Error!team_readiness.Answer {
-        return self.check_fn(self.context, alloc, credential, cancel_flag);
-    }
-};
-
-/// One team's check: its requests, retried as `team_readiness` says.
-const TeamCheckJob = struct {
-    alloc: Allocator,
-    checker: TeamChecker,
-    credential: credentials.Credential,
-    cancel_flag: *std.atomic.Value(bool),
-    tries: u8 = 0,
-    state: team_readiness.State = .unchecked,
-    failure: ?Allocator.Error = null,
-
-    fn run(self: *TeamCheckJob) void {
-        while (!self.cancel_flag.load(.acquire)) {
-            const answer = self.checker.check(self.alloc, self.credential, self.cancel_flag) catch |err| {
-                self.failure = err;
-                return;
-            };
-            if (self.cancel_flag.load(.acquire)) return;
-            const next = team_readiness.afterAnswer(self.tries, answer);
-            self.tries += 1;
-            switch (next) {
-                .settled => |state| {
-                    self.state = state;
-                    return;
-                },
-                .retry_after_ms => |wait_ms| sleepUnlessCancelled(self.cancel_flag, wait_ms),
-            }
-        }
-    }
-};
-
-/// Sleeps `wait_ms` in short steps, so a cancel ends the wait at once.
-fn sleepUnlessCancelled(cancel_flag: *const std.atomic.Value(bool), wait_ms: u32) void {
-    const step_ms: u32 = 50;
-    var waited_ms: u32 = 0;
-    while (waited_ms < wait_ms and !cancel_flag.load(.acquire)) : (waited_ms += step_ms) {
-        io_mod.sleep(@as(u64, step_ms) * std.time.ns_per_ms);
-    }
-}
-
-/// Checks each team of `selection` that the list does not mark limited, up
-/// to `team_readiness.max_checked_teams`, with `max_checks_in_flight` at
-/// once, and stores what junket learned in each team's `state`. A cancel, or
-/// `team_readiness.max_check_wait_ms` without every answer, leaves the teams
-/// not yet answered `unchecked`.
-pub fn checkTeams(
-    alloc: Allocator,
-    selection: *TeamSelection,
-    checker: TeamChecker,
-    cancel_flag: *std.atomic.Value(bool),
-) Allocator.Error!void {
-    return checkTeamsWithin(alloc, selection, checker, cancel_flag, team_readiness.max_check_wait_ms);
-}
-
-/// Stops the checks when the caller cancels or `limit_ms` passes, through
-/// the flag every check request watches.
-const CheckDeadline = struct {
-    outer: *const std.atomic.Value(bool),
-    limit_ms: u32,
-    stop: std.atomic.Value(bool) = .init(false),
-    done: std.atomic.Value(bool) = .init(false),
-    reached: bool = false,
-
-    fn watch(self: *CheckDeadline) void {
-        const step_ms: u32 = 25;
-        var waited_ms: u32 = 0;
-        while (!self.done.load(.acquire)) : (waited_ms += step_ms) {
-            if (self.outer.load(.acquire)) break;
-            if (waited_ms >= self.limit_ms) {
-                self.reached = true;
-                break;
-            }
-            io_mod.sleep(@as(u64, step_ms) * std.time.ns_per_ms);
-        }
-        self.stop.store(true, .release);
-    }
-};
-
-fn checkTeamsWithin(
-    alloc: Allocator,
-    selection: *TeamSelection,
-    checker: TeamChecker,
-    cancel_flag: *std.atomic.Value(bool),
-    limit_ms: u32,
-) Allocator.Error!void {
-    var deadline: CheckDeadline = .{ .outer = cancel_flag, .limit_ms = limit_ms };
-    // Without a thread to spare, only the caller's cancel stops the checks.
-    var watcher = io_mod.getIo().concurrent(CheckDeadline.watch, .{&deadline}) catch null;
-    const stop_flag = if (watcher != null) &deadline.stop else cancel_flag;
-    defer if (watcher) |*future| {
-        deadline.done.store(true, .release);
-        future.await(io_mod.getIo());
-    };
-    try checkTeamsUntil(alloc, selection, checker, stop_flag);
-    deadline.done.store(true, .release);
-    if (watcher) |*future| {
-        future.await(io_mod.getIo());
-        watcher = null;
-    }
-    if (deadline.reached) {
-        var unchecked: usize = 0;
-        for (selection.teams.items) |team| {
-            if (team.state == .unchecked) unchecked += 1;
-        }
-        debug_trace.logf("auth", "team checks stopped reason=time_limit limit_ms={d} unchecked={d}", .{ limit_ms, unchecked });
-        sign_in_trace.record(.team_check, true, "outcome=time_limit limit_ms={d} unchecked={d}", .{ limit_ms, unchecked });
-    }
-}
-
-fn checkTeamsUntil(
-    alloc: Allocator,
-    selection: *TeamSelection,
-    checker: TeamChecker,
-    cancel_flag: *std.atomic.Value(bool),
-) Allocator.Error!void {
-    const session = selection.session orelse return;
-    var checkable: std.ArrayList(usize) = .empty;
-    defer checkable.deinit(alloc);
-    for (selection.teams.items, 0..) |team, index| {
-        if (team.state != .unchecked) {
-            // The list already says why a team needs a sign-in. A team that
-            // `checkOneTeam` answered has its own record, with its tries.
-            if (team.state == .needs_team_sign_in) traceTeamCheck(index, team, 0);
-            continue;
-        }
-        if (checkable.items.len == team_readiness.max_checked_teams) continue;
-        try checkable.append(alloc, index);
-    }
-    var start: usize = 0;
-    while (start < checkable.items.len and !cancel_flag.load(.acquire)) {
-        const batch = checkable.items[start..@min(start + team_readiness.max_checks_in_flight, checkable.items.len)];
-        try checkTeamBatch(alloc, selection, session.access_token, batch, checker, cancel_flag);
-        start += batch.len;
-    }
-}
-
-/// Checks the team at `index` on this thread, unless the list already says
-/// it needs a sign-in. A cancel leaves it `unchecked`.
-fn checkOneTeam(
-    alloc: Allocator,
-    selection: *TeamSelection,
-    index: usize,
-    checker: TeamChecker,
-    cancel_flag: *std.atomic.Value(bool),
-) Allocator.Error!void {
-    const session = selection.session orelse return;
-    const team = &selection.teams.items[index];
-    if (team.state != .unchecked) return;
-    var job: TeamCheckJob = .{
-        .alloc = alloc,
-        .checker = checker,
-        // Borrowed: the token and the team outlive the check.
-        .credential = .{ .token = @constCast(session.access_token), .source = .fx_login, .team_id = team.id, .team_slug = team.slug },
-        .cancel_flag = cancel_flag,
-    };
-    job.run();
-    if (job.failure) |err| return err;
-    team.state = job.state;
-    traceTeamCheck(index, team.*, job.tries);
-}
-
-fn checkTeamBatch(
-    alloc: Allocator,
-    selection: *TeamSelection,
-    access_token: []const u8,
-    batch: []const usize,
-    checker: TeamChecker,
-    cancel_flag: *std.atomic.Value(bool),
-) Allocator.Error!void {
-    var jobs: [team_readiness.max_checks_in_flight]TeamCheckJob = undefined;
-    var futures: [team_readiness.max_checks_in_flight]?std.Io.Future(void) = @splat(null);
-    for (batch, 0..) |team_index, slot| {
-        const team = selection.teams.items[team_index];
-        jobs[slot] = .{
-            .alloc = alloc,
-            .checker = checker,
-            // Borrowed: the token and the team outlive the batch.
-            .credential = .{ .token = @constCast(access_token), .source = .fx_login, .team_id = team.id, .team_slug = team.slug },
-            .cancel_flag = cancel_flag,
-        };
-        futures[slot] = io_mod.getIo().concurrent(TeamCheckJob.run, .{&jobs[slot]}) catch null;
-        // Without a thread to spare, the check runs here.
-        if (futures[slot] == null) jobs[slot].run();
-    }
-    // Every job of the batch lives in this frame, so all of them finish
-    // before any failure returns (RULES.md R3.9).
-    for (futures[0..batch.len]) |*slot_future| {
-        if (slot_future.*) |*future| future.await(io_mod.getIo());
-        slot_future.* = null;
-    }
-    for (jobs[0..batch.len]) |job| {
-        if (job.failure) |err| return err;
-    }
-    for (batch, 0..) |team_index, slot| {
-        const team = &selection.teams.items[team_index];
-        team.state = jobs[slot].state;
-        traceTeamCheck(team_index, team.*, jobs[slot].tries);
-    }
-}
-
-/// The warning when junket switched to a team that AI Gateway did not answer
-/// for. `http_status` 0 means junket could not reach AI Gateway. The team list
-/// and `junket teams` share it. The team's name comes from Vercel, so it is
-/// written terminal-safe. The caller owns the returned text.
-pub fn teamUnansweredText(alloc: Allocator, team_label: []const u8, http_status: u16) Allocator.Error![]u8 {
-    if (http_status == 0) {
-        return alloc.print("junket could not reach AI Gateway to check {f}. junket switched to it; check your network connection if your next prompt fails.", .{text_utils.terminalSafe(team_label)});
-    }
-    return alloc.print("AI Gateway did not answer for {f} (HTTP {d}). junket switched to it and retries on your next prompt.", .{ text_utils.terminalSafe(team_label), http_status });
-}
-
-/// Why junket kept the team and the provider when a team pick must also switch
-/// to AI Gateway and AI Gateway did not answer. `http_status` 0 means junket
-/// could not reach AI Gateway. The team list and `junket teams` share it. The
-/// caller owns the returned text.
-pub fn teamUnansweredSwitchText(alloc: Allocator, team_label: []const u8, http_status: u16) Allocator.Error![]u8 {
-    if (http_status == 0) {
-        return alloc.print("junket could not reach AI Gateway to check {f}, so it did not switch to AI Gateway. Check your network connection or firewall. The current team and provider are unchanged.", .{text_utils.terminalSafe(team_label)});
-    }
-    return alloc.print("AI Gateway did not answer for {f} (HTTP {d}), so junket did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged.", .{ text_utils.terminalSafe(team_label), http_status });
-}
-
-test "a team AI Gateway did not answer for gets the same words with and without an HTTP status" {
-    const alloc = std.testing.allocator;
-    const Case = struct { switched: bool, status: u16, want: []const u8 };
-    for ([_]Case{
-        .{ .switched = true, .status = 0, .want = "junket could not reach AI Gateway to check Labs. junket switched to it; check your network connection if your next prompt fails." },
-        .{ .switched = true, .status = 503, .want = "AI Gateway did not answer for Labs (HTTP 503). junket switched to it and retries on your next prompt." },
-        .{ .switched = false, .status = 0, .want = "junket could not reach AI Gateway to check Labs, so it did not switch to AI Gateway. Check your network connection or firewall. The current team and provider are unchanged." },
-        .{ .switched = false, .status = 429, .want = "AI Gateway did not answer for Labs (HTTP 429), so junket did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged." },
-    }) |case| {
-        const text = if (case.switched) try teamUnansweredText(alloc, "Labs", case.status) else try teamUnansweredSwitchText(alloc, "Labs", case.status);
-        defer alloc.free(text);
-        try std.testing.expectEqualStrings(case.want, text);
-    }
-}
-
-test "a team AI Gateway did not answer for has its name drawn as text" {
-    const alloc = std.testing.allocator;
-    const name = "Labs\x1b]0;t\x07\u{009b}31m\u{202e}";
-    for ([_]bool{ true, false }) |switched| {
-        for ([_]u16{ 0, 503 }) |status| {
-            const text = if (switched) try teamUnansweredText(alloc, name, status) else try teamUnansweredSwitchText(alloc, name, status);
-            defer alloc.free(text);
-            try std.testing.expect(std.mem.find(u8, text, "Labs\\x1b]0;t\\x07\\u{009b}31m\\u{202e}") != null);
-            try expectNoRawEscapes(text);
-        }
-    }
-}
-
-/// Fails when `text` holds ESC, BEL, a C1 CSI, or a BiDi override as is.
-fn expectNoRawEscapes(text: []const u8) !void {
-    try std.testing.expect(std.mem.findScalar(u8, text, 0x1b) == null);
-    try std.testing.expect(std.mem.findScalar(u8, text, 0x07) == null);
-    try std.testing.expect(std.mem.find(u8, text, "\u{009b}") == null);
-    try std.testing.expect(std.mem.find(u8, text, "\u{202e}") == null);
-}
-
-test "team picker rows and the selected-team line draw escapes in a team's name and slug as text" {
-    const alloc = std.testing.allocator;
-    const plain: Team = .{ .id = @constCast("team_h"), .slug = @constCast("labs\u{009b}"), .name = @constCast("Labs\x1b]0;t\x07\u{202e}") };
-    var refused = plain;
-    refused.state = .{ .refused = .{ .reason = .no_models, .http_status = 0 } };
-    const shown = "Labs\\x1b]0;t\\x07\\u{202e} (labs\\u{009b})";
-
-    const selected = try selectedTeamText(alloc, plain);
-    defer alloc.free(selected);
-    try std.testing.expectEqualStrings("Selected Vercel team: " ++ shown ++ ".\n", selected);
-    for ([_]struct { team: Team, current: bool }{ .{ .team = plain, .current = true }, .{ .team = refused, .current = false } }) |case| {
-        const row = try teamPickerRow(alloc, case.team, case.current);
-        defer alloc.free(row);
-        try std.testing.expect(std.mem.startsWith(u8, row, shown ++ " ("));
-        try expectNoRawEscapes(row);
-    }
-
-    // The numbered list a choices file answers.
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "choices.txt", .data = "1\n" });
-    const choices = try tmp.dir.openFile(std.testing.io, "choices.txt", .{});
-    defer choices.close(std.testing.io);
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    const teams = [_]Team{ plain, refused };
-    try std.testing.expectEqual(@as(usize, 0), try pickTeamFromLines(alloc, &teams, 0, choices, .{ .ctx = &out, .write = writeTeamOutputForTest }));
-    try std.testing.expect(std.mem.find(u8, out.buffered(), "  1. " ++ shown ++ " (default)\n") != null);
-    try expectNoRawEscapes(out.buffered());
-}
-
-/// Records each team junket cannot use as it is, with why, in the sign-in ring
-/// for `/trace` (`tests/tla/team_readiness/TeamPick.tla` RefusalRecorded).
-/// The record names the team by its row in the list, counted from 1, and
-/// never by its id or name.
-pub fn traceTeamCheck(index: usize, team: Team, tries: u8) void {
-    const row = index + 1;
-    switch (team.state) {
-        .usable, .unchecked => {},
-        .refused => |refused| recordTeamCheck("team={d} outcome=refused reason={t} http_status={d} tries={d}", .{ row, refused.reason, refused.http_status, tries }),
-        .busy => |busy| recordTeamCheck("team={d} outcome=busy reason=passing http_status={d} tries={d}", .{ row, busy.http_status, tries }),
-        .needs_team_sign_in => |needs| recordTeamCheck("team={d} outcome={s} reason={s} http_status=0 tries=0", .{
-            row,
-            if (needs.saml) "needs_sso" else "needs_sign_in",
-            limitedReason(team.listed.limited_by),
-        }),
-    }
-}
-
-/// Writes one `traceTeamCheck` row to the sign-in ring and to the debug
-/// trace, so `junket teams`, which has no `/trace`, keeps it in `JUNKET_TRACE_LOG`.
-fn recordTeamCheck(comptime fmt: []const u8, args: anytype) void {
-    sign_in_trace.record(.team_check, true, fmt, args);
-    debug_trace.logf("auth", "team check " ++ fmt, args);
-}
-
-fn limitedReason(limited_by: team_readiness.LimitedBy) []const u8 {
-    if (limited_by.scope) return "limited_scope";
-    if (limited_by.mfa) return "limited_mfa";
-    if (limited_by.invalidated) return "limited_invalidated";
-    return "limited";
-}
-
-pub const TeamValidationResult = enum {
-    accepted,
-    rejected,
-    /// AI Gateway did not answer, and the caller cannot switch without its
-    /// answer: nothing is saved.
-    unanswered,
-};
-
-pub const TeamValidator = struct {
-    context: ?*anyopaque = null,
-    validate_fn: *const fn (
-        ?*anyopaque,
-        credentials.Credential,
-    ) std.mem.Allocator.Error!TeamValidationResult,
-
-    pub fn validate(
-        self: TeamValidator,
-        credential: credentials.Credential,
-    ) std.mem.Allocator.Error!TeamValidationResult {
-        return self.validate_fn(self.context, credential);
-    }
-};
-
-/// Validates the proposed token/team authority before the existing selection
-/// mutation acquires its lock and commits durable state.
-pub fn validateAndSelectTeam(
-    alloc: Allocator,
-    selection: *const TeamSelection,
-    selected_index: usize,
-    validator: TeamValidator,
-) !SelectedTeam {
-    var candidate = try selection.validationCredential(alloc, selected_index);
-    defer candidate.deinit(alloc);
-    switch (try validator.validate(candidate)) {
-        .accepted => {},
-        .rejected => return error.TeamValidationFailed,
-        .unanswered => return error.TeamUnanswered,
-    }
-    return selection.select(alloc, selected_index);
-}
 
 pub const SignInState = enum {
     idle,
@@ -587,24 +75,22 @@ pub const SignInSnapshot = struct {
 pub const max_manual_code_bytes: usize = 4096;
 
 pub const SignInCompletion = union(enum) {
-    vercel: TeamSelection,
     chatgpt: chatgpt_session.Session,
     grok: grok_session.Session,
     google: google_session.Account,
 
     pub fn deinit(self: *SignInCompletion, alloc: Allocator) void {
         switch (self.*) {
-            .vercel => |*selection| selection.deinit(alloc),
             .chatgpt => |*session| session.deinit(alloc),
             .grok => |*session| session.deinit(alloc),
             .google => |*account| account.deinit(alloc),
         }
-        self.* = .{ .vercel = .{} };
+        self.* = undefined;
     }
 
     pub fn take(self: *SignInCompletion) SignInCompletion {
         const completion = self.*;
-        self.* = .{ .vercel = .{} };
+        self.* = undefined;
         return completion;
     }
 };
@@ -698,82 +184,27 @@ pub const SignInRuntimeDeps = struct {
     deinit_ctx: ?DeinitSignInContextFn = null,
     oauth_transport: oauth_transport.Provider = oauth_transport.unavailable_provider,
     poll: LoginPollDeps = .{},
-    complete: CompleteSignInFn = completeSignIn,
-    save: SaveSignInFn = saveSignIn,
+    /// Every provider that starts a browser sign-in replaces these; the
+    /// defaults only make an unused runtime well formed.
+    complete: CompleteSignInFn = unconfiguredComplete,
+    save: SaveSignInFn = unconfiguredSave,
     finish: ?FinishSignInFn = null,
     submit_manual_code: ?SubmitManualCodeFn = null,
-    /// A Vercel team id the sign-in page asks for, so the page requires
-    /// that team's sign-in, such as its SAML single sign-on. Borrowed from
-    /// `ctx`, which outlives the flow.
-    device_team_id: ?[]const u8 = null,
 };
 
-/// What a team sign-in needs besides the sign-in itself.
-pub const TeamSignInOptions = struct {
-    team_id: []const u8,
-    /// Checks the teams with the new login; null skips the checks.
-    checker: ?TeamChecker = null,
-    /// Frees `checker`'s context when the sign-in ends. Runs once, also
-    /// when the sign-in does not start.
-    checker_deinit: ?*const fn (?*anyopaque, Allocator) void = null,
-};
-
-/// The sign-in runtime's context during a team sign-in.
-const TeamSignInContext = struct {
-    team_id: []u8,
-    checker: ?TeamChecker,
-    checker_deinit: ?*const fn (?*anyopaque, Allocator) void,
-    cancel_flag: *std.atomic.Value(bool),
-
-    fn of(raw: ?*anyopaque) *TeamSignInContext {
-        return @ptrCast(@alignCast(raw.?));
-    }
-
-    fn deinit(raw: ?*anyopaque, alloc: Allocator) void {
-        const self = of(raw);
-        releaseChecker(alloc, self.checker, self.checker_deinit);
-        alloc.free(self.team_id);
-        alloc.destroy(self);
-    }
-};
-
-fn releaseChecker(alloc: Allocator, checker: ?TeamChecker, checker_deinit: ?*const fn (?*anyopaque, Allocator) void) void {
-    const release = checker_deinit orelse return;
-    release(if (checker) |value| value.context else null, alloc);
+fn unconfiguredComplete(
+    _: ?*anyopaque,
+    _: Allocator,
+    _: oauth_transport.Provider,
+    _: []const u8,
+    _: []const u8,
+    _: *oauth.TokenSet,
+) anyerror!SignInCompletion {
+    return error.SignInDepsUnconfigured;
 }
 
-/// `url` with `team_id=<team_id>` added to its query, before any fragment.
-/// Vercel's device page then requires that team's sign-in. A team id is
-/// letters, digits, `_`, and `-`; any other byte is an error.
-fn withTeamQuery(alloc: Allocator, url: []const u8, team_id: []const u8) ![]u8 {
-    if (team_id.len == 0) return error.InvalidTeamId;
-    for (team_id) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '_' and byte != '-') return error.InvalidTeamId;
-    }
-    const fragment_at = std.mem.findScalar(u8, url, '#') orelse url.len;
-    const base = url[0..fragment_at];
-    const separator: []const u8 = if (std.mem.findScalar(u8, base, '?') == null)
-        "?"
-    else if (std.mem.endsWith(u8, base, "?") or std.mem.endsWith(u8, base, "&"))
-        ""
-    else
-        "&";
-    return alloc.print("{s}{s}team_id={s}{s}", .{ base, separator, team_id, url[fragment_at..] });
-}
-
-/// Points the device page of `device` at `team_id`: the page the browser
-/// opens, `verification_uri_complete`, and the page the sign-in screen links
-/// to, `verification_uri`. A page opened by hand without the team would
-/// sign in without the team's own sign-in, so both carry it, as the link
-/// that Vercel's CLI opens does (`team_id` on the complete URL).
-fn addTeamToDevice(alloc: Allocator, device: *oauth.DeviceAuthorization, team_id: []const u8) !void {
-    const url = try withTeamQuery(alloc, device.verification_uri_complete orelse device.verification_uri, team_id);
-    errdefer alloc.free(url);
-    const shown = try alloc.dupe(u8, url);
-    alloc.free(device.verification_uri);
-    device.verification_uri = shown;
-    if (device.verification_uri_complete) |old| alloc.free(old);
-    device.verification_uri_complete = url;
+fn unconfiguredSave(_: ?*anyopaque, _: Allocator, _: SignInCompletion) anyerror!void {
+    return error.SignInDepsUnconfigured;
 }
 
 /// The tokens of a sign-in that junket dropped after a cancel or a failed
@@ -796,14 +227,9 @@ pub const DiscardedSignIn = struct {
         return .{ .access_token = access, .refresh_token = refresh, .issuer = owned_issuer, .client_id = try alloc.dupe(u8, client_id) };
     }
 
-    /// The tokens a completion holds, or null when it holds none, such as a
-    /// team sign-in that already revoked its login.
+    /// The tokens a completion holds.
     fn ofCompletion(alloc: Allocator, completion: *const SignInCompletion) Allocator.Error!?DiscardedSignIn {
         return switch (completion.*) {
-            .vercel => |selection| if (selection.session) |session|
-                try copy(alloc, session.access_token, session.refresh_token, session.issuer, session.client_id)
-            else
-                null,
             .chatgpt => |session| try copy(alloc, session.access_token, session.refresh_token, "", ""),
             .grok => |session| try copy(alloc, session.access_token, session.refresh_token, "", ""),
             .google => |account| try copy(alloc, account.access_token, account.refresh_token, "", account.client_id),
@@ -848,8 +274,8 @@ pub const SignInRuntime = struct {
     /// the input loop can open the browser for it.
     browser_pending: bool = false,
     /// The SHA-256 of the access token the newest sign-in saved, so a request
-    /// that waits for this sign-in can tell the login it saved, before its
-    /// team is chosen, from one another junket process saved. Guarded by `mutex`.
+    /// that waits for this sign-in can tell the login it saved from one another
+    /// junket process saved. Guarded by `mutex`.
     saved_token_digest: ?[std.crypto.hash.sha2.Sha256.digest_length]u8 = null,
     /// A token the poll got after a cancel (`LoginPollDeps.granted_after_cancel`).
     /// Only the worker writes it, until `cancel` joins the worker.
@@ -858,66 +284,6 @@ pub const SignInRuntime = struct {
     /// dropped, until `takeDiscarded`. Only the worker writes it, until
     /// `cancel` or `pollTransition` joins the worker.
     discarded: ?DiscardedSignIn = null,
-
-    /// Starts a junket login sign-in. On native hosts the issuer discovery and
-    /// device-code request run on the sign-in worker, so the input loop never
-    /// waits on them; `snapshot().preparing` holds until the code arrives.
-    pub fn start(
-        self: *Self,
-        alloc: Allocator,
-        transport: oauth_transport.Provider,
-    ) !bool {
-        if (comptime host_target.is_wasm) {
-            const prepared = try prepareLogin(alloc, transport);
-            return self.startPrepared(alloc, prepared, .{
-                .oauth_transport = transport,
-            });
-        }
-        return self.startPreparedWithMode(alloc, null, .{ .oauth_transport = transport }, false);
-    }
-
-    /// Starts a sign-in for one Vercel team that the current login is not
-    /// signed in to, such as a team with SAML single sign-on: Vercel's
-    /// step-up sign-in. When it succeeds, junket lists and checks the teams with
-    /// the new login, and saves it only when `team_readiness.afterTeamSignIn`
-    /// says so; else it revokes the new login and the old one stays. The
-    /// completion always has the new login's teams, and has its session
-    /// only when it was saved.
-    pub fn startTeamSignIn(
-        self: *Self,
-        alloc: Allocator,
-        transport: oauth_transport.Provider,
-        options: TeamSignInOptions,
-    ) !bool {
-        if (comptime host_target.is_wasm) {
-            releaseChecker(alloc, options.checker, options.checker_deinit);
-            return error.TeamSignInUnavailable;
-        }
-        const context = alloc.create(TeamSignInContext) catch |err| {
-            releaseChecker(alloc, options.checker, options.checker_deinit);
-            return err;
-        };
-        const team_id = alloc.dupe(u8, options.team_id) catch |err| {
-            alloc.destroy(context);
-            releaseChecker(alloc, options.checker, options.checker_deinit);
-            return err;
-        };
-        context.* = .{
-            .team_id = team_id,
-            .checker = options.checker,
-            .checker_deinit = options.checker_deinit,
-            .cancel_flag = &self.cancel_requested,
-        };
-        // From here the deps own the context: every path frees it.
-        return self.startPreparedWithMode(alloc, null, .{
-            .ctx = context,
-            .deinit_ctx = TeamSignInContext.deinit,
-            .oauth_transport = transport,
-            .complete = completeTeamSignIn,
-            .save = saveTeamSignIn,
-            .device_team_id = context.team_id,
-        }, false);
-    }
 
     /// Whether `token` is the access token the newest sign-in saved.
     pub fn savedToken(self: *Self, token: []const u8) bool {
@@ -955,23 +321,23 @@ pub const SignInRuntime = struct {
         return self.startPreparedWithMode(alloc, prepared, deps, true);
     }
 
-    /// Without `prepared`, the worker requests the device code before it
-    /// polls; cooperative hosts have no worker and must pass one.
+    /// Starts the flow for a browser login the caller already prepared, then
+    /// polls for its device code.
     fn startPreparedWithMode(
         self: *Self,
         alloc: Allocator,
-        prepared: ?PreparedLogin,
+        prepared: PreparedLogin,
         deps: SignInRuntimeDeps,
         comptime cooperative: bool,
     ) !bool {
-        const poll_state = if (cooperative) poll: {
-            const device = if (prepared) |value| value.device else return error.LoginFlowMissing;
-            break :poll LoginPollState.init(deps.poll, device) catch |err| {
+        const poll_state = if (cooperative)
+            LoginPollState.init(deps.poll, prepared.device) catch |err| {
                 releasePrepared(alloc, prepared);
                 if (deps.deinit_ctx) |deinit_ctx| deinit_ctx(deps.ctx, alloc);
                 return err;
-            };
-        } else null;
+            }
+        else
+            null;
         self.mutex.lockUncancelable(io_mod.getIo());
         if (self.thread != null or self.state == .polling or self.completion != null) {
             self.mutex.unlock(io_mod.getIo());
@@ -1196,37 +562,14 @@ pub const SignInRuntime = struct {
         }
     }
 
-    /// Requests the device code for a flow started without one, through a
-    /// transport `cancel` can stop. Returns whether the flow can poll.
-    fn prepareFlow(self: *Self, alloc: Allocator) bool {
-        var transport: oauth_transport.Cancellable = .{ .inner = self.deps.oauth_transport, .cancel_flag = &self.cancel_requested };
-        var prepared = prepareLogin(alloc, transport.provider()) catch |err| {
-            self.publishFailure(err);
-            return false;
-        };
-        if (self.deps.device_team_id) |team_id| addTeamToDevice(alloc, &prepared.device, team_id) catch |err| {
-            prepared.deinit(alloc);
-            self.publishFailure(err);
-            return false;
-        };
-        self.mutex.lockUncancelable(io_mod.getIo());
-        if (self.state != .polling or self.cancel_requested.load(.seq_cst)) {
-            self.mutex.unlock(io_mod.getIo());
-            debug_trace.logf("auth", "sign-in dropped prepared device code reason=cancelled", .{});
-            var discarded = prepared;
-            discarded.deinit(alloc);
-            return false;
-        }
-        self.flow = prepared;
-        self.browser_pending = true;
-        self.mutex.unlock(io_mod.getIo());
-        return true;
-    }
-
+    /// Polls the prepared flow for its token, through a transport `cancel` can
+    /// stop, then completes the sign-in.
     fn workerMain(self: *Self, alloc: Allocator) void {
         defer self.finishAttempt(alloc);
-        if (self.flow == null and !self.prepareFlow(alloc)) return;
-        const flow = if (self.flow) |*prepared| prepared else return;
+        const flow = if (self.flow) |*prepared| prepared else {
+            self.publishFailure(error.LoginFlowMissing);
+            return;
+        };
         var prompt = BrowserOpenPrompt{ .url = flow.device.verification_uri };
         var token = pollForTokenWithDeps(
             alloc,
@@ -1301,10 +644,10 @@ pub const SignInRuntime = struct {
             flow.client_id,
             token,
         ) catch |err| {
-            // A completion that fails before it takes the tokens, such as a
-            // team list or an account lookup that fails or a cancel stops,
-            // leaves the granted tokens in `token`: nothing saves them, so
-            // they are kept for the caller to revoke.
+            // A completion that fails before it takes the tokens, such as an
+            // account lookup that fails or a cancel stops, leaves the granted
+            // tokens in `token`: nothing saves them, so they are kept for the
+            // caller to revoke.
             self.keepDiscardedToken(alloc, flow, token);
             self.publishFailure(err);
             return;
@@ -1388,126 +731,6 @@ fn releasePrepared(alloc: Allocator, prepared: ?PreparedLogin) void {
     owned.deinit(alloc);
 }
 
-fn prepareLogin(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-) !PreparedLogin {
-    try credentials.requireSignInStorage(.fx_login);
-    var client_id = oauth_session.configuredClientId() orelse return LoginError.ClientIdMissing;
-    const issuer_url = try oauth_session.configuredIssuerUrl();
-
-    var metadata = try oauth.discover(alloc, transport, issuer_url);
-    errdefer metadata.deinit(alloc);
-    try oauth_session.validateE2EEndpoint(issuer_url, metadata.device_authorization_endpoint);
-    try oauth_session.validateE2EEndpoint(issuer_url, metadata.token_endpoint);
-
-    var device = oauth.requestDeviceAuthorization(alloc, transport, metadata, client_id) catch |err| fallback: {
-        if (err != oauth.OAuthError.InvalidClient or std.mem.eql(u8, client_id, oauth_session.default_client_id)) return err;
-        client_id = oauth_session.default_client_id;
-        break :fallback try oauth.requestDeviceAuthorization(alloc, transport, metadata, client_id);
-    };
-    errdefer device.deinit(alloc);
-    const owned_client_id = try alloc.dupe(u8, client_id);
-    return .{
-        .metadata = metadata,
-        .device = device,
-        .client_id = owned_client_id,
-    };
-}
-
-fn completeSignIn(
-    _: ?*anyopaque,
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    issuer_url: []const u8,
-    client_id: []const u8,
-    token: *oauth.TokenSet,
-) !SignInCompletion {
-    var teams = try fetchTeamsForSignIn(alloc, transport, token.access_token, issuer_url);
-    errdefer freeTeams(alloc, &teams);
-    const now_ms = io_mod.milliTimestamp();
-    // The new login starts on the person's team, so the team picker selects
-    // it and closing the picker keeps it.
-    const session = try take_login_session(alloc, issuer_url, client_id, token, savedLoginTeam(alloc, teams.items), now_ms);
-    return .{ .vercel = .{
-        .session = session,
-        .teams = teams,
-    } };
-}
-
-fn saveSignIn(_: ?*anyopaque, alloc: Allocator, completion: SignInCompletion) !void {
-    const session = switch (completion) {
-        .vercel => |selection| selection.session orelse return LoginError.NoSession,
-        .chatgpt, .grok, .google => return error.InvalidSignInCompletion,
-    };
-    try oauth_session.saveNewSession(alloc, session);
-}
-
-/// Lists and checks the teams with a team sign-in's new login, on the
-/// sign-in worker. A login that cannot use the team is revoked and left out
-/// of the completion, so nothing saves it.
-fn completeTeamSignIn(
-    raw_context: ?*anyopaque,
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    issuer_url: []const u8,
-    client_id: []const u8,
-    token: *oauth.TokenSet,
-) !SignInCompletion {
-    const context = TeamSignInContext.of(raw_context);
-    var selection: TeamSelection = .{ .teams = try fetchTeamsForSignIn(alloc, transport, token.access_token, issuer_url) };
-    errdefer selection.deinit(alloc);
-    const target_index = teamIndexById(selection.teams.items, context.team_id);
-    const target: ?*const Team = if (target_index) |index| &selection.teams.items[index] else null;
-    selection.session = try take_login_session(alloc, issuer_url, client_id, token, target, io_mod.milliTimestamp());
-    if (context.checker) |checker| {
-        // The save rests on the team itself, so junket asks about it first, by
-        // itself, with every try and no list time limit: a team past the
-        // list's checks is never saved unchecked.
-        if (target_index) |index| try checkOneTeam(alloc, &selection, index, checker, context.cancel_flag);
-        // A login that cannot use its own team is revoked, so its other
-        // teams need no requests.
-        const target_state: ?team_readiness.State = if (target_index) |index| selection.teams.items[index].state else null;
-        if (team_readiness.savesNewLogin(team_readiness.afterTeamSignIn(target_state))) {
-            try checkTeams(alloc, &selection, checker, context.cancel_flag);
-        }
-    }
-
-    const plan = team_readiness.afterTeamSignIn(if (target_index) |index| selection.teams.items[index].state else null);
-    sign_in_trace.record(.team_sso, !team_readiness.savesNewLogin(plan), "outcome=signed_in plan={t}", .{plan});
-    if (team_readiness.savesNewLogin(plan)) return .{ .vercel = selection };
-
-    revokeLoggedOutSession(alloc, transport, selection.session.?) catch |err| {
-        if (err == error.OutOfMemory) return err;
-        // A cancel stops the revocation too, so the session stays in the
-        // completion, and the sign-in hands it to its caller to revoke.
-        if (context.cancel_flag.load(.seq_cst)) return .{ .vercel = selection };
-        // A revocation that could work later is kept for the next start.
-        const kept = pending_revocation.retryable(err) and pending_revocation.keepUnleased(alloc, .fx_login, keptTokens(selection.session.?));
-        debug_trace.logf("auth", "team sign-in login not revoked err={s} kept={}", .{ @errorName(err), kept });
-        sign_in_trace.record(.team_sso, true, "outcome=revoke_failed", .{});
-    };
-    var session = selection.session.?;
-    selection.session = null;
-    session.deinit(alloc);
-    return .{ .vercel = selection };
-}
-
-/// Saves a team sign-in's new login, when `completeTeamSignIn` kept it.
-fn saveTeamSignIn(_: ?*anyopaque, alloc: Allocator, completion: SignInCompletion) !void {
-    switch (completion) {
-        .vercel => |selection| if (selection.session) |session| try oauth_session.saveNewSession(alloc, session),
-        .chatgpt, .grok, .google => return error.InvalidSignInCompletion,
-    }
-}
-
-fn teamIndexById(teams: []const Team, team_id: []const u8) ?usize {
-    for (teams, 0..) |team, index| {
-        if (std.mem.eql(u8, team.id, team_id)) return index;
-    }
-    return null;
-}
-
 fn tokenDigest(token: []const u8) [std.crypto.hash.sha2.Sha256.digest_length]u8 {
     var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(token, &digest, .{});
@@ -1517,7 +740,6 @@ fn tokenDigest(token: []const u8) [std.crypto.hash.sha2.Sha256.digest_length]u8 
 /// The access token `completion` saves, or null when it holds no session.
 fn completionAccessToken(completion: *const SignInCompletion) ?[]const u8 {
     return switch (completion.*) {
-        .vercel => |*selection| if (selection.session) |*session| session.access_token else null,
         .chatgpt => |*session| session.access_token,
         .grok => |*session| session.access_token,
         .google => |*account| account.access_token,
@@ -1526,258 +748,6 @@ fn completionAccessToken(completion: *const SignInCompletion) ?[]const u8 {
 
 fn signInPersistenceError(err: anyerror) (Allocator.Error || error{CredentialPersistenceFailed}) {
     return if (err == error.OutOfMemory) error.OutOfMemory else error.CredentialPersistenceFailed;
-}
-
-pub fn runLogin(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    url_opener: host.UrlOpener,
-) !void {
-    // A hung-up terminal ends the sign-in before any request or address (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`).
-    try failIfTerminalHungUp(std.posix.STDIN_FILENO, std.posix.STDOUT_FILENO);
-    var prepared = try prepareLogin(alloc, transport);
-    defer prepared.deinit(alloc);
-
-    const display_url = prepared.device.verification_uri_complete orelse prepared.device.verification_uri;
-    try writeStdout("Open ");
-    try writeStdout(display_url);
-    try writeStdout("\nCode: ");
-    try writeStdout(prepared.device.user_code);
-    try writeStdout("\n\n");
-
-    var browser_prompt = try BrowserOpenPrompt.init(display_url);
-    try browser_prompt.writeWaitingMessage();
-
-    var token = try pollForTokenWithPrompt(
-        alloc,
-        transport,
-        prepared.metadata,
-        prepared.client_id,
-        prepared.device,
-        &browser_prompt,
-        url_opener,
-    );
-    defer token.deinit(alloc);
-
-    // Until the session takes the tokens, a cancel, a hang-up, or a team list
-    // that fails leaves a granted login that nothing saves: keep it for the
-    // next junket login, junket logout, or start to revoke, as a stopped subscription
-    // sign-in does.
-    var teams = fetchTeamsForSignIn(alloc, transport, token.access_token, prepared.metadata.issuer) catch |err| {
-        keepUnsavedLogin(alloc, &token, prepared.metadata.issuer, prepared.client_id, err);
-        return err;
-    };
-    defer freeTeams(alloc, &teams);
-    const saved_team = savedLoginTeam(alloc, teams.items);
-    const selected_team_index = selectTeam(alloc, teams.items, if (saved_team) |team| team.id else null) catch |err| {
-        keepUnsavedLogin(alloc, &token, prepared.metadata.issuer, prepared.client_id, err);
-        return err;
-    };
-    const selected_team = if (selected_team_index) |index| &teams.items[index] else null;
-
-    const now_ms = io_mod.milliTimestamp();
-    // A grant that cannot become a session, such as one with an `expires_in`
-    // of 0, fails here before the session takes the tokens.
-    var session = take_login_session(
-        alloc,
-        prepared.metadata.issuer,
-        prepared.client_id,
-        &token,
-        selected_team,
-        now_ms,
-    ) catch |err| {
-        keepUnsavedLogin(alloc, &token, prepared.metadata.issuer, prepared.client_id, err);
-        return err;
-    };
-    defer session.deinit(alloc);
-
-    oauth_session.saveNewSession(alloc, session) catch |err| {
-        debug_trace.logf("auth", "sign-in session save failed err={s}", .{@errorName(err)});
-        return signInPersistenceError(err);
-    };
-}
-
-/// Keeps a granted junket login that `runLogin` stops before it saves, unleased,
-/// so the next junket login, junket logout, or TUI start revokes it at once
-/// (`pending_revocation.keepUnleased`).
-fn keepUnsavedLogin(alloc: Allocator, token: *const oauth.TokenSet, issuer: []const u8, client_id: []const u8, err: anyerror) void {
-    const refresh = token.refresh_token orelse {
-        debug_trace.logf("auth", "sign-in stopped before save err={s} kept=false reason=no_refresh_token", .{@errorName(err)});
-        return;
-    };
-    const kept = pending_revocation.keepUnleased(alloc, .fx_login, .{
-        .refresh_token = refresh,
-        .access_token = token.access_token,
-        .issuer = issuer,
-        .client_id = client_id,
-    });
-    debug_trace.logf("auth", "sign-in stopped before save err={s} kept={}", .{ @errorName(err), kept });
-}
-
-/// The team a new junket login starts on, so signing in again keeps the person's
-/// team instead of the first team of the list: the saved login's team, else
-/// the team junket kept when it retired the last login (`oauth_session.loadKeptTeam`),
-/// when the new account's list has it. Null means the first team; the trace
-/// says why, without naming the team.
-fn savedLoginTeam(alloc: Allocator, teams: []const Team) ?*const Team {
-    if (teams.len == 0) return null;
-    var saved = oauth_session.load(alloc) catch |err| blk: {
-        debug_trace.logf("auth", "saved login not read for the team choice err={s}", .{@errorName(err)});
-        break :blk null;
-    };
-    defer if (saved) |*session| session.deinit(alloc);
-    if (saved) |session| {
-        if (session.team_id != null or session.team_slug != null) {
-            return startingTeam(teams, session.team_id, session.team_slug, "saved_login");
-        }
-    }
-    var kept = oauth_session.loadKeptTeam(alloc) orelse {
-        debug_trace.logf("auth", "sign-in starts on the first team reason=no_known_team", .{});
-        return null;
-    };
-    defer kept.deinit(alloc);
-    return startingTeam(teams, kept.id, kept.slug, "kept_team");
-}
-
-fn startingTeam(teams: []const Team, id: ?[]const u8, slug: ?[]const u8, comptime source: []const u8) ?*const Team {
-    const team = teamIn(teams, id, slug) orelse {
-        debug_trace.logf("auth", "sign-in starts on the first team reason=" ++ source ++ "_not_in_list", .{});
-        return null;
-    };
-    debug_trace.logf("auth", "sign-in starts on a known team source=" ++ source, .{});
-    return team;
-}
-
-/// The team in `teams` with the id `id`, else with the slug `slug`.
-fn teamIn(teams: []const Team, id: ?[]const u8, slug: ?[]const u8) ?*const Team {
-    if (id) |value| for (teams) |*team| {
-        if (std.mem.eql(u8, team.id, value)) return team;
-    };
-    if (slug) |value| for (teams) |*team| {
-        if (std.mem.eql(u8, team.slug, value)) return team;
-    };
-    return null;
-}
-
-fn take_login_session(
-    alloc: Allocator,
-    issuer_url: []const u8,
-    client_id: []const u8,
-    token: *oauth.TokenSet,
-    selected_team: ?*const Team,
-    now_ms: i64,
-) !oauth_session.Session {
-    const refresh_token = token.refresh_token orelse return LoginError.NoRefreshToken;
-    const expires_at_ms = try oauth.expiryTimestampMs(now_ms, token.expires_in);
-    const owned_issuer = try alloc.dupe(u8, issuer_url);
-    errdefer alloc.free(owned_issuer);
-    const owned_client_id = try alloc.dupe(u8, client_id);
-    errdefer alloc.free(owned_client_id);
-    const team_slug = if (selected_team) |team| try alloc.dupe(u8, team.slug) else null;
-    errdefer if (team_slug) |value| alloc.free(value);
-    const team_id = if (selected_team) |team| try alloc.dupe(u8, team.id) else null;
-    errdefer if (team_id) |value| alloc.free(value);
-
-    const session = oauth_session.Session{
-        .issuer = owned_issuer,
-        .client_id = owned_client_id,
-        .access_token = token.access_token,
-        .refresh_token = refresh_token,
-        .expires_at_ms = expires_at_ms,
-        .scope = token.scope,
-        .token_type = token.token_type,
-        .team_slug = team_slug,
-        .team_id = team_id,
-    };
-    token.access_token = &.{};
-    token.refresh_token = null;
-    token.scope = &.{};
-    token.token_type = &.{};
-    if (oauth.missingGrantedScope(oauth.default_scope, session.scope)) |missing| {
-        debug_trace.logf(
-            "auth",
-            "issuer reduced the grant missing_scope={s} granted={s}",
-            .{ missing, session.scope },
-        );
-    }
-    return session;
-}
-
-/// `junket teams`. `checker` checks each team before the list shows, as the TUI
-/// does; null skips the checks. The caller sets `cancel_flag` to stop the
-/// team list and the checks, such as when the terminal hangs up; `runTeams`
-/// then returns `error.Cancelled` before it sends another request. A refresh
-/// of the login stops only until it starts to send
-/// (`oauth_transport.Cancellable` `cancel_until_sent`).
-pub fn runTeams(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    validator: TeamValidator,
-    checker: ?TeamChecker,
-    cancel_flag: *std.atomic.Value(bool),
-) !void {
-    var cancellable: oauth_transport.Cancellable = .{ .inner = transport, .cancel_flag = cancel_flag, .cancel_until_sent = true };
-    var selection = try loadTeamSelection(alloc, cancellable.provider());
-    defer selection.deinit(alloc);
-    if (cancel_flag.load(.seq_cst)) return error.Cancelled;
-    if (checker) |value| try checkTeams(alloc, &selection, value, cancel_flag);
-    if (cancel_flag.load(.seq_cst)) return error.Cancelled;
-
-    const selected_index = (try selectTeam(alloc, selection.teams.items, selection.currentTeam())) orelse
-        return LoginError.NoTeams;
-    const selected = selection.teams.items[selected_index];
-    switch (team_readiness.pickPlan(selected.state)) {
-        // The CLI has no team sign-in; the TUI's /login does it.
-        .sign_in_to_team => return error.TeamNeedsSignIn,
-        // junket knows the answer, so it sends no request.
-        .show_refusal => return error.TeamValidationFailed,
-        .switch_now, .switch_with_warning, .check_first => {},
-    }
-    var changed_team = try validateAndSelectTeam(alloc, &selection, selected_index, validator);
-    defer changed_team.deinit(alloc);
-    const line = try selectedTeamText(alloc, selected);
-    defer alloc.free(line);
-    try writeStdout(line);
-}
-
-/// The line `junket teams` prints for the team it switched to. The name and
-/// slug come from Vercel. The caller owns the returned text.
-fn selectedTeamText(alloc: Allocator, team: Team) Allocator.Error![]u8 {
-    return alloc.print("Selected Vercel team: {f} ({f}).\n", .{ text_utils.terminalSafe(team.name), text_utils.terminalSafe(team.slug) });
-}
-
-pub fn loadTeamSelection(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-) !TeamSelection {
-    var session = blk: {
-        var mutation = (try oauth_session.beginExistingMutation()) orelse return LoginError.NoSession;
-        defer mutation.deinit();
-
-        var loaded = (try mutation.load(alloc)) orelse return LoginError.NoSession;
-        errdefer loaded.deinit(alloc);
-        if (loaded.expired(io_mod.milliTimestamp())) {
-            try credentials.refreshFxSession(alloc, transport, &mutation, &loaded);
-        }
-        break :blk loaded;
-    };
-    errdefer session.deinit(alloc);
-
-    const teams = try fetchTeams(alloc, transport, session.access_token, session.issuer);
-    return .{
-        .session = session,
-        .teams = teams,
-    };
-}
-
-fn sameCredentialState(left: oauth_session.Session, right: oauth_session.Session) bool {
-    return left.expires_at_ms == right.expires_at_ms and
-        std.mem.eql(u8, left.issuer, right.issuer) and
-        std.mem.eql(u8, left.client_id, right.client_id) and
-        std.mem.eql(u8, left.access_token, right.access_token) and
-        std.mem.eql(u8, left.refresh_token, right.refresh_token) and
-        std.mem.eql(u8, left.scope, right.scope) and
-        std.mem.eql(u8, left.token_type, right.token_type);
 }
 
 pub fn logout(
@@ -2265,288 +1235,6 @@ fn waitForEnterFrom(
     }
 }
 
-/// The team list a sign-in needs. When it cannot load, the sign-in fails and
-/// saves nothing, so no login is saved without its team. Out of memory and a
-/// cancel keep their own errors.
-fn fetchTeamsForSignIn(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    access_token: []const u8,
-    issuer_url: []const u8,
-) !std.ArrayList(Team) {
-    return fetchTeams(alloc, transport, access_token, issuer_url) catch |err| {
-        // The wasm host's error set has no `Cancelled`, so compare as `anyerror`.
-        const any_err: anyerror = err;
-        if (any_err == error.OutOfMemory or any_err == error.Cancelled) return err;
-        debug_trace.logf("auth", "sign-in team list not loaded err={s}", .{@errorName(err)});
-        return error.TeamRequestFailed;
-    };
-}
-
-/// Lists the account's teams through `transport`, which bounds each request
-/// with a deadline and the caller's cancel flag. `/v2/teams` returns a page
-/// at a time; junket follows `pagination.next` up to `max_team_pages` pages, so
-/// a saved team on a later page is still listed.
-fn fetchTeams(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    access_token: []const u8,
-    issuer_url: []const u8,
-) !std.ArrayList(Team) {
-    const e2e_endpoint = if (oauth_session.isLoopbackE2EIssuer(issuer_url))
-        try alloc.print("{s}/v2/teams", .{issuer_url})
-    else
-        null;
-    defer if (e2e_endpoint) |endpoint| alloc.free(endpoint);
-    const endpoint = e2e_endpoint orelse teams_endpoint;
-
-    var teams: std.ArrayList(Team) = .empty;
-    errdefer freeTeams(alloc, &teams);
-    var until: ?i64 = null;
-    var pages: usize = 0;
-    for (0..max_team_pages) |page| {
-        const url = if (until) |cursor| try alloc.print("{s}?until={d}", .{ endpoint, cursor }) else try alloc.dupe(u8, endpoint);
-        defer alloc.free(url);
-        const body = try fetchTeamsPage(alloc, transport, access_token, url);
-        defer alloc.free(body);
-        const next = try parseTeamsPage(alloc, body, &teams);
-        pages = page + 1;
-        // A cursor that does not move back in time would repeat a page.
-        until = if (next) |cursor| (if (until == null or cursor < until.?) cursor else null) else null;
-        if (until == null) break;
-        if (page + 1 == max_team_pages) {
-            debug_trace.logf("auth", "team list cut at {d} pages teams={d}", .{ max_team_pages, teams.items.len });
-        }
-    }
-    var limited: usize = 0;
-    for (teams.items) |team| {
-        if (team.listed.limited) limited += 1;
-    }
-    sign_in_trace.record(.team_list, false, "outcome=loaded teams={d} pages={d} limited={d}", .{ teams.items.len, pages, limited });
-    return teams;
-}
-
-/// One page of `/v2/teams`. The caller owns the returned body.
-fn fetchTeamsPage(
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    access_token: []const u8,
-    url: []const u8,
-) ![]u8 {
-    if (comptime host_target.is_wasm) {
-        var response = try js_host_auth.executeBearerGet(alloc, url, access_token);
-        defer response.deinit(alloc);
-        if (response.disposition != .accepted) return error.TeamRequestFailed;
-        return alloc.dupe(u8, response.body);
-    }
-    const auth_header = try alloc.print("Bearer {s}", .{access_token});
-    defer secret.zeroAndFree(alloc, auth_header);
-
-    const request: oauth_transport.Request = .{
-        .method = .get,
-        .url = url,
-        .authorization = auth_header,
-        .max_response_bytes = teams_page_first_max_bytes,
-    };
-    var response = transport.execute(alloc, request) catch |err| retry: {
-        if (err != error.OAuthResponseTooLarge) return err;
-        debug_trace.logf("auth", "team page asked again reason=reply_over_cap cap_bytes={d}", .{teams_page_first_max_bytes});
-        var larger = request;
-        larger.max_response_bytes = teams_response_max_bytes;
-        break :retry try transport.execute(alloc, larger);
-    };
-    defer response.deinit(alloc);
-    if (response.disposition != .accepted) return error.TeamRequestFailed;
-    return alloc.dupe(u8, response.body);
-}
-
-/// Adds the teams of one `/v2/teams` page to `teams` and returns the
-/// page's `pagination.next` cursor, or null on the last page.
-fn parseTeamsPage(alloc: Allocator, bytes: []const u8, teams: *std.ArrayList(Team)) !?i64 {
-    var parsed = try std.json.parseFromSlice(std.json.Value, alloc, bytes, .{});
-    defer parsed.deinit();
-
-    if (parsed.value != .object) return error.InvalidTeamsResponse;
-    const teams_value = parsed.value.object.get("teams") orelse return error.InvalidTeamsResponse;
-    if (teams_value != .array) return error.InvalidTeamsResponse;
-
-    for (teams_value.array.items) |entry| {
-        if (entry != .object) continue;
-        const id = entry.object.get("id") orelse continue;
-        const slug = entry.object.get("slug") orelse continue;
-        if (id != .string or slug != .string) continue;
-        // junket sends the id or the slug as the team and saves the slug, so a
-        // team whose id or slug it could not send is left out.
-        if (!types.validGatewayTeam(id.string) or !types.validGatewayTeam(slug.string)) {
-            debug_trace.logf("auth", "team list entry skipped reason=invalid_team_id_or_slug", .{});
-            continue;
-        }
-        // The picker and the team notices show the name, so a name that
-        // would not draw as it is shows as the slug.
-        const name_value = entry.object.get("name");
-        const name = if (name_value != null and name_value.? == .string and name_value.?.string.len > 0 and
-            text_utils.isTerminalSafe(name_value.?.string))
-            name_value.?.string
-        else
-            slug.string;
-        var team = try dupeTeam(alloc, id.string, slug.string, name, listedOf(entry.object));
-        teams.append(alloc, team) catch |err| {
-            team.deinit(alloc);
-            return err;
-        };
-    }
-    return nextPageCursor(parsed.value.object);
-}
-
-/// The teams of one page, as a list the caller owns.
-fn parseTeams(alloc: Allocator, bytes: []const u8) !std.ArrayList(Team) {
-    var teams: std.ArrayList(Team) = .empty;
-    errdefer freeTeams(alloc, &teams);
-    _ = try parseTeamsPage(alloc, bytes, &teams);
-    return teams;
-}
-
-/// What the team list says about the login's access: `limited` with its
-/// `limitedBy` reasons, and whether the team enforces SAML.
-fn listedOf(entry: std.json.ObjectMap) team_readiness.Listed {
-    var listed: team_readiness.Listed = .{};
-    if (entry.get("limited")) |limited| listed.limited = limited == .bool and limited.bool;
-    if (entry.get("limitedBy")) |reasons| if (reasons == .array) for (reasons.array.items) |reason| {
-        if (reason != .string) continue;
-        if (std.mem.eql(u8, reason.string, "scope")) listed.limited_by.scope = true;
-        if (std.mem.eql(u8, reason.string, "mfa")) listed.limited_by.mfa = true;
-        if (std.mem.eql(u8, reason.string, "invalidated")) listed.limited_by.invalidated = true;
-    };
-    if (entry.get("saml")) |saml| if (saml == .object) if (saml.object.get("enforced")) |enforced| {
-        listed.saml_enforced = enforced == .bool and enforced.bool;
-    };
-    return listed;
-}
-
-fn nextPageCursor(page: std.json.ObjectMap) ?i64 {
-    const pagination = page.get("pagination") orelse return null;
-    if (pagination != .object) return null;
-    const next = pagination.object.get("next") orelse return null;
-    return switch (next) {
-        .integer => |value| if (value > 0) value else null,
-        // A cursor below 1 would truncate to `until=0`.
-        .float => |value| if (value >= 1 and value < 9.0e15) @intFromFloat(value) else null,
-        else => null,
-    };
-}
-
-fn selectTeam(alloc: Allocator, teams: []const Team, current: ?[]const u8) !?usize {
-    if (teams.len == 0) return null;
-    if (teams.len == 1) return 0;
-    if (comptime !host_target.is_wasm) {
-        // A hung-up terminal ends the choice before the picker writes its list (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`).
-        try failIfTerminalHungUp(std.posix.STDIN_FILENO, std.posix.STDOUT_FILENO);
-    }
-
-    const current_index = currentTeamIndex(teams, current);
-    const default_index = team_readiness.defaultIndex(teams, current_index);
-    const index = if (canUseInteractiveTeamPicker())
-        selectTeamInteractive(alloc, teams, default_index, current_index) catch |err| switch (err) {
-            error.NotATerminal => try selectTeamByLine(alloc, teams, default_index),
-            else => return err,
-        }
-    else
-        try selectTeamByLine(alloc, teams, default_index);
-    return index;
-}
-
-fn currentTeamIndex(teams: []const Team, current: ?[]const u8) ?usize {
-    const needle = current orelse return null;
-    for (teams, 0..) |team, i| {
-        if (std.mem.eql(u8, team.id, needle) or std.mem.eql(u8, team.slug, needle)) return i;
-    }
-    return null;
-}
-
-fn selectTeamByLine(alloc: Allocator, teams: []const Team, default_index: usize) !usize {
-    return pickTeamFromLines(alloc, teams, default_index, std.Io.File.stdin(), .{ .ctx = null, .write = writeStdoutSink });
-}
-
-const TeamSink = struct {
-    ctx: ?*anyopaque,
-    write: *const fn (?*anyopaque, []const u8) anyerror!void,
-};
-
-fn writeStdoutSink(_: ?*anyopaque, text: []const u8) anyerror!void {
-    try writeStdout(text);
-}
-
-fn pickTeamFromLines(alloc: Allocator, teams: []const Team, default_index: usize, file: std.Io.File, sink: TeamSink) !usize {
-    try sink.write(sink.ctx, "\nSelect a Vercel team for AI Gateway:\n");
-    try sink.write(sink.ctx, "Model requests will use the selected team; Gateway access may still require billing or API setup.\n\n");
-    for (teams, 0..) |team, i| {
-        const marker = if (i == default_index) " (default)" else "";
-        const mark = team_readiness.rowMark(team.state);
-        const name = text_utils.terminalSafe(team.name);
-        const slug = text_utils.terminalSafe(team.slug);
-        const text = if (mark.len > 0)
-            try alloc.print("  {d}. {f} ({f}) ({s}){s}\n", .{ i + 1, name, slug, mark, marker })
-        else
-            try alloc.print("  {d}. {f} ({f}){s}\n", .{ i + 1, name, slug, marker });
-        defer alloc.free(text);
-        try sink.write(sink.ctx, text);
-    }
-
-    var read_buf: [1024]u8 = undefined;
-    var reader = file.readerStreaming(io_mod.getIo(), &read_buf);
-    while (true) {
-        // Checked before each prompt, so a terminal that hung up after an invalid answer gets no new prompt (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`).
-        if (terminal_hangup.terminalHungUp(file.handle)) return error.TerminalHungUp;
-        const prompt = try alloc.print("Team [{d}]: ", .{default_index + 1});
-        defer alloc.free(prompt);
-        try sink.write(sink.ctx, prompt);
-        const input = try readTeamLine(alloc, file, &reader);
-        defer alloc.free(input);
-        const trimmed = std.mem.trim(u8, input, " \t\r\n");
-        if (trimmed.len == 0) return default_index;
-        const parsed_index = std.fmt.parseUnsigned(usize, trimmed, 10) catch {
-            try sink.write(sink.ctx, "Enter a team number from the list.\n");
-            continue;
-        };
-        if (parsed_index >= 1 and parsed_index <= teams.len) return parsed_index - 1;
-        try sink.write(sink.ctx, "Enter a team number from the list.\n");
-    }
-}
-
-/// One team's row in the interactive team picker: its name and slug, which
-/// come from Vercel, then why it cannot be used, or "(current)" for the
-/// team the login already uses. The caller owns the returned text.
-fn teamPickerRow(alloc: Allocator, team: Team, current: bool) Allocator.Error![]u8 {
-    const mark = team_readiness.rowMark(team.state);
-    const name = text_utils.terminalSafe(team.name);
-    const slug = text_utils.terminalSafe(team.slug);
-    if (mark.len > 0) return alloc.print("{f} ({f}) ({s})", .{ name, slug, mark });
-    return alloc.print("{f} ({f}){s}", .{ name, slug, if (current) " (current)" else "" });
-}
-
-/// `current_index` is the team the login already uses, labeled "(current)";
-/// null when it has none in `teams`.
-fn selectTeamInteractive(alloc: Allocator, teams: []const Team, default_index: usize, current_index: ?usize) !usize {
-    const rows = try alloc.alloc([]const u8, teams.len);
-    var filled: usize = 0;
-    defer {
-        for (rows[0..filled]) |row| alloc.free(row);
-        alloc.free(rows);
-    }
-    for (teams, 0..) |team, i| {
-        rows[i] = try teamPickerRow(alloc, team, current_index == i);
-        filled += 1;
-    }
-    const heading = "\nSelect a Vercel team for AI Gateway:\n" ++
-        "Model requests will use the selected team; Gateway access may still require billing or API setup.\n\n";
-    return try pickRow(alloc, heading, rows, default_index) orelse LoginError.InvalidTeamSelection;
-}
-
-fn canUseInteractiveTeamPicker() bool {
-    const stdin_tty = std.Io.File.stdin().isTty(io_mod.getIo()) catch false;
-    return stdin_tty and std.c.isatty(std.posix.STDOUT_FILENO) != 0;
-}
-
 /// Writes `heading`, then `rows` as a numbered list, and returns the row the
 /// person picks with the arrow keys and Enter, or by its number. Returns null
 /// on Ctrl+C, Ctrl+D, or Esc, and `error.NotATerminal` when stdin or stdout is
@@ -3027,181 +1715,6 @@ fn vtimeIndex() usize {
     };
 }
 
-fn dupeTeam(alloc: Allocator, source_id: []const u8, source_slug: []const u8, source_name: []const u8, listed: team_readiness.Listed) !Team {
-    const id = try alloc.dupe(u8, source_id);
-    errdefer alloc.free(id);
-    const slug = try alloc.dupe(u8, source_slug);
-    errdefer alloc.free(slug);
-    const name = try alloc.dupe(u8, source_name);
-    errdefer alloc.free(name);
-    return .{
-        .id = id,
-        .slug = slug,
-        .name = name,
-        .listed = listed,
-        .state = team_readiness.fromList(listed),
-    };
-}
-
-test "parseTeams keeps only teams junket can use, under a name that is safe for the terminal" {
-    const alloc = std.testing.allocator;
-    var teams = try parseTeams(alloc,
-        \\{"teams":[
-        \\{"id":"team_1","slug":"one","name":"One"},
-        \\{"id":"team_2","slug":"\u001b[2Jtwo","name":"Two"},
-        \\{"id":"team 3","slug":"three","name":"Three"},
-        \\{"id":"team_4","slug":"four","name":"\u001b]2;title\u0007Four"},
-        \\{"id":"team_5","slug":"five","name":"\u202eFive"},
-        \\{"id":"team_6","slug":"six","name":"Équipe Café"},
-        \\{"id":"team_7","slug":"seven","name":""}
-        \\]}
-    );
-    defer freeTeams(alloc, &teams);
-    const expected = [_][3][]const u8{
-        .{ "team_1", "one", "One" },
-        .{ "team_4", "four", "four" },
-        .{ "team_5", "five", "five" },
-        .{ "team_6", "six", "Équipe Café" },
-        .{ "team_7", "seven", "seven" },
-    };
-    try std.testing.expectEqual(expected.len, teams.items.len);
-    for (expected, teams.items) |want, team| {
-        try std.testing.expectEqualStrings(want[0], team.id);
-        try std.testing.expectEqualStrings(want[1], team.slug);
-        try std.testing.expectEqualStrings(want[2], team.name);
-    }
-
-    // A list with no usable team is an empty list, as for an account with
-    // no teams.
-    var none = try parseTeams(alloc,
-        \\{"teams":[{"id":"team x","slug":"x","name":"X"},{"id":"team_y","slug":"y\u0007","name":"Y"}]}
-    );
-    defer freeTeams(alloc, &none);
-    try std.testing.expectEqual(@as(usize, 0), none.items.len);
-}
-
-test "a teams page keeps what the list says about access to each team, and its next cursor" {
-    const alloc = std.testing.allocator;
-    var teams: std.ArrayList(Team) = .empty;
-    defer freeTeams(alloc, &teams);
-    const next = try parseTeamsPage(alloc,
-        \\{"teams":[
-        \\{"id":"team_saml","slug":"internal-playground","name":"Internal Playground","limited":true,"limitedBy":["scope"],"saml":{"enforced":true}},
-        \\{"id":"team_mfa","slug":"mfa-team","name":"MFA","limited":true,"limitedBy":["mfa","invalidated","unknown",7]},
-        \\{"id":"team_labs","slug":"labs","name":"Labs","limited":false,"saml":{"enforced":true}},
-        \\{"id":"team_odd","slug":"odd","name":"Odd","limited":"yes","limitedBy":"scope","saml":true}
-        \\],"pagination":{"count":4,"next":1612,"prev":null}}
-    , &teams);
-    try std.testing.expectEqual(@as(?i64, 1612), next);
-    try std.testing.expectEqual(@as(usize, 4), teams.items.len);
-    try std.testing.expectEqualDeep(team_readiness.Listed{ .limited = true, .limited_by = .{ .scope = true }, .saml_enforced = true }, teams.items[0].listed);
-    try std.testing.expectEqualDeep(team_readiness.Listed{ .limited = true, .limited_by = .{ .mfa = true, .invalidated = true } }, teams.items[1].listed);
-    try std.testing.expectEqualDeep(team_readiness.Listed{ .saml_enforced = true }, teams.items[2].listed);
-    try std.testing.expectEqualDeep(team_readiness.Listed{}, teams.items[3].listed);
-
-    for ([_][]const u8{
-        \\{"teams":[],"pagination":{"next":null}}
-        ,
-        \\{"teams":[]}
-        ,
-        \\{"teams":[],"pagination":{"next":0}}
-        ,
-        \\{"teams":[],"pagination":{"next":"1612"}}
-        ,
-        \\{"teams":[],"pagination":[]}
-        ,
-        // A cursor below 1 would ask for `until=0`.
-        \\{"teams":[],"pagination":{"next":0.5}}
-        ,
-        \\{"teams":[],"pagination":{"next":-3}}
-    }) |last_page| {
-        try std.testing.expectEqual(@as(?i64, null), try parseTeamsPage(alloc, last_page, &teams));
-    }
-    try std.testing.expectEqual(@as(?i64, 1), try parseTeamsPage(alloc, "{\"teams\":[],\"pagination\":{\"next\":1.5}}", &teams));
-}
-
-fn fuzzParseTeamsPage(_: void, smith: *std.testing.Smith) anyerror!void {
-    const alloc = std.testing.allocator;
-    var buffer: [2048]u8 = undefined;
-    const len: usize = @intCast(smith.slice(&buffer));
-    var teams: std.ArrayList(Team) = .empty;
-    defer freeTeams(alloc, &teams);
-    const next = parseTeamsPage(alloc, buffer[0..len], &teams) catch |err| switch (err) {
-        error.OutOfMemory => return err,
-        else => return,
-    };
-    if (next) |cursor| try std.testing.expect(cursor > 0);
-    for (teams.items) |team| {
-        try std.testing.expect(types.validGatewayTeam(team.id));
-        try std.testing.expect(types.validGatewayTeam(team.slug));
-        try std.testing.expect(text_utils.isTerminalSafe(team.name));
-    }
-}
-
-test "a teams page gives teams with valid names and a positive cursor, or an error, on fuzzed bytes" {
-    try std.testing.fuzz({}, fuzzParseTeamsPage, .{
-        .corpus = &(@import("fuzz_seed").slices(.{
-            "{\"teams\":[{\"id\":\"team_1\",\"slug\":\"one\",\"name\":\"One\",\"limited\":true,\"limitedBy\":[\"scope\"],\"saml\":{\"enforced\":true}}],\"pagination\":{\"next\":1612}}",
-            "{\"teams\":[],\"pagination\":{\"next\":-5}}",
-            "{\"teams\":[{\"id\":\"team 2\",\"slug\":\"two\"}],\"pagination\":{\"next\":1e300}}",
-            "{\"teams\":{}}",
-            "[]",
-        }) ++ @import("fuzz_corpus").teams_page.*),
-    });
-}
-
-test "every saved input of the teams_page fuzz target starts with the length of the bytes it holds" {
-    try @import("fuzz_seed").expectSavedSlices(@import("fuzz_corpus").teams_page);
-}
-
-fn check_parse_teams_allocation_failures(alloc: Allocator) !void {
-    var teams = try parseTeams(
-        alloc,
-        "{\"teams\":[{\"id\":\"team-1\",\"slug\":\"one\",\"name\":\"One\"},{\"id\":\"team-2\",\"slug\":\"two\",\"name\":\"Two\"}]}",
-    );
-    defer freeTeams(alloc, &teams);
-}
-
-fn check_take_login_session_allocation_failures(alloc: Allocator) !void {
-    var token = oauth.TokenSet{
-        .access_token = &.{},
-        .expires_in = 3600,
-        .scope = &.{},
-        .token_type = &.{},
-    };
-    defer token.deinit(alloc);
-    token.access_token = try alloc.dupe(u8, "access");
-    token.refresh_token = try alloc.dupe(u8, "refresh");
-    token.scope = try alloc.dupe(u8, oauth.default_scope);
-    token.token_type = try alloc.dupe(u8, "Bearer");
-
-    var team_id = [_]u8{'i'};
-    var team_slug = [_]u8{'s'};
-    var team_name = [_]u8{'n'};
-    const team = Team{
-        .id = &team_id,
-        .slug = &team_slug,
-        .name = &team_name,
-    };
-    var session = try take_login_session(
-        alloc,
-        "https://vercel.com",
-        "client",
-        &token,
-        &team,
-        1_000,
-    );
-    defer session.deinit(alloc);
-
-    try std.testing.expectEqual(@as(usize, 0), token.access_token.len);
-    try std.testing.expect(token.refresh_token == null);
-}
-
-fn freeTeams(alloc: Allocator, teams: *std.ArrayList(Team)) void {
-    for (teams.items) |*team| team.deinit(alloc);
-    teams.deinit(alloc);
-}
-
 fn checkBrowserPreparedAllocationFailures(alloc: Allocator) !void {
     const token_endpoint = try alloc.dupe(u8, "https://issuer.test/token");
     var token_endpoint_owned = true;
@@ -3241,130 +1754,12 @@ test "browser login preparation cleans up allocation failures" {
     );
 }
 
-test "team parsing cleans up allocation failures" {
-    try std.testing.checkAllAllocationFailures(testing_allocator.no_resize, check_parse_teams_allocation_failures, .{});
-}
-
-test "single team selection does not allocate" {
-    var id = [_]u8{'i'};
-    var slug = [_]u8{'s'};
-    var name = [_]u8{'n'};
-    const teams = [_]Team{.{
-        .id = &id,
-        .slug = &slug,
-        .name = &name,
-    }};
-    var failing = std.testing.FailingAllocator.init(testing_allocator.no_resize, .{ .fail_index = 0 });
-
-    try std.testing.expect((try selectTeam(failing.allocator(), &teams, null)) != null);
-}
-
-test "team selection stages an owned validation credential before commit" {
-    const alloc = std.testing.allocator;
-    var selection = TeamSelection{ .session = .{
-        .issuer = try alloc.dupe(u8, "https://vercel.com"),
-        .client_id = try alloc.dupe(u8, "client"),
-        .access_token = try alloc.dupe(u8, "access-token"),
-        .refresh_token = try alloc.dupe(u8, "refresh-token"),
-        .expires_at_ms = 100_000,
-        .scope = try alloc.dupe(u8, "openid offline_access"),
-        .token_type = try alloc.dupe(u8, "Bearer"),
-        .team_id = try alloc.dupe(u8, "team_old"),
-        .team_slug = try alloc.dupe(u8, "old-team"),
-    } };
-    defer selection.deinit(alloc);
-    try selection.teams.append(alloc, .{
-        .id = try alloc.dupe(u8, "team_new"),
-        .slug = try alloc.dupe(u8, "new-team"),
-        .name = try alloc.dupe(u8, "New Team"),
-    });
-
-    var candidate = try selection.validationCredential(alloc, 0);
-    defer candidate.deinit(alloc);
-
-    try std.testing.expectEqual(credentials.Source.fx_login, candidate.source);
-    try std.testing.expectEqualStrings("access-token", candidate.token);
-    try std.testing.expectEqualStrings("team_new", candidate.team_id.?);
-    try std.testing.expectEqualStrings("new-team", candidate.team_slug.?);
-    try std.testing.expectEqualStrings("team_old", selection.currentTeam().?);
-}
-
-test "team validation failure prevents the durable selection commit" {
-    const alloc = std.testing.allocator;
-    var selection = TeamSelection{ .session = .{
-        .issuer = try alloc.dupe(u8, "https://vercel.com"),
-        .client_id = try alloc.dupe(u8, "client"),
-        .access_token = try alloc.dupe(u8, "access-token"),
-        .refresh_token = try alloc.dupe(u8, "refresh-token"),
-        .expires_at_ms = 100_000,
-        .scope = try alloc.dupe(u8, "openid offline_access"),
-        .token_type = try alloc.dupe(u8, "Bearer"),
-        .team_id = try alloc.dupe(u8, "team_old"),
-        .team_slug = try alloc.dupe(u8, "old-team"),
-    } };
-    defer selection.deinit(alloc);
-    try selection.teams.append(alloc, .{
-        .id = try alloc.dupe(u8, "team_new"),
-        .slug = try alloc.dupe(u8, "new-team"),
-        .name = try alloc.dupe(u8, "New Team"),
-    });
-
-    const Reject = struct {
-        fn validate(
-            _: ?*anyopaque,
-            _: credentials.Credential,
-        ) std.mem.Allocator.Error!TeamValidationResult {
-            return .rejected;
-        }
-    };
-    try std.testing.expectError(
-        error.TeamValidationFailed,
-        validateAndSelectTeam(alloc, &selection, 0, .{ .validate_fn = Reject.validate }),
-    );
-    try std.testing.expectEqualStrings("team_old", selection.currentTeam().?);
-}
-
-test "login session transfer cleans up allocation failures" {
-    try std.testing.checkAllAllocationFailures(testing_allocator.no_resize, check_take_login_session_allocation_failures, .{});
-}
-
-fn readLineFromFile(alloc: Allocator, file: std.Io.File) ![]u8 {
-    var read_buf: [1024]u8 = undefined;
-    var reader = file.readerStreaming(io_mod.getIo(), &read_buf);
-    return readTeamLine(alloc, file, &reader);
-}
-
-fn readTeamLine(alloc: Allocator, file: std.Io.File, reader: *std.Io.File.Reader) ![]u8 {
-    const line = reader.interface.takeDelimiter('\n') catch |err| {
-        if (terminal_hangup.lineReadGone(file.handle, err, reader.err) or
-            terminal_hangup.terminalInputGone(file.handle))
-        {
-            return error.TerminalHungUp;
-        }
-        return try alloc.dupe(u8, "");
-    };
-    if (line == null and terminal_hangup.terminalInputGone(file.handle)) return error.TerminalHungUp;
-    return try alloc.dupe(u8, line orelse "");
-}
-
 fn writeStdout(text: []const u8) !void {
     std.Io.File.stdout().writeStreamingAll(io_mod.getIo(), text) catch |err| {
         if (err == error.BrokenPipe) return error.OutputReaderGone;
         if (terminal_hangup.terminalGone(std.posix.STDOUT_FILENO, err)) return error.TerminalHungUp;
         return err;
     };
-}
-
-test "login flow parses teams" {
-    var teams = try parseTeams(
-        std.testing.allocator,
-        "{\"teams\":[{\"id\":\"team_1\",\"slug\":\"vercel-labs\",\"name\":\"Vercel Labs\"},{\"id\":\"team_2\",\"slug\":\"personal\"}]}",
-    );
-    defer freeTeams(std.testing.allocator, &teams);
-    try std.testing.expectEqual(@as(usize, 2), teams.items.len);
-    try std.testing.expectEqualStrings("team_1", teams.items[0].id);
-    try std.testing.expectEqualStrings("Vercel Labs", teams.items[0].name);
-    try std.testing.expectEqualStrings("personal", teams.items[1].name);
 }
 
 const ScriptedPollResult = enum {
@@ -3484,9 +1879,9 @@ const LoginPollTestState = struct {
 
 fn testMetadata() oauth.Metadata {
     return .{
-        .issuer = @constCast("https://vercel.test"),
-        .device_authorization_endpoint = @constCast("https://vercel.test/device"),
-        .token_endpoint = @constCast("https://vercel.test/token"),
+        .issuer = @constCast("https://issuer.test"),
+        .device_authorization_endpoint = @constCast("https://issuer.test/device"),
+        .token_endpoint = @constCast("https://issuer.test/token"),
     };
 }
 
@@ -3494,7 +1889,7 @@ fn testDevice() oauth.DeviceAuthorization {
     return .{
         .device_code = @constCast("device"),
         .user_code = @constCast("USER-CODE"),
-        .verification_uri = @constCast("https://vercel.test/oauth/device"),
+        .verification_uri = @constCast("https://issuer.test/oauth/device"),
         .expires_in = 60,
         .interval = 1,
     };
@@ -3507,6 +1902,22 @@ fn testTokenSet(alloc: Allocator) !oauth.TokenSet {
         .expires_in = 3600,
         .scope = try alloc.dupe(u8, oauth.default_scope),
         .token_type = try alloc.dupe(u8, "Bearer"),
+    };
+}
+
+/// A subscription session for a sign-in test, copied from the granted tokens.
+fn testGrokSession(alloc: Allocator, token: *const oauth.TokenSet) !grok_session.Session {
+    const access = try alloc.dupe(u8, token.access_token);
+    errdefer secret.zeroAndFree(alloc, access);
+    const refresh = try alloc.dupe(u8, token.refresh_token orelse "");
+    errdefer secret.zeroAndFree(alloc, refresh);
+    const account = try alloc.dupe(u8, "acct_test");
+    errdefer alloc.free(account);
+    return .{
+        .access_token = access,
+        .refresh_token = refresh,
+        .expires_at_ms = 0,
+        .account_id = account,
     };
 }
 
@@ -3562,22 +1973,13 @@ const SignInTestState = struct {
         raw: ?*anyopaque,
         alloc: Allocator,
         _: oauth_transport.Provider,
-        issuer_url: []const u8,
-        client_id: []const u8,
+        _: []const u8,
+        _: []const u8,
         token: *oauth.TokenSet,
     ) !SignInCompletion {
         const self = state(raw);
         _ = self.complete_count.fetchAdd(1, .seq_cst);
-        return .{ .vercel = .{
-            .session = try take_login_session(
-                alloc,
-                issuer_url,
-                client_id,
-                token,
-                null,
-                0,
-            ),
-        } };
+        return .{ .grok = try testGrokSession(alloc, token) };
     }
 
     fn save(raw: ?*anyopaque, _: Allocator, _: SignInCompletion) !void {
@@ -3621,20 +2023,13 @@ const CooperativeSignInTestState = struct {
         raw: ?*anyopaque,
         alloc: Allocator,
         _: oauth_transport.Provider,
-        issuer_url: []const u8,
-        client_id: []const u8,
+        _: []const u8,
+        _: []const u8,
         token: *oauth.TokenSet,
     ) !SignInCompletion {
         const self = state(raw);
         self.complete_count += 1;
-        return .{ .vercel = .{ .session = try take_login_session(
-            alloc,
-            issuer_url,
-            client_id,
-            token,
-            null,
-            0,
-        ) } };
+        return .{ .grok = try testGrokSession(alloc, token) };
     }
 
     fn save(raw: ?*anyopaque, _: Allocator, _: SignInCompletion) !void {
@@ -3699,7 +2094,7 @@ test "a sign-in remembers the access token it saved, and only once it is saved" 
             .failed => try std.testing.expect(fail_save),
             else => return error.TestExpectedTerminalSignIn,
         }
-        // Taking the result keeps it: the team choice comes after.
+        // Taking the result keeps it, so a later request can match the token it saved.
         try std.testing.expectEqual(!fail_save, runtime.savedToken("access"));
     }
 }
@@ -3732,545 +2127,15 @@ test "sign-in cancellation notifies failure without saving" {
     try std.testing.expectEqual(@as(usize, 1), state.finish_count);
 }
 
-/// Answers the team list as a server error, or as a 200 with `accepted_body`,
-/// or fails the request with `err`.
-const FailingTeamsTransport = struct {
-    err: ?anyerror = null,
-    accepted_body: ?[]const u8 = null,
-
-    fn provider(self: *FailingTeamsTransport) oauth_transport.Provider {
-        return .{ .context = self, .execute_fn = execute };
-    }
-
-    fn execute(raw: ?*anyopaque, alloc: Allocator, _: oauth_transport.Request) !oauth_transport.Response {
-        const self: *FailingTeamsTransport = @ptrCast(@alignCast(raw.?));
-        if (self.err) |err| return err;
-        if (self.accepted_body) |body| return .{ .disposition = .accepted, .body = try alloc.dupe(u8, body) };
-        return .{ .disposition = .rejected, .body = try alloc.dupe(u8, "") };
-    }
-};
-
-test "a sign-in whose team list fails does not complete" {
-    const alloc = std.testing.allocator;
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-    var refused: FailingTeamsTransport = .{};
-    try std.testing.expectError(error.TeamRequestFailed, completeSignIn(null, alloc, refused.provider(), "https://vercel.test", "client", &token));
-    var cancelled: FailingTeamsTransport = .{ .err = error.Cancelled };
-    try std.testing.expectError(error.Cancelled, completeSignIn(null, alloc, cancelled.provider(), "https://vercel.test", "client", &token));
-    var out_of_memory: FailingTeamsTransport = .{ .err = error.OutOfMemory };
-    try std.testing.expectError(error.OutOfMemory, completeSignIn(null, alloc, out_of_memory.provider(), "https://vercel.test", "client", &token));
-}
-
-test "a sign-in whose team request fails in the transport fails as a team request failure" {
-    const alloc = std.testing.allocator;
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-    var failed_request: FailingTeamsTransport = .{ .err = error.OAuthRequestFailed };
-    try std.testing.expectError(error.TeamRequestFailed, completeSignIn(null, alloc, failed_request.provider(), "https://vercel.test", "client", &token));
-}
-
-test "a sign-in whose team list is not valid JSON fails as a team request failure" {
-    const alloc = std.testing.allocator;
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-    var malformed: FailingTeamsTransport = .{ .accepted_body = "{\"teams\":[" };
-    try std.testing.expectError(error.TeamRequestFailed, completeSignIn(null, alloc, malformed.provider(), "https://vercel.test", "client", &token));
-}
-
-fn countSave(raw: ?*anyopaque, _: Allocator, _: SignInCompletion) !void {
-    const saves: *usize = @ptrCast(@alignCast(raw.?));
-    saves.* += 1;
-}
-
-test "a sign-in whose team list fails fails without saving" {
-    const alloc = std.testing.allocator;
-    var poll = LoginPollTestState.init(alloc, &.{.success});
-    defer poll.deinit();
-    var refused: FailingTeamsTransport = .{};
-    var saves: usize = 0;
-    var runtime: SignInRuntime = .{};
-    defer runtime.deinit(alloc);
-    try std.testing.expect(try runtime.startPreparedCooperative(alloc, try makeTestPreparedLogin(alloc), .{
-        .ctx = &saves,
-        .oauth_transport = refused.provider(),
-        .poll = poll.deps(),
-        .save = countSave,
-    }));
-    runtime.pulseCooperative(alloc);
-    switch (runtime.pollTransition(alloc)) {
-        .failed => |err| try std.testing.expectEqual(@as(anyerror, error.TeamRequestFailed), err),
-        else => return error.TestExpectedFailedSignIn,
-    }
-    try std.testing.expectEqual(@as(usize, 0), saves);
-}
-
-test "a team sign-in's device page asks for the team, and a team id that is not plain is refused" {
-    const alloc = std.testing.allocator;
-    const cases = [_]struct { url: []const u8, want: []const u8 }{
-        .{ .url = "https://vercel.com/oauth/device?user_code=ABCD", .want = "https://vercel.com/oauth/device?user_code=ABCD&team_id=team_Tt9" },
-        .{ .url = "https://vercel.com/oauth/device", .want = "https://vercel.com/oauth/device?team_id=team_Tt9" },
-        .{ .url = "https://vercel.com/oauth/device?", .want = "https://vercel.com/oauth/device?team_id=team_Tt9" },
-        .{ .url = "https://vercel.com/device?a=1#code", .want = "https://vercel.com/device?a=1&team_id=team_Tt9#code" },
-    };
-    for (cases) |case| {
-        const url = try withTeamQuery(alloc, case.url, "team_Tt9");
-        defer alloc.free(url);
-        try std.testing.expectEqualStrings(case.want, url);
-    }
-    for ([_][]const u8{ "", "team&x=1", "team 1", "team#1", "team/1" }) |bad| {
-        try std.testing.expectError(error.InvalidTeamId, withTeamQuery(alloc, "https://vercel.com/oauth/device", bad));
-    }
-
-    var device = try oauth.parseDeviceAuthorization(alloc, "{\"device_code\":\"d\",\"user_code\":\"U\",\"verification_uri\":\"https://vercel.com/oauth/device\",\"expires_in\":60,\"interval\":1}");
-    defer device.deinit(alloc);
-    try addTeamToDevice(alloc, &device, "team_Tt9");
-    try std.testing.expectEqualStrings("https://vercel.com/oauth/device?team_id=team_Tt9", device.verification_uri_complete.?);
-    try std.testing.expectEqualStrings("https://vercel.com/oauth/device?team_id=team_Tt9", device.verification_uri);
-
-    // The link on the sign-in screen carries the code and the team, so a
-    // page opened by hand asks for the team's sign-in too.
-    var complete = try oauth.parseDeviceAuthorization(alloc, "{\"device_code\":\"d\",\"user_code\":\"U\",\"verification_uri\":\"https://vercel.com/oauth/device\",\"verification_uri_complete\":\"https://vercel.com/oauth/device?user_code=U\",\"expires_in\":60,\"interval\":1}");
-    defer complete.deinit(alloc);
-    try addTeamToDevice(alloc, &complete, "team_Tt9");
-    try std.testing.expectEqualStrings("https://vercel.com/oauth/device?user_code=U&team_id=team_Tt9", complete.verification_uri);
-    try std.testing.expectEqualStrings("https://vercel.com/oauth/device?user_code=U&team_id=team_Tt9", complete.verification_uri_complete.?);
-}
-
-/// Serves one team page of `page_bytes` bytes, and refuses it, as the
-/// OAuth transport does, when the request's cap is smaller.
-const LargeTeamPageTransport = struct {
-    page_bytes: usize,
-    caps: std.ArrayList(usize) = .empty,
-
-    fn provider(self: *LargeTeamPageTransport) oauth_transport.Provider {
-        return .{ .context = self, .execute_fn = execute };
-    }
-
-    fn execute(raw: ?*anyopaque, alloc: Allocator, request: oauth_transport.Request) !oauth_transport.Response {
-        const self: *LargeTeamPageTransport = @ptrCast(@alignCast(raw.?));
-        const cap = request.max_response_bytes.?;
-        try self.caps.append(std.testing.allocator, cap);
-        if (self.page_bytes > cap) return error.OAuthResponseTooLarge;
-        const head = "{\"teams\":[{\"id\":\"team_big\",\"slug\":\"big\",\"name\":\"Big\",\"padding\":\"";
-        const tail = "\"}]}";
-        const body = try alloc.alloc(u8, self.page_bytes);
-        @memcpy(body[0..head.len], head);
-        @memset(body[head.len .. body.len - tail.len], 'x');
-        @memcpy(body[body.len - tail.len ..], tail);
-        return .{ .disposition = .accepted, .body = body };
-    }
-};
-
-test "a team page over the first cap is asked for again with the full cap, and one over the full cap still fails" {
-    const alloc = std.testing.allocator;
-    var large: LargeTeamPageTransport = .{ .page_bytes = teams_page_first_max_bytes + teams_page_first_max_bytes / 2 };
-    defer large.caps.deinit(alloc);
-    var teams = try fetchTeams(alloc, large.provider(), "token", "https://vercel.test");
-    defer freeTeams(alloc, &teams);
-    try std.testing.expectEqual(@as(usize, 1), teams.items.len);
-    try std.testing.expectEqualSlices(usize, &.{ teams_page_first_max_bytes, teams_response_max_bytes }, large.caps.items);
-
-    var small: LargeTeamPageTransport = .{ .page_bytes = 4096 };
-    defer small.caps.deinit(alloc);
-    var one = try fetchTeams(alloc, small.provider(), "token", "https://vercel.test");
-    defer freeTeams(alloc, &one);
-    try std.testing.expectEqualSlices(usize, &.{teams_page_first_max_bytes}, small.caps.items);
-
-    var huge: LargeTeamPageTransport = .{ .page_bytes = teams_response_max_bytes + 1 };
-    defer huge.caps.deinit(alloc);
-    try std.testing.expectError(error.OAuthResponseTooLarge, fetchTeams(alloc, huge.provider(), "token", "https://vercel.test"));
-    try std.testing.expectEqual(@as(usize, 2), huge.caps.items.len);
-}
-
-/// Serves a team sign-in's requests: the team list, the issuer metadata,
-/// and token revocation, which it counts.
-const TeamSignInTransport = struct {
-    teams_body: []const u8,
-    revocations: usize = 0,
-    /// When set, a revocation sets this flag and fails, as Esc during it does.
-    cancel_on_revoke: ?*std.atomic.Value(bool) = null,
-    /// When set, a revocation fails with it, as a lost connection does.
-    revoke_error: ?anyerror = null,
-
-    fn provider(self: *TeamSignInTransport) oauth_transport.Provider {
-        return .{ .context = self, .execute_fn = execute };
-    }
-
-    fn execute(raw: ?*anyopaque, alloc: Allocator, request: oauth_transport.Request) !oauth_transport.Response {
-        const self: *TeamSignInTransport = @ptrCast(@alignCast(raw.?));
-        const body: []const u8 = if (std.mem.find(u8, request.url, "/v2/teams") != null)
-            self.teams_body
-        else if (std.mem.find(u8, request.url, "/.well-known/") != null)
-            "{\"issuer\":\"https://vercel.test\",\"device_authorization_endpoint\":\"https://vercel.test/device\",\"token_endpoint\":\"https://vercel.test/token\",\"revocation_endpoint\":\"https://vercel.test/revoke\"}"
-        else if (std.mem.endsWith(u8, request.url, "/revoke")) body: {
-            self.revocations += 1;
-            if (self.cancel_on_revoke) |flag| {
-                flag.store(true, .seq_cst);
-                return error.Cancelled;
-            }
-            if (self.revoke_error) |err| return err;
-            break :body "{}";
-        } else return error.UnexpectedTestRequest;
-        return .{ .disposition = .accepted, .body = try alloc.dupe(u8, body) };
-    }
-};
-
-/// Answers each team's model list request by team id.
-const TeamAnswers = struct {
-    answers: []const struct { team_id: []const u8, answer: team_readiness.Answer },
-    /// Counts the model list requests the checks send, when set.
-    calls: ?*std.atomic.Value(usize) = null,
-
-    fn checker(self: *const TeamAnswers) TeamChecker {
-        return .{ .context = @constCast(self), .check_fn = check };
-    }
-
-    fn check(raw: ?*anyopaque, _: Allocator, credential: credentials.Credential, _: *std.atomic.Value(bool)) Allocator.Error!team_readiness.Answer {
-        const self: *const TeamAnswers = @ptrCast(@alignCast(raw.?));
-        if (self.calls) |calls| _ = calls.fetchAdd(1, .seq_cst);
-        for (self.answers) |entry| {
-            if (std.mem.eql(u8, entry.team_id, credential.team_id.?)) return entry.answer;
-        }
-        return .{ .models = 1 };
-    }
-};
-
-fn testTeamSignInContext(alloc: Allocator, team_id: []const u8, answers: *const TeamAnswers, cancel_flag: *std.atomic.Value(bool)) !*TeamSignInContext {
-    const context = try alloc.create(TeamSignInContext);
-    context.* = .{
-        .team_id = try alloc.dupe(u8, team_id),
-        .checker = answers.checker(),
-        .checker_deinit = null,
-        .cancel_flag = cancel_flag,
-    };
-    return context;
-}
-
-test "a team sign-in checks its own team first, so a team past the list's checks is never saved unchecked" {
-    const alloc = std.testing.allocator;
-    // 17 usable teams come before the target, so the list's 16 checks never
-    // reach it; AI Gateway refuses the target for the new login.
-    var body: std.Io.Writer.Allocating = .init(alloc);
-    defer body.deinit();
-    try body.writer.writeAll("{\"teams\":[");
-    for (0..17) |n| try body.writer.print("{{\"id\":\"team_u{d}\",\"slug\":\"u-{d}\",\"name\":\"U {d}\"}},", .{ n, n, n });
-    try body.writer.writeAll("{\"id\":\"team_saml\",\"slug\":\"playground\",\"name\":\"Playground\",\"saml\":{\"enforced\":true}}]}");
-    var transport: TeamSignInTransport = .{ .teams_body = body.written() };
-    var calls = std.atomic.Value(usize).init(0);
-    const answers: TeamAnswers = .{ .answers = &.{.{ .team_id = "team_saml", .answer = .{ .http_status = 403 } }}, .calls = &calls };
-    var cancel_flag = std.atomic.Value(bool).init(false);
-    const context = try testTeamSignInContext(alloc, "team_saml", &answers, &cancel_flag);
-    sign_in_trace.reset();
-    defer sign_in_trace.reset();
-    defer TeamSignInContext.deinit(context, alloc);
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-
-    var completion = try completeTeamSignIn(context, alloc, transport.provider(), "https://vercel.test", "client", &token);
-    defer completion.deinit(alloc);
-
-    // The old login stays: nothing to save, and the new login is revoked.
-    try std.testing.expect(completion.vercel.session == null);
-    try std.testing.expectEqual(@as(usize, 2), transport.revocations);
-    try std.testing.expectEqualDeep(
-        team_readiness.State{ .refused = .{ .reason = .no_access, .http_status = 403 } },
-        completion.vercel.teams.items[17].state,
-    );
-    // The revoked login sends no request for the other teams, and /trace
-    // names the target once, with its real tries.
-    try std.testing.expectEqual(@as(usize, 1), calls.load(.seq_cst));
-    var events: [64]sign_in_trace.Event = undefined;
-    const count = sign_in_trace.snapshot(&events);
-    var target_rows: usize = 0;
-    for (events[0..count]) |*event| {
-        if (event.kind == .team_check and std.mem.startsWith(u8, event.detail(), "team=18 ")) {
-            target_rows += 1;
-            try std.testing.expectEqualStrings("team=18 outcome=refused reason=no_access http_status=403 tries=1", event.detail());
-        }
-    }
-    try std.testing.expectEqual(@as(usize, 1), target_rows);
-}
-
-test "a team sign-in cancelled during its revocation leaves its login to the caller to revoke" {
-    const alloc = std.testing.allocator;
-    var cancel_flag = std.atomic.Value(bool).init(false);
-    var transport: TeamSignInTransport = .{
-        .teams_body =
-        \\{"teams":[{"id":"team_saml","slug":"playground","name":"Playground","saml":{"enforced":true}}]}
-        ,
-        .cancel_on_revoke = &cancel_flag,
-    };
-    // AI Gateway refuses the team for the new login, so junket revokes it.
-    const answers: TeamAnswers = .{ .answers = &.{.{ .team_id = "team_saml", .answer = .{ .http_status = 403 } }} };
-    const context = try testTeamSignInContext(alloc, "team_saml", &answers, &cancel_flag);
-    defer TeamSignInContext.deinit(context, alloc);
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-
-    var completion = try completeTeamSignIn(context, alloc, transport.provider(), "https://vercel.test", "client", &token);
-    defer completion.deinit(alloc);
-
-    try std.testing.expect(transport.revocations > 0);
-    const session = completion.vercel.session orelse return error.TestExpectedSessionForCaller;
-    try std.testing.expectEqualStrings("access", session.access_token);
-}
-
-test "a team sign-in whose revocation fails keeps the login for the next start to revoke" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "");
-    defer alloc.free(home);
-    var env = std.process.Environ.Map.init(alloc);
-    defer env.deinit();
-    try env.put("HOME", home);
-    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
-    io_mod.setEnvironMap(&env);
-    defer io_mod.resetEnvironForTest();
-
-    var cancel_flag = std.atomic.Value(bool).init(false);
-    var transport: TeamSignInTransport = .{
-        .teams_body =
-        \\{"teams":[{"id":"team_saml","slug":"playground","name":"Playground","saml":{"enforced":true}}]}
-        ,
-        .revoke_error = error.ConnectionRefused,
-    };
-    const answers: TeamAnswers = .{ .answers = &.{.{ .team_id = "team_saml", .answer = .{ .http_status = 403 } }} };
-    const context = try testTeamSignInContext(alloc, "team_saml", &answers, &cancel_flag);
-    defer TeamSignInContext.deinit(context, alloc);
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-
-    var completion = try completeTeamSignIn(context, alloc, transport.provider(), "https://vercel.test", "client", &token);
-    defer completion.deinit(alloc);
-
-    try std.testing.expect(completion.vercel.session == null);
-    try pending_revocation.expectKept(pending_revocation.Place.of(.fx_login), &.{"refresh"});
-}
-
-test "a CLI sign-in keeps the tokens a cancel dropped, unleased, for the next start to revoke" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "");
-    defer alloc.free(home);
-    var env = std.process.Environ.Map.init(alloc);
-    defer env.deinit();
-    try env.put("HOME", home);
-    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
-    io_mod.setEnvironMap(&env);
-    defer io_mod.resetEnvironForTest();
-
-    var runtime: SignInRuntime = .{};
-    defer runtime.deinit(alloc);
-    runtime.discarded = try DiscardedSignIn.copy(alloc, "granted-access", "granted-refresh", "", "");
-    runtime.keepDiscarded(alloc, .codex);
-    try std.testing.expect(runtime.takeDiscarded() == null);
-    try pending_revocation.expectKept(pending_revocation.Place.of(.codex), &.{"granted-refresh"});
-
-    // No lease holds it back, so a retry in this very process sends it.
-    const Revoker = struct {
-        sent: usize = 0,
-        fn run(raw: *const anyopaque, _: Allocator, tokens: pending_revocation.Tokens) anyerror!void {
-            const self: *@This() = @ptrCast(@alignCast(@constCast(raw)));
-            try std.testing.expectEqualStrings("granted-refresh", tokens.refresh_token);
-            self.sent += 1;
-        }
-    };
-    var revoker: Revoker = .{};
-    const outcome = pending_revocation.retry(alloc, .codex, .{ .context = &revoker, .run = Revoker.run }, null);
-    try std.testing.expectEqual(@as(usize, 1), outcome.revoked);
-    try std.testing.expectEqual(@as(usize, 1), revoker.sent);
-    try pending_revocation.expectKept(pending_revocation.Place.of(.codex), &.{});
-}
-
-test "dropped sign-in tokens without a refresh token cannot be kept to revoke" {
-    const alloc = std.testing.allocator;
-    var without_refresh = try DiscardedSignIn.copy(alloc, "access", null, "https://vercel.test", "client");
-    defer without_refresh.deinit(alloc);
-    try std.testing.expect(without_refresh.keptTokens(.fx_login) == null);
-    var with_refresh = try DiscardedSignIn.copy(alloc, "access", "refresh", "https://vercel.test", "client");
-    defer with_refresh.deinit(alloc);
-    const fx_login = with_refresh.keptTokens(.fx_login).?;
-    try std.testing.expectEqualStrings("access", fx_login.access_token);
-    try std.testing.expectEqualStrings("https://vercel.test", fx_login.issuer);
-    try std.testing.expectEqualStrings("", with_refresh.keptTokens(.grok).?.access_token);
-    try std.testing.expect(with_refresh.keptTokens(.mcp) == null);
-}
-
-test "a team check that fails waits for every other check of its batch before it returns" {
-    const alloc = std.testing.allocator;
-    const Checks = struct {
-        var finished = std.atomic.Value(usize).init(0);
-        fn check(_: ?*anyopaque, _: Allocator, credential: credentials.Credential, _: *std.atomic.Value(bool)) Allocator.Error!team_readiness.Answer {
-            if (std.mem.eql(u8, credential.team_id.?, "team_0")) return error.OutOfMemory;
-            io_mod.sleep(100 * std.time.ns_per_ms);
-            _ = finished.fetchAdd(1, .seq_cst);
-            return .{ .models = 1 };
-        }
-    };
-    Checks.finished.store(0, .seq_cst);
-    var transport: TeamSignInTransport = .{ .teams_body =
-        \\{"teams":[{"id":"team_0","slug":"t-0","name":"T 0"},{"id":"team_1","slug":"t-1","name":"T 1"},{"id":"team_2","slug":"t-2","name":"T 2"},{"id":"team_3","slug":"t-3","name":"T 3"}]}
-    };
-    var selection: TeamSelection = .{ .teams = try fetchTeams(alloc, transport.provider(), "token", "https://vercel.test") };
-    defer selection.deinit(alloc);
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-    selection.session = try take_login_session(alloc, "https://vercel.test", "client", &token, null, 0);
-    var cancel_flag = std.atomic.Value(bool).init(false);
-
-    try std.testing.expectError(error.OutOfMemory, checkTeams(alloc, &selection, .{ .check_fn = Checks.check }, &cancel_flag));
-    // No check still runs on the returned batch's memory.
-    try std.testing.expectEqual(@as(usize, 3), Checks.finished.load(.seq_cst));
-}
-
-test "a team sign-in keeps the new login only when AI Gateway serves the team with it, and revokes it otherwise" {
-    const alloc = std.testing.allocator;
-    // Dec 3, with junket's own client: after SSO the target team is no longer
-    // limited, and Vercel Labs becomes limited instead.
-    const signed_in_teams =
-        \\{"teams":[
-        \\{"id":"team_saml","slug":"internal-playground","name":"Internal Playground","limited":false,"saml":{"enforced":true}},
-        \\{"id":"team_labs","slug":"vercel-labs","name":"Vercel Labs","limited":true,"limitedBy":["scope"],"saml":{"enforced":true}}
-        \\]}
-    ;
-    const still_limited_teams =
-        \\{"teams":[
-        \\{"id":"team_saml","slug":"internal-playground","name":"Internal Playground","limited":true,"limitedBy":["scope"],"saml":{"enforced":true}},
-        \\{"id":"team_ok","slug":"ok","name":"Ok","limited":false}
-        \\]}
-    ;
-    const other_account_teams =
-        \\{"teams":[{"id":"team_other","slug":"other","name":"Other","limited":false}]}
-    ;
-    const Case = struct {
-        teams_body: []const u8,
-        answers: @FieldType(TeamAnswers, "answers"),
-        saved: bool,
-        target_state: ?team_readiness.State,
-        /// Model list requests the new login sends: only a kept login
-        /// checks the other teams.
-        requests: usize,
-        /// Every `team_check` row `/trace` gets, in order: each team once.
-        trace: []const []const u8,
-    };
-    const needs_sso_labs = "team=2 outcome=needs_sso reason=limited_scope http_status=0 tries=0";
-    const cases = [_]Case{
-        .{ .teams_body = signed_in_teams, .answers = &.{.{ .team_id = "team_saml", .answer = .{ .models = 176 } }}, .saved = true, .target_state = .usable, .requests = 1, .trace = &.{needs_sso_labs} },
-        .{ .teams_body = signed_in_teams, .answers = &.{.{ .team_id = "team_saml", .answer = .{ .http_status = 503 } }}, .saved = true, .target_state = .{ .busy = .{ .http_status = 503 } }, .requests = 2, .trace = &.{ "team=1 outcome=busy reason=passing http_status=503 tries=2", needs_sso_labs } },
-        .{ .teams_body = still_limited_teams, .answers = &.{}, .saved = false, .target_state = .{ .needs_team_sign_in = .{ .saml = true } }, .requests = 0, .trace = &.{} },
-        .{ .teams_body = signed_in_teams, .answers = &.{.{ .team_id = "team_saml", .answer = .{ .http_status = 403 } }}, .saved = false, .target_state = .{ .refused = .{ .reason = .no_access, .http_status = 403 } }, .requests = 1, .trace = &.{"team=1 outcome=refused reason=no_access http_status=403 tries=1"} },
-        .{ .teams_body = other_account_teams, .answers = &.{}, .saved = false, .target_state = null, .requests = 0, .trace = &.{} },
-    };
-    sign_in_trace.reset();
-    defer sign_in_trace.reset();
-    for (cases) |case| {
-        sign_in_trace.reset();
-        var calls = std.atomic.Value(usize).init(0);
-        const answers: TeamAnswers = .{ .answers = case.answers, .calls = &calls };
-        var transport: TeamSignInTransport = .{ .teams_body = case.teams_body };
-        var cancel_flag = std.atomic.Value(bool).init(false);
-        const context = try testTeamSignInContext(alloc, "team_saml", &answers, &cancel_flag);
-        defer TeamSignInContext.deinit(context, alloc);
-        var token = try testTokenSet(alloc);
-        defer token.deinit(alloc);
-
-        var completion = try completeTeamSignIn(context, alloc, transport.provider(), "https://vercel.test", "client", &token);
-        defer completion.deinit(alloc);
-        const selection = &completion.vercel;
-        try std.testing.expectEqual(case.saved, selection.session != null);
-        // A kept-out login is revoked: its refresh token and its access token.
-        try std.testing.expectEqual(@as(usize, if (case.saved) 0 else 2), transport.revocations);
-        if (selection.session) |session| try std.testing.expectEqualStrings("team_saml", session.team_id.?);
-        const target = teamIndexById(selection.teams.items, "team_saml");
-        if (case.target_state) |want| {
-            try std.testing.expectEqualDeep(want, selection.teams.items[target.?].state);
-        } else try std.testing.expectEqual(@as(?usize, null), target);
-        try std.testing.expectEqual(case.requests, calls.load(.seq_cst));
-        var events: [64]sign_in_trace.Event = undefined;
-        const count = sign_in_trace.snapshot(&events);
-        var rows: usize = 0;
-        for (events[0..count]) |*event| {
-            if (event.kind != .team_check) continue;
-            try std.testing.expect(rows < case.trace.len);
-            try std.testing.expectEqualStrings(case.trace[rows], event.detail());
-            rows += 1;
-        }
-        try std.testing.expectEqual(case.trace.len, rows);
-    }
-}
-
-test "the team checks stop at their time limit, and a team still unanswered stays unchecked" {
-    const alloc = std.testing.allocator;
-    const Blocking = struct {
-        fn check(_: ?*anyopaque, _: Allocator, credential: credentials.Credential, cancel_flag: *std.atomic.Value(bool)) Allocator.Error!team_readiness.Answer {
-            if (std.mem.eql(u8, credential.team_id.?, "team_fast")) return .{ .models = 3 };
-            // A request that never answers ends only when junket stops it.
-            while (!cancel_flag.load(.acquire)) io_mod.sleep(5 * std.time.ns_per_ms);
-            return .no_answer;
-        }
-    };
-    var transport: TeamSignInTransport = .{ .teams_body =
-        \\{"teams":[{"id":"team_fast","slug":"fast","name":"Fast"},{"id":"team_hung","slug":"hung","name":"Hung"}]}
-    };
-    var selection: TeamSelection = .{ .teams = try fetchTeams(alloc, transport.provider(), "token", "https://vercel.test") };
-    defer selection.deinit(alloc);
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-    selection.session = try take_login_session(alloc, "https://vercel.test", "client", &token, null, 0);
-    var cancel_flag = std.atomic.Value(bool).init(false);
-
-    const started = io_mod.milliTimestamp();
-    try checkTeamsWithin(alloc, &selection, .{ .check_fn = Blocking.check }, &cancel_flag, 100);
-    const took = io_mod.milliTimestamp() - started;
-
-    try std.testing.expectEqual(team_readiness.State.usable, selection.teams.items[0].state);
-    try std.testing.expectEqual(team_readiness.State.unchecked, selection.teams.items[1].state);
-    // The caller's cancel flag stays its own.
-    try std.testing.expect(!cancel_flag.load(.acquire));
-    try std.testing.expect(took < 2_000);
-}
-
-test "a team sign-in saves nothing when its completion has no login" {
-    // No session means `completeTeamSignIn` revoked it; the default save
-    // would fail the sign-in instead.
-    try saveTeamSignIn(null, std.testing.allocator, .{ .vercel = .{} });
-}
-
-test "a team sign-in that cannot start frees its checker once" {
-    const alloc = std.testing.allocator;
-    const Release = struct {
-        var count: usize = 0;
-        fn release(_: ?*anyopaque, _: Allocator) void {
-            count += 1;
-        }
-    };
-    Release.count = 0;
-    var runtime: SignInRuntime = .{};
-    defer runtime.deinit(alloc);
-    var poll = LoginPollTestState.init(alloc, &.{.pending});
-    defer poll.deinit();
-    try std.testing.expect(try runtime.startPreparedCooperative(alloc, try makeTestPreparedLogin(alloc), .{ .poll = poll.deps() }));
-    const answers: TeamAnswers = .{ .answers = &.{} };
-    try std.testing.expect(!try runtime.startTeamSignIn(alloc, oauth_transport.unavailable_provider, .{
-        .team_id = "team_saml",
-        .checker = answers.checker(),
-        .checker_deinit = Release.release,
-    }));
-    try std.testing.expectEqual(@as(usize, 1), Release.count);
-}
-
 fn makeTestPreparedLogin(alloc: Allocator) !PreparedLogin {
     var metadata = try oauth.parseMetadata(
         alloc,
-        "{\"issuer\":\"https://vercel.test\",\"device_authorization_endpoint\":\"https://vercel.test/device\",\"token_endpoint\":\"https://vercel.test/token\"}",
+        "{\"issuer\":\"https://issuer.test\",\"device_authorization_endpoint\":\"https://issuer.test/device\",\"token_endpoint\":\"https://issuer.test/token\"}",
     );
     errdefer metadata.deinit(alloc);
     var device = try oauth.parseDeviceAuthorization(
         alloc,
-        "{\"device_code\":\"device\",\"user_code\":\"USER-CODE\",\"verification_uri\":\"https://vercel.test/oauth/device\",\"verification_uri_complete\":\"https://vercel.test/oauth/device?code=USER-CODE\",\"expires_in\":60,\"interval\":1}",
+        "{\"device_code\":\"device\",\"user_code\":\"USER-CODE\",\"verification_uri\":\"https://issuer.test/oauth/device\",\"verification_uri_complete\":\"https://issuer.test/oauth/device?code=USER-CODE\",\"expires_in\":60,\"interval\":1}",
     );
     errdefer device.deinit(alloc);
     return .{
@@ -4418,7 +2283,7 @@ fn makeLoopbackPreparedLogin(alloc: Allocator, token_endpoint: []const u8) !Prep
     errdefer alloc.free(owned_token_endpoint);
     var device = try oauth.parseDeviceAuthorization(
         alloc,
-        "{\"device_code\":\"device\",\"user_code\":\"USER-CODE\",\"verification_uri\":\"https://vercel.test/oauth/device\",\"expires_in\":60,\"interval\":1}",
+        "{\"device_code\":\"device\",\"user_code\":\"USER-CODE\",\"verification_uri\":\"https://issuer.test/oauth/device\",\"expires_in\":60,\"interval\":1}",
     );
     errdefer device.deinit(alloc);
     return .{
@@ -4616,12 +2481,12 @@ test "a sign-in cancelled after the provider granted its tokens hands them over 
             return .{ .success = try testTokenSet(poll_alloc) };
         }
 
-        fn complete(raw: ?*anyopaque, complete_alloc: Allocator, _: oauth_transport.Provider, issuer_url: []const u8, client_id: []const u8, token: *oauth.TokenSet) !SignInCompletion {
+        fn complete(raw: ?*anyopaque, complete_alloc: Allocator, _: oauth_transport.Provider, _: []const u8, _: []const u8, token: *oauth.TokenSet) !SignInCompletion {
             const self = of(raw);
             defer self.done.store(true, .seq_cst);
             self.cancel.store(true, .seq_cst);
             if (self.where == .completion_stopped) return error.Cancelled;
-            return .{ .vercel = .{ .session = try take_login_session(complete_alloc, issuer_url, client_id, token, null, 0) } };
+            return .{ .grok = try testGrokSession(complete_alloc, token) };
         }
 
         fn save(raw: ?*anyopaque, _: Allocator, _: SignInCompletion) !void {
@@ -4645,8 +2510,8 @@ test "a sign-in cancelled after the provider granted its tokens hands them over 
         defer discarded.deinit(alloc);
         try std.testing.expectEqualStrings("access", discarded.access_token);
         try std.testing.expectEqualStrings("refresh", discarded.refresh_token.?);
-        try std.testing.expectEqualStrings("https://vercel.test", discarded.issuer);
-        try std.testing.expectEqualStrings("client", discarded.client_id);
+        try std.testing.expectEqualStrings("", discarded.issuer);
+        try std.testing.expectEqualStrings("", discarded.client_id);
         try std.testing.expect(runtime.takeDiscarded() == null);
         try std.testing.expectEqual(@as(usize, 0), cancels.save_count.load(.seq_cst));
     }
@@ -4654,9 +2519,7 @@ test "a sign-in cancelled after the provider granted its tokens hands them over 
 
 test "a sign-in whose completion fails after the provider granted its tokens hands them over to revoke" {
     const alloc = std.testing.allocator;
-    const Failure = enum { team_list, session };
     const Failing = struct {
-        failure: Failure,
         save_count: std.atomic.Value(usize) = .init(0),
 
         fn of(raw: ?*anyopaque) *@This() {
@@ -4667,76 +2530,36 @@ test "a sign-in whose completion fails after the provider granted its tokens han
             return .{ .success = try testTokenSet(poll_alloc) };
         }
 
-        fn complete(raw: ?*anyopaque, complete_alloc: Allocator, _: oauth_transport.Provider, issuer_url: []const u8, client_id: []const u8, token: *oauth.TokenSet) !SignInCompletion {
-            switch (of(raw).failure) {
-                // The team list, or Grok's account lookup, fails after the grant.
-                .team_list => return error.TestTeamListFailed,
-                // A grant with an `expires_in` of 0 cannot become a session.
-                .session => {
-                    token.expires_in = 0;
-                    return .{ .vercel = .{ .session = try take_login_session(complete_alloc, issuer_url, client_id, token, null, 0) } };
-                },
-            }
+        fn complete(_: ?*anyopaque, _: Allocator, _: oauth_transport.Provider, _: []const u8, _: []const u8, _: *oauth.TokenSet) !SignInCompletion {
+            // The account lookup fails after the grant.
+            return error.TestCompletionFailed;
         }
 
         fn save(raw: ?*anyopaque, _: Allocator, _: SignInCompletion) !void {
             _ = of(raw).save_count.fetchAdd(1, .seq_cst);
         }
     };
-    for ([_]Failure{ .team_list, .session }) |failure| {
-        var runtime: SignInRuntime = .{};
-        defer runtime.deinit(alloc);
-        var failing: Failing = .{ .failure = failure };
-        try std.testing.expect(try runtime.startPrepared(alloc, try makeTestPreparedLogin(alloc), .{
-            .ctx = &failing,
-            .poll = .{ .ctx = &failing, .poll_device_token = Failing.poll },
-            .complete = Failing.complete,
-            .save = Failing.save,
-        }));
-        switch (waitForSignInTransition(&runtime, alloc, 2000)) {
-            .failed => {},
-            else => return error.TestExpectedFailedSignIn,
-        }
-
-        var discarded = runtime.takeDiscarded() orelse return error.TestExpectedDiscardedTokens;
-        defer discarded.deinit(alloc);
-        try std.testing.expectEqualStrings("access", discarded.access_token);
-        try std.testing.expectEqualStrings("refresh", discarded.refresh_token.?);
-        try std.testing.expectEqualStrings("https://vercel.test", discarded.issuer);
-        try std.testing.expectEqualStrings("client", discarded.client_id);
-        try std.testing.expectEqual(@as(usize, 0), failing.save_count.load(.seq_cst));
+    var runtime: SignInRuntime = .{};
+    defer runtime.deinit(alloc);
+    var failing: Failing = .{};
+    try std.testing.expect(try runtime.startPrepared(alloc, try makeTestPreparedLogin(alloc), .{
+        .ctx = &failing,
+        .poll = .{ .ctx = &failing, .poll_device_token = Failing.poll },
+        .complete = Failing.complete,
+        .save = Failing.save,
+    }));
+    switch (waitForSignInTransition(&runtime, alloc, 2000)) {
+        .failed => |err| try std.testing.expect(err == error.TestCompletionFailed),
+        else => return error.TestExpectedFailedSignIn,
     }
-}
 
-test "a CLI login stopped before save traces a grant it cannot keep without a refresh token" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
-    defer alloc.free(root);
-    const trace_path = try std.Io.Dir.path.join(alloc, &.{ root, "unsaved-login.log" });
-    defer alloc.free(trace_path);
-    debug_trace.resetForTest();
-    defer debug_trace.resetForTest();
-    try debug_trace.configureForTestWithScopes(alloc, trace_path, "auth");
-
-    var token = try testTokenSet(alloc);
-    defer token.deinit(alloc);
-    secret.zeroAndFree(alloc, token.refresh_token.?);
-    token.refresh_token = null;
-    keepUnsavedLogin(alloc, &token, "https://vercel.test", "client", error.InvalidTeamSelection);
-
-    debug_trace.shutdown();
-    var trace_file = std.Io.Dir.openFileAbsolute(std.testing.io, trace_path, .{}) catch |err| switch (err) {
-        // Nothing was traced, so the log was never created.
-        error.FileNotFound => return error.TestExpectedTraceLine,
-        else => return err,
-    };
-    defer trace_file.close(std.testing.io);
-    const trace = try io_mod.readFileToEnd(alloc, &trace_file, 4096);
-    defer alloc.free(trace);
-    try std.testing.expect(std.mem.find(u8, trace, "sign-in stopped before save err=InvalidTeamSelection kept=false reason=no_refresh_token") != null);
-    try std.testing.expect(std.mem.find(u8, trace, "access") == null);
+    var discarded = runtime.takeDiscarded() orelse return error.TestExpectedDiscardedTokens;
+    defer discarded.deinit(alloc);
+    try std.testing.expectEqualStrings("access", discarded.access_token);
+    try std.testing.expectEqualStrings("refresh", discarded.refresh_token.?);
+    try std.testing.expectEqualStrings("https://issuer.test", discarded.issuer);
+    try std.testing.expectEqualStrings("client", discarded.client_id);
+    try std.testing.expectEqual(@as(usize, 0), failing.save_count.load(.seq_cst));
 }
 
 test "VT-8(c) cancelled sign-in is reaped before a second flow completes" {
@@ -4891,7 +2714,7 @@ test "FXC-2532: a login wait checks the terminal before each slice while the bro
     var state = LoginPollTestState.init(alloc, &.{});
     state.hang_up_at = 2;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = false };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = false };
 
     try std.testing.expectError(error.TerminalHungUp, waitBetweenPolls(alloc, &prompt, state.deps(), 1000));
     try std.testing.expectEqual(@as(usize, 2), state.check_calls);
@@ -4904,7 +2727,7 @@ test "FXC-2532: a login wait checks the terminal before each slice after the bro
     var state = LoginPollTestState.init(alloc, &.{});
     state.hang_up_at = 2;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = true, .opened = true };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = true, .opened = true };
 
     try std.testing.expectError(error.TerminalHungUp, waitBetweenPolls(alloc, &prompt, state.deps(), 1000));
     try std.testing.expectEqual(@as(usize, 2), state.check_calls);
@@ -4917,7 +2740,7 @@ test "FXC-2532: a login wait checks the terminal before each slice while it wait
     var state = LoginPollTestState.init(alloc, &.{});
     state.hang_up_at = 2;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = true };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = true };
 
     try std.testing.expectError(error.TerminalHungUp, waitBetweenPolls(alloc, &prompt, state.deps(), 1000));
     try std.testing.expectEqual(@as(usize, 2), state.check_calls);
@@ -4975,7 +2798,7 @@ test "login polling starts before waiting for browser input" {
     const alloc = std.testing.allocator;
     var state = LoginPollTestState.init(alloc, &.{.success});
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = true };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = true };
 
     var token = try pollForTokenWithDeps(alloc, oauth_transport.unavailable_provider, testMetadata(), "client", testDevice(), &prompt, state.deps());
     defer token.deinit(alloc);
@@ -4991,14 +2814,14 @@ test "login polling opens browser once when enter arrives while waiting" {
     var state = LoginPollTestState.init(alloc, &.{ .pending, .pending, .success });
     state.enter_on_wait = 1;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = true };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = true };
 
     var token = try pollForTokenWithDeps(alloc, oauth_transport.unavailable_provider, testMetadata(), "client", testDevice(), &prompt, state.deps());
     defer token.deinit(alloc);
 
     try std.testing.expectEqual(@as(usize, 3), state.poll_index);
     try std.testing.expectEqual(@as(usize, 1), state.open_count);
-    try std.testing.expectEqualStrings("https://vercel.test/oauth/device", state.opened_url.?);
+    try std.testing.expectEqualStrings("https://issuer.test/oauth/device", state.opened_url.?);
     try std.testing.expectEqual(@as(usize, 1), state.wait_calls.items.len);
     try std.testing.expectEqual(@as(usize, 19), state.sleep_calls.items.len);
     for (state.sleep_calls.items) |sleep_ms| {
@@ -5012,7 +2835,7 @@ test "login polling continues when the URL opener is unavailable" {
     state.enter_on_wait = 1;
     state.open_available = false;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = true };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = true };
 
     var token = try pollForTokenWithDeps(alloc, oauth_transport.unavailable_provider, testMetadata(), "client", testDevice(), &prompt, state.deps());
     defer token.deinit(alloc);
@@ -5028,7 +2851,7 @@ test "login polling continues when the URL opener fails" {
     state.enter_on_wait = 1;
     state.open_error = true;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = true };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = true };
 
     var token = try pollForTokenWithDeps(alloc, oauth_transport.unavailable_provider, testMetadata(), "client", testDevice(), &prompt, state.deps());
     defer token.deinit(alloc);
@@ -5042,7 +2865,7 @@ test "login polling slow_down increases the next interval" {
     const alloc = std.testing.allocator;
     var state = LoginPollTestState.init(alloc, &.{ .slow_down, .success });
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device" };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device" };
 
     var token = try pollForTokenWithDeps(alloc, oauth_transport.unavailable_provider, testMetadata(), "client", testDevice(), &prompt, state.deps());
     defer token.deinit(alloc);
@@ -5059,7 +2882,7 @@ test "login polling disabled browser prompt still polls immediately" {
     var state = LoginPollTestState.init(alloc, &.{ .pending, .success });
     state.enter_on_wait = 1;
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device", .enabled = false };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device", .enabled = false };
 
     var token = try pollForTokenWithDeps(alloc, oauth_transport.unavailable_provider, testMetadata(), "client", testDevice(), &prompt, state.deps());
     defer token.deinit(alloc);
@@ -5077,7 +2900,7 @@ test "login polling rejects invalid provider timing values" {
     const alloc = std.testing.allocator;
     var state = LoginPollTestState.init(alloc, &.{});
     defer state.deinit();
-    var prompt = BrowserOpenPrompt{ .url = "https://vercel.test/oauth/device" };
+    var prompt = BrowserOpenPrompt{ .url = "https://issuer.test/oauth/device" };
 
     var device = testDevice();
     device.expires_in = -1;
@@ -5226,179 +3049,4 @@ test "end of input on a live terminal still counts as Enter, as before" {
     FakeEnterInput.ready = 1;
     FakeEnterInput.revents = std.posix.POLL.IN;
     try std.testing.expectEqual(true, try FakeEnterInput.waitForEnter(100));
-}
-
-fn writeTeamOutputForTest(ctx: ?*anyopaque, text: []const u8) anyerror!void {
-    const out: *std.Io.Writer = @ptrCast(@alignCast(ctx.?));
-    try out.writeAll(text);
-}
-
-fn testTeams() [2]Team {
-    return .{
-        .{ .id = @constCast("team_a"), .slug = @constCast("alpha"), .name = @constCast("Alpha") },
-        .{ .id = @constCast("team_b"), .slug = @constCast("beta"), .name = @constCast("Beta") },
-    };
-}
-
-test "team picker reads a seekable choices file as one stream, so an invalid line advances to the next" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "choices.txt", .data = "99\n2\n" });
-    const choices = try tmp.dir.openFile(std.testing.io, "choices.txt", .{});
-    defer choices.close(std.testing.io);
-
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var teams = testTeams();
-    const index = try pickTeamFromLines(alloc, &teams, 0, choices, .{ .ctx = &out, .write = writeTeamOutputForTest });
-    try std.testing.expectEqual(@as(usize, 1), index);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-}
-
-test "team picker on a file with an invalid line then end of input takes the default, as an empty line does" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "choices.txt", .data = "99\n" });
-    const choices = try tmp.dir.openFile(std.testing.io, "choices.txt", .{});
-    defer choices.close(std.testing.io);
-
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var teams = testTeams();
-    const index = try pickTeamFromLines(alloc, &teams, 0, choices, .{ .ctx = &out, .write = writeTeamOutputForTest });
-    try std.testing.expectEqual(@as(usize, 0), index);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-}
-
-test "team picker on a file whose last choice has no newline reads that choice" {
-    const alloc = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "choices.txt", .data = "99\n2" });
-    const choices = try tmp.dir.openFile(std.testing.io, "choices.txt", .{});
-    defer choices.close(std.testing.io);
-
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var teams = testTeams();
-    const index = try pickTeamFromLines(alloc, &teams, 0, choices, .{ .ctx = &out, .write = writeTeamOutputForTest });
-    try std.testing.expectEqual(@as(usize, 1), index);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-}
-
-test "team picker reads a pipe as one stream, so a line buffered past the first is not lost" {
-    const alloc = std.testing.allocator;
-    const pipe = try std.Io.Threaded.pipe2(.{ .CLOEXEC = true });
-    const reader_end: std.Io.File = .{ .handle = pipe[0], .flags = .{ .nonblocking = false } };
-    defer reader_end.close(std.testing.io);
-    const writer_end: std.Io.File = .{ .handle = pipe[1], .flags = .{ .nonblocking = false } };
-    try writer_end.writeStreamingAll(std.testing.io, "99\n2\n");
-    writer_end.close(std.testing.io);
-
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var teams = testTeams();
-    const index = try pickTeamFromLines(alloc, &teams, 0, reader_end, .{ .ctx = &out, .write = writeTeamOutputForTest });
-    try std.testing.expectEqual(@as(usize, 1), index);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-}
-
-test "team picker on a pipe with an invalid line then end of input takes the default, as an empty line does" {
-    const alloc = std.testing.allocator;
-    const pipe = try std.Io.Threaded.pipe2(.{ .CLOEXEC = true });
-    const reader_end: std.Io.File = .{ .handle = pipe[0], .flags = .{ .nonblocking = false } };
-    defer reader_end.close(std.testing.io);
-    const writer_end: std.Io.File = .{ .handle = pipe[1], .flags = .{ .nonblocking = false } };
-    try writer_end.writeStreamingAll(std.testing.io, "99\n");
-    writer_end.close(std.testing.io);
-
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var teams = testTeams();
-    const index = try pickTeamFromLines(alloc, &teams, 0, reader_end, .{ .ctx = &out, .write = writeTeamOutputForTest });
-    try std.testing.expectEqual(@as(usize, 0), index);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-}
-
-test "team picker on a pipe whose last choice has no newline reads that choice" {
-    const alloc = std.testing.allocator;
-    const pipe = try std.Io.Threaded.pipe2(.{ .CLOEXEC = true });
-    const reader_end: std.Io.File = .{ .handle = pipe[0], .flags = .{ .nonblocking = false } };
-    defer reader_end.close(std.testing.io);
-    const writer_end: std.Io.File = .{ .handle = pipe[1], .flags = .{ .nonblocking = false } };
-    try writer_end.writeStreamingAll(std.testing.io, "99\n2");
-    writer_end.close(std.testing.io);
-
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var teams = testTeams();
-    const index = try pickTeamFromLines(alloc, &teams, 0, reader_end, .{ .ctx = &out, .write = writeTeamOutputForTest });
-    try std.testing.expectEqual(@as(usize, 1), index);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-}
-
-test "the browser open prompt ends with TerminalHungUp when stdin hung up, and not before" {
-    const test_pty = @import("../shared/test_pty.zig");
-    if (!test_pty.supports_test_pty) return error.SkipZigTest;
-
-    const pty = try test_pty.TestPty.open();
-    defer _ = std.c.close(pty.slave);
-    const stdin_file = std.Io.File{ .handle = pty.slave, .flags = .{ .nonblocking = false } };
-    _ = try BrowserOpenPrompt.initFromStdin("https://vercel.test/oauth/device", stdin_file);
-    _ = std.c.close(pty.master);
-    try std.testing.expectError(error.TerminalHungUp, BrowserOpenPrompt.initFromStdin("https://vercel.test/oauth/device", stdin_file));
-}
-
-/// A team sink that hangs up the terminal when the picker refuses an answer,
-/// which is after the read and before the next prompt.
-const HangUpOnRefusedTeam = struct {
-    out: *std.Io.Writer,
-    master: ?std.Io.File,
-
-    fn write(ctx: ?*anyopaque, text: []const u8) anyerror!void {
-        const self: *HangUpOnRefusedTeam = @ptrCast(@alignCast(ctx.?));
-        try self.out.writeAll(text);
-        if (std.mem.find(u8, text, "Enter a team number") == null) return;
-        if (self.master) |master| master.close(io_mod.getIo());
-        self.master = null;
-    }
-};
-
-test "team picker on a terminal that hangs up after an invalid answer writes no new prompt" {
-    const test_pty = @import("../shared/test_pty.zig");
-    if (!test_pty.supports_test_pty) return error.SkipZigTest;
-    const alloc = std.testing.allocator;
-
-    const pty = try test_pty.TestPty.open();
-    const slave: std.Io.File = .{ .handle = pty.slave, .flags = .{ .nonblocking = false } };
-    defer slave.close(io_mod.getIo());
-    var out_buf: [4096]u8 = undefined;
-    var out = std.Io.Writer.fixed(&out_buf);
-    var sink: HangUpOnRefusedTeam = .{ .out = &out, .master = .{ .handle = pty.master, .flags = .{ .nonblocking = false } } };
-    defer if (sink.master) |master| master.close(io_mod.getIo());
-    try sink.master.?.writeStreamingAll(io_mod.getIo(), "9\n");
-
-    var teams = testTeams();
-    try std.testing.expectError(error.TerminalHungUp, pickTeamFromLines(alloc, &teams, 0, slave, .{ .ctx = &sink, .write = HangUpOnRefusedTeam.write }));
-    try std.testing.expect(sink.master == null);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Enter a team number"));
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, out.buffered(), "Team [1]: "));
-}
-
-test "login team picker readLineFromFile and readTeamPickerKeyFromFd return TerminalHungUp on a closed TestPty" {
-    const test_pty = @import("../shared/test_pty.zig");
-    if (!test_pty.supports_test_pty) return error.SkipZigTest;
-
-    const pty = try test_pty.TestPty.open();
-    var master: ?std.Io.File = .{ .handle = pty.master, .flags = .{ .nonblocking = false } };
-    defer if (master) |f| f.close(io_mod.getIo());
-    const slave: std.Io.File = .{ .handle = pty.slave, .flags = .{ .nonblocking = false } };
-    defer slave.close(io_mod.getIo());
-    master.?.close(io_mod.getIo());
-    master = null;
-
-    try std.testing.expectError(error.TerminalHungUp, readLineFromFile(std.testing.allocator, slave));
-    try std.testing.expectError(error.TerminalHungUp, readTeamPickerKeyFromFd(slave.handle));
 }

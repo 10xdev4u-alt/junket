@@ -3291,6 +3291,28 @@ pub const Runtime = struct {
         return false;
     }
 
+    fn openConnectionPicker(self: *Self, alloc: Allocator) void {
+        self.exitSignInStage(alloc);
+        self.exitApiKeyStage(alloc, .screen_replacement);
+        self.activatePicker();
+        self.picker_stage = .connections;
+        self.picker_selection = self.pickerView().choiceAt(0);
+    }
+
+    pub fn openProviderPicker(
+        self: *Self,
+        alloc: Allocator,
+        active_provider: model_provider.ProviderId,
+    ) void {
+        self.exitSignInStage(alloc);
+        self.exitApiKeyStage(alloc, .screen_replacement);
+        self.activatePicker();
+        self.picker_include_skip = false;
+        self.picker_stage = .provider;
+        self.provider_picker_active = active_provider;
+        self.picker_selection = .{ .provider = active_provider };
+    }
+
     pub fn openSwitchCredentialPicker(self: *Self, alloc: Allocator) void {
         self.exitSignInStage(alloc);
         self.exitApiKeyStage(alloc, .screen_replacement);

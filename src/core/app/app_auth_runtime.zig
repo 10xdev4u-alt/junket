@@ -1102,7 +1102,6 @@ pub fn Runtime(comptime App: type) type {
                     var owned = completed;
                     defer owned.deinit(app.alloc);
                     switch (owned) {
-                        .vercel => unreachable,
                         .chatgpt => {
                             try finishSubscriptionSignIn(app, agent, .codex);
                             return;
