@@ -794,7 +794,7 @@ test "ask presentation paints ask header and assistant into a footerless frame w
     var row1: std.ArrayList(u8) = .empty;
     defer row1.deinit(alloc);
     try shadow.rowTextTrimmed(1, &row1);
-    try std.testing.expect(std.mem.find(u8, row1.items, "𝒇x v") != null);
+    try std.testing.expect(std.mem.find(u8, row1.items, "Junket v") != null);
     try std.testing.expect(std.mem.find(u8, row1.items, "openai/gpt-5 · high · junket ask --help") != null);
     try std.testing.expect(std.mem.find(u8, row1.items, "Run /help for commands") == null);
     const length = try output.length(io_mod.getIo());
@@ -1084,7 +1084,7 @@ test "ask presentation shows transient thinking row on init and clears it on tex
     defer runtime.deinit();
 
     // First frame shows transient thinking below the header.
-    try std.testing.expect(try testShadowContains(alloc, &runtime, "𝒇x v"));
+    try std.testing.expect(try testShadowContains(alloc, &runtime, "Junket v"));
     try std.testing.expect(try testShadowContains(alloc, &runtime, thinking_activity_label));
 
     // Streaming text clears the transient thinking row completely.
@@ -1200,7 +1200,7 @@ test "ask presentation restarts below an outside prompt without repainting earli
     try std.testing.expect(std.mem.find(u8, restarted, prepare_terminal_sequence) != null);
     try std.testing.expect(std.mem.find(u8, restarted, "gamma line") != null);
     try std.testing.expect(std.mem.find(u8, restarted, "alpha line") == null);
-    try std.testing.expect(std.mem.find(u8, restarted, "𝒇x v") == null);
+    try std.testing.expect(std.mem.find(u8, restarted, "Junket v") == null);
     try std.testing.expect(std.mem.find(u8, restarted, "Run /help") == null);
 }
 

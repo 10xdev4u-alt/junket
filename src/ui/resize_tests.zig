@@ -5650,7 +5650,7 @@ test "welcome logo stays pinned while middle transcript rows overflow" {
     try h.flush();
 
     try expectGridContains(&h, "Run /help for commands");
-    try expectGridContains(&h, "𝒇x v");
+    try expectGridContains(&h, "Junket v");
     try expectGridNotContains(&h, "content line 0");
     try expectGridContains(&h, "content line 44");
 }
@@ -5679,7 +5679,7 @@ test "welcome logo stays pinned during footer-reserved overflow" {
 
     try std.testing.expect(h.shell.last_visible_transcript_split_active);
     try std.testing.expect(h.shell.last_visible_transcript_split_suffix_start_line > h.shell.last_visible_transcript_split_prefix_lines);
-    try expectGridContains(&h, "𝒇x v");
+    try expectGridContains(&h, "Junket v");
     try expectGridContains(&h, "Run /help for commands");
     try expectGridNotContains(&h, "content line 0");
     try expectGridContains(&h, "content line 44");
@@ -6334,7 +6334,7 @@ test "entry-bound shimmer resolves inside pinned welcome tail selection" {
     try h.flush();
 
     const status_row = try findRowContaining(&h, "tail status line");
-    try expectGridContains(&h, "𝒇x v");
+    try expectGridContains(&h, "Junket v");
 
     var ctx = defaultFooterContext(&input);
     setToolActivity(&ctx, status_id, "Reading pinned tail");
@@ -11348,7 +11348,7 @@ fn appendFuzzHistory(
                     try text.print(alloc, " row {d} ", .{line});
                     // Characters of 2, 3, and 4 bytes give cuts inside a
                     // character to split.
-                    const words = if (size & 0x20 != 0) "café € naïve 𝒇x " else "alpha beta gamma delta ";
+                    const words = if (size & 0x20 != 0) "café € naïve Junket " else "alpha beta gamma delta ";
                     for (0..@as(usize, size) % 5) |_| try text.appendSlice(alloc, words);
                     try text.append(alloc, '\n');
                 }

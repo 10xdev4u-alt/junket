@@ -279,7 +279,7 @@ pub fn askHeaderMessage(alloc: std.mem.Allocator, header: AskHeader) ![]u8 {
     // The mark keeps the terminal's own foreground in every theme, as in
     // `welcomeMessage`.
     try out.writer.print(
-        "{s}𝒇x{s} {s}{s}{s}{s}",
+        "{s}Junket{s} {s}{s}{s}{s}",
         .{ bold_style, reset_style, hint_style, build_label, reset_style, dim_style },
     );
     if (header.model.len > 0) {
@@ -307,7 +307,7 @@ pub fn welcomeMessage(alloc: std.mem.Allocator) ![]u8 {
     );
     // The mark keeps the terminal's own foreground in every theme.
     return alloc.print(
-        "{s}𝒇x{s}{s} {s} · Run /help for commands" ++ reset_style ++ "\n\n",
+        "{s}Junket{s}{s} {s} · Run /help for commands" ++ reset_style ++ "\n\n",
         .{ bold_style, reset_style, dim_style, build_label },
     );
 }
@@ -1058,7 +1058,7 @@ test "welcomeMessage shows version and help hint" {
     const message = try welcomeMessage(std.testing.allocator);
     defer std.testing.allocator.free(message);
 
-    try std.testing.expect(std.mem.find(u8, message, "𝒇x") != null);
+    try std.testing.expect(std.mem.find(u8, message, "Junket") != null);
     try std.testing.expect(std.mem.find(u8, message, build_options.app_version) != null);
     try std.testing.expect(std.mem.find(u8, message, "/help") != null);
 }
@@ -1076,7 +1076,7 @@ test "welcomeMessage keeps only the app name bright" {
         build_options.git_commit,
     );
     const expected = try std.testing.allocator.print(
-        "{s}𝒇x{s}{s} {s} · Run /help for commands" ++ reset_style ++ "\n\n",
+        "{s}Junket{s}{s} {s} · Run /help for commands" ++ reset_style ++ "\n\n",
         .{ bold_style, reset_style, dim_style, build_label },
     );
     defer std.testing.allocator.free(expected);
@@ -1139,7 +1139,7 @@ test "askHeaderMessage shows white version and muted model settings" {
     });
     defer alloc.free(fast);
     const expected_fast = try alloc.print(
-        "{s}𝒇x{s} {s}{s}{s}{s} · anthropic/claude-sonnet-5.5 · high · fast · junket ask --help{s}\n\n",
+        "{s}Junket{s} {s}{s}{s}{s} · anthropic/claude-sonnet-5.5 · high · fast · junket ask --help{s}\n\n",
         .{ bold_style, reset_style, hint_style, build_label, reset_style, dim_style, reset_style },
     );
     defer alloc.free(expected_fast);
@@ -1170,7 +1170,7 @@ test "askHeaderMessage shows help hint without empty model separator" {
     const message = try askHeaderMessage(alloc, .{});
     defer alloc.free(message);
     const expected = try alloc.print(
-        "{s}𝒇x{s} {s}{s}{s}{s} · junket ask --help{s}\n\n",
+        "{s}Junket{s} {s}{s}{s}{s} · junket ask --help{s}\n\n",
         .{ bold_style, reset_style, hint_style, build_label, reset_style, dim_style, reset_style },
     );
     defer alloc.free(expected);
