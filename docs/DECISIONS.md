@@ -332,6 +332,28 @@ and #10's acceptance — no catalog entry, no user parse, no Vercel host, no
 Referer — is met. The type variant answers a different question — "can a host
 name the bundle it supplies?" — and that contract predates the fork.
 
+## D-21 — The in-repo libfx adapter stays; the upstream SDK identity does not
+
+D-01's closing sentence ("The optional `sdk/*.js` surface is deleted from the
+fork") is narrowed. The files under `sdk/` that the libfx host lanes drive stay,
+because D-19 keeps that embedding contract and those lanes are the only proof it
+still works:
+
+- `scripts/pgso/addon.py:69-76` runs the Node adapter against the built
+  `fx-core.wasm` / `libfx.node`.
+- `sdk/tests/*.mjs` are the lane bodies; deleting them retires host coverage,
+  not just a demo.
+
+What is not kept is upstream's package identity: `sdk/package.json` still names
+`libfx`, points at `github.com/vercel-labs/fx`, and describes upstream's npm
+surface. Junket does not publish that package, and the demo pages are not a
+shipped product. #61 owns that metadata and packaging cleanup.
+
+*Why:* the product runtime is still one Zig binary (D-01); the adapter is host
+tooling, not a second runtime. Deleting it would contradict D-19's kept host
+contract and remove tests, while renaming the protocol now would be a change
+with no user benefit. The follow-up is metadata and packaging, not deletion.
+
 ## Open (not decided here)
 
 | # | Question | Owner |
