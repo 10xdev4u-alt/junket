@@ -1,7 +1,7 @@
 // Spec-to-code driver for tests/tla/cli_hangup/CliHangup.tla (design-a.cfg).
 //
 // Runs TLC to dump the reachable state graph of design-a.cfg, drives real
-// CLI commands (`junket ask`, `junket replay`, `junket status`, `junket login`, `junket teams`, `junket slack install`)
+// CLI commands (`junket ask`, `junket replay`, `junket status`, `junket login`, `junket slack install`)
 // through non-controlling PTYs (`os.setsid()` without TIOCSCTTY so SIGHUP is
 // not delivered) and fake servers, and checks that every state key in TLC's
 // graph is either observed by a run or explicitly listed in UNREACHED_STATES.
@@ -339,68 +339,6 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 2. Open-terminal stdin_prompt -> ok_0 (catch=true) & hung_up stdin_prompt -> quiet_129 (catch=true).
-    {
-      const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-teams-")));
-      const home = join(root, "home");
-      const gateway = startDynamicFakeGateway(() => Response.json({ data: [] }));
-      const issuer = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch(request) {
-          if (new URL(request.url).pathname === "/v2/teams") {
-            return Response.json({
-              teams: [
-                { id: "team_one", slug: "team-one", name: "Team One" },
-                { id: "team_two", slug: "team-two", name: "Team Two" },
-              ],
-            });
-          }
-          return new Response("not found", { status: 404 });
-        },
-      });
-      try {
-        writeAuthJson(home, "team_old", `http://127.0.0.1:${issuer.port}`);
-        mark({ termState: "open", phase: "stdin_prompt", errKind: "none", errOnOpenTerm: false, hasCatch: true, outcome: "running", msgPrinted: "none" });
-        const openTeams = await runPty({
-          mode: "open",
-          argv: ["teams"],
-          cwd: root,
-          needle: "Select a Vercel team",
-          input: "2",
-          env: {
-            HOME: home,
-            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          },
-        });
-        expect(openTeams).toEqual({ status: 0, stderr: "" });
-        expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_two");
-        mark({ termState: "open", phase: "done", errKind: "none", errOnOpenTerm: false, hasCatch: true, outcome: "ok_0", msgPrinted: "none" });
-
-        writeAuthJson(home, "team_old", `http://127.0.0.1:${issuer.port}`);
-        const closedTeams = await runPty({
-          mode: "wait_needle",
-          argv: ["teams"],
-          cwd: root,
-          needle: "Select a Vercel team",
-          env: {
-            HOME: home,
-            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          },
-        });
-        expect(closedTeams).toEqual({ status: 129, stderr: "" });
-        expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_old");
-        mark({ termState: "hung_up", phase: "subcmd_catch", errKind: "TerminalHungUp", errOnOpenTerm: false, hasCatch: true, outcome: "running", msgPrinted: "none" });
-        mark({ termState: "hung_up", phase: "done", errKind: "TerminalHungUp", errOnOpenTerm: false, hasCatch: true, outcome: "quiet_129", msgPrinted: "none" });
-      } finally {
-        issuer.stop(true);
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
 
     // 3. Open -> hung_up stdin_prompt (catch=false) via junket login grok.
     {

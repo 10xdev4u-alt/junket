@@ -1526,7 +1526,6 @@ for (const provider of ["gateway", "codex", "grok"] as const) {
   }, TIMEOUT);
 }
 
-
 for (const provider of ["codex", "grok"] as const) {
   tmuxTest(`provider recovery switches from ${provider} after logout and preserves the fallback on restart`, async () => {
     home = mkdtempSync(join(tmpdir(), `fx-logout-fallback-${provider}-`));
@@ -2831,32 +2830,6 @@ tmuxTest(
     }
   },
   180_000,
-);
-
-tmuxTest(
-  "junket teams marks no team current when the login's team is not in the list",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-teams-no-current-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([]);
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, { teams: KEEP_TEAM_TEAMS });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_999");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    }, undefined, undefined, ["teams"]);
-    await session.waitForText("Select a Vercel team for AI Gateway", TIMEOUT);
-    const picker = await session.waitForPane((pane) => pane.includes("› 1. Vercel Labs (vercel-labs)"), TIMEOUT);
-    expect(picker).not.toContain("(current)");
-    await session.sendKeys("Enter");
-    const authPath = join(home, ".junket", "auth.json");
-    const deadline = Date.now() + TIMEOUT;
-    while (JSON.parse(readFileSync(authPath, "utf8")).team_id !== "team_123" && Date.now() < deadline) await Bun.sleep(25);
-    expect(JSON.parse(readFileSync(authPath, "utf8")).team_id).toBe("team_123");
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
 );
 
 tmuxTest(
@@ -5067,99 +5040,6 @@ function savedCredentialSource(testHome: string): string | undefined {
   return (JSON.parse(readFileSync(settingsPath, "utf8")) as { credential_source?: string })
     .credential_source;
 }
-
-test(
-  "junket teams validates Gateway before committing and persists junket login",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-cli-teams-validation-"));
-    gateway = startFakeGateway([]);
-    oauth = startFakeOAuth(
-      ACQUIRED_LOGIN_TOKEN,
-      undefined,
-      3600,
-      Number.POSITIVE_INFINITY,
-      { teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }] },
-    );
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_old");
-
-    const result = await runFx(["teams"], {
-      env: {
-        HOME: home,
-        AI_GATEWAY_API_KEY: ENV_TOKEN,
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_TEST_SKIP_ONBOARDING: "1",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-      },
-      timeoutMs: TIMEOUT,
-    });
-
-    expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-    expect(result.stdout).toContain("Selected Vercel team: Vercel Labs (vercel-labs).");
-    expect(savedCredentialSource(home)).toBe("fx_login");
-    const persisted = JSON.parse(
-      readFileSync(join(home, ".junket", "auth.json"), "utf8"),
-    ) as {
-      team_id?: string;
-      team_slug?: string;
-    };
-    expect(persisted.team_id).toBe("team_123");
-    expect(persisted.team_slug).toBe("vercel-labs");
-    // The check when the list loads, the pick's request, and the switch's.
-    expect(gateway.modelRequests).toHaveLength(3);
-    for (const request of gateway.modelRequests) {
-      expect(request.headers.get("authorization")).toBe(`Bearer ${LOGIN_TOKEN}`);
-      expect(new URL(request.url).searchParams.get("teamId")).toBe("team_123");
-    }
-  },
-  60_000,
-);
-
-test(
-  "junket teams preserves the previous team when Gateway rejects the candidate",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-cli-teams-rejected-"));
-    gateway = startFakeGateway([], {
-      models: () => new Response("rejected", { status: 401 }),
-    });
-    oauth = startFakeOAuth(
-      ACQUIRED_LOGIN_TOKEN,
-      undefined,
-      3600,
-      Number.POSITIVE_INFINITY,
-      { teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }] },
-    );
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_old");
-
-    const result = await runFx(["teams"], {
-      env: {
-        HOME: home,
-        AI_GATEWAY_API_KEY: ENV_TOKEN,
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_TEST_SKIP_ONBOARDING: "1",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-      },
-      timeoutMs: TIMEOUT,
-    });
-
-    expect(result.code).toBe(1);
-    expect(result.stdout).not.toContain("Selected Vercel team");
-    expect(result.stderr).toContain("selected team could not access AI Gateway");
-    expect(savedCredentialSource(home)).toBeUndefined();
-    const persisted = JSON.parse(
-      readFileSync(join(home, ".junket", "auth.json"), "utf8"),
-    ) as {
-      team_id?: string;
-    };
-    expect(persisted.team_id).toBe("team_old");
-  },
-  60_000,
-);
 
 test("junket logout clears a remembered junket login source", async () => {
   home = mkdtempSync(join(tmpdir(), "fx-cli-logout-preference-"));
@@ -9991,7 +9871,6 @@ tmuxTest("provider recovery continues after a held prompt and failed catalog", a
   } finally { release(); grok.stop(); }
 }, TIMEOUT);
 
-
 tmuxTest("provider preparation resumes a held prompt after explicit provider retry", async () => {
   home = mkdtempSync(join(tmpdir(), "fx-preparation-explicit-retry-"));
   stderrPath = join(home, "stderr.log");
@@ -10324,158 +10203,6 @@ tmuxTest(
   },
   60_000,
 );
-
-
-// Team readiness (tests/tla/team_readiness/TeamPick.tla): junket checks each team
-// when the team list loads, never offers a team it knows AI Gateway refuses,
-// refuses a team only for a lasting reason, and records each refusal.
-/** "garbled" is a 200 whose body is cut off, not a model list. */
-type TeamAnswer = number | "ok" | "empty" | "garbled" | Promise<number | "ok" | "empty">;
-/** A fixed sequence of answers, or one answer chosen by the bearer token. */
-type TeamAnswers = TeamAnswer[] | ((authorization: string | null) => TeamAnswer);
-
-function teamReadinessGateway(answers: Record<string, TeamAnswers>) {
-  const asked: Record<string, number> = {};
-  const fake = startFakeGateway([fakeGatewayFinalText("TEAM_READY_OK")], { models: async (req) => {
-    const team = new URL(req.url).searchParams.get("teamId");
-    const models = [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }];
-    if (!team) return models;
-    asked[team] = (asked[team] ?? 0) + 1;
-    const list = answers[team] ?? ["ok"];
-    const answer = await (typeof list === "function"
-      ? list(req.headers.get("authorization"))
-      : list[Math.min(asked[team]! - 1, list.length - 1)]!);
-    if (answer === "ok") return models;
-    if (answer === "empty") return [];
-    if (answer === "garbled") return new Response('{"object":"list","data":[{"id":', { status: 200, headers: { "content-type": "application/json" } });
-    return new Response(JSON.stringify({ error: { message: "refused" } }), { status: answer });
-  } });
-  return { fake, asked };
-}
-
-const SAVED_TEAM: FakeTeam = { id: "team_saved", slug: "saved-team", name: "Saved Team" };
-const NEXT_TEAM: FakeTeam = { id: "team_next", slug: "next-team", name: "Next Team" };
-
-async function startTeamReadiness(
-  answers: Record<string, TeamAnswers>,
-  teams: FakeTeam[] = [SAVED_TEAM, NEXT_TEAM],
-  savedTeam = SAVED_TEAM.id,
-  oauthOptions: Parameters<typeof startFakeOAuth>[4] = {},
-  launchArgs: string[] = [],
-  envOverrides: Record<string, string | undefined> = {},
-  tracePath?: (testHome: string) => string,
-) {
-  home = mkdtempSync(join(tmpdir(), "fx-team-readiness-"));
-  stderrPath = join(home, "stderr.log");
-  writeFileSync(stderrPath, "");
-  const traceDir = join(home, "tmp");
-  mkdirSync(traceDir, { recursive: true });
-  const { fake, asked } = teamReadinessGateway(answers);
-  gateway = fake;
-  oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Number.POSITIVE_INFINITY, { teams, ...oauthOptions });
-  writeSeededFxLogin(home, Date.now() + 3_600_000, oauth.issuerUrl, savedTeam);
-  const authPath = join(home, ".junket", "auth.json");
-  const settingsPath = join(home, ".junket", "settings.json");
-  writeFileSync(settingsPath, JSON.stringify({ provider: "gateway", models: { gateway: FAKE_GATEWAY_MODEL } }));
-  const beforeAuth = readFileSync(authPath, "utf8");
-  // Without the models URL override junket builds the URL from the base URL, so
-  // the fake sees each request's `?teamId=`.
-  session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, tracePath?.(home), {
-    JUNKET_SOUND: "0",
-    TMPDIR: traceDir,
-    JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
-    ...envOverrides,
-  }, undefined, undefined, launchArgs);
-  return { asked, authPath, settingsPath, beforeAuth, traceDir };
-}
-
-function savedTeamId(authPath: string): string | undefined {
-  return JSON.parse(readFileSync(authPath, "utf8")).team_id;
-}
-
-tmuxTest("junket teams offers a team AI Gateway serves and marks the one it refuses", async () => {
-  const { authPath } = await startTeamReadiness({ team_saved: [403], team_next: ["ok"] }, undefined, undefined, {}, ["teams"]);
-  // The default is the team AI Gateway serves, not the saved team it refuses.
-  await session!.waitForPane((pane) => /saved-team.*no access/.test(pane) && /› 2\. Next Team/.test(pane), TIMEOUT);
-  await session!.sendKeys("Enter");
-  // `junket teams` exits after the choice, and its pane goes with it.
-  expect(await session!.waitForSessionEnd(TIMEOUT)).toBe(true);
-  session = null;
-  expect(savedTeamId(authPath)).toBe("team_next");
-}, 60_000);
-
-/** `junket teams` on a saved team that AI Gateway answers `status` (503 by
- * default) for. */
-async function runTeamsOnBusyTeam(provider: "gateway" | "codex", status = 503) {
-  home = mkdtempSync(join(tmpdir(), "fx-cli-teams-busy-"));
-  gateway = startFakeGateway([], {
-    models: (request) => new URL(request.url).searchParams.get("teamId") === "team_busy"
-      ? new Response("unavailable", { status })
-      : [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }],
-  });
-  oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Number.POSITIVE_INFINITY, {
-    teams: [{ id: "team_busy", slug: "busy-team", name: "Busy Team" }, { id: "team_ok", slug: "ok-team", name: "Ok Team" }],
-  });
-  writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_busy");
-  const settingsPath = join(home, ".junket", "settings.json");
-  writeFileSync(settingsPath, JSON.stringify({ provider, models: { gateway: FAKE_GATEWAY_MODEL, codex: "gpt-5.6-sol" } }));
-  const authPath = join(home, ".junket", "auth.json");
-  const beforeAuth = readFileSync(authPath, "utf8");
-  const tracePath = join(home, "trace.log");
-  const result = await runFx(["teams"], {
-    env: {
-      HOME: home,
-      JUNKET_TRACE_LOG: tracePath,
-      JUNKET_TRACE_SCOPES: "auth",
-      AI_GATEWAY_API_KEY: ENV_TOKEN,
-      VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_DISABLE_KEYCHAIN: "1",
-      JUNKET_TEST_SKIP_ONBOARDING: "1",
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
-      JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-      JUNKET_MODEL: undefined,
-      JUNKET_SOUND: "0",
-    },
-    // Enter takes the default row: the saved team, which AI Gateway may serve.
-    stdin: "\n",
-    timeoutMs: TIMEOUT,
-  });
-  // The pick's own check keeps the HTTP status in the trace.
-  const trace = readFileSync(tracePath, "utf8");
-  const traced = trace.includes("team catalog failed category=gateway_unavailable http_status=503");
-  return { result, authPath, beforeAuth, settingsPath, traced, trace };
-}
-
-test("junket teams switches to a team AI Gateway is only busy for, with a warning", async () => {
-  const { result, authPath, traced } = await runTeamsOnBusyTeam("gateway");
-  expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-  expect(traced).toBe(true);
-  expect(result.stdout).toContain("Busy Team (busy-team) (AI Gateway busy)");
-  expect(result.stdout).toContain("Selected Vercel team: Busy Team (busy-team).");
-  expect(result.stderr).toContain("AI Gateway did not answer for busy-team (HTTP 503). junket switched to it and retries on your next prompt.");
-  expect(savedTeamId(authPath)).toBe("team_busy");
-  expect(savedCredentialSource(home!)).toBe("fx_login");
-}, 60_000);
-
-test("junket teams writes the list check's refusal to JUNKET_TRACE_LOG", async () => {
-  const { result, authPath, trace } = await runTeamsOnBusyTeam("gateway", 403);
-  // The list refuses the saved team, so Enter takes the team AI Gateway serves.
-  expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-  expect(result.stdout).toContain("Busy Team (busy-team) (no access");
-  expect(savedTeamId(authPath)).toBe("team_ok");
-  // The row names the team by its place in the list, never by its id or name.
-  expect(trace).toContain("team check team=1 outcome=refused reason=no_access http_status=403 tries=1");
-}, 60_000);
-
-test("junket teams keeps the team and the provider when the switch to AI Gateway gets no answer", async () => {
-  const { result, authPath, beforeAuth, settingsPath, traced } = await runTeamsOnBusyTeam("codex");
-  expect(result.code).toBe(1);
-  expect(traced).toBe(true);
-  expect(result.stderr).toContain("junket teams: AI Gateway did not answer for busy-team (HTTP 503), so junket did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged.");
-  expect(readFileSync(authPath, "utf8")).toBe(beforeAuth);
-  expect(JSON.parse(readFileSync(settingsPath, "utf8")).provider).toBe("codex");
-}, 60_000);
 
 test("waitForDisplayedSubscriptionLoginUrl waits past a mid-repaint snapshot until one capture holds both label and OSC 8 link", async () => {
   const prefix = "http://127.0.0.1:53688/oauth/authorize?";
