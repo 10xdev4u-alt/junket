@@ -364,3 +364,24 @@ with no user benefit. The follow-up is metadata and packaging, not deletion.
 | 4 | Does the proxy accept OpenAI `tools`/`tool_calls` verbatim | Phase 3 test |
 | 5 | Model ids, context windows, vision support | Phase 1 settings |
 | 6 | Whether a rotated edge can invalidate the model catalog cache | Phase 3 |
+
+## D-22 — There is no macOS release lane, so there is no signing path
+
+Junket ships one artifact: `junket` for Linux x86_64, built by the single
+`linux` job in `release.yml`. No workflow signs, notarizes, or compares a
+macOS binary, and no `apple-signing` environment exists. The signing path that
+the fork inherited from upstream was therefore unreachable:
+
+- `scripts/sign-and-notarize-macos.sh`
+- `scripts/compare_signed_macos.py`
+- `scripts/tests/test_macos_signing.py`
+- `scripts/tests/test_signed_macos.py`
+
+All four are deleted, and the signing input is gone from
+`scripts/detect-macos-need.sh`. The `APPLE_*` secret names are not documented
+for release because nothing reads them.
+
+*Why:* a signing script without a release lane is not a capability; it is a
+second, untested way to publish. If Junket later adds a macOS artifact, the
+lane and its proof should arrive together, rather than restoring a script no CI
+job calls. #72 tracked the decision.
