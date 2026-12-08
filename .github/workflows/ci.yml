@@ -123,7 +123,9 @@ jobs:
       # everything. Only the checks added so far are listed: the rest of
       # scripts/tests moves in as its runtime is measured, not guessed.
       - name: Script tests
-        run: python3 -m unittest scripts.tests.test_commit_messages
+        run: |
+          python3 -m unittest scripts.tests.test_commit_messages
+          python3 -m unittest scripts.tests.test_release_notes
 
   unit:
     name: Unit tests (ReleaseSafe) ${{ matrix.label }}
