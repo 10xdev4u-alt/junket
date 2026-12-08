@@ -345,7 +345,7 @@ Every pull request must have exactly one `type:` label before it merges, chosen 
 
 * `type: security`: fixes or hardens a security boundary
 
-If the authenticated contributor can manage labels on `vercel-labs/fx`, which takes triage access or higher, assign the label when the PR is opened and keep it accurate when the PR changes. For a mixed PR, choose the label that describes the primary reason the PR exists. If that is ambiguous, ask before applying or changing the label. Outside contributors cannot manage labels, so their pull requests do not need one when opened: a maintainer applies it during review. Do not hold an outside contributor's PR in draft for a missing label.
+If the authenticated contributor can manage labels on `10xdev4u-alt/junket`, which takes triage access or higher, assign the label when the PR is opened and keep it accurate when the PR changes. For a mixed PR, choose the label that describes the primary reason the PR exists. If that is ambiguous, ask before applying or changing the label. Outside contributors cannot manage labels, so their pull requests do not need one when opened: a maintainer applies it during review. Do not hold an outside contributor's PR in draft for a missing label.
 
 Keep PR titles as clean imperative sentences, such as `Restore feedback report file clipboard`. Do not add bracketed prefixes such as `[bug]`, `[feature]`, or `[improvement]`. Type belongs in the label, not the title.
 
@@ -497,7 +497,7 @@ publishes that build.
 
 ## Repository and License
 
-The canonical repository is `vercel-labs/fx` on GitHub. All URLs, links, and references to the repo must use `vercel-labs/fx` (not `vercel/fx`, `user/fx`, or any other org/owner). Licensed under Apache-2.0.
+The canonical repository is `10xdev4u-alt/junket` on GitHub. All URLs, links, and references to the repo must use `10xdev4u-alt/junket` (not `vercel-labs/fx`, `vercel/fx`, or any other org/owner), except where a document is quoting where the code was forked from. Licensed under Apache-2.0.
 
 ## What Not To Do
 
