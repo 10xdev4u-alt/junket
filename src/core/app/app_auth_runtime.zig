@@ -553,7 +553,11 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }
             if (comptime host_target.is_wasm) {
-                try beginSignIn(app, agent, false);
+                try app.writeDomainNotice(.{
+                    .topic = "auth",
+                    .tone = .warning,
+                    .body = "This build cannot sign in to Vercel. Set JUNKET_API_KEY through createFxTerminal(), or AI_GATEWAY_API_KEY for the gateway.",
+                }, true);
                 return;
             }
             try beginProviderPickerInventoryRefresh(app, agent, .provider_picker_login);
