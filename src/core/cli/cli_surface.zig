@@ -6607,6 +6607,10 @@ test "parse recognizes every top-level command and preserves unknown commands" {
         .acp => |rest| try std.testing.expectEqual(@as(usize, 2), rest.len),
         else => return error.TestExpectedEqual,
     }
+    switch (parse(command_catalog, &.{ @constCast("auth"), @constCast("print"), @constCast("--source"), @constCast("file") })) {
+        .auth => |rest| try std.testing.expectEqual(@as(usize, 3), rest.len),
+        else => return error.TestExpectedEqual,
+    }
     switch (parse(command_catalog, &.{ @constCast("pr"), @constCast("ready") })) {
         .pr => |rest| try std.testing.expectEqual(@as(usize, 1), rest.len),
         else => return error.TestExpectedEqual,
