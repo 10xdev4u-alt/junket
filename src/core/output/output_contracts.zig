@@ -6529,6 +6529,43 @@ test "hook log with no run says so, names the log, and counts lines it could not
     try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.junket/logs/hooks.jsonl\n2 lines could not be read.\n", broken_text);
 }
 
+pub const SlackSnapshot = struct {
+    action: []const u8,
+    installed: bool,
+    app_id: ?[]const u8,
+    team_id: ?[]const u8,
+    bot_user_id: ?[]const u8,
+    expires_at_ms: ?i64,
+    refresh_expires_at_ms: ?i64,
+
+    pub fn render(self: SlackSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
+        var out: std.Io.Writer.Allocating = .init(alloc);
+        defer out.deinit();
+        if (format == .json) {
+            try text_utils.writeJsonCompact(self, &out.writer);
+        } else if (!self.installed) {
+            try out.writer.writeAll("No local Slack bot installation. Run junket slack install.\n");
+        } else {
+            try out.writer.writeAll(if (std.mem.eql(u8, self.action, "install"))
+                "junket is now installed in your Slack workspace.\n"
+            else
+                "Your junket Slack bot credentials are saved on this computer.\n");
+            if (self.expires_at_ms) |expiry| {
+                if (local_time.local(expiry)) |reading| {
+                    var date_buf: [24]u8 = undefined;
+                    try out.writer.print("Access expires on {s} at ", .{formatDate(&date_buf, &reading)});
+                    try writeClock(&out.writer, &reading);
+                    try out.writer.writeAll(".\n");
+                } else {
+                    try out.writer.writeAll("Access expiration time is unavailable.\n");
+                }
+                try out.writer.writeAll("Run junket slack refresh to renew locally.\n");
+            }
+        }
+        return out.toOwnedSlice();
+    }
+};
+
 test "slack text reads the access expiry in the local zone" {
     const alloc = std.testing.allocator;
     var snapshot: SlackSnapshot = .{
