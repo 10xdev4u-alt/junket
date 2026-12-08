@@ -1878,7 +1878,7 @@ test "list lines up its columns and keeps hostile names inert" {
     try testing.expectEqualStrings(
         \\NAME      SOURCE              TRANSPORT  STATUS
         \\context7  ~/.junket/mcp.json  http       ready, 2 tools
-        \\x\x1b[2J  .mcp.json       stdio      waiting for approval
+        \\x\x1b[2J  .mcp.json           stdio      waiting for approval
         \\
     , out.written());
 
