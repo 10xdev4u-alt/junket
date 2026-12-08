@@ -5,7 +5,7 @@ The script builds a made-up profile: --v2 sessions that the first binary convert
 
 Usage:
   python3 benchmarks/session_list_pages.py --binary /path/to/base/fx --binary /path/to/head/fx
-  python3 benchmarks/session_list_pages.py --binary ./zig-out/bin/fx --rounds 5 --json samples.json
+  python3 benchmarks/session_list_pages.py --binary ./zig-out/bin/junket --rounds 5 --json samples.json
 """
 
 from __future__ import annotations

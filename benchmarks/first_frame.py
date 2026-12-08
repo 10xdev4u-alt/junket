@@ -14,8 +14,8 @@ profile. Auto-upgrade is disabled, and a binary that changes on disk during
 the run invalidates the results.
 
 Usage:
-  python3 benchmarks/first_frame.py                              # ./zig-out/bin/fx, 30 runs
-  python3 benchmarks/first_frame.py --binary /tmp/fx-base --binary ./zig-out/bin/fx
+  python3 benchmarks/first_frame.py                              # ./zig-out/bin/junket, 30 runs
+  python3 benchmarks/first_frame.py --binary /tmp/fx-base --binary ./zig-out/bin/junket
   python3 benchmarks/first_frame.py --isolated-home --cwd /tmp --runs 50 --json out.json
 """
 

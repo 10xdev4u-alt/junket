@@ -18,8 +18,8 @@
  * absolute paths to the two binaries:
  *
  *   cd tests/evals
- *   JUNKET_AB_BASELINE_BIN=/abs/path/baseline/zig-out/bin/fx \
- *   JUNKET_AB_CANDIDATE_BIN=/abs/path/candidate/zig-out/bin/fx \
+ *   JUNKET_AB_BASELINE_BIN=/abs/path/baseline/zig-out/bin/junket \
+ *   JUNKET_AB_CANDIDATE_BIN=/abs/path/candidate/zig-out/bin/junket \
  *   ~/.local/bin/aig test bun test shell-path-ab.test.ts
  *
  * The harness gives every junket run a fresh HOME and passes AI_GATEWAY_API_KEY

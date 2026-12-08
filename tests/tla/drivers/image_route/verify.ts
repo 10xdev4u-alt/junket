@@ -16,7 +16,7 @@
 //
 // Settings: JUNKET_IMAGE_ROUTE_SEED (default 20261019), JUNKET_IMAGE_ROUTE_TRACES
 // (random traces, default 300), JUNKET_IMAGE_ROUTE_BINARY_SESSIONS (random
-// binary sessions, default 8), JUNKET_TLA_BIN (the binary, default zig-out/bin/fx,
+// binary sessions, default 8), JUNKET_TLA_BIN (the binary, default zig-out/bin/junket,
 // which `zig build` must have built from this checkout), JUNKET_TLA_OUT (where
 // the report goes).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

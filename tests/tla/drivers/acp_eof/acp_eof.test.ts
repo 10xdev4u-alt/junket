@@ -3,7 +3,7 @@
 //
 // Runs TLC on design-a.cfg with `-dump dot,actionlabels graph`, extracts every
 // reachable close/cancel/outbound transition class from graph.dot, drives the
-// built `zig-out/bin/fx acp` binary along every reachable path using a fake
+// built `zig-out/bin/junket acp` binary along every reachable path using a fake
 // gateway and the JUNKET_TEST_ACP_PERMISSION_* seam, and fails if any model
 // transition class is neither executed nor listed in OUT_OF_REACH.
 import { expect, test } from "bun:test";

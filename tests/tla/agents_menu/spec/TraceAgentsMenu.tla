@@ -1,7 +1,7 @@
 ---- MODULE TraceAgentsMenu ----
 \* Checks runs of the built fx against AgentsMenu.
 \*
-\* tests/tla/drivers/agents_menu/binary-to-spec.ts drives zig-out/bin/fx in
+\* tests/tla/drivers/agents_menu/binary-to-spec.ts drives zig-out/bin/junket in
 \* tmux with seeded key sequences (open, Up, Down, Enter, Esc or Ctrl+X, a
 \* paste, search letters and Backspace, Backspace or forward Delete twice,
 \* a held Backspace or Delete that clears the search and goes on past it,
