@@ -262,14 +262,6 @@ pub const RunCommandBackend = struct {
     }
 };
 
-/// The tool context's values that remote setup reads for a shell run. The
-/// session key is null unless setup is allowed, and the turn id scopes a decline mark.
-pub const RemoteSetupContext = struct {
-    allowed: bool = false,
-    session_key: ?[]const u8 = null,
-    turn_id: u64 = 0,
-};
-
 /// Context shared by core tool dispatch, validation, and execution.
 pub const DispatchContext = struct {
     allocator: Allocator,
@@ -278,8 +270,6 @@ pub const DispatchContext = struct {
     execution_authority: ?command_admission.ToolExecutionAuthority = null,
     /// The sandbox policy a shell run is placed with. Null runs every command here.
     sandbox_policy: ?*const sandbox_policy.Policy = null,
-    /// What a remote run needs to set up remote. The default fails closed: no setup, so a run that needs it is refused (E10).
-    remote_setup: RemoteSetupContext = .{},
     workspace_root: []const u8 = "",
     access_scope: ?workspace_access.AccessScope = null,
     ignored_list_entries: []const []const u8 = &default_ignored_list_entries,

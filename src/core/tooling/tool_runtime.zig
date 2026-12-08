@@ -282,9 +282,6 @@ pub const Context = struct {
     /// that require a live user (like `ask_user_question`) short-circuit
     /// in that case.
     interactive: bool = true,
-    /// False for a sub-agent's tool context, so its calls never start remote
-    /// setup (spec U2). Main conversations keep the default.
-    remote_setup_allowed: bool = true,
     /// A subagent's context: its questions go to its parent as its own
     /// message, never to the user (`tests/tla/subagent/QuestionRoute.tla`).
     questions_go_to_parent: bool = false,
@@ -2284,22 +2281,6 @@ fn recordContextNoticeForDispatch(raw_ctx: ?*anyopaque, notice: []const u8) erro
     try state.notices.append(state.allocator, duplicate);
 }
 
-/// The decline key of a main call with no saved session, such as `junket ask
-/// --no-save`: one key for the process, so a decline holds for its turn (U4).
-const process_setup_key = "fx-process-setup";
-
-/// The remote setup values of one tool call. The turn id is the surface's user
-/// turn, and the worker's active turn when the surface has none. The session key
-/// is the main session's id, or the process key when there is none. It is null
-/// when setup is not allowed (spec U2), so such a call reads no decline mark (U4).
-fn remoteSetupContext(ctx: Context) tool_dispatch.RemoteSetupContext {
-    return .{
-        .allowed = ctx.remote_setup_allowed,
-        .session_key = if (ctx.remote_setup_allowed) (ctx.lifecycle_scope.session_id orelse process_setup_key) else null,
-        .turn_id = if (ctx.user_turn_id != 0) ctx.user_turn_id else ctx.worker.activeTurnId(),
-    };
-}
-
 fn typedDispatchContext(ctx: Context, arena: Allocator) tool_dispatch.DispatchContext {
     var capabilities = tool_dispatch.ToolCapabilities.for_host(
         host_capabilities.current(),
@@ -2310,7 +2291,6 @@ fn typedDispatchContext(ctx: Context, arena: Allocator) tool_dispatch.DispatchCo
         .allocator = arena,
         .observer = ctx.observer,
         .sandbox_policy = ctx.sandbox_policy,
-        .remote_setup = remoteSetupContext(ctx),
         .permission_mode = ctx.permission_mode,
         .workspace_root = ctx.workspace_root,
         .access_scope = ctx.access_scope,
@@ -6920,50 +6900,6 @@ test "registered read_tool_result restores an omitted stored-result suffix" {
     try std.testing.expectEqual(tool_contracts.ToolExecutionStatus.success, result.status);
     try expectContains(result.model_output, "integration suffix needle");
     try expectContains(result.model_output, handle);
-}
-
-test "the decline mark uses the surface's user turn, and the worker's active turn only when there is none" {
-    var rt = TestRuntime{ .session_id = "session-main", .user_turn_id = 9 };
-    rt.worker.active_turn_id = 7;
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-
-    try std.testing.expectEqual(@as(u64, 9), typedDispatchContext(rt.context(), arena).remote_setup.turn_id);
-    rt.user_turn_id = 0;
-    try std.testing.expectEqual(@as(u64, 7), typedDispatchContext(rt.context(), arena).remote_setup.turn_id);
-}
-
-test "a main call with no saved session still has a session key, so its declines hold in the process" {
-    var rt = TestRuntime{};
-    rt.worker.active_turn_id = 3;
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-
-    const main_call = typedDispatchContext(rt.context(), arena).remote_setup;
-    try std.testing.expect(main_call.allowed);
-    try std.testing.expect(main_call.session_key != null);
-}
-
-test "typedDispatchContext copies the remote setup values: the flag, the session key and the active turn" {
-    var rt = TestRuntime{ .session_id = "session-main" };
-    rt.worker.active_turn_id = 7;
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-
-    const main_call = typedDispatchContext(rt.context(), arena).remote_setup;
-    try std.testing.expect(main_call.allowed);
-    try std.testing.expectEqualStrings("session-main", main_call.session_key.?);
-    try std.testing.expectEqual(@as(u64, 7), main_call.turn_id);
-
-    var sub_context = rt.context();
-    sub_context.remote_setup_allowed = false;
-    const sub_call = typedDispatchContext(sub_context, arena).remote_setup;
-    try std.testing.expect(!sub_call.allowed);
-    try std.testing.expect(sub_call.session_key == null);
-    try std.testing.expectEqual(@as(u64, 7), sub_call.turn_id);
 }
 
 test "no-save terminal exec publishes one readable ephemeral replay" {
