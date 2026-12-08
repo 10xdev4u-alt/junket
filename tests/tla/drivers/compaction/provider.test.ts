@@ -6,7 +6,7 @@
 // anthropic/claude-fable-5.2, m2 openai/gpt-6.1-sol). Every AddStep is one
 // agent request: a shell call, or the turn's final answer. The driver makes a
 // step large when a later compaction must cut right after it, and runs a turn
-// that compacts at FX_AUTO_COMPACT_PERCENT=10 and every other turn at 80, so
+// that compacts at JUNKET_AUTO_COMPACT_PERCENT=10 and every other turn at 80, so
 // fx compacts exactly where the behavior does. The provider answers each
 // compaction with its block, a failure (an error status, a reply without a
 // block, an empty or cut-off stream, an oversized block), or never; then the
@@ -19,10 +19,10 @@
 // on ReplayIncomplete. A behavior the driver cannot force on fx is skipped
 // with its reason.
 //
-//   FX_TLA_TRACES  behaviors to simulate (default 12)
-//   FX_TLA_DEPTH   steps per behavior (default 40)
-//   FX_TLA_SEED    TLC's seed (default 1)
-//   FX_TLA_FILES   comma-separated behavior files to replay instead
+//   JUNKET_TLA_TRACES  behaviors to simulate (default 12)
+//   JUNKET_TLA_DEPTH   steps per behavior (default 40)
+//   JUNKET_TLA_SEED    TLC's seed (default 1)
+//   JUNKET_TLA_FILES   comma-separated behavior files to replay instead
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -217,9 +217,9 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
   if ("skip" in planned) return { status: "skipped", reasons: [planned.skip] };
   const root = mkdtempSync(join(out, "run-"));
   const home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: MODELS[planned.first] }), { mode: 0o600 });
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: MODELS[planned.first] }), { mode: 0o600 });
 
   const reasons: string[] = [];
   const stepOf = new Map<number, number>();
@@ -279,10 +279,10 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
         cwd,
         env: testEnvironment({
           HOME: home, TMPDIR: root, AI_GATEWAY_API_KEY: "synthetic-provider-compaction",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_AUTO_COMPACT_PERCENT: turn.low ? "10" : "80",
-          FX_TRACE_LOG: `${log}.trace`,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_AUTO_COMPACT_PERCENT: turn.low ? "10" : "80",
+          JUNKET_TRACE_LOG: `${log}.trace`,
         }),
         stdin: "ignore", stdout: Bun.file(`${log}.stdout`), stderr: Bun.file(`${log}.stderr`),
       });
@@ -343,9 +343,9 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
 describe("provider compaction along ProviderCompaction.tla", () => {
   test("every simulated behavior runs on fx, and TLC accepts every request fx sent", async () => {
     const out = artifacts;
-    const given = process.env.FX_TLA_FILES?.split(",").filter(Boolean);
-    const seed = Number(process.env.FX_TLA_SEED ?? "1");
-    const files = given ?? simulate(out, Number(process.env.FX_TLA_TRACES ?? "12"), Number(process.env.FX_TLA_DEPTH ?? "40"), seed);
+    const given = process.env.JUNKET_TLA_FILES?.split(",").filter(Boolean);
+    const seed = Number(process.env.JUNKET_TLA_SEED ?? "1");
+    const files = given ?? simulate(out, Number(process.env.JUNKET_TLA_TRACES ?? "12"), Number(process.env.JUNKET_TLA_DEPTH ?? "40"), seed);
     const results: Array<{ trace: string; status: string; reasons: string[] }> = [];
     for (const file of files) {
       const result = await replay(file, out);

@@ -297,7 +297,7 @@ pub const Options = struct {
 
 /// Where this session's shared servers come from.
 pub const Share = struct {
-    /// The profile's folder: `~/.fx`, or `$FX_HOME`.
+    /// The profile's folder: `~/.junket`, or `$JUNKET_HOME`.
     fx_home: []const u8,
     /// Whether this session may start an owner; a test serves one instead.
     spawn_owner: bool = true,
@@ -5494,7 +5494,7 @@ test "stdio-only MCP startup skips credential store detection and snapshot" {
     try testing.expectEqual(State.idle, got[0].state);
     try testing.expect(r.options.credentials == .detect);
 
-    const fx_dir = try std.Io.Dir.path.join(arena.allocator(), &.{ f.home, ".fx" });
+    const fx_dir = try std.Io.Dir.path.join(arena.allocator(), &.{ f.home, ".junket" });
     try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(testing.io, fx_dir, .{}));
 }
 

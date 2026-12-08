@@ -17,7 +17,7 @@
 //
 //   bun test ./tests/tla/drivers/cli_hangup/headless_close.test.ts
 //
-// Needs tmux, Java with tla2tools.jar, and a built fx (FX_TLA_BIN or
+// Needs tmux, Java with tla2tools.jar, and a built fx (JUNKET_TLA_BIN or
 // zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
@@ -120,9 +120,9 @@ async function startRun(name: string): Promise<Run> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-headless-${name}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   const prompt = `Headless ask task held at ${name}.`;
   let count = 0;
   let heldNow = () => {};
@@ -145,12 +145,12 @@ async function startRun(name: string): Promise<Run> {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-headless-close-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
-    FX_TRACE_LOG: join(root, "trace.log"),
+    JUNKET_TRACE_LOG: join(root, "trace.log"),
   };
   return {
     root,
@@ -262,24 +262,24 @@ for (const hooked of [false, true]) {
     const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-headless-after-close-${name}-`)));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     const settings: object = { sandbox: "none", permission_mode: "auto", permission: {}, ...(hooked ? { experimental: { hooks: true } } : {}) };
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(settings));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(settings));
     const hookLog = join(root, "hooks.log");
     const env = {
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-headless-after-close-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-      FX_SOUND: "0",
+      JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+      JUNKET_SOUND: "0",
       NO_COLOR: "1",
     };
     if (hooked) {
       const hook = (event: string) => [{ hooks: [{ type: "command", command: `echo ${event} >> ${shellQuote(hookLog)}` }] }];
-      mkdirSync(join(workspace, ".fx"));
+      mkdirSync(join(workspace, ".junket"));
       writeFileSync(
-        join(workspace, ".fx", "hooks.json"),
+        join(workspace, ".junket", "hooks.json"),
         JSON.stringify({ hooks: { PreModelRequest: hook("PreModelRequest"), PostModelRequest: hook("PostModelRequest"), PreToolUse: hook("PreToolUse") } }),
       );
       execFileSync(binary, ["hook", "trust"], { cwd: workspace, env: testEnvironment(env), stdio: "ignore" });
@@ -336,11 +336,11 @@ for (const hooked of [false, true]) {
         cwd: workspace,
         env: testEnvironment({
           ...env,
-          FX_GATEWAY_BASE_URL: baseUrl,
-          FX_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
-          FX_TRACE_LOG: trace,
-          FX_TEST_CLOSER_FINISH_HELD: held,
-          FX_TEST_CLOSER_FINISH_RELEASE: release,
+          JUNKET_GATEWAY_BASE_URL: baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
+          JUNKET_TRACE_LOG: trace,
+          JUNKET_TEST_CLOSER_FINISH_HELD: held,
+          JUNKET_TEST_CLOSER_FINISH_RELEASE: release,
         }),
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -399,9 +399,9 @@ test("fx ask sends no web_fetch lookup or connect once its close saved", async (
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-headless-fetch-after-close-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "full-access", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "full-access", permission: {} }));
   const prompt = "Fetch a page across the close.";
   const server = Bun.serve({
     port: 0,
@@ -437,16 +437,16 @@ test("fx ask sends no web_fetch lookup or connect once its close saved", async (
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-headless-fetch-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: baseUrl,
-        FX_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
-        FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
+        JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+        JUNKET_SOUND: "0",
         NO_COLOR: "1",
-        FX_TRACE_LOG: trace,
-        FX_TEST_CLOSER_FINISH_HELD: held,
-        FX_TEST_CLOSER_FINISH_RELEASE: release,
-        FX_TEST_WEB_FETCH_DNS_READY: dnsReady,
-        FX_TEST_WEB_FETCH_DNS_RELEASE: dnsRelease,
+        JUNKET_TRACE_LOG: trace,
+        JUNKET_TEST_CLOSER_FINISH_HELD: held,
+        JUNKET_TEST_CLOSER_FINISH_RELEASE: release,
+        JUNKET_TEST_WEB_FETCH_DNS_READY: dnsReady,
+        JUNKET_TEST_WEB_FETCH_DNS_RELEASE: dnsRelease,
       }),
       stdio: ["ignore", "pipe", "pipe"],
     },

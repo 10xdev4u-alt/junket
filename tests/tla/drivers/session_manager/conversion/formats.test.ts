@@ -57,7 +57,7 @@ function olderReplies(f: Fixture, [tool, input]: [string, object]) {
 scenario("a current-format session with a side file, written by the last v1 build, converts and the model sees the same", async f => {
   writeFileSync(join(f.workspace, "big.txt"), Array.from({ length: 4000 }, (_, n) => `line ${n} of a file read into a side file\n`).join(""));
   olderReplies(f, ["read_file", { path: "big.txt" }]);
-  const run = await f.fx(false, ["ask", "--json", "--auto", "CONV_FIRST"], f.home, { FX_PERMISSION_MODE: "auto" });
+  const run = await f.fx(false, ["ask", "--json", "--auto", "CONV_FIRST"], f.home, { JUNKET_PERMISSION_MODE: "auto" });
   assert.equal(run.code, 0, `the last v1 build's ask failed: ${run.stderr}${run.stdout}`);
   const id: string = JSON.parse(run.stdout).session_id;
   const results = join(f.v1Root, id, "tool-results");
@@ -98,7 +98,7 @@ function nestedReplies(f: Fixture) {
 scenario("a subagent's own subagent, written by fx v0.0.7, is kept as it is and named, and its family converts (D88)", async f => {
   const older = olderRelease("v0.0.7");
   nestedReplies(f);
-  const run = await f.fx(false, ["ask", "--json", "--auto", "CONV_NESTED"], f.home, { FX_PERMISSION_MODE: "auto" }, older);
+  const run = await f.fx(false, ["ask", "--json", "--auto", "CONV_NESTED"], f.home, { JUNKET_PERMISSION_MODE: "auto" }, older);
   assert.equal(run.code, 0, `fx v0.0.7 ask failed: ${run.stderr}${run.stdout}`);
   const id: string = JSON.parse(run.stdout).session_id;
   const parentOf = (n: string) => {
@@ -131,7 +131,7 @@ for (const { name, tag, family, marker, private: hidden, run: command } of FORMA
   scenario(`${name}, written by fx ${tag}, converts and the model sees the same`, async f => {
     const older = olderRelease(tag);
     olderReplies(f, command);
-    const run = await f.fx(false, ["ask", "--json", "--auto", family ? "CONV_FAMILY" : "CONV_FIRST"], f.home, { FX_PERMISSION_MODE: "auto" }, older);
+    const run = await f.fx(false, ["ask", "--json", "--auto", family ? "CONV_FAMILY" : "CONV_FIRST"], f.home, { JUNKET_PERMISSION_MODE: "auto" }, older);
     assert.equal(run.code, 0, `fx ${tag} ask failed: ${run.stderr}${run.stdout}`);
     const ids = readdirSync(f.v1Root).filter(n => existsSync(join(f.v1Root, n, "session.json")));
     const id: string = JSON.parse(run.stdout).session_id ?? ids[0];
@@ -388,7 +388,7 @@ scenario("a side file too large for the new store is left out, named, and kept i
   const all = await convertAll(f, false);
   await o.observe("all", all.answer(id));
   expect(all.run.stdout).toContain(`${id}: converted without logs/commands/replay.bin because it is ${MAX_BLOB_BYTES + 1} bytes, `
-    + `more than the ${MAX_BLOB_BYTES} the new store keeps in one file; ~/.fx/sessions/${id} keeps it`);
+    + `more than the ${MAX_BLOB_BYTES} the new store keeps in one file; ~/.junket/sessions/${id} keeps it`);
   await o.observe("open", await openVia(f, id, "ask"));
   truncateSync(replay, 1);
   await o.observe("open", await openVia(f, id, "ask"));
@@ -410,7 +410,7 @@ scenario("hosted terminal state the copy can't take is left out, named, and kept
   await o.observe("create");
   await o.observe("open", await openVia(f, id, "ask"));
   expect(f.said).toContain(`This session was converted without terminal/state/stray-link because it is not a file or folder. `
-    + `Its earlier folder ~/.fx/sessions/${id} keeps it.`);
+    + `Its earlier folder ~/.junket/sessions/${id} keeps it.`);
   expect(readlinkSync(join(state, "stray-link"))).toBe("elsewhere");
   rmSync(join(state, "stray-link"));
   await o.observe("open", await openVia(f, id, "ask"));

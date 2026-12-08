@@ -756,8 +756,8 @@ test "reloadHost gives the host the notes for the servers fx skipped, and a relo
     );
     defer after.deinit(alloc);
     const notes = try alloc.alloc([]const u8, 2);
-    notes[0] = try alloc.dupe(u8, "~/.fx/mcp.json server 'bad' was skipped: its \"type\" isn't valid.");
-    notes[1] = try alloc.dupe(u8, "~/.fx/mcp.json server 'needs' field environment requires environment variable 'K'.");
+    notes[0] = try alloc.dupe(u8, "~/.junket/mcp.json server 'bad' was skipped: its \"type\" isn't valid.");
+    notes[1] = try alloc.dupe(u8, "~/.junket/mcp.json server 'needs' field environment requires environment variable 'K'.");
     after.setNotes(alloc, notes);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

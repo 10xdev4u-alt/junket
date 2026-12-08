@@ -4,7 +4,7 @@
 //! `subscription_session.Store` hardcodes a single-account profile-file JSON
 //! schema and millisecond deadlines, whereas Google plan logins store a
 //! multi-account map keyed by `sub` with DPoP keys and nonces, use second
-//! deadlines, and live in the macOS Keychain (`FX_GOOGLE_SESSION_V1`) when
+//! deadlines, and live in the macOS Keychain (`JUNKET_GOOGLE_SESSION_V1`) when
 //! enabled with a private `google-auth.json` fallback. This module reuses
 //! `leased_lock`, `session_presence`, `io_mod.durableReplaceVerified`, and
 //! `subscription_session.openExistingPrivateFxDir`.
@@ -490,7 +490,7 @@ pub fn beginMutation(alloc: Allocator) !Mutation {
 }
 
 /// Like `beginMutation`, except on profile-file storage it returns null without
-/// creating `~/.fx` when the profile folder does not exist yet.
+/// creating `~/.junket` when the profile folder does not exist yet.
 pub fn beginExistingMutation(alloc: Allocator) !?Mutation {
     if (comptime host_target.is_wasm) return null;
     const backend = storageBackend();
@@ -869,7 +869,7 @@ const TestEnv = struct {
         errdefer alloc.free(self.home);
         self.map = std.process.Environ.Map.init(alloc);
         errdefer self.map.deinit();
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         try self.map.put("HOME", self.home);
         io_mod.setEnvironMap(&self.map);
         return self;
@@ -1000,7 +1000,7 @@ test "Google session store round-trips two accounts and reads the active account
     }, 1);
 
     try testing.expectEqual(host.SecretStorePresence.present, presence());
-    const stat = try env.tmp.dir.statFile(testing.io, ".fx/" ++ auth_file_name, .{});
+    const stat = try env.tmp.dir.statFile(testing.io, ".junket/" ++ auth_file_name, .{});
     try testing.expectEqual(@as(std.posix.mode_t, 0o600), stat.permissions.toMode() & 0o777);
 
     var loaded = (try load(alloc)) orelse return error.TestUnexpectedMissingGoogleSession;
@@ -1050,7 +1050,7 @@ test "Google session signOutOnDevice deletes one account and keeps the other, th
     try testing.expect(try signOutOnDevice(alloc, "sub-b"));
     try testing.expect((try load(alloc)) == null);
     try testing.expectEqual(host.SecretStorePresence.missing, presence());
-    try testing.expectError(error.FileNotFound, env.tmp.dir.statFile(testing.io, ".fx/" ++ auth_file_name, .{}));
+    try testing.expectError(error.FileNotFound, env.tmp.dir.statFile(testing.io, ".junket/" ++ auth_file_name, .{}));
 }
 
 test "Google session rejects damaged records with a clear error" {
@@ -1241,7 +1241,7 @@ test "Google session damaged load errors and traces never include secrets" {
     try debug_trace.configure(.{ .file_path = trace_path });
     defer debug_trace.shutdown();
 
-    try env.tmp.dir.createDirPath(testing.io, ".fx");
+    try env.tmp.dir.createDirPath(testing.io, ".junket");
     const secrets = [_][]const u8{
         "secret_refresh_token_canary_991",
         "secret_access_token_canary_992",
@@ -1254,7 +1254,7 @@ test "Google session damaged load errors and traces never include secrets" {
     );
     defer alloc.free(damaged);
     try env.tmp.dir.writeFile(testing.io, .{
-        .sub_path = ".fx/" ++ auth_file_name,
+        .sub_path = ".junket/" ++ auth_file_name,
         .data = damaged,
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -1284,7 +1284,7 @@ test "Google session beginMutation and beginExistingMutation return InvalidGoogl
         init_mutation.deinit(alloc);
     }
     try env.tmp.dir.writeFile(testing.io, .{
-        .sub_path = ".fx/" ++ auth_file_name,
+        .sub_path = ".junket/" ++ auth_file_name,
         .data = "{\"schema_version\":1}\n",
         .flags = .{ .permissions = .fromMode(0o600) },
     });

@@ -2,7 +2,7 @@
 // tests/tla/agents_menu/spec/AgentsMenu.tla sees it.
 //
 // A world is one fx process with `instances` instances started together
-// (FX_TEST_INSTANCES) and, under the first, the subagents `subs`, which the
+// (JUNKET_TEST_INSTANCES) and, under the first, the subagents `subs`, which the
 // first instance's opening turn starts through the subagent tool. A local
 // fake gateway holds each subagent's turn until the driver releases it, so
 // the driver decides when one finishes work and the list reorders.
@@ -201,7 +201,7 @@ export class World {
       });
       this.home = evals.createIsolatedTestHome();
       this.workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-agents-menu-")));
-      mkdirSync(join(this.home, ".fx"), { recursive: true });
+      mkdirSync(join(this.home, ".junket"), { recursive: true });
       this.session = await TmuxSession.create({
         cmd: binary,
         cwd: this.workspace,
@@ -209,13 +209,13 @@ export class World {
           HOME: this.home,
           AI_GATEWAY_API_KEY: "fake-agents-menu-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "auto",
-          FX_SOUND: "0",
-          FX_TRACE_LOG: this.tracePath,
-          ...(this.options.instances > 1 ? { FX_TEST_INSTANCES: String(this.options.instances) } : {}),
+          JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_SOUND: "0",
+          JUNKET_TRACE_LOG: this.tracePath,
+          ...(this.options.instances > 1 ? { JUNKET_TEST_INSTANCES: String(this.options.instances) } : {}),
         },
         width: this.options.width ?? 120,
         height: this.options.height ?? 50,

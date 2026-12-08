@@ -22,13 +22,13 @@
 //   --self-check   the built binary, which must be ACCEPTED by the design in every
 //                  scenario, and REJECTED by the old model in the order-sensitive
 //                  ones
-//   --planted      a binary that has the bug (FX_TLA_BIN, such as one built before the
+//   --planted      a binary that has the bug (JUNKET_TLA_BIN, such as one built before the
 //                  change), which the design must REJECT in the order-sensitive
 //                  scenarios, where the old model ACCEPTS it
 //
 // Usage (from the repository root, after zig build):
 //   bun tests/tla/drivers/saved_turn/driver.ts --self-check
-//   FX_TLA_BIN=/path/to/older/fx bun tests/tla/drivers/saved_turn/driver.ts --planted
+//   JUNKET_TLA_BIN=/path/to/older/fx bun tests/tla/drivers/saved_turn/driver.ts --planted
 //
 // Exit codes: 0 every verdict as expected, 1 a verdict that is not, 2 a
 // toolchain, build, or harness failure.
@@ -181,9 +181,9 @@ function makeWorkspace(scratch: string, name: string): Workspace {
   const root = mkdtempSync(join(scratch, `${name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(join(workspace, "notes.txt"), "fixture\n");
   const init = Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: workspace });
   if (init.exitCode !== 0) throw new Error(`git init: ${init.stderr.toString()}`);
@@ -194,11 +194,11 @@ function environment(ws: Workspace, gateway: { baseUrl: string; chatUrl: string 
   return testEnvironment({
     HOME: ws.home,
     AI_GATEWAY_API_KEY: "fake-saved-turn-driver-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
   });
 }
 

@@ -1,4 +1,4 @@
-//! What `FX_GATEWAY_BASE_URL` means: unset, accepted, or refused with a reason. Every reader of the variable asks
+//! What `JUNKET_GATEWAY_BASE_URL` means: unset, accepted, or refused with a reason. Every reader of the variable asks
 //! `decide`. The startup warning names the value and the reason through `warningText`. Pure: `decide` allocates
 //! nothing, and `warningText` allocates only the text it returns.
 
@@ -9,7 +9,7 @@ const url_authority = @import("url_authority.zig");
 
 const Allocator = std.mem.Allocator;
 
-pub const env_name = "FX_GATEWAY_BASE_URL";
+pub const env_name = "JUNKET_GATEWAY_BASE_URL";
 
 /// The most bytes of the value the warning shows before `…`.
 pub const max_shown_bytes = 200;
@@ -205,7 +205,7 @@ test "warningText redacts credentials, the query, and the fragment" {
     const text = try warningText(alloc, "http://user:pa@ss@127.0.0.1:8080/v1?token=abc#frag", .has_credentials);
     defer alloc.free(text);
     try std.testing.expectEqualStrings(
-        "FX_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080/v1?[redacted]#[redacted] is ignored: it has a user name or password. This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+        "JUNKET_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080/v1?[redacted]#[redacted] is ignored: it has a user name or password. This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
         text,
     );
 
@@ -229,7 +229,7 @@ test "warningText redacts a user name or password that holds a slash" {
     try expectWarning(
         "http://user:pa/ss@127.0.0.1:8080",
         .has_credentials,
-        "FX_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080 is ignored: it has a user name or password." ++ warning_tail,
+        "JUNKET_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080 is ignored: it has a user name or password." ++ warning_tail,
         &.{ "user:pa", "pa/ss", "/ss", "ss@" },
     );
 }
@@ -238,7 +238,7 @@ test "warningText redacts a user name that holds a question mark" {
     try expectWarning(
         "http://user?x@127.0.0.1:8080",
         .has_credentials,
-        "FX_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080 is ignored: it has a user name or password." ++ warning_tail,
+        "JUNKET_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080 is ignored: it has a user name or password." ++ warning_tail,
         &.{ "user?x", "?x", "x@" },
     );
 }
@@ -247,7 +247,7 @@ test "warningText redacts up to the last at sign" {
     try expectWarning(
         "http://a@b@127.0.0.1:8080",
         .has_credentials,
-        "FX_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080 is ignored: it has a user name or password." ++ warning_tail,
+        "JUNKET_GATEWAY_BASE_URL=http://[redacted]@127.0.0.1:8080 is ignored: it has a user name or password." ++ warning_tail,
         &.{ "a@b", "a@", "b@" },
     );
 }
@@ -256,7 +256,7 @@ test "warningText redacts a password that holds a fragment mark, and the query a
     try expectWarning(
         "https://user:p#w@example.com/v1?key=1",
         .not_http,
-        "FX_GATEWAY_BASE_URL=https://[redacted]@example.com/v1?[redacted] is ignored: it is not an http:// address." ++ warning_tail,
+        "JUNKET_GATEWAY_BASE_URL=https://[redacted]@example.com/v1?[redacted] is ignored: it is not an http:// address." ++ warning_tail,
         &.{ "user:p", "p#w", "#w", "key=1" },
     );
 }
@@ -265,7 +265,7 @@ test "warningText shows a value with no at sign as it is, with its query and fra
     try expectWarning(
         "https://example.com/v1?token=abc#frag",
         .not_http,
-        "FX_GATEWAY_BASE_URL=https://example.com/v1?[redacted]#[redacted] is ignored: it is not an http:// address." ++ warning_tail,
+        "JUNKET_GATEWAY_BASE_URL=https://example.com/v1?[redacted]#[redacted] is ignored: it is not an http:// address." ++ warning_tail,
         &.{ "token=abc", "frag" },
     );
 }
@@ -298,7 +298,7 @@ test "warningText keeps a real scheme, whatever its letters, digits, plus, minus
     try expectWarning(
         "Svn+SSH.v-2://user:pw@example.com/x?k=1",
         .not_http,
-        "FX_GATEWAY_BASE_URL=Svn+SSH.v-2://[redacted]@example.com/x?[redacted] is ignored: it is not an http:// address." ++ warning_tail,
+        "JUNKET_GATEWAY_BASE_URL=Svn+SSH.v-2://[redacted]@example.com/x?[redacted] is ignored: it is not an http:// address." ++ warning_tail,
         &.{ "user:pw", "k=1" },
     );
 }
@@ -323,7 +323,7 @@ test "warningText caps a long value at 200 bytes on a character boundary" {
     const text = try warningText(alloc, value.items, .host_not_loopback);
     defer alloc.free(text);
     try std.testing.expect(std.unicode.utf8ValidateSlice(text));
-    const start = "FX_GATEWAY_BASE_URL=".len;
+    const start = "JUNKET_GATEWAY_BASE_URL=".len;
     const end = std.mem.find(u8, text, " is ignored:") orelse return error.TestExpectedReason;
     const shown = text[start..end];
     // "http://" is 7 bytes; the 2-byte characters after it fill 192 bytes of the cap, and the 200th byte is

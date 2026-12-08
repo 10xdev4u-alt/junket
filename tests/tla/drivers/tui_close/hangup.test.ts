@@ -12,7 +12,7 @@
 //
 //   bun test ./tests/tla/drivers/tui_close/hangup.test.ts
 //
-// Needs tmux, python3, Java with tla2tools.jar, and a built fx (FX_TLA_BIN or
+// Needs tmux, python3, Java with tla2tools.jar, and a built fx (JUNKET_TLA_BIN or
 // zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -67,9 +67,9 @@ test.skipIf(!canRun())("a closed window resumes an instance's turn that ran whil
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-hangup-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   let instanceRequests = 0;
   let heldNow = () => {};
   const held = new Promise<void>((resolve) => (heldNow = resolve));
@@ -91,10 +91,10 @@ test.skipIf(!canRun())("a closed window resumes an instance's turn that ran whil
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tui-hangup-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
   };
   let session: any = null;
@@ -165,9 +165,9 @@ test.skipIf(!canRun())("Esc after a SIGTERM close's save leaves main's turn open
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-late-esc-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   const prompt = "Main task held when Esc comes after the close.";
   let heldNow = () => {};
   const held = new Promise<void>((resolve) => (heldNow = resolve));
@@ -185,14 +185,14 @@ test.skipIf(!canRun())("Esc after a SIGTERM close's save leaves main's turn open
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tui-late-esc-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
-    FX_TRACE_LOG: trace,
-    FX_TEST_CLOSER_FINISH_HELD: closerHeld,
-    FX_TEST_CLOSER_FINISH_RELEASE: closerRelease,
+    JUNKET_TRACE_LOG: trace,
+    JUNKET_TEST_CLOSER_FINISH_HELD: closerHeld,
+    JUNKET_TEST_CLOSER_FINISH_RELEASE: closerRelease,
   };
   const text = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   const until = (ready: () => boolean, label: string) =>

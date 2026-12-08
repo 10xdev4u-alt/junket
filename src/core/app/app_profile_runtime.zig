@@ -66,7 +66,7 @@ pub const LaunchCompletion = struct {
     pub const Defaults = struct {
         model: []const u8 = "",
         effort: types.ReasoningEffort = .auto,
-        /// `--model`, `--provider`, or `FX_MODEL`.
+        /// `--model`, `--provider`, or `JUNKET_MODEL`.
         model_override: ?[]const u8 = null,
         /// `--effort`.
         effort_override: ?types.ReasoningEffort = null,
@@ -314,7 +314,7 @@ test "launch completion lists profiles only while the composer holds /launch" {
 }
 
 /// The model the first instance starts with: `--model`, else the launch
-/// profile's, unless `--provider` or `FX_MODEL` chose the process's model, as
+/// profile's, unless `--provider` or `JUNKET_MODEL` chose the process's model, as
 /// `applyProcessModelOverride` decides for `/launch <profile>`. Null leaves the
 /// choice to startup.
 pub fn launchModel(model_flag: ?[]const u8, provider_flag: bool, env_model: ?[]const u8, profile_model: ?[]const u8) ?[]const u8 {
@@ -347,7 +347,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Loads main's profile before startup, so its model and effort reach
-        /// startup. `--model`, `--provider`, `FX_MODEL`, and `--effort` still
+        /// startup. `--model`, `--provider`, `JUNKET_MODEL`, and `--effort` still
         /// win, as `launchModel` decides. Narrows main's tools to the profile.
         pub fn applyLaunchProfile(
             app: *App,
@@ -456,9 +456,9 @@ test "a limited launch listing keeps the default profile first" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/agents");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/agents");
     for (0..140) |index| {
-        const name = try arena.print(".fx/agents/junk-{d}", .{index});
+        const name = try arena.print(".junket/agents/junk-{d}", .{index});
         var file = try tmp.dir.createFile(std.testing.io, name, .{});
         file.close(std.testing.io);
     }

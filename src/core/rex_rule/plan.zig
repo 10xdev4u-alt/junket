@@ -528,12 +528,12 @@ test "luaString escapes a quote, backslash, newline, ]], space, and non-ASCII by
 
 test "fxLua writes the rules for a full exe path" {
     var buffer: [1024]u8 = undefined;
-    const text = fxLua(&buffer, "/Users/example/.local/bin/fx", "/Users/example/.fx/sessions/v2").?;
+    const text = fxLua(&buffer, "/Users/example/.local/bin/fx", "/Users/example/.junket/sessions/v2").?;
     try std.testing.expectEqualStrings(
         \\-- Written by fx. fx owns this file and its Rex resume rule.
         \\-- Turn it off with the rex_resume_rule setting in fx's settings.json.
-        \\rex.set("resume.trust.fx", { command = { "fx", "--resume", rex.match.under("/Users/example/.fx/sessions/v2") } })
-        \\rex.set("resume.trust.fx_path", { command = { "/Users/example/.local/bin/fx", "--resume", rex.match.under("/Users/example/.fx/sessions/v2") } })
+        \\rex.set("resume.trust.fx", { command = { "fx", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
+        \\rex.set("resume.trust.fx_path", { command = { "/Users/example/.local/bin/fx", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
         \\
     , text);
 }
@@ -543,16 +543,16 @@ test "fxLua leaves out the fx_path rule when the exe is null or fx" {
     const expected =
         \\-- Written by fx. fx owns this file and its Rex resume rule.
         \\-- Turn it off with the rex_resume_rule setting in fx's settings.json.
-        \\rex.set("resume.trust.fx", { command = { "fx", "--resume", rex.match.under("/Users/example/.fx/sessions/v2") } })
+        \\rex.set("resume.trust.fx", { command = { "fx", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
         \\
     ;
-    try std.testing.expectEqualStrings(expected, fxLua(&buffer, null, "/Users/example/.fx/sessions/v2").?);
-    try std.testing.expectEqualStrings(expected, fxLua(&buffer, "fx", "/Users/example/.fx/sessions/v2").?);
+    try std.testing.expectEqualStrings(expected, fxLua(&buffer, null, "/Users/example/.junket/sessions/v2").?);
+    try std.testing.expectEqualStrings(expected, fxLua(&buffer, "fx", "/Users/example/.junket/sessions/v2").?);
 }
 
 test "fxLua returns null when the buffer is too small" {
     var buffer: [64]u8 = undefined;
-    try std.testing.expectEqual(@as(?[]const u8, null), fxLua(&buffer, null, "/Users/example/.fx/sessions/v2"));
+    try std.testing.expectEqual(@as(?[]const u8, null), fxLua(&buffer, null, "/Users/example/.junket/sessions/v2"));
 }
 
 const max_fuzz_text_bytes: usize = 4096;

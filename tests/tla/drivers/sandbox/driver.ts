@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { binary, targetHelpers, testEnvironment, worktree } from "../lib/context";
-// runFx runs FX_BIN, which defaults to the same zig-out/bin/fx as `binary`.
+// runFx runs JUNKET_BIN, which defaults to the same zig-out/bin/fx as `binary`.
 import { TLA_ROOT, outDir, runTlc } from "../lib/tlc";
 import { runTeardownSync } from "../../../evals/eval-helpers";
 
@@ -232,7 +232,7 @@ function classify(text: string, events: string[], ranLocal: boolean): string {
 async function runScenario(s: Scenario, dir: string): Promise<Run> {
   const root = realpathSync(createIsolatedTestHome());
   const home = join(root, "home");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   const repo = join(root, "repo");
   const providerHome = join(root, "provider");
   const gate = join(root, "gate");
@@ -293,10 +293,10 @@ async function runScenario(s: Scenario, dir: string): Promise<Run> {
     const env: Record<string, string | undefined> = testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "sandbox-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       L2_PROVIDER_LOG: join(providerHome, "events.jsonl"),
       L2_SPOOL: spool,
       L2_ACT: s.act ?? "",

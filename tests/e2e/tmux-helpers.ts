@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import {
   CREDENTIAL_ENV_KEYS,
   DEFAULT_UNSET_ENV_KEYS,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   fxEnvChanges,
   PANE_OWN_ENV_KEYS,
@@ -36,8 +36,8 @@ const COMPOSER_LINE = /^[ \t]*(?:┃|❯|>)(?:[ \t]|$)/;
 /// Names a pane takes from this process when the test does not set them.
 /// A name on `DEFAULT_UNSET_ENV_KEYS` never belongs here.
 export const MIRRORED_ENV_KEYS = [
-  "FX_GATEWAY_BASE_URL",
-  "FX_GATEWAY_CHAT_URL",
+  "JUNKET_GATEWAY_BASE_URL",
+  "JUNKET_GATEWAY_CHAT_URL",
 ] as const;
 
 export function canonicalSubagentIdForStore(childId: string): string {
@@ -813,8 +813,8 @@ export function startFakeGateway(
 // gateway, that request would reach the real AI Gateway, so it goes to a
 // closed loopback port, where it fails at once.
 export function localCreditsEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
-  if (env.FX_GATEWAY_BASE_URL || env.FX_TEST_GATEWAY_CREDITS_URL) return env;
-  return { ...env, FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits" };
+  if (env.JUNKET_GATEWAY_BASE_URL || env.JUNKET_TEST_GATEWAY_CREDITS_URL) return env;
+  return { ...env, JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits" };
 }
 
 // Same server and classifier handling as startFakeGateway, but every
@@ -901,11 +901,11 @@ export function buildTmuxLaunchCommand(opts: {
     value === undefined ? [] : [shellQuote(`${key}=${value}`)]
   );
   const defaultArgs = [
-    ["FX_DISABLE_KEYCHAIN", "1"],
-    ["FX_TEST_SKIP_ONBOARDING", "1"],
+    ["JUNKET_DISABLE_KEYCHAIN", "1"],
+    ["JUNKET_TEST_SKIP_ONBOARDING", "1"],
     ...Object.entries(fxEnvChanges().set),
     // fx panics if it makes a network request on the input loop.
-    ["FX_TEST_INPUT_LOOP_NETWORK_GUARD", "1"],
+    ["JUNKET_TEST_INPUT_LOOP_NETWORK_GUARD", "1"],
   ].flatMap(([key, value]) =>
     Object.prototype.hasOwnProperty.call(env, key) ? [] : [shellQuote(`${key}=${value}`)]
   );
@@ -991,7 +991,7 @@ export class TmuxSession {
     socketName?: string;
   }): Promise<TmuxSession> {
     const {
-      cmd = shellQuote(FX_BIN),
+      cmd = shellQuote(JUNKET_BIN),
       cwd = REPO_ROOT,
       env: requestedEnv = {},
       width = 120,
@@ -1036,7 +1036,7 @@ export class TmuxSession {
     });
     // The tmux client's environment is the environment of a server it
     // starts, which later panes start from, so it is muted as fx is.
-    const processEnv = fxChildEnv({ FX_DISABLE_KEYCHAIN: "1" });
+    const processEnv = fxChildEnv({ JUNKET_DISABLE_KEYCHAIN: "1" });
 
     const tmuxPrefix = tmuxServerArgs(TMUX_NO_CONFIG, resolvedSocketName);
     const setupSessionName = `${name}-setup`;

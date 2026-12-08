@@ -550,7 +550,7 @@ test "tmux history clear preserves pane modes with a server-owned target" {
 }
 
 pub fn detectSyncUpdatesEnabled(_: Allocator) bool {
-    return syncUpdatesEnabledForValues(io_mod.getenv("FX_SYNC_UPDATES"), io_mod.getenv("TERM"));
+    return syncUpdatesEnabledForValues(io_mod.getenv("JUNKET_SYNC_UPDATES"), io_mod.getenv("TERM"));
 }
 
 pub fn detectHistoryResetUsesRis(_: Allocator) bool {

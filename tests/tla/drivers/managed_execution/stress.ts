@@ -68,9 +68,9 @@ async function play(
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const failures: string[] = [];
   const gateway = startDynamicFakeGateway((body: string) => {
     if (failures.length > 0) return fakeGatewayFinalText("Stress failed.");
@@ -88,14 +88,14 @@ async function play(
       env: testEnvironment({
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-quiet-stress-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_MAX_AGENT_STEPS: "1000",
-        FX_TEST_SHELL_QUIET_NOTICE_MS: String(limitMs),
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "shell",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_MAX_AGENT_STEPS: "1000",
+        JUNKET_TEST_SHELL_QUIET_NOTICE_MS: String(limitMs),
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "shell",
       }),
       stdout: "pipe",
       stderr: "pipe",

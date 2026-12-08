@@ -4,17 +4,17 @@
 // terminal tape: the live turn after every frame (LiveShown), every history
 // row once and in order at the end (ScrollbackOrdered), no frame over the
 // budget (FrameBudget), and a fill that finishes (Completes). Set
-// `FX_RESUME_FILL_KEEP=1` to keep each case's trace, tape and scrollback.
+// `JUNKET_RESUME_FILL_KEEP=1` to keep each case's trace, tape and scrollback.
 import { describe, expect, test } from "bun:test";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { BUSY_REDRAW_MESSAGE, FRAME_BYTES, TIMEOUT, TRANSCRIPT_VIEW_HINT, measureResizes, resumeWithLiveTurn } from "./resume-fill-harness";
 import { tmuxAvailable } from "./tmux-helpers";
 
-/// The stress cases run only with `FX_RESUME_FILL_STRESS=1`. They take
+/// The stress cases run only with `JUNKET_RESUME_FILL_STRESS=1`. They take
 /// minutes, and the resize one reports numbers rather than checking them.
-/// `FX_RESUME_FILL_BIN` points them at another build, such as main's.
-const STRESS = process.env.FX_RESUME_FILL_STRESS === "1";
-const STRESS_BIN = process.env.FX_RESUME_FILL_BIN ?? FX_BIN;
+/// `JUNKET_RESUME_FILL_BIN` points them at another build, such as main's.
+const STRESS = process.env.JUNKET_RESUME_FILL_STRESS === "1";
+const STRESS_BIN = process.env.JUNKET_RESUME_FILL_BIN ?? JUNKET_BIN;
 
 function expectFacts(result: Awaited<ReturnType<typeof resumeWithLiveTurn>>, lines: number) {
   expect(result.scrollback).toEqual({ history_rows: lines, repeats: 0, out_of_order: 0, first_missing: [] });

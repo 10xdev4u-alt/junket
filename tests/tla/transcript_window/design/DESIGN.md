@@ -1,7 +1,7 @@
 # Design: the transcript window core
 
 `src/ui/transcript/transcript_window.zig` is the core. With
-`FX_TLA_NEXT_TRANSCRIPT_WINDOW=1` the transcript runtime drives it through
+`JUNKET_TLA_NEXT_TRANSCRIPT_WINDOW=1` the transcript runtime drives it through
 `src/ui/transcript/transcript_window_shell.zig`; "In fx" below says which of
 its effects fx runs.
 

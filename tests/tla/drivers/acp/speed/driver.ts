@@ -143,10 +143,10 @@ async function runPlan(plan: Plan, worktree: string, helpers: Helpers, dir: stri
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-acp-speed-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     `${JSON.stringify({ session_titles: false, fast_mode: plan.defaultFast, models: { gateway: plan.initialModel } })}\n`,
     { mode: 0o600 },
   );
@@ -170,21 +170,21 @@ async function runPlan(plan: Plan, worktree: string, helpers: Helpers, dir: stri
     NO_COLOR: "1",
     HOME: home,
     AI_GATEWAY_API_KEY: "acp-speed-fake-key",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TRACE_LOG: join(dir, "fx-trace.log"),
-    FX_TRACE_SCOPES: "acp,catalog",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TRACE_LOG: join(dir, "fx-trace.log"),
+    JUNKET_TRACE_SCOPES: "acp,catalog",
   }))) {
     if (value === undefined) continue;
-    // FX_PROVIDER and FX_MODEL are process overrides: fx then resumes every
+    // JUNKET_PROVIDER and JUNKET_MODEL are process overrides: fx then resumes every
     // chat on the process's model instead of the chat's saved one, which no
     // real ACP host (fx-plus included) does. The Gateway is already the default.
-    if (["VERCEL_OIDC_TOKEN", "FX_PROVIDER", "FX_MODEL", "FX_FAST", "FX_ULTRAFAST", "FX_PERMISSION_MODE", "FX_DEBUG_RECORD"].includes(key)) continue;
+    if (["VERCEL_OIDC_TOKEN", "JUNKET_PROVIDER", "JUNKET_MODEL", "JUNKET_FAST", "JUNKET_ULTRAFAST", "JUNKET_PERMISSION_MODE", "JUNKET_DEBUG_RECORD"].includes(key)) continue;
     env[key] = value;
   }
 

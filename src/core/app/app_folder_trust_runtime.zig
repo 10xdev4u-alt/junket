@@ -254,7 +254,7 @@ fn showApply(app: anytype, applied: folder_trust.ApplyError!bool) !void {
                 const message = try fmt_rt.allocPrint(
                     app.alloc,
                     "Couldn't save the trust file. Check that {s} is writable, then run /trust again.",
-                    .{profile_paths.displayText("~/.fx/hooks-trust.json")},
+                    .{profile_paths.displayText("~/.junket/hooks-trust.json")},
                 );
                 defer app.alloc.free(message);
                 return notice(app, .warning, message);
@@ -321,7 +321,7 @@ const TestApp = struct {
     }
 };
 
-/// A home and a workspace whose `.fx/hooks.json` holds one hook, with HOME set to the home.
+/// A home and a workspace whose `.junket/hooks.json` holds one hook, with HOME set to the home.
 const TestFolder = struct {
     tmp: testing.TmpDir,
     home: []u8,
@@ -331,8 +331,8 @@ const TestFolder = struct {
     fn init(alloc: std.mem.Allocator) !TestFolder {
         var tmp = testing.tmpDir(.{});
         errdefer tmp.cleanup();
-        try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
-        try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+        try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
+        try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
         errdefer alloc.free(home);
         const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
@@ -349,16 +349,16 @@ const TestFolder = struct {
         var text: std.Io.Writer.Allocating = .init(testing.allocator);
         defer text.deinit();
         try fmt_rt.print(&text.writer, "{{\"hooks\":{{\"PreToolUse\":[{{\"matcher\":\"shell\",\"hooks\":[{{\"type\":\"command\",\"id\":\"guard\",\"command\":\"{s}\"}}]}}]}}}}", .{command});
-        try self.tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.fx/hooks.json", .data = text.written() });
+        try self.tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.junket/hooks.json", .data = text.written() });
     }
 
     fn trustFileExists(self: *const TestFolder) bool {
-        self.tmp.dir.access(io_mod.getIo(), "home/.fx/hooks-trust.json", .{}) catch return false;
+        self.tmp.dir.access(io_mod.getIo(), "home/.junket/hooks-trust.json", .{}) catch return false;
         return true;
     }
 
     fn settingsFileExists(self: *const TestFolder) bool {
-        self.tmp.dir.access(io_mod.getIo(), "home/.fx/settings.json", .{}) catch return false;
+        self.tmp.dir.access(io_mod.getIo(), "home/.junket/settings.json", .{}) catch return false;
         return true;
     }
 
@@ -386,7 +386,7 @@ test "/trust lists the folder's hooks and saves nothing, and /trust yes trusts t
     defer alloc.free(heading);
     try testing.expectEqual(@as(usize, 4), app.notices.items.len);
     try testing.expectEqualStrings(heading, app.notices.items[0]);
-    try testing.expectEqualStrings("  .fx/hooks.json", app.notices.items[1]);
+    try testing.expectEqualStrings("  .junket/hooks.json", app.notices.items[1]);
     try testing.expectEqualStrings("    guard  PreToolUse shell: ./guard.sh", app.notices.items[2]);
     try testing.expectEqualStrings(listed_last_line, app.last());
     try testing.expect(!folder.trustFileExists());

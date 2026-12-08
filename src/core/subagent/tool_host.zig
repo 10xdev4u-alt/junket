@@ -8931,8 +8931,8 @@ test "a subagent's profile loads from its session's workspace, not the directory
     // The session's workspace is the test parent's folder, and the profile is
     // only there: the process runs in the repository checkout, which has none.
     const io = io_mod.getIo();
-    try parent.tmp.dir.createDirPath(io, ".fx/agents/session-reviewer");
-    var settings = try parent.tmp.dir.createFile(io, ".fx/agents/session-reviewer/profile.json", .{});
+    try parent.tmp.dir.createDirPath(io, ".junket/agents/session-reviewer");
+    var settings = try parent.tmp.dir.createFile(io, ".junket/agents/session-reviewer/profile.json", .{});
     defer settings.close(io);
     try settings.writeStreamingAll(io, "{\"description\": \"Reads the session workspace\", \"tools\": [\"read_file\"]}");
     var fixture = MailboxFixture{};
@@ -11086,8 +11086,8 @@ test "a subagent message that repeats its profile is accepted, while a different
     var parent: child_state.TestParent = undefined;
     try parent.init(alloc);
     defer parent.deinit();
-    try parent.tmp.dir.createDirPath(io, ".fx/agents/session-reviewer");
-    var settings = try parent.tmp.dir.createFile(io, ".fx/agents/session-reviewer/profile.json", .{});
+    try parent.tmp.dir.createDirPath(io, ".junket/agents/session-reviewer");
+    var settings = try parent.tmp.dir.createFile(io, ".junket/agents/session-reviewer/profile.json", .{});
     defer settings.close(io);
     try settings.writeStreamingAll(io, "{\"description\": \"Reads the session workspace\", \"tools\": [\"read_file\"]}");
     var fixture = MailboxFixture{};

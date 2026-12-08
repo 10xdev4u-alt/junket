@@ -6,7 +6,7 @@
 // or signing it in to another team, the gateway revoking the stored token,
 // and a second prompt interrupting the first turn. The driver plays the
 // environment with a fake gateway, a fake issuer, and edits to
-// ~/.fx/auth.json, then runs one surface of fx:
+// ~/.junket/auth.json, then runs one surface of fx:
 //
 //   ask      fx ask, whose title request runs beside the turn
 //   tui      the interactive terminal in tmux; the environment can act after launch
@@ -329,7 +329,7 @@ async function waitUntil(condition: () => boolean, timeoutMs: number): Promise<b
 }
 
 function sessionTitles(saved: any, home: string): string[] {
-  const root = join(home, ".fx", "sessions");
+  const root = join(home, ".junket", "sessions");
   if (!existsSync(root)) return [];
   return saved.rootSessionIds(home).flatMap((id: string) => {
     const lines = saved.logLines(home, id) as any[];
@@ -377,9 +377,9 @@ async function runSchedule(helpers: any, fakes: any, saved: any, s: Schedule, sc
   const root = realpathSync(mkdtempSync(join(scratch, `${s.surface}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ status_line: { session: true } }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ status_line: { session: true } }));
   const tracePath = join(root, "trace.log");
   let world!: World;
   const issuer = fakes.startFakeIssuer({ refresh: () => world.refresh() });
@@ -418,19 +418,19 @@ async function runSchedule(helpers: any, fakes: any, saved: any, s: Schedule, sc
   });
   const env = testEnvironment({
     HOME: home,
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_MAX_AGENT_STEPS: "2",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    ...(s.surface === "catalog" ? {} : { FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` }),
-    FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-    FX_OAUTH_CLIENT_ID: "test-client",
-    FX_NO_OPEN_BROWSER: "1",
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "session,auth,catalog",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_MAX_AGENT_STEPS: "2",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    ...(s.surface === "catalog" ? {} : { JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` }),
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+    JUNKET_OAUTH_CLIENT_ID: "test-client",
+    JUNKET_NO_OPEN_BROWSER: "1",
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "session,auth,catalog",
     ...(s.refreshable ? {} : { AI_GATEWAY_API_KEY: world.stored }),
   });
   const end = (installed: boolean, keptFirstPrompt = true) => {
@@ -636,9 +636,9 @@ async function stress(count: number, out: string): Promise<number> {
   const root = realpathSync(mkdtempSync(join(out, "stress-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   let version = 1;
   const accepted = new Set(["tok-v1"]);
   let refreshes = 0;
@@ -688,23 +688,23 @@ async function stress(count: number, out: string): Promise<number> {
   })();
   const env = testEnvironment({
     HOME: home,
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_MAX_AGENT_STEPS: "2",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-    FX_OAUTH_CLIENT_ID: "test-client",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_MAX_AGENT_STEPS: "2",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+    JUNKET_OAUTH_CLIENT_ID: "test-client",
   });
   const timeTool = existsSync("/usr/bin/time") ? ["/usr/bin/time", process.platform === "darwin" ? "-l" : "-v"] : [];
   const started = performance.now();
   const results = await Promise.all(Array.from({ length: count }, async (_, i) => {
     const proc = Bun.spawn([...timeTool, binary, "ask", `stress prompt ${i}: ${PROMPTS[0]}`], {
       cwd: workspace,
-      env: { ...env, FX_TRACE_LOG: tracePaths[i]!, FX_TRACE_SCOPES: "session" },
+      env: { ...env, JUNKET_TRACE_LOG: tracePaths[i]!, JUNKET_TRACE_SCOPES: "session" },
       stdout: "pipe",
       stderr: "pipe",
     });

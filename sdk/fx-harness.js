@@ -85,8 +85,8 @@ function withSettings(engineOptions, settings) {
 }
 
 // The engine reports a fenced write as the cause of the append that failed;
-// the core knows a fence by its own `FX_FENCED` code.
-const unwrapFence = (error) => (error?.cause?.code === "FX_FENCED" ? error.cause : error);
+// the core knows a fence by its own `JUNKET_FENCED` code.
+const unwrapFence = (error) => (error?.cause?.code === "JUNKET_FENCED" ? error.cause : error);
 
 // How long a failed turn waits to learn whether its core exited.
 const exitWaitMs = 1000;
@@ -96,14 +96,14 @@ const exitWaitMs = 1000;
 // stopped, which the next delivery replaces.
 async function turnError(error, exited) {
   const unwrapped = unwrapFence(error);
-  if (unwrapped?.code === "FX_FENCED" || unwrapped?.[coreAnswered]) return unwrapped;
+  if (unwrapped?.code === "JUNKET_FENCED" || unwrapped?.[coreAnswered]) return unwrapped;
   let timer;
   const gone = await Promise.race([
     exited.then(() => true, () => true),
     new Promise((resolve) => { timer = setTimeout(() => resolve(false), exitWaitMs); }),
   ]).finally(() => clearTimeout(timer));
   if (!gone) return unwrapped;
-  return Object.assign(new Error(String(unwrapped?.message ?? unwrapped), { cause: unwrapped }), { code: "FX_HARNESS_STOPPED" });
+  return Object.assign(new Error(String(unwrapped?.message ?? unwrapped), { cause: unwrapped }), { code: "JUNKET_HARNESS_STOPPED" });
 }
 
 function fxTurn(turn, exited) {

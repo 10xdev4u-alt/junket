@@ -30,7 +30,7 @@ const REMOVED_FILESYSTEM_TOOLS = [
   "open_file",
 ] as const;
 const liveTest = test.skipIf(
-  !HAS_API_KEY || process.env.FX_E2E_REAL_API !== "1",
+  !HAS_API_KEY || process.env.JUNKET_E2E_REAL_API !== "1",
 );
 
 type GatewayRequest = {
@@ -228,10 +228,10 @@ function createIsolatedRoot() {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const external = join(root, "external");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   mkdirSync(external, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   return {
     root,
     home: realpathSync(home),
@@ -250,11 +250,11 @@ function gatewayEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-file-paths-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
     ...extra,
   };
 }
@@ -1019,8 +1019,8 @@ describe("filesystem path handling", () => {
     async () => {
       const root = createIsolatedRoot();
       const target = join(root.external, "live-added-root.txt");
-      const content = `FX_LIVE_ADDED_ROOT_${Date.now()}`;
-      const instructionSentinel = "FX_LIVE_ADDED_ROOT_INSTRUCTION_MUST_NOT_APPEAR";
+      const content = `JUNKET_LIVE_ADDED_ROOT_${Date.now()}`;
+      const instructionSentinel = "JUNKET_LIVE_ADDED_ROOT_INSTRUCTION_MUST_NOT_APPEAR";
       writeFileSync(target, content + "\n");
       writeFileSync(
         join(root.external, "AGENTS.md"),
@@ -1041,9 +1041,9 @@ describe("filesystem path handling", () => {
             cwd: root.workspace,
             env: {
               HOME: root.home,
-              FX_GATEWAY_BASE_URL: undefined,
-              FX_GATEWAY_CHAT_URL: undefined,
-              FX_MODEL: process.env.FX_WORKSPACE_ACCESS_LIVE_MODEL ?? EVAL_MODEL,
+              JUNKET_GATEWAY_BASE_URL: undefined,
+              JUNKET_GATEWAY_CHAT_URL: undefined,
+              JUNKET_MODEL: process.env.JUNKET_WORKSPACE_ACCESS_LIVE_MODEL ?? EVAL_MODEL,
             },
             timeoutMs: 120_000,
           },
@@ -1118,7 +1118,7 @@ describe("filesystem path handling", () => {
       const root = createIsolatedRoot();
       try {
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({ sandbox: "none" }),
         );
         const cases = [
@@ -1286,7 +1286,7 @@ describe("filesystem path handling", () => {
         }
 
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({
             permission: {
               edit: {
@@ -1356,8 +1356,8 @@ describe("filesystem path handling", () => {
           {
             cwd: root.workspace,
             env: gatewayEnv(root, gateway, root.home, {
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "permission",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "permission",
             }),
             timeoutMs: TIMEOUT,
           },
@@ -1482,8 +1482,8 @@ describe("filesystem path handling", () => {
             {
               cwd: root.workspace,
               env: gatewayEnv(root, gateway, root.home, {
-                FX_TRACE_LOG: tracePath,
-                FX_TRACE_SCOPES: "core,tool",
+                JUNKET_TRACE_LOG: tracePath,
+                JUNKET_TRACE_SCOPES: "core,tool",
               }),
               timeoutMs: TIMEOUT,
             },
@@ -1756,7 +1756,7 @@ describe("filesystem path handling", () => {
         const editTarget = join(root.external, "edit.txt");
         writeFileSync(editTarget, "BEFORE_EDIT\n");
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({
             permission: {
               edit: {
@@ -2042,9 +2042,9 @@ describe("filesystem path handling", () => {
             cwd: root.workspace,
             env: {
               HOME: root.home,
-              FX_GATEWAY_BASE_URL: undefined,
-              FX_GATEWAY_CHAT_URL: undefined,
-              FX_MODEL: process.env.FX_WORKSPACE_ACCESS_LIVE_MODEL ?? EVAL_MODEL,
+              JUNKET_GATEWAY_BASE_URL: undefined,
+              JUNKET_GATEWAY_CHAT_URL: undefined,
+              JUNKET_MODEL: process.env.JUNKET_WORKSPACE_ACCESS_LIVE_MODEL ?? EVAL_MODEL,
             },
             timeoutMs: 120_000,
           },

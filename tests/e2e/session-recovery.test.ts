@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -51,7 +51,7 @@ function savedFileHashes(root: string): Record<string, string> {
 /// Why fx refuses v1 session `id` when others can write its folder, or
 /// `entry` in it, and the command that makes it private (D61).
 function othersCanWrite(id: string, entry = ""): string {
-  return `others can write ${entry ? `${entry} in its folder` : "its folder"}, so its files may not be the ones fx saved; make it private with \`chmod -R go-w ~/.fx/sessions/${id}\``;
+  return `others can write ${entry ? `${entry} in its folder` : "its folder"}, so its files may not be the ones fx saved; make it private with \`chmod -R go-w ~/.junket/sessions/${id}\``;
 }
 
 function createFixture(prefix: string) {
@@ -75,10 +75,10 @@ function gatewayEnv(
     HOME: fixture.home,
     AI_GATEWAY_API_KEY: "session-recovery-test-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
   };
 }
 
@@ -147,7 +147,7 @@ test("a session converts the same whatever its old replay cache holds", async ()
     const gateway = startFakeGateway([fakeGatewayFinalText("CACHE_CONTINUED_TURN")]);
     try {
       const [id] = copyV1Fixture(fixture.home, "cancelled");
-      fault(join(fixture.home, ".fx", "sessions", id!, "history-cache.bin"));
+      fault(join(fixture.home, ".junket", "sessions", id!, "history-cache.bin"));
       const continued = await continueSession(fixture, gateway, id!);
       expect(continued.code).toBe(0);
       expect(withoutConversionNotice(continued.stderr)).toBe("");
@@ -168,7 +168,7 @@ test("latest resume converts the newest session and leaves an unrelated pending 
   const gateway = startFakeGateway([fakeGatewayFinalText("CONTINUED_PARENT_CONTEXT")]);
   try {
     const ids = copyV1Fixture(fixture.home, "plain", 3, fixture.workspace);
-    const orphan = join(fixture.home, ".fx", "sessions", "pending-authority");
+    const orphan = join(fixture.home, ".junket", "sessions", "pending-authority");
     mkdirSync(orphan, { mode: 0o700 });
     writeFileSync(join(orphan, "authority.pending.json"), "pending", { mode: 0o600 });
     writeFileSync(join(orphan, "events.jsonl"), "unidentified saved data\n", { mode: 0o600 });
@@ -191,7 +191,7 @@ test("a session converts past a damaged usage file left by an older fx", async (
   const gateway = startFakeGateway([fakeGatewayFinalText("ACCOUNTING_RESUME_COMPLETED")]);
   try {
     const [id] = copyV1Fixture(fixture.home, "plain");
-    writeFileSync(join(fixture.home, ".fx", "sessions", id!, "usage-v2.json"), "{broken accounting", { mode: 0o600 });
+    writeFileSync(join(fixture.home, ".junket", "sessions", id!, "usage-v2.json"), "{broken accounting", { mode: 0o600 });
     const resumed = await continueSession(fixture, gateway, id!);
     expect(resumed.code).toBe(0);
     expect(withoutConversionNotice(resumed.stderr)).toBe("");
@@ -430,8 +430,8 @@ test("an author item that names the user as a list of bytes leaves the message a
   // "user" as fx writes it, then as bytes.
   for (const by of ["user", [117, 115, 101, 114]]) {
     const fixture = createFixture("fx-saved-author-bytes-");
-    mkdirSync(join(fixture.home, ".fx"), { recursive: true });
-    writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+    mkdirSync(join(fixture.home, ".junket"), { recursive: true });
+    writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
     const marker = join(fixture.workspace, "reviewed-marker");
     const gateway = startFakeGateway(
       [
@@ -443,7 +443,7 @@ test("an author item that names the user as a list of bytes leaves the message a
     );
     const run = (args: string[]) => runFx(args, {
       cwd: fixture.workspace,
-      env: { ...gatewayEnv(fixture, gateway), FX_PERMISSION_MODE: "auto" },
+      env: { ...gatewayEnv(fixture, gateway), JUNKET_PERMISSION_MODE: "auto" },
       timeoutMs: TIMEOUT,
     });
     try {
@@ -485,7 +485,7 @@ test("a v1 event whose text is a list of bytes damages the session, which stays 
     const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT });
     try {
       const [id] = copyV1Fixture(fixture.home, "plain");
-      const events = join(fixture.home, ".fx", "sessions", id!, "events.jsonl");
+      const events = join(fixture.home, ".junket", "sessions", id!, "events.jsonl");
       let edited = 0;
       const lines = readFileSync(events, "utf8").split("\n").filter(Boolean).map((raw) => {
         const frame = JSON.parse(raw);
@@ -531,7 +531,7 @@ const LEGACY_GATEWAY_OPTIONS = {
 // Entirely synthetic schema-v3 data: no copied sessions, credentials, or child markers.
 function createLegacySession(fixture: ReturnType<typeof createFixture>, version: 2 | 3 | 4) {
   const id = `synthetic-legacy-v${version}`;
-  const source = join(fixture.home, ".fx", "sessions", id);
+  const source = join(fixture.home, ".junket", "sessions", id);
   mkdirSync(source, { recursive: true, mode: 0o700 });
   const generation = "01".repeat(16);
   const authority = "03".repeat(16);
@@ -617,7 +617,7 @@ function createLegacySession(fixture: ReturnType<typeof createFixture>, version:
   writeJson("display.json", {
     schema_version: 1, title: LEGACY_TITLE, preview: null, origin_workspace_root: fixture.workspace,
   });
-  writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({
+  writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({
     model: "workspace/default", effort: "low", fast_mode: false, }), { mode: 0o600 });
   return { id, source, watermarkPath };
 }
@@ -627,9 +627,9 @@ function legacyGatewayEnv(
   gateway: ReturnType<typeof startFakeGateway>,
 ) {
   return {
-    ...gatewayEnv(fixture, gateway), FX_MODEL: undefined, FX_EFFORT: undefined,
-    FX_FAST_MODE: undefined, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TRACE_LOG: join(fixture.root, "legacy.trace.log"), FX_TRACE_SCOPES: "tool,session,agent",
+    ...gatewayEnv(fixture, gateway), JUNKET_MODEL: undefined, JUNKET_EFFORT: undefined,
+    JUNKET_FAST_MODE: undefined, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TRACE_LOG: join(fixture.root, "legacy.trace.log"), JUNKET_TRACE_SCOPES: "tool,session,agent",
   };
 }
 
@@ -712,13 +712,13 @@ describe("session recovery", () => {
         through_event_id: records.at(-1).event_id, through_event_log_bytes: Buffer.byteLength(events) }), { mode: 0o600 });
       const oldHashes = savedFileHashes(legacy.source);
       const healthyId = await createSavedSession(fixture, gateway);
-      const env = { ...legacyGatewayEnv(fixture, gateway), FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1" };
+      const env = { ...legacyGatewayEnv(fixture, gateway), JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1" };
       async function resume(args: string[], marker: string, label: string) {
         const stderrPath = join(fixture.root, `${label}.stderr`);
         tui = await TmuxSession.create({
-          cmd: [FX_BIN, ...args].map(shellQuote).join(" "), cwd: fixture.workspace,
+          cmd: [JUNKET_BIN, ...args].map(shellQuote).join(" "), cwd: fixture.workspace,
           isolated: true, remainOnExit: true, width: 110, height: 40, stderrPath,
-          env: { ...env, FX_RECORD: join(fixture.root, `${label}.fxtape`) },
+          env: { ...env, JUNKET_RECORD: join(fixture.root, `${label}.fxtape`) },
         });
         await tui.waitForPane(pane => tui!.paneStatus().dead || pane.includes(marker), TIMEOUT);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -759,7 +759,7 @@ describe("session recovery", () => {
     const gateway = startFakeGateway([]);
     try {
       const [id] = copyV1Fixture(fixture.home, "rules");
-      const source = join(fixture.home, ".fx", "sessions", id!);
+      const source = join(fixture.home, ".junket", "sessions", id!);
       const before = savedFileHashes(source);
       const result = await runFx(["session", "recover", id!, "--json"], {
         cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
@@ -768,7 +768,7 @@ describe("session recovery", () => {
       expect(result.stderr).toBe("");
       expect(JSON.parse(result.stdout).code).toBe("SessionRecoveryNotNeeded");
       expect(savedFileHashes(source)).toEqual(before);
-      expect(readdirSync(join(fixture.home, ".fx", "sessions"))).toEqual([id!]);
+      expect(readdirSync(join(fixture.home, ".junket", "sessions"))).toEqual([id!]);
       expect(gateway.requests).toHaveLength(0);
       // A conversation that only its saved rules keep from converting is
       // copied without them (D72), and v1's folder stays as it was.
@@ -806,7 +806,7 @@ describe("session recovery", () => {
       const ids = copyV1Fixture(fixture.home, "family", 3);
       // An old release left every folder 0755 and every file 0644, its
       // lock files and the root's subagent folder too (D61).
-      const sessions = join(fixture.home, ".fx", "sessions");
+      const sessions = join(fixture.home, ".junket", "sessions");
       const readable = (path: string) => {
         if (lstatSync(path).isDirectory()) {
           chmodSync(path, 0o755);
@@ -861,7 +861,7 @@ describe("session recovery", () => {
     const gateway = startFakeGateway([fakeGatewayFinalText("WRITABLE_V1_CONTINUED")]);
     try {
       const [id] = copyV1Fixture(fixture.home, "side");
-      const source = join(fixture.home, ".fx", "sessions", id!);
+      const source = join(fixture.home, ".junket", "sessions", id!);
       chmodSync(source, 0o757);
       const before = savedFileHashes(source);
       const env = gatewayEnv(fixture, gateway);
@@ -923,7 +923,7 @@ describe("session recovery", () => {
     try {
       const env = gatewayEnv(fixture, gateway);
       const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env, timeoutMs: TIMEOUT });
-      const sessions = join(fixture.home, ".fx", "sessions");
+      const sessions = join(fixture.home, ".junket", "sessions");
 
       // A family whose subagent's folder others can write.
       const [root, child] = copyV1Fixture(fixture.home, "family", 3);
@@ -973,7 +973,7 @@ describe("session recovery", () => {
       try {
         // One saved command result, under tool-results/ and logs/commands/.
         const [id] = copyV1Fixture(fixture.home, "side");
-        const source = join(fixture.home, ".fx", "sessions", id!);
+        const source = join(fixture.home, ".junket", "sessions", id!);
         const eventPath = join(source, "events.jsonl");
         const metadataPath = join(source, "session.json");
         const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
@@ -1030,7 +1030,7 @@ describe("session recovery", () => {
         const tracePath = join(fixture.root, "continue.trace.log");
         const continued = await runFx(["ask", "--json", "--full-access", "--resume", result.recovered_id, "Read the retained result. Do not repeat completed commands."], {
           cwd: fixture.workspace,
-          env: { ...gatewayEnv(fixture, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "tool,session,agent" },
+          env: { ...gatewayEnv(fixture, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "tool,session,agent" },
           timeoutMs: TIMEOUT,
         });
         expect(continued.code).toBe(0);
@@ -1066,7 +1066,7 @@ describe("session recovery", () => {
       const gateway = startFakeGateway(responses);
       try {
         const [id] = copyV1Fixture(fixture.home, "side");
-        const source = join(fixture.home, ".fx", "sessions", id!);
+        const source = join(fixture.home, ".junket", "sessions", id!);
         const eventPath = join(source, "events.jsonl");
         const prefix = readFileSync(eventPath, "utf8");
         const records = prefix.trimEnd().split("\n").map(JSON.parse);
@@ -1128,7 +1128,7 @@ describe("session recovery", () => {
       const gateway = startFakeGateway([fakeGatewayFinalText("UNVERIFIED_CONTINUED")]);
       try {
         const [id] = copyV1Fixture(fixture.home, "side");
-        const source = join(fixture.home, ".fx", "sessions", id!);
+        const source = join(fixture.home, ".junket", "sessions", id!);
         appendFileSync(join(source, "events.jsonl"), "invalid tail\n");
         const [artifact] = readdirSync(join(source, "tool-results"));
         const artifactPath = join(source, "tool-results", artifact!);
@@ -1168,7 +1168,7 @@ describe("session recovery", () => {
       const gateway = startFakeGateway([]);
       try {
         const [id] = copyV1Fixture(fixture.home, "side");
-        const source = join(fixture.home, ".fx", "sessions", id!);
+        const source = join(fixture.home, ".junket", "sessions", id!);
         const eventPath = join(source, "events.jsonl");
         const committed = readFileSync(eventPath, "utf8");
         if (damage === "metadata" || damage === "private-child") {
@@ -1203,7 +1203,7 @@ describe("session recovery", () => {
         expect(result.stderr).toBe("");
         expect(JSON.parse(result.stdout).code).toBe(damage === "private-child" || damage === "private-marker" ? "SessionNotFound" : "SessionRecoveryBoundaryInvalid");
         expect(savedFileHashes(source)).toEqual(before);
-        const sessionRoot = join(fixture.home, ".fx", "sessions");
+        const sessionRoot = join(fixture.home, ".junket", "sessions");
         expect(readdirSync(sessionRoot).filter((name) => existsSync(join(sessionRoot, name, "session.json")))).toEqual([id!]);
         // No copy was published.
         expect(existsSync(storeRoot(fixture.home)) ? savedSessionIds(fixture.home) : []).toEqual([]);
@@ -1221,7 +1221,7 @@ describe("session recovery", () => {
     let tui: TmuxSession | null = null;
     try {
       const [sessionId] = copyV1Fixture(fixture.home, "plain", 1, fixture.workspace) as [string];
-      const eventsPath = join(fixture.home, ".fx", "sessions", sessionId, "events.jsonl");
+      const eventsPath = join(fixture.home, ".junket", "sessions", sessionId, "events.jsonl");
       const checkpoint = [
         { user: { text: "unfinished first request", images: [], work_id: null } },
         { context_checkpoint: { covers_through_seq: 1, summary: "<context_handoff>FIRST_CHECKPOINT_FACT</context_handoff>" } },
@@ -1270,7 +1270,7 @@ describe("session recovery", () => {
     let tui: TmuxSession | null = null;
     try {
       const [id] = copyV1Fixture(fixture.home, "plain", 1, fixture.workspace) as [string];
-      const sessions = join(fixture.home, ".fx", "sessions");
+      const sessions = join(fixture.home, ".junket", "sessions");
       const unpublished = join(sessions, "unpublished");
       mkdirSync(unpublished, { mode: 0o700 });
       writeFileSync(join(unpublished, "session.lock"), "", { mode: 0o600 });
@@ -1293,7 +1293,7 @@ describe("session recovery", () => {
       const fencedBefore = savedFileHashes(fenced);
       const stderrPath = join(fixture.root, "continue.stderr");
       tui = await TmuxSession.create({
-        cmd: `${JSON.stringify(FX_BIN)} --resume last`,
+        cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`,
         cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), stderrPath,
       });
       await tui.waitForComposer(TIMEOUT);
@@ -1341,7 +1341,7 @@ describe("session recovery", () => {
         expect(savedFileHashes(legacy.source)).toEqual(before);
         expect(gateway.requests).toHaveLength(0);
 
-        const sessionsRoot = join(fixture.home, ".fx", "sessions");
+        const sessionsRoot = join(fixture.home, ".junket", "sessions");
         expect(readdirSync(sessionsRoot)).toEqual([legacy.id]);
         // The new store's sessions: none until the legacy one converts, then
         // only it, as no blank session is ever kept.
@@ -1352,7 +1352,7 @@ describe("session recovery", () => {
         for (const [index, args] of [initialArgs, ["--resume", legacy.id], ["-c"]].entries()) {
           const stderrPath = join(fixture.root, `legacy-${index}.stderr`);
           tui = await TmuxSession.create({
-            cmd: [FX_BIN, ...args].map((arg) => JSON.stringify(arg)).join(" "),
+            cmd: [JUNKET_BIN, ...args].map((arg) => JSON.stringify(arg)).join(" "),
             cwd: fixture.workspace, env: legacyGatewayEnv(fixture, gateway), stderrPath,
           });
           if (index === 0 && entry !== "--resume id") {
@@ -1431,7 +1431,7 @@ describe("session recovery", () => {
       expect(gateway.requests).toHaveLength(0);
       expect(gateway.classifierRequests).toHaveLength(0);
       expect(savedFileHashes(legacy.source)).toEqual(before);
-      expect(readdirSync(join(fixture.home, ".fx", "sessions"))).toEqual([legacy.id]);
+      expect(readdirSync(join(fixture.home, ".junket", "sessions"))).toEqual([legacy.id]);
       writeFileSync(legacy.watermarkPath, watermark);
 
       for (const [index, args] of [["--resume", legacy.id], ["--resume", "last"]].entries()) {
@@ -1535,7 +1535,7 @@ describe("session recovery", () => {
       const gateway = startFakeGateway([]);
       try {
         const id = fenced ? "fenced-legacy-fifo" : copyV1Fixture(fixture.home, "plain", 1, fixture.workspace)[0]!;
-        const source = join(fixture.home, ".fx", "sessions", id);
+        const source = join(fixture.home, ".junket", "sessions", id);
         if (fenced) {
           mkdirSync(source, { recursive: true, mode: 0o700 });
           const snapshot = JSON.stringify({
@@ -1577,7 +1577,7 @@ describe("session recovery", () => {
         }
         // Only the new store's folder may appear beside the untouched session,
         // and it holds no session.
-        expect(readdirSync(join(fixture.home, ".fx", "sessions")).filter((name) => name !== "v2"))
+        expect(readdirSync(join(fixture.home, ".junket", "sessions")).filter((name) => name !== "v2"))
           .toEqual([id]);
         expect(existsSync(storeRoot(fixture.home)) ? savedSessionIds(fixture.home) : []).toEqual([]);
       } finally {
@@ -1592,7 +1592,7 @@ describe("session recovery", () => {
     const gateway = startFakeGateway([fakeGatewayFinalText("PARTIAL_RECORD_RECOVERED")]);
     try {
       const [sessionId] = copyV1Fixture(fixture.home, "plain", 1, fixture.workspace) as [string];
-      const eventsPath = join(fixture.home, ".fx", "sessions", sessionId, "events.jsonl");
+      const eventsPath = join(fixture.home, ".junket", "sessions", sessionId, "events.jsonl");
       const committed = readFileSync(eventsPath, "utf8");
       appendFileSync(eventsPath, '{"schema_version":1,"partial-tail"');
 
@@ -1632,7 +1632,7 @@ describe("session recovery", () => {
         const [sessionId] = copyV1Fixture(fixture.home, "plain") as [string];
         const eventsPath = join(
           fixture.home,
-          ".fx",
+          ".junket",
           "sessions",
           sessionId,
           "events.jsonl",
@@ -1680,7 +1680,7 @@ describe("session recovery", () => {
       const [sessionId] = copyV1Fixture(fixture.home, "plain") as [string];
       const eventsPath = join(
         fixture.home,
-        ".fx",
+        ".junket",
         "sessions",
         sessionId,
         "events.jsonl",

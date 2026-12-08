@@ -121,7 +121,7 @@ fn configured_with_name(value: []const u8) ProviderId {
 /// does, on every surface that takes a provider name.
 pub fn parse(value: []const u8) ?ProviderId {
     // The gateway stays nameable in saved settings, durable sessions, and
-    // `FX_PROVIDER` until its variant goes away, so those records keep
+    // `JUNKET_PROVIDER` until its variant goes away, so those records keep
     // reading. Nothing a person picks offers it: `provider_catalog.parse`,
     // the pickers, and the login and logout lists read only that catalog.
     if (std.ascii.eqlIgnoreCase(value, "gateway")) return .gateway;

@@ -71,10 +71,10 @@ const check_share_divisor: i64 = 4;
 /// gh's exit code for a command that needs a sign-in (`gh help exit-codes`).
 const gh_auth_required: u8 = 4;
 
-/// The one deadline for every probe. `FX_TEST_DOCTOR_DEADLINE_MS` shortens it
+/// The one deadline for every probe. `JUNKET_TEST_DOCTOR_DEADLINE_MS` shortens it
 /// for tests; 0 ends it at once, so a test sees every check the limit cuts.
 pub fn deadlineMs() i64 {
-    return parseDeadlineMs(io_mod.getenv("FX_TEST_DOCTOR_DEADLINE_MS"));
+    return parseDeadlineMs(io_mod.getenv("JUNKET_TEST_DOCTOR_DEADLINE_MS"));
 }
 
 fn parseDeadlineMs(raw: ?[]const u8) i64 {
@@ -936,7 +936,7 @@ fn statusFix(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error![]u8 {
 fn configFile(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error![]u8 {
     return switch (s.source) {
         .workspace => alloc.dupe(u8, ".mcp.json"),
-        .profile, .acp => alloc.dupe(u8, profile_paths.displayText("~/.fx/mcp.json")),
+        .profile, .acp => alloc.dupe(u8, profile_paths.displayText("~/.junket/mcp.json")),
         .mod => fmt_rt.allocPrint(alloc, "{s}/mods/{s}/mod.json", .{ profile_paths.displayRoot(), s.mod_name orelse "unknown" }),
     };
 }
@@ -1274,7 +1274,7 @@ test "a server whose name fx mcp would read as an option gets no child and a ren
     try std.testing.expectEqual(@as(usize, 7), checks.items.len);
     try std.testing.expectEqual(CheckStatus.warn, checks.items[0].status);
     try std.testing.expectEqualStrings("-x was not checked: fx mcp show reads a name that starts with \"-\" as an option", checks.items[0].detail);
-    const profile_fix = "rename the server in ~/.fx/mcp.json so its name does not start with \"-\"";
+    const profile_fix = "rename the server in ~/.junket/mcp.json so its name does not start with \"-\"";
     const project_fix = "rename the server in .mcp.json so its name does not start with \"-\"";
     try std.testing.expectEqualStrings(profile_fix, checks.items[0].fix.?);
     try std.testing.expectEqualStrings(project_fix, checks.items[1].fix.?);
@@ -1296,8 +1296,8 @@ test "a server whose name fx mcp would read as an option gets no child and a ren
         .{ .name = "old-sse", .source = .mod, .mod_name = "alpha", .transport = .sse, .state = .unsupported },
     });
     try std.testing.expectEqual(@as(usize, 2), mod_checks.items.len);
-    try std.testing.expectEqualStrings("rename the server in ~/.fx/mods/alpha/mod.json so its name does not start with \"-\"", mod_checks.items[0].fix.?);
-    try std.testing.expectEqualStrings("give old-sse a stdio command or an HTTP URL in ~/.fx/mods/alpha/mod.json", mod_checks.items[1].fix.?);
+    try std.testing.expectEqualStrings("rename the server in ~/.junket/mods/alpha/mod.json so its name does not start with \"-\"", mod_checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("give old-sse a stdio command or an HTTP URL in ~/.junket/mods/alpha/mod.json", mod_checks.items[1].fix.?);
 
     var waiters: std.Io.Group = .init;
     var processes: std.ArrayList(*ProcessProbe) = .empty;

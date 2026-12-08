@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-export const FX_BIN = resolve(import.meta.dirname, "../../zig-out/bin/fx");
+export const JUNKET_BIN = resolve(import.meta.dirname, "../../zig-out/bin/fx");
 export const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
 /** The Codex and Grok client versions this build of fx sends, read from its source. */
@@ -61,7 +61,7 @@ function loadDotEnv(): Record<string, string> {
 export function shouldLoadDotEnv(
   environment: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return environment.FX_E2E_DISABLE_DOTENV !== "1";
+  return environment.JUNKET_E2E_DISABLE_DOTENV !== "1";
 }
 
 const dotEnvVars = shouldLoadDotEnv() ? loadDotEnv() : {};
@@ -191,9 +191,9 @@ export function createEvalHome(): string {
   // Keep eval homes under /tmp so the MCP owner socket stays within macOS's 103-byte Unix address limit.
   const home = mkdtempSync(join("/tmp", HOME_PREFIX));
   try {
-    mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({
         permission_mode: "auto",
         permission: {
@@ -225,7 +225,7 @@ export function buildEvalProcessEnv(
       NO_COLOR: "1",
       HOME: home,
       PATH: process.env.PATH ?? "",
-      FX_MODEL: model,
+      JUNKET_MODEL: model,
       ...own,
     },
     { keepCredentials: true, inherited: { ...dotEnvVars, ...process.env } },
@@ -261,9 +261,9 @@ export async function runEval(
       await setup(workDir);
     }
 
-    if (!existsSync(FX_BIN)) {
+    if (!existsSync(JUNKET_BIN)) {
       throw new Error(
-        `fx binary not found at ${FX_BIN}. Run 'zig build' first.`,
+        `fx binary not found at ${JUNKET_BIN}. Run 'zig build' first.`,
       );
     }
 
@@ -276,7 +276,7 @@ export async function runEval(
       timedOut: boolean;
     }>((resolvePromise) => {
       const env = buildEvalProcessEnv(home, model);
-      const child = nodeSpawn(FX_BIN, args, {
+      const child = nodeSpawn(JUNKET_BIN, args, {
         env,
         cwd: workDir,
         stdio: ["pipe", "pipe", "pipe"],
@@ -579,74 +579,74 @@ export const CREDENTIAL_ENV_KEYS = [
 /// below, and fxChildEnv removes it with the rest of DEFAULT_UNSET_ENV_KEYS,
 /// so an environment that carries it is a copy of process.env, which
 /// TmuxSession refuses (buildTmuxLaunchCommand).
-export const RUNNER_CANARY_ENV_KEY = "FX_TEST_RUNNER_CANARY";
+export const RUNNER_CANARY_ENV_KEY = "JUNKET_TEST_RUNNER_CANARY";
 
 /// Names that a developer's shell, or a long-lived tmux server, can hold and
 /// that must reach a test's fx only when the test sets them itself.
 export const DEFAULT_UNSET_ENV_KEYS = [
   ...CREDENTIAL_ENV_KEYS,
-  "FX_TEST_GATEWAY_CHAT_URL",
-  "FX_TEST_GATEWAY_MODELS_URL",
-  "FX_TEST_GATEWAY_CREDITS_URL",
-  "FX_TEST_VERCEL_API_URL",
-  "FX_TEST_OAUTH_ISSUER_URL",
-  "FX_TEST_CHATGPT_ISSUER_URL",
-  "FX_TEST_CHATGPT_ORIGIN",
-  "FX_TEST_CHATGPT_REVOKE_URL",
-  "FX_TEST_CHATGPT_TOKEN_URL",
-  "FX_TEST_GROK_ISSUER_URL",
-  "FX_TEST_GROK_ORIGIN",
-  "FX_TEST_GROK_REVOKE_URL",
-  "FX_TEST_GROK_TOKEN_URL",
-  "FX_TEST_GROK_USERINFO_URL",
-  "FX_TEST_GEMINI_BASE_URL",
-  "FX_TEST_GOOGLE_AUTH_URL",
-  "FX_TEST_GOOGLE_CLIENT_ID",
-  "FX_TEST_GOOGLE_CLIENT_SECRET",
-  "FX_TEST_GOOGLE_REVOKE_URL",
-  "FX_TEST_GOOGLE_TOKEN_URL",
-  "FX_TEST_OPENAI_CODEX_MODELS_URL",
-  "FX_TEST_OPENAI_CODEX_RESPONSES_URL",
-  "FX_TEST_XAI_GROK_MODALITIES_URL",
-  "FX_TEST_XAI_GROK_MODELS_URL",
-  "FX_TEST_XAI_GROK_RESPONSES_URL",
-  "FX_TEST_SLACK_ORIGIN",
-  "FX_TEST_USAGE_CLOCK_FILE",
-  "FX_PERMISSION_MODE",
+  "JUNKET_TEST_GATEWAY_CHAT_URL",
+  "JUNKET_TEST_GATEWAY_MODELS_URL",
+  "JUNKET_TEST_GATEWAY_CREDITS_URL",
+  "JUNKET_TEST_VERCEL_API_URL",
+  "JUNKET_TEST_OAUTH_ISSUER_URL",
+  "JUNKET_TEST_CHATGPT_ISSUER_URL",
+  "JUNKET_TEST_CHATGPT_ORIGIN",
+  "JUNKET_TEST_CHATGPT_REVOKE_URL",
+  "JUNKET_TEST_CHATGPT_TOKEN_URL",
+  "JUNKET_TEST_GROK_ISSUER_URL",
+  "JUNKET_TEST_GROK_ORIGIN",
+  "JUNKET_TEST_GROK_REVOKE_URL",
+  "JUNKET_TEST_GROK_TOKEN_URL",
+  "JUNKET_TEST_GROK_USERINFO_URL",
+  "JUNKET_TEST_GEMINI_BASE_URL",
+  "JUNKET_TEST_GOOGLE_AUTH_URL",
+  "JUNKET_TEST_GOOGLE_CLIENT_ID",
+  "JUNKET_TEST_GOOGLE_CLIENT_SECRET",
+  "JUNKET_TEST_GOOGLE_REVOKE_URL",
+  "JUNKET_TEST_GOOGLE_TOKEN_URL",
+  "JUNKET_TEST_OPENAI_CODEX_MODELS_URL",
+  "JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL",
+  "JUNKET_TEST_XAI_GROK_MODALITIES_URL",
+  "JUNKET_TEST_XAI_GROK_MODELS_URL",
+  "JUNKET_TEST_XAI_GROK_RESPONSES_URL",
+  "JUNKET_TEST_SLACK_ORIGIN",
+  "JUNKET_TEST_USAGE_CLOCK_FILE",
+  "JUNKET_PERMISSION_MODE",
   // A developer's provider choice would send a test to a login it did not set up.
-  "FX_PROVIDER",
+  "JUNKET_PROVIDER",
   // A developer's routing and reviewer model would beat the ones a test's
   // settings file sets.
-  "FX_PROVIDER_ORDER",
-  "FX_PROVIDER_STRICT",
-  "FX_REVIEW_MODEL",
+  "JUNKET_PROVIDER_ORDER",
+  "JUNKET_PROVIDER_STRICT",
+  "JUNKET_REVIEW_MODEL",
   // The same holds for every other setting fx reads from the environment
-  // (`src/core/config/env_settings.zig`), except FX_SOUND, which
+  // (`src/core/config/env_settings.zig`), except JUNKET_SOUND, which
   // `fxChildEnv` sets to 0 itself.
-  "FX_MODEL",
-  "FX_MAX_AGENT_STEPS",
-  "FX_ULTRAFAST",
-  "FX_AUTO_COMPACT_PERCENT",
-  "FX_THEME",
-  "FX_HOME",
+  "JUNKET_MODEL",
+  "JUNKET_MAX_AGENT_STEPS",
+  "JUNKET_ULTRAFAST",
+  "JUNKET_AUTO_COMPACT_PERCENT",
+  "JUNKET_THEME",
+  "JUNKET_HOME",
   // A developer's terminal recording would start on every test's fx, and the
   // bridge of the fx session that started their tmux server would point
   // `fx mcp call` at that session.
-  "FX_DEBUG_RECORD",
-  "FX_DEBUG_RECORD_SILENT_BANNER",
+  "JUNKET_DEBUG_RECORD",
+  "JUNKET_DEBUG_RECORD_SILENT_BANNER",
   // A developer's review recording would save every test's safety reviews.
-  "FX_DEBUG_REVIEW_RECORD",
-  "FX_RECORD",
-  "FX_RECORD_INPUT",
-  "FX_MCP_CALL_SOCKET",
-  "FX_MCP_CALL_TOKEN",
+  "JUNKET_DEBUG_REVIEW_RECORD",
+  "JUNKET_RECORD",
+  "JUNKET_RECORD_INPUT",
+  "JUNKET_MCP_CALL_SOCKET",
+  "JUNKET_MCP_CALL_TOKEN",
   // The fx session that started a developer's tmux server, the subagent in
   // it, the fx outside that one, or that fx's binary, would reach every
   // test's fx.
-  "FX_SESSION_ID",
-  "FX_AGENT",
-  "FX_PARENT_SESSION_ID",
-  "FX_BIN",
+  "JUNKET_SESSION_ID",
+  "JUNKET_AGENT",
+  "JUNKET_PARENT_SESSION_ID",
+  "JUNKET_BIN",
   // A terminal that supports program resume, such as Rex, gives each shell a
   // token, and every test's fx would then send resume reports with it.
   "OSC7577_TOKEN",
@@ -658,73 +658,73 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   // fx reads its test holds, fault injections, and timing overrides in release
   // builds, so a switch left in the outer shell would change every test's fx.
   // A test that sets one passes it explicitly.
-  "FX_TEST_ACP_COMMIT_FAIL",
-  "FX_TEST_APPROVAL_SCREEN_FAIL",
-  "FX_TEST_AUTH_LOCK_CONTENTION",
-  "FX_TEST_CACHE_WARMING_TTL_MS",
-  "FX_TEST_CLOSER_FINISH_HELD",
-  "FX_TEST_CLOSER_FINISH_RELEASE",
-  "FX_TEST_CANCEL_END_HELD",
-  "FX_TEST_CANCEL_END_RELEASE",
-  "FX_TEST_CANCEL_MARK_SYNCED",
-  "FX_TEST_CANCEL_MARK_DEFERRED",
-  "FX_TEST_COMMAND_INDETERMINATE_AFTER_EXIT",
-  "FX_TEST_COMMAND_OUTPUT_INCOMPLETE_AFTER_EXIT",
-  "FX_TEST_DOCTOR_DEADLINE_MS",
-  "FX_TEST_FAIL_ON_DURABLE_MUTATION",
-  "FX_TEST_SESSION_TOOL_CALLS_FAIL",
-  "FX_TEST_INPUT_LOOP_NETWORK_GUARD",
-  "FX_TEST_INSTANCES",
-  "FX_TEST_MCP_CALL_ROOM_WAIT_MS",
-  "FX_TEST_MCP_CALL_TURN_WAIT_MS",
-  "FX_TEST_MCP_IDLE_MS",
-  "FX_TEST_MONITOR_GAP_MS",
-  "FX_TEST_RECOVERY_RETRY_BUDGET_MS",
-  "FX_TEST_REPORT_DELIVERY_HELD",
-  "FX_TEST_REPORT_DELIVERY_RELEASE",
-  "FX_TEST_REVIEW_RETRY_BUDGET_MS",
-  "FX_TEST_SESSION_FINALIZE_HELD",
-  "FX_TEST_SESSION_FINALIZE_RELEASE",
-  "FX_TEST_SESSION_OPEN_HELD",
-  "FX_TEST_SESSION_OPEN_RELEASE",
-  "FX_TEST_SESSION_WRITE_HELD",
-  "FX_TEST_SESSION_WRITE_RELEASE",
-  "FX_TEST_SHELL_QUIET_NOTICE_MS",
-  "FX_TEST_SHELL_YIELD_HELD",
-  "FX_TEST_SHELL_YIELD_RELEASE",
-  "FX_TEST_SHUTDOWN_RELEASE_HELD",
-  "FX_TEST_SHUTDOWN_RELEASE_RELEASE",
-  "FX_TEST_SKIP_ONBOARDING",
-  "FX_TEST_STEER_YIELD_GRACE_MS",
-  "FX_TEST_SUBAGENT_CLOSE_HELD",
-  "FX_TEST_SUBAGENT_CLOSE_RELEASE",
-  "FX_TEST_SUBAGENT_END_HELD",
-  "FX_TEST_SUBAGENT_END_RELEASE",
-  "FX_TEST_SUBAGENT_PUBLISH_HELD",
-  "FX_TEST_SUBAGENT_PUBLISH_RELEASE",
-  "FX_TEST_SUBAGENT_SETTLE_HELD",
-  "FX_TEST_SUBAGENT_SETTLE_RELEASE",
-  "FX_TEST_SUBAGENT_START_FAIL",
-  "FX_TEST_SUBAGENT_START_HELD",
-  "FX_TEST_SUBAGENT_START_RELEASE",
-  "FX_TEST_SUBAGENT_START_WAIT_MS",
-  "FX_TEST_TERMINAL_BACKEND_CLEANUP_DELAY_MS",
-  "FX_TEST_TERMINAL_COMMAND_BOUNDARY_DELAY_MS",
-  "FX_TEST_TERMINAL_FAIL_CANCELLATION_OPEN",
-  "FX_TEST_TERMINAL_FAIL_SIGNAL_STAGE",
-  "FX_TEST_TERMINAL_WRITE_BARRIER_PATH",
-  "FX_TEST_TERMINAL_WRITE_DELAY_MS",
-  "FX_TEST_WORKSPACE_CAPTURE_START_HELD",
-  "FX_TEST_WORKSPACE_CAPTURE_START_RELEASE",
-  "FX_TEST_WEB_FETCH_DNS_READY",
-  "FX_TEST_WEB_FETCH_DNS_RELEASE",
-  "FX_TEST_GREP_RELEASE",
-  "FX_TEST_HISTORY_SLICE_BYTES",
-  "FX_TEST_ACP_PROMPT_TERMINAL_READY",
-  "FX_TEST_ACP_PROMPT_REAP_READY",
-  "FX_TEST_ACP_PROMPT_RELEASE",
-  "FX_TEST_ACP_PERMISSION_READY",
-  "FX_TEST_ACP_PERMISSION_RELEASE",
+  "JUNKET_TEST_ACP_COMMIT_FAIL",
+  "JUNKET_TEST_APPROVAL_SCREEN_FAIL",
+  "JUNKET_TEST_AUTH_LOCK_CONTENTION",
+  "JUNKET_TEST_CACHE_WARMING_TTL_MS",
+  "JUNKET_TEST_CLOSER_FINISH_HELD",
+  "JUNKET_TEST_CLOSER_FINISH_RELEASE",
+  "JUNKET_TEST_CANCEL_END_HELD",
+  "JUNKET_TEST_CANCEL_END_RELEASE",
+  "JUNKET_TEST_CANCEL_MARK_SYNCED",
+  "JUNKET_TEST_CANCEL_MARK_DEFERRED",
+  "JUNKET_TEST_COMMAND_INDETERMINATE_AFTER_EXIT",
+  "JUNKET_TEST_COMMAND_OUTPUT_INCOMPLETE_AFTER_EXIT",
+  "JUNKET_TEST_DOCTOR_DEADLINE_MS",
+  "JUNKET_TEST_FAIL_ON_DURABLE_MUTATION",
+  "JUNKET_TEST_SESSION_TOOL_CALLS_FAIL",
+  "JUNKET_TEST_INPUT_LOOP_NETWORK_GUARD",
+  "JUNKET_TEST_INSTANCES",
+  "JUNKET_TEST_MCP_CALL_ROOM_WAIT_MS",
+  "JUNKET_TEST_MCP_CALL_TURN_WAIT_MS",
+  "JUNKET_TEST_MCP_IDLE_MS",
+  "JUNKET_TEST_MONITOR_GAP_MS",
+  "JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS",
+  "JUNKET_TEST_REPORT_DELIVERY_HELD",
+  "JUNKET_TEST_REPORT_DELIVERY_RELEASE",
+  "JUNKET_TEST_REVIEW_RETRY_BUDGET_MS",
+  "JUNKET_TEST_SESSION_FINALIZE_HELD",
+  "JUNKET_TEST_SESSION_FINALIZE_RELEASE",
+  "JUNKET_TEST_SESSION_OPEN_HELD",
+  "JUNKET_TEST_SESSION_OPEN_RELEASE",
+  "JUNKET_TEST_SESSION_WRITE_HELD",
+  "JUNKET_TEST_SESSION_WRITE_RELEASE",
+  "JUNKET_TEST_SHELL_QUIET_NOTICE_MS",
+  "JUNKET_TEST_SHELL_YIELD_HELD",
+  "JUNKET_TEST_SHELL_YIELD_RELEASE",
+  "JUNKET_TEST_SHUTDOWN_RELEASE_HELD",
+  "JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE",
+  "JUNKET_TEST_SKIP_ONBOARDING",
+  "JUNKET_TEST_STEER_YIELD_GRACE_MS",
+  "JUNKET_TEST_SUBAGENT_CLOSE_HELD",
+  "JUNKET_TEST_SUBAGENT_CLOSE_RELEASE",
+  "JUNKET_TEST_SUBAGENT_END_HELD",
+  "JUNKET_TEST_SUBAGENT_END_RELEASE",
+  "JUNKET_TEST_SUBAGENT_PUBLISH_HELD",
+  "JUNKET_TEST_SUBAGENT_PUBLISH_RELEASE",
+  "JUNKET_TEST_SUBAGENT_SETTLE_HELD",
+  "JUNKET_TEST_SUBAGENT_SETTLE_RELEASE",
+  "JUNKET_TEST_SUBAGENT_START_FAIL",
+  "JUNKET_TEST_SUBAGENT_START_HELD",
+  "JUNKET_TEST_SUBAGENT_START_RELEASE",
+  "JUNKET_TEST_SUBAGENT_START_WAIT_MS",
+  "JUNKET_TEST_TERMINAL_BACKEND_CLEANUP_DELAY_MS",
+  "JUNKET_TEST_TERMINAL_COMMAND_BOUNDARY_DELAY_MS",
+  "JUNKET_TEST_TERMINAL_FAIL_CANCELLATION_OPEN",
+  "JUNKET_TEST_TERMINAL_FAIL_SIGNAL_STAGE",
+  "JUNKET_TEST_TERMINAL_WRITE_BARRIER_PATH",
+  "JUNKET_TEST_TERMINAL_WRITE_DELAY_MS",
+  "JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD",
+  "JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE",
+  "JUNKET_TEST_WEB_FETCH_DNS_READY",
+  "JUNKET_TEST_WEB_FETCH_DNS_RELEASE",
+  "JUNKET_TEST_GREP_RELEASE",
+  "JUNKET_TEST_HISTORY_SLICE_BYTES",
+  "JUNKET_TEST_ACP_PROMPT_TERMINAL_READY",
+  "JUNKET_TEST_ACP_PROMPT_REAP_READY",
+  "JUNKET_TEST_ACP_PROMPT_RELEASE",
+  "JUNKET_TEST_ACP_PERMISSION_READY",
+  "JUNKET_TEST_ACP_PERMISSION_RELEASE",
   RUNNER_CANARY_ENV_KEY,
   // The tmux server and pane of the shell that ran the tests. An fx started
   // with them runs tmux commands on that server, such as the history clear
@@ -741,10 +741,10 @@ export const PANE_OWN_ENV_KEYS: readonly string[] = ["TMUX", "TMUX_PANE"];
 process.env[RUNNER_CANARY_ENV_KEY] = "1";
 
 /// How a test changes the environment it starts fx with: each name of
-/// `DEFAULT_UNSET_ENV_KEYS` removed, `FX_SOUND=0`, then `own` on top, so each
+/// `DEFAULT_UNSET_ENV_KEYS` removed, `JUNKET_SOUND=0`, then `own` on top, so each
 /// key the caller sets, even one on that list, reaches fx as given, and a key
 /// it sets to `undefined` is removed. A test never plays sound unless it sets
-/// `FX_SOUND` itself: fx plays host audio through afplay on macOS even when
+/// `JUNKET_SOUND` itself: fx plays host audio through afplay on macOS even when
 /// its output goes to pipes. With `keepCredentials` the inherited credentials
 /// stay, for runs on the developer's own key, such as evals and live tests.
 /// `fxChildEnv` applies the changes to a process's environment, and
@@ -754,7 +754,7 @@ export function fxEnvChanges(
   options: { keepCredentials?: boolean } = {},
 ): { unset: string[]; set: Record<string, string> } {
   const kept = new Set<string>(options.keepCredentials ? CREDENTIAL_ENV_KEYS : []);
-  const set: Record<string, string> = { FX_SOUND: "0" };
+  const set: Record<string, string> = { JUNKET_SOUND: "0" };
   const unset = new Set<string>(DEFAULT_UNSET_ENV_KEYS.filter((key) => !kept.has(key)));
   for (const [key, value] of Object.entries(own)) {
     if (value === undefined) {
@@ -784,7 +784,7 @@ export function fxChildEnv(
 /// `-u NAME ... NAME=value ...`, each one quoted for the shell. A pane starts
 /// from the tmux server's environment, not from the client that asked for
 /// it, so a server that runs already, such as a developer's with
-/// `FX_SOUND=max`, would give the pane its own values without them.
+/// `JUNKET_SOUND=max`, would give the pane its own values without them.
 export function fxPaneEnvArgs(own: Record<string, string | undefined> = {}): string[] {
   const changes = fxEnvChanges(own);
   const kept = (key: string) => PANE_OWN_ENV_KEYS.includes(key) && !Object.prototype.hasOwnProperty.call(own, key);
@@ -810,8 +810,8 @@ export async function runFx(
     processSnapshot?: boolean;
   } = {},
 ): Promise<FxRunResult> {
-  if (!existsSync(FX_BIN)) {
-    throw new Error(`fx binary not found at ${FX_BIN}. Run 'zig build' first.`);
+  if (!existsSync(JUNKET_BIN)) {
+    throw new Error(`fx binary not found at ${JUNKET_BIN}. Run 'zig build' first.`);
   }
 
   const { cwd, timeoutMs = 15_000 } = opts;
@@ -830,7 +830,7 @@ export async function runFx(
         env[key] = value;
       }
     }
-    const child = nodeSpawn(FX_BIN, args, {
+    const child = nodeSpawn(JUNKET_BIN, args, {
       env,
       cwd: cwd ?? REPO_ROOT,
       stdio: ["pipe", "pipe", "pipe"],

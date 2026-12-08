@@ -65,9 +65,9 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Applies the profile's theme when it differs from the one showing.
-        /// `FX_THEME` wins over the setting, as it does when fx starts.
+        /// `JUNKET_THEME` wins over the setting, as it does when fx starts.
         fn followSettings(app: *App) !void {
-            if (io_mod.getenv("FX_THEME")) |value| if (value.len > 0) return;
+            if (io_mod.getenv("JUNKET_THEME")) |value| if (value.len > 0) return;
             const home = io_mod.homeDir() orelse return;
             const state = &app.theme_sync;
             const stamp = try profile_shortcuts.stampOf(app.alloc, home);
@@ -173,12 +173,12 @@ test "the settings theme reads only the theme key, and nothing from an unreadabl
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
     try std.testing.expect(try readSettingsTheme(alloc, home) == null);
-    try tmp.dir.createDirPath(io, ".fx");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/settings.json", .data = "{\"theme\":\"cursor-dark\",\"fast_mode\":true}" });
+    try tmp.dir.createDirPath(io, ".junket");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/settings.json", .data = "{\"theme\":\"cursor-dark\",\"fast_mode\":true}" });
     const theme = (try readSettingsTheme(alloc, home)).?;
     defer alloc.free(theme);
     try std.testing.expectEqualStrings("cursor-dark", theme);
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/settings.json", .data = "{\"theme\":" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/settings.json", .data = "{\"theme\":" });
     try std.testing.expect(try readSettingsTheme(alloc, home) == null);
 }
 
@@ -189,8 +189,8 @@ test "a settings theme this fx does not have says so once while the file stays t
     const io = io_mod.getIo();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io, ".fx");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/settings.json", .data = "{\"theme\":\"nope\"}" });
+    try tmp.dir.createDirPath(io, ".junket");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/settings.json", .data = "{\"theme\":\"nope\"}" });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);

@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { processAlive } from "./process-alive";
 import { Profile } from "./shell-sessions";
 import { fakeGatewayFinalText, fakeGatewayToolCall, tmuxAvailable } from "./tmux-helpers";
@@ -25,7 +25,7 @@ function openGate(profile: Profile) {
   writeFileSync(join(profile.workspace, "go"), "");
 }
 
-function scenario(name: string, body: (profile: Profile) => Promise<void>, bin: string = FX_BIN) {
+function scenario(name: string, body: (profile: Profile) => Promise<void>, bin: string = JUNKET_BIN) {
   test.skipIf(!tmuxAvailable())(name, async () => {
     const profile = new Profile(name.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 32), bin);
     let passed = false;
@@ -39,7 +39,7 @@ function scenario(name: string, body: (profile: Profile) => Promise<void>, bin: 
   }, TIMEOUT);
 }
 
-const TRACED = { FX_TRACE_SCOPES: "wiring,monitor" };
+const TRACED = { JUNKET_TRACE_SCOPES: "wiring,monitor" };
 // The monitor tool is an experiment, off unless the profile turns it on.
 const ON = { experimental: { monitor: true } };
 
@@ -105,7 +105,7 @@ function monitorRequests(profile: Profile): string[] {
 
 for (const enabled of [false, true]) {
   test.skipIf(!tmuxAvailable())(`the monitor tool is ${enabled ? "offered with" : "absent without"} experimental.monitor`, async () => {
-    const profile = new Profile(`flag-${enabled ? "on" : "off"}`, FX_BIN);
+    const profile = new Profile(`flag-${enabled ? "on" : "off"}`, JUNKET_BIN);
     let passed = false;
     try {
       // A fresh profile has no setting at all: that is the default.
@@ -120,7 +120,7 @@ for (const enabled of [false, true]) {
       // Off, nothing of a monitor ran or was kept.
       if (!enabled) {
         expect(monitorTrace(profile, "event=")).toHaveLength(0);
-        expect(existsSync(join(profile.home, ".fx", "monitors"))).toBe(false);
+        expect(existsSync(join(profile.home, ".junket", "monitors"))).toBe(false);
       }
       passed = true;
     } finally {
@@ -253,7 +253,7 @@ async function waitFor(done: () => boolean, what: string, timeoutMs = 20_000) {
 const QUIET = "echo $$ > pid.txt; sleep 600";
 
 function recordPath(profile: Profile, id: string): string {
-  return join(profile.home, ".fx", "monitors", `${id}.json`);
+  return join(profile.home, ".junket", "monitors", `${id}.json`);
 }
 
 function pidOf(profile: Profile): number {
@@ -341,7 +341,7 @@ for (const [name, settings, listed] of [
   ["with the experiment on", { ...ON, tool_placement: { monitor: "toolbox" } }, true],
 ] as const) {
   test.skipIf(!tmuxAvailable())(`toolbox placement lists the monitor tool only where it is offered: ${name}`, async () => {
-    const profile = new Profile(`toolbox-${listed ? "on" : name.length}`, FX_BIN);
+    const profile = new Profile(`toolbox-${listed ? "on" : name.length}`, JUNKET_BIN);
     let passed = false;
     try {
       profile.settings(settings);
@@ -354,7 +354,7 @@ for (const [name, settings, listed] of [
       ]);
       // Deny rules apply in auto mode; full access, the profile's default,
       // ignores them by design.
-      const shell = await profile.launch({ env: { ...TRACED, FX_PERMISSION_MODE: "auto" } });
+      const shell = await profile.launch({ env: { ...TRACED, JUNKET_PERMISSION_MODE: "auto" } });
       await shell.session.sendText("Say hello.");
       await shell.session.waitForText("HELLO_TOOLBOX", 30_000);
       const menu = toolboxMenu(profile);
@@ -376,7 +376,7 @@ for (const [name, settings, listed] of [
 }
 
 test.skipIf(!tmuxAvailable())("a monitor start through toolbox is refused by a bash deny rule, as a shell run is", async () => {
-  const profile = new Profile("toolbox-bash-deny", FX_BIN);
+  const profile = new Profile("toolbox-bash-deny", JUNKET_BIN);
   let passed = false;
   try {
     profile.settings({ ...ON, tool_placement: { monitor: "toolbox" }, permission: { bash: "deny" } });
@@ -384,7 +384,7 @@ test.skipIf(!tmuxAvailable())("a monitor start through toolbox is refused by a b
       () => fakeGatewayToolCall("run_start", "toolbox", { run: "monitor", arguments: { action: "start", command: POLLER, label: "poller" } }),
       () => fakeGatewayFinalText("START_TRIED"),
     ]);
-    const shell = await profile.launch({ env: { ...TRACED, FX_PERMISSION_MODE: "auto" } });
+    const shell = await profile.launch({ env: { ...TRACED, JUNKET_PERMISSION_MODE: "auto" } });
     await shell.session.sendText("Start it.");
     await shell.session.waitForText("START_TRIED", 30_000);
     expect(existsSync(join(profile.workspace, "pid.txt"))).toBe(false);
@@ -404,7 +404,7 @@ scenario("a monitor start asks like a shell run, and a refused start runs nothin
     () => fakeGatewayToolCall("m2", "monitor", { action: "start", command: QUIET, label: "job" }),
     () => fakeGatewayFinalText("START_ALLOWED"),
   ]);
-  const shell = await profile.launch({ env: { ...TRACED, FX_PERMISSION_MODE: "ask" } });
+  const shell = await profile.launch({ env: { ...TRACED, JUNKET_PERMISSION_MODE: "ask" } });
   await shell.session.sendText("Watch the job.");
   const pane = await shell.session.waitForText("Would you like to run the following command?", 30_000);
   // The prompt shows the command, as it does for the shell tool.
@@ -529,7 +529,7 @@ scenario("a blocked agent gets the newest twenty events, a count of the rest, an
     () => fakeGatewayFinalText("BLOCK_DONE"),
     () => fakeGatewayFinalText("SAW_DIGEST"),
   ]);
-  const shell = await profile.launch({ env: { ...TRACED, FX_PERMISSION_MODE: "ask", FX_TEST_MONITOR_GAP_MS: "200" } });
+  const shell = await profile.launch({ env: { ...TRACED, JUNKET_PERMISSION_MODE: "ask", JUNKET_TEST_MONITOR_GAP_MS: "200" } });
   await shell.session.sendText("Watch the fast poller.");
   await shell.session.waitForText("Would you like to run the following command?", 30_000);
   await shell.session.sendKeys("1");

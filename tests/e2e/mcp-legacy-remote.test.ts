@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   LEGACY_REMOTE_TOOL_RESULT,
   startLegacyStreamableHttpFixture,
@@ -71,14 +71,14 @@ function createRoot(
   cleanupRoot = root;
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -103,13 +103,13 @@ function fixtureEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-legacy-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_PERMISSION_MODE: "auto",
-    FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_TRACE_LOG: root.traceLogPath,
-    FX_TRACE_SCOPES: "mcp",
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_TRACE_LOG: root.traceLogPath,
+    JUNKET_TRACE_SCOPES: "mcp",
   };
 }
 
@@ -468,7 +468,7 @@ describe("version-scoped legacy MCP remote transports", () => {
           const openPath = join(fakeBin, name);
           writeFileSync(
             openPath,
-            "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$FX_E2E_OPEN_LOG\"\nexit 0\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$JUNKET_E2E_OPEN_LOG\"\nexit 0\n",
           );
           chmodSync(openPath, 0o755);
         }
@@ -490,7 +490,7 @@ describe("version-scoped legacy MCP remote transports", () => {
           env: {
             ...fixtureEnv(root, gateway),
             PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
-            FX_E2E_OPEN_LOG: openLog,
+            JUNKET_E2E_OPEN_LOG: openLog,
           },
         });
 
@@ -678,7 +678,7 @@ describe("version-scoped legacy MCP remote transports", () => {
   test("Streamable HTTP gives the grace of an unreadable event with no id to the call on its stream alone", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_sse_other_stream" });
     const root = createRoot("refused-sse-two-streams", "http", streamable.url, 300_000);
-    const call = (text: string) => `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"${text}"}' > ${text}.out 2> ${text}.err`;
+    const call = (text: string) => `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"${text}"}' > ${text}.out 2> ${text}.err`;
     const command = [
       `${call("slow")} & slow=$!`,
       `${call("noisy")}; echo "noisy exit=$?"; cat noisy.err`,
@@ -1023,7 +1023,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       ).toBe(true);
 
       await tui.sendText("/mcp remove fixture");
-      await tui.waitForText("Removed fixture from ~/.fx/mcp.json.", 10_000);
+      await tui.waitForText("Removed fixture from ~/.junket/mcp.json.", 10_000);
       const deleteDeadline = Date.now() + 10_000;
       while (streamable.deleteCalls === 0 && Date.now() < deleteDeadline) {
         await Bun.sleep(25);

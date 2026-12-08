@@ -15,7 +15,7 @@ Today Junket is fx plus three changes. Nothing here is finished, and the parts t
 
 | Area | Today | Target |
 |---|---|---|
-| Binary and profile | still `fx` and `~/.fx` | `junket` and `~/.junket` |
+| Binary and profile | still `fx` and `~/.junket` | `junket` and `~/.junket` |
 | Credential seam | a custom connection's sign-in helper may print a `base_url` that rotates with its token | a provider bundle that hands out a short-lived key for a short-lived host |
 | CI | one Linux workflow: a changed-path job, a checks job, three unit-test shards, and a gate | same, with the rest of the gates rebuilt as they are needed |
 | Network traffic | fx's own, mapped call by call in `docs/research/V1-network-calls.md` | the model request and nothing else |

@@ -477,11 +477,11 @@ pub const ProfileStore = struct {
     process_provider: process_provider_mod.Provider,
     sessions_dir: io_mod.VerifiedDir,
     display_sessions_path: []u8,
-    /// `~/.fx`, kept open to reach the folders v2 sessions keep terminal
-    /// state in, in v1's layout: `~/.fx/terminal/{id}` (D45), or the side
+    /// `~/.junket`, kept open to reach the folders v2 sessions keep terminal
+    /// state in, in v1's layout: `~/.junket/terminal/{id}` (D45), or the side
     /// folder of a session not moved yet (D27, D47).
     fx_dir: io_mod.VerifiedDir,
-    /// `~/.fx/terminal` and `~/.fx/session-files`, as `outside_roots`.
+    /// `~/.junket/terminal` and `~/.junket/session-files`, as `outside_roots`.
     display_outside_paths: [outside_roots.len][]u8,
     options: Options,
     mutex: std.Io.Mutex = .init,
@@ -492,7 +492,7 @@ pub const ProfileStore = struct {
     /// (`tests/tla/terminal/TerminalLifecycle.tla` `NoIndexBeforeStartReturns`).
     starting: std.ArrayList([]u8) = .empty,
 
-    /// The folder above FX_HOME could not be opened. A link to nothing is
+    /// The folder above JUNKET_HOME could not be opened. A link to nothing is
     /// refused as NotDir, as the session store refuses it; a folder that is
     /// not there stays FileNotFound, since this store does not make parents.
     fn missingParentError(parent: []const u8) error{ NotDir, FileNotFound } {
@@ -515,7 +515,7 @@ pub const ProfileStore = struct {
         options: Options,
     ) !ProfileStore {
         try options.validate();
-        // The folder above FX_HOME may be a link, as macOS's /tmp is, so it is
+        // The folder above JUNKET_HOME may be a link, as macOS's /tmp is, so it is
         // followed; fx's own folders below it still refuse links (D67).
         const parent = profile_paths.rootParent(home);
         var home_dir = io_mod.VerifiedDir{
@@ -712,13 +712,13 @@ pub const ProfileStore = struct {
     };
 
     /// Where v2 sessions keep terminal state outside the session manager,
-    /// in order: `~/.fx/terminal` (D45), then side folders not moved yet
+    /// in order: `~/.junket/terminal` (D45), then side folders not moved yet
     /// (D27, D47). A new owner folder is made only in the first.
     const outside_roots = [_][]const u8{ profile_paths.terminal_dir_name, profile_paths.session_files_dir_name };
 
     /// The folder an owner keeps its terminal state in: its v1 session
     /// folder, or a v2 session's folder outside the manager. `create` makes
-    /// `~/.fx/terminal/{id}` (`0700`) when the owner has none.
+    /// `~/.junket/terminal/{id}` (`0700`) when the owner has none.
     fn open_owner(self: *ProfileStore, owner_session_id: []const u8, create: bool) !OwnerFolder {
         const zio = io_mod.getIo();
         const options: std.Io.Dir.OpenOptions = .{ .iterate = true, .follow_symlinks = false };
@@ -750,7 +750,7 @@ pub const ProfileStore = struct {
         return .{ .dir = made.dir, .display_path = try session_layout.sessionDirPath(self.alloc, self.display_outside_paths[0], owner_session_id) };
     }
 
-    /// `~/.fx/{root_name}`, or null when nothing has made it yet. Opened
+    /// `~/.junket/{root_name}`, or null when nothing has made it yet. Opened
     /// for each use: it can appear after this store opened.
     fn open_outside_root(self: *ProfileStore, root_name: []const u8, create: bool) !?io_mod.VerifiedDir {
         if (create) return try io_mod.openOrCreateVerifiedPrivateDir(&self.fx_dir, root_name);
@@ -1395,11 +1395,11 @@ pub const RecoveredList = struct {
 };
 
 /// `Record.host_identity` names the fx process instance that owns a terminal:
-/// `fx-process-v1/<instance>/<pid>/<start token>`. The instance is random per
+/// `junket-process-v1/<instance>/<pid>/<start token>`. The instance is random per
 /// process, and the pid and start token prove whether that process still runs.
 /// Records written by the retired terminal host daemon hold a bare instance id
 /// instead and are judged by their terminal process.
-const owner_identity_prefix = "fx-process-v1/";
+const owner_identity_prefix = "junket-process-v1/";
 const owner_instance_hex_len = 32;
 
 pub const max_owner_identity_bytes = owner_identity_prefix.len +
@@ -5999,7 +5999,7 @@ fn testSignalProcess(
 test "a v2 session's terminal folder owns its terminal state, an unmoved side folder still counts, and every scan sees each owner once (D45)" {
     var fixture = try TestStoreFixture.init(std.testing.allocator, .{});
     defer fixture.deinit();
-    var root = io_mod.VerifiedDir{ .dir = try fixture.tmp.dir.openDir(std.testing.io, ".fx", .{ .iterate = true, .follow_symlinks = false }) };
+    var root = io_mod.VerifiedDir{ .dir = try fixture.tmp.dir.openDir(std.testing.io, ".junket", .{ .iterate = true, .follow_symlinks = false }) };
     defer root.close();
     // Made after the store opened: an older session's side folder (D27),
     // and one that also has a v1 folder.
@@ -6010,7 +6010,7 @@ test "a v2 session's terminal folder owns its terminal state, an unmoved side fo
         owner.close();
     }
 
-    // Only a new terminal makes a v2 owner's folder, in ~/.fx/terminal.
+    // Only a new terminal makes a v2 owner's folder, in ~/.junket/terminal.
     try std.testing.expectError(error.FileNotFound, fixture.profile.open_capability("v2-new-owner", false, false));
     try std.testing.expectError(error.FileNotFound, root.dir.statFile(std.testing.io, profile_paths.terminal_dir_name, .{}));
     var made = try fixture.profile.open_capability("v2-new-owner", false, true);
@@ -6085,7 +6085,7 @@ const TestStoreFixture = struct {
             .{ .iterate = true, .follow_symlinks = false },
         ) };
         defer root.close();
-        var fx = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".fx");
+        var fx = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".junket");
         defer fx.close();
         var sessions = try io_mod.openOrCreateVerifiedPrivateDir(&fx, "sessions");
         defer sessions.close();
@@ -6266,7 +6266,7 @@ fn test_persistence() contracts.StartPersistence {
     };
 }
 
-test "a symlink above FX_HOME is followed, and the profile store makes its folders under the real folder" {
+test "a symlink above JUNKET_HOME is followed, and the profile store makes its folders under the real folder" {
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const io = io_mod.getIo();
@@ -6285,7 +6285,7 @@ test "a symlink above FX_HOME is followed, and the profile store makes its folde
     sessions.close(io);
 }
 
-test "a link at FX_HOME's own folder is refused, a link to nothing above FX_HOME is NotDir, and a missing folder above it is FileNotFound" {
+test "a link at JUNKET_HOME's own folder is refused, a link to nothing above JUNKET_HOME is NotDir, and a missing folder above it is FileNotFound" {
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const io = io_mod.getIo();
@@ -6723,7 +6723,7 @@ test "owner identities round trip and reject malformed text" {
     var buffer: [max_owner_identity_bytes]u8 = undefined;
     const text = try formatOwnerIdentity(&buffer, text_utils.repeat("c", 32), 77, token);
     try std.testing.expectEqualStrings(
-        "fx-process-v1/" ++ text_utils.repeat("c", 32) ++ "/77/linux:00112233445566778899aabbccddeeff:12345",
+        "junket-process-v1/" ++ text_utils.repeat("c", 32) ++ "/77/linux:00112233445566778899aabbccddeeff:12345",
         text,
     );
     const parsed = parse_owner_identity(text).?;
@@ -6734,8 +6734,8 @@ test "owner identities round trip and reject malformed text" {
         formatOwnerIdentity(&buffer, "short", 77, token),
     );
     try std.testing.expect(parse_owner_identity("0123456789abcdef0123456789abcdef") == null);
-    try std.testing.expect(parse_owner_identity("fx-process-v1/" ++ text_utils.repeat("c", 32) ++ "/x/linux:00112233445566778899aabbccddeeff:1") == null);
-    try std.testing.expect(parse_owner_identity("fx-process-v1/" ++ text_utils.repeat("c", 32) ++ "/77/not-a-token") == null);
+    try std.testing.expect(parse_owner_identity("junket-process-v1/" ++ text_utils.repeat("c", 32) ++ "/x/linux:00112233445566778899aabbccddeeff:1") == null);
+    try std.testing.expect(parse_owner_identity("junket-process-v1/" ++ text_utils.repeat("c", 32) ++ "/77/not-a-token") == null);
 }
 
 fn recovered_session_index(

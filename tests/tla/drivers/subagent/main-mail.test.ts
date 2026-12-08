@@ -7,11 +7,11 @@
 // of the model and keeps its rules (MainMailTrace.tla).
 //
 //   bun test ./tests/tla/drivers/subagent/main-mail.test.ts
-//   FX_TLA_MAIL_RANDOM=20 FX_TLA_MAIL_SEED=7   adds 20 random walks
-//   FX_TLA_MAIL_STRESS=64                      adds a walk with 64 subagents whose reports join one turn, then
+//   JUNKET_TLA_MAIL_RANDOM=20 JUNKET_TLA_MAIL_SEED=7   adds 20 random walks
+//   JUNKET_TLA_MAIL_STRESS=64                      adds a walk with 64 subagents whose reports join one turn, then
 //                                              a turn that lists them all; it logs the list's size and build time
-//   FX_TLA_REPEAT=3                            runs each walk 3 times
-//   FX_TLA_BIN=<binary>                        drives another build
+//   JUNKET_TLA_REPEAT=3                            runs each walk 3 times
+//   JUNKET_TLA_BIN=<binary>                        drives another build
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -217,9 +217,9 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
   const works = new Map<string, number>();
   const held = new Map<string, (response: Response) => void>();
@@ -275,15 +275,15 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-main-mail-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: fakeModel,
-      FX_MAX_AGENT_STEPS: "0",
-      FX_SOUND: "0",
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "worker,mailbox,subagent",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: fakeModel,
+      JUNKET_MAX_AGENT_STEPS: "0",
+      JUNKET_SOUND: "0",
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "worker,mailbox,subagent",
     }),
     stdin: "ignore",
     stdout: "pipe",
@@ -429,9 +429,9 @@ async function runAndCheck(walk: Walk, repeat: number): Promise<Result> {
   return result;
 }
 
-const random = Number(process.env.FX_TLA_MAIL_RANDOM ?? "0");
-const seed = Number(process.env.FX_TLA_MAIL_SEED ?? "1");
-const stress = Number(process.env.FX_TLA_MAIL_STRESS ?? "0");
+const random = Number(process.env.JUNKET_TLA_MAIL_RANDOM ?? "0");
+const seed = Number(process.env.JUNKET_TLA_MAIL_SEED ?? "1");
+const stress = Number(process.env.JUNKET_TLA_MAIL_STRESS ?? "0");
 const walks = [...WALKS, ...Array.from({ length: random }, (_, i) => randomWalk(seed + i))];
 
 for (const walk of walks) {

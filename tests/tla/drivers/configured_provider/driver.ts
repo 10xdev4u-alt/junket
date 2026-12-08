@@ -254,7 +254,7 @@ async function runSession(fixtures: any, id: string, def: Definition, configured
     f.save();
     const child = Bun.spawn([binary, "ask", "--json", "--no-save", "Read note.txt"], {
       cwd: f.workspace,
-      env: testEnvironment({ HOME: f.home, FX_MAX_AGENT_STEPS: String(steps), NO_COLOR: "1" }),
+      env: testEnvironment({ HOME: f.home, JUNKET_MAX_AGENT_STEPS: String(steps), NO_COLOR: "1" }),
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const timer = setTimeout(() => child.kill(9), script.length > 50 ? 600_000 : 60_000);
@@ -428,17 +428,17 @@ async function runCatalog(id: string, fetch: Record<string, boolean>, selected: 
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   const providers = Object.fromEntries(CONNS.map((conn) => [conn, {
     protocol: "openai-chat-completions",
     base_url: `http://127.0.0.1:${host.port}/${conn}/v1`,
-    auth: { type: "bearer", env: `FX_TEST_TOKEN_${conn.toUpperCase()}` },
+    auth: { type: "bearer", env: `JUNKET_TEST_TOKEN_${conn.toUpperCase()}` },
     fetch_models: fetch[conn],
     timeouts: { connect_ms: 2000, first_response_ms: 300 },
     model_metadata: { [`${conn}-declared`]: { context_window: 32768 } },
   }]));
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({
     provider: selected, providers,
     models: Object.fromEntries(CONNS.map((conn) => [conn, `${conn}-declared`])),
   }));
@@ -446,7 +446,7 @@ async function runCatalog(id: string, fetch: Record<string, boolean>, selected: 
     const started = performance.now();
     const child = Bun.spawn([binary, "models", "--json"], {
       cwd: workspace,
-      env: testEnvironment({ HOME: home, FX_TEST_TOKEN_A: "token-a", FX_TEST_TOKEN_B: "token-b", NO_COLOR: "1" }),
+      env: testEnvironment({ HOME: home, JUNKET_TEST_TOKEN_A: "token-a", JUNKET_TEST_TOKEN_B: "token-b", NO_COLOR: "1" }),
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const timer = setTimeout(() => child.kill(9), 30_000);
@@ -564,16 +564,16 @@ function connectionOf(binding: Binding, port: number, other: boolean): Record<st
   return {
     protocol: binding.protocol,
     base_url: `http://127.0.0.1:${port}/${binding.url}/v1`,
-    auth: binding.auth === "key" ? { type: "bearer", env: "FX_TEST_TOKEN_RESUME" } : { type: "none" },
+    auth: binding.auth === "key" ? { type: "bearer", env: "JUNKET_TEST_TOKEN_RESUME" } : { type: "none" },
     model_metadata: { m: { context_window: 32768, max_output_tokens: 1024 } },
-    ...(other ? { timeouts: { stall_ms: 60000 }, headers: { "X-Org": { env: "FX_TEST_ORG" } } } : {}),
+    ...(other ? { timeouts: { stall_ms: 60000 }, headers: { "X-Org": { env: "JUNKET_TEST_ORG" } } } : {}),
   };
 }
 
 async function runFxJson(args: string[], cwd: string, home: string): Promise<{ exit: number; error: string | null; session: string | null; tail: string }> {
   const child = Bun.spawn([binary, ...args], {
     cwd,
-    env: testEnvironment({ HOME: home, FX_TEST_TOKEN_RESUME: "resume-token", FX_TEST_ORG: "org", NO_COLOR: "1" }),
+    env: testEnvironment({ HOME: home, JUNKET_TEST_TOKEN_RESUME: "resume-token", JUNKET_TEST_ORG: "org", NO_COLOR: "1" }),
     stdin: "ignore", stdout: "pipe", stderr: "pipe",
   });
   const timer = setTimeout(() => child.kill(9), 60_000);
@@ -608,9 +608,9 @@ async function runResume(id: string, saved: Binding, edit: ResumeEdit, scratch: 
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  const settingsPath = join(home, ".fx", "settings.json");
+  const settingsPath = join(home, ".junket", "settings.json");
   // A removed connection leaves another one selected, so the resume itself,
   // not the settings, finds it gone.
   const write = (binding: Binding | null, other: boolean) => writeFileSync(settingsPath, JSON.stringify({
@@ -1451,7 +1451,7 @@ async function runAuth(fixtures: any, scenario: AuthScenario, out: string): Prom
 
     const child = Bun.spawn([binary, "ask", "--json", "--no-save", "Read note.txt"], {
       cwd: f.workspace,
-      env: testEnvironment({ HOME: f.home, FX_SOUND: "0", NO_COLOR: "1" }),
+      env: testEnvironment({ HOME: f.home, JUNKET_SOUND: "0", NO_COLOR: "1" }),
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const timer = setTimeout(() => child.kill(9), scenario.timeout_ms ?? 30_000);

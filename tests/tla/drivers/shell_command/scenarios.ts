@@ -139,7 +139,7 @@ export function interpret(body: string, sid: string | null): Pick<ObservedCall, 
 
 function sessionResults(home: string, killed: boolean): Map<string, string> {
   const results = new Map<string, string>();
-  const root = join(home, ".fx", "sessions", "v2");
+  const root = join(home, ".junket", "sessions", "v2");
   for (const id of existsSync(root) ? readdirSync(root) : []) {
     const log = join(root, id, "log.jsonl");
     if (!existsSync(log)) continue;
@@ -162,7 +162,7 @@ export async function runTurn(ctx: RunContext, spec: TurnSpec): Promise<Observed
   const slug = spec.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
   const root = mkdtempSync(join(ctx.artifacts, `${slug}-`));
   const home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd);
   const needsSession = spec.calls.some((c) => SESSION_INTENTS.has(c.intent) || c.shape.startsWith("both_"));
   const offset = needsSession ? 1 : 0;
@@ -192,11 +192,11 @@ export async function runTurn(ctx: RunContext, spec: TurnSpec): Promise<Observed
   });
   const env = {
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, TMPDIR: root, SHELL: "/bin/zsh", LANG: "en_US.UTF-8",
-    AI_GATEWAY_API_KEY: "synthetic-shell-contract", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TRACE_LOG: join(root, "trace.log"), FX_TRACE_SCOPES: "tool,terminal",
+    AI_GATEWAY_API_KEY: "synthetic-shell-contract", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0", JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TRACE_LOG: join(root, "trace.log"), JUNKET_TRACE_SCOPES: "tool,terminal",
   };
   const child = Bun.spawn([ctx.binary, "ask", "--json", "--full-access", "fixture"], {
     cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
@@ -229,8 +229,8 @@ export async function runTurn(ctx: RunContext, spec: TurnSpec): Promise<Observed
   const askedAfterLast = requests.length > offset + sent.length;
   // fx ask --json reports the stop as a stderr notice.
   const guardReported = stderr.includes(LOOP_STOP) || stdout.includes(LOOP_STOP) ||
-    existsSync(join(home, ".fx", "sessions")) && readdirSync(join(home, ".fx", "sessions")).some((id) => {
-      const events = join(home, ".fx", "sessions", id, "events.jsonl");
+    existsSync(join(home, ".junket", "sessions")) && readdirSync(join(home, ".junket", "sessions")).some((id) => {
+      const events = join(home, ".junket", "sessions", id, "events.jsonl");
       return existsSync(events) && readFileSync(events, "utf8").includes(LOOP_STOP);
     });
   const ended: ObservedTurn["ended"] = expired || child.signalCode !== null ? "unknown"

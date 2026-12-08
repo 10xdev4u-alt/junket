@@ -119,7 +119,7 @@ const unitStep = [
 ].join("\n");
 
 async function run(argv: string[], cwd: string): Promise<{ code: number; tail: string }> {
-  const proc = Bun.spawn(argv, { cwd, env: { ...process.env, FX_SOUND: "0" }, stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(argv, { cwd, env: { ...process.env, JUNKET_SOUND: "0" }, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   return { code, tail: `${stdout}\n${stderr}`.split("\n").slice(-12).join("\n") };
 }

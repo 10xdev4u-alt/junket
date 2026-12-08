@@ -12,7 +12,7 @@
 // then starts a process that writes
 // `started`, sleeps, and writes `finished`, closes fx by SIGTERM while it
 // runs, and holds the closer after its stop
-// (FX_TEST_CLOSER_FINISH_HELD). `finished` never appears, while the closer
+// (JUNKET_TEST_CLOSER_FINISH_HELD). `finished` never appears, while the closer
 // holds or after fx ended (ToolsStopped), for:
 //
 // - `fx ask`: a foreground shell command, a background one, a tty command,
@@ -37,7 +37,7 @@
 //   bun test ./tests/tla/drivers/cli_hangup/close_stops_processes.test.ts
 //
 // Needs Java with tla2tools.jar, tmux for the interactive app, and a built fx
-// (FX_TLA_BIN or zig-out/bin/fx).
+// (JUNKET_TLA_BIN or zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -196,7 +196,7 @@ async function startRun(host: Host, kind: Kind, endTurn?: string): Promise<Run> 
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-close-stops-${host}-${kind}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   const run: Run = {
     root,
@@ -214,10 +214,10 @@ async function startRun(host: Host, kind: Kind, endTurn?: string): Promise<Run> 
     stop: () => {},
   };
   const settings: object = { sandbox: "none", permission_mode: "full-access", permission: {}, ...(kind === "hook" ? { experimental: { hooks: true } } : {}) };
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(settings));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(settings));
   if (kind === "mcp") {
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -226,7 +226,7 @@ async function startRun(host: Host, kind: Kind, endTurn?: string): Promise<Run> 
             enabled: true,
             // The call holds at the server, which writes its pid when the
             // call arrives; nothing releases it.
-            environment: { FX_MCP_CALL_STARTED_PATH: run.mcpPid, FX_MCP_CALL_RELEASE_PATH: join(root, "mcp-release") },
+            environment: { JUNKET_MCP_CALL_STARTED_PATH: run.mcpPid, JUNKET_MCP_CALL_RELEASE_PATH: join(root, "mcp-release") },
           },
         },
       }),
@@ -275,19 +275,19 @@ async function startRun(host: Host, kind: Kind, endTurn?: string): Promise<Run> 
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-close-stops-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: baseUrl,
-    FX_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: `${baseUrl}/v4/ai/language-model`,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
-    FX_TRACE_LOG: run.trace,
-    FX_TEST_CLOSER_FINISH_HELD: run.held,
-    FX_TEST_CLOSER_FINISH_RELEASE: run.release,
+    JUNKET_TRACE_LOG: run.trace,
+    JUNKET_TEST_CLOSER_FINISH_HELD: run.held,
+    JUNKET_TEST_CLOSER_FINISH_RELEASE: run.release,
   };
   if (kind === "hook") {
-    mkdirSync(join(workspace, ".fx"));
+    mkdirSync(join(workspace, ".junket"));
     writeFileSync(
-      join(workspace, ".fx", "hooks.json"),
+      join(workspace, ".junket", "hooks.json"),
       JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: slowScript(run) }] }] } }),
     );
     execFileSync(binary, ["hook", "trust"], { cwd: workspace, env: testEnvironment(run.env), stdio: "ignore" });
@@ -446,9 +446,9 @@ test("fx ask starts no next hook of a chain once its close saved", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-close-stops-hook-chain-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
-  mkdirSync(join(workspace, ".fx"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {}, experimental: { hooks: true } }));
+  mkdirSync(join(home, ".junket"), { recursive: true });
+  mkdirSync(join(workspace, ".junket"), { recursive: true });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {}, experimental: { hooks: true } }));
   const firstReady = join(root, "first-ready");
   const firstRelease = join(root, "first-release");
   const hookLog = join(root, "hooks.log");
@@ -458,15 +458,15 @@ test("fx ask starts no next hook of a chain once its close saved", async () => {
   const first = `touch ${shellQuote(firstReady)}; while [ ! -f ${shellQuote(firstRelease)} ]; do sleep 0.02; done; echo first >> ${shellQuote(hookLog)}`;
   const second = `echo second >> ${shellQuote(hookLog)}`;
   writeFileSync(
-    join(workspace, ".fx", "hooks.json"),
+    join(workspace, ".junket", "hooks.json"),
     JSON.stringify({ hooks: { PreModelRequest: [{ hooks: [{ type: "command", command: first }, { type: "command", command: second }] }] } }),
   );
   const env = {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-close-stops-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
   };
   execFileSync(binary, ["hook", "trust"], { cwd: workspace, env: testEnvironment(env), stdio: "ignore" });
@@ -476,11 +476,11 @@ test("fx ask starts no next hook of a chain once its close saved", async () => {
       cwd: workspace,
       env: testEnvironment({
         ...env,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TRACE_LOG: trace,
-        FX_TEST_CLOSER_FINISH_HELD: held,
-        FX_TEST_CLOSER_FINISH_RELEASE: release,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TRACE_LOG: trace,
+        JUNKET_TEST_CLOSER_FINISH_HELD: held,
+        JUNKET_TEST_CLOSER_FINISH_RELEASE: release,
       }),
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -525,8 +525,8 @@ test.skipIf(!tmuxAvailable())("the interactive app's close stops a running foreg
 test("fx ask's SIGINT cancel ends a tty command that ignores SIGHUP, at once", async () => {
   const run = await startRun("ask", "tty-hup");
   // A SIGINT in fx ask is a cancel, not a close: no closer runs.
-  delete run.env.FX_TEST_CLOSER_FINISH_HELD;
-  delete run.env.FX_TEST_CLOSER_FINISH_RELEASE;
+  delete run.env.JUNKET_TEST_CLOSER_FINISH_HELD;
+  delete run.env.JUNKET_TEST_CLOSER_FINISH_RELEASE;
   let fx: Started | null = null;
   try {
     fx = startAsk(run);
@@ -579,8 +579,8 @@ test.skipIf(!tmuxAvailable())(form === "blocked"
   const idle = "TTY_COMMAND_RUNS_ON";
   const run = await startRun("tui", "tty-hup", idle);
   // With no turn running, the hang-up runs no closer.
-  delete run.env.FX_TEST_CLOSER_FINISH_HELD;
-  delete run.env.FX_TEST_CLOSER_FINISH_RELEASE;
+  delete run.env.JUNKET_TEST_CLOSER_FINISH_HELD;
+  delete run.env.JUNKET_TEST_CLOSER_FINISH_RELEASE;
   const helpers = await targetHelpers();
   let session: any = null;
   try {

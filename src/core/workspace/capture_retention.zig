@@ -1,7 +1,7 @@
 //! Retention of workspace captures: captures stay while
 //! their session exists, within one budget for the whole profile.
 //!
-//! Before a capture writes, `check` reads the space `~/.fx/captures` takes
+//! Before a capture writes, `check` reads the space `~/.junket/captures` takes
 //! and never runs maintenance, so a turn never waits for it. When the space
 //! is over the budget and maintenance is due, or the measure ran out of
 //! time, `check` refuses the capture with `Admission.due` set, and the

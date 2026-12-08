@@ -81,7 +81,7 @@ function note(s: Scene, event: string, p: string) {
 function start(s: Scene, label: string): Proc {
   const trace = join(s.f.base, `${label}.trace`);
   const child = Bun.spawn([binary, "mcp", "show", "web"], {
-    cwd: s.f.workspace, env: fxEnv(s.f, { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mcp" }), stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    cwd: s.f.workspace, env: fxEnv(s.f, { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mcp" }), stdin: "ignore", stdout: "pipe", stderr: "pipe",
   });
   const done = Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]).then(([code, out, err]) => ({ code, out, err }));
   const p = { label, child, trace, done };
@@ -194,7 +194,7 @@ test("an older fx holds the refresh lock and stamps nothing: the next fx goes ah
     const once = start(s, "once");
     expect((await once.done).code).toBe(0);
     expire(s.f);
-    const dir = join(s.f.home, ".fx", "mcp-credentials");
+    const dir = join(s.f.home, ".junket", "mcp-credentials");
     const lock = readdirSync(dir).find((n) => /^refresh-v3-.*\.lock$/.test(n));
     if (!lock) throw new Error("no refresh lock file");
     const holder = Bun.spawn(["perl", "-e", 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\\n"; sleep $ARGV[1];', join(dir, lock), "60"], { stdout: "pipe" });

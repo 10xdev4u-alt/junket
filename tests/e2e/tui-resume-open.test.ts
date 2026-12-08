@@ -2,15 +2,15 @@
 // off the UI thread: the selected row shows it opening, a second Enter opens
 // nothing extra, Esc drops the open and keeps the picker, and other keys
 // stay responsive (`tests/tla/session_picker/SessionOpen.tla`). The open
-// is held with FX_TEST_SESSION_OPEN_HELD and FX_TEST_SESSION_OPEN_RELEASE
+// is held with JUNKET_TEST_SESSION_OPEN_HELD and JUNKET_TEST_SESSION_OPEN_RELEASE
 // (`src/core/session/session_open_test_controls.zig`), once the session is open
 // and its writer lock is taken, and its finalize with
-// FX_TEST_SESSION_FINALIZE_HELD and FX_TEST_SESSION_FINALIZE_RELEASE.
+// JUNKET_TEST_SESSION_FINALIZE_HELD and JUNKET_TEST_SESSION_FINALIZE_RELEASE.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { startFakeIssuer, unauthorized, writeFxLogin } from "./fx-login-fakes";
 import { stdoutFrames } from "./render-lab/tape";
 import { copyV1Fixture, rootSessionIds } from "./saved-sessions";
@@ -89,20 +89,20 @@ function setup() {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tui-resume-open-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_TEST_SESSION_OPEN_HELD: held,
-    FX_TEST_SESSION_OPEN_RELEASE: release,
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "frame_commit,session",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_TEST_SESSION_OPEN_HELD: held,
+    JUNKET_TEST_SESSION_OPEN_RELEASE: release,
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "frame_commit,session",
   };
   return { root, home, workspace, v1Ids, held, release, stderrPath, tracePath, gateway, env };
 }
 
 async function openPicker(fixture: ReturnType<typeof setup>): Promise<TmuxSession> {
   const active = await TmuxSession.create({
-    cmd: `"${FX_BIN}" -r`,
+    cmd: `"${JUNKET_BIN}" -r`,
     cwd: fixture.workspace,
     env: fixture.env,
     stderrPath: fixture.stderrPath,
@@ -267,7 +267,7 @@ test.skipIf(!tmuxAvailable())(
       // A conversion leaves out a file that is not a file or folder, and
       // says so (D56, D62).
       for (const id of fixture.v1Ids) {
-        const terminal = join(fixture.home, ".fx", "sessions", id, "terminal");
+        const terminal = join(fixture.home, ".junket", "sessions", id, "terminal");
         mkdirSync(terminal, { recursive: true });
         symlinkSync("/etc/hosts", join(terminal, "badlink"));
       }
@@ -322,9 +322,9 @@ test.skipIf(!tmuxAvailable())(
       const finalizeHeld = join(fixture.root, "finalize-held");
       const finalizeRelease = join(fixture.root, "finalize-release");
       Object.assign(fixture.env, {
-        FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-        FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-        FX_TRACE_SCOPES: "frame_commit,session,theme",
+        JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+        JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+        JUNKET_TRACE_SCOPES: "frame_commit,session,theme",
       });
       active = await openPicker(fixture);
       await active.sendKeys("Enter");
@@ -368,12 +368,12 @@ test.skipIf(!tmuxAvailable())(
       const finalizeHeld = join(fixture.root, "finalize-held");
       const finalizeRelease = join(fixture.root, "finalize-release");
       Object.assign(fixture.env, {
-        FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-        FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-        FX_TRACE_SCOPES: "frame_commit,session,theme",
+        JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+        JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+        JUNKET_TRACE_SCOPES: "frame_commit,session,theme",
       });
       active = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --instances 2`,
+        cmd: `"${JUNKET_BIN}" --instances 2`,
         cwd: fixture.workspace,
         env: fixture.env,
         stderrPath: fixture.stderrPath,
@@ -436,12 +436,12 @@ test.skipIf(!tmuxAvailable())(
       const finalizeHeld = join(fixture.root, "finalize-held");
       const finalizeRelease = join(fixture.root, "finalize-release");
       Object.assign(fixture.env, {
-        FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-        FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-        FX_TRACE_SCOPES: "frame_commit,session,theme",
+        JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+        JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+        JUNKET_TRACE_SCOPES: "frame_commit,session,theme",
       });
       active = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --instances 2`,
+        cmd: `"${JUNKET_BIN}" --instances 2`,
         cwd: fixture.workspace,
         env: fixture.env,
         stderrPath: fixture.stderrPath,
@@ -556,15 +556,15 @@ async function withWaitCardOverOpeningRow(
     const finalizeHeld = join(fixture.root, "finalize-held");
     const finalizeRelease = join(fixture.root, "finalize-release");
     Object.assign(fixture.env, {
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-      FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-      FX_TRACE_SCOPES: "frame_commit,session,theme,host,input",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+      JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+      JUNKET_TRACE_SCOPES: "frame_commit,session,theme,host,input",
       ...prepare(fixture.home),
     });
     active = await TmuxSession.create({
-      cmd: FX_BIN,
+      cmd: JUNKET_BIN,
       cwd: fixture.workspace,
       env: fixture.env,
       stderrPath: fixture.stderrPath,
@@ -641,9 +641,9 @@ test.skipIf(!tmuxAvailable())(
           writeFxLogin(home, issuer.issuerUrl, "seeded-token");
           return {
             AI_GATEWAY_API_KEY: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           };
         },
       );
@@ -662,14 +662,14 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       const name = "bad\x1b[31m\x1b]999;owned\x07link";
-      const terminal = join(fixture.home, ".fx", "sessions", fixture.v1Ids[1]!, "terminal");
+      const terminal = join(fixture.home, ".junket", "sessions", fixture.v1Ids[1]!, "terminal");
       mkdirSync(terminal, { recursive: true });
       symlinkSync("/etc/hosts", join(terminal, name));
       const tapePath = join(fixture.root, "resume.fxtape");
       active = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --resume ${fixture.v1Ids[1]}`,
+        cmd: `"${JUNKET_BIN}" --resume ${fixture.v1Ids[1]}`,
         cwd: fixture.workspace,
-        env: { ...fixture.env, FX_TEST_SESSION_OPEN_HELD: undefined, FX_TEST_SESSION_OPEN_RELEASE: undefined, FX_RECORD: tapePath },
+        env: { ...fixture.env, JUNKET_TEST_SESSION_OPEN_HELD: undefined, JUNKET_TEST_SESSION_OPEN_RELEASE: undefined, JUNKET_RECORD: tapePath },
         stderrPath: fixture.stderrPath,
         width: 100,
         height: 30,

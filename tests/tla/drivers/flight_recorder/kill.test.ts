@@ -38,7 +38,7 @@ const MAX_KILL_DELAY_MS = 80;
 const MAX_U64 = 0xffff_ffff_ffff_ffffn;
 
 const labBinary =
-  process.env.FX_FLIGHT_RECORDER_LAB ?? join(worktree, "zig-out", "bin", "flight-recorder-lab");
+  process.env.JUNKET_FLIGHT_RECORDER_LAB ?? join(worktree, "zig-out", "bin", "flight-recorder-lab");
 
 const READY_LINE = '{"ready":true}';
 // R2.3: a deadline, so a lab that never reports ready fails the test instead of hanging it.

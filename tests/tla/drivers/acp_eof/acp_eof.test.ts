@@ -4,7 +4,7 @@
 // Runs TLC on design-a.cfg with `-dump dot,actionlabels graph`, extracts every
 // reachable close/cancel/outbound transition class from graph.dot, drives the
 // built `zig-out/bin/fx acp` binary along every reachable path using a fake
-// gateway and the FX_TEST_ACP_PERMISSION_* seam, and fails if any model
+// gateway and the JUNKET_TEST_ACP_PERMISSION_* seam, and fails if any model
 // transition class is neither executed nor listed in OUT_OF_REACH.
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -167,10 +167,10 @@ function makeGatewayEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "synthetic-acp-eof-driver",
     VERCEL_OIDC_TOKEN: "",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
     ...extra,
   });
@@ -289,9 +289,9 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-acp-eof-${scenario}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
   const permissionReady = join(root, "permission.ready");
   const reapReady = join(root, "permission-reap.ready");
@@ -335,9 +335,9 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
     scenario === "cancel_decide_to_insert_then_prompt";
   const seamEnv = useSeam
     ? {
-        FX_TEST_ACP_PERMISSION_READY: permissionReady,
-        FX_TEST_ACP_PROMPT_REAP_READY: reapReady,
-        FX_TEST_ACP_PERMISSION_RELEASE: release,
+        JUNKET_TEST_ACP_PERMISSION_READY: permissionReady,
+        JUNKET_TEST_ACP_PROMPT_REAP_READY: reapReady,
+        JUNKET_TEST_ACP_PERMISSION_RELEASE: release,
       }
     : {};
 

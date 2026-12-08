@@ -6,14 +6,14 @@
 // CloseKeepsCancel and NoCleanAfterCancel hold, and fx before the change
 // (headless-close-cancel-today.cfg) breaks CloseKeepsCancel. The real runs
 // hold the prompt's request at the fake gateway, cancel it, and hold the
-// turn's own cancel end (`FX_TEST_CANCEL_END_HELD`), so fx sits between the
+// turn's own cancel end (`JUNKET_TEST_CANCEL_END_HELD`), so fx sits between the
 // cancel and the turn's end:
 //
-// - CancelKept: once the cancel mark is synced (`FX_TEST_CANCEL_MARK_SYNCED`),
+// - CancelKept: once the cancel mark is synced (`JUNKET_TEST_CANCEL_MARK_SYNCED`),
 //   `kill -9` ends fx, and the next launch ends the turn as cancelled and
 //   sends nothing;
 // - CloseKeepsCancel and NoCleanAfterCancel: with the marker held back
-//   (`FX_TEST_CANCEL_MARK_DEFERRED`), a close (a signal, or the end of
+//   (`JUNKET_TEST_CANCEL_MARK_DEFERRED`), a close (a signal, or the end of
 //   `fx acp`'s input) writes the mark itself, no clean record and no
 //   `turn_closing`, and the next launch sends nothing. Before that close,
 //   with neither the mark nor the turn's end saved, fx has not said the turn
@@ -21,7 +21,7 @@
 //
 //   bun test ./tests/tla/drivers/acp_eof/cancel_mark.test.ts
 //
-// Needs Java with tla2tools.jar and a built fx (FX_TLA_BIN or zig-out/bin/fx).
+// Needs Java with tla2tools.jar and a built fx (JUNKET_TLA_BIN or zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -120,9 +120,9 @@ async function startRun(name: string, deferMark: boolean): Promise<Run> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-cancel-mark-${name}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   const prompt = `Task cancelled at ${name}.`;
   let count = 0;
   let heldNow = () => {};
@@ -142,16 +142,16 @@ async function startRun(name: string, deferMark: boolean): Promise<Run> {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-cancel-mark-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
     // Never created: the turn holds before its own cancel end until fx ends.
-    FX_TEST_CANCEL_END_HELD: endHeld,
-    FX_TEST_CANCEL_END_RELEASE: join(root, "cancel-end-release"),
-    FX_TEST_CANCEL_MARK_SYNCED: marked,
-    FX_TEST_CANCEL_MARK_DEFERRED: deferMark ? "1" : undefined,
+    JUNKET_TEST_CANCEL_END_HELD: endHeld,
+    JUNKET_TEST_CANCEL_END_RELEASE: join(root, "cancel-end-release"),
+    JUNKET_TEST_CANCEL_MARK_SYNCED: marked,
+    JUNKET_TEST_CANCEL_MARK_DEFERRED: deferMark ? "1" : undefined,
   };
   return { root, home, workspace, env, prompt, requests: () => count, held, endHeld, marked, stop: () => gateway.stop() };
 }

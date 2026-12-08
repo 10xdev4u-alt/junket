@@ -41,7 +41,7 @@ pub const Error = Allocator.Error || error{
 pub const Options = struct {
     io: std.Io,
     gpa: Allocator,
-    /// The profile's folder, `~/.fx` or `$FX_HOME`.
+    /// The profile's folder, `~/.junket` or `$JUNKET_HOME`.
     fx_home: []const u8,
     /// Whether this session may start an owner; a test serves one instead.
     spawn_owner: bool = true,

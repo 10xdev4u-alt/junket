@@ -27,9 +27,9 @@ const text_utils = @import("../shared/text_utils.zig");
 const Allocator = std.mem.Allocator;
 
 /// The bridge's socket, for commands the session's shell tool runs.
-pub const socket_env = "FX_MCP_CALL_SOCKET";
+pub const socket_env = "JUNKET_MCP_CALL_SOCKET";
 /// The token of the command that runs `fx mcp call`, valid until that command ends.
-pub const token_env = "FX_MCP_CALL_TOKEN";
+pub const token_env = "JUNKET_MCP_CALL_TOKEN";
 /// The file beside the socket that the bridge holds an exclusive lock on while
 /// it runs. The system lets the lock go when fx ends, even when it is killed,
 /// so a client that is refused can tell a dead fx from a full listen queue.

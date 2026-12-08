@@ -1,4 +1,4 @@
-//! The trust file, `~/.fx/hooks-trust.json`: the folders the person trusted, the hook files they approved with a
+//! The trust file, `~/.junket/hooks-trust.json`: the folders the person trusted, the hook files they approved with a
 //! hash of each file's hooks, and the hooks they disabled for a workspace. `decide` is the one rule that says whether
 //! the hooks of one hook file run (`tests/tla/hooks/FolderTrust.tla` NoRepoHookInUntrustedFolder and
 //! NoHookFromChangedFile).
@@ -33,7 +33,7 @@ pub const Hash = [Sha256.digest_length]u8;
 const hex_length = 2 * Sha256.digest_length;
 pub const HashHex = [hex_length]u8;
 
-/// `~/.fx/hooks-trust.json`, or under `$FX_HOME`. The caller owns the result.
+/// `~/.junket/hooks-trust.json`, or under `$JUNKET_HOME`. The caller owns the result.
 pub fn path(alloc: std.mem.Allocator, home: []const u8) ![]u8 {
     return profile_paths.rootPath(alloc, home, &.{trust_file_name});
 }
@@ -715,9 +715,9 @@ test "a saved store loads back with its mode, its folders, its approvals, and it
     defer store.deinit(alloc);
     try std.testing.expect(try store.trustFolder(alloc, "/work/app"));
     try std.testing.expect(!try store.trustFolder(alloc, "/work/app"));
-    try std.testing.expect(try store.approve(alloc, .{ .path = "/work/app/.fx/hooks.json" }, testHash(1)));
-    try std.testing.expect(try store.approve(alloc, .{ .path = "/home/p/.fx/hooks.json", .workspace = "/work/app" }, testHash(2)));
-    try std.testing.expect(!try store.approve(alloc, .{ .path = "/work/app/.fx/hooks.json" }, testHash(1)));
+    try std.testing.expect(try store.approve(alloc, .{ .path = "/work/app/.junket/hooks.json" }, testHash(1)));
+    try std.testing.expect(try store.approve(alloc, .{ .path = "/home/p/.junket/hooks.json", .workspace = "/work/app" }, testHash(2)));
+    try std.testing.expect(!try store.approve(alloc, .{ .path = "/work/app/.junket/hooks.json" }, testHash(1)));
     try store.setDisabled(alloc, "/work/app", "lint", true);
     try save(alloc, fixture.file_path, &store);
 
@@ -728,9 +728,9 @@ test "a saved store loads back with its mode, its folders, its approvals, and it
     defer loaded.deinit(alloc);
     try std.testing.expect(loaded.isFolderTrusted("/work/app"));
     try std.testing.expect(!loaded.isFolderTrusted("/work"));
-    try std.testing.expectEqualStrings(&hex(testHash(1)), &loaded.approvalOf(.{ .path = "/work/app/.fx/hooks.json" }).?);
-    try std.testing.expectEqualStrings(&hex(testHash(2)), &loaded.approvalOf(.{ .path = "/home/p/.fx/hooks.json", .workspace = "/work/app" }).?);
-    try std.testing.expectEqual(@as(?HashHex, null), loaded.approvalOf(.{ .path = "/home/p/.fx/hooks.json" }));
+    try std.testing.expectEqualStrings(&hex(testHash(1)), &loaded.approvalOf(.{ .path = "/work/app/.junket/hooks.json" }).?);
+    try std.testing.expectEqualStrings(&hex(testHash(2)), &loaded.approvalOf(.{ .path = "/home/p/.junket/hooks.json", .workspace = "/work/app" }).?);
+    try std.testing.expectEqual(@as(?HashHex, null), loaded.approvalOf(.{ .path = "/home/p/.junket/hooks.json" }));
     try std.testing.expect(loaded.isDisabled("/work/app", "lint"));
 }
 
@@ -770,7 +770,7 @@ test "a saved store reads back the same, so a store survives any number of saves
     const alloc = std.testing.allocator;
     const digest = hex(testHash(9));
     const text = try alloc.print(
-        "{{\"version\":1,\"trusted\":[{{\"digest\":\"{s}\",\"label\":\"x\",\"identity\":\"\"}}],\"folders\":[\"/a\",\"/b\"],\"approved\":[{{\"path\":\"/a/.fx/hooks.json\",\"hooks_sha256\":\"{s}\"}},{{\"path\":\"/p\",\"workspace\":\"/a\",\"hooks_sha256\":\"{s}\"}}],\"disabled\":[{{\"workspace\":\"/a\",\"id\":\"x\"}}]}}",
+        "{{\"version\":1,\"trusted\":[{{\"digest\":\"{s}\",\"label\":\"x\",\"identity\":\"\"}}],\"folders\":[\"/a\",\"/b\"],\"approved\":[{{\"path\":\"/a/.junket/hooks.json\",\"hooks_sha256\":\"{s}\"}},{{\"path\":\"/p\",\"workspace\":\"/a\",\"hooks_sha256\":\"{s}\"}}],\"disabled\":[{{\"workspace\":\"/a\",\"id\":\"x\"}}]}}",
         .{ digest[0..], digest[0..], digest[0..] },
     );
     defer alloc.free(text);
@@ -858,8 +858,8 @@ test "a repo file's hooks run only in a trusted folder, and every file's hooks o
     const alloc = std.testing.allocator;
     var store = Store{};
     defer store.deinit(alloc);
-    const repo: Source = .{ .path = "/work/app/.fx/hooks.json" };
-    const own: Source = .{ .path = "/home/p/.fx/hooks.json" };
+    const repo: Source = .{ .path = "/work/app/.junket/hooks.json" };
+    const own: Source = .{ .path = "/home/p/.junket/hooks.json" };
 
     try std.testing.expectEqual(FileState.waits_for_trust, decide(&store, .repo, false, repo, testHash(1)));
     try std.testing.expectEqual(FileState.waits_for_trust, decide(&store, .repo, true, repo, testHash(1)));
@@ -948,27 +948,27 @@ test "untrusting a folder forgets it and its own files' approvals, and keeps the
     defer store.deinit(alloc);
     _ = try store.trustFolder(alloc, "/work/app");
     _ = try store.trustFolder(alloc, "/work/other");
-    _ = try store.approve(alloc, .{ .path = "/work/app/.fx/hooks.json" }, testHash(1));
-    _ = try store.approve(alloc, .{ .path = "/home/p/.fx/hooks.json" }, testHash(2));
+    _ = try store.approve(alloc, .{ .path = "/work/app/.junket/hooks.json" }, testHash(1));
+    _ = try store.approve(alloc, .{ .path = "/home/p/.junket/hooks.json" }, testHash(2));
 
-    const repo_files = [_][]const u8{ "/work/app/.fx/hooks.json", "/work/app/.claude/settings.json" };
+    const repo_files = [_][]const u8{ "/work/app/.junket/hooks.json", "/work/app/.claude/settings.json" };
     try std.testing.expect(store.untrustFolder(alloc, "/work/app", &repo_files));
     try std.testing.expect(!store.isFolderTrusted("/work/app"));
     try std.testing.expect(store.isFolderTrusted("/work/other"));
-    try std.testing.expectEqual(@as(?HashHex, null), store.approvalOf(.{ .path = "/work/app/.fx/hooks.json" }));
-    try std.testing.expect(store.approvalOf(.{ .path = "/home/p/.fx/hooks.json" }) != null);
+    try std.testing.expectEqual(@as(?HashHex, null), store.approvalOf(.{ .path = "/work/app/.junket/hooks.json" }));
+    try std.testing.expect(store.approvalOf(.{ .path = "/home/p/.junket/hooks.json" }) != null);
     try std.testing.expect(!store.untrustFolder(alloc, "/work/app", &repo_files));
 }
 
 test "fx refuses to trust the filesystem root, a parent of home, and folders inside the profile" {
     const home = "/Users/example";
-    const profile = "/Users/example/.fx";
+    const profile = "/Users/example/.junket";
     try std.testing.expectEqual(FolderRefusal.filesystem_root, folderRefusal("/", home, profile).?);
     try std.testing.expectEqual(FolderRefusal.filesystem_root, folderRefusal("///", home, profile).?);
     try std.testing.expectEqual(FolderRefusal.parent_of_home, folderRefusal("/Users", home, profile).?);
     try std.testing.expectEqual(FolderRefusal.parent_of_home, folderRefusal("/Users/", "/Users/example/", profile).?);
-    try std.testing.expectEqual(FolderRefusal.inside_profile, folderRefusal("/Users/example/.fx", home, profile).?);
-    try std.testing.expectEqual(FolderRefusal.inside_profile, folderRefusal("/Users/example/.fx/x", home, profile).?);
+    try std.testing.expectEqual(FolderRefusal.inside_profile, folderRefusal("/Users/example/.junket", home, profile).?);
+    try std.testing.expectEqual(FolderRefusal.inside_profile, folderRefusal("/Users/example/.junket/x", home, profile).?);
     try std.testing.expectEqual(@as(?FolderRefusal, null), folderRefusal("/Users/example", home, profile));
     try std.testing.expectEqual(@as(?FolderRefusal, null), folderRefusal("/Users/example/repo", home, profile));
     try std.testing.expectEqual(@as(?FolderRefusal, null), folderRefusal("/Users/example2", home, profile));

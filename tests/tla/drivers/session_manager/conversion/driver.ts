@@ -84,7 +84,7 @@ export function fixture(label: string, at?: string, models?: object[]) {
   const root = at ?? mkdtempSync(join(artifacts, label + "-"));
   const home = join(root, "home"), workspace = join(root, "workspace");
   mkdirSync(home, { mode: 0o700 }); mkdirSync(workspace, { mode: 0o700 });
-  const v1Root = join(home, ".fx/sessions"), v2Root = join(v1Root, "v2");
+  const v1Root = join(home, ".junket/sessions"), v2Root = join(v1Root, "v2");
   const runs: Run[] = [];
   const active = new Set<ReturnType<typeof Bun.spawn>>();
   const apps = new Set<any>();
@@ -100,15 +100,15 @@ export function fixture(label: string, at?: string, models?: object[]) {
   const env = (v2: boolean, homeDir = home) => {
     const e: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: homeDir, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-conversion-fixture", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      AI_GATEWAY_API_KEY: "synthetic-conversion-fixture", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       // The older releases that write v1 read these names for the same hooks.
-      FX_E2E_GATEWAY_CHAT_URL: gateway.chatUrl, FX_E2E_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: FAKE_GATEWAY_MODEL, FX_PERMISSION_MODE: "full-access", FX_SOUND: "0", NO_COLOR: "1",
+      JUNKET_E2E_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_E2E_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_PERMISSION_MODE: "full-access", JUNKET_SOUND: "0", NO_COLOR: "1",
       // A v1 writer build that still has the store switch writes v1 even when
       // the driver's own environment sets it; tmux passes that environment on.
-      ...(v2 ? {} : { FX_SESSIONS_V2: "0" }),
+      ...(v2 ? {} : { JUNKET_SESSIONS_V2: "0" }),
     };
     return { ...e, ...injected };
   };
@@ -139,7 +139,7 @@ export function fixture(label: string, at?: string, models?: object[]) {
   }
 
   function fingerprint(id: string, homeDir = home): string | null {
-    const dir = join(homeDir, ".fx/sessions", id);
+    const dir = join(homeDir, ".junket/sessions", id);
     if (!existsSync(join(dir, "session.json"))) return null;
     const hash = createHash("sha256");
     const walk = (d: string) => {
@@ -163,9 +163,9 @@ export function fixture(label: string, at?: string, models?: object[]) {
     const arm = join(dir, "armed"), record = join(dir, "hits.txt");
     writeFileSync(arm, "armed");
     injected = {
-      DYLD_INSERT_LIBRARIES: pathFaultLibrary(), FX_PATH_FAULT_MODE: mode, FX_PATH_FAULT_ARM: arm,
-      FX_PATH_FAULT_RECORD: record, FX_PATH_FAULT_TARGETS: paths.join(":"),
-      ...(pauseMs === undefined ? {} : { FX_PATH_FAULT_PAUSE_MS: String(pauseMs) }),
+      DYLD_INSERT_LIBRARIES: pathFaultLibrary(), JUNKET_PATH_FAULT_MODE: mode, JUNKET_PATH_FAULT_ARM: arm,
+      JUNKET_PATH_FAULT_RECORD: record, JUNKET_PATH_FAULT_TARGETS: paths.join(":"),
+      ...(pauseMs === undefined ? {} : { JUNKET_PATH_FAULT_PAUSE_MS: String(pauseMs) }),
     };
     const hits = () => (existsSync(record) ? readFileSync(record, "utf8").split("\n").filter(Boolean) : []);
     return {
@@ -175,8 +175,8 @@ export function fixture(label: string, at?: string, models?: object[]) {
   }
   // Real paths, as the fault compares them; the folders below home may not
   // exist yet.
-  const v1Path = (id: string) => join(realpathSync(home), ".fx/sessions", id);
-  const stagingPath = (id: string) => join(realpathSync(home), ".fx/sessions/v2/.tmp", id);
+  const v1Path = (id: string) => join(realpathSync(home), ".junket/sessions", id);
+  const stagingPath = (id: string) => join(realpathSync(home), ".junket/sessions/v2/.tmp", id);
 
   return { root, home, workspace, v1Root, v2Root, runs, gateway, env, start, fx, v1Ask, fingerprint, apps, acps, faultPaths, v1Path, stagingPath,
     // What the host said in the last openVia: fx ask's output, ACP's load
@@ -324,7 +324,7 @@ export async function openVia(f: Fixture, id: string, via: Via, prompt = "CONV_N
 }
 
 // Opens `id` in the v1 app and quits, which leaves it as the workspace's
-// remembered session for `-c` (v1 keeps it in ~/.fx/continue/).
+// remembered session for `-c` (v1 keeps it in ~/.junket/continue/).
 export async function rememberInV1(f: Fixture, id: string) {
   const app = await TmuxSession.create({ cmd: `${shellQuote(v1Writer())} --resume ${shellQuote(id)}`, cwd: f.workspace, env: f.env(false), width: 120, height: 40 });
   f.apps.add(app);
@@ -333,7 +333,7 @@ export async function rememberInV1(f: Fixture, id: string) {
     await app.sendText("/quit");
     await app.waitForSessionEnd(10_000);
   } finally { await app.kill().catch(() => {}); f.apps.delete(app); }
-  const continueDir = join(f.home, ".fx/continue");
+  const continueDir = join(f.home, ".junket/continue");
   assert(existsSync(continueDir) && readdirSync(continueDir).some(n => readFileSync(join(continueDir, n), "utf8").trim() === id),
     "the v1 app did not remember the session for -c");
 }
@@ -358,8 +358,8 @@ export async function convertAll(f: Fixture, json = true) {
 // Makes a profile private (0700: ~/.fx, sessions/ and each session folder),
 // the only kind the current build reads in v1; older releases left them 0755.
 export function makePrivate(home: string) {
-  const sessions = join(home, ".fx/sessions");
-  for (const dir of [join(home, ".fx"), sessions, ...readdirSync(sessions).map(n => join(sessions, n)).filter(d => existsSync(join(d, "session.json")))]) {
+  const sessions = join(home, ".junket/sessions");
+  for (const dir of [join(home, ".junket"), sessions, ...readdirSync(sessions).map(n => join(sessions, n)).filter(d => existsSync(join(d, "session.json")))]) {
     chmodSync(dir, 0o700);
   }
 }
@@ -368,7 +368,7 @@ export function makePrivate(home: string) {
 // `older`: the root is in an older v1 format, which v1 migrates before it
 // writes; its reference history is then what v1 shows after that migration.
 export function observer(f: Fixture, rootId: string, homeDir = f.home, older = false) {
-  const v1Root = join(homeDir, ".fx/sessions"), v2Root = join(v1Root, "v2");
+  const v1Root = join(homeDir, ".junket/sessions"), v2Root = join(v1Root, "v2");
   const versions = new Map<string, string[]>();        // id -> fingerprints in order of appearance
   const histories = new Map<string, unknown[][]>();    // root -> history per version, from the v1 reader
   const observations: Observation[] = [];
@@ -441,7 +441,7 @@ export function observer(f: Fixture, rootId: string, homeDir = f.home, older = f
     });
   }
   function keepBodies(home: string, id: string) {
-    const results = join(home, ".fx/sessions", id, "tool-results");
+    const results = join(home, ".junket/sessions", id, "tool-results");
     if (existsSync(results)) for (const name of readdirSync(results)) bodies.set(name, readFileSync(join(results, name)));
   }
   // v1's history of the root. An older format is read on a private copy
@@ -687,17 +687,17 @@ export async function crashAtRename(f: Fixture, o: ReturnType<typeof observer>, 
 
 // The last commit of main whose fx writes v1 sessions: the v1 writer for
 // every "older build" step that names no other release, unless
-// FX_TLA_V1_WRITER names another release of the same format, such as v0.0.14.
+// JUNKET_TLA_V1_WRITER names another release of the same format, such as v0.0.14.
 export const lastV1Commit = "9656a2c2cdb487f6acb12883cee43ca167df0829";
-export const v1Writer = () => olderRelease(process.env.FX_TLA_V1_WRITER || lastV1Commit);
+export const v1Writer = () => olderRelease(process.env.JUNKET_TLA_V1_WRITER || lastV1Commit);
 
 const releases = new Map<string, string>();
-const releaseCache = process.env.FX_TLA_RELEASE_CACHE ?? join(tmpdir(), "fx-tla-releases");
+const releaseCache = process.env.JUNKET_TLA_RELEASE_CACHE ?? join(tmpdir(), "fx-tla-releases");
 // An fx release or commit, built from the target's own history once per
 // machine in a cache outside every repository, to write the v1 formats it
 // wrote; release-<ref>.json records its commit and binary hash. A ref builds
 // only with the Zig it was written for: the default `zig` when its version
-// matches, otherwise the one FX_RELEASE_ZIG names. Returns its binary.
+// matches, otherwise the one JUNKET_RELEASE_ZIG names. Returns its binary.
 export function olderRelease(ref: string): string {
   const cached = releases.get(ref);
   if (cached) return cached;
@@ -707,8 +707,8 @@ export function olderRelease(ref: string): string {
   const dir = join(releaseCache, commit), bin = join(dir, "zig-out/bin/fx");
   const wanted = /minimum_zig_version = "([^"]+)"/.exec(git("show", `${commit}:build.zig.zon`).stdout.toString())?.[1];
   const local = Bun.spawnSync(["zig", "version"]).stdout.toString().trim();
-  const zig = wanted === local ? "zig" : process.env.FX_RELEASE_ZIG;
-  assert(zig, `fx ${ref} needs Zig ${wanted}; set FX_RELEASE_ZIG to it`);
+  const zig = wanted === local ? "zig" : process.env.JUNKET_RELEASE_ZIG;
+  assert(zig, `fx ${ref} needs Zig ${wanted}; set JUNKET_RELEASE_ZIG to it`);
   if (!existsSync(bin)) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
@@ -726,7 +726,7 @@ export function olderRelease(ref: string): string {
 // Every v2 log a run left, converted ones included, through the saved-log
 // check (TurnLifecycle and Subagents under TLC); none may be unreadable.
 async function checkSavedLogs(root: string, label: string) {
-  const found = Bun.spawnSync(["find", root, "-type", "d", "-path", "*/.fx/sessions/v2"]).stdout.toString().split("\n")
+  const found = Bun.spawnSync(["find", root, "-type", "d", "-path", "*/.junket/sessions/v2"]).stdout.toString().split("\n")
     .filter(dir => dir && readdirSync(dir).some(name => existsSync(join(dir, name, "log.jsonl"))));
   if (!found.length) return;
   const child = Bun.spawn(["python3", savedLogsChecker, ...found], { stdout: "pipe", stderr: "pipe" });

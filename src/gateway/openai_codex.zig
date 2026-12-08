@@ -19,7 +19,7 @@ const provider_set = @import("../core/gateway/provider_set.zig");
 
 const Allocator = std.mem.Allocator;
 const endpoint = "https://chatgpt.com/backend-api/codex/responses";
-const e2e_endpoint_env = "FX_TEST_OPENAI_CODEX_RESPONSES_URL";
+const e2e_endpoint_env = "JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL";
 const max_error_body_bytes: usize = 1024 * 1024;
 const max_sse_line_bytes: usize = 32 * 1024 * 1024;
 const max_sse_aggregate_bytes: usize = 64 * 1024 * 1024;

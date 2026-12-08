@@ -8,7 +8,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { keystrokeFrames, lastTranscriptRow, replayGrids } from "./info-panel";
 import { readTapeFrames } from "./render-lab/tape";
 import { createConfiguredProviderFixture as configuredProvider } from "./fixtures/chat-completions";
@@ -96,8 +96,8 @@ async function launch(options: {
   mkdirSync(workspace);
   options.prepare?.(workspace);
   if (options.settings) {
-    mkdirSync(join(home, ".fx"));
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(options.settings));
+    mkdirSync(join(home, ".junket"));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(options.settings));
   }
   let catalogServed = 0;
   const gateway = startDynamicFakeGateway(options.respond ?? (() => fakeGatewayFinalText("ANSWER")), {
@@ -111,7 +111,7 @@ async function launch(options: {
   const trace = join(root, "trace.log");
   const stderrPath = join(root, "stderr.log");
   const session = await TmuxSession.create({
-    cmd: options.args ? `${JSON.stringify(FX_BIN)} ${options.args}` : shellQuote(FX_BIN),
+    cmd: options.args ? `${JSON.stringify(JUNKET_BIN)} ${options.args}` : shellQuote(JUNKET_BIN),
     cwd: workspace,
     stderrPath,
     isolated: true,
@@ -121,17 +121,17 @@ async function launch(options: {
       HOME: home,
       AI_GATEWAY_API_KEY: "effort-menu-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_MODEL: options.model ?? MODEL,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_PERMISSION_MODE: "auto",
-      FX_RECORD: tape,
-      FX_RECORD_INPUT: "1",
-      FX_TRACE_LOG: trace,
-      FX_TRACE_SCOPES: options.traceScopes ?? "input",
+      JUNKET_MODEL: options.model ?? MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_PERMISSION_MODE: "auto",
+      JUNKET_RECORD: tape,
+      JUNKET_RECORD_INPUT: "1",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TRACE_SCOPES: options.traceScopes ?? "input",
     },
   });
   shell = { session, gateway, root, home, tape, trace, stderrPath };
@@ -187,7 +187,7 @@ function effortMenu(grid: string[]): EffortMenuView | null {
 
 /// Each grid of the tape that shows the menu, in order, with its frame.
 function menuViews(current: Pick<Shell, "tape" | "root">, label: string): { frame: number; grid: string[]; menu: EffortMenuView }[] {
-  const grids = replayGrids(FX_BIN, current.tape, join(current.root, `${label}.frames`));
+  const grids = replayGrids(JUNKET_BIN, current.tape, join(current.root, `${label}.frames`));
   const views: { frame: number; grid: string[]; menu: EffortMenuView }[] = [];
   for (const [frame, grid] of [...grids.entries()].sort((a, b) => a[0] - b[0])) {
     const menu = effortMenu(grid);
@@ -275,7 +275,7 @@ function effortColumn(grid: string[]): { composer: string; levels: string[]; sta
 }
 
 function columnViews(current: Shell, label: string): { composer: string; levels: string[]; status: string }[] {
-  const grids = replayGrids(FX_BIN, current.tape, join(current.root, `${label}.frames`));
+  const grids = replayGrids(JUNKET_BIN, current.tape, join(current.root, `${label}.frames`));
   return [...grids.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([, grid]) => effortColumn(grid))
@@ -283,7 +283,7 @@ function columnViews(current: Shell, label: string): { composer: string; levels:
 }
 
 function savedEffort(current: Shell): string | undefined {
-  const path = join(current.home, ".fx", "settings.json");
+  const path = join(current.home, ".junket", "settings.json");
   if (!existsSync(path)) return undefined;
   return (JSON.parse(readFileSync(path, "utf8")) as { effort?: string }).effort;
 }
@@ -331,7 +331,7 @@ test.skipIf(!tmuxAvailable())("/effort lists the model's levels with the one in 
   expect(reopened?.menu.levels).toEqual(LEVELS);
   // The menu leaves no row in the transcript; the one line Enter added names
   // the level once.
-  const grids = replayGrids(FX_BIN, current.tape, join(current.root, "apply-final.frames"));
+  const grids = replayGrids(JUNKET_BIN, current.tape, join(current.root, "apply-final.frames"));
   const last = [...grids.entries()].sort((a, b) => a[0] - b[0]).at(-1)![1].join("\n");
   expect(count(last, "Reasoning effort set to high for acme/thinker")).toBe(1);
   expect(last).not.toContain("Effort 5");
@@ -631,7 +631,7 @@ test.skipIf(!tmuxAvailable())("Tab over the open /effort menu leaves its query a
   expect(readFileSync(current.stderrPath, "utf8")).toBe("");
   await quit(current);
   // No frame showed a completion that Tab wrote into the query.
-  const rows = [...replayGrids(FX_BIN, current.tape, join(current.root, "tab.frames")).values()]
+  const rows = [...replayGrids(JUNKET_BIN, current.tape, join(current.root, "tab.frames")).values()]
     .flatMap((grid) => grid.map((row) => row.trimEnd()));
   expect(rows).not.toContain("┃ /effort high");
   expect(rows.filter((row) => /^┃ \/model \S/.test(row))).toEqual([]);
@@ -1103,12 +1103,12 @@ async function launchCustom(levels: Record<string, Record<string, unknown>>, set
     height: 24,
     env: {
       ...f.env,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_PERMISSION_MODE: "auto",
-      FX_RECORD: tape,
-      FX_RECORD_INPUT: "1",
-      FX_TRACE_LOG: trace,
-      FX_TRACE_SCOPES: "input",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_PERMISSION_MODE: "auto",
+      JUNKET_RECORD: tape,
+      JUNKET_RECORD_INPUT: "1",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TRACE_SCOPES: "input",
     },
   });
   await session.waitForComposer(10_000);
@@ -1176,7 +1176,7 @@ test.skipIf(!tmuxAvailable())("a typed /model <id> <effort> saves the typed leve
     // The person named high, so high is saved, not the older xhigh.
     expect(savedEffort(current), typed.line).toBe("high");
     if (typed.fast) {
-      const stored = JSON.parse(readFileSync(join(current.home, ".fx", "settings.json"), "utf8")) as { fast_mode?: boolean };
+      const stored = JSON.parse(readFileSync(join(current.home, ".junket", "settings.json"), "utf8")) as { fast_mode?: boolean };
       expect(stored.fast_mode, typed.line).toBe(true);
     }
     expect(readFileSync(current.stderrPath, "utf8")).toBe("");
@@ -1209,7 +1209,7 @@ function onQuickFastStep(level: string): (pane: string) => boolean {
 type PickStep = { key: string; until: (pane: string) => boolean };
 
 function savedFastMode(current: Shell): boolean | undefined {
-  return (JSON.parse(readFileSync(join(current.home, ".fx", "settings.json"), "utf8")) as { fast_mode?: boolean }).fast_mode;
+  return (JSON.parse(readFileSync(join(current.home, ".junket", "settings.json"), "utf8")) as { fast_mode?: boolean }).fast_mode;
 }
 
 /// Runs a /model acme/quick pick with a saved xhigh: types `typed` and waits

@@ -8,7 +8,7 @@
 
 ### New Features
 
-- fx ships four named themes with light and dark variants, and `/theme` switches between them and your themes in `~/.fx/themes`.
+- fx ships four named themes with light and dark variants, and `/theme` switches between them and your themes in `~/.junket/themes`.
 - `fx login` asks which provider to sign in to when it runs in a terminal.
 - A custom model connection can get its token from a program you name, with the `command` auth type.
 - `/trust` approves the MCP servers in a folder's `.mcp.json`, and fx says when a folder has servers that wait for it.
@@ -36,7 +36,7 @@
 - `fx acp` answers `initialize` about 180 ms sooner on AI Gateway, because it loads the model catalog in the background.
 - fx says which tools it left out of an MCP server's list, and why, and `/mcp` marks servers that are still loading.
 - `/effort` filters as you type, and `/usage` has a search like the other menus.
-- fx warns when it ignores `FX_GATEWAY_BASE_URL`.
+- fx warns when it ignores `JUNKET_GATEWAY_BASE_URL`.
 - `/trace` records sign-in refreshes, cache use, time to first output, and the provider of each model call.
 
 ### Bug Fixes
@@ -106,7 +106,7 @@
 - fx sessions in one profile share each stdio MCP server, so several terminals run one copy of it.
 - A stdio MCP server with no call for 10 minutes stops, and the next call starts it again.
 - `"shared": false` in a server's config keeps one copy per session.
-- fx saves a crash report to `~/.fx/diagnostics/last-crash.jsonl` when it stops on an error, a panic, or a segfault.
+- fx saves a crash report to `~/.junket/diagnostics/last-crash.jsonl` when it stops on an error, a panic, or a segfault.
 - `fx ask --json` lists each subagent's usage in a `subagents` field.
 - `fx sessions --live --json` gives the process ID that holds each session.
 - `fx sessions ls` and `fx models ls` name the list commands, and the old forms still work.
@@ -167,7 +167,7 @@
 - Open the agent list with Down or Ctrl+X to see, search, switch, and close agents.
 - Each subagent has its own model, effort, Fast mode, and permission mode, and subagents can nest two levels deep.
 - The main agent sees its subagents each turn and reuses idle ones for related work.
-- Agent profiles in `~/.fx/agents` or `.fx/agents` set an agent's tools, MCP servers, model, and prompt.
+- Agent profiles in `~/.junket/agents` or `.junket/agents` set an agent's tools, MCP servers, model, and prompt.
 - `fx --profile <name>` starts a session in an agent profile.
 - `fx --instances <n>` and `/launch` run several fx instances in one window.
 - `fx sessions --live` lists open sessions and their subagents.
@@ -186,7 +186,7 @@
 - `fx ask --config key=value` overrides a setting for one request.
 - `fx completion bash`, `zsh`, and `fish` print a shell completion script.
 - `fx "<prompt>"` starts a session with that prompt, and `-r` is short for `--resume`.
-- `FX_HOME` moves the profile folder from `~/.fx`.
+- `JUNKET_HOME` moves the profile folder from `~/.junket`.
 - Ctrl+T cycles the reasoning effort.
 
 ### Improvements
@@ -267,7 +267,7 @@
 - Starting many HTTP MCP servers no longer crashes fx.
 - MCP logins save while other fx processes use the Keychain.
 - MCP logout says when a login couldn't be removed or revoked.
-- A named pipe in place of `~/.fx/mcp.json` no longer hangs fx.
+- A named pipe in place of `~/.junket/mcp.json` no longer hangs fx.
 - fx says when it can't write its output and stops quietly when piped into `head`.
 - Startup-file wrappers such as Socket Firewall's `npm` work in fx.
 - Large shell snapshots restore in full with macOS's bash 3.2.
@@ -285,7 +285,7 @@
 - fx says why a terminal recording could not start.
 - libfx no longer sends the same Codex request twice.
 - `/credits` shows the AI Gateway amount used.
-- Skills load from a linked `FX_HOME`, with multi-line descriptions and nested keys.
+- Skills load from a linked `JUNKET_HOME`, with multi-line descriptions and nested keys.
 - fx keeps running when herdr doesn't answer.
 - A relative `HOME` no longer crashes `fx mcp`.
 - MCP calls wait up to 5 minutes, up from 60 seconds.
@@ -301,7 +301,7 @@
 - `fx logout codex` revokes the login at OpenAI.
 - Shell commands no longer inherit `web_fetch` connections.
 - `fx doctor` fix lines can't run commands from a project's `.mcp.json`.
-- When other users can write to `~/.fx`, fx removes their access and still loads your settings.
+- When other users can write to `~/.junket`, fx removes their access and still loads your settings.
 - Control characters in error messages show as visible escapes.
 
 ### Breaking Changes
@@ -313,7 +313,7 @@
 - `statusLine` is now `status_line`, and `notifications` is now `sound`.
 - `fx setup`, `/setup`, `fx mcp --profile`, and `/allowlist user` and `local` warn now and stop working in fx 0.0.18.
 - Old resume spellings, such as `fx resume` and `--resume-id`, are removed.
-- `fx ask --verbose` and `FLASH_SYNC_UPDATES` are removed; use `FX_SYNC_UPDATES`.
+- `fx ask --verbose` and `FLASH_SYNC_UPDATES` are removed; use `JUNKET_SYNC_UPDATES`.
 - Esc during a retry ends the turn, and the separate Esc-to-pause is gone.
 - `fx ask --json` and ACP report recovery as `state`, `attempt`, `need`, and `message`.
 - A libfx host tool now receives an argument whose `inputSchema` type is number, boolean, array, or object as that type, not as JSON text, so it must not `JSON.parse` it.
@@ -344,7 +344,7 @@
 - Saved sessions retain token usage from each model reply, including replies received before an interrupted turn, and continue counting after resume.
 - Subagent token usage is saved in each subagent’s own session and remains separate from its parent’s total.
 - `fx ask --json` includes cached-read and cache-write token counts when the provider reports them.
-- Global `~/.fx/AGENTS.md` can link to an instruction file elsewhere inside your home directory.
+- Global `~/.junket/AGENTS.md` can link to an instruction file elsewhere inside your home directory.
 - Slack sign-in requests the permissions needed to search private channels and direct messages you can access.
 
 ### Bug Fixes
@@ -482,7 +482,7 @@
 
 ### Breaking Changes
 
-- All saved sessions now use the new session store, and older sessions convert automatically when you open them. The `--sessions-v2` flag has been removed, and `FX_SESSIONS_V2` no longer changes storage.
+- All saved sessions now use the new session store, and older sessions convert automatically when you open them. The `--sessions-v2` flag has been removed, and `JUNKET_SESSIONS_V2` no longer changes storage.
 - `fx session migrate` and `fx ask --continue-recovery` have been removed. `fx ask --json` no longer returns the `durable` field.
 - libfx engines using Codex or Grok require an explicit model from that provider. Durable agents can set the model on each session instead.
 - libfx rejects empty prompts and invalid image inputs before they are queued or saved, including malformed Base64, mismatched image types, more than 8 images, or more than 6 MiB of image data.
@@ -492,7 +492,7 @@
 - `fx mcp list` replaces `fx mcp path`. The `reload` command is gone; configuration changes reload automatically.
 - MCP resources and prompts are no longer supported, and the `resource` and `prompt` commands have been removed.
 - Legacy SSE MCP connections are no longer supported. Use a stdio or Streamable HTTP connection instead.
-- `FX_MCP_ENGINE` has been removed. The `required` and nondefault `restart_limit` settings are ignored and reported in configuration notes.
+- `JUNKET_MCP_ENGINE` has been removed. The `required` and nondefault `restart_limit` settings are ignored and reported in configuration notes.
 
 ## 0.0.14
 
@@ -590,8 +590,8 @@
 - Native libfx runs idempotent tools in parallel unless marked `writes: true`. Other tools run alone by default.
 - Images sent to durable libfx sessions must be Base64-encoded. `createFxEngine()` still accepts image files and raw bytes directly.
 - Disconnecting from a durable libfx turn no longer stops it. Use `session.cancel()` or an abort signal.
-- In one process, libfx agents with the same name on the same store must use the same configuration. Creating a conflicting agent throws `FX_AGENT_NAME_IN_USE`; give different configurations separate names or stores.
-- Durable libfx prompts and steers, including their context and session settings, must fit within 8 MiB of JSON. Larger inputs throw `FX_INPUT_TOO_LARGE` before anything is saved.
+- In one process, libfx agents with the same name on the same store must use the same configuration. Creating a conflicting agent throws `JUNKET_AGENT_NAME_IN_USE`; give different configurations separate names or stores.
+- Durable libfx prompts and steers, including their context and session settings, must fit within 8 MiB of JSON. Larger inputs throw `JUNKET_INPUT_TOO_LARGE` before anything is saved.
 - ACP's `code` mode has been replaced by `auto`. Clients should use `auto`, `ask`, or `full-access`.
 - `/cost` has been removed. Use `/usage`.
 - `fx usage --period` now accepts `today`, `7d`, and `month`. The `24h` and `30d` periods have been removed.
@@ -669,7 +669,7 @@
 
 - Prompt-too-long errors now trigger compaction and one retry.
 - Numpad keys now work in the composer, including digits, operators, Enter, and navigation.
-- Codex, Grok, and custom connections now start with `--model` or `FX_MODEL` even when no model is saved.
+- Codex, Grok, and custom connections now start with `--model` or `JUNKET_MODEL` even when no model is saved.
 - `/model` now identifies models from custom connection settings without suggesting a Gateway sign-in.
 - Clearing the terminal with `Cmd+K` or `Ctrl+L` no longer crashes conversations containing tool calls.
 - tmux's session switcher and copy mode now stay open during terminal resizing.
@@ -693,11 +693,11 @@
 ### New Features
 
 - **Default model:** fx now uses Grok 4.7 as its default model. Fast mode remains opt-in.
-- **Custom connections:** fx now supports named OpenAI Chat Completions connections for local servers and other gateways. Configure them in `~/.fx/settings.json`, then select one with `fx provider <name>` or `FX_PROVIDER`.
+- **Custom connections:** fx now supports named OpenAI Chat Completions connections for local servers and other gateways. Configure them in `~/.junket/settings.json`, then select one with `fx provider <name>` or `JUNKET_PROVIDER`.
 - **Provider routing:** Gateway users can set `provider_order` and `provider_strict`, or pass `--provider-order` and `--provider-strict`, to prefer or restrict which providers serve a model.
 - **Interactive flags:** Interactive sessions accept `--provider`, `--model`, `--effort`, and `--fast`; `fx ask` accepts `--model`, `--effort`, and `--fast` for one run without changing saved preferences. Grok models now support Fast mode.
 - **Slack bot:** fx can now install and manage your Slack workspace bot from the CLI.
-- **Custom themes:** fx now loads custom TUI themes from `~/.fx/themes/<name>.json`, including VS Code themes. Set `theme` in `~/.fx/settings.json` or use `FX_THEME`.
+- **Custom themes:** fx now loads custom TUI themes from `~/.junket/themes/<name>.json`, including VS Code themes. Set `theme` in `~/.junket/settings.json` or use `JUNKET_THEME`.
 - **Image reading:** `read_file` now attaches PNG, JPEG, GIF, and WebP files to supported vision models.
 - **libfx steering:** libfx turns support `turn.steer()` for mid-turn guidance. Applied steering arrives as a `user_message` event and remains in checkpoints.
 - **libfx model controls:** `createFxAgent()` now accepts image blocks plus `effort` and `fast` options. libfx now supports `web_search`.
@@ -741,7 +741,7 @@
 ### Security
 
 - **Custom connection credentials:** Custom connections read credentials only from their named environment variable, and committed project configuration cannot define model endpoints. Saved sessions refuse to resume against a changed endpoint or authentication identity.
-- **Review model:** Set `review_model` or `FX_REVIEW_MODEL` to choose the model used for auto-mode safety reviews. Review transport failures and malformed replies retry once; cautions never retry for approval, and an unresolved action stays blocked.
+- **Review model:** Set `review_model` or `JUNKET_REVIEW_MODEL` to choose the model used for auto-mode safety reviews. Review transport failures and malformed replies retry once; cautions never retry for approval, and an unresolved action stays blocked.
 - **Safe tool errors:** Tool failure details now redact secrets and escape terminal control sequences before rendering.
 
 ## 0.0.10
@@ -830,7 +830,7 @@
 - ACP image prompts now support up to 3.75 MiB per image.
 - /provider, /setup, and /login now open the same column picker for providers, sign-in methods, API keys, and Vercel teams.
 - libfx now provides listModels() for explicit model discovery without creating an Agent.
-- Embedding hosts can use FX_AUTH_MODE=host-managed without reading or writing local provider credentials.
+- Embedding hosts can use JUNKET_AUTH_MODE=host-managed without reading or writing local provider credentials.
 - --full-access and /permissions full-access replace YOLO in the UI and commands; the old aliases still work.
 - fx ask --json now reports input and output tokens.
 
@@ -971,7 +971,7 @@
 - **Focused menus**: Menus now use category, scope, and provider filters to show more relevant options.
 - **Usage visibility**: Usage data now loads without blocking the interface and tracks token and request totals without double counting.
 - **MCP diagnostics**: `fx status` and `fx doctor` now report configured servers and project configuration errors without starting servers or loading credentials.
-- **MCP profile compatibility**: `~/.fx/mcp.json` now accepts `mcpServers` as an alias for `mcp`, while every write uses `mcp`.
+- **MCP profile compatibility**: `~/.junket/mcp.json` now accepts `mcpServers` as an alias for `mcp`, while every write uses `mcp`.
 - **Live turn feedback**: Submitted prompts, turn progress, elapsed time, and token usage now stay visible throughout the turn.
 - **Smoother response streaming**: Assistant output now appears in complete blocks instead of character by character.
 - **Code blocks**: Code blocks now use solid horizontal rules instead of side rails, keeping language labels and copied source clean.
@@ -1070,8 +1070,8 @@
 - **Codex subscriptions:** Sign in with an eligible subscription through `fx login codex`, then use authenticated Codex models for interactive sessions, `fx ask`, native ACP, images, subagents, and automatic reviews
 - **Grok subscriptions:** Sign in with an eligible Grok subscription through `fx login grok`, then use authenticated xAI models, effort levels, images, local tools, persistent sessions, and automatic reviews
 - **Workspace status line:** Opt in to the active workspace path and Git branch through `/settings`, `/statusline workspace`, or `statusLine.workspace`
-- **fx-native workspace skills:** Discover project skills from `.fx/skills` before other workspace and compatibility roots
-- **External skill authorities:** Allow symlinked skills under explicitly trusted external directories through `FX_SKILL_SYMLINK_AUTHORITIES`
+- **fx-native workspace skills:** Discover project skills from `.junket/skills` before other workspace and compatibility roots
+- **External skill authorities:** Allow symlinked skills under explicitly trusted external directories through `JUNKET_SKILL_SYMLINK_AUTHORITIES`
 
 ### Improvements
 
@@ -1111,7 +1111,7 @@
 
 - **Command approval patterns:** Restrict wildcard command allows to static shell words and keep destructive shell commands and file deletion outside automatic review
 - **macOS login storage:** Store native `fx login` sessions in Keychain with verified migration, refresh, restart, and logout behavior
-- **MCP configuration writes:** Save `~/.fx/mcp.json` atomically with private permissions, reject linked targets, and preserve the previous configuration when a write fails
+- **MCP configuration writes:** Save `~/.junket/mcp.json` atomically with private permissions, reject linked targets, and preserve the previous configuration when a write fails
 - **MCP session retirement:** Keep retired HTTP session IDs alive until in-flight requests drain
 - **Provider response limits:** Reject oversized Codex and Grok catalogs, streams, tool data, and replay state while keeping later input usable
 - **ACP permission validation:** Validate permission input before writing JSON-RPC frames

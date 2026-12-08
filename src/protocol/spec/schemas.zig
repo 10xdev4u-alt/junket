@@ -103,8 +103,8 @@ fn hasStringValue(values: std.json.Value, want: []const u8) bool {
 
 /// The regular expressions that `sh-fx.schema.json` gives for sh.fx names. Zig has no regular
 /// expression engine, so `isMethodName` and `isKeyName` check the same forms by hand.
-const method_name_pattern = "^_sh\\.fx/[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$";
-const key_name_pattern = "^sh\\.fx/[a-z][A-Za-z0-9]*$";
+const method_name_pattern = "^_sh\\.junket/[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$";
+const key_name_pattern = "^sh\\.junket/[a-z][A-Za-z0-9]*$";
 
 /// Reports whether `name` is `_sh.fx/` followed by an `<area>/<action>` pair of snake_case segments.
 fn isMethodName(name: []const u8) bool {
@@ -330,12 +330,12 @@ test "the capability maps in sh-fx.schema.json check sh.fx keys and leave other 
         const property_names = try requireField(def, fx_schema.path, "propertyNames");
         const if_pattern = try requireStringField(try requireField(property_names, fx_schema.path, "if"), fx_schema.path, "pattern");
         const then_pattern = try requireStringField(try requireField(property_names, fx_schema.path, "then"), fx_schema.path, "pattern");
-        try std.testing.expectEqualStrings("^sh\\.fx/", if_pattern);
+        try std.testing.expectEqualStrings("^sh\\.junket/", if_pattern);
         try std.testing.expectEqualStrings(key_name_pattern, then_pattern);
 
         const pattern_properties = try requireField(def, fx_schema.path, "patternProperties");
         try std.testing.expect(pattern_properties == .object and pattern_properties.object.count() == 1);
-        try std.testing.expectEqualStrings("^sh\\.fx/", pattern_properties.object.keys()[0]);
+        try std.testing.expectEqualStrings("^sh\\.junket/", pattern_properties.object.keys()[0]);
         try expectCapabilityValue(pattern_properties.object.values()[0]);
     }
     const capability = try requireField(defs, fx_schema.path, "Capability");

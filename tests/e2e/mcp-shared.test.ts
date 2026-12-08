@@ -53,7 +53,7 @@ function createRoot(
   cleanupRoot = root;
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   const profile = join(fxHome, "mcp.json");
   const wire = join(root, "mcp-wire.jsonl");
   const pid = join(root, "mcp.pid");
@@ -72,12 +72,12 @@ function createRoot(
             // Only an opt-out is written; true is the default.
             ...(options.shared === false ? { shared: false } : {}),
             environment: {
-              FX_MCP_WIRE_LOG: wire,
-              FX_MCP_PID_PATH: pid,
-              FX_MCP_CALL_DELAY_MS: String(options.callDelayMs ?? 0),
-              FX_MCP_MODE: options.mode ?? "normal",
+              JUNKET_MCP_WIRE_LOG: wire,
+              JUNKET_MCP_PID_PATH: pid,
+              JUNKET_MCP_CALL_DELAY_MS: String(options.callDelayMs ?? 0),
+              JUNKET_MCP_MODE: options.mode ?? "normal",
               // The raw `"result":{...}` the server lists its tools with, when a test gives one.
-              ...(options.listReply === undefined ? {} : { FX_MCP_LIST_REPLY: options.listReply }),
+              ...(options.listReply === undefined ? {} : { JUNKET_MCP_LIST_REPLY: options.listReply }),
             },
           },
         },
@@ -102,12 +102,12 @@ function envFor(root: Root, gateway: Gateway) {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-shared-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_PERMISSION_MODE: "auto",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: MODEL,
   };
 }
 
@@ -221,14 +221,14 @@ async function expectExited(pids: Iterable<number>, timeoutMs = 5_000) {
 }
 
 test("an owner line counts only for its own exact fx home", () => {
-  const home = "/tmp/fx-mcp-shared-abc/.fx";
+  const home = "/tmp/fx-mcp-shared-abc/.junket";
   expect(isOwnerLineFor(`  101 S    /x/fx ${OWNER_MARK} ${home}`, home)).toBe(true);
   expect(isOwnerLineFor(`  101 S    /x/fx ${OWNER_MARK} ${home}  `, home)).toBe(true);
   // A sibling home that starts with the same path is another owner.
   expect(isOwnerLineFor(`  102 S    /x/fx ${OWNER_MARK} ${home}2`, home)).toBe(false);
   expect(isOwnerLineFor(`  103 S    /x/fx ${OWNER_MARK} ${home} 2`, home)).toBe(false);
   // Both strings in another order, or the home with no owner flag, is not an owner.
-  expect(isOwnerLineFor(`  104 S    /x/fx --cwd ${home} ${OWNER_MARK} /other/.fx`, home)).toBe(false);
+  expect(isOwnerLineFor(`  104 S    /x/fx --cwd ${home} ${OWNER_MARK} /other/.junket`, home)).toBe(false);
   expect(isOwnerLineFor(`  105 S    /x/fx ask --fx-home ${home}`, home)).toBe(false);
 });
 
@@ -346,11 +346,11 @@ describe("shared MCP servers", () => {
               command: process.execPath,
               args: [FIXTURE],
               env: {
-                FX_MCP_WIRE_LOG: root.wire,
-                FX_MCP_PID_PATH: root.pid,
+                JUNKET_MCP_WIRE_LOG: root.wire,
+                JUNKET_MCP_PID_PATH: root.pid,
                 // Slow enough that both copies are still running while their
                 // parents and start directories are read.
-                FX_MCP_CALL_DELAY_MS: "3000",
+                JUNKET_MCP_CALL_DELAY_MS: "3000",
               },
             },
           },
@@ -444,7 +444,7 @@ describe("shared MCP servers", () => {
 
     // The next call starts a new owner and a new server.
     const profile = JSON.parse(readFileSync(root.profile, "utf8"));
-    profile.mcp.fixture.environment.FX_MCP_MODE = "normal";
+    profile.mcp.fixture.environment.JUNKET_MCP_MODE = "normal";
     writeFileSync(root.profile, JSON.stringify(profile));
     const second = await ask(root, gatewayFor("NEXT_CALL_DONE"), "Call the shared MCP tool again.");
     expect(second.code, second.stderr || second.stdout).toBe(0);
@@ -465,8 +465,8 @@ describe("shared MCP servers", () => {
       cwd: root.workspace,
       env: {
         ...envFor(root, gatewayFor("READY_TRACE_DONE")),
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "mcp-owner",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "mcp-owner",
       },
       timeoutMs: CALL_TIMEOUT_MS,
     });
@@ -485,7 +485,7 @@ describe("shared MCP servers", () => {
   }, 120_000);
 });
 
-// The tests above start two copies of one fixture with one FX_MCP_PID_PATH.
+// The tests above start two copies of one fixture with one JUNKET_MCP_PID_PATH.
 // Each copy must write its pid file whole without touching the other's temp
 // file, or one crashes on start and fx restarts it after a backoff.
 describe("stdio MCP fixtures that share one pid path", () => {
@@ -506,7 +506,7 @@ describe("stdio MCP fixtures that share one pid path", () => {
           rmSync(pidPath, { force: true });
           const copies = [0, 1].map(() =>
             Bun.spawn([process.execPath, fixture], {
-              env: { PATH: process.env.PATH ?? "", FX_MCP_PID_PATH: pidPath },
+              env: { PATH: process.env.PATH ?? "", JUNKET_MCP_PID_PATH: pidPath },
               stdin: "pipe",
               stdout: "ignore",
               stderr: "pipe",

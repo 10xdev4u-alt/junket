@@ -125,7 +125,7 @@ async function runLayout(
     : layout.home.kind === "prefix"
       ? join(dirname(folders[layout.home.pos]!), "f")
       : join(root, "home");
-  mkdirSync(join(home, ".fx", "skills"), { recursive: true });
+  mkdirSync(join(home, ".junket", "skills"), { recursive: true });
   const fxHome = join(root, "fx-home");
   mkdirSync(join(fxHome, "skills"), { recursive: true });
   writeFileSync(join(fxHome, "settings.json"), "{}");
@@ -139,13 +139,13 @@ async function runLayout(
       cwd: folders[layout.depth]!,
       env: testEnvironment({
         HOME: home,
-        FX_HOME: fxHome,
+        JUNKET_HOME: fxHome,
         AI_GATEWAY_API_KEY: "fake-skill-walk-driver-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       }),
       stdin: "ignore",
       stdout: "pipe",
@@ -226,7 +226,7 @@ async function firstMismatch(observations: Observation[], rule: string, parent: 
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const helpers = await targetHelpers();
@@ -237,7 +237,7 @@ async function main(): Promise<number> {
   // A repository above the layouts would be the nearest one for every layout.
   const outer = repositoryAbove(layoutsRoot);
   if (outer) {
-    console.log(`TOOL_ERROR: ${layoutsRoot} is inside the repository at ${outer}; set FX_TLA_OUT to a folder outside any repository`);
+    console.log(`TOOL_ERROR: ${layoutsRoot} is inside the repository at ${outer}; set JUNKET_TLA_OUT to a folder outside any repository`);
     return 2;
   }
   const cases = layouts(options.depth);

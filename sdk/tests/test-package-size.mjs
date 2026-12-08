@@ -203,7 +203,7 @@ for (const [name, path] of Object.entries(nativeTarballs(nativeDir))) {
   for (const { text } of fullKernelOnly) if (addon.includes(text)) withFullKernel.push(`${name}: "${text}"`);
   for (const { text } of leftOutOfLibfx) if (addon.includes(text)) withLeftOut.push(`${name}: "${text}"`);
   for (const { text } of nativeFeatureTexts) if (addon.includes(text)) withNativeFeatures.push(`${name}: "${text}"`);
-  if (addon.includes("FX_TRACE_SCOPES")) withTrace.push(name);
+  if (addon.includes("JUNKET_TRACE_SCOPES")) withTrace.push(name);
   await rm(platform.dir, { recursive: true, force: true });
 }
 assert.deepEqual(miscompiled, [], `a native addon was built with the wrong code generation settings; see addNapiArtifact in build.zig:\n${miscompiled.join("\n")}`);

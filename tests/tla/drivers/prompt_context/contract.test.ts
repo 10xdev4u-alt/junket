@@ -18,7 +18,7 @@
 // 4. Controls: a planted marker, a marker in the other family's syntax,
 //    missing coverage and empty evidence must not be accepted.
 //
-// Evidence goes to FX_TLA_OUT or a temp folder: activity.jsonl (every driver
+// Evidence goes to JUNKET_TLA_OUT or a temp folder: activity.jsonl (every driver
 // action), requests.jsonl and requests/ (every Gateway request in full),
 // observed.json, timeline.md, and one TLC log per check under tlc/.
 import { test } from "bun:test";

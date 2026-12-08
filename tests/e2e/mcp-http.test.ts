@@ -81,14 +81,14 @@ function createRoot(
   cleanupRoot = root;
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -110,10 +110,10 @@ function createEmptyRoot(label: string) {
   cleanupRoot = root;
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
   return { root, home, workspace, traceLogPath: join(root, "fx-trace.log") };
 }
 
@@ -125,13 +125,13 @@ function fixtureEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-http-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_PERMISSION_MODE: "auto",
-    FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_TRACE_LOG: root.traceLogPath,
-    FX_TRACE_SCOPES: "mcp",
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_TRACE_LOG: root.traceLogPath,
+    JUNKET_TRACE_SCOPES: "mcp",
   };
 }
 
@@ -252,7 +252,7 @@ describe("modern MCP Streamable HTTP", () => {
       },
     });
     const root = createRoot("oauth-server-failure", { url: `http://127.0.0.1:${failing.port}/mcp` });
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({
       mcp: {
         fixture: {
           type: "http",
@@ -271,14 +271,14 @@ describe("modern MCP Streamable HTTP", () => {
         cwd: root.workspace,
         env: {
           HOME: root.home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
           AI_GATEWAY_API_KEY: "local-fixture-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         },
         timeoutMs: 15_000,
       });
@@ -303,8 +303,8 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TRACE_LOG: root.traceLogPath,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_LOG: root.traceLogPath,
+          JUNKET_TRACE_SCOPES: "mcp",
         },
         timeoutMs: 20_000,
       },
@@ -335,8 +335,8 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TRACE_LOG: root.traceLogPath,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_LOG: root.traceLogPath,
+          JUNKET_TRACE_SCOPES: "mcp",
         },
         timeoutMs: 20_000,
       },
@@ -366,8 +366,8 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TRACE_LOG: root.traceLogPath,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_LOG: root.traceLogPath,
+          JUNKET_TRACE_SCOPES: "mcp",
         },
         timeoutMs: 20_000,
       },
@@ -398,7 +398,7 @@ describe("modern MCP Streamable HTTP", () => {
     const url = `https://127.0.0.1:${port}/mcp`;
     const root = createRoot("bad-ssl-cert-file", { url });
     // `fx mcp show` waits out the startup time of a server that is retrying.
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({
       mcp: { fixture: { type: "http", url, startup_timeout_ms: 1_000 } },
     }));
     try {
@@ -435,7 +435,7 @@ describe("modern MCP Streamable HTTP", () => {
       },
     );
     expect(added.code).toBe(0);
-    expect(added.stdout).toBe("Added fixture to ~/.fx/mcp.json.\n");
+    expect(added.stdout).toBe("Added fixture to ~/.junket/mcp.json.\n");
     const methods = (from: number) => fixture!.requests.slice(from).map((entry) => entry.message.method).filter((method) => method !== "subscriptions/listen");
     // add connects once to see whether the server needs a login; this one doesn't.
     expect(methods(0)).toEqual(["server/discover", "tools/list"]);
@@ -1188,7 +1188,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("json");
     const root = createRoot("environment-headers", fixture);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -1230,7 +1230,7 @@ describe("modern MCP Streamable HTTP", () => {
     }
     expect(result.stdout).not.toContain("environment-bearer-secret");
     expect(result.stderr).not.toContain("environment-bearer-secret");
-    expect(readFileSync(join(root.home, ".fx", "mcp.json"), "utf8")).not
+    expect(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")).not
       .toContain("environment-bearer-secret");
   }, 30_000);
 
@@ -1238,7 +1238,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("json");
     const root = createRoot("workspace-expanded-headers", fixture);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({ mcp: {} }),
     );
     writeFileSync(
@@ -1325,7 +1325,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("json", undefined, 2);
     const root = createRoot("lost-restart", fixture);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {

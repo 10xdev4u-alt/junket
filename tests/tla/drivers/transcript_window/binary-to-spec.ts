@@ -150,14 +150,14 @@ async function runScenario(bin: string, dir: string) {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tla-transcript-window",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
-    FX_TRACE_LOG: trace,
-    FX_TRACE_SCOPES: "transcript_window,full_transcript_cache",
+    JUNKET_TRACE_LOG: trace,
+    JUNKET_TRACE_SCOPES: "transcript_window,full_transcript_cache",
   };
   const shown: Record<string, string[]> = {};
   let session: TmuxSession | null = null;

@@ -3,7 +3,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { traceReportNames, waitForNewTraceReport, type TraceReport } from "./trace-report";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { endedLogLines, logLines, rootSessionIds, storeRoot } from "./saved-sessions";
 import {
   bearer,
@@ -36,9 +36,9 @@ function createFixtureRoot(label: string, settings: string = "{}"): FixtureRoot 
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-session-title-${label}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), settings);
+  writeFileSync(join(home, ".junket", "settings.json"), settings);
   return { root, home, workspace: realpathSync(workspace) };
 }
 
@@ -66,17 +66,17 @@ function baseEnv(root: FixtureRoot, gateway: { baseUrl: string; chatUrl: string 
     PATH: process.env.PATH ?? "/usr/bin:/bin",
     HOME: root.home,
     AI_GATEWAY_API_KEY: "synthetic-title",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_SOUND: "0",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: MAIN_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_MAX_AGENT_STEPS: "2",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: MAIN_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_MAX_AGENT_STEPS: "2",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
 }
 
@@ -100,7 +100,7 @@ test("fx ask generates a model title for a fresh session", async () => {
   try {
     const result = await runFx(["ask", "refactor the renderer loop to fix the crash"], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -159,7 +159,7 @@ for (const strict of [false, true]) {
     try {
       const result = await runFx(["ask", "write the review marker file"], {
         cwd: root.workspace,
-        env: { ...baseEnv(root, gateway), FX_PERMISSION_MODE: "auto", FX_MAX_AGENT_STEPS: "4" },
+        env: { ...baseEnv(root, gateway), JUNKET_PERMISSION_MODE: "auto", JUNKET_MAX_AGENT_STEPS: "4" },
         timeoutMs: 30_000,
       });
       expect(result.code).toBe(0);
@@ -182,9 +182,9 @@ for (const strict of [false, true]) {
 // same value in a settings file or a flag does: under provider_strict a
 // dropped list would send data past the providers the person allowed.
 for (const [name, value, rule] of [
-  ["FX_PROVIDER_ORDER", "a,b,c,d,e,f,g,h,i", "FX_PROVIDER_ORDER accepts comma-separated provider slugs"],
-  ["FX_PROVIDER_STRICT", "maybe", "FX_PROVIDER_STRICT accepts 1, true, on, yes, 0, false, off, or no"],
-  ["FX_REVIEW_MODEL", "bad\x07model", "FX_REVIEW_MODEL accepts a model id: UTF-8 text of at most 1024 bytes with no control characters"],
+  ["JUNKET_PROVIDER_ORDER", "a,b,c,d,e,f,g,h,i", "JUNKET_PROVIDER_ORDER accepts comma-separated provider slugs"],
+  ["JUNKET_PROVIDER_STRICT", "maybe", "JUNKET_PROVIDER_STRICT accepts 1, true, on, yes, 0, false, off, or no"],
+  ["JUNKET_REVIEW_MODEL", "bad\x07model", "JUNKET_REVIEW_MODEL accepts a model id: UTF-8 text of at most 1024 bytes with no control characters"],
 ] as const) {
   test(`fx ask refuses a ${name} value it cannot use before any request`, async () => {
     const root = createFixtureRoot(`refused-${name}`, JSON.stringify({ provider_order: ["azure"], provider_strict: true }));
@@ -230,7 +230,7 @@ test("fx ask holds an action whose safety review AI Gateway refuses under provid
   try {
     const result = await runFx(["ask", "write the refused marker file"], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_PERMISSION_MODE: "auto", FX_MAX_AGENT_STEPS: "4" },
+      env: { ...baseEnv(root, gateway), JUNKET_PERMISSION_MODE: "auto", JUNKET_MAX_AGENT_STEPS: "4" },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -290,7 +290,7 @@ test("fx ask keeps the derived title when the title model output is unusable", a
   try {
     const result = await runFx(["ask", "refactor the renderer loop to fix the crash"], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -334,7 +334,7 @@ test("fx ask exits soon after its answer while the title request never answers",
   try {
     const result = await runFx(["ask", "refactor the renderer loop to fix the crash"], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     const elapsedMs = Date.now() - answerReleasedAt;
@@ -392,7 +392,7 @@ test("fx ask exits right after its answer when a title takes 3 s and fx sessions
   try {
     const result = await runFx(["ask", "refactor the renderer loop to fix the crash"], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     const elapsedMs = Date.now() - answerReleasedAt;
@@ -432,7 +432,7 @@ test("fx ask keeps a generated title that finishes before the answer without wai
   try {
     const result = await runFx(["ask", "refactor the renderer loop to fix the crash"], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -472,7 +472,7 @@ test("fx ask exits promptly on SIGINT while its title request never answers", as
       return new Promise<Response>(() => {});
     }],
   });
-  const child = Bun.spawn([FX_BIN, "ask", "refactor the renderer loop to fix the crash"], {
+  const child = Bun.spawn([JUNKET_BIN, "ask", "refactor the renderer loop to fix the crash"], {
     cwd: root.workspace,
     env: baseEnv(root, gateway),
     stdout: "pipe",
@@ -517,7 +517,7 @@ test.skipIf(SKIP_TMUX)("tui trace report shows an installed session title", asyn
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,
@@ -549,7 +549,7 @@ test.skipIf(SKIP_TMUX)("tui trace report explains why no session title was gener
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,
@@ -583,7 +583,7 @@ test.skipIf(SKIP_TMUX)("tui shows the generated session title", async () => {
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,
@@ -615,9 +615,9 @@ function loginEnv(root: FixtureRoot, gateway: { baseUrl: string; chatUrl: string
     ...baseEnv(root, gateway),
     AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-    FX_OAUTH_CLIENT_ID: "test-client",
-    FX_NO_OPEN_BROWSER: "1",
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+    JUNKET_OAUTH_CLIENT_ID: "test-client",
+    JUNKET_NO_OPEN_BROWSER: "1",
   };
 }
 
@@ -656,7 +656,7 @@ async function askWithLogin(label: string, titles: (home: string) => Array<(body
   try {
     const result = await runFx(["ask", FIRST_PROMPT], {
       cwd: root.workspace,
-      env: { ...loginEnv(root, gateway, issuer), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...loginEnv(root, gateway, issuer), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     expect(result.code, result.stderr).toBe(0);
@@ -730,7 +730,7 @@ test("fx ask sends a static key's rejected title once", async () => {
   try {
     const result = await runFx(["ask", FIRST_PROMPT], {
       cwd: root.workspace,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
       timeoutMs: 30_000,
     });
     expect(result.code, result.stderr).toBe(0);
@@ -752,7 +752,7 @@ test.skipIf(SKIP_TMUX)("tui sends the title with the login another fx refreshed 
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,
@@ -786,7 +786,7 @@ test.skipIf(SKIP_TMUX)("tui gets a title when the login is due for refresh at th
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,
@@ -856,11 +856,11 @@ test.skipIf(SKIP_TMUX)("tui titles a session once, from its first prompt, when t
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,
-      env: { ...baseEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" },
+      env: { ...baseEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" },
     });
     await tui.waitForStableComposer(15000);
     await tui.sendText(FIRST_PROMPT);
@@ -892,7 +892,7 @@ test.skipIf(SKIP_TMUX)("tui titles the next session after /new when the first se
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN),
+      cmd: JSON.stringify(JUNKET_BIN),
       cwd: root.workspace,
       isolated: true,
       remainOnExit: true,

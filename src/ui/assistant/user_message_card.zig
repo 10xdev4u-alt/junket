@@ -30,7 +30,7 @@ const dark_fill_fallback = "\x1b[48;5;236m";
 const light_fill_fallback = "\x1b[48;5;255m";
 // Without the terminal's background color, fx only guesses its side, so the
 // gray brings its own text color: the text stays readable when the guess is
-// wrong, such as FX_THEME=dark in a light terminal.
+// wrong, such as JUNKET_THEME=dark in a light terminal.
 const guessed_dark_fill = dark_fill_fallback ++ "\x1b[38;5;255m";
 const guessed_light_fill = light_fill_fallback ++ "\x1b[38;5;235m";
 // How far the truecolor fill moves from the terminal's own background:
@@ -2166,7 +2166,7 @@ test "sent messages stay readable and keep the rail clear under every theme and 
         name: []const u8,
         theme: shared_theme.Theme,
         terminal: Terminal,
-        // Whether fx read the terminal's background: off for FX_THEME pins
+        // Whether fx read the terminal's background: off for JUNKET_THEME pins
         // and terminals that do not answer.
         answered: bool,
     };
@@ -2180,8 +2180,8 @@ test "sent messages stay readable and keep the rail clear under every theme and 
         .{ .name = "VS Code dark", .theme = vscode_dark, .terminal = dark, .answered = true },
         .{ .name = "dark guess, dark terminal", .theme = shared_theme.fx_dark, .terminal = dark, .answered = false },
         .{ .name = "light guess, light terminal", .theme = shared_theme.fx_light, .terminal = white, .answered = false },
-        .{ .name = "FX_THEME=dark, light terminal", .theme = shared_theme.fx_dark, .terminal = white, .answered = false },
-        .{ .name = "FX_THEME=light, dark terminal", .theme = shared_theme.fx_light, .terminal = black, .answered = false },
+        .{ .name = "JUNKET_THEME=dark, light terminal", .theme = shared_theme.fx_dark, .terminal = white, .answered = false },
+        .{ .name = "JUNKET_THEME=light, dark terminal", .theme = shared_theme.fx_light, .terminal = black, .answered = false },
     };
     const cols: u16 = 24;
     for (cases) |case| {

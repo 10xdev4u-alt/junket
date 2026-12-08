@@ -15,7 +15,7 @@
 //   bun tests/tla/drivers/acp/notices/driver.ts                # after zig build
 //   bun tests/tla/drivers/acp/notices/driver.ts --stress 100   # adds one turn with 100 stalls
 //
-// FX_TLA_BIN names another binary. No live model calls: every fx process gets
+// JUNKET_TLA_BIN names another binary. No live model calls: every fx process gets
 // its environment written out in full, with a fake key and the fake
 // Gateway's URLs, and each turn checks the fake Gateway saw the requests the
 // plan expects.
@@ -264,7 +264,7 @@ export async function runPlan(plan: Plan, client: Client, binary: string, dir: s
   mkdirSync(dir, { recursive: true });
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-acp-notices-")));
   const home = join(root, "home");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   const workspace = join(root, "workspace");
   mkdirSync(join(fxHome, "skills"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
@@ -283,17 +283,17 @@ export async function runPlan(plan: Plan, client: Client, binary: string, dir: s
     HOME: home,
     PATH: "/usr/bin:/bin",
     TMPDIR: tmpdir(),
-    FX_HOME: fxHome,
-    FX_SOUND: "0",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_HOME: fxHome,
+    JUNKET_SOUND: "0",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-acp-notices-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
   };
   const capabilities = client === "notices" ? { session: { notices: {} } } : {};
   const log: object[] = [];

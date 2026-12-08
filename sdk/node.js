@@ -676,7 +676,7 @@ export async function createFxEngine(options = {}) {
 // prompts on.
 const environments = new Map();
 function environmentDurability() {
-  const dir = process.env.VERCEL ? null : process.env.FX_SESSIONS_DIR || resolve(tmpdir(), "libfx", "sessions");
+  const dir = process.env.VERCEL ? null : process.env.JUNKET_SESSIONS_DIR || resolve(tmpdir(), "libfx", "sessions");
   const key = dir ?? "vercel";
   if (!environments.has(key)) {
     environments.set(key, chooseEnvironmentDurability(dir).catch((error) => {

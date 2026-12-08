@@ -174,11 +174,11 @@ def write_fake_fx_script(
     script = f"""#!{sys.executable}
 import json, os, pathlib, sys, urllib.request
 
-base = os.environ["FX_GATEWAY_BASE_URL"]
-chat = os.environ["FX_TEST_GATEWAY_CHAT_URL"]
-models = os.environ["FX_TEST_GATEWAY_MODELS_URL"]
-trace = pathlib.Path(os.environ["FX_TRACE_LOG"])
-mcp_cfg = json.loads((pathlib.Path(os.environ["HOME"]) / ".fx" / "mcp.json").read_text())
+base = os.environ["JUNKET_GATEWAY_BASE_URL"]
+chat = os.environ["JUNKET_TEST_GATEWAY_CHAT_URL"]
+models = os.environ["JUNKET_TEST_GATEWAY_MODELS_URL"]
+trace = pathlib.Path(os.environ["JUNKET_TRACE_LOG"])
+mcp_cfg = json.loads((pathlib.Path(os.environ["HOME"]) / ".junket" / "mcp.json").read_text())
 
 urllib.request.urlopen(models).read()
 req1 = urllib.request.Request(chat, data=b'{{"step":1}}', method="POST")
@@ -186,7 +186,7 @@ urllib.request.urlopen(req1).read()
 {foreign}
 
 for srv in mcp_cfg.get("mcp", {{}}).values():
-    wire = pathlib.Path(srv["environment"]["FX_MCP_WIRE_LOG"])
+    wire = pathlib.Path(srv["environment"]["JUNKET_MCP_WIRE_LOG"])
     wire.write_text(json.dumps({{"message": {{"method": "tools/list"}}}}) + "\\n")
 
 req2 = urllib.request.Request(chat, data=b'{{"mcp_s0_echo": true}}', method="POST")
@@ -206,7 +206,7 @@ class McpToolsReadyTests(unittest.TestCase):
     def test_owner_pids_for_finds_long_cmdline_under_columns_80_and_ignores_other_fx_home(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fx_home_a = root / "run-a" / "home" / ".fx"
+            fx_home_a = root / "run-a" / "home" / ".junket"
             fx_home_b = root / "run-a" / "home" / ".fx2"
             fx_home_a.mkdir(parents=True)
             fx_home_b.mkdir(parents=True)
@@ -232,8 +232,8 @@ class McpToolsReadyTests(unittest.TestCase):
     def test_wait_or_stop_owner_escalates_term_to_kill_for_target_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fx_home_a = root / "a" / "home" / ".fx"
-            fx_home_b = root / "b" / "home" / ".fx"
+            fx_home_a = root / "a" / "home" / ".junket"
+            fx_home_b = root / "b" / "home" / ".junket"
             fx_home_a.mkdir(parents=True)
             fx_home_b.mkdir(parents=True)
             marker = root / "term-seen"
@@ -264,7 +264,7 @@ class McpToolsReadyTests(unittest.TestCase):
     def test_fake_owner_signals_ready_only_after_sigterm_handler_is_installed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fx_home = root / "home" / ".fx"
+            fx_home = root / "home" / ".junket"
             fx_home.mkdir(parents=True)
             marker = root / "term-seen"
             prev_affinity = os.sched_getaffinity(0) if hasattr(os, "sched_setaffinity") else None
@@ -628,9 +628,9 @@ class McpToolsReadyTests(unittest.TestCase):
     def test_owner_pids_for_finds_an_owner_whose_fx_home_has_a_space(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fx_home = root / "run with space" / "home" / ".fx"
+            fx_home = root / "run with space" / "home" / ".junket"
             other_home = root / "run with space" / "home" / ".fx2"
-            spaced_sibling = root / "run with space" / "home" / ".fx 2"
+            spaced_sibling = root / "run with space" / "home" / ".junket 2"
             fx_home.mkdir(parents=True)
             other_home.mkdir(parents=True)
             spaced_sibling.mkdir(parents=True)

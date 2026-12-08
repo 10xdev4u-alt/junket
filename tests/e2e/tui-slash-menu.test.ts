@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import {
   composerContains,
   FAKE_GATEWAY_MODEL,
@@ -93,7 +93,7 @@ function captureViewportEscapes(session: TmuxSession): string {
 }
 
 function runningBinaryTitle(workspace: string): string {
-  const version = execFileSync(FX_BIN, ["--version"], { encoding: "utf8" }).trim();
+  const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
   expect(version).toMatch(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
   return `fx v${version} | ${basename(workspace)}`;
 }
@@ -361,13 +361,13 @@ async function launchSandboxSession(
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   if (extras.workspaceFxJson !== undefined) {
     writeFileSync(join(workspace, ".fx.json"), extras.workspaceFxJson);
   }
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({
       experimental: { sandbox_execution: sandboxExecution },
       ...(extras.sandboxTeam ? { sandbox_team: extras.sandboxTeam } : {}),
@@ -375,9 +375,9 @@ async function launchSandboxSession(
     }),
   );
   if (extras.lastDestination) {
-    mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
+    mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "sandbox", "config.json"),
+      join(home, ".junket", "sandbox", "config.json"),
       JSON.stringify({
         remote: {
           backend: "vercel",
@@ -397,9 +397,9 @@ async function launchSandboxSession(
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-sandbox-setup-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway!.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway!.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     },
     width: 160,
     height: 40,
@@ -424,12 +424,12 @@ function createSkillsMenuFixture() {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx", "skills", "managed-menu"), { recursive: true });
+  mkdirSync(join(home, ".junket", "skills", "managed-menu"), { recursive: true });
   mkdirSync(join(home, ".codex", "skills", "codex-menu"), { recursive: true });
   mkdirSync(join(home, ".agents", "skills", "compat-menu"), { recursive: true });
   mkdirSync(join(workspace, "skills", "workspace-menu"), { recursive: true });
   writeFileSync(
-    join(home, ".fx", "skills", "managed-menu", "SKILL.md"),
+    join(home, ".junket", "skills", "managed-menu", "SKILL.md"),
     "---\nname: managed-menu\ndescription: |\n  managed menu first line\n  managed menu second line\n---\n\nManaged body\n",
   );
   writeFileSync(
@@ -454,11 +454,11 @@ function createSkillRankingFixture() {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx", "skills", "workflow-helper"), { recursive: true });
+  mkdirSync(join(home, ".junket", "skills", "workflow-helper"), { recursive: true });
   mkdirSync(join(home, ".codex", "skills", "zig-best-practices"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "skills", "workflow-helper", "SKILL.md"),
+    join(home, ".junket", "skills", "workflow-helper", "SKILL.md"),
     "---\nname: workflow-helper\ndescription: simplify Zig workflows\n---\n\nWorkflow body\n",
   );
   writeFileSync(
@@ -477,10 +477,10 @@ function createLinkedSkillsMenuFixture() {
   const source = join(workspace, "skill-source", "linked-menu");
   const skillsRoot = join(workspace, ".codex", "skills");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(source, { recursive: true });
   mkdirSync(skillsRoot, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}\n");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}\n");
   writeFileSync(
     join(source, "SKILL.md"),
     "---\nname: linked-menu\ndescription: linked menu skill\n---\n\nLINKED_MENU_BODY\n",
@@ -502,10 +502,10 @@ function createLinkedMetadataSkillsMenuFixture() {
   const source = join(workspace, "skill-source", "linked-leaf");
   const candidate = join(workspace, ".codex", "skills", "linked-leaf");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(source, { recursive: true });
   mkdirSync(candidate, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}\n");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}\n");
   writeFileSync(
     join(source, "SKILL.md"),
     "---\nname: linked-leaf\ndescription: linked metadata skill\n---\n\nLINKED_METADATA_BODY\n",
@@ -526,9 +526,9 @@ function createUnavailableLinkedSkillFixture() {
   const workspace = join(root, "workspace");
   const skillsRoot = join(workspace, ".codex", "skills");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(skillsRoot, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}\n");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}\n");
   symlinkSync(
     "../../skill-source/missing-skill",
     join(skillsRoot, "missing-skill"),
@@ -543,10 +543,10 @@ function createModelsMenuFixture() {
   workDirs.push(root);
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const settingsPath = join(home, ".fx", "settings.json");
+  const settingsPath = join(home, ".junket", "settings.json");
   const tapePath = join(root, "models-menu.fxtape");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(settingsPath, "{}\n");
   writeFileSync(stderrPath, "");
@@ -563,10 +563,10 @@ function createMentionGuardFixture() {
   workDirs.push(root);
   const home = join(root, "hq");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx", "skills", "managed-menu"), { recursive: true });
+  mkdirSync(join(home, ".junket", "skills", "managed-menu"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "skills", "managed-menu", "SKILL.md"),
+    join(home, ".junket", "skills", "managed-menu", "SKILL.md"),
     "---\nname: managed-menu\ndescription: managed menu skill\n---\n\nManaged body\n",
   );
   if (home.toLowerCase().includes("home")) {
@@ -580,7 +580,7 @@ function createExactSkillsMenuFixture() {
   workDirs.push(root);
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const managed = join(home, ".fx", "skills", "exact-picker-managed");
+  const managed = join(home, ".junket", "skills", "exact-picker-managed");
   const workspaceSkill = join(workspace, "skills", "exact-picker-workspace");
   const malformed = join(home, ".agents", "skills", "malformed-picker");
   const bodyA = "EXACT_PICKER_MANAGED_BODY";
@@ -622,9 +622,9 @@ function createManySkillsMenuFixture(count: number) {
   const stderrPath = join(root, "stderr.log");
   for (let i = 0; i < count; i += 1) {
     const name = `skill-${String(i).padStart(3, "0")}`;
-    mkdirSync(join(home, ".fx", "skills", name), { recursive: true });
+    mkdirSync(join(home, ".junket", "skills", name), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "skills", name, "SKILL.md"),
+      join(home, ".junket", "skills", name, "SKILL.md"),
       `---\nname: ${name}\ndescription: generated skill ${i}\n---\n\nGenerated body\n`,
     );
   }
@@ -730,7 +730,7 @@ async function startRenameMenuSession(): Promise<{ tracePath: string; stderrPath
   workDirs.push(root);
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   for (const [name, description] of Object.entries(RENAME_MENU_SKILLS)) {
     const dir = join(workspace, ".agents", "skills", name);
     mkdirSync(dir, { recursive: true });
@@ -740,7 +740,7 @@ async function startRenameMenuSession(): Promise<{ tracePath: string; stderrPath
     );
   }
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none", permission: {} }),
   );
   const stderrPath = join(root, "stderr.log");
@@ -752,11 +752,11 @@ async function startRenameMenuSession(): Promise<{ tracePath: string; stderrPath
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-rename-menu-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_TRACE: "1",
-      FX_TRACE_LOG: tracePath,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_TRACE: "1",
+      JUNKET_TRACE_LOG: tracePath,
     },
     width: 110,
     height: 30,
@@ -862,9 +862,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
         cwd: workspace,
@@ -872,9 +872,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-command-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: undefined,
           COLORTERM: "truecolor",
           COLORFGBG: "15;0",
@@ -895,7 +895,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await s.waitForText("theme: dotmatrix", 5_000);
       // The dotmatrix hint color, so the new theme painted the screen.
       expect(await s.capturePaneEscapes()).toContain("\x1b[38;2;214;218;204m");
-      expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).theme).toBe("dotmatrix");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("dotmatrix");
 
       // Every named theme has a dark variant, so beige applies here too.
       await s.sendText("/theme beige");
@@ -914,13 +914,13 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const offEscapes = await s.capturePaneEscapes();
       expect(offEscapes).not.toMatch(/\x1b\[[0-9;]*[34]8;[25];/);
       expect(offEscapes).toContain("\x1b[90m");
-      expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).theme).toBe("off");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("off");
 
       await s.sendText("/theme fx");
       await s.waitForText("theme: fx", 5_000);
       // fx's own dark hint color is back.
       expect(await s.capturePaneEscapes()).toContain("\x1b[38;5;255m");
-      expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).theme).toBe("fx");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("fx");
 
       expect(gateway!.requests).toHaveLength(0);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -936,9 +936,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const tapePath = join(root, "notice.fxtape");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
         cwd: workspace,
@@ -946,10 +946,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-notice-space-run-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
         },
         width: 22,
         height: 30,
@@ -984,10 +984,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      const themesDir = join(home, ".fx", "themes");
+      const themesDir = join(home, ".junket", "themes");
       mkdirSync(themesDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       writeFileSync(join(themesDir, "cursor-dark.json"), JSON.stringify({ type: "dark", colors: { hint: "#E0A040" } }));
       writeFileSync(join(themesDir, "cursor-light.json"), JSON.stringify({ type: "light", colors: { hint: "#204060" } }));
       writeFileSync(join(themesDir, "half.json"), '{ "type": "dark", "colors": ');
@@ -998,9 +998,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-catalog-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: undefined,
           COLORTERM: "truecolor",
           COLORFGBG: "15;0",
@@ -1037,8 +1037,8 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       // A broken file says why, and the theme and the setting stay.
       await s.sendText("/theme half");
       const flat = (pane: string) => pane.replace(/\s+/g, " ");
-      await s.waitForPane((pane) => flat(pane).includes("~/.fx/themes/half.json is not valid JSON, so fx keeps fx · fix the file, or pick another with /theme"), 5_000);
-      expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).theme).toBeUndefined();
+      await s.waitForPane((pane) => flat(pane).includes("~/.junket/themes/half.json is not valid JSON, so fx keeps fx · fix the file, or pick another with /theme"), 5_000);
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBeUndefined();
 
       await s.sendText("/theme cursor-dark");
       await s.waitForText("theme: cursor-dark", 5_000);
@@ -1064,10 +1064,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      const themesDir = join(home, ".fx", "themes");
+      const themesDir = join(home, ".junket", "themes");
       mkdirSync(themesDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {}, theme: "late" }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {}, theme: "late" }));
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
         cwd: workspace,
@@ -1075,9 +1075,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-rebind-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: undefined,
           COLORTERM: "truecolor",
           COLORFGBG: "15;0",
@@ -1107,7 +1107,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await s.sendText("/theme geist");
       await s.waitForPane((pane) => flat(pane).split("theme: geist").length - 1 >= 2, 5_000);
       expect(flat(await s.capturePane())).not.toContain("not a dark theme");
-      expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).theme).toBe("geist");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("geist");
 
       expect(gateway!.requests).toHaveLength(0);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -1123,10 +1123,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      const themesDir = join(home, ".fx", "themes");
+      const themesDir = join(home, ".junket", "themes");
       mkdirSync(themesDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       writeFileSync(join(themesDir, "mine.json"), JSON.stringify({ type: "dark", colors: { hint: "#00FF00" } }));
       session = await TmuxSession.create({
         cwd: workspace,
@@ -1171,12 +1171,12 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      const themesDir = join(home, ".fx", "themes");
+      const themesDir = join(home, ".junket", "themes");
       mkdirSync(themesDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(join(themesDir, "pair-dark.json"), JSON.stringify({ type: "dark", colors: { hint: "#00FF00" } }));
       writeFileSync(join(themesDir, "pair-light.json"), '{"type": "light", "colors": ');
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {}, theme: "pair-dark" }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {}, theme: "pair-dark" }));
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
         cwd: workspace,
@@ -1184,9 +1184,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-shown-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: undefined,
           COLORTERM: "truecolor",
           COLORFGBG: "0;15",
@@ -1236,11 +1236,11 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      const themesDir = join(home, ".fx", "themes");
+      const themesDir = join(home, ".junket", "themes");
       mkdirSync(themesDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(join(themesDir, "pair-dark.json"), JSON.stringify({ type: "dark", colors: { hint: "#00FF00" } }));
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {}, theme: "pair-dark" }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {}, theme: "pair-dark" }));
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
         cwd: workspace,
@@ -1248,9 +1248,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-started-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: undefined,
           COLORTERM: "truecolor",
           COLORFGBG: "15;0",
@@ -1275,11 +1275,11 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const themesDir = join(home, ".fx", "themes");
+      const themesDir = join(home, ".junket", "themes");
       const stderrPath = join(root, "stderr.log");
       mkdirSync(themesDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       // VS Code themes of about 40 KB each, so the scan has real parsing to do.
       const tokenColors = Array.from({ length: 300 }, (_, i) => ({
         scope: [`source.example.scope-${i}`, `meta.example.part-${i}`],
@@ -1296,9 +1296,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-many-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: undefined,
           COLORFGBG: "15;0",
         },
@@ -1333,9 +1333,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
         cwd: workspace,
@@ -1343,9 +1343,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-no-color-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: "1",
           COLORTERM: "truecolor",
           COLORFGBG: "15;0",
@@ -1359,7 +1359,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await s.sendText("/theme geist");
       await s.waitForText("NO_COLOR is set, so fx shows no colors until it is unset", 5_000);
       expect(await s.capturePaneEscapes()).not.toMatch(/\x1b\[[0-9;]*[34]8;[25];/);
-      expect(JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")).theme).toBe("geist");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("geist");
       await s.sendText("/theme");
       await s.waitForPane((pane) => pane.replace(/\s+/g, "").includes("·NO_COLORisset,sofxshowsnocolors"), 5_000);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -1504,9 +1504,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-picker-variants-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         },
         width: 120,
         height: 45,
@@ -1557,9 +1557,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-turn-context-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: "private-team/current-fast",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: "private-team/current-fast",
         },
         width: 120,
         height: 32,
@@ -1598,9 +1598,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-linked-menu-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 120,
         height: 32,
@@ -1637,7 +1637,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   test(
     "sandbox setup sends the setup prompt with running fx path, settings, and last destination",
     async () => {
-      const fxBin = realpathSync(FX_BIN);
+      const fxBin = realpathSync(JUNKET_BIN);
       gateway = startFakeGateway([fakeGatewayFinalText("SANDBOX_SETUP_SENT")]);
       const stderrPath = await launchSandboxSession(true);
 
@@ -1684,7 +1684,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   test(
     "sandbox setup still runs when workspace .fx.json is malformed",
     async () => {
-      const fxBin = realpathSync(FX_BIN);
+      const fxBin = realpathSync(JUNKET_BIN);
       gateway = startFakeGateway([fakeGatewayFinalText("SANDBOX_SETUP_MALFORMED_FX_OK")]);
       const stderrPath = await launchSandboxSession(true, {
         sandboxTeam: "acme",
@@ -1710,7 +1710,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   test(
     "sandbox setup keeps 256-byte team_slug and 256-byte project_name in Last destination used",
     async () => {
-      const fxBin = realpathSync(FX_BIN);
+      const fxBin = realpathSync(JUNKET_BIN);
       const longTeam = "t".repeat(256);
       const longProject = "p".repeat(256);
       gateway = startFakeGateway([fakeGatewayFinalText("SANDBOX_SETUP_LONG_DEST_OK")]);
@@ -1786,9 +1786,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-linked-metadata-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 120,
         height: 32,
@@ -1909,7 +1909,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
     async () => {
       const fixture = createSkillRankingFixture();
       writeFileSync(
-        join(fixture.home, ".fx", "mcp.json"),
+        join(fixture.home, ".junket", "mcp.json"),
         JSON.stringify({
           mcpServers: {
             context7: { type: "http", url: "http://127.0.0.1:9/mcp" },
@@ -1984,11 +1984,11 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const workspace = join(workDir, "fx");
       const resumedWorkspace = join(workDir, "another project é");
       const fallbackTitle = (dir: string) => runningBinaryTitle(dir);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       mkdirSync(resumedWorkspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ sandbox: "none", permission: {} }),
       );
 
@@ -2001,14 +2001,14 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-title-rename-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: model,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: model,
         NO_COLOR: "1",
       };
 
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env,
         stderrPath,
@@ -2049,12 +2049,12 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       gateway.stop();
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionIds[0]}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionIds[0]}`,
         cwd: resumedWorkspace,
         env: {
           ...env,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         },
         stderrPath: resumedStderrPath,
         width: 120,
@@ -2090,9 +2090,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(workDir);
       const home = join(workDir, "home");
       const workspace = join(workDir, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
 
       const tracePath = join(workDir, "trace.log");
       const tapePath = join(workDir, "resumed.fxtape");
@@ -2101,15 +2101,15 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       gateway = startFakeGateway([fakeGatewayFinalText(longAssistantResponse())]);
 
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-slash-footer-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: "openai/gpt-5",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: "openai/gpt-5",
           NO_COLOR: "1",
         },
         stderrPath,
@@ -2137,19 +2137,19 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       gateway.stop();
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionIds[0]}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionIds[0]}`,
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-slash-footer-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: "openai/gpt-5",
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "frame_plan,frame_layout,scroll,render,paint,frame_diff,frame_commit",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: "openai/gpt-5",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "frame_plan,frame_layout,scroll,render,paint,frame_diff,frame_commit",
           NO_COLOR: "1",
         },
         stderrPath: resumedStderrPath,
@@ -2333,7 +2333,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       expect(closeFrame).toMatch(/full_repaint=true invalidation=external_clear/);
       expect(readFileSync(resumedStderrPath, "utf8")).toBe("");
 
-      const replayOutput = execFileSync(FX_BIN, ["replay", tapePath, "--json"], {
+      const replayOutput = execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], {
         encoding: "utf8",
       });
       writeFileSync(join(workDir, "replay.json"), replayOutput);
@@ -2413,9 +2413,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       // A catalog id with a color and a window title in it, newest, so it is
       // the first choice.
       let catalogServed = 0;
@@ -2434,10 +2434,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-settings-model-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: "openai/gpt-safe",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: "openai/gpt-safe",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         },
         width: 110,
         height: 40,
@@ -2469,9 +2469,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
       session = await TmuxSession.create({
         cwd: workspace,
         env: { HOME: home, AI_GATEWAY_API_KEY: undefined, VERCEL_OIDC_TOKEN: undefined },
@@ -2538,9 +2538,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       // A workspace folder and a model id with a C1 CSI and a BiDi override.
       const workspace = join(root, "ws\u009b31m\u202ex");
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
       mkdirSync(workspace);
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       writeFileSync(settingsPath, "{}\n", { mode: 0o600 });
       session = await TmuxSession.create({
         cwd: workspace,
@@ -2548,7 +2548,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: "acme/y\u009b31m\u202ez",
+          JUNKET_MODEL: "acme/y\u009b31m\u202ez",
         },
         width: 140,
         height: 30,
@@ -2575,11 +2575,11 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
       mkdirSync(workspace);
       // Rules from settings.json with a C1 CSI and a BiDi override.
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ permission: { bash: { "make \u009b31m\u202ex": "allow" }, "mcp_\u202etool": { "*": "allow" } } }) + "\n",
         { mode: 0o600 },
       );
@@ -2606,7 +2606,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
     "settings can hide slash menu metadata and persist the choice",
     async () => {
       const { home, workspace } = createSkillsMenuFixture();
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
 
       const launch = () =>
         TmuxSession.create({
@@ -2660,7 +2660,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       grid = await session.capturePaneGrid();
       const skillRow = grid.find((line) => line.includes("managed menu first line"));
       expect(skillRow).toContain("managed-menu");
-      expect(skillRow).not.toContain("global .fx");
+      expect(skillRow).not.toContain("global .junket");
 
       await session.sendKeys("C-u");
       await session.sendText("/quit");
@@ -2755,7 +2755,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const skillDir = join(home, ".fx", "skills", "resume-helper");
+      const skillDir = join(home, ".junket", "skills", "resume-helper");
       const stderrPath = join(root, "stderr.log");
       mkdirSync(skillDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
@@ -2991,8 +2991,8 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace-statusline-visible");
-      const settingsPath = join(home, ".fx", "settings.json");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      const settingsPath = join(home, ".junket", "settings.json");
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
         settingsPath,
@@ -3065,7 +3065,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
 
       session = await TmuxSession.create({
@@ -3119,8 +3119,8 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "home");
       const workspace = join(root, "compact-statusline-workspace");
-      const settingsPath = join(home, ".fx", "settings.json");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      const settingsPath = join(home, ".junket", "settings.json");
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
         settingsPath,
@@ -3207,13 +3207,13 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const shared = join(root, "shared");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       mkdirSync(shared, { recursive: true });
       const workspaceRoot = realpathSync(workspace);
       const sharedRoot = realpathSync(shared);
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         `${JSON.stringify({
           workspaces: {
             [workspaceRoot]: {
@@ -3289,7 +3289,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_RECORD: tapePath,
+          JUNKET_RECORD: tapePath,
         },
         width: 120,
         height: 32,
@@ -3702,12 +3702,12 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-models-menu-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: currentModel,
-          FX_RECORD: fixture.tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: currentModel,
+          JUNKET_RECORD: fixture.tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
         width: 120,
         height: 32,
@@ -3838,7 +3838,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       session = null;
       expect(existsSync(fixture.tapePath)).toBe(true);
       const replay = JSON.parse(
-        execFileSync(FX_BIN, ["replay", fixture.tapePath, "--json"], { encoding: "utf8" }),
+        execFileSync(JUNKET_BIN, ["replay", fixture.tapePath, "--json"], { encoding: "utf8" }),
       ) as { frame_count: number; stdout_bytes: number };
       expect(replay.frame_count).toBeGreaterThan(0);
       expect(replay.stdout_bytes).toBeGreaterThan(0);
@@ -3879,10 +3879,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-model-shortcut-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: currentModel,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: currentModel,
         },
         width: 120,
         height: 32,
@@ -4006,10 +4006,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-models-refresh-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: currentModel,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: currentModel,
         },
         width: 120,
         height: 32,
@@ -4076,10 +4076,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-models-menu-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: modelIds[0],
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: modelIds[0],
         },
         width: 40,
         height: 24,
@@ -4154,10 +4154,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-model-picker-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: plainModel,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: plainModel,
         },
         width: 120,
         height: 32,
@@ -4214,10 +4214,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-model-picker-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: "openai/gpt-4o",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: "openai/gpt-4o",
         },
         width: 120,
         height: 32,
@@ -4268,10 +4268,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-model-picker-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: "openai/gpt-safe",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: "openai/gpt-safe",
         },
         width: 120,
         height: 32,
@@ -4333,10 +4333,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-model-order-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: "openai/gpt-6.1-terra",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: "openai/gpt-6.1-terra",
         },
         width: 120,
         height: 32,
@@ -4414,10 +4414,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-in-flight-model-picker-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            FX_MODEL: currentModel,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: currentModel,
           },
           width: 120,
           height: 32,
@@ -4471,7 +4471,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   );
 
   test(
-    "/launch lists agent profiles under FX_HOME and creates none under HOME",
+    "/launch lists agent profiles under JUNKET_HOME and creates none under HOME",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-home-agents-")));
       workDirs.push(root);
@@ -4483,7 +4483,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       mkdirSync(home, { recursive: true });
       mkdirSync(profileDir, { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Reviews under FX_HOME" }));
+      writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Reviews under JUNKET_HOME" }));
       writeFileSync(stderrPath, "");
       gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("UNUSED"));
 
@@ -4492,15 +4492,15 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         stderrPath,
         env: {
           HOME: home,
-          FX_HOME: fxHome,
+          JUNKET_HOME: fxHome,
           AI_GATEWAY_API_KEY: "fxhome-agents-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PROVIDER: "gateway",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_PERMISSION_MODE: "auto",
+          JUNKET_PROVIDER: "gateway",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_PERMISSION_MODE: "auto",
         },
         width: 120,
         height: 32,
@@ -4514,7 +4514,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       expect(await s.waitForSessionEnd(TIMEOUT)).toBe(true);
       session = null;
 
-      expect(existsSync(join(home, ".fx", "agents"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "agents"))).toBe(false);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
     TEST_TIMEOUT,
@@ -4571,9 +4571,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-active-skills-stream-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 120,
         height: 32,
@@ -4619,9 +4619,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-active-slash-stream-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 72,
         height: 16,
@@ -4681,10 +4681,10 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-catalog-approval-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "ask",
         },
         width: 120,
         height: 32,
@@ -4729,9 +4729,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           env: {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-skill-token-key",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 32,
@@ -4753,7 +4753,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         expect(gateway.requests).toHaveLength(1);
         expect(gateway.requests[0]!.body).toContain("$managed-menu please");
         expect(gateway.requests[0]!.body).toContain(
-          join(fixture.home, ".fx", "skills", "managed-menu"),
+          join(fixture.home, ".junket", "skills", "managed-menu"),
         );
 
         let history = capturePaneHistory(session, -200);
@@ -4794,9 +4794,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           env: {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-mention-guard-key",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 32,
@@ -4842,9 +4842,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           env: {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-mention-space-key",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 32,
@@ -4879,12 +4879,12 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       workDirs.push(root);
       const home = join(root, "hq");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx", "skills", "alpha-tool"), { recursive: true });
+      mkdirSync(join(home, ".junket", "skills", "alpha-tool"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       // `$alpha.` ends the mention, so no menu is drawn, but this
       // description still matches it.
       writeFileSync(
-        join(home, ".fx", "skills", "alpha-tool", "SKILL.md"),
+        join(home, ".junket", "skills", "alpha-tool", "SKILL.md"),
         "---\nname: alpha-tool\ndescription: runs alpha. workflow\n---\n\nAlpha body\n",
       );
       const gateway = startFakeGateway([fakeGatewayFinalText("hidden mention prompt complete")]);
@@ -4894,9 +4894,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           env: {
             HOME: home,
             AI_GATEWAY_API_KEY: "fake-hidden-mention-key",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 32,
@@ -4939,9 +4939,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       // `$alpha.` ends the mention, so it opens no menu, but this
       // description still matches it.
       for (const [name, description] of [["alpha-tool", "runs alpha. workflow"], ["beta-tool", "beta steps"]]) {
-        mkdirSync(join(home, ".fx", "skills", name), { recursive: true });
+        mkdirSync(join(home, ".junket", "skills", name), { recursive: true });
         writeFileSync(
-          join(home, ".fx", "skills", name, "SKILL.md"),
+          join(home, ".junket", "skills", name, "SKILL.md"),
           `---\nname: ${name}\ndescription: ${description}\n---\n\n${name} body\n`,
         );
       }
@@ -4952,9 +4952,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           env: {
             HOME: home,
             AI_GATEWAY_API_KEY: "fake-pasted-mention-key",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 32,
@@ -4978,7 +4978,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         await session.waitForReplyAndTurnEnd("pasted mention prompt complete", 10_000);
         expect(gateway.requests).toHaveLength(1);
         expect(gateway.requests[0]!.body).toContain("$alpha. $beta-tool");
-        expect(gateway.requests[0]!.body).toContain(join(home, ".fx", "skills", "beta-tool"));
+        expect(gateway.requests[0]!.body).toContain(join(home, ".junket", "skills", "beta-tool"));
 
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
@@ -5004,11 +5004,11 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         env: {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-exact-picker-key",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "skill,skills,agent,core",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "skill,skills,agent,core",
         },
         stderrPath,
         width: 120,
@@ -5220,11 +5220,11 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
     "ctrl+2": TARGET_PRESET,
     "alt+m": "/model",
   };
-  // Runs the worktree's own binary through `fx config set`, with HOME and FX_HOME
+  // Runs the worktree's own binary through `fx config set`, with HOME and JUNKET_HOME
   // both pinned to the fixture profile, so no mutation reaches the developer's ~/.fx.
   function setterCommand(fixture: { home: string }, chord: string, value: string): string {
-    const profileDir = join(fixture.home, ".fx");
-    return `HOME=${shellQuote(fixture.home)} FX_HOME=${shellQuote(profileDir)} ${shellQuote(FX_BIN)} ` +
+    const profileDir = join(fixture.home, ".junket");
+    return `HOME=${shellQuote(fixture.home)} JUNKET_HOME=${shellQuote(profileDir)} ${shellQuote(JUNKET_BIN)} ` +
       `config set shortcuts.${chord} ${shellQuote(value)} && printf 'SETTER_%s\\n' OK`;
   }
 
@@ -5260,15 +5260,15 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
       stderrPath: fixture.stderrPath,
       env: {
         HOME: fixture.home,
-        FX_HOME: join(fixture.home, ".fx"),
+        JUNKET_HOME: join(fixture.home, ".junket"),
         AI_GATEWAY_API_KEY: "custom-shortcut-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PROVIDER: "gateway",
-        FX_MODEL: model,
-        FX_GATEWAY_BASE_URL: fake.baseUrl,
-        FX_GATEWAY_CHAT_URL: fake.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${fake.baseUrl}/coding-agent/v1/models`,
-        FX_PERMISSION_MODE: "auto",
+        JUNKET_PROVIDER: "gateway",
+        JUNKET_MODEL: model,
+        JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${fake.baseUrl}/coding-agent/v1/models`,
+        JUNKET_PERMISSION_MODE: "auto",
       },
       width: 120,
       height: 32,

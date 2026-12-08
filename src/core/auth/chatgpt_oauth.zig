@@ -26,9 +26,9 @@ pub const client_id = "app_EMoamEEZ73f0CkXaXp7hrann";
 pub const token_url = "https://auth.openai.com/oauth/token";
 pub const issuer_url = "https://auth.openai.com";
 const revoke_url = "https://auth.openai.com/oauth/revoke";
-const e2e_token_url_env = "FX_TEST_CHATGPT_TOKEN_URL";
-const e2e_issuer_url_env = "FX_TEST_CHATGPT_ISSUER_URL";
-const e2e_revoke_url_env = "FX_TEST_CHATGPT_REVOKE_URL";
+const e2e_token_url_env = "JUNKET_TEST_CHATGPT_TOKEN_URL";
+const e2e_issuer_url_env = "JUNKET_TEST_CHATGPT_ISSUER_URL";
+const e2e_revoke_url_env = "JUNKET_TEST_CHATGPT_REVOKE_URL";
 const jwt_auth_claim = "https://api.openai.com/auth";
 const browser_scope = "openid profile email offline_access api.connectors.read api.connectors.invoke";
 const browser_callback_ports = [_]u16{ 1455, 1457 };
@@ -351,7 +351,7 @@ pub fn runLogin(
     try writeStdout(authorization_url);
     try writeStdout("\n\nWaiting for browser authorization...\n");
     if (terminal_hangup.terminalHungUp(std.posix.STDIN_FILENO)) return error.TerminalHungUp;
-    if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) {
+    if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) {
         _ = url_opener.open(alloc, authorization_url) catch false;
     }
 

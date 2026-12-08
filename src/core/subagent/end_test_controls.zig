@@ -1,5 +1,5 @@
 //! A test control for the end of a subagent's work that a stop ended. With
-//! `FX_TEST_SUBAGENT_END_HELD` and `FX_TEST_SUBAGENT_END_RELEASE` set, the
+//! `JUNKET_TEST_SUBAGENT_END_HELD` and `JUNKET_TEST_SUBAGENT_END_RELEASE` set, the
 //! slot of a work that its parent or the user stopped writes `<held>.<n>` for
 //! the n-th such end in the process, naming the child and who stopped it,
 //! then waits until `<release>` or `<release>.<n>` exists, for at most a
@@ -16,7 +16,7 @@
 //!
 //! A second hold sits in the host, after it has told the owner of any work's
 //! end and before it settles the child's busy flag (`holdBeforeSettle`). With
-//! `FX_TEST_SUBAGENT_SETTLE_HELD` and `FX_TEST_SUBAGENT_SETTLE_RELEASE` set,
+//! `JUNKET_TEST_SUBAGENT_SETTLE_HELD` and `JUNKET_TEST_SUBAGENT_SETTLE_RELEASE` set,
 //! the n-th such end in the process writes `<held>.<n>` naming the child and
 //! waits for `<release>` or `<release>.<n>`, for at most a minute. The owner
 //! has been told by then and the child still counts as working, so a test can
@@ -57,7 +57,7 @@ pub var test_hold: if (builtin.is_test) ?*const fn (child_id: []const u8) void e
 pub fn armed() bool {
     if (comptime build_options.libfx) return false;
     if (builtin.is_test) return test_hold != null;
-    return holdFiles("FX_TEST_SUBAGENT_END_HELD", "FX_TEST_SUBAGENT_END_RELEASE") != null;
+    return holdFiles("JUNKET_TEST_SUBAGENT_END_HELD", "JUNKET_TEST_SUBAGENT_END_RELEASE") != null;
 }
 
 /// Called by the slot of `child_id` once a work that `by` stopped has ended,
@@ -68,7 +68,7 @@ pub fn holdStoppedEnd(child_id: []const u8, by: []const u8) void {
         if (test_hold) |hold| hold(child_id);
         return;
     }
-    const files = holdFiles("FX_TEST_SUBAGENT_END_HELD", "FX_TEST_SUBAGENT_END_RELEASE") orelse return;
+    const files = holdFiles("JUNKET_TEST_SUBAGENT_END_HELD", "JUNKET_TEST_SUBAGENT_END_RELEASE") orelse return;
     holdOnFiles(&holds, files, "stopped_end child={s} by={s}", .{ child_id, by });
 }
 
@@ -83,7 +83,7 @@ pub var test_settle_hold: if (builtin.is_test) ?*const fn (child_id: []const u8)
 pub fn settleArmed() bool {
     if (comptime build_options.libfx) return false;
     if (builtin.is_test) return test_settle_hold != null;
-    return holdFiles("FX_TEST_SUBAGENT_SETTLE_HELD", "FX_TEST_SUBAGENT_SETTLE_RELEASE") != null;
+    return holdFiles("JUNKET_TEST_SUBAGENT_SETTLE_HELD", "JUNKET_TEST_SUBAGENT_SETTLE_RELEASE") != null;
 }
 
 /// Called by the host for `child_id` once it has told the owner of a work's
@@ -94,7 +94,7 @@ pub fn holdBeforeSettle(child_id: []const u8) void {
         if (test_settle_hold) |hold| hold(child_id);
         return;
     }
-    const files = holdFiles("FX_TEST_SUBAGENT_SETTLE_HELD", "FX_TEST_SUBAGENT_SETTLE_RELEASE") orelse return;
+    const files = holdFiles("JUNKET_TEST_SUBAGENT_SETTLE_HELD", "JUNKET_TEST_SUBAGENT_SETTLE_RELEASE") orelse return;
     holdOnFiles(&settle_holds, files, "settle child={s}", .{child_id});
 }
 

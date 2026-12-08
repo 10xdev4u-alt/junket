@@ -21,7 +21,7 @@ import {
 } from "./tmux-helpers";
 
 const TIMEOUT = 30_000;
-const OAUTH_SERVICE = "FX_OAUTH_SESSION_V1";
+const OAUTH_SERVICE = "JUNKET_OAUTH_SESSION_V1";
 const TEST_ACCOUNT_PREFIX = "fx-e2e-oauth-";
 const activeCleanups = new Set<() => void>();
 const KEYCHAIN_PROBE_SCRIPT = `
@@ -151,7 +151,7 @@ function startOAuthIssuer() {
 }
 
 function writeLogin(home: string, issuer: string, tokenSuffix: string): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, "auth.json");
@@ -192,11 +192,11 @@ function keychainEnv(home: string, account: string, issuer: string) {
     USER: account,
     AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    FX_DISABLE_KEYCHAIN: undefined,
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_TEST_OAUTH_ISSUER_URL: issuer,
-    FX_TRACE_LOG: join(home, "oauth-keychain-trace.log"),
-    FX_TRACE_SCOPES: "auth,keychain",
+    JUNKET_DISABLE_KEYCHAIN: undefined,
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer,
+    JUNKET_TRACE_LOG: join(home, "oauth-keychain-trace.log"),
+    JUNKET_TRACE_SCOPES: "auth,keychain",
   };
 }
 
@@ -213,12 +213,12 @@ keychainTest(
     activeCleanups.add(cleanup);
     cleanup();
     writeLogin(home, issuer.issuer, account);
-    const path = join(home, ".fx", "auth.json");
+    const path = join(home, ".junket", "auth.json");
     const original = readFileSync(path, "utf8");
     chmodSync(path, 0o400);
     try {
       const result = await runFx(["login"], {
-        env: { ...keychainEnv(home, account, issuer.issuer), FX_NO_OPEN_BROWSER: "1", FX_SOUND: "0" },
+        env: { ...keychainEnv(home, account, issuer.issuer), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_SOUND: "0" },
         timeoutMs: 3000,
       });
       expect(result.timedOut).toBe(false);
@@ -253,9 +253,9 @@ keychainTest(
     writeLogin(home, issuer.issuer, account);
     const env = {
       ...keychainEnv(home, account, issuer.issuer),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
 
     try {
@@ -263,7 +263,7 @@ keychainTest(
       expect(first.code, `stdout: ${first.stdout}\nstderr: ${first.stderr}`).toBe(0);
       expect(JSON.parse(first.stdout).auth).toBe("fx login");
       expect(
-        existsSync(join(home, ".fx", "auth.json")),
+        existsSync(join(home, ".junket", "auth.json")),
         readFileSync(join(home, "oauth-keychain-trace.log"), "utf8"),
       ).toBe(false);
 
@@ -282,7 +282,7 @@ keychainTest(
       expect(JSON.parse(refreshed.stdout).output).toContain(
         "Keychain refresh complete",
       );
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
       expect(JSON.parse(loadKeychainItem(account, home)!).access_token).toBe(
         "keychain-refreshed-access",
       );
@@ -290,11 +290,11 @@ keychainTest(
         issuer.requests.filter((request) => request.path === "/oauth/token"),
       ).toHaveLength(1);
 
-      rmSync(join(home, ".fx"), { recursive: true, force: true });
+      rmSync(join(home, ".junket"), { recursive: true, force: true });
       const restarted = await runFx(["status", "--json"], { env, timeoutMs: TIMEOUT });
       expect(restarted.code).toBe(0);
       expect(JSON.parse(restarted.stdout).auth).toBe("fx login");
-      expect(existsSync(join(home, ".fx"))).toBe(false);
+      expect(existsSync(join(home, ".junket"))).toBe(false);
 
       const logout = await runFx(["logout"], { env, timeoutMs: TIMEOUT });
       expect(logout.code, `stdout: ${logout.stdout}\nstderr: ${logout.stderr}`).toBe(0);

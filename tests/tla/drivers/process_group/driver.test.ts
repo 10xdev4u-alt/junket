@@ -119,7 +119,7 @@ async function drive(c: Case): Promise<Observation> {
     if (c.mode === "mod-add") Object.assign(f.settings, { experimental: { mods: true } });
     f.save();
     const env = Object.fromEntries(
-      Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
     );
     const started = () => existsSync(helper.helperFile) && existsSync(helper.childFile);
     const readPids = () => {
@@ -128,7 +128,7 @@ async function drive(c: Case): Promise<Observation> {
 
     let ending: Ending | "running" = "running";
     if (c.mode === "tui") {
-      session = await TmuxSession.create({ cwd: f.workspace, env: { ...f.env, FX_SOUND: "0" }, isolated: true });
+      session = await TmuxSession.create({ cwd: f.workspace, env: { ...f.env, JUNKET_SOUND: "0" }, isolated: true });
       await session.waitForComposer(15000);
       if (!(await waitFor(started, 10000))) throw new Error(`${c.name}: the helper never started`);
       readPids();

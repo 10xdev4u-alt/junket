@@ -3074,8 +3074,8 @@ const runner_not_prepared_text = refusal_prefix ++
 pub const placement_changed_refusal = refusal_prefix ++
     "its sandbox placement changed after it was approved. Request it again.";
 
-const tty_sandbox_reason = "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.fx/sandbox/config.json.";
-const invalid_config_suffix = " Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.";
+const tty_sandbox_reason = "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.junket/sandbox/config.json.";
+const invalid_config_suffix = " Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.";
 
 /// Where a shell command runs. Without a policy, and for a host that runs its
 /// own commands (`native` false), the command runs here.
@@ -10533,8 +10533,8 @@ test "every placement error gives a refusal text that names its reason" {
         },
         .{
             .err = error.SandboxStateUnavailable,
-            .refusal = .{ .path = "/Users/example/.fx/sandbox/state/0123456789abcdef", .detail = "NotDir" },
-            .must_contain = "the sandbox state folder /Users/example/.fx/sandbox/state/0123456789abcdef could not be created: NotDir",
+            .refusal = .{ .path = "/Users/example/.junket/sandbox/state/0123456789abcdef", .detail = "NotDir" },
+            .must_contain = "the sandbox state folder /Users/example/.junket/sandbox/state/0123456789abcdef could not be created: NotDir",
         },
     };
     inline for (cases) |case| {
@@ -10552,7 +10552,7 @@ test "every placement error gives a refusal text that names its reason" {
     const invalid = try loadSandboxTestPolicy(std.testing.allocator, tmp.dir, fx_home, "{");
     defer invalid.destroy();
     const invalid_text = (try placeErrorText(arena, invalid, error.SandboxConfigInvalid, .{}, false)).model;
-    try std.testing.expect(std.mem.find(u8, invalid_text, "Fix ~/.fx/sandbox/config.json") != null);
+    try std.testing.expect(std.mem.find(u8, invalid_text, "Fix ~/.junket/sandbox/config.json") != null);
 }
 
 test "FXC-2113: placeErrorText encodes SandboxConfigInvalid path and diagnostic" {
@@ -11060,7 +11060,7 @@ test "an invalid sandbox config refuses a local shell run with its diagnostic" {
     try std.testing.expect(std.mem.endsWith(
         u8,
         text,
-        " Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.",
+        " Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
     ));
     try std.testing.expect(outcome.execution_authority == null);
 }
@@ -11113,7 +11113,7 @@ test "a tty shell run that the rules place in a sandbox is refused before any pr
     const outcome = try requestPermissionOutcome(input, arena, try shellRunCall(arena, "zig build test", true), .ask, &.{});
     const text = outcome.tool_failure orelse return error.TestExpectedRefusal;
     try std.testing.expectEqualStrings(
-        refusal_prefix ++ "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.fx/sandbox/config.json.",
+        refusal_prefix ++ "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.junket/sandbox/config.json.",
         text,
     );
     try std.testing.expect(outcome.execution_authority == null);

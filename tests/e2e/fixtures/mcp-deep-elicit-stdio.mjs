@@ -1,14 +1,14 @@
 // A stdio MCP server whose `echo` tool first sends one form question, `elicitation/create`, whose
-// requestedSchema nests FX_MCP_DEEP_LEVELS levels deep. It then waits for fx's answer, up to
-// FX_MCP_REPLY_WAIT_MS, and returns its tool result either way. Every message it receives is logged to
-// FX_MCP_WIRE_LOG as one JSON line, so a test can tell whether fx replied, and with what.
+// requestedSchema nests JUNKET_MCP_DEEP_LEVELS levels deep. It then waits for fx's answer, up to
+// JUNKET_MCP_REPLY_WAIT_MS, and returns its tool result either way. Every message it receives is logged to
+// JUNKET_MCP_WIRE_LOG as one JSON line, so a test can tell whether fx replied, and with what.
 import { appendFileSync } from "node:fs";
 import readline from "node:readline";
 
-const wireLogPath = process.env.FX_MCP_WIRE_LOG;
-const levels = Number(process.env.FX_MCP_DEEP_LEVELS || 200);
-const replyWaitMs = Number(process.env.FX_MCP_REPLY_WAIT_MS || 8000);
-const protocolVersion = process.env.FX_MCP_PROTOCOL_VERSION || "2025-06-18";
+const wireLogPath = process.env.JUNKET_MCP_WIRE_LOG;
+const levels = Number(process.env.JUNKET_MCP_DEEP_LEVELS || 200);
+const replyWaitMs = Number(process.env.JUNKET_MCP_REPLY_WAIT_MS || 8000);
+const protocolVersion = process.env.JUNKET_MCP_PROTOCOL_VERSION || "2025-06-18";
 const questionId = "deep-1";
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);

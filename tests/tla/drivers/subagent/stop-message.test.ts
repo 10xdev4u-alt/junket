@@ -1,10 +1,10 @@
 // Runs the built fx along tests/tla/subagent/StopMessage.tla. The driver
 // plays main and every subagent: it writes main's steps from a walk, holds
 // every subagent turn until the walk finishes it, holds the start of every
-// turn through FX_TEST_SUBAGENT_START_HELD and the end of every stopped or
-// closed work through FX_TEST_SUBAGENT_END_HELD until the walk lets it go,
+// turn through JUNKET_TEST_SUBAGENT_START_HELD and the end of every stopped or
+// closed work through JUNKET_TEST_SUBAGENT_END_HELD until the walk lets it go,
 // holds the slot of a work whose end the host has handled through
-// FX_TEST_SUBAGENT_PUBLISH_HELD, where an `install` action keeps it for a stop
+// JUNKET_TEST_SUBAGENT_PUBLISH_HELD, where an `install` action keeps it for a stop
 // or close of the walk to land before the next work's turn begins,
 // and has TLC check that what fx answered is a behavior of the model
 // (StopMessageTrace.tla). The driver acts for a subagent only after main's
@@ -19,11 +19,11 @@
 // subagents its answer named when it started a new one.
 //
 //   bun test ./tests/tla/drivers/subagent/stop-message.test.ts
-//   FX_TLA_STOP_RANDOM=20 FX_TLA_STOP_SEED=7   adds 20 random walks
-//   FX_TLA_STOP_STRESS=40                       adds walks that stop and message 40 subagents in one step, that message 40 starting ones,
+//   JUNKET_TLA_STOP_RANDOM=20 JUNKET_TLA_STOP_SEED=7   adds 20 random walks
+//   JUNKET_TLA_STOP_STRESS=40                       adds walks that stop and message 40 subagents in one step, that message 40 starting ones,
 //                                               and that start one more beside 40 idle ones
-//   FX_TLA_REPEAT=3                             runs each walk 3 times
-//   FX_TLA_BIN=<binary>                         drives another build
+//   JUNKET_TLA_REPEAT=3                             runs each walk 3 times
+//   JUNKET_TLA_BIN=<binary>                         drives another build
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -328,9 +328,9 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
   if (!walk.actions.some((a) => "install" in a)) writeFileSync(publishRelease, "");
   // Set while main's step runs; a background release stops once it is false.
   let stepRunning = false;
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
   const arrive = (sub: string, tokens: string[]) => {
     const queue = waiters.get(sub);
@@ -381,7 +381,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     }
   };
   const logs = (): string[] => {
-    const v2 = join(home, ".fx", "sessions", "v2");
+    const v2 = join(home, ".junket", "sessions", "v2");
     if (!existsSync(v2)) return [];
     return readdirSync(v2).map((id) => join(v2, id, "log.jsonl")).filter(existsSync).map((log) => readFileSync(log, "utf8"));
   };
@@ -758,20 +758,20 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-stop-message-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: fakeModel,
-      FX_MAX_AGENT_STEPS: "0",
-      FX_TRACE_LOG: join(root, "trace.log"),
-      FX_TRACE_SCOPES: "mailbox,subagent",
-      FX_TEST_SUBAGENT_END_HELD: heldMarker,
-      FX_TEST_SUBAGENT_END_RELEASE: release,
-      FX_TEST_SUBAGENT_START_HELD: startMarker,
-      FX_TEST_SUBAGENT_START_RELEASE: startRelease,
-      FX_TEST_SUBAGENT_PUBLISH_HELD: publishMarker,
-      FX_TEST_SUBAGENT_PUBLISH_RELEASE: publishRelease,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: fakeModel,
+      JUNKET_MAX_AGENT_STEPS: "0",
+      JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_TRACE_SCOPES: "mailbox,subagent",
+      JUNKET_TEST_SUBAGENT_END_HELD: heldMarker,
+      JUNKET_TEST_SUBAGENT_END_RELEASE: release,
+      JUNKET_TEST_SUBAGENT_START_HELD: startMarker,
+      JUNKET_TEST_SUBAGENT_START_RELEASE: startRelease,
+      JUNKET_TEST_SUBAGENT_PUBLISH_HELD: publishMarker,
+      JUNKET_TEST_SUBAGENT_PUBLISH_RELEASE: publishRelease,
     }),
     stdin: "ignore",
     stdout: "pipe",
@@ -866,9 +866,9 @@ async function runAndCheck(walk: Walk, repeat: number) {
   expect(verdict).toBe("ACCEPTED");
 }
 
-const random = Number(process.env.FX_TLA_STOP_RANDOM ?? "0");
-const seed = Number(process.env.FX_TLA_STOP_SEED ?? "1");
-const stress = Number(process.env.FX_TLA_STOP_STRESS ?? "0");
+const random = Number(process.env.JUNKET_TLA_STOP_RANDOM ?? "0");
+const seed = Number(process.env.JUNKET_TLA_STOP_SEED ?? "1");
+const stress = Number(process.env.JUNKET_TLA_STOP_STRESS ?? "0");
 const walks = [
   ...WALKS,
   ...Array.from({ length: random }, (_, i) => randomWalk(seed + i)),

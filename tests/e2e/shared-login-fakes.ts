@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FX_BIN, REPO_ROOT, fxChildEnv } from "../evals/eval-helpers";
+import { JUNKET_BIN, REPO_ROOT, fxChildEnv } from "../evals/eval-helpers";
 import { endPending, untilStopped } from "./fixtures/held-replies";
 import {
   FAKE_GATEWAY_MODEL,
@@ -77,7 +77,7 @@ export type SharedLoginEvent =
 /** Where fx's file store keeps `provider`'s saved login. */
 export function authPath(home: string, provider: SharedProvider = "fx"): string {
   const name = provider === "fx" ? "auth.json" : provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json";
-  return join(home, ".fx", name);
+  return join(home, ".junket", name);
 }
 
 /** The generation the saved login holds, or -1 when there is none or it can't be read. */
@@ -103,7 +103,7 @@ export function writeSharedLogin(
   provider: SharedProvider = "fx",
   refreshGeneration = generation,
 ): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const staged = join(home, "auth.json.staged");
@@ -367,34 +367,34 @@ export function startSharedLoginWorld(opts: {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       };
       if (provider === "codex") {
         return {
           ...common,
-          FX_PROVIDER: "codex",
-          FX_MODEL: "gpt-5.4-mini",
-          FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${issuerUrl}/responses`,
-          FX_TEST_OPENAI_CODEX_MODELS_URL: `${issuerUrl}/models`,
-          FX_TEST_CHATGPT_TOKEN_URL: `${issuerUrl}/token`,
+          JUNKET_PROVIDER: "codex",
+          JUNKET_MODEL: "gpt-5.4-mini",
+          JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${issuerUrl}/responses`,
+          JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${issuerUrl}/models`,
+          JUNKET_TEST_CHATGPT_TOKEN_URL: `${issuerUrl}/token`,
         };
       }
       if (provider === "grok") {
         return {
           ...common,
-          FX_PROVIDER: "grok",
-          FX_MODEL: "grok-4.20",
-          FX_TEST_XAI_GROK_RESPONSES_URL: `${issuerUrl}/responses`,
-          FX_TEST_XAI_GROK_MODELS_URL: `${issuerUrl}/models`,
-          FX_TEST_XAI_GROK_MODALITIES_URL: `${issuerUrl}/modalities`,
-          FX_TEST_GROK_TOKEN_URL: `${issuerUrl}/token`,
-          FX_TEST_GROK_USERINFO_URL: `${issuerUrl}/userinfo`,
+          JUNKET_PROVIDER: "grok",
+          JUNKET_MODEL: "grok-4.20",
+          JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${issuerUrl}/responses`,
+          JUNKET_TEST_XAI_GROK_MODELS_URL: `${issuerUrl}/models`,
+          JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${issuerUrl}/modalities`,
+          JUNKET_TEST_GROK_TOKEN_URL: `${issuerUrl}/token`,
+          JUNKET_TEST_GROK_USERINFO_URL: `${issuerUrl}/userinfo`,
         };
       }
-      return { ...common, FX_TEST_OAUTH_ISSUER_URL: issuerUrl, FX_MODEL: FAKE_GATEWAY_MODEL };
+      return { ...common, JUNKET_TEST_OAUTH_ISSUER_URL: issuerUrl, JUNKET_MODEL: FAKE_GATEWAY_MODEL };
     },
     stop() {
       gateway.stop();
@@ -435,14 +435,14 @@ export function spawnSharedAsk(
   world: SharedLoginWorld,
   label: string,
   extraEnv: Record<string, string> = {},
-  bin = FX_BIN,
+  bin = JUNKET_BIN,
 ): SharedAsk {
   if (!existsSync(bin)) throw new Error(`fx binary not found at ${bin}. Run 'zig build' first.`);
   const env: Record<string, string> = {};
   const merged = fxChildEnv({
     NO_COLOR: "1",
     PATH: process.env.PATH ?? "",
-    FX_SOUND: "0",
+    JUNKET_SOUND: "0",
     ...world.env(),
     ...extraEnv,
   });

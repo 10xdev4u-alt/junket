@@ -8,7 +8,7 @@
 //     NAT64 addresses that wrap private ones, the RFC 8215 local-use prefix,
 //     IPv4-compatible and IPv4-mapped forms, answer sets that mix them) and
 //     seeded random sets drawn from a pool that covers every address form.
-//   - The built fx binary (FX_TLA_BIN, or zig-out/bin/fx) runs `fx ask` against a
+//   - The built fx binary (JUNKET_TLA_BIN, or zig-out/bin/fx) runs `fx ask` against a
 //     local fake gateway that asks for web_fetch on IP literals. The run goes
 //     through `env -i` and, on macOS, `sandbox-exec` with outbound connections
 //     allowed only to localhost, so an admitted address fails at its dial on
@@ -338,10 +338,10 @@ async function runBinary(dir: string): Promise<Observation[] | null> {
     const base = `http://127.0.0.1:${server.port}`;
     const argv = [
       "/usr/bin/env", "-i",
-      `HOME=${join(root, "home")}`, "PATH=/usr/bin:/bin", `FX_HOME=${join(root, "fx-home")}`,
-      "FX_DISABLE_KEYCHAIN=1", "FX_SOUND=0", "FX_E2E_DISABLE_DOTENV=1", "NO_COLOR=1",
-      `FX_GATEWAY_BASE_URL=${base}`, `FX_GATEWAY_CHAT_URL=${base}/v4/ai/language-model`,
-      "AI_GATEWAY_API_KEY=fake-web-fetch-key", "FX_MODEL=openai/gpt-5",
+      `HOME=${join(root, "home")}`, "PATH=/usr/bin:/bin", `JUNKET_HOME=${join(root, "fx-home")}`,
+      "JUNKET_DISABLE_KEYCHAIN=1", "JUNKET_SOUND=0", "JUNKET_E2E_DISABLE_DOTENV=1", "NO_COLOR=1",
+      `JUNKET_GATEWAY_BASE_URL=${base}`, `JUNKET_GATEWAY_CHAT_URL=${base}/v4/ai/language-model`,
+      "AI_GATEWAY_API_KEY=fake-web-fetch-key", "JUNKET_MODEL=openai/gpt-5",
       "/usr/bin/sandbox-exec", "-p", SANDBOX,
       fxBin(), "ask", "--full-access", "--json", "--no-save", "Fetch the NAT64 URLs.",
     ];

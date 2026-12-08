@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import {
   composerContains,
   FAKE_GATEWAY_MODEL,
@@ -74,10 +74,10 @@ function env(fixture: Fixture, gateway: { baseUrl: string; chatUrl: string }) {
     HOME: fixture.home,
     AI_GATEWAY_API_KEY: "sessions-test-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
   };
 }
 
@@ -217,9 +217,9 @@ async function waitForSettledChild(fixture: Fixture, id: string, children: numbe
 }
 
 function spawnAsk(fixture: Fixture, gateway: any, args: string[], cwd = fixture.workspace) {
-  const child = spawn(FX_BIN, ["ask", "--json", "--auto", ...args], {
+  const child = spawn(JUNKET_BIN, ["ask", "--json", "--auto", ...args], {
     cwd,
-    env: fxChildEnv({ ...env(fixture, gateway), FX_SOUND: "0" }) as Record<string, string>,
+    env: fxChildEnv({ ...env(fixture, gateway), JUNKET_SOUND: "0" }) as Record<string, string>,
     stdio: "ignore",
   });
   const exited = new Promise((resolve) => child.on("exit", resolve));
@@ -248,7 +248,7 @@ function askWithSizeLimit(fixture: Fixture, gateway: any, blocks: number, args: 
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn(
       "/bin/sh",
-      ["-c", `trap '' XFSZ; ulimit -f ${blocks}; exec "$0" "$@"`, FX_BIN, "ask", "--json", "--auto", ...args],
+      ["-c", `trap '' XFSZ; ulimit -f ${blocks}; exec "$0" "$@"`, JUNKET_BIN, "ask", "--json", "--auto", ...args],
       { cwd: fixture.workspace, env: fxChildEnv({ ...env(fixture, gateway), ...extraEnv }) as Record<string, string> },
     );
     let stdout = "";
@@ -273,9 +273,9 @@ function shape(lines: LogLine[]): string[] {
 /// The v1 sessions folder holds nothing but the v2 root: no dual writes.
 /// No v2 session ever makes a side folder either (D48).
 function expectNoV1Sessions(fixture: Fixture) {
-  const sessions = join(fixture.home, ".fx", "sessions");
+  const sessions = join(fixture.home, ".junket", "sessions");
   expect(readdirSync(sessions).filter((name) => name !== "v2")).toEqual([]);
-  expect(existsSync(join(fixture.home, ".fx", "session-files"))).toBe(false);
+  expect(existsSync(join(fixture.home, ".junket", "session-files"))).toBe(false);
 }
 
 /// The blob a v2 handle names: the hash at its end, in the session's own
@@ -341,9 +341,9 @@ function anyWorkspaceCaptureSaved(fixture: Fixture): boolean {
   });
 }
 
-/// The one repository store under `~/.fx/captures`, beside retention's files.
+/// The one repository store under `~/.junket/captures`, beside retention's files.
 function captureStore(fixture: Fixture): string {
-  const captures = join(fixture.home, ".fx", "captures");
+  const captures = join(fixture.home, ".junket", "captures");
   const stores = readdirSync(captures).filter((name) => /^[0-9a-f]{32}$/.test(name));
   expect(stores.length).toBe(1);
   return join(captures, stores[0]!, "store.git");
@@ -363,8 +363,8 @@ function makeCaptureRepository(fixture: Fixture): string {
 }
 
 function enableWorkspaceCapture(fixture: Fixture) {
-  mkdirSync(join(fixture.home, ".fx"), { recursive: true });
-  writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
+  mkdirSync(join(fixture.home, ".junket"), { recursive: true });
+  writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
 }
 
 /// Each turn left a start and an end record of the repository, the secret
@@ -403,9 +403,9 @@ test("fx ask records the repository at each turn's start and end only with exper
     const off = await ask(fixture, gateway, ["Without captures."]);
     expect(off.code).toBe(0);
     expect(workspaceCaptures(fixture, JSON.parse(off.stdout).session_id)).toEqual([]);
-    expect(existsSync(join(fixture.home, ".fx", "captures"))).toBe(false);
+    expect(existsSync(join(fixture.home, ".junket", "captures"))).toBe(false);
 
-    writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
+    writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
     const on = await ask(fixture, gateway, ["With captures."]);
     expect(on.code).toBe(0);
     expect(on.stderr).toBe("");
@@ -463,7 +463,7 @@ test("fx ask ignores experimental.workspace_capture in a project's .fx.json", as
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).output).toBe("CAPTURE_PROJECT_OFF");
     expect(workspaceCaptures(fixture, JSON.parse(result.stdout).session_id)).toEqual([]);
-    expect(existsSync(join(fixture.home, ".fx", "captures"))).toBe(false);
+    expect(existsSync(join(fixture.home, ".junket", "captures"))).toBe(false);
   } finally {
     gateway.stop();
     rmSync(fixture.root, { recursive: true, force: true });
@@ -510,7 +510,7 @@ test("fx ask captures another repository a tool writes in before the write, with
     // The other repository's start capture came before the write; its end
     // capture holds the file.
     const otherRecords = records.filter((record) => record.work_tree === otherRoot);
-    const captures = join(fixture.home, ".fx", "captures");
+    const captures = join(fixture.home, ".junket", "captures");
     const store = readdirSync(captures)
       .filter((name) => /^[0-9a-f]{32}$/.test(name))
       .map((name) => join(captures, name, "store.git"))
@@ -543,7 +543,7 @@ test("fx ask sends the turn's request while its start capture runs, and saves th
   try {
     const result = await runFx(["ask", "--json", "--auto", "Write the file."], {
       cwd: fixture.workspace,
-      env: { ...env(fixture, gateway), FX_TEST_WORKSPACE_CAPTURE_START_HELD: held, FX_TEST_WORKSPACE_CAPTURE_START_RELEASE: release },
+      env: { ...env(fixture, gateway), JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD: held, JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE: release },
       timeoutMs: TIMEOUT,
     });
     expect(result.code).toBe(0);
@@ -578,11 +578,11 @@ test("fx started by runFx or spawnAsk ignores a start capture hold left in the d
     return fakeGatewayFinalText("DONE");
   });
   const before = {
-    held: process.env.FX_TEST_WORKSPACE_CAPTURE_START_HELD,
-    release: process.env.FX_TEST_WORKSPACE_CAPTURE_START_RELEASE,
+    held: process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD,
+    release: process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE,
   };
-  process.env.FX_TEST_WORKSPACE_CAPTURE_START_HELD = held;
-  process.env.FX_TEST_WORKSPACE_CAPTURE_START_RELEASE = release;
+  process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD = held;
+  process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE = release;
   try {
     const run = await runFx(["ask", "--json", "--auto", "First."], { cwd: fixture.workspace, env: env(fixture, gateway), timeoutMs: TIMEOUT });
     const runHeld = existsSync(held);
@@ -597,10 +597,10 @@ test("fx started by runFx or spawnAsk ignores a start capture hold left in the d
       spawnAsk: { code: 0, held: false },
     });
   } finally {
-    if (before.held === undefined) delete process.env.FX_TEST_WORKSPACE_CAPTURE_START_HELD;
-    else process.env.FX_TEST_WORKSPACE_CAPTURE_START_HELD = before.held;
-    if (before.release === undefined) delete process.env.FX_TEST_WORKSPACE_CAPTURE_START_RELEASE;
-    else process.env.FX_TEST_WORKSPACE_CAPTURE_START_RELEASE = before.release;
+    if (before.held === undefined) delete process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD;
+    else process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD = before.held;
+    if (before.release === undefined) delete process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE;
+    else process.env.JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE = before.release;
     gateway.stop();
     rmSync(fixture.root, { recursive: true, force: true });
   }
@@ -623,9 +623,9 @@ test("fx ask killed while its start capture is held keeps the prompt, and the re
     return new Promise<Response>(() => {});
   });
   try {
-    const child = spawn(FX_BIN, ["ask", "--json", "--auto", "Before the kill."], {
+    const child = spawn(JUNKET_BIN, ["ask", "--json", "--auto", "Before the kill."], {
       cwd: fixture.workspace,
-      env: fxChildEnv({ ...env(fixture, gateway), FX_TEST_WORKSPACE_CAPTURE_START_HELD: held, FX_TEST_WORKSPACE_CAPTURE_START_RELEASE: release }) as Record<string, string>,
+      env: fxChildEnv({ ...env(fixture, gateway), JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD: held, JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE: release }) as Record<string, string>,
       stdio: "ignore",
     });
     const exited = new Promise((resolve) => child.on("exit", resolve));
@@ -665,7 +665,7 @@ test("fx ask finishes and leaves a FIFO alone when one sits at its start capture
     expect(mkfifo.exitCode).toBe(0);
     const result = await runFx(["ask", "--json", "--auto", "Say done."], {
       cwd: fixture.workspace,
-      env: { ...env(fixture, gateway), FX_TEST_WORKSPACE_CAPTURE_START_HELD: held, FX_TEST_WORKSPACE_CAPTURE_START_RELEASE: release },
+      env: { ...env(fixture, gateway), JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD: held, JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE: release },
       timeoutMs: TIMEOUT,
     });
     expect({ code: result.code, timedOut: result.timedOut }).toEqual({ code: 0, timedOut: false });
@@ -704,7 +704,7 @@ test("fx ask never captures a repository at the home folder that a tool writes i
   try {
     const result = await runFx(["ask", "--json", "--auto", "Write a note in my home folder."], {
       cwd: fixture.workspace,
-      env: { ...env(fixture, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace" },
+      env: { ...env(fixture, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" },
       timeoutMs: TIMEOUT,
     });
     expect(result.code).toBe(0);
@@ -747,7 +747,7 @@ test("fx ask never captures a home folder kept as a repository when the session 
   try {
     const result = await runFx(["ask", "--json", "--auto", "Work in my notes."], {
       cwd: notes,
-      env: { ...env(fixture, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace" },
+      env: { ...env(fixture, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" },
       timeoutMs: TIMEOUT,
     });
     expect(result.code).toBe(0);
@@ -758,7 +758,7 @@ test("fx ask never captures a home folder kept as a repository when the session 
       ["start", "unavailable", "private_root", null],
       ["end", "unavailable", "private_root", null],
     ]);
-    const captures = join(fixture.home, ".fx", "captures");
+    const captures = join(fixture.home, ".junket", "captures");
     const stores = existsSync(captures) ? readdirSync(captures).filter((name) => /^[0-9a-f]{32}$/.test(name)) : [];
     expect(stores).toEqual([]);
     expect(readFileSync(trace, "utf8")).toMatch(/event=workspace_capture_private session=\S+ reason=private_root/);
@@ -771,7 +771,7 @@ test("fx ask never captures a home folder kept as a repository when the session 
 test("fx ask leaves fx's profile folder out of a captured repository that holds it, with experimental.workspace_capture", async () => {
   const fixture = createFixture("fx-v2-capture-profile-");
   const head = makeCaptureRepository(fixture);
-  // fx's folder, `$FX_HOME`, inside the captured repository, holding the
+  // fx's folder, `$JUNKET_HOME`, inside the captured repository, holding the
   // session's log with the prompt and the capture store itself.
   const profile = join(fixture.workspace, ".fxprofile");
   mkdirSync(profile, { recursive: true });
@@ -780,7 +780,7 @@ test("fx ask leaves fx's profile folder out of a captured repository that holds 
   try {
     const result = await runFx(["ask", "--json", "--auto", "Profile marker prompt."], {
       cwd: fixture.workspace,
-      env: { ...env(fixture, gateway), FX_HOME: profile },
+      env: { ...env(fixture, gateway), JUNKET_HOME: profile },
       timeoutMs: TIMEOUT,
     });
     expect(result.code).toBe(0);
@@ -823,7 +823,7 @@ test("fx ask records a budget refusal and writes nothing while the captures fold
     expect(first.code).toBe(0);
     const firstRecords = workspaceCaptures(fixture, JSON.parse(first.stdout).session_id);
     expect(firstRecords.map((record) => record.status)).toEqual(["partial", "partial"]);
-    const captures = join(fixture.home, ".fx", "captures");
+    const captures = join(fixture.home, ".junket", "captures");
     const store = captureStore(fixture);
     const refsBefore = fixtureGit(fixture, ["for-each-ref"], store);
 
@@ -838,7 +838,7 @@ test("fx ask records a budget refusal and writes nothing while the captures fold
     const trace = join(fixture.root, "budget.trace.log");
     const over = await runFx(["ask", "--json", "--auto", "Over the budget."], {
       cwd: fixture.workspace,
-      env: { ...env(fixture, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace" },
+      env: { ...env(fixture, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" },
       timeoutMs: TIMEOUT,
     });
     expect(over.code).toBe(0);
@@ -984,7 +984,7 @@ test("a listing of v1 sessions writes the rows it verified, and the next listing
   const gateway = startFakeGateway([]);
   try {
     const ids = copyV1Fixture(fixture.home, "plain", 2);
-    const cachePath = join(fixture.home, ".fx", "sessions", ".resume-catalog");
+    const cachePath = join(fixture.home, ".junket", "sessions", ".resume-catalog");
     const listing = async () => JSON.parse((await command(fixture, gateway, ["sessions", "--all", "--json"])).stdout);
 
     const first = await listing();
@@ -1000,7 +1000,7 @@ test("a listing of v1 sessions writes the rows it verified, and the next listing
 
     // A folder that changes is read again, and its row follows it.
     const changed = ids[1]!;
-    const metadataPath = join(fixture.home, ".fx", "sessions", changed, "session.json");
+    const metadataPath = join(fixture.home, ".junket", "sessions", changed, "session.json");
     const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
     writeFileSync(metadataPath, JSON.stringify({ ...metadata, title: "CACHED_ROW_REFUSED" }));
     const third = await listing();
@@ -1020,7 +1020,7 @@ test("a session whose subagent role cannot be checked is listed and never cached
   const gateway = startFakeGateway([]);
   try {
     const [id] = copyV1Fixture(fixture.home, "plain", 1);
-    const sessions = join(fixture.home, ".fx", "sessions");
+    const sessions = join(fixture.home, ".junket", "sessions");
     const cachePath = join(sessions, ".resume-catalog");
     // A control marker that cannot be read: whether this session is a child's
     // cannot be told, so its row must not be written back.
@@ -1210,13 +1210,13 @@ test("a v2 session saved before model identity existed emits one <fx-context-upd
   }
 }, TIMEOUT * 3);
 
-test("fx ask under FX_HOME whose parent is a dangling link warns, answers, and exits 0", async () => {
+test("fx ask under JUNKET_HOME whose parent is a dangling link warns, answers, and exits 0", async () => {
   const fixture = createFixture("fx-v2-dangling-home-");
   const gateway = startFakeGateway([fakeGatewayFinalText("DANGLING_ANSWER")]);
   try {
-    // The folder above FX_HOME is a link to a folder that does not exist.
+    // The folder above JUNKET_HOME is a link to a folder that does not exist.
     symlinkSync("missing", join(fixture.root, "dangling"));
-    const result = await ask(fixture, gateway, ["Question under a dangling FX_HOME."], { FX_HOME: join(fixture.root, "dangling", "home") });
+    const result = await ask(fixture, gateway, ["Question under a dangling JUNKET_HOME."], { JUNKET_HOME: join(fixture.root, "dangling", "home") });
     expect(result.code).toBe(0);
     expect(result.stderr).toContain("fx ask: warning: session persistence unavailable; error=NotDir; continuing without saving");
     expect(JSON.parse(result.stdout).output).toBe("DANGLING_ANSWER");
@@ -1227,12 +1227,12 @@ test("fx ask under FX_HOME whose parent is a dangling link warns, answers, and e
   }
 }, TIMEOUT * 2);
 
-test("fx ask under FX_HOME whose parent is missing makes the parent and saves", async () => {
+test("fx ask under JUNKET_HOME whose parent is missing makes the parent and saves", async () => {
   const fixture = createFixture("fx-v2-missing-parent-");
   const gateway = startFakeGateway([fakeGatewayFinalText("MISSING_PARENT_ANSWER")]);
   try {
     const home = join(fixture.root, "made-parent", "home");
-    const result = await ask(fixture, gateway, ["Question under a missing FX_HOME parent."], { FX_HOME: home });
+    const result = await ask(fixture, gateway, ["Question under a missing JUNKET_HOME parent."], { JUNKET_HOME: home });
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     expect(JSON.parse(result.stdout).output).toBe("MISSING_PARENT_ANSWER");
@@ -1332,7 +1332,7 @@ for (const userHeavy of [false, true]) {
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
       ]);
     }, { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: userHeavy ? 256_000 : 128_000, max_tokens: 8192 }] });
-    const compactEnv = { ...env(fixture, gateway), FX_MODEL: model, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
+    const compactEnv = { ...env(fixture, gateway), JUNKET_MODEL: model, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
     const run = (args: string[], stdin?: string) =>
       runFx(["ask", "--json", ...args], { cwd: fixture.workspace, env: compactEnv, stdin, timeoutMs: TIMEOUT });
     try {
@@ -1536,7 +1536,7 @@ test("fx ask killed in the middle of a turn resumes with that turn interrupted",
     expect(created.code).toBe(0);
     const id = JSON.parse(created.stdout).session_id;
 
-    const child = spawn(FX_BIN, ["ask", "--json", "--auto", "--resume", id, "This turn is killed."], {
+    const child = spawn(JUNKET_BIN, ["ask", "--json", "--auto", "--resume", id, "This turn is killed."], {
       cwd: fixture.workspace,
       env: fxChildEnv(env(fixture, gateway)) as Record<string, string>,
       stdio: "ignore",
@@ -2041,7 +2041,7 @@ async function seedCompactionFault(prefix: string, longLine = false) {
       { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
     ]);
   }, { models: [{ id: compactionFaultModel, type: "language", tags: ["tool-use"], context_window: 32_000, max_tokens: 4_096 }] });
-  const faultEnv = { FX_MODEL: compactionFaultModel, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
+  const faultEnv = { JUNKET_MODEL: compactionFaultModel, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
   const created = await ask(fixture, gateway, ["Compaction fault first."], faultEnv);
   expect(created.code).toBe(0);
   const id: string = JSON.parse(created.stdout).session_id;
@@ -2104,7 +2104,7 @@ test.skipIf(!tmuxAvailable())("a second /compact after the save the disk refused
   const { fixture, gateway, id, faultEnv, log } = await seedCompactionFault("fx-v2-compact-fault-again-");
   const trace = join(fixture.root, "again.trace.log");
   try {
-    const app = await startApp(fixture, gateway, ["--resume", id], true, { ...faultEnv, FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "context_compaction,session" }, blocksJustPast(log));
+    const app = await startApp(fixture, gateway, ["--resume", id], true, { ...faultEnv, JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "context_compaction,session" }, blocksJustPast(log));
     await app.session.sendText("/compact");
     await app.session.waitForText(reopenText, TIMEOUT);
     await app.session.waitForComposer(TIMEOUT);
@@ -2131,11 +2131,11 @@ test("a turn whose own compaction the disk refuses ends fx ask with the reopen a
   const { fixture, gateway, id, faultEnv, log } = await seedCompactionFault("fx-v2-ask-compaction-fault-", true);
   const trace = join(fixture.root, "ask.trace.log");
   // At 10% of the window the fourth turn compacts the earlier ones first.
-  const compactEnv = { ...faultEnv, FX_AUTO_COMPACT_PERCENT: "10" };
+  const compactEnv = { ...faultEnv, JUNKET_AUTO_COMPACT_PERCENT: "10" };
   const args = ["--resume", id, "Compaction fault fourth."];
   try {
     const blocks = await blocksInsideCompaction(fixture, gateway, id, args, compactEnv);
-    const failed = await askWithSizeLimit(fixture, gateway, blocks, args, { ...compactEnv, FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "agent,session" });
+    const failed = await askWithSizeLimit(fixture, gateway, blocks, args, { ...compactEnv, JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "agent,session" });
     expect(failed.code).toBe(1);
     expect(JSON.parse(failed.stdout).error).toBe("SessionPersistenceUncertain");
     expectTornCompactionTail(log);
@@ -2155,7 +2155,7 @@ test("a turn whose own compaction the disk refuses ends fx ask with the reopen a
 
 test.skipIf(!tmuxAvailable())("a turn whose own compaction the disk refuses shows the reopen advice in the app, not try again", async () => {
   const { fixture, gateway, id, faultEnv, log } = await seedCompactionFault("fx-v2-app-compaction-fault-", true);
-  const compactEnv = { ...faultEnv, FX_AUTO_COMPACT_PERCENT: "10" };
+  const compactEnv = { ...faultEnv, JUNKET_AUTO_COMPACT_PERCENT: "10" };
   try {
     const blocks = await blocksInsideCompaction(fixture, gateway, id, ["--resume", id, "Compaction fault fourth."], compactEnv);
     const app = await startApp(fixture, gateway, ["--resume", id], true, compactEnv, blocks);
@@ -2182,7 +2182,7 @@ test.skipIf(!tmuxAvailable())("a turn whose own compaction the disk refuses show
 
 test("an ACP turn whose own compaction the disk refuses tells the client to reopen the session", async () => {
   const { fixture, gateway, id, faultEnv, log } = await seedCompactionFault("fx-v2-acp-compaction-fault-", true);
-  const compactEnv = { ...faultEnv, FX_AUTO_COMPACT_PERCENT: "10" };
+  const compactEnv = { ...faultEnv, JUNKET_AUTO_COMPACT_PERCENT: "10" };
   let client: AcpRpc | undefined;
   try {
     const blocks = await blocksInsideCompaction(fixture, gateway, id, ["--resume", id, "Compaction fault fourth."], compactEnv);
@@ -2212,7 +2212,7 @@ test("a turn whose compaction after a tool step the disk refuses still ends fx a
   // The session's last request is about 15.6K tokens and the file adds about
   // 7K, so at 65% of the window the turn's first request stays under the
   // threshold and its second, after the tool step, compacts (60% to 70% do).
-  const compactEnv = { ...faultEnv, FX_AUTO_COMPACT_PERCENT: "65" };
+  const compactEnv = { ...faultEnv, JUNKET_AUTO_COMPACT_PERCENT: "65" };
   const args = ["--resume", id, compactionFaultToolPrompt];
   const acpHome = join(fixture.root, "acp-home");
   let client: AcpRpc | undefined;
@@ -2254,11 +2254,11 @@ test("a turn with work of its own whose compaction the disk refuses still ends f
   const { fixture, gateway, id, faultEnv, log } = await seedCompactionFault("fx-v2-ask-work-compaction-fault-", true);
   const other = inOtherWorkspace(fixture);
   const trace = join(fixture.root, "ask.trace.log");
-  const compactEnv = { ...faultEnv, FX_AUTO_COMPACT_PERCENT: "10" };
+  const compactEnv = { ...faultEnv, JUNKET_AUTO_COMPACT_PERCENT: "10" };
   const args = ["--resume", id, "Compaction fault fourth."];
   try {
     const blocks = await blocksInsideCompaction(other, gateway, id, args, compactEnv);
-    const failed = await askWithSizeLimit(other, gateway, blocks, args, { ...compactEnv, FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "agent,session" });
+    const failed = await askWithSizeLimit(other, gateway, blocks, args, { ...compactEnv, JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "agent,session" });
     expect(failed.code).toBe(1);
     // The turn's own save fails with the disk error too (D40), but the
     // error fx reports is still the compaction's.
@@ -2274,7 +2274,7 @@ test("a turn with work of its own whose compaction the disk refuses still ends f
 test("an ACP turn with work of its own whose compaction the disk refuses still tells the client to reopen the session", async () => {
   const { fixture, gateway, id, faultEnv, log } = await seedCompactionFault("fx-v2-acp-work-compaction-fault-", true);
   const other = inOtherWorkspace(fixture);
-  const compactEnv = { ...faultEnv, FX_AUTO_COMPACT_PERCENT: "10" };
+  const compactEnv = { ...faultEnv, JUNKET_AUTO_COMPACT_PERCENT: "10" };
   let client: AcpRpc | undefined;
   try {
     const blocks = await blocksInsideCompaction(other, gateway, id, ["--resume", id, "Compaction fault fourth."], compactEnv);
@@ -2315,7 +2315,7 @@ async function startApp(fixture: Fixture, gateway: any, args: string[], waitForC
   // With `limitBlocks`, under a file-size limit as `askWithSizeLimit` sets.
   const limit = limitBlocks === undefined ? "" : `/bin/sh -c ${shellQuote(`trap '' XFSZ; ulimit -f ${limitBlocks}; exec "$0" "$@"`)} `;
   const session = await TmuxSession.create({
-    cmd: `${limit}${shellQuote(FX_BIN)} ${args.join(" ")}`.trim(),
+    cmd: `${limit}${shellQuote(JUNKET_BIN)} ${args.join(" ")}`.trim(),
     cwd: fixture.workspace,
     env: { ...env(fixture, gateway), NO_COLOR: "1", ...extraEnv },
     stderrPath,
@@ -2418,27 +2418,27 @@ test.skipIf(!tmuxAvailable())("the interactive app resumes a session with a shel
   }
 }, TIMEOUT * 4);
 
-test.skipIf(!tmuxAvailable())("the interactive app saves under FX_HOME when a folder above it is a symlink, and resumes there", async () => {
+test.skipIf(!tmuxAvailable())("the interactive app saves under JUNKET_HOME when a folder above it is a symlink, and resumes there", async () => {
   const fixture = createFixture("fx-v2-fxhome-link-");
   const gateway = replyToLatest([
-    ["Question under a linked FX_HOME.", "LINKED_HOME_FIRST"],
-    ["Continue under a linked FX_HOME.", "LINKED_HOME_CONTINUE"],
+    ["Question under a linked JUNKET_HOME.", "LINKED_HOME_FIRST"],
+    ["Continue under a linked JUNKET_HOME.", "LINKED_HOME_CONTINUE"],
   ]);
   try {
-    // The folder above FX_HOME is a symlink, as macOS's /tmp is to /private/tmp.
+    // The folder above JUNKET_HOME is a symlink, as macOS's /tmp is to /private/tmp.
     mkdirSync(join(fixture.root, "real", "home"), { recursive: true });
     symlinkSync(join(fixture.root, "real"), join(fixture.root, "link"));
     const fxHome = join(fixture.root, "link", "home");
-    const first = await startApp(fixture, gateway, [], true, { FX_HOME: fxHome });
-    await first.session.sendText("Question under a linked FX_HOME.");
+    const first = await startApp(fixture, gateway, [], true, { JUNKET_HOME: fxHome });
+    await first.session.sendText("Question under a linked JUNKET_HOME.");
     await first.session.waitForReplyAndTurnEnd("LINKED_HOME_FIRST", TIMEOUT);
     await quitApp(first);
     // The same names savedSessionIds counts under $HOME/.fx: session folders, not the index.
     expect(readdirSync(join(fixture.root, "real", "home", "sessions", "v2")).filter((name) => !name.startsWith(".") && !name.startsWith("index"))).toHaveLength(1);
 
-    const again = await startApp(fixture, gateway, ["-c"], true, { FX_HOME: fxHome });
+    const again = await startApp(fixture, gateway, ["-c"], true, { JUNKET_HOME: fxHome });
     expect(await scrollbackContains(again.session, "LINKED_HOME_FIRST")).toContain("LINKED_HOME_FIRST");
-    await again.session.sendText("Continue under a linked FX_HOME.");
+    await again.session.sendText("Continue under a linked JUNKET_HOME.");
     await again.session.waitForText("LINKED_HOME_CONTINUE", TIMEOUT);
     await quitApp(again);
   } finally {
@@ -2451,13 +2451,13 @@ test.skipIf(!tmuxAvailable())("the interactive app says at start that its sessio
   const fixture = createFixture("fx-v2-unsaved-notice-");
   const gateway = replyToLatest([]);
   try {
-    // $FX_HOME/sessions is a symlink, so the store refuses to open (D67).
+    // $JUNKET_HOME/sessions is a symlink, so the store refuses to open (D67).
     const fxHome = join(fixture.root, "profile");
     mkdirSync(join(fixture.root, "elsewhere"));
     mkdirSync(fxHome);
     symlinkSync(join(fixture.root, "elsewhere"), join(fxHome, "sessions"));
-    const app = await startApp(fixture, gateway, [], false, { FX_HOME: fxHome });
-    await app.session.waitForText("Sessions are not saved: fx could not open $FX_HOME/sessions (SessionPathUnsafe)", TIMEOUT);
+    const app = await startApp(fixture, gateway, [], false, { JUNKET_HOME: fxHome });
+    await app.session.waitForText("Sessions are not saved: fx could not open $JUNKET_HOME/sessions (SessionPathUnsafe)", TIMEOUT);
     await app.session.waitForComposer(TIMEOUT);
     await quitApp(app);
   } finally {
@@ -2473,8 +2473,8 @@ test.skipIf(!tmuxAvailable())("an app quit before its first prompt leaves no ses
     const app = await startApp(fixture, gateway, []);
     await quitApp(app);
     expect(existsSync(storeRoot(fixture.home)) ? savedSessionIds(fixture.home) : []).toEqual([]);
-    expect(existsSync(join(fixture.home, ".fx", "session-files"))).toBe(false);
-    const terminals = join(fixture.home, ".fx", "terminal");
+    expect(existsSync(join(fixture.home, ".junket", "session-files"))).toBe(false);
+    const terminals = join(fixture.home, ".junket", "terminal");
     expect(existsSync(terminals) ? readdirSync(terminals) : []).toEqual([]);
   } finally {
     gateway.stop();
@@ -2582,7 +2582,7 @@ test.skipIf(!tmuxAvailable())("the picker shows a session open in another fx as 
     const contenderStderr = join(fixture.root, "contender-stderr.log");
     writeFileSync(contenderStderr, "");
     contender = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} -r`,
+      cmd: `${shellQuote(JUNKET_BIN)} -r`,
       cwd: fixture.workspace,
       env: { ...env(fixture, gateway), NO_COLOR: "1" },
       stderrPath: contenderStderr,
@@ -2628,7 +2628,7 @@ function pickerRows(pane: string, titles: readonly string[]): { title: string; a
 /// Gives v1 session `id` a symlink in its `terminal/` folder named `name`,
 /// which a conversion leaves out and names.
 function leaveOutNamed(fixture: Fixture, id: string, name: string) {
-  const terminal = join(fixture.home, ".fx", "sessions", id, "terminal");
+  const terminal = join(fixture.home, ".junket", "sessions", id, "terminal");
   mkdirSync(terminal, { recursive: true });
   symlinkSync("/etc/hosts", join(terminal, name));
 }
@@ -2679,7 +2679,7 @@ test("fx session shows a damaged v1 session's file name escape bytes as text, an
     const [id] = copyV1Fixture(fixture.home, "image", 1, fixture.workspace);
     // The log names an image at that name, which is a folder, and a broken
     // line after it keeps the session from converting.
-    const folder = join(fixture.home, ".fx", "sessions", id!);
+    const folder = join(fixture.home, ".junket", "sessions", id!);
     const events = join(folder, "events.jsonl");
     const named = readFileSync(events, "utf8").replace(/images\/image-1-[0-9a-f]+\.bin/g, `images/${JSON.stringify(leaf).slice(1, -1)}`);
     writeFileSync(events, `${named}{broken-json\n`);
@@ -2726,7 +2726,7 @@ test.skipIf(!tmuxAvailable())("opening a session from the picker and quitting wi
     const openPicker = async () => {
       writeFileSync(stderrPath, "");
       picker = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} -r`,
+        cmd: `${shellQuote(JUNKET_BIN)} -r`,
         cwd: fixture.workspace,
         env: { ...env(fixture, gateway), NO_COLOR: "1" },
         stderrPath,
@@ -2776,9 +2776,9 @@ test("a converted session that never had a turn keeps its old time and place (D1
     const [empty] = copyV1Fixture(fixture.home, "empty", 1, fixture.workspace);
     // Saved before the other one, with no turn.
     const old = 1_790_000_000_000;
-    const metadata = join(fixture.home, ".fx", "sessions", empty!, "session.json");
+    const metadata = join(fixture.home, ".junket", "sessions", empty!, "session.json");
     writeFileSync(metadata, JSON.stringify({ ...JSON.parse(readFileSync(metadata, "utf8")), created_at_ms: old, updated_at_ms: old }));
-    utimesSync(join(fixture.home, ".fx", "sessions", empty!, "events.jsonl"), old / 1000, old / 1000);
+    utimesSync(join(fixture.home, ".junket", "sessions", empty!, "events.jsonl"), old / 1000, old / 1000);
     const listed = async () => {
       const result = await command(fixture, gateway, ["sessions", "--json"]);
       expect(result.code).toBe(0);
@@ -2926,13 +2926,13 @@ test.skipIf(!tmuxAvailable())("-c follows a window killed in its second turn aft
 
 /// The env that traces one launch's session wiring to `trace`.
 function wiringTrace(trace: string) {
-  return { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "wiring" };
+  return { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "wiring" };
 }
 
-/// With FX_E2E_TLA_DIR set, keeps a run's traces and saved logs for offline
+/// With JUNKET_E2E_TLA_DIR set, keeps a run's traces and saved logs for offline
 /// checking: `<dir>/<test name>/*.wiring.log` and `<dir>/<test name>/sessions/`.
 function keepRunForOfflineCheck(fixture: Fixture, name: string, traces: string[]) {
-  const dir = process.env.FX_E2E_TLA_DIR;
+  const dir = process.env.JUNKET_E2E_TLA_DIR;
   if (!dir) return;
   const kept = join(dir, name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, ""));
   mkdirSync(kept, { recursive: true });
@@ -3003,7 +3003,7 @@ test.skipIf(!tmuxAvailable())(forkLayoutTest, async () => {
     ["Fork layout four after blanks", "LAYOUT_THREE"],
   ]);
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "auto" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "auto" });
     await app.session.resizeWindow(80, 24);
     await app.session.sendText("Fork layout one.");
     await app.session.waitForPane((pane) => pane.includes("LAYOUT_ONE") && turnSettled(pane), TIMEOUT);
@@ -3085,7 +3085,7 @@ test.skipIf(!tmuxAvailable())(forkShrinkTest, async () => {
     }
   };
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "auto" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "auto" });
     await app.session.resizeWindow(80, 40);
     for (const [index, prompt] of prompts.entries()) {
       await app.session.sendText(prompt);
@@ -3220,7 +3220,7 @@ test.skipIf(!tmuxAvailable())(forkBusyChildTest, async () => {
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access", FX_TRACE: "1", FX_TRACE_LOG: trace });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access", JUNKET_TRACE: "1", JUNKET_TRACE_LOG: trace });
     await app.session.sendText("Fork busy prompt one.");
     await app.session.waitForReplyAndTurnEnd("BUSY_ONE", TIMEOUT);
     await app.session.waitForStableComposer();
@@ -3273,7 +3273,7 @@ async function switchAwayFromBusyChild(prefix: string, setup: string[], switchAw
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
     for (const line of setup) {
       await app.session.sendText(line);
       await app.session.waitForStableComposer();
@@ -3351,7 +3351,7 @@ test.skipIf(!tmuxAvailable())("/fork stops a subagent waiting on a long shell co
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
     await app.session.sendText("Fork shell prompt one.");
     await app.session.waitForReplyAndTurnEnd("SHELL_ONE", TIMEOUT);
     await app.session.waitForStableComposer();
@@ -3413,7 +3413,7 @@ test.skipIf(!tmuxAvailable())("a fork that stopped a working subagent leaves its
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
     await app.session.sendText("Fork stop prompt one.");
     await app.session.waitForReplyAndTurnEnd("STOP_ONE", TIMEOUT);
     await app.session.waitForStableComposer();
@@ -3577,7 +3577,7 @@ test.skipIf(!tmuxAvailable())("a switch stops only a working subagent's task: ba
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
     await app.session.sendText("Keep prompt one.");
     await scrollbackContains(app.session, "KEEP_REPORT_1");
     await app.session.waitForPane(turnSettled, TIMEOUT);
@@ -3676,7 +3676,7 @@ async function startChatWithSubagents(prefix: string) {
     if (latest.includes("Use the helper in the fork.")) return delegate("copy-fork", "helper", "Work on HELPER_FORK.");
     return fakeGatewayFinalText("UNEXPECTED_REQUEST");
   }, { classifierDecision: "clear" });
-  const app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+  const app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
   await app.session.sendText("Copy prompt one.");
   await scrollbackContains(app.session, "COPY_REPORT_1");
   await app.session.waitForPane(turnSettled, TIMEOUT);
@@ -3845,7 +3845,7 @@ test.skipIf(!tmuxAvailable())("a copy of a subagent whose turn runs across the f
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
     await app.session.sendText("Long prompt one.");
     await scrollbackContains(app.session, "LONG_PARENT_ONE");
     await app.session.waitForPane(turnSettled, TIMEOUT);
@@ -3930,7 +3930,7 @@ test.skipIf(!tmuxAvailable())("a fork of a fork asks again at the fork's first p
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "full-access" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "full-access" });
     await app.session.sendText("Twice prompt one.");
     await scrollbackContains(app.session, "TWICE_REPORT_1");
     await app.session.waitForStableComposer();
@@ -4044,8 +4044,8 @@ class AcpRpc {
   constructor(fixture: Fixture, gateway: any, extraEnv: Record<string, string | undefined> = {}, limitBlocks?: number) {
     // With `limitBlocks`, under a file-size limit as `askWithSizeLimit` sets.
     const [command, args] = limitBlocks === undefined
-      ? [FX_BIN, ["acp"]]
-      : ["/bin/sh", ["-c", `trap '' XFSZ; ulimit -f ${limitBlocks}; exec "$0" "$@"`, FX_BIN, "acp"]];
+      ? [JUNKET_BIN, ["acp"]]
+      : ["/bin/sh", ["-c", `trap '' XFSZ; ulimit -f ${limitBlocks}; exec "$0" "$@"`, JUNKET_BIN, "acp"]];
     this.proc = spawn(command, args, {
       cwd: fixture.workspace,
       env: fxChildEnv({ ...env(fixture, gateway), ...extraEnv }) as Record<string, string>,
@@ -4130,7 +4130,7 @@ test.skipIf(!tmuxAvailable())("the app records the repository at each turn's sta
   const gateway = replyToLatest([["Capture this app turn.", "APP_CAPTURED"]]);
   const trace = join(fixture.root, "app-capture.trace.log");
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" });
     await app.session.sendText("Capture this app turn.");
     await app.session.waitForText("APP_CAPTURED", TIMEOUT);
     const id = onlySessionId(fixture.home);
@@ -4167,7 +4167,7 @@ test.skipIf(!tmuxAvailable())("the app keeps a turn's start capture when a follo
   const trace = join(fixture.root, "app-capture-follow-up.trace.log");
   const traceText = () => (existsSync(trace) ? readFileSync(trace, "utf8") : "");
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace,worker" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace,worker" });
     await app.session.sendText("Capture this slow turn.");
     // The prompt is saved just before the start capture begins: the
     // follow-up reaches the worker while that capture runs, and steering
@@ -4229,7 +4229,7 @@ test.skipIf(!tmuxAvailable())("the app gives each turn only its own workspace_ca
   const traceText = () => (existsSync(trace) ? readFileSync(trace, "utf8") : "");
   const ending = () => traceText().match(/event=workspace_capture_end /g)?.length ?? 0;
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" });
     for (const [index, [prompt]] of prompts.entries()) {
       await app.session.sendText(prompt);
       const started = Date.now();
@@ -4291,7 +4291,7 @@ test.skipIf(!tmuxAvailable())("/fork gives the fork the source's workspace_captu
   const trace = join(fixture.root, "app-capture-fork.trace.log");
   const traceText = () => (existsSync(trace) ? readFileSync(trace, "utf8") : "");
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "workspace" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" });
     for (const [prompt, answer] of [["Fork capture one.", "FORK_CAPTURE_ONE"], ["Fork capture two.", "FORK_CAPTURE_TWO"]]) {
       await app.session.sendText(prompt!);
       await app.session.waitForText(answer!, TIMEOUT);
@@ -4445,7 +4445,7 @@ test("ACP saves a model change with the session and loads it back", async () => 
   const fixture = createFixture("fx-v2-acp-prefs-");
   const gateway = replyToLatest([["Pick a model.", "ACP_MODEL"]]);
   // A process-wide model would win over the saved one on load, as on v1.
-  const noModel = { FX_MODEL: undefined };
+  const noModel = { JUNKET_MODEL: undefined };
   let client: AcpRpc | undefined;
   try {
     client = await AcpRpc.start(fixture, gateway, noModel);
@@ -5023,7 +5023,7 @@ test("fx ask: a subagent's approval request goes to main, and main's approve let
   const fixture = createFixture("fx-v2-subagent-approval-approve-");
   // A subagent that asks before it runs a command: fx ask has no screen for
   // it, so its parent hears and answers with the subagent tool.
-  const profileDir = join(fixture.home, ".fx", "agents", "asker");
+  const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   const gateway = startDynamicFakeGateway(async (body) => {
@@ -5055,7 +5055,7 @@ test("fx ask: a subagent's approval request goes to main, and main's approve let
 
 test("fx ask: main's deny refuses a subagent's approval request with its reason", async () => {
   const fixture = createFixture("fx-v2-subagent-approval-deny-");
-  const profileDir = join(fixture.home, ".fx", "agents", "asker");
+  const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   const gateway = startDynamicFakeGateway(async (body) => {
@@ -5091,7 +5091,7 @@ test("fx ask: main's deny refuses a subagent's approval request with its reason"
 
 test("fx ask: main's stop refuses a subagent's approval request, and nothing runs", async () => {
   const fixture = createFixture("fx-v2-subagent-approval-stop-");
-  const profileDir = join(fixture.home, ".fx", "agents", "asker");
+  const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   const gateway = startDynamicFakeGateway(async (body) => {
@@ -5112,7 +5112,7 @@ test("fx ask: main's stop refuses a subagent's approval request, and nothing run
   }, { classifierDecision: "clear" });
   try {
     const trace = join(fixture.root, "fx-trace.log");
-    const result = await ask(fixture, gateway, ["Delegate the command."], { FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "subagent,mailbox" });
+    const result = await ask(fixture, gateway, ["Delegate the command."], { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "subagent,mailbox" });
     expect(result.code).toBe(0);
     expect(result.stderr).not.toContain("panic");
     const output = JSON.parse(result.stdout);
@@ -5139,7 +5139,7 @@ test("fx ask: main's approve is refused when main's own review holds the action"
   const fixture = createFixture("fx-v2-subagent-approval-caution-");
   // The same subagent as the approve test, but main's own safety review holds
   // the child's command, so approve must refuse it (RULES.md R4.2, R4.3).
-  const profileDir = join(fixture.home, ".fx", "agents", "asker");
+  const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   let childAfter: string | null = null;
@@ -5183,7 +5183,7 @@ test("fx ask: main's approve is refused when main's own review holds the action"
 
 test("fx ask: a subagent's approval request that main leaves unanswered is refused when main's turn ends", async () => {
   const fixture = createFixture("fx-v2-subagent-approval-unanswered-");
-  const profileDir = join(fixture.home, ".fx", "agents", "asker");
+  const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   let childAfter: string | null = null;
@@ -5279,10 +5279,10 @@ test("a named subagent keeps its id, history and instructions across fx ask runs
   }
 }, TIMEOUT * 3);
 
-/// Saves agent profile `name` in the `.fx/agents` of `folder`, which is a
+/// Saves agent profile `name` in the `.junket/agents` of `folder`, which is a
 /// repository, or the fx home's parent for a profile of the user's own.
 function writeRepositoryProfile(folder: string, name: string, profile: object, prompt?: string) {
-  const dir = join(folder, ".fx", "agents", name);
+  const dir = join(folder, ".junket", "agents", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "profile.json"), JSON.stringify(profile));
   if (prompt !== undefined) writeFileSync(join(dir, "prompt.md"), prompt);
@@ -5463,7 +5463,7 @@ test("a subagent still runs after its session is resumed where its profile does 
     expect(first.code).toBe(0);
     const id = JSON.parse(first.stdout).session_id;
     // The profile is gone from where the session is resumed.
-    rmSync(join(fixture.workspace, ".fx"), { recursive: true, force: true });
+    rmSync(join(fixture.workspace, ".junket"), { recursive: true, force: true });
     round.n = 2;
     const second = await askIn(fixture, gateway, other, ["--resume", id, "Second review."]);
     expect(second.code).toBe(0);
@@ -5500,7 +5500,7 @@ test("a subagent an earlier fx saved with only its profile's name fails with the
     });
     expect(childLines(fixture.home, id)[0].data.profile).toBe("reviewer");
     expect(childLines(fixture.home, id)[0].data.started_with).toBeUndefined();
-    rmSync(join(fixture.workspace, ".fx"), { recursive: true, force: true });
+    rmSync(join(fixture.workspace, ".junket"), { recursive: true, force: true });
     round.n = 2;
     const second = await askIn(fixture, gateway, other, ["--resume", id, "Second review."]);
     expect(second.code).toBe(0);
@@ -5633,7 +5633,7 @@ test.skipIf(!tmuxAvailable())("the app records a subagent's repository in its ow
     return fakeGatewayToolCall("app-delegate-capture", "subagent", { request: { action: "message", agent: "reporter", message: "Report from the app child." } });
   }, { classifierDecision: "clear" });
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "auto" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "auto" });
     await app.session.sendText("Delegate with captures from the app.");
     await scrollbackContains(app.session, "APP_PARENT_DONE");
     await app.session.waitForPane(turnSettled, TIMEOUT);
@@ -5684,7 +5684,7 @@ test.skipIf(!tmuxAvailable())("the interactive app runs a subagent on v2 and rec
     return fakeGatewayToolCall("app-delegate", "subagent", { request: { action: "message", agent: "reporter", message: "Report from the app child." } });
   }, { classifierDecision: "clear" });
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "auto" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "auto" });
     await app.session.sendText("Delegate from the app.");
     await scrollbackContains(app.session, "APP_PARENT_DONE");
     await app.session.waitForPane(turnSettled, TIMEOUT);
@@ -5890,7 +5890,7 @@ test("fx ask: a turn a subagent's report started can look at the session's image
   try {
     const image = join(fixture.workspace, "dot.png");
     writeFileSync(image, Buffer.from(PNG_1X1, "base64"));
-    const result = await ask(fixture, gateway, ["--image", image, "Delegate, then look at [Image #1] later."], { FX_MODEL: MAIN_MODEL });
+    const result = await ask(fixture, gateway, ["--image", image, "Delegate, then look at [Image #1] later."], { JUNKET_MODEL: MAIN_MODEL });
     expect(result.code).toBe(0);
     expect(looked).toBe(true);
     // The vision call on the report's turn read the session's image.
@@ -6164,7 +6164,7 @@ test.skipIf(!tmuxAvailable())("fx session lists a compacted session's every turn
       const stderrPath = join(fixture.root, "stderr.log");
       writeFileSync(stderrPath, "");
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: { ...env(fixture, gateway), NO_COLOR: "1" },
         stderrPath,
@@ -6181,7 +6181,7 @@ test.skipIf(!tmuxAvailable())("fx session lists a compacted session's every turn
         await session.waitForPane((pane) => hasEmptyComposer(pane) && turnSettled(pane), TIMEOUT);
       }
       await session.sendText("/compact");
-      await waitForSavedText(join(fixture.home, ".fx", "sessions"), "fx-compactor-v1");
+      await waitForSavedText(join(fixture.home, ".junket", "sessions"), "fx-compactor-v1");
       await session.waitForComposer(TIMEOUT);
       await session.sendText("After detail request");
       await scrollbackContains(session, "DETAIL_AFTER");
@@ -6564,7 +6564,7 @@ test.skipIf(!tmuxAvailable())("fx sessions fits a terminal in color, and NO_COLO
   // What `fx sessions` printed in a 60-column terminal with `extra` in its environment, with its escapes.
   const inTerminal = async (extra: Record<string, string | undefined>) => {
     const pane = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} sessions`,
+      cmd: `${shellQuote(JUNKET_BIN)} sessions`,
       cwd: fixture.workspace,
       env: { ...env(fixture, gateway), NO_COLOR: undefined, ...extra },
       width: 60,
@@ -6705,7 +6705,7 @@ test("fx session current reads the session a command of fx's agent runs in, and 
   const fixture = createFixture("fx-v2-current-");
   // Main's command and then its subagent's each read their own session.
   const readCurrent = (call: string) =>
-    fakeGatewayToolCall(call, "shell", { request: { action: "run", command: `"${FX_BIN}" session current --json` } });
+    fakeGatewayToolCall(call, "shell", { request: { action: "run", command: `"${JUNKET_BIN}" session current --json` } });
   const gateway = startDynamicFakeGateway((body) => {
     if (isChildRequest(body)) return body.includes('"reviewer-current"') ? fakeGatewayFinalText("REVIEWER_READ") : readCurrent("reviewer-current");
     if (isReportTurn(body)) return fakeGatewayFinalText("REPORT_SEEN");
@@ -6732,22 +6732,22 @@ test("fx session current reads the session a command of fx's agent runs in, and 
     // The same variables set by hand name the same sessions.
     const byHand = (extra: Record<string, string>) =>
       runFx(["session", "current", "--json"], { cwd: fixture.workspace, env: { ...env(fixture, gateway), ...extra }, timeoutMs: TIMEOUT });
-    const chat = await byHand({ FX_SESSION_ID: id });
+    const chat = await byHand({ JUNKET_SESSION_ID: id });
     expect(chat.code).toBe(0);
     expect(JSON.parse(chat.stdout)).toMatchObject({ kind: "session_detail", id });
-    const reviewer = await byHand({ FX_SESSION_ID: id, FX_AGENT: "reviewer" });
+    const reviewer = await byHand({ JUNKET_SESSION_ID: id, JUNKET_AGENT: "reviewer" });
     expect(reviewer.code).toBe(0);
     expect(JSON.parse(reviewer.stdout)).toMatchObject({ id: childId, address: `${id}/reviewer` });
     // A session id with a `/` in it is no session id, even where the rest
-    // names a subagent: only FX_AGENT names one.
+    // names a subagent: only JUNKET_AGENT names one.
     for (const bad of [`${id}/reviewer`, `${id}/`]) {
-      const refused = await byHand({ FX_SESSION_ID: bad });
+      const refused = await byHand({ JUNKET_SESSION_ID: bad });
       expect({ bad, code: refused.code }).toEqual({ bad, code: 1 });
       expect(JSON.parse(refused.stdout)).toMatchObject({ kind: "session", code: "InvalidSessionId" });
     }
 
     // Outside fx, no variable names a session.
-    const message = "FX_SESSION_ID is not set, so this command does not run in an fx session; use fx session last or fx session <id>";
+    const message = "JUNKET_SESSION_ID is not set, so this command does not run in an fx session; use fx session last or fx session <id>";
     const outside = await command(fixture, gateway, ["session", "current", "--json"]);
     expect(outside.code).toBe(1);
     expect(JSON.parse(outside.stdout)).toMatchObject({ kind: "session", code: "NotInFxSession", error: message });
@@ -6774,7 +6774,7 @@ test("in auto mode fx session current runs with no safety review, and fx session
   }, { classifierDecision: "clear" });
   try {
     // The agent's bare `fx` is this build, as a person's is the fx they run.
-    const path = `${dirname(FX_BIN)}:${process.env.PATH ?? "/usr/bin:/bin"}`;
+    const path = `${dirname(JUNKET_BIN)}:${process.env.PATH ?? "/usr/bin:/bin"}`;
     const asked = await ask(fixture, gateway, ["Read this session."], { PATH: path });
     expect({ code: asked.code, stderr: asked.stderr }).toMatchObject({ code: 0 });
     const id: string = JSON.parse(asked.stdout).session_id;
@@ -7034,7 +7034,7 @@ test("a v1 session.json whose text is a list of its UTF-8 bytes is not converted
     const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("RESUMED_ANSWER"));
     try {
       const [id] = copyV1Fixture(fixture.home, "plain");
-      const path = join(fixture.home, ".fx", "sessions", id!, "session.json");
+      const path = join(fixture.home, ".junket", "sessions", id!, "session.json");
       if (key) {
         const metadata = JSON.parse(readFileSync(path, "utf8"));
         metadata[key] = [...Buffer.from(metadata[key])];
@@ -7267,7 +7267,7 @@ test.skipIf(!tmuxAvailable())("fx sessions --live shows an interactive fx's suba
   }, { classifierDecision: "clear" });
   let app: { session: TmuxSession; stderrPath: string } | undefined;
   try {
-    app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "auto" });
+    app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "auto" });
     await app.session.sendText(typed[0]!);
     await until(() => helperHeld, "the helper's request");
     await scrollbackContains(app.session, "MAIN_READ_LEAD");
@@ -7377,7 +7377,7 @@ test("an older session moves off its side folder on its next open, and the model
     expect(created.code).toBe(0);
     const id = JSON.parse(created.stdout).session_id;
     // An older fx kept bodies and terminal state beside the log (D27).
-    const files = join(fixture.home, ".fx", "session-files");
+    const files = join(fixture.home, ".junket", "session-files");
     const side = join(files, id);
     mkdirSync(join(side, "tool-results"), { recursive: true, mode: 0o700 });
     writeFileSync(join(side, "tool-results", oldHandle), "MOVED_OLD_BODY_3301", { mode: 0o600 });
@@ -7391,7 +7391,7 @@ test("an older session moves off its side folder on its next open, and the model
     expect(gateway.requests.at(-1)!.body).toContain("MOVED_OLD_BODY_3301");
     expect(existsSync(side)).toBe(false);
     expect(readdirSync(files)).toEqual([]);
-    expect(existsSync(join(fixture.home, ".fx", "terminal", id, "terminal", "state", "note.json"))).toBe(true);
+    expect(existsSync(join(fixture.home, ".junket", "terminal", id, "terminal", "state", "note.json"))).toBe(true);
     const moved = logLines(fixture.home, id).filter((line) => line.kind === "set" && line.key === "moved_files");
     expect(moved).toHaveLength(1);
     expect(blobNames(fixture, id).length).toBeGreaterThanOrEqual(2);
@@ -7455,7 +7455,7 @@ test("fx doctor names a converted subagent's left-out file only when its v1 sour
     try {
       // A converted subagent whose v1 folder stays, and its v2 log.
       const childId = "child-v1-source-0001";
-      const v1 = join(fixture.home, ".fx", "sessions", childId);
+      const v1 = join(fixture.home, ".junket", "sessions", childId);
       mkdirSync(v1, { recursive: true, mode: 0o700 });
       writeFileSync(join(v1, "session.json"), JSON.stringify({ subagent_child: true }), { mode: 0o600 });
       const v2 = sessionDir(fixture.home, childId);
@@ -7495,8 +7495,8 @@ test("doctor reports a damaged session and removes only old terminal and side fo
     writeFileSync(path, readFileSync(path, "utf8").replace("Doctor question two.", "Doctor question tw0."));
     const before = readFileSync(path);
     // A side folder an older fx left (D48), and terminal folders (D45).
-    const files = join(fixture.home, ".fx", "session-files");
-    const terminals = join(fixture.home, ".fx", "terminal");
+    const files = join(fixture.home, ".junket", "session-files");
+    const terminals = join(fixture.home, ".junket", "terminal");
     const old = join(files, "OldOrphan0001");
     const young = join(files, "NewOrphan0002");
     const oldTerminal = join(terminals, "OldOrphan0003");
@@ -7617,7 +7617,7 @@ test("plain doctor only checks that each blob is there, --deep reads it, and the
     // With a limit already over before the session check starts, plain
     // doctor says what it did not check, and --deep, which has no limit,
     // still checks it.
-    const limited = { cwd: fixture.workspace, env: { ...env(fixture, gateway), FX_TEST_DOCTOR_DEADLINE_MS: "0" }, timeoutMs: TIMEOUT };
+    const limited = { cwd: fixture.workspace, env: { ...env(fixture, gateway), JUNKET_TEST_DOCTOR_DEADLINE_MS: "0" }, timeoutMs: TIMEOUT };
     const cut = JSON.parse((await runFx(["doctor", "--json"], limited)).stdout).checks;
     expect(named(cut, "sessions")).toContain("ok: 1 of 1 session(s) were not checked to the end in doctor's 0 s limit; fx doctor --deep checks them all");
     expect(named(cut, "session")).toEqual([]);
@@ -7976,11 +7976,11 @@ test.skipIf(!tmuxAvailable())("the app talks to the user while a child runs, and
   let tui: TmuxSession | undefined;
   try {
     tui = await TmuxSession.create({
-      cmd: JSON.stringify(FX_BIN), cwd: fixture.workspace, isolated: true, remainOnExit: true, stderrPath,
+      cmd: JSON.stringify(JUNKET_BIN), cwd: fixture.workspace, isolated: true, remainOnExit: true, stderrPath,
       env: {
-        ...env(fixture, gateway), NO_COLOR: "1", FX_PERMISSION_MODE: "full-access", FX_MAX_AGENT_STEPS: "5",
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "subagent,worker,agent,tool,mailbox",
+        ...env(fixture, gateway), NO_COLOR: "1", JUNKET_PERMISSION_MODE: "full-access", JUNKET_MAX_AGENT_STEPS: "5",
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "subagent,worker,agent,tool,mailbox",
       },
     });
     await tui.waitForStableComposer(15000);
@@ -8068,7 +8068,7 @@ async function appExit(fixture: Fixture, gateway: any, args: string[]) {
   const stderrPath = join(fixture.root, `stderr-${Date.now()}.log`);
   writeFileSync(stderrPath, "");
   const session = await TmuxSession.create({
-    cmd: `${shellQuote(FX_BIN)} ${args.join(" ")}`,
+    cmd: `${shellQuote(JUNKET_BIN)} ${args.join(" ")}`,
     cwd: fixture.workspace,
     env: { ...env(fixture, gateway), NO_COLOR: "1" },
     stderrPath,
@@ -8168,7 +8168,7 @@ test.skipIf(!tmuxAvailable() || fileModesIgnored)("the app refuses a damaged ses
     try {
       const readOnly = await appExit(fixture, gateway, ["--resume", id]);
       expect(readOnly.status).toBe(1);
-      expect(readOnly.stderr).toBe("fx: this session cannot be opened for writing: permission denied. Check the permissions under ~/.fx/sessions/v2, then resume again.\n");
+      expect(readOnly.stderr).toBe("fx: this session cannot be opened for writing: permission denied. Check the permissions under ~/.junket/sessions/v2, then resume again.\n");
     } finally {
       chmodSync(folder, 0o700);
       chmodSync(log, 0o600);
@@ -8259,7 +8259,7 @@ test.skipIf(!tmuxAvailable())("the app and ACP refuse a session whose blob went 
 /// pane's own shell quoting.
 function limitedAppScript(fixture: Fixture, id: string, blocks: number) {
   const script = join(fixture.root, `limited-fx-${blocks}.sh`);
-  writeFileSync(script, `#!/bin/sh\ntrap '' XFSZ\nulimit -f ${blocks}\nexec ${shellQuote(FX_BIN)} --resume ${id}\n`, { mode: 0o700 });
+  writeFileSync(script, `#!/bin/sh\ntrap '' XFSZ\nulimit -f ${blocks}\nexec ${shellQuote(JUNKET_BIN)} --resume ${id}\n`, { mode: 0o700 });
   return script;
 }
 
@@ -8404,7 +8404,7 @@ test.skipIf(!tmuxAvailable())("an app killed after a named child finished resume
     return fakeGatewayToolCall(`delegate-${phase}`, "subagent", { request: { action: "message", agent: "worker", message: `Worker message ${phase}.` } });
   }, { classifierDecision: "clear" });
   try {
-    const app = await startApp(fixture, gateway, [], true, { FX_PERMISSION_MODE: "auto" });
+    const app = await startApp(fixture, gateway, [], true, { JUNKET_PERMISSION_MODE: "auto" });
     await app.session.sendText("Start the worker.");
     await scrollbackContains(app.session, "PARENT_1_DONE");
     await app.session.waitForComposer(TIMEOUT);
@@ -8417,7 +8417,7 @@ test.skipIf(!tmuxAvailable())("an app killed after a named child finished resume
     await app.session.kill();
 
     phase = 2;
-    const resumed = await startApp(fixture, gateway, ["--resume", id], true, { FX_PERMISSION_MODE: "auto" });
+    const resumed = await startApp(fixture, gateway, ["--resume", id], true, { JUNKET_PERMISSION_MODE: "auto" });
     await resumed.session.sendText("Ask the worker again.");
     await scrollbackContains(resumed.session, "PARENT_2_DONE");
     await waitForSettledChild(fixture, id, 2);
@@ -8444,7 +8444,7 @@ test.skipIf(!tmuxAvailable())("an app killed after a named child finished resume
 
 /// Hosted terminal records for a v2 session: its terminal folder (D45).
 function terminalRecords(fixture: Fixture, id: string): Array<Record<string, unknown>> {
-  const root = join(fixture.home, ".fx", "terminal", id, "terminal", "state");
+  const root = join(fixture.home, ".junket", "terminal", id, "terminal", "state");
   if (!existsSync(root)) return [];
   return readdirSync(root)
     .filter((name) => name.startsWith("record-") && name.endsWith(".json"))
@@ -8474,7 +8474,7 @@ test.skipIf(!tmuxAvailable())("a hosted terminal ends with an app crash, and the
     () => fakeGatewayToolCall("tty_stop", "shell", { request: { action: "stop", session_id: shellId, force: true } }),
     fakeGatewayFinalText("TTY_ENDED_REPORTED"),
   ]);
-  const appEnv = { FX_PERMISSION_MODE: "full-access", SHELL: "/bin/sh" };
+  const appEnv = { JUNKET_PERMISSION_MODE: "full-access", SHELL: "/bin/sh" };
   try {
     const app = await startApp(fixture, gateway, [], true, appEnv);
     await app.session.sendText("Start a terminal.");
@@ -8562,7 +8562,7 @@ function tearTail(fixture: Fixture, id: string) {
 test.skipIf(!tmuxAvailable())("an app killed while a tool runs answers that call on resume and goes on", async () => {
   const fixture = createFixture("fx-v2-app-kill-tool-");
   const { gateway, slow } = twoToolGateway("APP", "Run two app tools.", ["After the app tool kill.", "AFTER_APP_TOOL_KILL"]);
-  const appEnv = { FX_PERMISSION_MODE: "full-access" };
+  const appEnv = { JUNKET_PERMISSION_MODE: "full-access" };
   try {
     const app = await startApp(fixture, gateway, [], true, appEnv);
     await app.session.sendText("Run two app tools.");
@@ -8597,7 +8597,7 @@ test.skipIf(!tmuxAvailable())("an app killed while a tool runs answers that call
 test("ACP killed while a tool runs answers that call on load and goes on", async () => {
   const fixture = createFixture("fx-v2-acp-kill-tool-");
   const { gateway, slow } = twoToolGateway("ACP", "Run two ACP tools.", ["After the ACP tool kill.", "AFTER_ACP_TOOL_KILL"]);
-  const acpEnv = { FX_PERMISSION_MODE: "full-access" };
+  const acpEnv = { JUNKET_PERMISSION_MODE: "full-access" };
   let client: AcpRpc | undefined;
   try {
     client = await AcpRpc.start(fixture, gateway, acpEnv);
@@ -8803,7 +8803,7 @@ async function makeGridBase(exit: GridExit, by: "ask" | "app") {
       run.child.kill(exit === "cancelled" ? "SIGINT" : "SIGKILL");
       await run.exited;
     } else {
-      const app = await startApp(fixture, gateway, ["--resume", id], true, { FX_PERMISSION_MODE: "full-access" });
+      const app = await startApp(fixture, gateway, ["--resume", id], true, { JUNKET_PERMISSION_MODE: "full-access" });
       try {
         // Typed while the resumed history still draws, a prompt's turn can
         // go undrawn (F33), so wait for the screen to settle.
@@ -8993,7 +8993,7 @@ function hasPendingAcceptedPromptInLog(logPath: string, promptText: string): boo
 }
 
 /// What a grid case saw, kept when one of its entries or checks fails, so a failure that shows only on one
-/// platform can be read afterwards. CI sets FX_E2E_ARTIFACT_DIR and uploads it after every shard, so a failed
+/// platform can be read afterwards. CI sets JUNKET_E2E_ARTIFACT_DIR and uploads it after every shard, so a failed
 /// first try is kept even when its retry passes; elsewhere it goes under a folder of this run's own in the
 /// system temp folder, which is named on stderr. Each failure gets a folder of its own, so a retry's files never
 /// meet the first try's. Nothing is written for a case that passes, and nothing kept can replace the error the
@@ -9016,11 +9016,11 @@ function noteGridTrial(line: string) {
   if (gridTrial) gridTrial.trail.push(`+${Date.now() - gridTrial.started}ms ${line}`);
 }
 
-/// The folder every failure of this run goes under: FX_E2E_ARTIFACT_DIR, or else one made for this run.
+/// The folder every failure of this run goes under: JUNKET_E2E_ARTIFACT_DIR, or else one made for this run.
 let gridFallbackBase: string | undefined;
 
 function gridArtifactBase(): string {
-  const named = process.env.FX_E2E_ARTIFACT_DIR;
+  const named = process.env.JUNKET_E2E_ARTIFACT_DIR;
   if (named) return named;
   gridFallbackBase ??= mkdtempSync(join(tmpdir(), "fx-grid-evidence-"));
   return gridFallbackBase;
@@ -9042,7 +9042,7 @@ function gridEvidenceDir(): string | undefined {
       const base = gridArtifactBase();
       mkdirSync(base, { recursive: true });
       gridTrial.dir = mkdtempSync(join(base, `${gridFolderName(gridTrial.name)}-`));
-      if (!process.env.FX_E2E_ARTIFACT_DIR) console.error(`grid evidence kept in ${gridTrial.dir}`);
+      if (!process.env.JUNKET_E2E_ARTIFACT_DIR) console.error(`grid evidence kept in ${gridTrial.dir}`);
     } catch {
       // Nowhere to keep the evidence. The error the row failed with is the one that matters.
     }
@@ -9164,22 +9164,22 @@ function keepGridEvidence(c: GridCase, error: unknown) {
     keepGridFile(dir, `new-${id}-log.jsonl`, () => readFileSync(join(root, id, "log.jsonl")));
     keepGridFile(dir, `new-${id}-folder.txt`, () => listGridFolder(join(root, id)));
   }
-  const crash = join(c.fixture.home, ".fx", "diagnostics", "last-crash.jsonl");
+  const crash = join(c.fixture.home, ".junket", "diagnostics", "last-crash.jsonl");
   if (existsSync(crash)) keepGridFile(dir, "last-crash.jsonl", () => readFileSync(crash));
   const failed = copyGridFolder(c.harness, join(dir, "harness"));
   if (failed.length > 0) keepGridFile(dir, "harness.failed.txt", () => `${failed.join("\n")}\n`);
 }
 
-/// Runs `body` with FX_E2E_ARTIFACT_DIR naming a fresh folder, then puts the grid's own state back.
+/// Runs `body` with JUNKET_E2E_ARTIFACT_DIR naming a fresh folder, then puts the grid's own state back.
 async function withGridEvidenceFolder(body: (base: string) => Promise<void>) {
   const base = mkdtempSync(join(tmpdir(), "fx-grid-evidence-test-"));
-  const saved = process.env.FX_E2E_ARTIFACT_DIR;
-  process.env.FX_E2E_ARTIFACT_DIR = join(base, "artifacts");
+  const saved = process.env.JUNKET_E2E_ARTIFACT_DIR;
+  process.env.JUNKET_E2E_ARTIFACT_DIR = join(base, "artifacts");
   try {
     await body(base);
   } finally {
-    if (saved === undefined) delete process.env.FX_E2E_ARTIFACT_DIR;
-    else process.env.FX_E2E_ARTIFACT_DIR = saved;
+    if (saved === undefined) delete process.env.JUNKET_E2E_ARTIFACT_DIR;
+    else process.env.JUNKET_E2E_ARTIFACT_DIR = saved;
     gridTrial = undefined;
     rmSync(base, { recursive: true, force: true });
   }
@@ -9289,10 +9289,10 @@ function keptFolder(base: string): string {
 
 test("a grid failure with nowhere to keep evidence keeps none, and the error the row failed with is the one that comes out", async () => {
   await withGridEvidenceFolder(async (base) => {
-    // FX_E2E_ARTIFACT_DIR names a regular file, so no folder can be made under it.
+    // JUNKET_E2E_ARTIFACT_DIR names a regular file, so no folder can be made under it.
     const blocker = join(base, "not-a-folder");
     writeFileSync(blocker, "a file\n");
-    process.env.FX_E2E_ARTIFACT_DIR = blocker;
+    process.env.JUNKET_E2E_ARTIFACT_DIR = blocker;
     const c = evidenceCase(base);
     const original = new Error("the row failed");
     startGridTrial("blocked", "none", "app-id");
@@ -9400,8 +9400,8 @@ test("a grid failure keeps the log and folder of a new session, the list of the 
     // No crash report, none kept.
     expect(existsSync(join(first, "last-crash.jsonl"))).toBe(false);
 
-    mkdirSync(join(c.fixture.home, ".fx", "diagnostics"), { recursive: true });
-    writeFileSync(join(c.fixture.home, ".fx", "diagnostics", "last-crash.jsonl"), "the crash\n");
+    mkdirSync(join(c.fixture.home, ".junket", "diagnostics"), { recursive: true });
+    writeFileSync(join(c.fixture.home, ".junket", "diagnostics", "last-crash.jsonl"), "the crash\n");
     startGridTrial("new", "read-only", "app-id");
     keepGridEvidence(c, new Error("the row failed again"));
     const second = readdirSync(join(base, "artifacts")).map((name) => join(base, "artifacts", name)).find((dir) => dir !== first)!;
@@ -9409,14 +9409,14 @@ test("a grid failure keeps the log and folder of a new session, the list of the 
   });
 });
 
-test("a grid failure with no FX_E2E_ARTIFACT_DIR keeps its files in a folder this run made, and says where", async () => {
+test("a grid failure with no JUNKET_E2E_ARTIFACT_DIR keeps its files in a folder this run made, and says where", async () => {
   const savedTmp = process.env.TMPDIR;
   const savedErr = console.error;
   const base = mkdtempSync(join(tmpdir(), "fx-grid-fallback-test-"));
   const saidTo: string[] = [];
   try {
     await withGridEvidenceFolder(async (inner) => {
-      delete process.env.FX_E2E_ARTIFACT_DIR;
+      delete process.env.JUNKET_E2E_ARTIFACT_DIR;
       process.env.TMPDIR = base;
       gridFallbackBase = undefined;
       console.error = (line: string) => saidTo.push(line);
@@ -9496,17 +9496,17 @@ async function gridEnterOnce(entry: GridEntry, c: GridCase, gateway: any, token:
       const args = entry === "app-id" ? `--resume ${c.id}` : entry === "app-last" ? "-c" : "";
       const stderrPath = join(c.harness, `stderr-${token}.log`);
       writeFileSync(stderrPath, "");
-      let cmd = `${shellQuote(FX_BIN)} ${args}`;
+      let cmd = `${shellQuote(JUNKET_BIN)} ${args}`;
       if (limit !== undefined) {
         cmd = join(c.harness, `limited-${token}.sh`);
-        writeFileSync(cmd, `#!/bin/sh\ntrap '' XFSZ\nulimit -f ${limit}\nexec ${shellQuote(FX_BIN)} ${args}\n`, { mode: 0o700 });
+        writeFileSync(cmd, `#!/bin/sh\ntrap '' XFSZ\nulimit -f ${limit}\nexec ${shellQuote(JUNKET_BIN)} ${args}\n`, { mode: 0o700 });
       }
       const paneShowsRestoredPrior = (pane: string) =>
         acceptRestoredPrior &&
         pane.replace(/\s+/g, " ").includes(GRID_RESTORE_SINGULAR_NOTICE) &&
         gridComposerText(pane) === previousPrompt;
       const traceLog = join(c.harness, `trace-${token}.log`);
-      const session = await TmuxSession.create({ cmd, cwd: c.fixture.workspace, env: { ...env(c.fixture, gateway), NO_COLOR: "1", FX_TRACE_LOG: traceLog, FX_TRACE_SCOPES: "session" }, stderrPath, remainOnExit: true });
+      const session = await TmuxSession.create({ cmd, cwd: c.fixture.workspace, env: { ...env(c.fixture, gateway), NO_COLOR: "1", JUNKET_TRACE_LOG: traceLog, JUNKET_TRACE_SCOPES: "session" }, stderrPath, remainOnExit: true });
       // The pane stays after fx exits, so its end is the exit status the
       // pane's wrapper records; tmux can mark the pane dead many seconds later.
       const exited = () => session.recordedExitStatus() !== null;

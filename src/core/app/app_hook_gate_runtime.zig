@@ -338,7 +338,7 @@ const TestHooks = struct {
         errdefer env.deinit();
         try env.put("PATH", "/usr/bin:/bin");
         var hooks: TestHooks = .{ .tmp = tmp, .home = home, .env = env };
-        try hooks.tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+        try hooks.tmp.dir.createDirPath(io_mod.getIo(), ".junket");
         const file_path = try profile_paths.rootPath(alloc, home, &.{"hooks.json"});
         defer alloc.free(file_path);
         try io_mod.writeFileAtomic(alloc, file_path, text);

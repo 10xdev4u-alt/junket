@@ -101,7 +101,7 @@ const methods = {
       await walk.handlers[index % walk.handlers.length](payload, meta);
       return { delivered: true, ran: ran.splice(0) };
     } catch (error) {
-      if (error?.code !== "FX_NO_AGENT") throw error;
+      if (error?.code !== "JUNKET_NO_AGENT") throw error;
       return { delivered: false, missed: error.agent, ran: ran.splice(0) };
     }
   },

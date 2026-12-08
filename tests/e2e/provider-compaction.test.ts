@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import type { Body, Message, ProviderGatewayOptions } from "./provider-compaction-gateway";
 import { compactionRecordPath, logLines, logLinesWithCopies, rebuildLog, rewriteLogLines, saveAsOlderFx, savedText, sessionDir } from "./saved-sessions";
 
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { FAMILIES, isCompactionRequest, isFxSummaryRequest, lastUserText, leadingSystem, startProviderGateway, withoutCacheMarkers, blockKeyOf } = await import("./provider-compaction-gateway");
 const { TmuxSession, shellQuote, tmuxAvailable } = await import("./tmux-helpers");
 type Gateway = ReturnType<typeof startProviderGateway>;
@@ -48,9 +48,9 @@ type Session = {
 function fixture(model: string) {
   const root = mkdtempSync(join(tmpdir(), `fx-provider-compaction-${model.replace(/\W+/g, "-")}-`));
   const home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   return { root, home, cwd };
 }
 
@@ -91,11 +91,11 @@ async function withSession(model: string, options: Partial<ProviderGatewayOption
   const { gateway, edits, observed, counts } = started;
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
+    AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     ...sanitizerOptions(),
-    FX_SOUND: "0", FX_MODEL: model, FX_TRACE_LOG: join(root, "trace.log"),
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let passed = false;
   try {
@@ -189,15 +189,15 @@ async function withTerminal(model: string, options: Partial<ProviderGatewayOptio
   const { gateway, edits, observed, counts } = started;
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_SOUND: "0", FX_MODEL: model, FX_TRACE_LOG: join(root, "trace.log"),
-    FX_TEST_SKIP_ONBOARDING: "1",
+    AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
     ...sanitizerOptions(),
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const command = `/usr/bin/env -i ${Object.entries(env).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)} --full-access`;
-  const terminal = await TmuxSession.create({ cmd: command, cwd, env: { HOME: home, FX_SOUND: "0" }, isolated: true, stderrPath: join(root, "tui.stderr"), width: 100, height: 32, startupWaitMs: 0 });
+  const terminal = await TmuxSession.create({ cmd: command, cwd, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true, stderrPath: join(root, "tui.stderr"), width: 100, height: 32, startupWaitMs: 0 });
   let passed = false;
   try {
     await terminal.waitForStableComposer(20_000);
@@ -278,13 +278,13 @@ function startDirectRoute(route: "google" | "grok") {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const env: Record<string, string> = route === "google"
-    ? { GEMINI_API_KEY: "AIza-fake-gemini-key-for-e2e-tests", FX_TEST_GEMINI_BASE_URL: base }
+    ? { GEMINI_API_KEY: "AIza-fake-gemini-key-for-e2e-tests", JUNKET_TEST_GEMINI_BASE_URL: base }
     : {
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
-      FX_TEST_GROK_TOKEN_URL: `${base}/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
     };
   return {
     model: route === "google" ? "gemini-4-hydrogen" : "grok-4.20",
@@ -310,15 +310,15 @@ function startDirectRoute(route: "google" | "grok") {
 /** A Grok subscription login that stays fresh for the whole test. */
 /** The Google provider ships dark; this turns it on in `home`'s profile (`src/core/config/experiments.zig`). */
 function turnOnGoogle(home: string) {
-  const path = join(home, ".fx", "settings.json");
+  const path = join(home, ".junket", "settings.json");
   const settings = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   settings.experimental = { ...(settings.experimental ?? {}), google: true };
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(settings) + "\n", { mode: 0o600 });
 }
 
 function writeGrokLogin(home: string) {
-  writeFileSync(join(home, ".fx/grok-auth.json"), JSON.stringify({ version: 1, access_token: "grok-direct-route", refresh_token: "grok-refresh", expires_at_ms: Date.now() + 3_600_000, account_id: "acct_direct_route" }) + "\n", { mode: 0o600 });
+  writeFileSync(join(home, ".junket/grok-auth.json"), JSON.stringify({ version: 1, access_token: "grok-direct-route", refresh_token: "grok-refresh", expires_at_ms: Date.now() + 3_600_000, account_id: "acct_direct_route" }) + "\n", { mode: 0o600 });
 }
 
 function trace(root: string): string {
@@ -330,7 +330,7 @@ describe("provider compaction", () => {
     test(`a ${family.name} compaction sends the provider's block, then the newest turns unchanged`, async () => {
       await withSession(family.model, {}, async (session, { observed, counts, edits }) => {
         const { root, home, cwd, env, sessionId, sixthTurns, before } = session;
-        const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 What did the first turns cover?");
+        const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 What did the first turns cover?");
         expect(seventh.code).toBe(0);
         expect({ provider: counts.provider, fx: counts.fx }).toEqual({ provider: 1, fx: 0 });
 
@@ -366,7 +366,7 @@ describe("provider compaction", () => {
       await withSession(family.model, { step: refusing }, async (session, { observed, counts, edits }) => {
         const { root, home, cwd, env, sessionId, before } = session;
         saveAsOlderFx(home, sessionId);
-        const acp = Bun.spawn([binary, "acp", "--full-access"], { cwd, env: { ...env, FX_AUTO_COMPACT_PERCENT: "10" }, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+        const acp = Bun.spawn([binary, "acp", "--full-access"], { cwd, env: { ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
         const reader = acp.stdout.getReader();
         const decoder = new TextDecoder();
         let buffered = "";
@@ -433,10 +433,10 @@ describe("provider compaction", () => {
   test("a resume after a provider compaction sends the toolbox menu the session sent first", async () => {
     await withSession(FAMILIES.anthropic.model, {}, async (session, { observed, counts, edits }) => {
       const { root, home, cwd, env, sessionId, before } = session;
-      const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
       expect({ provider: counts.provider, blocks: counts.blocks, fx: counts.fx }).toEqual({ provider: 1, blocks: 1, fx: 0 });
-      const skill = join(home, ".fx", "skills", "menu-added");
+      const skill = join(home, ".junket", "skills", "menu-added");
       mkdirSync(skill, { recursive: true });
       writeFileSync(join(skill, "SKILL.md"), "---\nname: menu-added\ndescription: The menu-added steps.\n---\n\n# menu-added\n");
       const eighth = await ask(env, cwd, root, "t8", ["--resume", sessionId], "TURN 8 Thanks.");
@@ -471,7 +471,7 @@ describe("provider compaction", () => {
     test(`${name} from the ${family.name} compaction ends with fx's summary and no kept turns`, async () => {
       await withSession(family.model, { compaction: () => failure }, async (session, { observed, counts, edits }) => {
         const { root, cwd, env, sessionId, before } = session;
-        const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
+        const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
         expect(seventh.code).toBe(0);
         expect(counts.provider).toBeGreaterThanOrEqual(1);
         const conversation = conversationOf(agentRequestFor(observed, before, 7)!);
@@ -516,7 +516,7 @@ describe("provider compaction", () => {
       const sixth = observed.at(-1)!.body as Body & { reasoning?: string };
       expect(sixth.reasoning).toBe("high");
       expect(effortUpdates(sixth)).toEqual(["low before TURN 2"]);
-      const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--effort", "low"], "TURN 7 What did the first turns cover?");
+      const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--effort", "low"], "TURN 7 What did the first turns cover?");
       expect(seventh.code).toBe(0);
       expect(counts.provider).toBe(1);
 
@@ -554,7 +554,7 @@ describe("provider compaction", () => {
       compaction: (request) => (carriesUpdate(request.body) ? { kind: "refuses_updates" } : { kind: "block" }),
     }, async (session, { observed, counts, edits }) => {
       const { root, cwd, env, sessionId, sixthTurns, before } = session;
-      const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--effort", "low"], "TURN 7 What did the first turns cover?");
+      const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--effort", "low"], "TURN 7 What did the first turns cover?");
       expect(seventh.code).toBe(0);
       expect({ provider: counts.provider, blocks: counts.blocks, fx: counts.fx }).toEqual({ provider: 2, blocks: 1, fx: 0 });
 
@@ -685,10 +685,10 @@ describe("provider compaction", () => {
     const { gateway, edits, observed, counts } = started;
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_MODEL: model, FX_TRACE_LOG: join(root, "trace.log"),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     let passed = false;
     try {
@@ -697,7 +697,7 @@ describe("provider compaction", () => {
       const sessionId: string = first.json.session_id;
       for (let turn = 2; turn <= 7; turn += 1) {
         if (turn === 7) contextWindow = 60_000;
-        const compact = turn >= 6 ? { FX_AUTO_COMPACT_PERCENT: "10" } : {};
+        const compact = turn >= 6 ? { JUNKET_AUTO_COMPACT_PERCENT: "10" } : {};
         const next = await ask({ ...env, ...compact }, cwd, root, `t${turn}`, ["--resume", sessionId, "--effort", "low"], `TURN ${turn} Continue.`);
         expect(next.code).toBe(0);
       }
@@ -744,10 +744,10 @@ describe("provider compaction", () => {
     const { gateway, edits, observed, counts } = started;
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_MODEL: model, FX_TRACE_LOG: join(root, "trace.log"),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     const effortOf = (turn: number) => (turn <= 4 || turn >= 7 ? "high" : "low");
     let passed = false;
@@ -756,7 +756,7 @@ describe("provider compaction", () => {
       expect(first.code).toBe(0);
       const sessionId: string = first.json.session_id;
       for (let turn = 2; turn <= 8; turn += 1) {
-        const compact = turn === compactAt ? { FX_AUTO_COMPACT_PERCENT: "10" } : {};
+        const compact = turn === compactAt ? { JUNKET_AUTO_COMPACT_PERCENT: "10" } : {};
         const next = await ask({ ...env, ...compact }, cwd, root, `t${turn}`, ["--resume", sessionId, "--effort", effortOf(turn)], `TURN ${turn} Continue.`);
         expect(next.code).toBe(0);
         if (turn === compactAt) expect(counts.provider).toBe(1);
@@ -828,10 +828,10 @@ describe("provider compaction", () => {
     const { gateway, edits, observed, counts } = started;
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_MODEL: model, FX_TRACE_LOG: join(root, "trace.log"),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     let passed = false;
     try {
@@ -839,7 +839,7 @@ describe("provider compaction", () => {
       expect(first.code).toBe(0);
       const sessionId: string = first.json.session_id;
       for (let turn = 2; turn <= 4; turn += 1) {
-        const compact = turn === 3 ? { FX_AUTO_COMPACT_PERCENT: "30" } : {};
+        const compact = turn === 3 ? { JUNKET_AUTO_COMPACT_PERCENT: "30" } : {};
         const next = await ask({ ...env, ...compact }, cwd, root, `t${turn}`, ["--resume", sessionId, "--effort", "low"], `TURN ${turn} Continue.`);
         expect(next.code).toBe(0);
       }
@@ -887,7 +887,7 @@ describe("provider compaction", () => {
       // turn 4 among them. Back on Claude, GPT's block goes as fx's text, so
       // Claude's reasoning in those turns would follow a prefix it was never
       // written after: they go as text.
-      const seventh = await ask({ ...env, FX_MODEL: FAMILIES.openai.model, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", FAMILIES.openai.model], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_MODEL: FAMILIES.openai.model, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", FAMILIES.openai.model], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
       expect(counts.provider).toBe(1);
       const eighth = await ask(env, cwd, root, "t8", ["--resume", sessionId, "--model", FAMILIES.anthropic.model], "TURN 8 Continue.");
@@ -908,9 +908,9 @@ describe("provider compaction", () => {
       // compaction fails, so fx writes its own summary inside turn 7: the rest
       // of that turn sends Claude's model line, and turn 8 must send the same
       // bytes before turn 7's signed reasoning.
-      const seventh = await ask({ ...env, FX_MODEL: claude, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", claude], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_MODEL: claude, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", claude], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
-      const eighth = await ask({ ...env, FX_MODEL: claude }, cwd, root, "t8", ["--resume", sessionId, "--model", claude], "TURN 8 Thanks.");
+      const eighth = await ask({ ...env, JUNKET_MODEL: claude }, cwd, root, "t8", ["--resume", sessionId, "--model", claude], "TURN 8 Thanks.");
       expect(edits).toEqual([]);
       expect(eighth.code).toBe(0);
       expect(counts.provider).toBeGreaterThanOrEqual(1);
@@ -931,7 +931,7 @@ describe("provider compaction", () => {
     const models = Object.values(FAMILIES).map((family) => ({ id: family.model, type: "language", tags: ["tool-use", "reasoning"], context_window: 400_000, max_tokens: 8192 }));
     await withSession(FAMILIES.anthropic.model, { models }, async (session, { observed, counts, edits }) => {
       const { root, cwd, env, sessionId, before } = session;
-      const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
       expect(counts.provider).toBe(1);
       const block = observed.slice(before).find((request) => request.kind === "compaction")!.block!;
@@ -959,7 +959,7 @@ describe("provider compaction", () => {
 
       // Another model: no block anywhere, and fx's text of the same turns first.
       const otherFork = await fork("fork-other-cli");
-      const other = await ask({ ...env, FX_MODEL: FAMILIES.openai.model }, cwd, root, "fork-other", ["--resume", otherFork, "--model", FAMILIES.openai.model], "TURN 9 Continue.");
+      const other = await ask({ ...env, JUNKET_MODEL: FAMILIES.openai.model }, cwd, root, "fork-other", ["--resume", otherFork, "--model", FAMILIES.openai.model], "TURN 9 Continue.");
       expect(other.code).toBe(0);
       const otherRequest = observed.slice(before).find((request) => request.kind === "agent" && lastUserText(request.body).includes("TURN 9"))!;
       expect(otherRequest.model).toBe(FAMILIES.openai.model);
@@ -989,15 +989,15 @@ describe("provider compaction", () => {
     });
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_MODEL: family.model, FX_TRACE_LOG: join(root, "trace.log"),
-      FX_TEST_SKIP_ONBOARDING: "1",
+      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: family.model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       ...sanitizerOptions(),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     const command = `/usr/bin/env -i ${Object.entries(env).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)} --full-access`;
-    const terminal = await TmuxSession.create({ cmd: command, cwd, env: { HOME: home, FX_SOUND: "0" }, isolated: true, stderrPath: join(root, "tui.stderr"), width: 100, height: 32, startupWaitMs: 0 });
+    const terminal = await TmuxSession.create({ cmd: command, cwd, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true, stderrPath: join(root, "tui.stderr"), width: 100, height: 32, startupWaitMs: 0 });
     let passed = false;
     try {
       await terminal.waitForStableComposer(20_000);
@@ -1044,7 +1044,7 @@ describe("provider compaction", () => {
     const models = [claude, gemini].map((id) => ({ id, type: "language", tags: ["tool-use", "reasoning"], context_window: 400_000, max_tokens: 8192 }));
     await withSession(claude, { models }, async (session, { observed, counts, edits }) => {
       const { root, cwd, env, sessionId, before } = session;
-      const seventh = await ask({ ...env, FX_MODEL: gemini, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_MODEL: gemini, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
       expect(counts.provider).toBe(0);
       const seventhRequest = agentRequestFor(observed, before, 7)!;
@@ -1054,7 +1054,7 @@ describe("provider compaction", () => {
       // gets them, and Claude accepts that.
       expect(gatewayKeptAfterSummary(seventhRequest)).toEqual([]);
       const fxSummaries = counts.fx;
-      const eighth = await ask({ ...env, FX_MODEL: claude }, cwd, root, "t8", ["--resume", sessionId, "--model", claude], "TURN 8 Continue.");
+      const eighth = await ask({ ...env, JUNKET_MODEL: claude }, cwd, root, "t8", ["--resume", sessionId, "--model", claude], "TURN 8 Continue.");
       expect(edits).toEqual([]);
       expect(eighth.code).toBe(0);
       // No new fx summary: nothing kept needs one.
@@ -1076,7 +1076,7 @@ describe("provider compaction", () => {
           const { root, home, cwd, env, sessionId } = session;
           if (route === "grok") writeGrokLogin(home);
           if (route === "google") turnOnGoogle(home);
-          const seventh = await ask({ ...env, ...direct.env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--provider", route, "--model", direct.model], "TURN 7 Continue.");
+          const seventh = await ask({ ...env, ...direct.env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--provider", route, "--model", direct.model], "TURN 7 Continue.");
           expect(seventh.code, seventh.stderr).toBe(0);
           expect(direct.sentSummary()).toBe(true);
           // The summary keeps none of the Claude turns raw. Without this,
@@ -1108,14 +1108,14 @@ describe("provider compaction", () => {
     await withSession(sonnet, { models }, async (session, { observed, counts, edits }) => {
       const { root, home, cwd, env, sessionId, before } = session;
       const compactions = () => logLines(home, sessionId).filter((line) => line.kind === "compacted").length;
-      const seventh = await ask({ ...env, FX_MODEL: gemini, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_MODEL: gemini, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
       const summarized = conversationOf(agentRequestFor(observed, before, 7)!);
       expect(isFxSummary(summarized[0]!)).toBe(true);
       expect(summarized.length).toBeGreaterThan(2);
       // Kept turns no model binds need no new summary.
       const fxAfterSummary = counts.fx, compactionsAfterSummary = compactions();
-      const eighth = await ask({ ...env, FX_MODEL: haiku }, cwd, root, "t8", ["--resume", sessionId, "--model", haiku], "TURN 8 Continue.");
+      const eighth = await ask({ ...env, JUNKET_MODEL: haiku }, cwd, root, "t8", ["--resume", sessionId, "--model", haiku], "TURN 8 Continue.");
       expect(eighth.code).toBe(0);
       expect(counts.fx).toBe(fxAfterSummary);
       expect(compactions()).toBe(compactionsAfterSummary);
@@ -1124,7 +1124,7 @@ describe("provider compaction", () => {
 
       rewriteLogLines(home, sessionId, (head) => head.replaceAll(sonnet, boundSonnet).replaceAll(haiku, boundHaiku));
       const from = observed.length, providerBefore = counts.provider;
-      const ninth = await ask({ ...env, FX_MODEL: boundSonnet }, cwd, root, "t9", ["--resume", sessionId, "--model", boundSonnet], "TURN 9 Continue.");
+      const ninth = await ask({ ...env, JUNKET_MODEL: boundSonnet }, cwd, root, "t9", ["--resume", sessionId, "--model", boundSonnet], "TURN 9 Continue.");
       expect(edits).toEqual([]);
       expect(ninth.code).toBe(0);
       // The first request after the resume starts with a new summary and
@@ -1154,18 +1154,18 @@ describe("provider compaction", () => {
     await withSession(sonnet, { models }, async (session, { observed, edits }) => {
       const { root, home, cwd, env, sessionId } = session;
       const compactions = () => logLines(home, sessionId).filter((line) => line.kind === "compacted").length;
-      expect((await ask({ ...env, FX_MODEL: gemini, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.")).code).toBe(0);
-      expect((await ask({ ...env, FX_MODEL: haiku }, cwd, root, "t8", ["--resume", sessionId, "--model", haiku], "TURN 8 Continue.")).code).toBe(0);
+      expect((await ask({ ...env, JUNKET_MODEL: gemini, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.")).code).toBe(0);
+      expect((await ask({ ...env, JUNKET_MODEL: haiku }, cwd, root, "t8", ["--resume", sessionId, "--model", haiku], "TURN 8 Continue.")).code).toBe(0);
       rewriteLogLines(home, sessionId, (head) => head.replaceAll(sonnet, boundSonnet).replaceAll(haiku, boundHaiku));
 
       // A trusted project PreCompact hook that blocks every compaction.
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
       writeFileSync(settingsPath, JSON.stringify({ ...settings, experimental: { ...(settings.experimental ?? {}), hooks: true } }));
       // Its notice shows that it ran. It names no file, so its trust stays
       // the same from turn to turn.
-      const hooksPath = join(cwd, ".fx", "hooks.json");
-      mkdirSync(join(cwd, ".fx"), { recursive: true });
+      const hooksPath = join(cwd, ".junket", "hooks.json");
+      mkdirSync(join(cwd, ".junket"), { recursive: true });
       writeFileSync(hooksPath, JSON.stringify({ hooks: { PreCompact: [{ hooks: [{ type: "command", command: "echo 'repair deny' >&2; exit 2" }] }] } }));
       const trust = Bun.spawnSync([binary, "hook", "trust"], { cwd, env, stdout: "pipe", stderr: "pipe" });
       expect(trust.exitCode).toBe(0);
@@ -1176,7 +1176,7 @@ describe("provider compaction", () => {
       for (const turn of [9, 10]) {
         const from = observed.length;
         const mark = logLines(home, sessionId).length;
-        const denied = await ask({ ...env, FX_MODEL: boundSonnet }, cwd, root, `t${turn}`, ["--resume", sessionId, "--model", boundSonnet], `TURN ${turn} Continue.`);
+        const denied = await ask({ ...env, JUNKET_MODEL: boundSonnet }, cwd, root, `t${turn}`, ["--resume", sessionId, "--model", boundSonnet], `TURN ${turn} Continue.`);
         // Each stopped turn is saved as a failed turn with its prompt, the
         // second as the first, though only the first holds a turn note.
         const added = logLines(home, sessionId).slice(mark);
@@ -1194,7 +1194,7 @@ describe("provider compaction", () => {
       // accepts it, as with no hooks at all.
       rmSync(hooksPath);
       const from = observed.length;
-      const repaired = await ask({ ...env, FX_MODEL: boundSonnet }, cwd, root, "t11", ["--resume", sessionId, "--model", boundSonnet], "TURN 11 Continue.");
+      const repaired = await ask({ ...env, JUNKET_MODEL: boundSonnet }, cwd, root, "t11", ["--resume", sessionId, "--model", boundSonnet], "TURN 11 Continue.");
       expect(edits).toEqual([]);
       expect(repaired.code).toBe(0);
       const conversation = conversationOf(agentRequestFor(observed, from, 11)!);
@@ -1215,8 +1215,8 @@ describe("provider compaction", () => {
     const sonnet = "anthropic/claude-sonnet-4.5", haiku = "anthropic/claude-haiku-4.5", gemini = "google/gemini-3-flash";
     const boundSonnet = "anthropic/claude-sonnet-4.6", boundHaiku = "anthropic/claude-haiku-5.5";
     const { root, home, cwd, env, sessionId } = session;
-    expect((await ask({ ...env, FX_MODEL: gemini, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.")).code).toBe(0);
-    expect((await ask({ ...env, FX_MODEL: haiku }, cwd, root, "t8", ["--resume", sessionId, "--model", haiku], "TURN 8 Continue.")).code).toBe(0);
+    expect((await ask({ ...env, JUNKET_MODEL: gemini, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId, "--model", gemini], "TURN 7 Continue.")).code).toBe(0);
+    expect((await ask({ ...env, JUNKET_MODEL: haiku }, cwd, root, "t8", ["--resume", sessionId, "--model", haiku], "TURN 8 Continue.")).code).toBe(0);
     const rename = (value: any, inReplay: boolean): any => {
       if (typeof value === "string") {
         return inReplay ? value.replaceAll(sonnet, poisoned).replaceAll(haiku, poisoned) : value.replaceAll(sonnet, boundSonnet).replaceAll(haiku, boundHaiku);
@@ -1227,11 +1227,11 @@ describe("provider compaction", () => {
     };
     rebuildLog(home, sessionId, (line) => rename(line, false));
     expect(savedText(home, sessionId)).toContain(JSON.stringify(poisoned).slice(1, -1));
-    const settingsPath = join(home, ".fx", "settings.json");
+    const settingsPath = join(home, ".junket", "settings.json");
     const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
     writeFileSync(settingsPath, JSON.stringify({ ...settings, experimental: { ...(settings.experimental ?? {}), hooks: true } }));
-    mkdirSync(join(cwd, ".fx"), { recursive: true });
-    writeFileSync(join(cwd, ".fx", "hooks.json"), JSON.stringify({ hooks: { PreCompact: [{ hooks: [{ type: "command", command: "echo 'repair deny' >&2; exit 2" }] }] } }));
+    mkdirSync(join(cwd, ".junket"), { recursive: true });
+    writeFileSync(join(cwd, ".junket", "hooks.json"), JSON.stringify({ hooks: { PreCompact: [{ hooks: [{ type: "command", command: "echo 'repair deny' >&2; exit 2" }] }] } }));
     expect(Bun.spawnSync([binary, "hook", "trust"], { cwd, env, stdout: "pipe", stderr: "pipe" }).exitCode).toBe(0);
     return boundSonnet;
   }
@@ -1248,7 +1248,7 @@ describe("provider compaction", () => {
       const from = observed.length;
       // Plain `fx ask`, as a person runs it: the notices go to stderr.
       const stderrPath = join(root, "t9.stderr");
-      const child = Bun.spawn([binary, "ask", "--full-access", "--resume", sessionId, "--model", model, "TURN 9 Continue."], { cwd, env: { ...env, FX_MODEL: model }, stdin: "ignore", stdout: "ignore", stderr: Bun.file(stderrPath) });
+      const child = Bun.spawn([binary, "ask", "--full-access", "--resume", sessionId, "--model", model, "TURN 9 Continue."], { cwd, env: { ...env, JUNKET_MODEL: model }, stdin: "ignore", stdout: "ignore", stderr: Bun.file(stderrPath) });
       expect(await child.exited).not.toBe(0);
       const stderr = readFileSync(stderrPath);
       expect(stderr.includes(0x1b)).toBe(false);
@@ -1263,7 +1263,7 @@ describe("provider compaction", () => {
     await withSession("anthropic/claude-sonnet-4.5", { models }, async (session, { observed, edits }) => {
       const { cwd, env, sessionId } = session;
       const model = await blockedRepairWithEscapedModel(session, injected);
-      const acp = Bun.spawn([binary, "acp", "--full-access", "--model", model], { cwd, env: { ...env, FX_MODEL: model }, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+      const acp = Bun.spawn([binary, "acp", "--full-access", "--model", model], { cwd, env: { ...env, JUNKET_MODEL: model }, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
       const messages: any[] = [];
       const reader = acp.stdout.getReader();
       const decoder = new TextDecoder();
@@ -1319,9 +1319,9 @@ describe("provider compaction", () => {
     await withSession("anthropic/claude-sonnet-4.5", { models }, async (session, { observed, edits }) => {
       const { root, home, cwd, env, sessionId } = session;
       const model = await blockedRepairWithEscapedModel(session, injected);
-      const tuiEnv = { ...env, FX_MODEL: model, FX_TEST_SKIP_ONBOARDING: "1" };
+      const tuiEnv = { ...env, JUNKET_MODEL: model, JUNKET_TEST_SKIP_ONBOARDING: "1" };
       const command = `/usr/bin/env -i ${Object.entries(tuiEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)} --full-access --resume ${shellQuote(sessionId)} --model ${shellQuote(model)}`;
-      const terminal = await TmuxSession.create({ cmd: command, cwd, env: { HOME: home, FX_SOUND: "0" }, isolated: true, stderrPath: join(root, "tui.stderr"), width: 160, height: 40, startupWaitMs: 0 });
+      const terminal = await TmuxSession.create({ cmd: command, cwd, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true, stderrPath: join(root, "tui.stderr"), width: 160, height: 40, startupWaitMs: 0 });
       try {
         await terminal.waitForStableComposer(20_000);
         const from = observed.length;
@@ -1349,11 +1349,11 @@ describe("provider compaction", () => {
     const { gateway, edits, observed, counts } = started;
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
+      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
       ...sanitizerOptions(),
-      FX_SOUND: "0", FX_MODEL: model, FX_TRACE_LOG: join(root, "trace.log"),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     let passed = false;
     try {
@@ -1381,7 +1381,7 @@ describe("provider compaction", () => {
     const lines = () => copies ? logLinesWithCopies(home, sessionId) : logLines(home, sessionId);
     const compactions = () => lines().filter((line) => line.kind === "compacted").length;
     const compactionsBefore = compactions(), from = observed.length, providerBefore = counts.provider;
-    const resumed = await ask({ ...env, FX_MODEL: model }, cwd, root, `t${turn}`, ["--resume", sessionId, "--model", model], `TURN ${turn} Continue.`);
+    const resumed = await ask({ ...env, JUNKET_MODEL: model }, cwd, root, `t${turn}`, ["--resume", sessionId, "--model", model], `TURN ${turn} Continue.`);
     expect(edits).toEqual([]);
     expect(resumed.code).toBe(0);
     const conversation = conversationOf(agentRequestFor(observed, from, turn)!);
@@ -1463,7 +1463,7 @@ describe("provider compaction", () => {
       expect(first.code).toBe(0);
       const sessionId: string = first.json.session_id;
       expect((await ask(env, cwd, root, "t2", ["--resume", sessionId], "TURN 2 Run a tool.")).code).toBe(0);
-      const third = await ask({ ...env, FX_MODEL: gemini, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t3", ["--resume", sessionId, "--model", gemini], "TURN 3 Continue.");
+      const third = await ask({ ...env, JUNKET_MODEL: gemini, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t3", ["--resume", sessionId, "--model", gemini], "TURN 3 Continue.");
       expect(third.code).toBe(0);
 
       rebuildLog(home, sessionId, (line) => {
@@ -1626,7 +1626,7 @@ describe("provider compaction", () => {
       expect(first.code).toBe(0);
       const sessionId: string = first.json.session_id;
       expect((await ask(env, cwd, root, "t2", ["--resume", sessionId], "TURN 2 Run a tool.")).code).toBe(0);
-      const third = await ask({ ...env, FX_MODEL: gemini, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t3", ["--resume", sessionId, "--model", gemini], "TURN 3 Continue.");
+      const third = await ask({ ...env, JUNKET_MODEL: gemini, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t3", ["--resume", sessionId, "--model", gemini], "TURN 3 Continue.");
       expect(third.code).toBe(0);
       const original = logLines(home, sessionId) as any[];
       const compacted = original.find((line) => line.kind === "compacted");
@@ -1865,7 +1865,7 @@ describe("provider compaction", () => {
   test("a model without provider compaction keeps fx's own compactor, with the newest turns after its summary", async () => {
     await withSession("google/gemini-3-flash", {}, async (session, { observed, counts }) => {
       const { root, cwd, env, sessionId, sixthTurns, before } = session;
-      const seventh = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
+      const seventh = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.");
       expect(seventh.code).toBe(0);
       expect(counts.provider).toBe(0);
       const conversation = conversationOf(agentRequestFor(observed, before, 7)!);
@@ -1878,7 +1878,7 @@ describe("provider compaction", () => {
     let child: ReturnType<typeof Bun.spawn> | null = null;
     await withSession(FAMILIES.anthropic.model, { compaction: () => ({ kind: "hold" }), onHold: () => child?.kill("SIGINT") }, async (session, { observed, edits }) => {
       const { root, cwd, env, sessionId, sixthConversation, before } = session;
-      await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.", (spawned) => { child = spawned; });
+      await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.", (spawned) => { child = spawned; });
       expect(observed.slice(before).some((request) => request.kind === "compaction")).toBe(true);
       const eighth = await ask(env, cwd, root, "t8", ["--resume", sessionId], "TURN 8 Continue.");
       expect(eighth.code).toBe(0);
@@ -1899,7 +1899,7 @@ describe("provider compaction", () => {
     };
     await withSession(FAMILIES.openai.model, options, async (session, { observed, edits }) => {
       const { root, cwd, env, sessionId, sixthTurns, before } = session;
-      await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.", (spawned) => { child = spawned; });
+      await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t7", ["--resume", sessionId], "TURN 7 Continue.", (spawned) => { child = spawned; });
       expect(held).toBe(true);
       const block = observed.slice(before).find((request) => request.kind === "compaction")!.block!;
       const eighth = await ask(env, cwd, root, "t8", ["--resume", sessionId], "TURN 8 Continue.");
@@ -1925,11 +1925,11 @@ describe("provider compaction", () => {
       });
       const env: Record<string, string> = {
         PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-        AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
+        AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
         ...sanitizerOptions(),
-        FX_SOUND: "0", FX_MODEL: family.model, FX_AUTO_COMPACT_PERCENT: "10",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_SOUND: "0", JUNKET_MODEL: family.model, JUNKET_AUTO_COMPACT_PERCENT: "10",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       };
       let passed = false;
       try {
@@ -1981,15 +1981,15 @@ describe("provider compaction", () => {
     });
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
+      AI_GATEWAY_API_KEY: "synthetic-provider-compaction", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
       ...sanitizerOptions(),
-      FX_SOUND: "0", FX_MODEL: family.model, FX_TRACE_LOG: join(root, "trace.log"),
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_SOUND: "0", JUNKET_MODEL: family.model, JUNKET_TRACE_LOG: join(root, "trace.log"),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     let passed = false;
     try {
-      const first = await ask({ ...env, FX_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t1", [], "TURN 1 Run the commands.");
+      const first = await ask({ ...env, JUNKET_AUTO_COMPACT_PERCENT: "10" }, cwd, root, "t1", [], "TURN 1 Run the commands.");
       expect(first.code).toBe(0);
       expect(counts.provider).toBe(1);
       const compaction = observed.findIndex((request) => request.kind === "compaction");

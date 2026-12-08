@@ -10,7 +10,7 @@
 //
 // Planted deviations from a kept trace must be rejected, an empty trace must
 // return TOOL_ERROR, and running against an fx binary built before EB-03
-// (`FX_TLA_BIN=<base>`) must reject the kill scenario trace.
+// (`JUNKET_TLA_BIN=<base>`) must reject the kill scenario trace.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -200,10 +200,10 @@ function createFixture(prefix: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none", permission_mode: "full-access", permission: {} }),
   );
   return { root, home, workspace: realpathSync(workspace) };
@@ -211,7 +211,7 @@ function createFixture(prefix: string) {
 
 function writeStalledMcpConfig(home: string, url: string) {
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -231,12 +231,12 @@ function gatewayEnv(home: string, gateway: ReturnType<typeof startDynamicFakeGat
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-accepted-input-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
   };
 }
@@ -770,7 +770,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       active = (
         await launchFx(fixture, gateway, "", "first", {
-          FX_TEST_STEER_YIELD_GRACE_MS: "600000",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: "600000",
         })
       ).session;
       await active.sendText(p1);

@@ -51,7 +51,7 @@ pub const Config = struct {
     /// Provider for every session this server runs, like model_override. Null
     /// keeps the startup provider and each saved session's own provider.
     provider_override: ?model_provider.ProviderId = null,
-    /// The permission mode every new session starts in, as `FX_PERMISSION_MODE`
+    /// The permission mode every new session starts in, as `JUNKET_PERMISSION_MODE`
     /// sets it, without saving it. A client can still switch modes. Null
     /// starts in the saved mode.
     permission_override: ?types.PermissionMode = null,

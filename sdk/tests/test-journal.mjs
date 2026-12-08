@@ -758,7 +758,7 @@ test("a turn whose end fails to store rejects its result", async () => {
   };
   const agent = await createFxEngine(options(sourceBackend, undefined, { persistence: failingEnd }));
   const turn = agent.prompt("lose the end");
-  const failed = (error) => error.code === "FX_JOURNAL_APPEND_FAILED" && error.cause.message === "disk full";
+  const failed = (error) => error.code === "JUNKET_JOURNAL_APPEND_FAILED" && error.cause.message === "disk full";
   // The reply streamed, but the turn never counted as done: its updates and
   // its result end with the store's error.
   await assert.rejects((async () => { for await (const _ of turn) {} })(), failed);
@@ -927,7 +927,7 @@ test("a second agent on the same store fences the first", async () => {
   await run(second, "from the second");
   await second.close();
   const turn = first.prompt("too late");
-  const fenced = (error) => error.code === "FX_JOURNAL_APPEND_FAILED" && error.cause instanceof FxFencedError;
+  const fenced = (error) => error.code === "JUNKET_JOURNAL_APPEND_FAILED" && error.cause instanceof FxFencedError;
   await assert.rejects((async () => { for await (const _ of turn) {} })(), fenced);
   await assert.rejects(turn.result, fenced);
   await first.close();
@@ -939,7 +939,7 @@ test("a journal that does not fold is refused", async () => {
   const agent = await createFxEngine(options(sourceBackend, journal));
   await run(agent, "one");
   await agent.close();
-  const invalid = (pattern) => (error) => pattern.test(error.message) && error.code === "FX_JOURNAL_INVALID";
+  const invalid = (pattern) => (error) => pattern.test(error.message) && error.code === "JUNKET_JOURNAL_INVALID";
   const duplicated = eventJournal([...journal.events, journal.events.at(-1)]);
   await assert.rejects(createFxEngine(options(targetBackend, duplicated)), invalid(/libfx journal events are out of order/));
   const newer = eventJournal([{ ...journal.events[0], v: 6 }]);
@@ -949,7 +949,7 @@ test("a journal that does not fold is refused", async () => {
   const huge = eventJournal([{ ...journal.events.at(-1), seq: 1, turn: 1, padding: "x".repeat(4 * 1024 * 1024) }]);
   await assert.rejects(
     createFxEngine(options(targetBackend, huge)),
-    (error) => /libfx journal is too large/.test(error.message) && error.code === "FX_JOURNAL_TOO_LARGE",
+    (error) => /libfx journal is too large/.test(error.message) && error.code === "JUNKET_JOURNAL_TOO_LARGE",
   );
 });
 
@@ -960,11 +960,11 @@ test("a failed append fails the turn and stops the agent", async () => {
   };
   const agent = await createFxEngine(options(sourceBackend, journal));
   const turn = agent.prompt("doomed");
-  const failed = (error) => error.code === "FX_JOURNAL_APPEND_FAILED" && error.cause.message === "disk full";
+  const failed = (error) => error.code === "JUNKET_JOURNAL_APPEND_FAILED" && error.cause.message === "disk full";
   // The turn's updates end with the same error its result reports.
   await assert.rejects((async () => { for await (const _ of turn) {} })(), failed);
   await assert.rejects(turn.result, failed);
-  assert.throws(() => agent.prompt("again"), (error) => error.code === "FX_JOURNAL_APPEND_FAILED");
+  assert.throws(() => agent.prompt("again"), (error) => error.code === "JUNKET_JOURNAL_APPEND_FAILED");
   await agent.close();
 });
 
@@ -1024,7 +1024,7 @@ test("a session taken over mid-turn fences the first agent, which stops at once"
   // turn has failed; nothing starts once the laptop knows.
   const requestsBeforeRelease = laptopRequests();
   releaseTool();
-  const fenced = (error) => error.code === "FX_JOURNAL_APPEND_FAILED" && error.cause instanceof FxFencedError && error.cause.code === "FX_FENCED";
+  const fenced = (error) => error.code === "JUNKET_JOURNAL_APPEND_FAILED" && error.cause instanceof FxFencedError && error.cause.code === "JUNKET_FENCED";
   await assert.rejects(drained, fenced);
   await assert.rejects(turn.result, fenced);
   await laptop.close();
@@ -1319,7 +1319,7 @@ test("a turn left open resumes under the tools the new agent has", async () => {
 
 test("a journal from a newer libfx is refused", async () => {
   const future = eventJournal([{ v: 6, seq: 1, turn: 1, type: "turn_progress", data: {} }]);
-  const newer = (error) => error instanceof FxJournalVersionError && error.code === "FX_JOURNAL_VERSION";
+  const newer = (error) => error instanceof FxJournalVersionError && error.code === "JUNKET_JOURNAL_VERSION";
   await assert.rejects(createFxEngine(options(sourceBackend, future)), newer);
   const record = (format) => ({
     async load() { return { journal: [{ cursor: "1", data: new TextEncoder().encode(JSON.stringify({ format, events: [] })) }] }; },
@@ -1328,7 +1328,7 @@ test("a journal from a newer libfx is refused", async () => {
   await assert.rejects(createFxEngine(options(sourceBackend, undefined, { persistence: record("libfx-journal-v2") })), newer);
   await assert.rejects(
     createFxEngine(options(sourceBackend, undefined, { persistence: record("something-else") })),
-    (error) => error.code === "FX_JOURNAL_INVALID",
+    (error) => error.code === "JUNKET_JOURNAL_INVALID",
   );
 });
 
@@ -1344,7 +1344,7 @@ test("a checkpoint from a newer libfx is refused with the journal's typed error"
   new DataView(future.buffer, future.byteOffset).setUint16(4, 0x7fff, true);
   await assert.rejects(
     createFxEngine(options(targetBackend, undefined, { checkpoint: future })),
-    (error) => error instanceof FxJournalVersionError && error.code === "FX_JOURNAL_VERSION",
+    (error) => error instanceof FxJournalVersionError && error.code === "JUNKET_JOURNAL_VERSION",
   );
   // The checkpoint as written still restores.
   const restored = await createFxEngine(options(targetBackend, undefined, { checkpoint: saved }));
@@ -1702,7 +1702,7 @@ test("a session whose store lost an image is refused, naming it", async () => {
   store.images.delete(name);
   await assert.rejects(
     createFxEngine(options(targetBackend, undefined, { ...visionCatalog, persistence: store })),
-    (error) => error.code === "FX_JOURNAL_IMAGE_MISSING" && error.image === name && error.message.includes(name),
+    (error) => error.code === "JUNKET_JOURNAL_IMAGE_MISSING" && error.image === name && error.message.includes(name),
   );
 });
 
@@ -2114,7 +2114,7 @@ test("a journal past the turn limit is refused by name", async () => {
   const turns = Array.from({ length: 1025 }, (_, index) => ({ ...commit, seq: index + 1, turn: index + 1 }));
   await assert.rejects(
     createFxEngine(options(targetBackend, eventJournal(turns))),
-    (error) => error.message === "libfx journal holds more than 1024 turns" && error.code === "FX_JOURNAL_TOO_LARGE",
+    (error) => error.message === "libfx journal holds more than 1024 turns" && error.code === "JUNKET_JOURNAL_TOO_LARGE",
   );
 });
 

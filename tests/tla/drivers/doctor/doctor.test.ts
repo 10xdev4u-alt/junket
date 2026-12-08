@@ -69,7 +69,7 @@ async function run(catalogHangs: boolean, mcpHangs: boolean): Promise<{ observed
     const home = join(root, "h");
     const ws = join(root, "w");
     const bin = join(root, "bin");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(ws);
     mkdirSync(bin);
     // gh runs only inside a repository.
@@ -79,13 +79,13 @@ async function run(catalogHangs: boolean, mcpHangs: boolean): Promise<{ observed
     const mcp1 = mcpHangs
       ? { type: "http", url: `http://127.0.0.1:${hanging}/mcp`, startup_timeout_ms: 60_000 }
       : { command: [process.execPath, FIXTURE] };
-    writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp: { mcp1 } }));
+    writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp: { mcp1 } }));
     const base = `http://127.0.0.1:${catalogHangs ? hanging : answering}`;
     const env = {
-      HOME: home, PATH: bin, FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_MODEL: "fake/m",
-      AI_GATEWAY_API_KEY: "driver-key", FX_GATEWAY_BASE_URL: base,
-      FX_TEST_GATEWAY_MODELS_URL: `${base}/coding-agent/v1/models`, FX_TEST_DOCTOR_DEADLINE_MS: String(DEADLINE_MS),
-      FX_TRACE_LOG: join(root, "trace.log"), FX_TRACE_SCOPES: "doctor",
+      HOME: home, PATH: bin, JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_MODEL: "fake/m",
+      AI_GATEWAY_API_KEY: "driver-key", JUNKET_GATEWAY_BASE_URL: base,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${base}/coding-agent/v1/models`, JUNKET_TEST_DOCTOR_DEADLINE_MS: String(DEADLINE_MS),
+      JUNKET_TRACE_LOG: join(root, "trace.log"), JUNKET_TRACE_SCOPES: "doctor",
     };
     const started = performance.now();
     const proc = Bun.spawn([fxBin(), "doctor", "--json"], { env, cwd: ws, stdout: "pipe", stderr: "ignore" });
@@ -188,13 +188,13 @@ describe("fx doctor along Doctor.tla", () => {
     let bodyFailed = false;
     try {
       const home = join(root, "h");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       const mcp: Record<string, unknown> = {};
       // Servers that ignore SIGTERM, so only doctor's kill of each check's
       // tree ends them at once.
       for (let i = 0; i < 12; i++) mcp[`s${run}_${i}`] = { command: ["/bin/sh", "-c", `trap '' TERM; exec /bin/${server}`] };
-      writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp }));
-      const env = { HOME: home, PATH: "/usr/bin:/bin", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_TEST_DOCTOR_DEADLINE_MS: "30000" };
+      writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp }));
+      const env = { HOME: home, PATH: "/usr/bin:/bin", JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_DOCTOR_DEADLINE_MS: "30000" };
       const proc = Bun.spawn([fxBin(), "doctor"], { env, cwd: root, stdout: "ignore", stderr: "ignore" });
       const started = performance.now();
       while (running(check) === "" && performance.now() - started < 10_000) await Bun.sleep(1);

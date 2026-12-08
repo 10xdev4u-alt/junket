@@ -68,9 +68,9 @@ export function decisions(trace: string): Observation[] {
   });
 }
 
-/// The only session a profile saved: its folder under ~/.fx/sessions/v2.
+/// The only session a profile saved: its folder under ~/.junket/sessions/v2.
 export function sessionFolder(home: string): string {
-  const store = join(home, ".fx", "sessions", "v2");
+  const store = join(home, ".junket", "sessions", "v2");
   const ids = existsSync(store) ? readdirSync(store).filter((id) => !id.startsWith(".") && existsSync(join(store, id, "log.jsonl"))) : [];
   if (ids.length !== 1) throw new Error(`expected one saved session under ${store}, found ${ids.length}`);
   return join(store, ids[0]!);

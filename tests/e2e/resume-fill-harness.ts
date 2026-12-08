@@ -1,12 +1,12 @@
 // The resumed-history fill harness shared by `tui-resume-history-fill.test.ts`
 // and `tests/tla/drivers/flow_ledger/driver.ts`: it seeds a session with a
 // numbered history, resumes it with a live turn, and reads what each frame
-// showed from fx's own terminal tape (`FX_RECORD`).
+// showed from fx's own terminal tape (`JUNKET_RECORD`).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { replayGrids } from "./info-panel";
 import { readTapeFrames } from "./render-lab/tape";
 import {
@@ -53,7 +53,7 @@ export type Scenario = {
   escThenSecond?: boolean;
   /// Runs once every history row is written, while the turn still waits.
   afterFill?: (terminal: TmuxSession) => Promise<void>;
-  /// Lowers the per-frame history budget via `FX_TEST_HISTORY_SLICE_BYTES`
+  /// Lowers the per-frame history budget via `JUNKET_TEST_HISTORY_SLICE_BYTES`
   /// for tests that assert mid-fill state before sending a prompt.
   sliceBytes?: number;
   /// The fx build to run; the tape is read with this checkout's build.
@@ -178,7 +178,7 @@ export function frameFacts(tapePath: string, framesRoot: string) {
   const largestWrite = writes.reduce((most, write) => Math.max(most, write.payload.length), 0);
   let grids: Map<number, string[]>;
   try {
-    grids = replayGrids(FX_BIN, tapePath, framesRoot);
+    grids = replayGrids(JUNKET_BIN, tapePath, framesRoot);
   } catch (err) {
     // fx's terminal engine refuses one synchronized update over 1 MiB, so a
     // frame that large leaves no screens to check; its size is the fact.
@@ -229,13 +229,13 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   const root = mkdtempSync(join(tmpdir(), "fx-resume-fill-"));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   writeFileSync(join(workspace, "a.txt"), "alpha\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
   const history = Array.from({ length: scenario.lines }, (_, i) => `history line ${String(i + 1).padStart(5, "0")} ${LINE_FILL}`);
-  const bin = scenario.bin ?? FX_BIN;
+  const bin = scenario.bin ?? JUNKET_BIN;
   const hold = heldFakeGatewayFinalText();
   let seeding = true;
   let steps = 0;
@@ -269,11 +269,11 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   }, { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 8_000_000, max_tokens: 8192 }] });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root, TERM: "xterm-256color",
-    AI_GATEWAY_API_KEY: "fake-resume-fill-key", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    AI_GATEWAY_API_KEY: "fake-resume-fill-key", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const tracePath = join(root, "resume.trace");
   const tapePath = join(root, "resume.fxtape");
@@ -289,12 +289,12 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
     const sessionId = JSON.parse(out).session_id;
     const terminalEnv = {
       ...env,
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: process.env.FX_RESUME_FILL_TRACE_SCOPES ?? `scroll,input,session${scenario.busyTerminal ? ",frame_commit" : ""}${scenario.textWhileStopped ? ",transcript" : ""}${scenario.clearAfterRecovery ? ",native_clear" : ""}${scenario.progressWhileStopped ? ",terminal" : ""}`,
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: process.env.JUNKET_RESUME_FILL_TRACE_SCOPES ?? `scroll,input,session${scenario.busyTerminal ? ",frame_commit" : ""}${scenario.textWhileStopped ? ",transcript" : ""}${scenario.clearAfterRecovery ? ",native_clear" : ""}${scenario.progressWhileStopped ? ",terminal" : ""}`,
       // A terminal that shows OSC 9;4 progress (`terminal_progress.supportedFor`).
       ...(scenario.progressWhileStopped ? { WT_SESSION: "fx-resume-fill" } : {}),
-      FX_RECORD: tapePath,
-      ...(scenario.sliceBytes !== undefined ? { FX_TEST_HISTORY_SLICE_BYTES: String(scenario.sliceBytes) } : {}),
+      JUNKET_RECORD: tapePath,
+      ...(scenario.sliceBytes !== undefined ? { JUNKET_TEST_HISTORY_SLICE_BYTES: String(scenario.sliceBytes) } : {}),
     };
     const args = scenario.send === "picker"
       ? " -r"
@@ -303,7 +303,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
     const command = `/usr/bin/env -i ${Object.entries(terminalEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${launcher}${shellQuote(bin)}${args}`;
     const socketName = `fx-resume-fill-${process.pid}-${++socketCounter}-${Date.now()}`;
     terminal = await TmuxSession.create({
-      cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true, socketName,
+      cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true, socketName,
       width: 100, height: 40, startupWaitMs: 0, minimumHistoryLines: scenario.lines * 5 + 5000, stderrPath,
     });
     const trace = () => readFileSync(tracePath, "utf8");
@@ -459,7 +459,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
       };
     }
     const scrollback = await terminal.captureFullScrollback();
-    if (process.env.FX_RESUME_FILL_KEEP) writeFileSync(join(root, "scrollback.txt"), scrollback);
+    if (process.env.JUNKET_RESUME_FILL_KEEP) writeFileSync(join(root, "scrollback.txt"), scrollback);
     await terminal.kill();
     terminal = undefined;
     const frames = frameFacts(tapePath, join(root, "frames"));
@@ -491,7 +491,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
     hold.dispose();
     await terminal?.kill();
     gateway.stop();
-    if (passed && !process.env.FX_RESUME_FILL_KEEP) rmSync(root, { recursive: true, force: true });
+    if (passed && !process.env.JUNKET_RESUME_FILL_KEEP) rmSync(root, { recursive: true, force: true });
     else if (passed) console.error(`resume fill evidence kept: ${root}`);
   }
 }

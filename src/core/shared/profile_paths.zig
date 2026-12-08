@@ -2,7 +2,7 @@ const std = @import("std");
 
 const Allocator = std.mem.Allocator;
 
-pub const root_dir_name = ".fx";
+pub const root_dir_name = ".junket";
 pub const auth_file_name = "auth.json";
 pub const chatgpt_auth_file_name = "chatgpt-auth.json";
 pub const grok_auth_file_name = "grok-auth.json";
@@ -32,8 +32,8 @@ const trace_log_file_name = "trace.log";
 const recordings_dir_name = "recordings";
 const review_records_dir_name = "review-records";
 
-/// The folder `FX_HOME` names, set once at startup by `useFxHome` before any
-/// other thread runs. Null means fx keeps its files in `~/.fx`.
+/// The folder `JUNKET_HOME` names, set once at startup by `useFxHome` before any
+/// other thread runs. Null means fx keeps its files in `~/.junket`.
 var fx_home: ?[]const u8 = null;
 
 pub const FxHomeError = error{ FxHomeNotAbsolute, FxHomeIsRoot, FxHomeIsHome };
@@ -52,33 +52,33 @@ pub fn useFxHome(value: []const u8, home: ?[]const u8) FxHomeError!void {
     fx_home = trimmed;
 }
 
-/// Clears the FX_HOME override for tests, which must restore the default.
+/// Clears the JUNKET_HOME override for tests, which must restore the default.
 pub fn resetFxHomeForTest() void {
     fx_home = null;
 }
 
-/// The folder that holds `$FX_HOME`, or null when it isn't set. fx uses it
+/// The folder that holds `$JUNKET_HOME`, or null when it isn't set. fx uses it
 /// as the home folder when `HOME` is unset, since profile paths then come
-/// from `FX_HOME` alone.
+/// from `JUNKET_HOME` alone.
 pub fn fxHomeParent() ?[]const u8 {
     const root = fx_home orelse return null;
     return std.Io.Dir.path.dirname(root) orelse "/";
 }
 
-/// Whether `FX_HOME` moved fx's folder for this process.
+/// Whether `JUNKET_HOME` moved fx's folder for this process.
 pub fn fxHomeActive() bool {
     return fx_home != null;
 }
 
 const display_default = "~/" ++ root_dir_name;
-const display_moved = "$FX_HOME";
+const display_moved = "$JUNKET_HOME";
 
-/// How messages name fx's folder: `~/.fx`, or `$FX_HOME` when it is set.
+/// How messages name fx's folder: `~/.junket`, or `$JUNKET_HOME` when it is set.
 pub fn displayRoot() []const u8 {
     return if (fx_home != null) display_moved else display_default;
 }
 
-/// `text` as written, with each `~/.fx` read as `$FX_HOME` when it is set.
+/// `text` as written, with each `~/.junket` read as `$JUNKET_HOME` when it is set.
 /// Both versions are built at compile time.
 pub fn displayText(comptime text: []const u8) []const u8 {
     const moved = comptime movedText(text);
@@ -110,7 +110,7 @@ pub fn writeDisplayText(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.
     try writer.writeAll(rest);
 }
 
-/// The folder that holds fx's folder: `home`, or the parent of `$FX_HOME`.
+/// The folder that holds fx's folder: `home`, or the parent of `$JUNKET_HOME`.
 /// Code that opens fx's folder without following symlinks opens this, then
 /// `rootName()` inside it.
 pub fn rootParent(home: []const u8) []const u8 {
@@ -118,8 +118,8 @@ pub fn rootParent(home: []const u8) []const u8 {
     return std.Io.Dir.path.dirname(root) orelse "/";
 }
 
-/// The name of fx's folder inside `rootParent`: `.fx`, or the last part of
-/// `$FX_HOME`.
+/// The name of fx's folder inside `rootParent`: `.junket`, or the last part of
+/// `$JUNKET_HOME`.
 pub fn rootName() []const u8 {
     const root = fx_home orelse return root_dir_name;
     return std.Io.Dir.path.basename(root);
@@ -138,7 +138,7 @@ pub fn rootDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{});
 }
 
-/// fx's folder as `fx status` shows it, or null when neither `FX_HOME` nor
+/// fx's folder as `fx status` shows it, or null when neither `JUNKET_HOME` nor
 /// `home` names one. The caller owns the result.
 pub fn activeRoot(alloc: Allocator, home: ?[]const u8) !?[]u8 {
     if (fx_home == null and home == null) return null;
@@ -183,7 +183,7 @@ pub fn managedSkillsDirIn(alloc: Allocator, root_parent: []const u8) ![]u8 {
 }
 
 /// Agent profiles, one folder each. A repository keeps its own under
-/// `<workspace>/.fx/agents`.
+/// `<workspace>/.junket/agents`.
 pub const agents_dir_name = "agents";
 
 pub fn agentsDir(alloc: Allocator, home: []const u8) ![]u8 {
@@ -228,7 +228,7 @@ pub fn backupsDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{backups_dir_name});
 }
 
-/// Workspace file index snapshots. Follows `FX_HOME` like every fx folder.
+/// Workspace file index snapshots. Follows `JUNKET_HOME` like every fx folder.
 pub fn fileIndexDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{file_index_dir_name});
 }
@@ -257,7 +257,7 @@ pub fn recordingsDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{recordings_dir_name});
 }
 
-/// The folder where `FX_DEBUG_REVIEW_RECORD=1` saves each auto-mode review
+/// The folder where `JUNKET_DEBUG_REVIEW_RECORD=1` saves each auto-mode review
 /// request and the reviewer's answer. It sits under the profile folder.
 pub fn reviewRecordsDir(alloc: Allocator, home: []const u8) ![]u8 {
     return rootPath(alloc, home, &.{review_records_dir_name});
@@ -268,95 +268,95 @@ test "profile path helpers preserve current default locations" {
 
     const root = try rootDir(alloc, "/tmp/fake-home");
     defer alloc.free(root);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx", root);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket", root);
 
     const settings = try settingsPath(alloc, "/tmp/fake-home");
     defer alloc.free(settings);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/settings.json", settings);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/settings.json", settings);
 
     const mcp = try mcpConfigPath(alloc, "/tmp/fake-home");
     defer alloc.free(mcp);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/mcp.json", mcp);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/mcp.json", mcp);
 
     const mcp_credentials_dir = try mcpCredentialsDir(alloc, "/tmp/fake-home");
     defer alloc.free(mcp_credentials_dir);
     try std.testing.expectEqualStrings(
-        "/tmp/fake-home/.fx/mcp-credentials",
+        "/tmp/fake-home/.junket/mcp-credentials",
         mcp_credentials_dir,
     );
 
     const mcp_credentials = try mcpCredentialsPath(alloc, "/tmp/fake-home");
     defer alloc.free(mcp_credentials);
     try std.testing.expectEqualStrings(
-        "/tmp/fake-home/.fx/mcp-credentials/credentials.json",
+        "/tmp/fake-home/.junket/mcp-credentials/credentials.json",
         mcp_credentials,
     );
 
     const skills = try managedSkillsDir(alloc, "/tmp/fake-home");
     defer alloc.free(skills);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/skills", skills);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/skills", skills);
 
     const mods = try modsDir(alloc, "/tmp/fake-home");
     defer alloc.free(mods);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/mods", mods);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/mods", mods);
 
     const auth = try authPath(alloc, "/tmp/fake-home");
     defer alloc.free(auth);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/auth.json", auth);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/auth.json", auth);
 
     const chatgpt_auth = try chatgptAuthPath(alloc, "/tmp/fake-home");
     defer alloc.free(chatgpt_auth);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/chatgpt-auth.json", chatgpt_auth);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/chatgpt-auth.json", chatgpt_auth);
 
     const google_auth = try googleAuthPath(alloc, "/tmp/fake-home");
     defer alloc.free(google_auth);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/google-auth.json", google_auth);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/google-auth.json", google_auth);
 
     const api_key = try apiKeyPath(alloc, "/tmp/fake-home");
     defer alloc.free(api_key);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/api-key", api_key);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/api-key", api_key);
 
     const gemini_api_key = try geminiApiKeyPath(alloc, "/tmp/fake-home");
     defer alloc.free(gemini_api_key);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/gemini-api-key", gemini_api_key);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/gemini-api-key", gemini_api_key);
 
     const sessions = try sessionsDir(alloc, "/tmp/fake-home");
     defer alloc.free(sessions);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/sessions", sessions);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/sessions", sessions);
 
     const history = try promptHistoryPath(alloc, "/tmp/fake-home");
     defer alloc.free(history);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/history.jsonl", history);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/history.jsonl", history);
 
     const backups = try backupsDir(alloc, "/tmp/fake-home");
     defer alloc.free(backups);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/backups", backups);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/backups", backups);
 
     const logs = try logsDir(alloc, "/tmp/fake-home");
     defer alloc.free(logs);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/logs", logs);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/logs", logs);
 
     const trace = try traceLogPath(alloc, "/tmp/fake-home");
     defer alloc.free(trace);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/logs/trace.log", trace);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/logs/trace.log", trace);
 
     const recordings = try recordingsDir(alloc, "/tmp/fake-home");
     defer alloc.free(recordings);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/recordings", recordings);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/recordings", recordings);
 
     const review_records = try reviewRecordsDir(alloc, "/tmp/fake-home");
     defer alloc.free(review_records);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/review-records", review_records);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/review-records", review_records);
 }
 
-test "FX_HOME moves every profile path and how messages name it" {
+test "JUNKET_HOME moves every profile path and how messages name it" {
     const alloc = std.testing.allocator;
     defer fx_home = null;
 
-    try std.testing.expectEqualStrings("~/.fx", displayRoot());
+    try std.testing.expectEqualStrings("~/.junket", displayRoot());
     try std.testing.expectEqualStrings("/tmp/fake-home", rootParent("/tmp/fake-home"));
-    try std.testing.expectEqualStrings(".fx", rootName());
-    try std.testing.expectEqualStrings("back up ~/.fx/sessions", displayText("back up ~/.fx/sessions"));
+    try std.testing.expectEqualStrings(".junket", rootName());
+    try std.testing.expectEqualStrings("back up ~/.junket/sessions", displayText("back up ~/.junket/sessions"));
     try useFxHome("", null);
     try std.testing.expect(!fxHomeActive());
     try std.testing.expectError(error.FxHomeNotAbsolute, useFxHome("profiles/work", null));
@@ -367,15 +367,15 @@ test "FX_HOME moves every profile path and how messages name it" {
     try useFxHome("/tmp/fx-profile/", "/Users/me");
     try std.testing.expectEqualStrings("/tmp", fxHomeParent().?);
     try std.testing.expect(fxHomeActive());
-    try std.testing.expectEqualStrings("$FX_HOME", displayRoot());
+    try std.testing.expectEqualStrings("$JUNKET_HOME", displayRoot());
     try std.testing.expectEqualStrings(
-        "back up $FX_HOME/sessions, or $FX_HOME/backups",
-        displayText("back up ~/.fx/sessions, or ~/.fx/backups"),
+        "back up $JUNKET_HOME/sessions, or $JUNKET_HOME/backups",
+        displayText("back up ~/.junket/sessions, or ~/.junket/backups"),
     );
     var buffer: [64]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
-    try writeDisplayText(&writer, "edit ~/.fx/settings.json");
-    try std.testing.expectEqualStrings("edit $FX_HOME/settings.json", writer.buffered());
+    try writeDisplayText(&writer, "edit ~/.junket/settings.json");
+    try std.testing.expectEqualStrings("edit $JUNKET_HOME/settings.json", writer.buffered());
     try std.testing.expectEqualStrings("/tmp", rootParent("/tmp/fake-home"));
     try std.testing.expectEqualStrings("fx-profile", rootName());
 
@@ -397,14 +397,14 @@ test "FX_HOME moves every profile path and how messages name it" {
     try std.testing.expectEqualStrings("fx", rootName());
 }
 
-test "file index folder follows FX_HOME" {
+test "file index folder follows JUNKET_HOME" {
     const alloc = std.testing.allocator;
     defer resetFxHomeForTest();
 
     resetFxHomeForTest();
     const default_dir = try fileIndexDir(alloc, "/home/u");
     defer alloc.free(default_dir);
-    try std.testing.expectEqualStrings("/home/u/.fx/file-index", default_dir);
+    try std.testing.expectEqualStrings("/home/u/.junket/file-index", default_dir);
 
     try useFxHome("/tmp/fx-profile", "/home/u");
     const moved_dir = try fileIndexDir(alloc, "/home/u");
@@ -412,17 +412,17 @@ test "file index folder follows FX_HOME" {
     try std.testing.expectEqualStrings("/tmp/fx-profile/file-index", moved_dir);
 }
 
-test "agent profiles and host records follow FX_HOME" {
+test "agent profiles and host records follow JUNKET_HOME" {
     const alloc = std.testing.allocator;
     defer resetFxHomeForTest();
 
     resetFxHomeForTest();
     const default_agents = try agentsDir(alloc, "/h");
     defer alloc.free(default_agents);
-    try std.testing.expectEqualStrings("/h/.fx/agents", default_agents);
+    try std.testing.expectEqualStrings("/h/.junket/agents", default_agents);
     const default_hosts = try hostsDir(alloc, "/h");
     defer alloc.free(default_hosts);
-    try std.testing.expectEqualStrings("/h/.fx/hosts", default_hosts);
+    try std.testing.expectEqualStrings("/h/.junket/hosts", default_hosts);
 
     try useFxHome("/tmp/fx-profile", "/h");
     const moved_agents = try agentsDir(alloc, "/h");

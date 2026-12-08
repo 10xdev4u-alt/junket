@@ -14,7 +14,7 @@ const max_file_bytes = 1024 * 1024;
 
 /// The repo's own hook files, relative to the workspace root. Their hooks need the folder's trust, and
 /// `fx hook untrust` forgets their approvals.
-const project_hook_file = ".fx/hooks.json";
+const project_hook_file = ".junket/hooks.json";
 const claude_project_files = [_][]const u8{ ".claude/settings.json", ".claude/settings.local.json" };
 pub const repo_hook_files = [_][]const u8{project_hook_file} ++ claude_project_files;
 
@@ -346,8 +346,8 @@ fn readHookFile(alloc: std.mem.Allocator, file_path: []const u8, check_mode: boo
     return .{ .bytes = bytes };
 }
 
-/// A hook file's name as the person reads it: a file in the workspace by its path there, such as `.fx/hooks.json`,
-/// and any other file in full, with `~/.fx` for the default profile. Allocated with `arena`, or borrowed from
+/// A hook file's name as the person reads it: a file in the workspace by its path there, such as `.junket/hooks.json`,
+/// and any other file in full, with `~/.junket` for the default profile. Allocated with `arena`, or borrowed from
 /// `file_path`.
 pub fn shownName(arena: std.mem.Allocator, file_path: []const u8, workspace_root: []const u8) std.mem.Allocator.Error![]const u8 {
     if (file_path.len > workspace_root.len + 1 and std.mem.startsWith(u8, file_path, workspace_root) and file_path[workspace_root.len] == '/') {
@@ -632,15 +632,15 @@ fn writeFixture(alloc: std.mem.Allocator, file_path: []const u8, text: []const u
 }
 
 fn writeProfile(alloc: std.mem.Allocator, fixture: *const Fixture, text: []const u8) !void {
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const file_path = try profile_paths.rootPath(alloc, fixture.home, &.{"hooks.json"});
     defer alloc.free(file_path);
     try writeFixture(alloc, file_path, text);
 }
 
 fn writeProject(alloc: std.mem.Allocator, fixture: *const Fixture, text: []const u8) !void {
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
-    const file_path = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".fx/hooks.json" });
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
+    const file_path = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".junket/hooks.json" });
     defer alloc.free(file_path);
     try writeFixture(alloc, file_path, text);
 }
@@ -833,7 +833,7 @@ test "FXC-2664: a FIFO profile hook file is refused as not a regular file and no
     const alloc = std.testing.allocator;
     var fixture = try Fixture.init(alloc);
     defer fixture.deinit(alloc);
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const file_path = try profile_paths.rootPath(alloc, fixture.home, &.{"hooks.json"});
     defer alloc.free(file_path);
     const file_path_z = try alloc.dupeSentinel(u8, file_path, 0);
@@ -889,7 +889,7 @@ test "a home workspace loads the Claude user settings once" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "home/.claude");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -914,7 +914,7 @@ test "a home reached through a symlink loads each hook file once" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "base/home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "base/home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "base/home/.claude");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "base/home");
     defer alloc.free(home);
@@ -1013,9 +1013,9 @@ test "a project hook file that links to the profile's is watched, so replacing t
     const user_settings = try std.Io.Dir.path.join(alloc, &.{ fixture.home, ".claude/settings.json" });
     defer alloc.free(user_settings);
     try writeFixture(alloc, user_settings, claude_guard_settings);
-    try fixture.tmp.dir.createDirPath(io, "workspace/.fx");
+    try fixture.tmp.dir.createDirPath(io, "workspace/.junket");
     try fixture.tmp.dir.createDirPath(io, "workspace/.claude");
-    try fixture.tmp.dir.symLink(io, profile_file, "workspace/.fx/hooks.json", .{});
+    try fixture.tmp.dir.symLink(io, profile_file, "workspace/.junket/hooks.json", .{});
     try fixture.tmp.dir.symLink(io, user_settings, "workspace/.claude/settings.json", .{});
 
     var linked = try load(alloc, .{ .home = fixture.home, .workspace_root = fixture.workspace });
@@ -1025,8 +1025,8 @@ test "a project hook file that links to the profile's is watched, so replacing t
     try std.testing.expect(!changed(&linked));
 
     // The link is replaced by a separate project file, and the profile file stays as it was.
-    try fixture.tmp.dir.deleteFile(io, "workspace/.fx/hooks.json");
-    const project_file = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".fx/hooks.json" });
+    try fixture.tmp.dir.deleteFile(io, "workspace/.junket/hooks.json");
+    const project_file = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".junket/hooks.json" });
     defer alloc.free(project_file);
     try writeFixture(alloc, project_file, "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"id\":\"project-stop\",\"command\":\"./stop.sh\"}]}]}}");
     try std.testing.expect(changed(&linked));
@@ -1152,7 +1152,7 @@ test "problems from the hook files pass through" {
     var fixture = try Fixture.init(alloc);
     defer fixture.deinit(alloc);
     try writeProject(alloc, &fixture, "{\"hooks\":{\"Nope\":[]}}");
-    const project_file = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".fx/hooks.json" });
+    const project_file = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".junket/hooks.json" });
     defer alloc.free(project_file);
 
     var snapshot = try load(alloc, .{ .home = fixture.home, .workspace_root = fixture.workspace });
@@ -1188,13 +1188,13 @@ test "hooks loader reports a problem when a candidate parent or ancestor is a re
         try std.testing.expectEqual(@as(usize, 0), snapshot.problems.len);
     }
 
-    // Regular file in place of parent (`workspace/.fx`).
+    // Regular file in place of parent (`workspace/.junket`).
     {
         var fixture = try Fixture.init(alloc);
         defer fixture.deinit(alloc);
-        var file = try fixture.tmp.dir.createFile(io, "workspace/.fx", .{});
+        var file = try fixture.tmp.dir.createFile(io, "workspace/.junket", .{});
         file.close(io);
-        const project_file = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".fx/hooks.json" });
+        const project_file = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".junket/hooks.json" });
         defer alloc.free(project_file);
 
         var snapshot = try load(alloc, .{ .home = fixture.home, .workspace_root = fixture.workspace });
@@ -1212,7 +1212,7 @@ test "hooks loader reports a problem when a candidate parent or ancestor is a re
         file.close(io);
         const blocked_ws = try io_mod.dirRealpathAlloc(alloc, fixture.tmp.dir, "blocked_workspace");
         defer alloc.free(blocked_ws);
-        const project_file = try std.Io.Dir.path.join(alloc, &.{ blocked_ws, ".fx/hooks.json" });
+        const project_file = try std.Io.Dir.path.join(alloc, &.{ blocked_ws, ".junket/hooks.json" });
         defer alloc.free(project_file);
 
         var snapshot = try load(alloc, .{ .home = fixture.home, .workspace_root = blocked_ws });

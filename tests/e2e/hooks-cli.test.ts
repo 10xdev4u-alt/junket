@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { processGroupAlive } from "./process-alive";
 import { childExited, makeFifo, pidWritten, untilChange, untilWritersGone } from "./hooks-helpers";
 
@@ -43,16 +43,16 @@ function createRoot(hooks: unknown = GUARD_HOOKS): Root {
   const profile = join(home, "profile");
   const workspace = join(home, "workspace");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
-  mkdirSync(join(workspace, ".fx"), { recursive: true });
+  mkdirSync(join(workspace, ".junket"), { recursive: true });
   writeFileSync(join(profile, "settings.json"), "{}");
-  writeFileSync(join(workspace, ".fx", "hooks.json"), JSON.stringify(hooks));
+  writeFileSync(join(workspace, ".junket", "hooks.json"), JSON.stringify(hooks));
   return {
     workspace,
     trustFile: join(profile, "hooks-trust.json"),
     env: {
-      FX_HOME: profile,
+      JUNKET_HOME: profile,
       HOME: home,
-      FX_DISABLE_KEYCHAIN: "1",
+      JUNKET_DISABLE_KEYCHAIN: "1",
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
       AI_AGENT: undefined,
@@ -73,13 +73,13 @@ function testArgs(...extra: string[]): string[] {
 function startFx(root: Root, args: string[], options: { ignoreInt?: boolean } = {}): ChildProcess {
   const env = fxChildEnv({ ...root.env, NO_COLOR: "1" });
   if (options.ignoreInt) {
-    return nodeSpawn("/bin/sh", ["-c", 'trap "" INT; exec "$0" "$@"', FX_BIN, ...args], {
+    return nodeSpawn("/bin/sh", ["-c", 'trap "" INT; exec "$0" "$@"', JUNKET_BIN, ...args], {
       cwd: root.workspace,
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
   }
-  return nodeSpawn(FX_BIN, args, { cwd: root.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
+  return nodeSpawn(JUNKET_BIN, args, { cwd: root.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 // The number of lines in a file, or 0 while the file does not exist.
@@ -151,7 +151,7 @@ describe("fx hook", () => {
     const trusted = await hook(root, ["hook", "trust"]);
     expect(trusted.code).toBe(0);
     expect(trusted.stdout).toContain(`Trusted this folder: ${root.workspace}`);
-    expect(trusted.stdout).toContain(".fx/hooks.json");
+    expect(trusted.stdout).toContain(".junket/hooks.json");
     expect(trusted.stdout).toContain("guard  PreToolUse shell: echo 'no rm' >&2; exit 2");
 
     const listed = await hook(root, ["hook", "list"]);
@@ -162,7 +162,7 @@ describe("fx hook", () => {
     expect(saved.version).toBe(1);
     expect(saved.folders).toEqual([root.workspace]);
     expect(saved.approved).toEqual([
-      { path: join(root.workspace, ".fx", "hooks.json"), hooks_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { path: join(root.workspace, ".junket", "hooks.json"), hooks_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
     ]);
 
     const again = await hook(root, ["hook", "trust", "--json"]);
@@ -197,7 +197,7 @@ describe("fx hook", () => {
     expect((await hook(root, ["hook", "list"])).stdout).toMatch(statusRow("guard", "runs"));
 
     writeFileSync(
-      join(root.workspace, ".fx", "hooks.json"),
+      join(root.workspace, ".junket", "hooks.json"),
       JSON.stringify({
         hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", id: "guard", command: "sh other.sh" }] }] },
       }),
@@ -218,7 +218,7 @@ describe("fx hook", () => {
   test("an edit elsewhere in a settings file that holds hooks does not stop them", async () => {
     const root = createRoot({ $schema: "a", ...GUARD_HOOKS });
     expect((await hook(root, ["hook", "trust"])).code).toBe(0);
-    writeFileSync(join(root.workspace, ".fx", "hooks.json"), JSON.stringify({ $schema: "b", ...GUARD_HOOKS }, null, 2));
+    writeFileSync(join(root.workspace, ".junket", "hooks.json"), JSON.stringify({ $schema: "b", ...GUARD_HOOKS }, null, 2));
     expect((await hook(root, ["hook", "list"])).stdout).toMatch(statusRow("guard", "runs"));
   });
 
@@ -241,7 +241,7 @@ describe("fx hook", () => {
 
   test("untrust after a plain trust takes back the .mcp.json servers, and the settings file stays valid", async () => {
     const root = createRoot();
-    const settingsFile = join(root.env.FX_HOME!, "settings.json");
+    const settingsFile = join(root.env.JUNKET_HOME!, "settings.json");
     const settings = () => JSON.parse(readFileSync(settingsFile, "utf8"));
     writeFileSync(join(root.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "true" } } }));
 
@@ -268,7 +268,7 @@ describe("fx hook", () => {
 
   test("untrust also takes back the .mcp.json servers that trust turned on, and keeps each server's own choice", async () => {
     const root = createRoot();
-    const settingsFile = join(root.env.FX_HOME!, "settings.json");
+    const settingsFile = join(root.env.JUNKET_HOME!, "settings.json");
     const folderSettings = () => JSON.parse(readFileSync(settingsFile, "utf8")).workspaces?.[root.workspace] ?? {};
     writeFileSync(
       join(root.workspace, ".mcp.json"),
@@ -299,7 +299,7 @@ describe("fx hook", () => {
 
   test("a hook file of the person's own stops when it changes, and its approval holds in every folder", async () => {
     const root = createRoot({ hooks: {} });
-    const profileHooks = join(root.env.FX_HOME!, "hooks.json");
+    const profileHooks = join(root.env.JUNKET_HOME!, "hooks.json");
     writeFileSync(profileHooks, JSON.stringify(GUARD_HOOKS));
     chmodSync(profileHooks, 0o600);
     expect((await hook(root, ["hook", "list"])).stdout).toMatch(statusRow("guard", "waits for trust"));
@@ -337,7 +337,7 @@ describe("fx hook", () => {
 
   test("renaming or removing a disabled hook's id makes its file changed, so the hook does not come back by the rename", async () => {
     const root = createRoot();
-    const hooksFile = join(root.workspace, ".fx", "hooks.json");
+    const hooksFile = join(root.workspace, ".junket", "hooks.json");
     expect((await hook(root, ["hook", "trust"])).code).toBe(0);
     expect((await hook(root, ["hook", "disable", "guard"])).code).toBe(0);
     expect((await hook(root, ["hook", "list"])).stdout).toMatch(statusRow("guard", "disabled"));
@@ -372,7 +372,7 @@ describe("fx hook", () => {
     expect((await hook(root, ["hook", "trust"])).code).toBe(0);
     const renamed = structuredClone(GUARD_HOOKS);
     renamed.hooks.PreToolUse[0].hooks[0].id = "guard2";
-    writeFileSync(join(root.workspace, ".fx", "hooks.json"), JSON.stringify(renamed));
+    writeFileSync(join(root.workspace, ".junket", "hooks.json"), JSON.stringify(renamed));
 
     const trusted = await hook(root, ["hook", "trust"]);
     expect(trusted.code).toBe(0);
@@ -531,7 +531,7 @@ describe("fx hook", () => {
 
     // The hook file changes after the person trusted the folder. A person's test needs no trust, so the hook runs.
     writeFileSync(
-      join(root.workspace, ".fx", "hooks.json"),
+      join(root.workspace, ".junket", "hooks.json"),
       JSON.stringify({
         hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", id: "guard", command: "echo changed >&2; exit 0" }] }] },
       }),
@@ -595,7 +595,7 @@ describe("fx hook", () => {
     expect(doc.hooks).toEqual([]);
     expect(doc.problems).toHaveLength(1);
     expect(doc.problems[0]).toMatchObject({ where: "hooks.Nope", message: 'unknown event "Nope"' });
-    expect(doc.problems[0].file.endsWith(join(".fx", "hooks.json"))).toBe(true);
+    expect(doc.problems[0].file.endsWith(join(".junket", "hooks.json"))).toBe(true);
 
     const text = await hook(root, ["hook", "list"]);
     expect(text.stdout).toContain('unknown event "Nope"');
@@ -633,14 +633,14 @@ describe("fx hook", () => {
       profileFile(root, "hooks.json"),
       JSON.stringify({ hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", id: "p1", command: "true" }] }] } }),
     );
-    writeFileSync(join(root.workspace, ".fx", "hooks.json"), "{not json");
+    writeFileSync(join(root.workspace, ".junket", "hooks.json"), "{not json");
 
     const listed = await hook(root, ["hook", "list", "--json"]);
     expect(listed.code).toBe(0);
     const doc = JSON.parse(listed.stdout);
     expect(doc.hooks.map((entry: { id: string }) => entry.id)).toEqual(["p1"]);
     expect(doc.problems).toHaveLength(1);
-    expect(doc.problems[0].file.endsWith(join(".fx", "hooks.json"))).toBe(true);
+    expect(doc.problems[0].file.endsWith(join(".junket", "hooks.json"))).toBe(true);
     expect(doc.problems[0].message).toBe("not valid JSON: SyntaxError");
   });
 
@@ -663,7 +663,7 @@ describe("fx hook", () => {
     expect(doc.hooks).toHaveLength(1);
     expect(doc.hooks[0]).toMatchObject({ id: "dup", command: "echo profile >&2; exit 2" });
     expect(doc.problems).toHaveLength(1);
-    expect(doc.problems[0].file.endsWith(join(".fx", "hooks.json"))).toBe(true);
+    expect(doc.problems[0].file.endsWith(join(".junket", "hooks.json"))).toBe(true);
     expect(doc.problems[0].message).toBe(`id "dup" is also used in ${profileHooks}; this hook is skipped`);
   });
 
@@ -694,7 +694,7 @@ describe("fx hook", () => {
       const fifo = join(root.workspace, "hook.fifo");
       makeFifo(fifo);
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -739,7 +739,7 @@ describe("fx hook", () => {
       const fifo = join(root.workspace, "hook.fifo");
       makeFifo(fifo);
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -789,5 +789,5 @@ describe("fx hook", () => {
 
 // The profile folder's file of a name, such as hooks.json.
 function profileFile(root: Root, name: string): string {
-  return join(root.env.FX_HOME as string, name);
+  return join(root.env.JUNKET_HOME as string, name);
 }

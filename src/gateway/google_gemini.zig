@@ -25,7 +25,7 @@ const plan_path = "/v1beta/interactions:createPerUserQuota";
 const models_path = "/v1beta/models";
 /// Google returns at most 1000 models a page; one page holds the whole list.
 const models_page_size: u32 = 1000;
-pub const base_url_env = "FX_TEST_GEMINI_BASE_URL";
+pub const base_url_env = "JUNKET_TEST_GEMINI_BASE_URL";
 
 pub const max_error_body_bytes: usize = 256 * 1024;
 const connect_timeout_ms: i64 = 30_000;

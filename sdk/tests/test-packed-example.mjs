@@ -115,7 +115,7 @@ if (process.argv[2] !== "--installed") {
     // A durable agent from the package: the local World it bundles keeps the
     // session in files, then memory() opts out.
     const sessionsDir = await mkdtemp(resolve(tmpdir(), "libfx-packed-sessions-"));
-    process.env.FX_SESSIONS_DIR = sessionsDir;
+    process.env.JUNKET_SESSIONS_DIR = sessionsDir;
     try {
       for (const durability of [undefined, memory()]) {
         const durable = createFxAgent({
@@ -135,7 +135,7 @@ if (process.argv[2] !== "--installed") {
       }
       assert.ok((await readdir(sessionsDir)).includes("runs"), "the default durability kept the session on disk");
     } finally {
-      delete process.env.FX_SESSIONS_DIR;
+      delete process.env.JUNKET_SESSIONS_DIR;
       await rm(sessionsDir, { recursive: true, force: true });
     }
     console.log(`${format} ${backend} packed libfx example passed`);

@@ -186,7 +186,7 @@ fn runBeforeInteractiveWithDeps(alloc: Allocator, args: []const [:0]const u8, cf
         else => return commandFailure(deps, err),
     };
 
-    return beforeInteractiveResultFromRunResult(alloc, run_result, deps.getenv(deps.env_ctx, "FX_BENCH") != null);
+    return beforeInteractiveResultFromRunResult(alloc, run_result, deps.getenv(deps.env_ctx, "JUNKET_BENCH") != null);
 }
 
 fn beforeInteractiveResultFromRunResult(alloc: Allocator, run_result: cli_surface.RunResult, bench: bool) BeforeInteractiveResult {
@@ -207,9 +207,9 @@ fn beforeInteractiveResultFromRunResult(alloc: Allocator, run_result: cli_surfac
 
 fn benchEnabled() bool {
     if (comptime builtin.link_libc) {
-        return std.c.getenv("FX_BENCH") != null;
+        return std.c.getenv("JUNKET_BENCH") != null;
     }
-    return io_mod.getenv("FX_BENCH") != null;
+    return io_mod.getenv("JUNKET_BENCH") != null;
 }
 
 /// `app` is uninitialized storage that must stay valid until the process
@@ -583,7 +583,7 @@ fn terminalWriteMessage(err: anyerror) ?[]const u8 {
 /// for any other error.
 fn v2StorageFaultMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.AccessDenied => profile_paths.displayText("fx: this session cannot be opened for writing: permission denied. Check the permissions under ~/.fx/sessions/v2, then resume again.\n"),
+        error.AccessDenied => profile_paths.displayText("fx: this session cannot be opened for writing: permission denied. Check the permissions under ~/.junket/sessions/v2, then resume again.\n"),
         error.ReadOnlyFileSystem => "fx: this session cannot be opened for writing: the disk is read-only.\n",
         error.NoSpaceLeft => "fx: this session cannot be saved: the disk is full. Free some space, then resume again.\n",
         error.FileTooBig => "fx: this session cannot be saved: a file-size limit was reached.\n",
@@ -591,15 +591,15 @@ fn v2StorageFaultMessage(err: anyerror) ?[]const u8 {
     };
 }
 
-/// Why a terminal recording asked for with FX_DEBUG_RECORD could not start,
+/// Why a terminal recording asked for with JUNKET_DEBUG_RECORD could not start,
 /// by the failure `record_tape.startFailure` named.
 fn recordingStartMessage(err: anyerror) []const u8 {
     return switch (err) {
-        error.RecordingDiskFull => "fx: unable to start terminal recording: the disk is full. Free some space, or unset FX_DEBUG_RECORD.\n",
+        error.RecordingDiskFull => "fx: unable to start terminal recording: the disk is full. Free some space, or unset JUNKET_DEBUG_RECORD.\n",
         error.RecordingFileTooBig => "fx: unable to start terminal recording: a file-size limit was reached.\n",
         error.RecordingAccessDenied => "fx: unable to start terminal recording: permission denied.\n",
         error.RecordingReadOnly => "fx: unable to start terminal recording: the disk is read-only.\n",
-        error.RecordingPathUnsafe => "fx: unable to start terminal recording: FX_RECORD must name a regular file, not a FIFO, device, or folder. Unset FX_RECORD, or name a regular file.\n",
+        error.RecordingPathUnsafe => "fx: unable to start terminal recording: JUNKET_RECORD must name a regular file, not a FIFO, device, or folder. Unset JUNKET_RECORD, or name a regular file.\n",
         else => "fx: unable to start terminal recording.\n",
     };
 }
@@ -667,13 +667,13 @@ fn crashReportNotSavedText(buffer: []u8, err: anyerror) []const u8 {
 /// `v2StorageFaultMessage` gives for a session; null for any other error.
 fn crashReportSaveFaultMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.AccessDenied => profile_paths.displayText("fx: crash report not saved: permission denied. Check the permissions under ~/.fx/diagnostics, then reproduce the error.\n"),
+        error.AccessDenied => profile_paths.displayText("fx: crash report not saved: permission denied. Check the permissions under ~/.junket/diagnostics, then reproduce the error.\n"),
         error.ReadOnlyFileSystem => "fx: crash report not saved: the disk is read-only. Make it writable, then reproduce the error.\n",
         error.PrivateStatePermissionsUnsupported => "fx: crash report not saved: the disk is read-only, or does not keep private file permissions. Make it writable if it is read-only, then reproduce the error.\n",
         error.NoSpaceLeft, error.DiskQuota => "fx: crash report not saved: the disk is full. Free some space, then reproduce the error.\n",
-        error.CrashRootUnsafe => profile_paths.displayText("fx: crash report not saved: ~/.fx is a link or is not a folder. fx saves only in a real ~/.fx folder, so make it one, then reproduce the error.\n"),
-        error.CrashDiagnosticsUnsafe => profile_paths.displayText("fx: crash report not saved: ~/.fx/diagnostics is a link or is not a folder. Make it a folder, then reproduce the error.\n"),
-        error.CrashReportFileUnsafe => profile_paths.displayText("fx: crash report not saved: ~/.fx/diagnostics/last-crash.jsonl is a link or is not a file. Remove that file, then reproduce the error.\n"),
+        error.CrashRootUnsafe => profile_paths.displayText("fx: crash report not saved: ~/.junket is a link or is not a folder. fx saves only in a real ~/.junket folder, so make it one, then reproduce the error.\n"),
+        error.CrashDiagnosticsUnsafe => profile_paths.displayText("fx: crash report not saved: ~/.junket/diagnostics is a link or is not a folder. Make it a folder, then reproduce the error.\n"),
+        error.CrashReportFileUnsafe => profile_paths.displayText("fx: crash report not saved: ~/.junket/diagnostics/last-crash.jsonl is a link or is not a file. Remove that file, then reproduce the error.\n"),
         error.NoHomeDir => "fx: crash report not saved: HOME is not set, or is not a full path. Set HOME, then reproduce the error.\n",
         else => null,
     };
@@ -692,9 +692,9 @@ fn reportCrashReportSaved(deps: RunDeps, saved: trace_report.SavedCrashReport) v
     const message = std.mem.print(&buffer, "fx: crash report saved to {s}{s}\n", .{ saved.path, syncNote(saved.synced) }) catch {
         debug_trace.logf("core", "crash report path not shown: {d} bytes do not fit the message buffer", .{saved.path.len});
         writeStderr(deps, if (saved.synced)
-            profile_paths.displayText("fx: crash report saved under ~/.fx/diagnostics\n")
+            profile_paths.displayText("fx: crash report saved under ~/.junket/diagnostics\n")
         else
-            profile_paths.displayText("fx: crash report saved under ~/.fx/diagnostics (not synced to disk)\n"));
+            profile_paths.displayText("fx: crash report saved under ~/.junket/diagnostics (not synced to disk)\n"));
         return;
     };
     // Ignored on purpose: the report is saved before this line runs, and this line
@@ -944,7 +944,7 @@ fn runIfRequestedForTest(ctx: ?*anyopaque, _: Allocator, _: []const [:0]const u8
 
 fn getenvForTest(ctx: ?*anyopaque, key: []const u8) ?[]const u8 {
     const capture: *TestCapture = @ptrCast(@alignCast(ctx.?));
-    if (std.mem.eql(u8, key, "FX_BENCH")) return capture.bench_value;
+    if (std.mem.eql(u8, key, "JUNKET_BENCH")) return capture.bench_value;
     return null;
 }
 
@@ -1168,7 +1168,7 @@ test "app entry returns after handled zero exit without initializing app" {
     try std.testing.expectEqual(@as(usize, 0), test_event_count);
 }
 
-test "app entry honors FX_BENCH before app initialization" {
+test "app entry honors JUNKET_BENCH before app initialization" {
     const alloc = std.testing.allocator;
     var capture = TestCapture.init(.{ .interactive = .{} });
     defer capture.deinit();
@@ -1374,7 +1374,7 @@ test "app entry reports an error that ends startup in plain words, not its name"
     try std.testing.expectEqualStrings("fx: cannot resolve host\n", capture.stderr.written());
 }
 
-test "app entry says what's wrong with ~/.fx/mcp.json instead of naming the error" {
+test "app entry says what's wrong with ~/.junket/mcp.json instead of naming the error" {
     const alloc = std.testing.allocator;
     var capture = TestCapture.init(.{ .interactive = .{} });
     defer capture.deinit();
@@ -1382,7 +1382,7 @@ test "app entry says what's wrong with ~/.fx/mcp.json instead of naming the erro
 
     try std.testing.expectError(error.McpConfigLinkLoop, runWithDeps(TestApp, alloc, &.{}, testConfig(), capture.deps()));
     try std.testing.expectEqualStrings(
-        profile_paths.displayText("fx: ~/.fx/mcp.json is a link that loops or passes through too many links; replace it with a plain file\n"),
+        profile_paths.displayText("fx: ~/.junket/mcp.json is a link that loops or passes through too many links; replace it with a plain file\n"),
         capture.stderr.written(),
     );
     try std.testing.expectEqual(@as(usize, 1), capture.stderr_calls);
@@ -1407,11 +1407,11 @@ test "app entry saves a crash report when a worker thread fails to start, before
     defer capture.deinit();
     capture.worker_error = error.TestWorkerStartFailed;
     capture.record_stderr_event = true;
-    capture.crash_report_path = "/Users/example/.fx/diagnostics/last-crash.jsonl";
+    capture.crash_report_path = "/Users/example/.junket/diagnostics/last-crash.jsonl";
 
     try std.testing.expectError(error.TestWorkerStartFailed, runWithDeps(TestApp, alloc, &.{}, testConfig(), capture.deps()));
     try std.testing.expectEqualStrings(
-        "fx: test worker start failed\nfx: crash report saved to /Users/example/.fx/diagnostics/last-crash.jsonl\n",
+        "fx: test worker start failed\nfx: crash report saved to /Users/example/.junket/diagnostics/last-crash.jsonl\n",
         capture.stderr.written(),
     );
     try std.testing.expectEqual(@as(usize, 2), capture.stderr_calls);
@@ -1424,7 +1424,7 @@ test "app entry does not save a crash report when a worker start hits a hang-up"
     defer capture.deinit();
     capture.worker_error = error.TerminalInputClosed;
     capture.record_stderr_event = true;
-    capture.crash_report_path = "/Users/example/.fx/diagnostics/last-crash.jsonl";
+    capture.crash_report_path = "/Users/example/.junket/diagnostics/last-crash.jsonl";
 
     try std.testing.expectError(error.TerminalInputClosed, runWithDeps(TestApp, alloc, &.{}, testConfig(), capture.deps()));
     try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "crash report") == null);
@@ -1486,11 +1486,11 @@ test "app entry saves a crash report before it releases the terminal and says wh
     defer capture.deinit();
     capture.run_error = error.TestRunFailed;
     capture.record_stderr_event = true;
-    capture.crash_report_path = "/Users/example/.fx/diagnostics/last-crash.jsonl";
+    capture.crash_report_path = "/Users/example/.junket/diagnostics/last-crash.jsonl";
 
     try std.testing.expectError(error.TestRunFailed, runWithOuterCleanup(TestApp, alloc, &.{}, testConfig(), capture.deps()));
     try std.testing.expectEqualStrings(
-        "fx: test run failed\nfx: crash report saved to /Users/example/.fx/diagnostics/last-crash.jsonl\n",
+        "fx: test run failed\nfx: crash report saved to /Users/example/.junket/diagnostics/last-crash.jsonl\n",
         capture.stderr.written(),
     );
     try std.testing.expectEqual(@as(usize, 2), capture.stderr_calls);
@@ -1504,12 +1504,12 @@ test "app entry says a crash report is saved, and not synced, when the disk did 
     defer capture.deinit();
     capture.run_error = error.TestRunFailed;
     capture.record_stderr_event = true;
-    capture.crash_report_path = "/Users/example/.fx/diagnostics/last-crash.jsonl";
+    capture.crash_report_path = "/Users/example/.junket/diagnostics/last-crash.jsonl";
     capture.crash_report_synced = false;
 
     try std.testing.expectError(error.TestRunFailed, runWithOuterCleanup(TestApp, alloc, &.{}, testConfig(), capture.deps()));
     try std.testing.expectEqualStrings(
-        "fx: test run failed\nfx: crash report saved to /Users/example/.fx/diagnostics/last-crash.jsonl (not synced to disk)\n",
+        "fx: test run failed\nfx: crash report saved to /Users/example/.junket/diagnostics/last-crash.jsonl (not synced to disk)\n",
         capture.stderr.written(),
     );
 }
@@ -1528,7 +1528,7 @@ test "app entry names the diagnostics folder when the saved path is too long for
 
     try std.testing.expectError(error.TestRunFailed, runWithOuterCleanup(TestApp, alloc, &.{}, testConfig(), capture.deps()));
     try std.testing.expectEqualStrings(
-        "fx: test run failed\nfx: crash report saved under ~/.fx/diagnostics\n",
+        "fx: test run failed\nfx: crash report saved under ~/.junket/diagnostics\n",
         capture.stderr.written(),
     );
 }
@@ -1542,7 +1542,7 @@ test "app entry says the crash report was not saved, after the error and the ter
     capture.crash_report_error = error.AccessDenied;
 
     try std.testing.expectError(error.TestRunFailed, runWithOuterCleanup(TestApp, alloc, &.{}, testConfig(), capture.deps()));
-    try std.testing.expectEqualStrings("fx: test run failed\nfx: crash report not saved: permission denied. Check the permissions under ~/.fx/diagnostics, then reproduce the error.\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("fx: test run failed\nfx: crash report not saved: permission denied. Check the permissions under ~/.junket/diagnostics, then reproduce the error.\n", capture.stderr.written());
     try std.testing.expectEqual(@as(usize, 2), capture.stderr_calls);
     try expectEvents(&.{ "init:none", "rebind-after-init", "file-index", "worker-thread", "model-cache", "run", "crash-report", "terminal-release", "stderr-attempt", "stderr-attempt", "deinit", "outer-defer" });
 }
@@ -1556,23 +1556,23 @@ test "app entry says the crash report was not saved when a worker thread fails t
     capture.crash_report_error = error.AccessDenied;
 
     try std.testing.expectError(error.TestWorkerStartFailed, runWithDeps(TestApp, alloc, &.{}, testConfig(), capture.deps()));
-    try std.testing.expectEqualStrings("fx: test worker start failed\nfx: crash report not saved: permission denied. Check the permissions under ~/.fx/diagnostics, then reproduce the error.\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("fx: test worker start failed\nfx: crash report not saved: permission denied. Check the permissions under ~/.junket/diagnostics, then reproduce the error.\n", capture.stderr.written());
     try std.testing.expectEqual(@as(usize, 2), capture.stderr_calls);
     try expectEvents(&.{ "init:none", "rebind-after-init", "file-index", "worker-thread", "crash-report", "terminal-release", "stderr-attempt", "stderr-attempt", "deinit" });
 }
 
-test "crash report not saved names the folder that failed and never says to remove ~/.fx" {
+test "crash report not saved names the folder that failed and never says to remove ~/.junket" {
     var buffer: [512]u8 = undefined;
     try std.testing.expectEqualStrings(
-        "fx: crash report not saved: ~/.fx is a link or is not a folder. fx saves only in a real ~/.fx folder, so make it one, then reproduce the error.\n",
+        "fx: crash report not saved: ~/.junket is a link or is not a folder. fx saves only in a real ~/.junket folder, so make it one, then reproduce the error.\n",
         crashReportNotSavedText(&buffer, error.CrashRootUnsafe),
     );
     try std.testing.expectEqualStrings(
-        "fx: crash report not saved: ~/.fx/diagnostics is a link or is not a folder. Make it a folder, then reproduce the error.\n",
+        "fx: crash report not saved: ~/.junket/diagnostics is a link or is not a folder. Make it a folder, then reproduce the error.\n",
         crashReportNotSavedText(&buffer, error.CrashDiagnosticsUnsafe),
     );
     try std.testing.expectEqualStrings(
-        "fx: crash report not saved: ~/.fx/diagnostics/last-crash.jsonl is a link or is not a file. Remove that file, then reproduce the error.\n",
+        "fx: crash report not saved: ~/.junket/diagnostics/last-crash.jsonl is a link or is not a file. Remove that file, then reproduce the error.\n",
         crashReportNotSavedText(&buffer, error.CrashReportFileUnsafe),
     );
 }
@@ -1604,7 +1604,7 @@ test "app entry does not save a crash report for a hang-up" {
     defer capture.deinit();
     capture.run_error = error.TerminalInputClosed;
     capture.record_stderr_event = true;
-    capture.crash_report_path = "/Users/example/.fx/diagnostics/last-crash.jsonl";
+    capture.crash_report_path = "/Users/example/.junket/diagnostics/last-crash.jsonl";
 
     const outcome = try runWithDeps(TestApp, alloc, &.{}, testConfig(), capture.deps());
 
@@ -1818,7 +1818,7 @@ test "app entry names a v2 storage fault at startup, and v1 keeps the bare error
         init_error: anyerror,
         message: []const u8,
     }{
-        .{ .init_error = error.AccessDenied, .message = "fx: this session cannot be opened for writing: permission denied. Check the permissions under ~/.fx/sessions/v2, then resume again.\n" },
+        .{ .init_error = error.AccessDenied, .message = "fx: this session cannot be opened for writing: permission denied. Check the permissions under ~/.junket/sessions/v2, then resume again.\n" },
         .{ .init_error = error.ReadOnlyFileSystem, .message = "fx: this session cannot be opened for writing: the disk is read-only.\n" },
         .{ .init_error = error.NoSpaceLeft, .message = "fx: this session cannot be saved: the disk is full. Free some space, then resume again.\n" },
         .{ .init_error = error.FileTooBig, .message = "fx: this session cannot be saved: a file-size limit was reached.\n" },
@@ -1843,11 +1843,11 @@ test "app entry says why a terminal recording could not start" {
         message: []const u8,
     }{
         .{ .init_error = error.RecordingStartFailed, .message = "fx: unable to start terminal recording.\n" },
-        .{ .init_error = error.RecordingDiskFull, .message = "fx: unable to start terminal recording: the disk is full. Free some space, or unset FX_DEBUG_RECORD.\n" },
+        .{ .init_error = error.RecordingDiskFull, .message = "fx: unable to start terminal recording: the disk is full. Free some space, or unset JUNKET_DEBUG_RECORD.\n" },
         .{ .init_error = error.RecordingFileTooBig, .message = "fx: unable to start terminal recording: a file-size limit was reached.\n" },
         .{ .init_error = error.RecordingAccessDenied, .message = "fx: unable to start terminal recording: permission denied.\n" },
         .{ .init_error = error.RecordingReadOnly, .message = "fx: unable to start terminal recording: the disk is read-only.\n" },
-        .{ .init_error = error.RecordingPathUnsafe, .message = "fx: unable to start terminal recording: FX_RECORD must name a regular file, not a FIFO, device, or folder. Unset FX_RECORD, or name a regular file.\n" },
+        .{ .init_error = error.RecordingPathUnsafe, .message = "fx: unable to start terminal recording: JUNKET_RECORD must name a regular file, not a FIFO, device, or folder. Unset JUNKET_RECORD, or name a regular file.\n" },
     };
     for (cases) |case| {
         var capture = TestCapture.init(.{ .interactive = .{} });

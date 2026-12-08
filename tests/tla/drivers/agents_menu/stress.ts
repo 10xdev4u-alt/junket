@@ -38,7 +38,7 @@ const started = performance.now();
 try {
   home = evals.createIsolatedTestHome();
   workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-agents-menu-stress-")));
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   const trace = join(home, "fx-trace.log");
   const events = (name: string) => (existsSync(trace) ? readFileSync(trace, "utf8").split("\n").filter((line) => line.includes(`event=${name} `)) : []);
   const switches = () => events("agent_switched");
@@ -50,12 +50,12 @@ try {
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-agents-menu-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_SOUND: "0",
-      FX_TRACE_LOG: trace,
-      FX_TEST_INSTANCES: String(instances),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_SOUND: "0",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TEST_INSTANCES: String(instances),
     },
     width: 120,
     height: 40,

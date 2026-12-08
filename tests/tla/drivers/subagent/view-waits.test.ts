@@ -16,7 +16,7 @@
 // than replayed through TLC.
 //
 //   bun test ./tests/tla/drivers/subagent/view-waits.test.ts
-//   FX_TLA_BIN=<binary>   drives another build (the fail-before run points it at a
+//   JUNKET_TLA_BIN=<binary>   drives another build (the fail-before run points it at a
 //                         scratch copy of b205b3bfd4)
 import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch } from "node:fs";
@@ -166,14 +166,14 @@ class View {
           HOME: this.home,
           AI_GATEWAY_API_KEY: "fake-view-waits-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-          FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "auto",
-          FX_SOUND: "0",
-          FX_TRACE_LOG: this.tracePath,
-          FX_TRACE_SCOPES: TRACE_SCOPES,
-          ...(this.instances > 1 ? { FX_TEST_INSTANCES: String(this.instances) } : {}),
+          JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+          JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_SOUND: "0",
+          JUNKET_TRACE_LOG: this.tracePath,
+          JUNKET_TRACE_SCOPES: TRACE_SCOPES,
+          ...(this.instances > 1 ? { JUNKET_TEST_INSTANCES: String(this.instances) } : {}),
         },
         width: 120,
         height: 40,

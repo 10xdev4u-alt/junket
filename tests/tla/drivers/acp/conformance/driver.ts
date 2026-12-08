@@ -77,9 +77,9 @@ function makeRun(prefix: string, settings: object = {}): Run {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ session_titles: false, ...settings })}\n`, { mode: 0o600 });
+  writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ session_titles: false, ...settings })}\n`, { mode: 0o600 });
   return { root, home, workspace };
 }
 
@@ -90,18 +90,18 @@ function fxEnvironment(run: Run, gateway: Gateway, extra: Record<string, string>
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
     SHELL: "/bin/sh",
     HOME: run.home,
-    FX_HOME: join(run.home, ".fx"),
+    JUNKET_HOME: join(run.home, ".junket"),
     TMPDIR: tmpdir(),
     NO_COLOR: "1",
-    FX_SOUND: "0",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
     AI_GATEWAY_API_KEY: "acp-conformance-fake-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     ...extra,
   };
 }
@@ -129,7 +129,7 @@ async function startSession(acp: Acp, run: Run, mode: string): Promise<{ session
 /// The turn ends a native session's v2 log holds after the process exits:
 /// the interrupted turns' reasons, and how many turns it superseded.
 function savedTurnEnds(run: Run, sessionId: string, readLog: JsonlReader): { ends: string[]; superseded: number } {
-  const text = readFileSync(join(run.home, ".fx", "sessions", "v2", sessionId, "log.jsonl"), "utf8");
+  const text = readFileSync(join(run.home, ".junket", "sessions", "v2", sessionId, "log.jsonl"), "utf8");
   const lines = readLog(text);
   return {
     ends: lines.filter((line) => line.kind === "turn_interrupted").map((line) => line.reason),
@@ -179,7 +179,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
   ) => {
     const run = makeRun(`fx-acp-conf-${name}-`);
     const gateway = helpers.startFakeGateway(replies);
-    const extra = options.steps === undefined ? {} : { FX_MAX_AGENT_STEPS: String(options.steps) };
+    const extra = options.steps === undefined ? {} : { JUNKET_MAX_AGENT_STEPS: String(options.steps) };
     const acp = spawnAcp(fxBin, run, gateway, extra);
     try {
       const { sessionId } = await startSession(acp, run, options.mode ?? "auto");
@@ -349,7 +349,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
       },
       ...seconds,
     ]);
-    const acp = spawnAcp(fxBin, run, gateway, steps === undefined ? {} : { FX_MAX_AGENT_STEPS: String(steps) });
+    const acp = spawnAcp(fxBin, run, gateway, steps === undefined ? {} : { JUNKET_MAX_AGENT_STEPS: String(steps) });
     try {
       const { sessionId } = await startSession(acp, run, "full-access");
       const first = acp.allocateId();

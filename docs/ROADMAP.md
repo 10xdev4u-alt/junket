@@ -53,7 +53,7 @@ tree compiles between steps (exact order in `research/V1-strip-inventory.md`).
 3. Rebrand per `research/V4-rebrand.md`: binary `junket`, `~/.junket/`,
    `JUNKET_*`, LICENSE + NOTICE, no Vercel/fx marks. Keep wire-protocol
    identifiers (`libfx_*`, `__fx_runner__`) unless V4 says otherwise.
-4. Migration: first run copies `~/.fx` → `~/.junket` (not a symlink; leave the
+4. Migration: first run copies `~/.junket` → `~/.junket` (not a symlink; leave the
    old tree untouched).
 
 **Gate:** four greps pass (no `vercel`, no `fx.sh`, no analytics hosts, no

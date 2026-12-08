@@ -324,7 +324,7 @@ pub const max_cause_text_bytes = 160;
 /// Default retry budget for `fx ask`: 5 minutes from the request's first
 /// failure (`tests/tla/recovery/Recovery.tla` BudgetEnds).
 pub const default_retry_budget_ms: u64 = 5 * 60 * 1_000;
-/// Shortest budget `FX_TEST_RECOVERY_RETRY_BUDGET_MS` may set.
+/// Shortest budget `JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS` may set.
 pub const min_test_retry_budget_ms: u64 = 100;
 
 /// Returns `default_retry_budget_ms`, or `value` when it is a whole number of

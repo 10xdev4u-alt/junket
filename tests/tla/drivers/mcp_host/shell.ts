@@ -34,7 +34,7 @@ export class Shell {
     this.tui = await TmuxSession.create({
       cmd: shellQuote(binary), cwd: this.f.workspace, isolated: true, width, height: 40, remainOnExit: true,
       stderrPath: join(this.f.base, "stderr.txt"),
-      env: fxEnv(this.f, { FX_GATEWAY_BASE_URL: this.gateway!.baseUrl, FX_GATEWAY_CHAT_URL: this.gateway!.chatUrl, FX_MODEL: "openai/gpt-5", ...extra }),
+      env: fxEnv(this.f, { JUNKET_GATEWAY_BASE_URL: this.gateway!.baseUrl, JUNKET_GATEWAY_CHAT_URL: this.gateway!.chatUrl, JUNKET_MODEL: "openai/gpt-5", ...extra }),
     });
     await this.tui.waitForComposer(20_000);
   }

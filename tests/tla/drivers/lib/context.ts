@@ -2,20 +2,20 @@
 // checkout and binary they drive, where their output goes, and the E2E helpers
 // they borrow from tests/e2e/.
 //
-//   FX_WORKTREE    checkout under test (default: this one)
-//   FX_TLA_BIN     binary under test (default: <checkout>/zig-out/bin/fx)
-//   FX_TLA_OUT     output root (default: a folder under the system temp dir)
-//   FX_TLA_REPEAT  how many times a repeatable check runs (default: 1)
+//   JUNKET_WORKTREE    checkout under test (default: this one)
+//   JUNKET_TLA_BIN     binary under test (default: <checkout>/zig-out/bin/fx)
+//   JUNKET_TLA_OUT     output root (default: a folder under the system temp dir)
+//   JUNKET_TLA_REPEAT  how many times a repeatable check runs (default: 1)
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO_ROOT, outDir } from "./tlc";
 
-export const worktree = resolve(process.env.FX_WORKTREE ?? REPO_ROOT);
-export const binary = process.env.FX_TLA_BIN ?? join(worktree, "zig-out", "bin", "fx");
-export const artifacts = outDir(process.env.FX_TLA_CASE ?? "driver");
-export const repetitions = Number(process.env.FX_TLA_REPEAT ?? "1");
+export const worktree = resolve(process.env.JUNKET_WORKTREE ?? REPO_ROOT);
+export const binary = process.env.JUNKET_TLA_BIN ?? join(worktree, "zig-out", "bin", "fx");
+export const artifacts = outDir(process.env.JUNKET_TLA_CASE ?? "driver");
+export const repetitions = Number(process.env.JUNKET_TLA_REPEAT ?? "1");
 
 /// The checkout's tests/e2e/tmux-helpers.ts: tmux sessions and fake gateways.
 export async function targetHelpers() {
@@ -46,9 +46,9 @@ export function testEnvironment(values: Record<string, string>, inherited = proc
   }
   return {
     ...result,
-    FX_SOUND: "0",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
     ...values,
   };
 }

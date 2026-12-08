@@ -146,15 +146,15 @@ test "Keychain reads over libc return the reply and leave the marker to the scan
     // blocks libc gets back are looked at. The halves keep the whole marker out
     // of the environment copy the spawn makes. Run by itself it checks the
     // reads still return what the child printed.
-    const first: []const u8 = if (std.c.getenv("FX_SECRET_SCAN_KEYCHAIN_FIRST")) |value|
+    const first: []const u8 = if (std.c.getenv("JUNKET_SECRET_SCAN_KEYCHAIN_FIRST")) |value|
         std.mem.span(value)
     else
         "KEYCHAIN_LIBC_";
-    const second: []const u8 = if (std.c.getenv("FX_SECRET_SCAN_KEYCHAIN_SECOND")) |value|
+    const second: []const u8 = if (std.c.getenv("JUNKET_SECRET_SCAN_KEYCHAIN_SECOND")) |value|
         std.mem.span(value)
     else
         "MARK";
-    const filler: []const u8 = if (std.c.getenv("FX_SECRET_SCAN_KEYCHAIN_BYTES")) |value|
+    const filler: []const u8 = if (std.c.getenv("JUNKET_SECRET_SCAN_KEYCHAIN_BYTES")) |value|
         std.mem.span(value)
     else
         reply_filler;

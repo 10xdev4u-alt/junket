@@ -91,11 +91,11 @@ export function usageFake(options: UsageFakeOptions = {}) {
 /** Points every usage origin at `baseUrl` and pins `/usage`'s clock. */
 export function usageEnv(baseUrl: string, clockFile: string) {
   return {
-    FX_GATEWAY_BASE_URL: baseUrl,
-    FX_TEST_CHATGPT_ORIGIN: baseUrl,
-    FX_TEST_GROK_ORIGIN: baseUrl,
-    FX_TEST_USAGE_CLOCK_FILE: clockFile,
-    FX_DISABLE_KEYCHAIN: "1",
+    JUNKET_GATEWAY_BASE_URL: baseUrl,
+    JUNKET_TEST_CHATGPT_ORIGIN: baseUrl,
+    JUNKET_TEST_GROK_ORIGIN: baseUrl,
+    JUNKET_TEST_USAGE_CLOCK_FILE: clockFile,
+    JUNKET_DISABLE_KEYCHAIN: "1",
   };
 }
 
@@ -109,7 +109,7 @@ export function utcDate(ms: number): string {
 }
 
 function writePrivate(home: string, name: string, value: object): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const path = join(fxDir, name);

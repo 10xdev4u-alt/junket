@@ -315,7 +315,7 @@ async function runWalk(label: string, children: string[], plan: Planned[], scrat
   });
   // How many works of subagent `c` main's saved log has finished.
   const finishedCount = (c: string): number => {
-    const root = join(home, ".fx", "sessions", "v2");
+    const root = join(home, ".junket", "sessions", "v2");
     if (!existsSync(root)) return 0;
     const ids = new Set<string>();
     let count = 0;
@@ -331,7 +331,7 @@ async function runWalk(label: string, children: string[], plan: Planned[], scrat
   // fx's ids for subagent `c`, from main's saved log.
   const childIds = (c: string): Set<string> => {
     const ids = new Set<string>();
-    const root = join(home, ".fx", "sessions", "v2");
+    const root = join(home, ".junket", "sessions", "v2");
     if (!existsSync(root)) return ids;
     for (const id of readdirSync(root)) {
       const log = join(root, id, "log.jsonl");
@@ -559,9 +559,9 @@ async function runWalk(label: string, children: string[], plan: Planned[], scrat
   home = join(root, "home");
   tracePath = join(root, "trace.log");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(join(workspace, "notes.txt"), "fixture\n");
   const started = performance.now();
   const child = Bun.spawn([binary, "ask", "--json", "--full-access", `${MAIN_MARK} run the walk`], {
@@ -569,13 +569,13 @@ async function runWalk(label: string, children: string[], plan: Planned[], scrat
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-steer-queue-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: fakeModel,
-      FX_MAX_AGENT_STEPS: "0",
-      FX_TRACE_LOG: tracePath,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: fakeModel,
+      JUNKET_MAX_AGENT_STEPS: "0",
+      JUNKET_TRACE_LOG: tracePath,
     }),
     stdin: "ignore",
     stdout: "pipe",

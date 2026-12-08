@@ -5,7 +5,7 @@
 // fx, on the provider the behavior names: the Gateway, whose build sees a
 // cancel, or a custom chat-completions connection, whose build does not. A
 // saved turn with a tool call and a long reply comes first, then `fx ask
-// --resume`. A behavior with no retry status runs at FX_AUTO_COMPACT_PERCENT=10,
+// --resume`. A behavior with no retry status runs at JUNKET_AUTO_COMPACT_PERCENT=10,
 // so its first request compacts; one whose request shows a retry first gets a
 // 503 and then a refusal for its size, so the compaction follows them. The
 // fake provider answers the first notes so that they leave the turn out when
@@ -20,8 +20,8 @@
 // ended. Binary to spec: TLC checks that the model reaches the end state fx
 // left.
 //
-//   FX_TLA_TRACES  behaviors to simulate (default 2000)
-//   FX_TLA_SEED    TLC's seed (default 1)
+//   JUNKET_TLA_TRACES  behaviors to simulate (default 2000)
+//   JUNKET_TLA_SEED    TLC's seed (default 1)
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -151,7 +151,7 @@ async function until(check: () => boolean, ms: number): Promise<boolean> {
 /// still records the turn's call, so a turn call past the `before` requests
 /// the turn sent before its compaction counts as sent too.
 function observe(home: string, id: string, reached: boolean, before: number, copy: string, killed: boolean): End {
-  const text = readFileSync(join(home, ".fx", "sessions", "v2", id, "log.jsonl"), "utf8");
+  const text = readFileSync(join(home, ".junket", "sessions", "v2", id, "log.jsonl"), "utf8");
   writeFileSync(copy, text);
   const lines: any[] = (killed ? parseCompleteJsonlLines : parseEndedJsonlLines)(text);
   const promptAt = lines.findIndex((line) => line.kind === "item" && JSON.stringify(line).includes(PROMPT));
@@ -178,10 +178,10 @@ function startProvider(provider: Provider, root: string, reply: (body: string) =
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "cancel-driver-key",
-        FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       } as Record<string, string>,
       close: () => gateway.stop(),
     };
@@ -229,7 +229,7 @@ async function drive(file: string, out: string): Promise<{ status: "pass" | "fai
   writeFileSync(join(workspace, "note.txt"), "a short note\n");
   const ask = (percent: number, args: string[], prompt: string) => Bun.spawn([binary, "ask", "--json", "--auto", ...args, prompt], {
     cwd: workspace,
-    env: testEnvironment({ ...route.env, FX_AUTO_COMPACT_PERCENT: String(percent) }),
+    env: testEnvironment({ ...route.env, JUNKET_AUTO_COMPACT_PERCENT: String(percent) }),
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -273,8 +273,8 @@ async function drive(file: string, out: string): Promise<{ status: "pass" | "fai
 describe("compaction cancel along CompactionCancel.tla", () => {
   test("every behavior fx can be forced into ends as the model says", async () => {
     const out = artifacts;
-    const seed = Number(process.env.FX_TLA_SEED ?? "1");
-    const files = simulate(out, Number(process.env.FX_TLA_TRACES ?? "2000"), seed);
+    const seed = Number(process.env.JUNKET_TLA_SEED ?? "1");
+    const files = simulate(out, Number(process.env.JUNKET_TLA_TRACES ?? "2000"), seed);
     const results: Array<{ trace: string; status: string; reasons: string[] }> = [];
     const driven = new Set<string>();
     for (const file of files) {

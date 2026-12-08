@@ -275,7 +275,7 @@ scenario("a short terminal shows the panel's first lines, and ↓ scrolls it a l
 test("fx status runs outside any session and shows none", async () => {
   const profile = new Profile("cli-status");
   try {
-    const env = { HOME: profile.home, FX_SOUND: "0", AI_GATEWAY_API_KEY: "status-session-fixture" };
+    const env = { HOME: profile.home, JUNKET_SOUND: "0", AI_GATEWAY_API_KEY: "status-session-fixture" };
     const text = await runFx(["status"], { cwd: profile.workspace, env });
     expect(text.code).toBe(0);
     expect(text.stdout).toContain("[status] history_turns=0\n");

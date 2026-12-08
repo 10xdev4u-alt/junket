@@ -278,7 +278,7 @@ test "skill search finds a skill copied into two folders once" {
     const alloc = std.testing.allocator;
     const skills = [_]skill_runtime.Skill{
         .{ .name = "review", .description = "Review a change.", .path = "/workspace/.agents/skills/review", .source = .workspace_agents },
-        .{ .name = "review", .description = "Review a change.", .path = "/home/.fx/skills/review", .source = .global_fx },
+        .{ .name = "review", .description = "Review a change.", .path = "/home/.junket/skills/review", .source = .global_fx },
         .{ .name = "review", .description = "Review a pull request as an exam.", .path = "/home/.agents/skills/review", .source = .global_agents },
     };
     const query = try lexical_relevance.prepare("review");
@@ -295,7 +295,7 @@ test "skill search finds a skill copied into two folders once" {
     try std.testing.expectEqual(@as(usize, 2), result.count);
     try std.testing.expectEqual(@as(usize, 2), result.total_matches);
     try std.testing.expect(std.mem.find(u8, output, "/workspace/.agents/skills/review") != null);
-    try std.testing.expect(std.mem.find(u8, output, "/home/.fx/skills/review") == null);
+    try std.testing.expect(std.mem.find(u8, output, "/home/.junket/skills/review") == null);
     try std.testing.expect(std.mem.find(u8, output, "/home/.agents/skills/review") != null);
 }
 

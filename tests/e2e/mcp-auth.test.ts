@@ -19,7 +19,7 @@ import { delimiter, join } from "node:path";
 import { traceReportNames, waitForNewTraceReport, type TraceReport } from "./trace-report";
 import { catalogMenuItemCount } from "./tui-render-assertions";
 import { spawnSync } from "node:child_process";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { loadsPreloadedLibraries } from "./preloaded-libraries";
 import { startIdleDropProxy } from "./fixtures/idle-drop-proxy";
 import { runUntilTerminalHangsUp } from "./fixtures/pty-hangup";
@@ -45,8 +45,8 @@ const ACCESS_INITIAL = "mcp-access-initial-secret";
 const ACCESS_REFRESHED = "mcp-access-refreshed-secret";
 const REFRESH_INITIAL = "mcp-refresh-initial-secret";
 const REFRESH_ROTATED = "mcp-refresh-rotated-secret";
-const FX_SLACK_CLIENT_ID = "12364000946.12017137861236";
-const inheritedKeychainDisable = process.env.FX_DISABLE_KEYCHAIN;
+const JUNKET_SLACK_CLIENT_ID = "12364000946.12017137861236";
+const inheritedKeychainDisable = process.env.JUNKET_DISABLE_KEYCHAIN;
 
 type AuthFixture = ReturnType<typeof startAuthFixture>;
 
@@ -61,14 +61,14 @@ let tui: TmuxSession | null = null;
 let tokenProxy: Awaited<ReturnType<typeof startIdleDropProxy>> | null = null;
 
 beforeAll(() => {
-  process.env.FX_DISABLE_KEYCHAIN = "1";
+  process.env.JUNKET_DISABLE_KEYCHAIN = "1";
 });
 
 afterAll(() => {
   if (inheritedKeychainDisable === undefined) {
-    delete process.env.FX_DISABLE_KEYCHAIN;
+    delete process.env.JUNKET_DISABLE_KEYCHAIN;
   } else {
-    process.env.FX_DISABLE_KEYCHAIN = inheritedKeychainDisable;
+    process.env.JUNKET_DISABLE_KEYCHAIN = inheritedKeychainDisable;
   }
 });
 
@@ -524,7 +524,7 @@ function startAuthFixture(
         }
         // Only a server playing Slack's bridge gets fx.sh's redirect; another
         // server that names fx's Slack app signs in on its own.
-        if (options.slackBridgeClientId && form.get("client_id") === FX_SLACK_CLIENT_ID) {
+        if (options.slackBridgeClientId && form.get("client_id") === JUNKET_SLACK_CLIENT_ID) {
           if (options.slackLocalhostRedirect) expect(form.get("redirect_uri")).toMatch(/^http:\/\/localhost:\d+\/callback$/);
           else expect(form.get("redirect_uri")).toBe("https://fx.sh/api/slack/oauth/callback");
           expect(form.get("client_secret")).toBeNull();
@@ -636,15 +636,15 @@ function createRoot(
   const openLog = join(root, "open.log");
   const callbackLog = join(root, "callback.html");
   const stderr = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -677,7 +677,7 @@ function createRoot(
 }
 
 function moveAuthFixtureToWorkspace(root: ReturnType<typeof createRoot>): void {
-  const profilePath = join(root.home, ".fx", "mcp.json");
+  const profilePath = join(root.home, ".junket", "mcp.json");
   const profile = JSON.parse(readFileSync(profilePath, "utf8"));
   writeFileSync(
     join(root.workspace, ".mcp.json"),
@@ -693,10 +693,10 @@ function baseEnv(root: ReturnType<typeof createRoot>) {
     PATH: `${root.bin}${delimiter}${process.env.PATH ?? ""}`,
     AI_GATEWAY_API_KEY: "fake-mcp-auth-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_PERMISSION_MODE: "auto",
-    FX_MODEL: MODEL,
-    FX_TRACE_LOG: root.trace,
-    FX_TRACE_SCOPES: "mcp,core",
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_MODEL: MODEL,
+    JUNKET_TRACE_LOG: root.trace,
+    JUNKET_TRACE_SCOPES: "mcp,core",
   };
 }
 
@@ -712,7 +712,7 @@ function seedExpiredCredentials(
 ) {
   const endpoint = activeAuth.url;
   const origin = new URL(endpoint).origin;
-  const directory = join(root.home, ".fx", "mcp-credentials");
+  const directory = join(root.home, ".junket", "mcp-credentials");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const path = join(directory, "credentials.json");
   writeFileSync(
@@ -748,7 +748,7 @@ function seedExpiredCredentials(
  * `seconds`; resolves once it is held.
  */
 async function holdStoreLock(root: ReturnType<typeof createRoot>, seconds: number) {
-  const path = join(root.home, ".fx", "mcp-credentials", "credentials-v3.lock");
+  const path = join(root.home, ".junket", "mcp-credentials", "credentials-v3.lock");
   const holder = Bun.spawn(["perl", "-e", 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\n"; sleep $ARGV[1];', path, String(seconds)], { stdout: "pipe" });
   const reader = holder.stdout.getReader();
   const { value } = await reader.read();
@@ -756,10 +756,10 @@ async function holdStoreLock(root: ReturnType<typeof createRoot>, seconds: numbe
   return holder;
 }
 
-/** A login in fx's MCP credential store (FX_DISABLE_KEYCHAIN), as fx saves it. */
+/** A login in fx's MCP credential store (JUNKET_DISABLE_KEYCHAIN), as fx saves it. */
 function seedV2Credential(root: ReturnType<typeof createRoot>, activeAuth: AuthFixture, fields: Record<string, unknown> = {}) {
   const origin = new URL(activeAuth.url).origin;
-  const directory = join(root.home, ".fx", "mcp-credentials");
+  const directory = join(root.home, ".junket", "mcp-credentials");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const credential = JSON.stringify({
     access: ACCESS_INITIAL, refresh: REFRESH_INITIAL, expires_at_ms: null, skew_ms: 30_000,
@@ -777,7 +777,7 @@ function seedV2Credential(root: ReturnType<typeof createRoot>, activeAuth: AuthF
  * needs Keychain access to it. `op` is "load" (the item's text, "" when
  * there is none) or "delete".
  */
-const MCP_KEYCHAIN_SERVICE = "FX_MCP_OAUTH_CREDENTIALS_V3";
+const MCP_KEYCHAIN_SERVICE = "JUNKET_MCP_OAUTH_CREDENTIALS_V3";
 const MCP_KEYCHAIN_ACCOUNT_PREFIX = "fx-e2e-mcp-lock-";
 const MCP_KEYCHAIN_SCRIPT = `
 ObjC.import("Security");
@@ -927,7 +927,7 @@ describe("MCP login", () => {
       auth = startAuthFixture(upstream.url);
       const root = createRoot(auth);
       writeFileSync(
-        join(root.home, ".fx", "mcp.json"),
+        join(root.home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
             linear: {
@@ -966,8 +966,8 @@ describe("MCP login", () => {
           cwd: root.workspace,
           env: {
             ...baseEnv(root),
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           },
           timeoutMs: 20_000,
         },
@@ -997,14 +997,14 @@ describe("MCP login", () => {
   );
 
   // Without a display (Linux with no DISPLAY, an SSH session, or
-  // FX_NO_OPEN_BROWSER) fx offers paste-back instead of opening a browser.
+  // JUNKET_NO_OPEN_BROWSER) fx offers paste-back instead of opening a browser.
   // These tests drive the fake browser, so they declare one everywhere.
   const v2Env = (root: ReturnType<typeof createRoot>) => ({
     ...baseEnv(root),
-    FX_DISABLE_KEYCHAIN: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1",
     DISPLAY: ":0",
     SSH_CONNECTION: undefined,
-    FX_NO_OPEN_BROWSER: undefined,
+    JUNKET_NO_OPEN_BROWSER: undefined,
   });
   const statusOf = async (root: ReturnType<typeof createRoot>) => {
     const list = await runFx(["mcp", "list", "--json"], { cwd: root.workspace, env: v2Env(root) });
@@ -1024,7 +1024,7 @@ describe("MCP login", () => {
     gateway = searchNeedingLogin();
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Find the protected MCP tool."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 20_000,
     });
     expect(result.code).toBe(0);
@@ -1036,7 +1036,7 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    const profile = join(root.home, ".fx", "mcp.json");
+    const profile = join(root.home, ".junket", "mcp.json");
     const config = JSON.parse(readFileSync(profile, "utf8"));
     config.mcp.broken = { type: "local", command: ["false"], startup_timeout_ms: 5_000 };
     writeFileSync(profile, JSON.stringify(config));
@@ -1046,7 +1046,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "What's the weather?"], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -1065,7 +1065,7 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    const settingsPath = join(root.home, ".fx", "settings.json");
+    const settingsPath = join(root.home, ".junket", "settings.json");
     const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
     writeFileSync(settingsPath, JSON.stringify({ ...settings, permission: { [TOOL_NAME]: "deny" } }));
     const told: Record<string, string> = {};
@@ -1076,7 +1076,7 @@ describe("MCP login", () => {
       ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
       const result = await runFx(["ask", "--json", mode, "--no-save", "Open the protected tool."], {
         cwd: root.workspace,
-        env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
         timeoutMs: 20_000,
       });
       expect(result.code).toBe(0);
@@ -1099,7 +1099,7 @@ describe("MCP login", () => {
       cwd: root.workspace,
       width: 120,
       height: 40,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Find the protected MCP tool.");
@@ -1192,7 +1192,7 @@ describe("MCP login", () => {
   // and never tried again; now it keeps them to revoke later.
   const unconfirmedLogout =
     "Signed out of fixture here, but its server didn't confirm the revocation, so its tokens may stay valid for now. fx will try again later.\n";
-  const keptSignOuts = (root: { home: string }) => join(root.home, ".fx", "mcp-revocations.json");
+  const keptSignOuts = (root: { home: string }) => join(root.home, ".junket", "mcp-revocations.json");
   const revokedTokens = (fixture: AuthFixture) =>
     fixture.requests.filter((request) => request.path === "/revoke").map((request) => new URLSearchParams(request.body).get("token"));
 
@@ -1276,7 +1276,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 110, height: 34,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp logout fixture");
@@ -1346,10 +1346,10 @@ describe("MCP login", () => {
     // The fake browser follows the authorize URL unless told not to, and that approves the login at once. Skip it so the wait stays open.
     const root = createRoot(auth, true, "http", auth.url, false);
     const run = await runUntilTerminalHangsUp({
-      fxBin: FX_BIN,
+      fxBin: JUNKET_BIN,
       argv: ["mcp", "login", "fixture"],
       cwd: root.workspace,
-      env: fxChildEnv({ ...v2Env(root), FX_SOUND: "0" }),
+      env: fxChildEnv({ ...v2Env(root), JUNKET_SOUND: "0" }),
       needle: "Approve in your browser.",
       stdin: "pty",
       holdMs: 1_500,
@@ -1363,10 +1363,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const run = await runUntilTerminalHangsUp({
-      fxBin: FX_BIN,
+      fxBin: JUNKET_BIN,
       argv: ["mcp", "login", "fixture"],
       cwd: root.workspace,
-      env: fxChildEnv({ ...v2Env(root), FX_NO_OPEN_BROWSER: "1", FX_SOUND: "0" }),
+      env: fxChildEnv({ ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_SOUND: "0" }),
       needle: "Then paste the address",
       stdin: "devnull",
     });
@@ -1380,10 +1380,10 @@ describe("MCP login", () => {
       auth = startAuthFixture(upstream.url);
       const root = createRoot(auth);
       const run = await runUntilTerminalHangsUp({
-        fxBin: FX_BIN,
+        fxBin: JUNKET_BIN,
         argv: ["mcp", "login", "fixture"],
         cwd: root.workspace,
-        env: fxChildEnv({ ...v2Env(root), FX_NO_OPEN_BROWSER: "1", FX_SOUND: "0" }),
+        env: fxChildEnv({ ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_SOUND: "0" }),
         needle: "Then paste the address",
         stdin,
         holdMs: 1_500,
@@ -1398,10 +1398,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const run = await runUntilTerminalHangsUp({
-      fxBin: FX_BIN,
+      fxBin: JUNKET_BIN,
       argv: ["mcp", "login", "fixture"],
       cwd: root.workspace,
-      env: fxChildEnv({ ...v2Env(root), FX_NO_OPEN_BROWSER: "1", FX_SOUND: "0" }),
+      env: fxChildEnv({ ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_SOUND: "0" }),
       needle: "Then paste the address",
       stdin: "pty",
       holdMs: 1_500,
@@ -1416,18 +1416,18 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { registration: true });
     const root = createRoot(auth, false, "http", auth.url, false);
-    rmSync(join(root.home, ".fx", "mcp.json"));
+    rmSync(join(root.home, ".junket", "mcp.json"));
     const run = await runUntilTerminalHangsUp({
-      fxBin: FX_BIN,
+      fxBin: JUNKET_BIN,
       argv: ["mcp", "add", "fixture", auth.url],
       cwd: root.workspace,
-      env: fxChildEnv({ ...baseEnv(root), DISPLAY: ":99", FX_SOUND: "0" }),
+      env: fxChildEnv({ ...baseEnv(root), DISPLAY: ":99", JUNKET_SOUND: "0" }),
       needle: "Approve in your browser.",
       stdin: "pty",
       holdMs: 1_500,
     });
     expect(run).toMatchObject({ needleSeen: true, exitedWhileLive: false, killed: false, status: 129, stderr: "" });
-    expect(readFileSync(join(root.home, ".fx", "mcp.json"), "utf8")).toContain("fixture");
+    expect(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")).toContain("fixture");
   }, 30_000);
 
   test("the next fx mcp login that signs in revokes a sign-out its server didn't confirm", async () => {
@@ -1487,7 +1487,7 @@ describe("MCP login", () => {
     expect(logout.stdout).toBe(unconfirmedLogout);
 
     delete options.revokeStatus;
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({ mcp: {} }));
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
     const added = await runFx(["mcp", "add", "web", auth.url], { cwd: root.workspace, env, timeoutMs: 30_000 });
     expect(added.stderr).toBe("");
     expectExit0(added);
@@ -1519,7 +1519,7 @@ describe("MCP login", () => {
     seedV2Credential(root, auth);
     const list = await runFx(["mcp", "list"], { cwd: root.workspace, env });
     expect(list.code).toBe(0);
-    expect(list.stdout).toMatch(/^fixture +~\/\.fx\/mcp\.json +http +saved login$/m);
+    expect(list.stdout).toMatch(/^fixture +~\/\.junket\/mcp\.json +http +saved login$/m);
     expect(list.stdout).not.toContain("signed in");
     const listJson = await runFx(["mcp", "list", "--json"], { cwd: root.workspace, env });
     expect(listJson.code).toBe(0);
@@ -1903,7 +1903,7 @@ describe("MCP login", () => {
       auth = startAuthFixture(upstream.url, { refusal: REFUSAL, refreshAnswer: answer });
       auth.validTokens.clear();
       const root = createRoot(auth);
-      const store = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+      const store = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
       const login = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 30_000 });
       expect(login.code).toBe(1);
       expect(login.stdout).not.toContain("Signed in");
@@ -1932,7 +1932,7 @@ describe("MCP login", () => {
     // The server's start budget is longer than the owner's 45 second wait, so the engine's own timer
     // doesn't end the check first.
     const root = createRoot(auth, true, "http", auth.url, true, "fx-mcp-auth-test", 120_000);
-    const store = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const store = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     const began = Date.now();
     const login = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 100_000 });
     const seconds = (Date.now() - began) / 1000;
@@ -1957,7 +1957,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, options);
     const root = createRoot(auth);
     const env = v2Env(root);
-    const store = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const store = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 30_000 }));
     const before = readFileSync(store, "utf8");
     // The server takes the login it has and refuses the next one it issues.
@@ -1993,7 +1993,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -2002,7 +2002,7 @@ describe("MCP login", () => {
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
     const before = readFileSync(storePath, "utf8");
     await tui.sendText(`/mcp add --no-login web ${auth.url}`);
-    await tui.waitForText("Added web to ~/.fx/mcp.json.", 10_000);
+    await tui.waitForText("Added web to ~/.junket/mcp.json.", 10_000);
     await tui.sendText("/mcp show web");
     await tui.waitForText("couldn't be read: a newer fx saved it, or it's damaged", 10_000);
     // The server refuses the new login now.
@@ -2159,7 +2159,7 @@ describe("MCP login", () => {
     gateway = searchNeedingLogin();
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Find the protected MCP tool."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -2174,7 +2174,7 @@ describe("MCP login", () => {
     const root = await refusedSavedLogin();
     let seen = "";
     gateway = startFakeGateway([
-      fakeGatewayToolCall("run_call", "shell", { action: "run", command: `"${FX_BIN}" mcp call list fixture; echo "list=$?"` }),
+      fakeGatewayToolCall("run_call", "shell", { action: "run", command: `"${JUNKET_BIN}" mcp call list fixture; echo "list=$?"` }),
       (body: string) => {
         seen = toolResultText(body, "run_call");
         return fakeGatewayFinalText("CALL_DONE");
@@ -2182,7 +2182,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--full-access", "--no-save", "Run the command."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 60_000,
     });
     expect(result.code).toBe(0);
@@ -2199,10 +2199,10 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const sentence = "MCP server 'fixture' needs a login. Ask the user to run fx mcp login fixture in a terminal, then try again.";
     const command = [
-      `"${FX_BIN}" mcp call ${TOOL_NAME} '{}' 2>&1; echo "call=$?"`,
-      `"${FX_BIN}" mcp call help ${TOOL_NAME} 2>&1; echo "help=$?"`,
-      `"${FX_BIN}" mcp call list fixture 2>&1; echo "list=$?"`,
-      `"${FX_BIN}" mcp call search fixture 2>&1; echo "search=$?"`,
+      `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{}' 2>&1; echo "call=$?"`,
+      `"${JUNKET_BIN}" mcp call help ${TOOL_NAME} 2>&1; echo "help=$?"`,
+      `"${JUNKET_BIN}" mcp call list fixture 2>&1; echo "list=$?"`,
+      `"${JUNKET_BIN}" mcp call search fixture 2>&1; echo "search=$?"`,
     ].join("; ");
     let seen = "";
     gateway = startFakeGateway([
@@ -2214,7 +2214,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--full-access", "--no-save", "Run the commands."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 60_000,
     });
     expect(result.code).toBe(0);
@@ -2243,7 +2243,7 @@ describe("MCP login", () => {
     gateway = searchNeedingLogin();
     const search = await runFx(["ask", "--json", "--auto", "--no-save", "Find the protected MCP tool."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 30_000,
     });
     expect(search.code).toBe(0);
@@ -2271,7 +2271,7 @@ describe("MCP login", () => {
       gateway = startToolGateway();
       const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
         cwd: root.workspace,
-        env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
         timeoutMs: 30_000,
       });
       expect(result.code).toBe(0);
@@ -2292,7 +2292,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), TMPDIR: traceDir, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), TMPDIR: traceDir, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // The shell starts the server on its own; the status line says why it needs a login.
@@ -2308,7 +2308,7 @@ describe("MCP login", () => {
     expect(await tui.captureFullScrollback()).not.toContain(ACCESS_INITIAL);
   }, 90_000);
 
-  // ---- /trace says how every sign-in ended, with FX_TRACE off ----
+  // ---- /trace says how every sign-in ended, with JUNKET_TRACE off ----
   //
   // The engine writes its sign-in trace only when tracing is on, and `/trace` used to say only
   // "needs login" for most failures. The host keeps the end of each sign-in in a small ring
@@ -2325,8 +2325,8 @@ describe("MCP login", () => {
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
       env: {
-        ...v2Env(root), TMPDIR: traceDir, FX_TRACE_LOG: undefined, FX_TRACE_SCOPES: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        ...v2Env(root), TMPDIR: traceDir, JUNKET_TRACE_LOG: undefined, JUNKET_TRACE_SCOPES: undefined,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       },
     });
     await tui.waitForComposer(15_000);
@@ -2365,7 +2365,7 @@ describe("MCP login", () => {
     ["the token endpoint refuses the code", "Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant)", "redemption",
       () => ({ auth: { rejectCodeExchange: true }, oauth: true })],
   ] as const) {
-    test.skipIf(!tmuxAvailable())(`/trace says why a sign-in failed with FX_TRACE off: ${what}`, async () => {
+    test.skipIf(!tmuxAvailable())(`/trace says why a sign-in failed with JUNKET_TRACE off: ${what}`, async () => {
       upstream = startModernMcpHttpFixture("json");
       const chosen = setup();
       auth = startAuthFixture(upstream.url, chosen.auth);
@@ -2377,7 +2377,7 @@ describe("MCP login", () => {
     }, 90_000);
   }
 
-  test.skipIf(!tmuxAvailable())("/trace says why a sign-in failed with FX_TRACE off: the browser comes back with an error", async () => {
+  test.skipIf(!tmuxAvailable())("/trace says why a sign-in failed with JUNKET_TRACE off: the browser comes back with an error", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2397,7 +2397,7 @@ describe("MCP login", () => {
     expectEndedIn(report, { kind: "sign_in_failed", reason: "response" }, "response");
   }, 90_000);
 
-  test.skipIf(!tmuxAvailable())("/trace says why a sign-in failed with FX_TRACE off: the server refuses the new login", async () => {
+  test.skipIf(!tmuxAvailable())("/trace says why a sign-in failed with JUNKET_TRACE off: the server refuses the new login", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refusal: REFUSAL, noRefreshToken: true });
     auth.validTokens.clear();
@@ -2406,7 +2406,7 @@ describe("MCP login", () => {
     expectEndedIn(report, { kind: "sign_in_failed", reason: "login_refused" }, "login_refused");
   }, 90_000);
 
-  test.skipIf(!tmuxAvailable())("/trace says why a server needs a login with FX_TRACE off: the authorization server refuses the refresh", async () => {
+  test.skipIf(!tmuxAvailable())("/trace says why a server needs a login with JUNKET_TRACE off: the authorization server refuses the refresh", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { rejectRefresh: true });
     const root = createRoot(auth);
@@ -2415,7 +2415,7 @@ describe("MCP login", () => {
     expectEndedIn(report, { kind: "needs_login", reason: "refresh_refused" }, "refresh_refused");
   }, 90_000);
 
-  test.skipIf(!tmuxAvailable())("/trace says why a server needs a login with FX_TRACE off: the server refuses the saved login", async () => {
+  test.skipIf(!tmuxAvailable())("/trace says why a server needs a login with JUNKET_TRACE off: the server refuses the saved login", async () => {
     const root = await refusedSavedLogin();
     const report = await traceOfSignIn(root, (session) => session.waitForText("fixture refused the saved login · /mcp", 20_000));
     expectEndedIn(report, { kind: "needs_login", reason: "login_refused" }, "login_refused");
@@ -2467,7 +2467,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
     // Another server stays, so the change is applied in place and the host is not replaced.
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
     profile.mcp.other = { type: "http", url: upstream.url, startup_timeout_ms: 5_000 };
     writeFileSync(profilePath, JSON.stringify(profile));
@@ -2535,7 +2535,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
@@ -2574,7 +2574,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -2585,11 +2585,11 @@ describe("MCP login", () => {
     writeFileSync(release, "go");
     await Bun.sleep(2_000);
     expect(await tui.captureFullScrollback()).not.toContain("Signed in to fixture");
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expect(existsSync(storePath) ? readFileSync(storePath, "utf8") : "").not.toContain(ACCESS_REFRESHED);
     await tui.waitForComposer(10_000);
     await tui.sendText("/mcp list");
-    await tui.waitForText(/fixture +~\/\.fx\/mcp\.json +http +needs login/, 15_000);
+    await tui.waitForText(/fixture +~\/\.junket\/mcp\.json +http +needs login/, 15_000);
   }, 120_000);
 
   // A server that is up, with its tools listed, must still be asked about the new login: a
@@ -2604,7 +2604,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // Up on the saved login, with the tools listed.
@@ -2647,7 +2647,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -2666,7 +2666,7 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
-    const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "fixture"], {
+    const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "fixture"], {
       cwd: root.workspace,
       env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
       stdin: "pipe",
@@ -2716,7 +2716,7 @@ describe("MCP login", () => {
     const eioRecord = join(dir, "stdin-eio.record");
     // A fake `open` first on PATH, so nothing can start a browser.
     const pty = await PtySession.launch({
-      bin: FX_BIN,
+      bin: JUNKET_BIN,
       args: ["mcp", "login", "--no-browser", "fixture"],
       cwd: root.workspace,
       dir,
@@ -2724,13 +2724,13 @@ describe("MCP login", () => {
         HOME: root.home,
         PATH: [root.bin, "/usr/bin", "/bin"].join(delimiter),
         TERM: "xterm-256color",
-        FX_HOME: join(root.home, ".fx"),
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
+        JUNKET_HOME: join(root.home, ".junket"),
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
         AI_GATEWAY_API_KEY: "fake-mcp-login-revoked-key",
         DYLD_INSERT_LIBRARIES: library,
-        FX_STDIN_EIO_MODE: "revoked",
-        FX_STDIN_EIO_RECORD: eioRecord,
+        JUNKET_STDIN_EIO_MODE: "revoked",
+        JUNKET_STDIN_EIO_RECORD: eioRecord,
       },
     });
     try {
@@ -2763,9 +2763,9 @@ describe("MCP login", () => {
   }, 60_000);
 
   // The macOS test above, on Linux, where revoke(2) does not exist: stdin-eio-linux.c
-  // answers stdin as a revoked terminal does once FX_STDIN_EIO_ARM exists, so
+  // answers stdin as a revoked terminal does once JUNKET_STDIN_EIO_ARM exists, so
   // the paste wait's read fails with EIO and the terminal no longer answers as one.
-  test.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(FX_BIN))("a terminal that reads EIO and stops answering as one ends fx mcp login --no-browser quietly on Linux", async () => {
+  test.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_BIN))("a terminal that reads EIO and stops answering as one ends fx mcp login --no-browser quietly on Linux", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2778,7 +2778,7 @@ describe("MCP login", () => {
     const arm = join(dir, "stdin-eio.arm");
     const eioRecord = join(dir, "stdin-eio.record");
     const pty = await PtySession.launch({
-      bin: FX_BIN,
+      bin: JUNKET_BIN,
       args: ["mcp", "login", "--no-browser", "fixture"],
       cwd: root.workspace,
       dir,
@@ -2786,13 +2786,13 @@ describe("MCP login", () => {
         HOME: root.home,
         PATH: [root.bin, "/usr/bin", "/bin"].join(delimiter),
         TERM: "xterm-256color",
-        FX_HOME: join(root.home, ".fx"),
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
+        JUNKET_HOME: join(root.home, ".junket"),
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
         AI_GATEWAY_API_KEY: "fake-mcp-login-linux-eio-key",
         LD_PRELOAD: library,
-        FX_STDIN_EIO_ARM: arm,
-        FX_STDIN_EIO_RECORD: eioRecord,
+        JUNKET_STDIN_EIO_ARM: arm,
+        JUNKET_STDIN_EIO_RECORD: eioRecord,
       },
     });
     try {
@@ -2828,7 +2828,7 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
-    const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "fixture"], {
+    const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "fixture"], {
       cwd: root.workspace,
       env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
       stdin: "pipe",
@@ -2872,11 +2872,11 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { omitScopes: true });
     const root = createRoot(auth, true, "http", auth.url, false);
-    const profile = join(root.home, ".fx", "mcp.json");
+    const profile = join(root.home, ".junket", "mcp.json");
     const config = JSON.parse(readFileSync(profile, "utf8"));
     config.mcp.fixture.oauth.scopes = ["custom.scope", "other.scope"];
     writeFileSync(profile, JSON.stringify(config));
-    const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "fixture"], {
+    const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "fixture"], {
       cwd: root.workspace,
       env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
       stdin: "pipe",
@@ -2985,7 +2985,7 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
-    const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "fixture"], {
+    const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "fixture"], {
       cwd: root.workspace,
       env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
       stdin: "pipe",
@@ -3022,7 +3022,7 @@ describe("MCP login", () => {
       [".", "access_denied"],
       ["User denied access", "User denied access"],
     ] as const) {
-      const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "fixture"], {
+      const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "fixture"], {
         cwd: root.workspace,
         env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
         stdin: "pipe",
@@ -3058,7 +3058,7 @@ describe("MCP login", () => {
       ["\x0baccess_denied", undefined, "the sign-in page returned an error (access_denied)."],
       ["access_denied", `${kept} more words`, `the sign-in page returned an error (${kept}).`],
     ] as const) {
-      const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "fixture"], {
+      const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "fixture"], {
         cwd: root.workspace,
         env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
         stdin: "pipe",
@@ -3095,7 +3095,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
     // A server that isn't configured: fx says so on stderr and exits 1, with nothing on stdout.
-    const child = Bun.spawn([FX_BIN, "mcp", "login", "--no-browser", "nosuchserver"], {
+    const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "nosuchserver"], {
       cwd: root.workspace,
       env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
       stdin: "pipe",
@@ -3155,7 +3155,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -3174,13 +3174,13 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { registration: true });
     const root = createRoot(auth);
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({ mcp: {} }));
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
     const env = v2Env(root);
 
     const added = await runFx(["mcp", "add", "web", auth.url], { cwd: root.workspace, env, timeoutMs: 30_000 });
     expect(added.stderr).toBe("");
     expectExit0(added);
-    expect(added.stdout).toStartWith("Added web to ~/.fx/mcp.json.\nweb needs a login.\nApprove in your browser.");
+    expect(added.stdout).toStartWith("Added web to ~/.junket/mcp.json.\nweb needs a login.\nApprove in your browser.");
     expect(added.stdout).toEndWith("Signed in to web.\n");
     expect(added.stdout).not.toContain(ACCESS_INITIAL);
     expect(new URL(readFileSync(root.openLog, "utf8").trim()).pathname).toBe("/authorize");
@@ -3189,11 +3189,11 @@ describe("MCP login", () => {
 
     const skipped = await runFx(["mcp", "add", "--no-login", "quiet", auth.url], { cwd: root.workspace, env, timeoutMs: 30_000 });
     expectExit0(skipped);
-    expect(skipped.stdout).toBe("Added quiet to ~/.fx/mcp.json.\n");
+    expect(skipped.stdout).toBe("Added quiet to ~/.junket/mcp.json.\n");
     // Without a browser, taking the address pasted back is `fx mcp login`'s.
-    const headless = await runFx(["mcp", "add", "later", auth.url], { cwd: root.workspace, env: { ...env, FX_NO_OPEN_BROWSER: "1" }, timeoutMs: 30_000 });
+    const headless = await runFx(["mcp", "add", "later", auth.url], { cwd: root.workspace, env: { ...env, JUNKET_NO_OPEN_BROWSER: "1" }, timeoutMs: 30_000 });
     expectExit0(headless);
-    expect(headless.stdout).toBe("Added later to ~/.fx/mcp.json.\nlater needs a login. Sign in with: fx mcp login later\n");
+    expect(headless.stdout).toBe("Added later to ~/.junket/mcp.json.\nlater needs a login. Sign in with: fx mcp login later\n");
     expect(auth.tokenExchanges).toBe(1);
   }, 90_000);
 
@@ -3201,21 +3201,21 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { registration: true });
     const root = createRoot(auth);
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({ mcp: {} }));
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText(`/mcp add web ${auth.url}`);
-    await tui.waitForText("Added web to ~/.fx/mcp.json.", 10_000);
+    await tui.waitForText("Added web to ~/.junket/mcp.json.", 10_000);
     // The shell loads it, sees it needs a login, and signs in as a typed /mcp login would.
     await tui.waitForText("Sign in to web in your browser.", 15_000);
     await tui.waitForText("Signed in to web.", 15_000);
     expect(auth.tokenExchanges).toBe(1);
     await tui.sendText(`/mcp add --no-login quiet ${auth.url}`);
-    await tui.waitForText("Added quiet to ~/.fx/mcp.json.", 10_000);
+    await tui.waitForText("Added quiet to ~/.junket/mcp.json.", 10_000);
     await tui.waitForText("quiet needs login · /mcp", 15_000);
     expect(auth.tokenExchanges).toBe(1);
   }, 60_000);
@@ -3228,7 +3228,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), FX_RECORD: tapePath, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_RECORD: tapePath, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // The flag after the name, which the parser takes like the flag before it.
@@ -3276,7 +3276,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), TMPDIR: traceDir, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), TMPDIR: traceDir, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // Started on its own, it wants a login; the status line says so, not the transcript.
@@ -3332,7 +3332,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 100, height: 40,
-      env: { ...v2Env(root), FX_NO_OPEN_BROWSER: "1", FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp");
@@ -3361,7 +3361,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 100, height: 40,
-      env: { ...v2Env(root), FX_NO_OPEN_BROWSER: "1", FX_RECORD: tapePath, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_RECORD: tapePath, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp");
@@ -3402,7 +3402,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), FX_NO_OPEN_BROWSER: "1", FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // No browser opens, so the sign-in waits.
@@ -3412,7 +3412,7 @@ describe("MCP login", () => {
 
     // Another server's change leaves this sign-in waiting for its browser.
     await tui.sendText("/mcp add web https://w.example/mcp");
-    await tui.waitForText("Added web to ~/.fx/mcp.json.", 10_000);
+    await tui.waitForText("Added web to ~/.junket/mcp.json.", 10_000);
     await Bun.sleep(1_000);
     expect(await tui.capturePane()).toContain("Signing in to fixture");
     expect(await tui.captureFullScrollback()).not.toContain("Couldn't sign in to fixture");
@@ -3443,7 +3443,7 @@ describe("MCP login", () => {
     expect(auth.requests.some((r) => (r.authorization ?? "").includes(ACCESS_INITIAL))).toBe(false);
     expect(auth.refreshes).toBe(0);
     expect(readFileSync(v1Store, "utf8")).toBe(v1Before);
-    expect(existsSync(join(root.home, ".fx", "mcp-credentials", "credentials-v3.json"))).toBe(false);
+    expect(existsSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.json"))).toBe(false);
   }, 60_000);
 
   // Older builds keep their logins in credentials-v2.json. Those from before
@@ -3456,7 +3456,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
-    const directory = join(root.home, ".fx", "mcp-credentials");
+    const directory = join(root.home, ".junket", "mcp-credentials");
     const older = join(directory, "credentials-v2.json");
     const own = join(directory, "credentials-v3.json");
     mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -3553,18 +3553,18 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     // Slack's 401 names one of its own scopes; the login asks for it with
     // the app's, so it adds nothing here.
-    auth = startAuthFixture(upstream.url, { slackBridgeClientId: FX_SLACK_CLIENT_ID, slackLocalhostRedirect: true, challengeScope: "chat:write" });
-    const root = createRoot(auth, true, "http", auth.url, true, FX_SLACK_CLIENT_ID);
+    auth = startAuthFixture(upstream.url, { slackBridgeClientId: JUNKET_SLACK_CLIENT_ID, slackLocalhostRedirect: true, challengeScope: "chat:write" });
+    const root = createRoot(auth, true, "http", auth.url, true, JUNKET_SLACK_CLIENT_ID);
     // fx's Slack app with no scopes of the config's own, on a free port.
     const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
     const port = probe.port;
     probe.stop(true);
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-    profile.mcp.fixture.oauth = { client_id: FX_SLACK_CLIENT_ID, callback_port: port };
+    profile.mcp.fixture.oauth = { client_id: JUNKET_SLACK_CLIENT_ID, callback_port: port };
     writeFileSync(profilePath, JSON.stringify(profile));
     const standIn = new URL(auth.url).origin;
-    const env = { ...v2Env(root), FX_TEST_SLACK_ORIGIN: standIn };
+    const env = { ...v2Env(root), JUNKET_TEST_SLACK_ORIGIN: standIn };
     const login = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
     expect(login.stderr).toBe("");
     expectExit0(login);
@@ -3573,7 +3573,7 @@ describe("MCP login", () => {
     const opened = new URL(readFileSync(root.openLog, "utf8").trim());
     expect(opened.origin).toBe(standIn);
     expect(opened.pathname).toBe("/authorize");
-    expect(opened.searchParams.get("client_id")).toBe(FX_SLACK_CLIENT_ID);
+    expect(opened.searchParams.get("client_id")).toBe(JUNKET_SLACK_CLIENT_ID);
     expect(opened.searchParams.get("redirect_uri")).toBe(`http://localhost:${port}/callback`);
     // fx adds offline_access when the authorization server lists it, as
     // the stand-in does; Slack doesn't list it.
@@ -3585,7 +3585,7 @@ describe("MCP login", () => {
     expect(auth.requests.some((r) => r.path.startsWith("/api/slack/"))).toBe(false);
     expect(auth.tokenExchanges).toBe(1);
     // Its token runs out: the refresh goes without a secret, and the server is ready.
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     const store = JSON.parse(readFileSync(storePath, "utf8"));
     const credential = JSON.parse(store.servers[0].credential);
     expect(credential.client_secret).toBeNull();
@@ -3605,7 +3605,7 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const taken = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("taken") });
     try {
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
       profile.mcp.fixture.oauth.callback_port = taken.port;
       writeFileSync(profilePath, JSON.stringify(profile));
@@ -3633,8 +3633,8 @@ describe("MCP login", () => {
       },
     });
     try {
-      const root = createRoot(auth, true, "http", auth.url, true, FX_SLACK_CLIENT_ID);
-      const env = { ...v2Env(root), FX_TEST_SLACK_ORIGIN: `http://127.0.0.1:${bridge.port}` };
+      const root = createRoot(auth, true, "http", auth.url, true, JUNKET_SLACK_CLIENT_ID);
+      const env = { ...v2Env(root), JUNKET_TEST_SLACK_ORIGIN: `http://127.0.0.1:${bridge.port}` };
       const login = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
       expect(bridgeRequests).toEqual([]);
       // The browser goes to the server's own page, with fx's own loopback redirect.
@@ -3678,7 +3678,7 @@ describe("MCP login", () => {
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     // The saved token gains a CR LF, as an older fx could have saved it.
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     const store = JSON.parse(readFileSync(storePath, "utf8"));
     const saved = JSON.parse(store.servers[0].credential);
     saved.access += "\r\nX-Injected: 1";
@@ -3698,10 +3698,10 @@ describe("MCP login", () => {
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     // A newer fx saves the same store as version 2.
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
     const before = readFileSync(storePath, "utf8");
-    const unreadable = "fx can't read the saved MCP sign-ins in ~/.fx/mcp-credentials/credentials-v3.json. A newer fx saved them, or they're damaged; fix or delete them, then try again.\n";
+    const unreadable = "fx can't read the saved MCP sign-ins in ~/.junket/mcp-credentials/credentials-v3.json. A newer fx saved them, or they're damaged; fix or delete them, then try again.\n";
 
     expect((await runFx(["mcp", "list", "--json"], { cwd: root.workspace, env })).code).toBe(0);
     const logout = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
@@ -3722,9 +3722,9 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
-    const why = "~/.fx/mcp-credentials/credentials-v3.json couldn't be read: a newer fx saved it, or it's damaged";
+    const why = "~/.junket/mcp-credentials/credentials-v3.json couldn't be read: a newer fx saved it, or it's damaged";
 
     const shown = await runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
     expect(shown.stdout).toMatch(/status +failed/);
@@ -3747,14 +3747,14 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // The host read the store when it started; a newer fx saves it now.
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
     await tui.sendText(`/mcp add --no-login web ${auth.url}`);
-    await tui.waitForText("Added web to ~/.fx/mcp.json.", 10_000);
+    await tui.waitForText("Added web to ~/.junket/mcp.json.", 10_000);
     await tui.waitForText("web failed · /mcp", 15_000);
     expect(await tui.capturePane()).not.toContain("web needs login");
     expect(auth.authorizationRequests).toBe(0);
@@ -3774,7 +3774,7 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(1);
     await tui.waitForComposer(5_000);
     await tui.sendText("/mcp list");
-    await tui.waitForText(/fixture +~\/\.fx\/mcp\.json +http +(connecting|ready)/, 15_000);
+    await tui.waitForText(/fixture +~\/\.junket\/mcp\.json +http +(connecting|ready)/, 15_000);
     await tui.sendText("/mcp show fixture");
     const pane = await tui.waitForText(/status +ready/, 15_000);
     // The shell took that login and never signed in itself.
@@ -3859,7 +3859,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: MODEL },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -3889,7 +3889,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, options);
     const root = createRoot(auth);
     const env = v2Env(root);
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     gateway = startFakeGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
@@ -3904,7 +3904,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: MODEL },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -3934,7 +3934,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, options);
     const root = createRoot(auth);
     const env = v2Env(root);
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     gateway = startFakeGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
@@ -3946,7 +3946,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: MODEL },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
     });
     await tui.waitForComposer(15_000);
     // The first token stops working, so the shell refreshes and saves the new one.
@@ -3992,7 +3992,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, { singleUseRefresh });
     const root = createRoot(auth);
     const env = v2Env(root);
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     gateway = startFakeGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
@@ -4007,7 +4007,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: MODEL },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -4055,7 +4055,7 @@ describe("MCP login", () => {
     const activeAuth = auth;
     const root = createRoot(auth);
     const env = v2Env(root);
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     const until = async (what: string, done: () => boolean) => {
       const deadline = Date.now() + 30_000;
@@ -4090,7 +4090,7 @@ describe("MCP login", () => {
     try {
       const ask = (g: ReturnType<typeof startFakeGateway>) => runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
         cwd: root.workspace,
-        env: { ...env, FX_GATEWAY_BASE_URL: g.baseUrl, FX_GATEWAY_CHAT_URL: g.chatUrl },
+        env: { ...env, JUNKET_GATEWAY_BASE_URL: g.baseUrl, JUNKET_GATEWAY_CHAT_URL: g.chatUrl },
         timeoutMs: 60_000,
       });
       const [a, b] = await Promise.all([ask(first), ask(other)]);
@@ -4137,7 +4137,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture twice."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 30_000,
     });
     expectExit0(result);
@@ -4167,10 +4167,10 @@ describe("MCP login", () => {
     writeFileSync(release, "go");
     const done = await login;
     holder.kill();
-    expect(done.stderr).toBe("Signed in to fixture, but couldn't save the login: ~/.fx/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy. Sign in again once that's fixed.\n");
+    expect(done.stderr).toBe("Signed in to fixture, but couldn't save the login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy. Sign in again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(auth.tokenExchanges).toBe(1);
-    expect(existsSync(join(root.home, ".fx", "mcp-credentials", "credentials-v3.json"))).toBe(false);
+    expect(existsSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.json"))).toBe(false);
   }, 60_000);
 
   // A logout that can't remove the saved login says so: every other fx, and
@@ -4184,7 +4184,7 @@ describe("MCP login", () => {
     chmodSync(storePath, 0o400);
     const done = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Signed out of fixture here, but couldn't remove its saved login: ~/.fx/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Sign out again once that's fixed.\n");
+    expect(done.stderr).toBe("Signed out of fixture here, but couldn't remove its saved login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Sign out again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
@@ -4197,9 +4197,9 @@ describe("MCP login", () => {
     chmodSync(storePath, 0o400);
     const done = await runFx(["mcp", "remove", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Removed fixture from ~/.fx/mcp.json, but couldn't delete its saved login: ~/.fx/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Once that's fixed, add it back and run fx mcp logout fixture to delete it.\n");
+    expect(done.stderr).toBe("Removed fixture from ~/.junket/mcp.json, but couldn't delete its saved login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Once that's fixed, add it back and run fx mcp logout fixture to delete it.\n");
     expect(done.code).toBe(1);
-    expect(readFileSync(join(root.home, ".fx", "mcp.json"), "utf8")).not.toContain("fixture");
+    expect(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")).not.toContain("fixture");
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
 
@@ -4217,7 +4217,7 @@ describe("MCP login", () => {
     chmodSync(storePath, 0o400);
     const done = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.fx/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Try again once that's fixed.\n");
+    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Try again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
@@ -4247,12 +4247,12 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const storePath = seedV2Credential(root, auth);
     // Private, as fx makes it.
-    writeFileSync(join(root.home, ".fx", "mcp-credentials", "credentials-v3.lock"), "", { mode: 0o600 });
+    writeFileSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.lock"), "", { mode: 0o600 });
     const holder = await holdStoreLock(root, 8);
     const done = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     holder.kill();
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.fx/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy. Try again once that's fixed.\n");
+    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy. Try again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
@@ -4263,7 +4263,7 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, options);
     const root = createRoot(auth);
     const env = v2Env(root);
-    const storePath = join(root.home, ".fx", "mcp-credentials", "credentials-v3.json");
+    const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     gateway = startFakeGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
@@ -4278,7 +4278,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: MODEL },
+      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -4326,8 +4326,8 @@ describe("MCP login", () => {
     symlinkSync(join(homedir(), "Library", "Keychains"), join(root.home, "Library", "Keychains"), "dir");
     const account = `${MCP_KEYCHAIN_ACCOUNT_PREFIX}${process.pid}-${randomUUID()}`;
     const env = {
-      ...baseEnv(root), USER: account, FX_DISABLE_KEYCHAIN: undefined, DISPLAY: ":0", SSH_CONNECTION: undefined,
-      FX_NO_OPEN_BROWSER: undefined, FX_TRACE_SCOPES: "mcp,keychain",
+      ...baseEnv(root), USER: account, JUNKET_DISABLE_KEYCHAIN: undefined, DISPLAY: ":0", SSH_CONNECTION: undefined,
+      JUNKET_NO_OPEN_BROWSER: undefined, JUNKET_TRACE_SCOPES: "mcp,keychain",
     };
     const call = (id: string, done: string) => [
       fakeGatewayToolCall(`select_${id}`, "toolbox", { open: TOOL_NAME }),
@@ -4345,7 +4345,7 @@ describe("MCP login", () => {
       gateway = startFakeGateway([...call("first", "First call done."), ...call("second", "Second call done.")], { models });
       tui = await TmuxSession.create({
         isolated: true, cwd: root.workspace, width: 220, height: 40,
-        env: { ...env, FX_TRACE_LOG: `${root.trace}.b`, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: { ...env, JUNKET_TRACE_LOG: `${root.trace}.b`, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       });
       await tui.waitForComposer(15_000);
       await tui.sendText("Call the fixture.");
@@ -4356,7 +4356,7 @@ describe("MCP login", () => {
       watcher = pauseNextKeychainRead(account);
       const starting = TmuxSession.create({
         isolated: true, cwd: root.workspace, width: 220, height: 40, startupWaitMs: 0,
-        env: { ...env, FX_TRACE_LOG: `${root.trace}.a`, FX_GATEWAY_BASE_URL: gatewayA.baseUrl, FX_GATEWAY_CHAT_URL: gatewayA.chatUrl },
+        env: { ...env, JUNKET_TRACE_LOG: `${root.trace}.a`, JUNKET_GATEWAY_BASE_URL: gatewayA.baseUrl, JUNKET_GATEWAY_CHAT_URL: gatewayA.chatUrl },
       });
       paused = await watcher.pid;
       shellA = await starting;
@@ -4408,8 +4408,8 @@ describe("MCP login", () => {
     symlinkSync(join(homedir(), "Library", "Keychains"), join(root.home, "Library", "Keychains"), "dir");
     const account = `${MCP_KEYCHAIN_ACCOUNT_PREFIX}${process.pid}-${randomUUID()}`;
     const env = {
-      ...baseEnv(root), USER: account, FX_DISABLE_KEYCHAIN: undefined, DISPLAY: ":0", SSH_CONNECTION: undefined,
-      FX_NO_OPEN_BROWSER: undefined, FX_TRACE_SCOPES: "mcp,keychain",
+      ...baseEnv(root), USER: account, JUNKET_DISABLE_KEYCHAIN: undefined, DISPLAY: ":0", SSH_CONNECTION: undefined,
+      JUNKET_NO_OPEN_BROWSER: undefined, JUNKET_TRACE_SCOPES: "mcp,keychain",
     };
     let paused: number | null = null;
     let watcher: { pid: Promise<number | null>; stop: () => void } | null = null;
@@ -4450,8 +4450,8 @@ describe("MCP login", () => {
       symlinkSync(join(homedir(), "Library", "Keychains"), join(root.home, "Library", "Keychains"), "dir");
       const account = `${MCP_KEYCHAIN_ACCOUNT_PREFIX}${process.pid}-${randomUUID()}`;
       const env = {
-        ...baseEnv(root), USER: account, FX_DISABLE_KEYCHAIN: undefined, DISPLAY: ":0", SSH_CONNECTION: undefined,
-        FX_NO_OPEN_BROWSER: undefined, FX_TRACE_SCOPES: "mcp,keychain",
+        ...baseEnv(root), USER: account, JUNKET_DISABLE_KEYCHAIN: undefined, DISPLAY: ":0", SSH_CONNECTION: undefined,
+        JUNKET_NO_OPEN_BROWSER: undefined, JUNKET_TRACE_SCOPES: "mcp,keychain",
       };
       let paused: number | null = null;
       let watcher: { pid: Promise<number | null>; stop: () => void } | null = null;
@@ -4488,7 +4488,7 @@ describe("MCP login", () => {
     // /authorize and /token; fx's own address is .../mcp.
     auth = startAuthFixture(upstream.url, { resourceAtOrigin: true });
     const root = createRoot(auth);
-    const configPath = join(root.home, ".fx", "mcp.json");
+    const configPath = join(root.home, ".junket", "mcp.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     config.mcp.fixture.oauth.resource = `${new URL(auth.url).origin}/`;
     writeFileSync(configPath, JSON.stringify(config));
@@ -4531,7 +4531,7 @@ describe("MCP login", () => {
       gateway = startToolGateway();
       const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
         cwd: root.workspace,
-        env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
         timeoutMs: 20_000,
       });
       expect(result.code).toBe(0);
@@ -4557,7 +4557,7 @@ describe("MCP login", () => {
     gateway = startDelayedToolGateway(savedAt + 16_000, "Renewed call complete.");
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
       timeoutMs: 45_000,
     });
     expect(result.code).toBe(0);
@@ -4619,7 +4619,7 @@ describe("MCP login", () => {
     gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 110, height: 34,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // Another terminal signs in while the shell runs.
@@ -4629,7 +4629,7 @@ describe("MCP login", () => {
     await tui.waitForText("Signed out of fixture.", 15_000);
     const revoked = auth.requests.filter((request) => request.path === "/revoke").map((request) => new URLSearchParams(request.body).get("token"));
     expect(revoked).toEqual([REFRESH_INITIAL]);
-    expect(readFileSync(join(root.home, ".fx", "mcp-credentials", "credentials-v3.json"), "utf8")).not.toContain("\"name\":\"fixture\"");
+    expect(readFileSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.json"), "utf8")).not.toContain("\"name\":\"fixture\"");
   }, 60_000);
 
   // Before, a shell holding a login renewed it at its next use after another
@@ -4646,7 +4646,7 @@ describe("MCP login", () => {
     gateway = startToolGateway();
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 110, height: 34,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     const connectedBy = Date.now() + 9_000;
@@ -4688,7 +4688,7 @@ describe("MCP login", () => {
       cwd: root.workspace,
       width: 110,
       height: 34,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the MCP fixture.");
@@ -4722,7 +4722,7 @@ describe("MCP login", () => {
     expect(existsSync(root.openLog)).toBe(false);
     expect(auth.authorizationRequests).toBe(0);
     expect(auth.tokenExchanges).toBe(0);
-    expect(existsSync(join(root.home, ".fx", "mcp-credentials", "credentials-v3.json"))).toBe(false);
+    expect(existsSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.json"))).toBe(false);
   }, 30_000);
 
   // MongoDB's deployed server answers server/discover with a session error
@@ -4769,7 +4769,7 @@ describe("MCP login", () => {
       cwd: root.workspace,
       width: 110,
       height: 34,
-      env: { ...v2Env(root), FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
     // Renewed 6 s before it expires, 21 s from now: the tool is found well
@@ -4822,7 +4822,7 @@ describe("MCP login", () => {
     // This test plays the browser itself.
     const root = createRoot(auth, true, "http", auth.url, false);
     const callbackPort = unusedCallbackPort();
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
     profile.mcp.fixture.oauth.callback_port = callbackPort;
     writeFileSync(profilePath, JSON.stringify(profile));

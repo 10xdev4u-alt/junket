@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -31,7 +31,7 @@ function createNotificationRoot(
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-notifications-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const profile = join(home, ".fx");
+  const profile = join(home, ".junket");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
   chmodSync(profile, 0o700);
@@ -57,14 +57,14 @@ function notificationEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-notification-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    // Sound behavior under test: skip the harness-wide FX_SOUND=0 default so
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    // Sound behavior under test: skip the harness-wide JUNKET_SOUND=0 default so
     // the fixture settings and platform default stay authoritative.
-    FX_SOUND: undefined,
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "hooks,notifications",
+    JUNKET_SOUND: undefined,
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "hooks,notifications",
     NO_COLOR: "1",
   };
 }
@@ -122,12 +122,12 @@ test.skipIf(!tmuxAvailable())(
     ]);
     const tracePath = join(fixture.root, "trace.log");
     const stderrPath = join(fixture.root, "stderr.log");
-    const settingsPath = join(fixture.home, ".fx", "settings.json");
+    const settingsPath = join(fixture.home, ".junket", "settings.json");
     writeFileSync(stderrPath, "");
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: notificationEnv(fixture.home, gateway, tracePath),
         stderrPath,
@@ -199,7 +199,7 @@ test.skipIf(!tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: notificationEnv(fixture.home, gateway, tracePath),
         stderrPath,
@@ -239,7 +239,7 @@ test(
           cwd: fixture.workspace,
           env: {
             ...notificationEnv(fixture.home, gateway, tracePath),
-            FX_TRACE_SCOPES: "hooks,notifications,agent",
+            JUNKET_TRACE_SCOPES: "hooks,notifications,agent",
           },
           timeoutMs: TIMEOUT,
         },
@@ -278,14 +278,14 @@ test.skipIf(!tmuxAvailable())(
     writeFileSync(paneOutputPath, "");
     let session: TmuxSession | null = null;
     try {
-      const fxCmd = `${shellQuote(FX_BIN)} ask --no-save "Try the prepared command."`;
+      const fxCmd = `${shellQuote(JUNKET_BIN)} ask --no-save "Try the prepared command."`;
       const script = `${fxCmd}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
       session = await TmuxSession.create({
         cmd: `/bin/sh -c ${shellQuote(script)}`,
         cwd: fixture.workspace,
         env: {
           ...notificationEnv(fixture.home, gateway, tracePath),
-          FX_TRACE_SCOPES: "hooks,notifications,agent",
+          JUNKET_TRACE_SCOPES: "hooks,notifications,agent",
         },
         remainOnExit: true,
       });
@@ -338,7 +338,7 @@ test.skipIf(!tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: notificationEnv(fixture.home, gateway, tracePath),
         stderrPath,

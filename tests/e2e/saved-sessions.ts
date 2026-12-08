@@ -21,7 +21,7 @@ export type SavedSession = {
 export async function savedSession(home: string, id: string): Promise<SavedSession> {
   const result = await runFx(["session", "--id", id, "--json"], {
     cwd: home,
-    env: { HOME: home, FX_SOUND: "0" },
+    env: { HOME: home, JUNKET_SOUND: "0" },
   });
   if (result.code !== 0) throw new Error(`fx session --id ${id} exited ${result.code}: ${result.stderr}`);
   return JSON.parse(result.stdout);
@@ -29,7 +29,7 @@ export async function savedSession(home: string, id: string): Promise<SavedSessi
 
 /// The folder holding every saved session.
 export function storeRoot(home: string): string {
-  return join(home, ".fx", "sessions", "v2");
+  return join(home, ".junket", "sessions", "v2");
 }
 
 /// One session's folder.
@@ -355,7 +355,7 @@ export function savedToolResults(history: any[]): any[] {
 const V1_FIXTURES = join(import.meta.dirname, "..", "fixtures", "v1-sessions");
 
 /// Copies the first `count` sessions an older fx (v0.0.14) saved for fixture
-/// `kind` (`tests/fixtures/v1-sessions/generate.ts`) into `home`'s `~/.fx`,
+/// `kind` (`tests/fixtures/v1-sessions/generate.ts`) into `home`'s `~/.junket`,
 /// private as that release left them, and returns their ids. With
 /// `workspace`, each copy is saved there instead, so the latest session of
 /// that workspace can be resumed.
@@ -363,7 +363,7 @@ export function copyV1Fixture(home: string, kind: string, count = 1, workspace?:
   const manifest = JSON.parse(readFileSync(join(V1_FIXTURES, "manifest.json"), "utf8"));
   const ids: string[] = manifest.kinds[kind].slice(0, count);
   expect(ids).toHaveLength(count);
-  const sessions = join(home, ".fx", "sessions");
+  const sessions = join(home, ".junket", "sessions");
   mkdirSync(sessions, { recursive: true, mode: 0o700 });
   for (const id of ids) {
     const to = join(sessions, id);

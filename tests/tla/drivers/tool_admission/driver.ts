@@ -220,18 +220,18 @@ async function runTurn(helpers: any, scratch: string, turnId: string, turnCases:
   try {
     const started = performance.now();
     // A TTY call needs a saved session, so every turn saves one in its own
-    // FX_HOME.
+    // JUNKET_HOME.
     const child = Bun.spawn([binary, "ask", "--auto", "--quiet", "Run the shell calls."], {
       cwd: workspace,
       env: testEnvironment({
         HOME: home,
         PATH: "/usr/bin:/bin",
-        FX_HOME: fxHome,
+        JUNKET_HOME: fxHome,
         AI_GATEWAY_API_KEY: "fake-command-environment-driver-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
         NO_COLOR: "1",
       }),
       stdin: "ignore",

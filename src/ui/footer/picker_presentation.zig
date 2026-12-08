@@ -1806,7 +1806,7 @@ test "mixed slash completion uses skill relevance order" {
         .{
             .name = "metadata-first",
             .description = "zig workflow",
-            .path = "/tmp/.fx/skills/metadata-first",
+            .path = "/tmp/.junket/skills/metadata-first",
             .source = .global_fx,
         },
         .{
@@ -2671,7 +2671,7 @@ test "api key stage renders only a bounded mask and the configured backend label
     var field = try composeAuthPickerRow(alloc, view, 1, 4, 80);
     defer field.deinit(alloc);
     try std.testing.expectEqual(@as(usize, 9), std.mem.count(u8, field.items, "•"));
-    try std.testing.expect(std.mem.find(u8, field.items, "FX_API_KEY_RENDER_SENTINEL") == null);
+    try std.testing.expect(std.mem.find(u8, field.items, "JUNKET_API_KEY_RENDER_SENTINEL") == null);
 
     var backend = try composeAuthPickerRow(alloc, view, 3, 4, 80);
     defer backend.deinit(alloc);

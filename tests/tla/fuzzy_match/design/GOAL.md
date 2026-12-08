@@ -137,6 +137,6 @@ Every item passes for the exact commit that ships.
 
 1. `tests/tla/fuzzy_match/check.sh` exits 0 with every stage enabled.
 2. `zig fmt --check src/`, `zig build`, and `zig build test` exit 0.
-3. The E2E files that cover the changed surfaces pass with `FX_SOUND=0`.
+3. The E2E files that cover the changed surfaces pass with `JUNKET_SOUND=0`.
 4. The built `./zig-out/bin/fx` shows the fuzzy matches in the Models menu, the `/` menu, the skills menu, `/resume`, `/mcp`, `/help`, and `/settings`, with clean stderr.
 5. `tests/tla/README.md` lists `fuzzy_match/`.

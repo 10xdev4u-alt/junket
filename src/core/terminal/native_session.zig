@@ -891,7 +891,7 @@ const SupportedRegistry = struct {
             return;
         }
 
-        if (cancellationOpenFails(io_mod.getenv("FX_TEST_TERMINAL_FAIL_CANCELLATION_OPEN"))) {
+        if (cancellationOpenFails(io_mod.getenv("JUNKET_TEST_TERMINAL_FAIL_CANCELLATION_OPEN"))) {
             return error.InjectedCancellationOpenFailure;
         }
         const durable = try self.profile.open_terminal(session_id);
@@ -3052,7 +3052,7 @@ const Session = struct {
 
     fn commitStartupBoundary(self: *Session) void {
         if (self.command != null) {
-            maybeDelayForTest("FX_TEST_TERMINAL_COMMAND_BOUNDARY_DELAY_MS");
+            maybeDelayForTest("JUNKET_TEST_TERMINAL_COMMAND_BOUNDARY_DELAY_MS");
         }
         const zio = io_mod.getIo();
         self.mutex.lockUncancelable(zio);
@@ -3426,8 +3426,8 @@ fn writeAction(
     defer session.write_mutex.unlock(zio);
     if (cancelled.load(.acquire)) return error.Cancelled;
     if (request.lease == .use) {
-        signalTestBarrier("FX_TEST_TERMINAL_WRITE_BARRIER_PATH");
-        maybeDelayForTest("FX_TEST_TERMINAL_WRITE_DELAY_MS");
+        signalTestBarrier("JUNKET_TEST_TERMINAL_WRITE_BARRIER_PATH");
+        maybeDelayForTest("JUNKET_TEST_TERMINAL_WRITE_DELAY_MS");
     }
 
     const authorization = switch (request.lease) {
@@ -3768,7 +3768,7 @@ test "a terminal signal whose scan skipped an unreadable process still completes
     try std.testing.expect(terminalSignalCompleted(delivery, .delivered));
 }
 
-/// Whether `raw`, the value of `FX_TEST_TERMINAL_FAIL_CANCELLATION_OPEN`,
+/// Whether `raw`, the value of `JUNKET_TEST_TERMINAL_FAIL_CANCELLATION_OPEN`,
 /// makes the next cancellation fail to open its session. Only an on value such
 /// as `1` turns it on.
 fn cancellationOpenFails(raw: ?[]const u8) bool {
@@ -3776,7 +3776,7 @@ fn cancellationOpenFails(raw: ?[]const u8) bool {
 }
 
 fn failSignalStageForTest(stage: []const u8) bool {
-    const requested = io_mod.getenv("FX_TEST_TERMINAL_FAIL_SIGNAL_STAGE") orelse
+    const requested = io_mod.getenv("JUNKET_TEST_TERMINAL_FAIL_SIGNAL_STAGE") orelse
         return false;
     return std.mem.eql(u8, requested, stage);
 }
@@ -4107,7 +4107,7 @@ fn controlMain(session: *Session) void {
         session.output_thread = null;
     }
 
-    maybeDelayForTest("FX_TEST_TERMINAL_BACKEND_CLEANUP_DELAY_MS");
+    maybeDelayForTest("JUNKET_TEST_TERMINAL_BACKEND_CLEANUP_DELAY_MS");
 
     const zio = io_mod.getIo();
     session.write_mutex.lockUncancelable(zio);
@@ -4499,7 +4499,7 @@ const TestDurableFixture = struct {
             .{ .iterate = true, .follow_symlinks = false },
         ) };
         defer root.close();
-        var fx = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".fx");
+        var fx = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".junket");
         defer fx.close();
         var sessions = try io_mod.openOrCreateVerifiedPrivateDir(&fx, "sessions");
         defer sessions.close();

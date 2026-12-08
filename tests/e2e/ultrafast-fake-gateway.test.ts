@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { LineQueue } from "./line-queue";
 import {
   fakeGatewayFinalText,
@@ -92,7 +92,7 @@ function solCatalogModel() {
 
 function writeProfileSettings(root: IsolatedRoot, settings: Record<string, unknown>) {
   writeFileSync(
-    join(root.home, ".fx", "settings.json"),
+    join(root.home, ".junket", "settings.json"),
     `${JSON.stringify({ session_titles: false, ...settings })}\n`,
     { mode: 0o600 },
   );
@@ -102,7 +102,7 @@ function createIsolatedRoot(settings: Record<string, unknown> = {}): IsolatedRoo
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-ultrafast-e2e-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   const isolated = { root, home, workspace: realpathSync(workspace) };
   writeProfileSettings(isolated, settings);
@@ -118,19 +118,19 @@ function fakeGatewayEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "ultrafast-fake-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_PROVIDER: "gateway",
-    FX_MODEL: ULTRA_MODEL,
-    FX_FAST: undefined,
-    FX_ULTRAFAST: undefined,
-    FX_PERMISSION_MODE: undefined,
-    FX_FIRST_CALL_TOOL_CHOICE: undefined,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_PROVIDER: "gateway",
+    JUNKET_MODEL: ULTRA_MODEL,
+    JUNKET_FAST: undefined,
+    JUNKET_ULTRAFAST: undefined,
+    JUNKET_PERMISSION_MODE: undefined,
+    JUNKET_FIRST_CALL_TOOL_CHOICE: undefined,
     ...extra,
   };
 }
@@ -235,7 +235,7 @@ class AcpClient {
         (entry): entry is [string, string] => entry[1] !== undefined,
       ),
     );
-    return new AcpClient(nodeSpawn(FX_BIN, ["acp", ...args], {
+    return new AcpClient(nodeSpawn(JUNKET_BIN, ["acp", ...args], {
       cwd,
       env: processEnv,
       stdio: ["pipe", "pipe", "pipe"],
@@ -349,25 +349,25 @@ describe("ultrafast fake Gateway", () => {
           args: [],
           ultrafast: true,
         },
-        { name: "environment on", settings: {}, extraEnv: { FX_ULTRAFAST: "1" }, args: [], ultrafast: true },
+        { name: "environment on", settings: {}, extraEnv: { JUNKET_ULTRAFAST: "1" }, args: [], ultrafast: true },
         {
           name: "environment off",
           settings: { ultrafast_mode: true },
-          extraEnv: { FX_ULTRAFAST: "0" },
+          extraEnv: { JUNKET_ULTRAFAST: "0" },
           args: [],
           ultrafast: false,
         },
         {
           name: "CLI on overrides environment off",
           settings: { ultrafast_mode: false },
-          extraEnv: { FX_ULTRAFAST: "0" },
+          extraEnv: { JUNKET_ULTRAFAST: "0" },
           args: ["--ultrafast"],
           ultrafast: true,
         },
         {
           name: "CLI off overrides environment and profile on",
           settings: { ultrafast_mode: true },
-          extraEnv: { FX_ULTRAFAST: "1" },
+          extraEnv: { JUNKET_ULTRAFAST: "1" },
           args: ["--no-ultrafast"],
           ultrafast: false,
         },
@@ -387,7 +387,7 @@ describe("ultrafast fake Gateway", () => {
         },
         { name: "workspace on", settings: { ultrafast_mode: false }, workspace: true, extraEnv: {}, args: [], ultrafast: true },
         { name: "workspace off", settings: { ultrafast_mode: true }, workspace: false, extraEnv: {}, args: [], ultrafast: false },
-        { name: "environment overrides workspace", settings: { ultrafast_mode: false }, workspace: true, extraEnv: { FX_ULTRAFAST: "0" }, args: [], ultrafast: false },
+        { name: "environment overrides workspace", settings: { ultrafast_mode: false }, workspace: true, extraEnv: { JUNKET_ULTRAFAST: "0" }, args: [], ultrafast: false },
       ];
 
       for (const scenario of cases) {
@@ -398,7 +398,7 @@ describe("ultrafast fake Gateway", () => {
             workspaces: { [root.workspace]: { ultrafast_mode: scenario.workspace } },
           });
         }
-        const settingsPath = join(root.home, ".fx", "settings.json");
+        const settingsPath = join(root.home, ".junket", "settings.json");
         const settingsBefore = readFileSync(settingsPath, "utf8");
         const gateway = startFakeGateway(
           [finishWithServiceTier(`response for ${scenario.name}`, scenario.ultrafast ? "ultrafast" : "standard")],
@@ -430,7 +430,7 @@ describe("ultrafast fake Gateway", () => {
   );
 
   test(
-    "rejects an invalid FX_ULTRAFAST value before any completion POST",
+    "rejects an invalid JUNKET_ULTRAFAST value before any completion POST",
     async () => {
       const root = createIsolatedRoot({ ultrafast_mode: true });
       const gateway = startFakeGateway([], { models: [ultrafastCatalogModel()] });
@@ -439,7 +439,7 @@ describe("ultrafast fake Gateway", () => {
           ["ask", "--auto", "--json", "--no-save", "Invalid overrides must not spend."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway, { FX_ULTRAFAST: "paid" }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_ULTRAFAST: "paid" }),
             timeoutMs: TIMEOUT,
           },
         );
@@ -509,7 +509,7 @@ describe("ultrafast fake Gateway", () => {
         { models: [ultrafastCatalogModel()] },
       );
       try {
-        const env = fakeGatewayEnv(root, gateway, { FX_MODEL: undefined });
+        const env = fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined });
         const saved = await runFx(
           ["ask", "--auto", "--json", "Save the paid-tier preference."],
           { cwd: root.workspace, env, timeoutMs: TIMEOUT },
@@ -542,7 +542,7 @@ describe("ultrafast fake Gateway", () => {
         expect(disabledResume.stderr).toBe("");
         expect(gateway.requests).toHaveLength(3);
         expectStandardRequest(gateway.requests[2]!.body);
-        expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+        expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
           .toMatchObject({ ultrafast_mode: false, models: { gateway: ULTRA_MODEL } });
       } finally {
         gateway.stop();
@@ -553,13 +553,13 @@ describe("ultrafast fake Gateway", () => {
   );
 
   test(
-    "an --ultrafast flag stays its session's choice on a later resume, and FX_ULTRAFAST does not",
+    "an --ultrafast flag stays its session's choice on a later resume, and JUNKET_ULTRAFAST does not",
     async () => {
       // A flag is the person's choice for the session, so a resume with no
       // flag keeps it; an environment value applies only to its own run.
       for (const scenario of [
         { name: "CLI", args: ["--ultrafast"], env: {}, resumeUltrafast: true },
-        { name: "environment", args: [], env: { FX_ULTRAFAST: "1" }, resumeUltrafast: false },
+        { name: "environment", args: [], env: { JUNKET_ULTRAFAST: "1" }, resumeUltrafast: false },
       ]) {
         const root = createIsolatedRoot({
           ultrafast_mode: false,
@@ -579,7 +579,7 @@ describe("ultrafast fake Gateway", () => {
             ["ask", "--auto", "--json", ...scenario.args, "Use a process-only Ultra override."],
             {
               cwd: root.workspace,
-              env: fakeGatewayEnv(root, gateway, { FX_MODEL: undefined, ...scenario.env }),
+              env: fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined, ...scenario.env }),
               timeoutMs: TIMEOUT,
             },
           );
@@ -593,7 +593,7 @@ describe("ultrafast fake Gateway", () => {
             ["ask", "--auto", "--json", "--resume", sessionId, "Resume without process overrides."],
             {
               cwd: root.workspace,
-              env: fakeGatewayEnv(root, gateway, { FX_MODEL: undefined }),
+              env: fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined }),
               timeoutMs: TIMEOUT,
             },
           );
@@ -603,7 +603,7 @@ describe("ultrafast fake Gateway", () => {
           if (scenario.resumeUltrafast) expectUltrafastRequest(gateway.requests[1]!.body);
           else expectStandardRequest(gateway.requests[1]!.body);
           // The profile's own setting stays as it was either way.
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: false, models: { gateway: ULTRA_MODEL } });
         } finally {
           gateway.stop();
@@ -627,7 +627,7 @@ describe("ultrafast fake Gateway", () => {
           ["ask", "--auto", "--json", "--no-save", "--ultrafast", "Use eligible Sol."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway, { FX_MODEL: SOL_MODEL }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_MODEL: SOL_MODEL }),
             timeoutMs: TIMEOUT,
           },
         );
@@ -664,7 +664,7 @@ describe("ultrafast fake Gateway", () => {
         const root = createIsolatedRoot();
         const gateway = startFakeGateway([], { models: scenario.models });
         try {
-          const env = fakeGatewayEnv(root, gateway, { FX_MODEL: scenario.model });
+          const env = fakeGatewayEnv(root, gateway, { JUNKET_MODEL: scenario.model });
           const result = await runFx(
             ["ask", "--auto", "--json", "--no-save", "--ultrafast", "Attempt premium routing."],
             { cwd: root.workspace, env, timeoutMs: TIMEOUT },
@@ -721,7 +721,7 @@ describe("ultrafast fake Gateway", () => {
       const gateway = startFakeGateway([], { models: [solCatalogModel()] });
       const client = AcpClient.create(
         root.workspace,
-        fakeGatewayEnv(root, gateway, { FX_MODEL: SOL_MODEL }),
+        fakeGatewayEnv(root, gateway, { JUNKET_MODEL: SOL_MODEL }),
       );
       try {
         const sessionId = await startAcpSession(client);
@@ -792,9 +792,9 @@ describe("ultrafast fake Gateway", () => {
     async () => {
       for (const scenario of [
         { name: "profile", settings: { ultrafast_mode: true }, env: {}, args: [], ultrafast: true },
-        { name: "environment", settings: { ultrafast_mode: false }, env: { FX_ULTRAFAST: "1" }, args: [], ultrafast: true },
-        { name: "CLI enable", settings: { ultrafast_mode: false }, env: { FX_ULTRAFAST: "0" }, args: ["--ultrafast"], ultrafast: true },
-        { name: "CLI disable", settings: { ultrafast_mode: true }, env: { FX_ULTRAFAST: "1" }, args: ["--no-ultrafast"], ultrafast: false },
+        { name: "environment", settings: { ultrafast_mode: false }, env: { JUNKET_ULTRAFAST: "1" }, args: [], ultrafast: true },
+        { name: "CLI enable", settings: { ultrafast_mode: false }, env: { JUNKET_ULTRAFAST: "0" }, args: ["--ultrafast"], ultrafast: true },
+        { name: "CLI disable", settings: { ultrafast_mode: true }, env: { JUNKET_ULTRAFAST: "1" }, args: ["--no-ultrafast"], ultrafast: false },
       ]) {
         const root = createIsolatedRoot(scenario.settings);
         const gateway = startFakeGateway(
@@ -814,7 +814,7 @@ describe("ultrafast fake Gateway", () => {
           expect(gateway.requests).toHaveLength(1);
           if (scenario.ultrafast) expectUltrafastRequest(gateway.requests[0]!.body);
           else expectStandardRequest(gateway.requests[0]!.body);
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject(scenario.settings);
         } finally {
           try {
@@ -841,7 +841,7 @@ describe("ultrafast fake Gateway", () => {
         ],
         { models: [ultrafastCatalogModel()] },
       );
-      const env = fakeGatewayEnv(root, gateway, { FX_MODEL: undefined });
+      const env = fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined });
       let client = AcpClient.create(root.workspace, env);
       try {
         const sessionId = await startAcpSession(client);
@@ -887,7 +887,7 @@ describe("ultrafast fake Gateway", () => {
         expect(JSON.stringify(standard)).toContain("ACP resumed standard");
         expect(gateway.requests).toHaveLength(3);
         expectStandardRequest(gateway.requests[2]!.body);
-        expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+        expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
           .toMatchObject({ ultrafast_mode: true });
       } finally {
         try {
@@ -982,7 +982,7 @@ describe("ultrafast fake Gateway", () => {
         return finishWithServiceTier(`ULTRA_PARENT_${round}`, tier);
       }, { models: [ultrafastCatalogModel()] });
       try {
-        const env = fakeGatewayEnv(root, gateway, { FX_MODEL: undefined });
+        const env = fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined });
         let sessionId: string | undefined;
         for (const current of [1, 2, 3]) {
           round = current;
@@ -1023,7 +1023,7 @@ describe("ultrafast fake Gateway", () => {
         const spawned = log.filter((line) => line.kind === "child_spawned");
         expect(spawned).toHaveLength(3);
         expect(new Set(spawned.map((line) => line.child)).size).toBe(1);
-        expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+        expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
           .toMatchObject({ ultrafast_mode: true });
       } finally {
         gateway.stop();
@@ -1050,11 +1050,11 @@ describe("ultrafast fake Gateway", () => {
           let session: TmuxSession | null = null;
           try {
             session = await TmuxSession.create({
-              cmd: `"${FX_BIN}" ${scenario.flag}`,
+              cmd: `"${JUNKET_BIN}" ${scenario.flag}`,
               cwd: root.workspace,
               isolated: true,
               stderrPath,
-              env: fakeGatewayEnv(root, gateway, { FX_ULTRAFAST: scenario.env, COLORTERM: "truecolor" }),
+              env: fakeGatewayEnv(root, gateway, { JUNKET_ULTRAFAST: scenario.env, COLORTERM: "truecolor" }),
             });
             await session.waitForComposer(TIMEOUT);
             await waitForGatewayModelCatalog(gateway);
@@ -1070,7 +1070,7 @@ describe("ultrafast fake Gateway", () => {
             expect(gateway.requests).toHaveLength(1);
             if (scenario.ultrafast) expectUltrafastRequest(gateway.requests[0]!.body);
             else expectStandardRequest(gateway.requests[0]!.body);
-            expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+            expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
               .toMatchObject({ ultrafast_mode: scenario.profile });
             expect(session.paneStatus()).toEqual({ dead: false, status: null });
             await session.sendText("/quit");
@@ -1100,7 +1100,7 @@ describe("ultrafast fake Gateway", () => {
           { models: [ultrafastCatalogModel()] },
         );
         const stderrPath = join(root.root, "stderr.txt");
-        const env = fakeGatewayEnv(root, gateway, { FX_MODEL: undefined });
+        const env = fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined });
         let session: TmuxSession | null = null;
         try {
           session = await TmuxSession.create({ cwd: root.workspace, isolated: true, stderrPath, env });
@@ -1110,7 +1110,7 @@ describe("ultrafast fake Gateway", () => {
           await session.waitForText("←→ change", TIMEOUT);
           await session.sendLiteral("ultra");
           await session.waitForPane((pane) => /Ultrafast mode\s+off\s+on/.test(pane), TIMEOUT);
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: false });
           expect(gateway.requests).toEqual([]);
           await session.sendKeys("Right");
@@ -1118,7 +1118,7 @@ describe("ultrafast fake Gateway", () => {
             (pane) => /Ultrafast mode\s+off\s+on/.test(pane) && pane.includes("* ultrafast: requested on"),
             TIMEOUT,
           );
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: true });
           await session.sendKeys("Escape");
           await session.waitForPane((pane) => hasEmptyComposer(pane) && !pane.includes("←→ change"), TIMEOUT);
@@ -1146,14 +1146,14 @@ describe("ultrafast fake Gateway", () => {
           await session.waitForText("←→ change", TIMEOUT);
           await session.sendLiteral("ultra");
           await session.waitForPane((pane) => /Ultrafast mode\s+off\s+on/.test(pane), TIMEOUT);
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: true });
           await session.sendKeys("Left");
           await session.waitForPane(
             (pane) => /Ultrafast mode\s+off\s+on/.test(pane) && pane.includes("* ultrafast: requested off"),
             TIMEOUT,
           );
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: false });
           await session.sendKeys("Escape");
           await session.waitForPane((pane) => hasEmptyComposer(pane) && !pane.includes("←→ change"), TIMEOUT);
@@ -1193,7 +1193,7 @@ describe("ultrafast fake Gateway", () => {
             cwd: root.workspace,
             isolated: true,
             stderrPath,
-            env: fakeGatewayEnv(root, gateway, { FX_THEME: theme, COLORTERM: "truecolor" }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_THEME: theme, COLORTERM: "truecolor" }),
           });
           await session.waitForComposer(TIMEOUT);
           await waitForGatewayModelCatalog(gateway);
@@ -1222,7 +1222,7 @@ describe("ultrafast fake Gateway", () => {
           await session.waitForText("gpt-6-astra · xhigh · ⚡︎", TIMEOUT);
           expect(await session.capturePaneEscapes()).toContain("\x1b[38;2;255;204;0m⚡︎");
           expect((await session.captureFullScrollback()).replace(/\s+/g, " ")).toContain(switched);
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: true, models: { gateway: ULTRA_MODEL }, effort: "xhigh" });
           expect(gateway.requests).toEqual([]);
           await session.sendText("Return the model picker marker.");
@@ -1255,7 +1255,7 @@ describe("ultrafast fake Gateway", () => {
     test(
       "on, off, and status use the live slash command and persist the request",
       async () => {
-        // The saved model, not FX_MODEL: a run's model keeps the change to the run.
+        // The saved model, not JUNKET_MODEL: a run's model keeps the change to the run.
         const root = createIsolatedRoot({ models: { gateway: ULTRA_MODEL } });
         const gateway = startFakeGateway([], { models: [ultrafastCatalogModel()] });
         const stderrPath = join(root.root, "stderr.txt");
@@ -1265,7 +1265,7 @@ describe("ultrafast fake Gateway", () => {
             cwd: root.workspace,
             isolated: true,
             stderrPath,
-            env: fakeGatewayEnv(root, gateway, { FX_MODEL: undefined, FX_PROVIDER: undefined }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined, JUNKET_PROVIDER: undefined }),
           });
           await session.waitForComposer(TIMEOUT);
           await waitForGatewayModelCatalog(gateway);
@@ -1276,12 +1276,12 @@ describe("ultrafast fake Gateway", () => {
           await session.waitForText("requested on", TIMEOUT);
           await session.sendText("/ultrafast status");
           await session.waitForText("requested: on", TIMEOUT);
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: true });
 
           await session.sendText("/ultrafast off");
           await session.waitForText("requested off", TIMEOUT);
-          expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")))
+          expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")))
             .toMatchObject({ ultrafast_mode: false });
           expect(session.paneStatus()).toEqual({ dead: false, status: null });
           expect(gateway.requests).toEqual([]);
@@ -1310,7 +1310,7 @@ describe("ultrafast fake Gateway", () => {
             cwd: root.workspace,
             isolated: true,
             stderrPath,
-            env: fakeGatewayEnv(root, gateway, { FX_MODEL: undefined, FX_PROVIDER: undefined }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined, JUNKET_PROVIDER: undefined }),
           });
           await session.waitForComposer(TIMEOUT);
           await waitForGatewayModelCatalog(gateway);
@@ -1343,7 +1343,7 @@ describe("ultrafast fake Gateway", () => {
       async () => {
         const offRouteModel = "partner/gpt-6-astra";
         const root = createIsolatedRoot({ models: { gateway: offRouteModel } });
-        const settingsPath = join(root.home, ".fx", "settings.json");
+        const settingsPath = join(root.home, ".junket", "settings.json");
         const settingsBefore = readFileSync(settingsPath, "utf8");
         const gateway = startFakeGateway([], { models: [{ ...ultrafastCatalogModel(), id: offRouteModel }] });
         const stderrPath = join(root.root, "stderr.txt");
@@ -1353,7 +1353,7 @@ describe("ultrafast fake Gateway", () => {
             cwd: root.workspace,
             isolated: true,
             stderrPath,
-            env: fakeGatewayEnv(root, gateway, { FX_MODEL: undefined, FX_PROVIDER: undefined }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined, JUNKET_PROVIDER: undefined }),
           });
           await session.waitForComposer(TIMEOUT);
           await waitForGatewayModelCatalog(gateway);
@@ -1424,7 +1424,7 @@ describe("ultrafast fake Gateway", () => {
     );
 
     test(
-      "/ultrafast under FX_MODEL changes the run without saving it",
+      "/ultrafast under JUNKET_MODEL changes the run without saving it",
       async () => {
         const root = createIsolatedRoot();
         const gateway = startFakeGateway([], { models: [ultrafastCatalogModel()] });
@@ -1445,7 +1445,7 @@ describe("ultrafast fake Gateway", () => {
           await session.sendText("/ultrafast status");
           await session.waitForText("requested: on", TIMEOUT);
           // Ultrafast is saved with its model, so neither outlives this run.
-          const settings = JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8"));
+          const settings = JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8"));
           expect(settings).not.toHaveProperty("ultrafast_mode");
           expect(settings).not.toHaveProperty("models");
           await session.sendText("/quit");
@@ -1478,7 +1478,7 @@ describe("ultrafast fake Gateway", () => {
             height: 20,
             minimumHistoryLines: 320,
             stderrPath,
-            env: fakeGatewayEnv(root, gateway, { FX_ULTRAFAST: "1" }),
+            env: fakeGatewayEnv(root, gateway, { JUNKET_ULTRAFAST: "1" }),
           });
           await session.waitForComposer(TIMEOUT);
           await waitForGatewayModelCatalog(gateway);
@@ -1681,7 +1681,7 @@ function writeSubscriptionLogin(root: IsolatedRoot, provider: SubscriptionProvid
       expires_at_ms: expiresAtMs,
       account_id: "acct_grok_fast_e2e",
     };
-  const authPath = join(root.home, ".fx", provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json");
+  const authPath = join(root.home, ".junket", provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json");
   writeFileSync(authPath, `${JSON.stringify(login)}\n`, { mode: 0o600 });
 }
 
@@ -1723,20 +1723,20 @@ function startSubscriptionGateway(
   const base = `http://127.0.0.1:${server.port}`;
   const env = provider === "codex"
     ? {
-      FX_PROVIDER: "codex",
-      FX_MODEL: model,
-      FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
-      FX_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
+      JUNKET_PROVIDER: "codex",
+      JUNKET_MODEL: model,
+      JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
     }
     : {
-      FX_PROVIDER: "grok",
-      FX_MODEL: model,
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
-      FX_TEST_GROK_TOKEN_URL: `${base}/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
+      JUNKET_PROVIDER: "grok",
+      JUNKET_MODEL: model,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
     };
   return { catalogRequests, chatRequests, env, stop: () => server.stop(true) };
 }
@@ -1755,13 +1755,13 @@ function subscriptionEnv(root: IsolatedRoot, gateway: SubscriptionGateway) {
     HOME: root.home,
     AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0",
-    FX_FAST: undefined,
-    FX_ULTRAFAST: undefined,
-    FX_PERMISSION_MODE: undefined,
-    FX_FIRST_CALL_TOOL_CHOICE: undefined,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_FAST: undefined,
+    JUNKET_ULTRAFAST: undefined,
+    JUNKET_PERMISSION_MODE: undefined,
+    JUNKET_FIRST_CALL_TOOL_CHOICE: undefined,
     ...gateway.env,
   };
 }
@@ -1886,19 +1886,19 @@ describe.skipIf(TMUX_SKIP)("interactive /fast for Codex, Grok, and Google catalo
           env: {
             HOME: root.home,
             GEMINI_API_KEY: GOOGLE_TEST_API_KEY,
-            FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${google.port}`,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_SOUND: "0",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_E2E_DISABLE_DOTENV: "1",
+            JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${google.port}`,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_SOUND: "0",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_E2E_DISABLE_DOTENV: "1",
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: undefined,
-            FX_GATEWAY_CHAT_URL: undefined,
-            FX_PROVIDER: "google",
-            FX_MODEL: GOOGLE_FAST_MODEL,
-            FX_FAST: undefined,
-            FX_ULTRAFAST: undefined,
+            JUNKET_GATEWAY_BASE_URL: undefined,
+            JUNKET_GATEWAY_CHAT_URL: undefined,
+            JUNKET_PROVIDER: "google",
+            JUNKET_MODEL: GOOGLE_FAST_MODEL,
+            JUNKET_FAST: undefined,
+            JUNKET_ULTRAFAST: undefined,
           },
         });
         await session.waitForComposer(TIMEOUT);
@@ -2012,7 +2012,7 @@ describe("ACP speed options", () => {
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([fakeGatewayFinalText("standard answer")], { models: speedCatalog() });
-      const client = AcpClient.create(root.workspace, fakeGatewayEnv(root, gateway, { FX_MODEL: PLAIN_MODEL }));
+      const client = AcpClient.create(root.workspace, fakeGatewayEnv(root, gateway, { JUNKET_MODEL: PLAIN_MODEL }));
       try {
         const sessionId = await startAcpSession(client);
         const fast = await client.request("session/set_config_option", { sessionId, configId: "fast", value: "true" }, 3);
@@ -2076,7 +2076,7 @@ describe("ACP speed options", () => {
         [fakeGatewayFinalText("saved fast"), fakeGatewayFinalText("resumed fast"), fakeGatewayFinalText("resumed standard")],
         { models: speedCatalog() },
       );
-      const env = fakeGatewayEnv(root, gateway, { FX_MODEL: undefined });
+      const env = fakeGatewayEnv(root, gateway, { JUNKET_MODEL: undefined });
       let client = AcpClient.create(root.workspace, env);
       try {
         const sessionId = await startAcpSession(client);

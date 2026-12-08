@@ -7,7 +7,7 @@ import { createConfiguredProviderFixture } from "./fixtures/chat-completions";
 import { stdoutFrames } from "./render-lab/tape";
 
 // The shared tmux helper imports eval helpers; do not load repository dotenv files.
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewaySse, startFakeGateway, tmuxAvailable,
   turnSettled,
   hasEmptyComposer,
@@ -109,11 +109,11 @@ function setup(responses: (Response | ((body: string) => Response | Promise<Resp
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-full-detail-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0",
   };
   const cleanup = () => {
     gateway.stop();
@@ -453,7 +453,7 @@ describe("Ctrl+O full detail", () => {
     const env = setup([unavailable]);
     // A skill with an empty name: `/skills` skips it with a warning that
     // shows only in Ctrl+O.
-    const skill = join(env.workspace, ".fx", "skills", "broken-skill");
+    const skill = join(env.workspace, ".junket", "skills", "broken-skill");
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, "SKILL.md"), "---\nname: \"\"\n---\nbody\n");
     let session: Session | undefined;
@@ -507,7 +507,7 @@ describe("Ctrl+O full detail", () => {
     try {
       // With color the detail rows are gray, so fx writes their spaces too;
       // without it, a space at a row's end is never written on any build.
-      session = await start(shellQuote(binary), env.workspace, { ...env.env, NO_COLOR: undefined, FX_RECORD: tapePath });
+      session = await start(shellQuote(binary), env.workspace, { ...env.env, NO_COLOR: undefined, JUNKET_RECORD: tapePath });
       await ask(session, "Answer without an ID", "Answered without an ID.");
       // At 11 columns a detail row has 7 columns after its 4-column indent.
       // "gen ID " fills them, and "returned" is longer than any row, so the

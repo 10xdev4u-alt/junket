@@ -5274,9 +5274,9 @@ const full_transcript_snapshot_clone_max_bytes: usize = 8 * 1024 * 1024;
 /// owed above the live view, so a key waits for at most one such frame
 /// (`tests/tla/flow_ledger/FlowLedger.tla` FrameBudget).
 pub const history_bytes_per_frame: usize = 128 * 1024;
-/// The smallest per-frame history budget `FX_TEST_HISTORY_SLICE_BYTES` may set.
+/// The smallest per-frame history budget `JUNKET_TEST_HISTORY_SLICE_BYTES` may set.
 pub const min_test_history_bytes_per_frame: usize = 256;
-const history_slice_bytes_env = "FX_TEST_HISTORY_SLICE_BYTES";
+const history_slice_bytes_env = "JUNKET_TEST_HISTORY_SLICE_BYTES";
 
 /// Returns `history_bytes_per_frame`, or `value` parsed as base-10 bytes
 /// and clamped to `[min_test_history_bytes_per_frame, history_bytes_per_frame]`.
@@ -5887,7 +5887,7 @@ pub const TranscriptRuntime = struct {
     /// (`tests/tla/flow_ledger/FlowLedger.tla` SessionSwitch).
     installed_flow_unwritten: bool = false,
     /// The most history bytes one frame writes while rows are owed. Null uses
-    /// `FX_TEST_HISTORY_SLICE_BYTES` (resolved once on viewport init) or
+    /// `JUNKET_TEST_HISTORY_SLICE_BYTES` (resolved once on viewport init) or
     /// `history_bytes_per_frame`. Tests may assign it directly so a short
     /// history takes many slices.
     history_slice_bytes: ?usize = null,
@@ -5918,7 +5918,7 @@ pub const TranscriptRuntime = struct {
     last_paint_bottom_reserved_rows: u16 = 0,
     replaceable_row: u16 = 1,
     /// In-process terminal shadow used as the previous state for cell diffs.
-    /// Bootstrap enables it unconditionally; FX_TRACE dumps it at synchronized
+    /// Bootstrap enables it unconditionally; JUNKET_TRACE dumps it at synchronized
     /// update boundaries.
     shadow_vt: ?*vt_emulator.Grid = null,
     shadow_vt_alloc: ?Allocator = null,
@@ -17609,7 +17609,7 @@ test "staged assistant tail FIFO applies matching id and frees older staged entr
     try std.testing.expectEqual(@as(usize, 0), runtime.staged_assistant_tails.items.len);
 }
 
-test "historySliceBytesFromValue parses and clamps FX_TEST_HISTORY_SLICE_BYTES" {
+test "historySliceBytesFromValue parses and clamps JUNKET_TEST_HISTORY_SLICE_BYTES" {
     try std.testing.expectEqual(history_bytes_per_frame, historySliceBytesFromValue(null));
     try std.testing.expectEqual(history_bytes_per_frame, historySliceBytesFromValue(""));
     try std.testing.expectEqual(history_bytes_per_frame, historySliceBytesFromValue("not-a-number"));
@@ -17628,7 +17628,7 @@ test "historySliceBytesFromValue parses and clamps FX_TEST_HISTORY_SLICE_BYTES" 
     try std.testing.expectEqual(history_bytes_per_frame, historySliceBytesFromValue("1048576"));
 }
 
-test "initViewport resolves FX_TEST_HISTORY_SLICE_BYTES once and preserves explicit overrides" {
+test "initViewport resolves JUNKET_TEST_HISTORY_SLICE_BYTES once and preserves explicit overrides" {
     const alloc = std.testing.allocator;
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();

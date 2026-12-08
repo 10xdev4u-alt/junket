@@ -1,4 +1,4 @@
-//! The private sandbox config, `~/.fx/sandbox/config.json`, and the placement
+//! The private sandbox config, `~/.junket/sandbox/config.json`, and the placement
 //! it gives a shell command. The caller reads the file and passes its text and
 //! the home folder. Parsing and deciding are pure: no I/O and no clock.
 const std = @import("std");

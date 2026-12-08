@@ -302,7 +302,7 @@ pub const missing_grok_interactive_credential_message = "Grok needs a subscripti
 pub const missing_google_credential_message = "fx needs a Google login or Gemini API key for this model. Run fx login google, fx login google --api-key, or set GEMINI_API_KEY.";
 pub const google_sign_in_required_message = "Sign in with Google again: run fx login google.";
 pub const google_session_damaged_message = "Your saved Google sign-in is damaged. Run fx login google to sign in again.";
-pub const unreadable_store_message = "fx could not read the stored API key from " ++ stored_key_backend_label ++ ". A key may be saved but unreadable. Set FX_TRACE_LOG for the failing step, or set AI_GATEWAY_API_KEY.";
+pub const unreadable_store_message = "fx could not read the stored API key from " ++ stored_key_backend_label ++ ". A key may be saved but unreadable. Set JUNKET_TRACE_LOG for the failing step, or set AI_GATEWAY_API_KEY.";
 pub const host_managed_auth_message = "Authentication is managed by the host.";
 
 test "public credential guidance spells fx lowercase" {
@@ -1487,7 +1487,7 @@ const CredentialTestEnv = struct {
     /// environment, `HOME` included, is absent for the duration of the test.
     /// The Keychain is force-disabled: it is keyed by service and account, not
     /// by `HOME`, so without this a fixture session written under a tmp HOME
-    /// migrates into the developer's real `FX_OAUTH_SESSION_V1` item and
+    /// migrates into the developer's real `JUNKET_OAUTH_SESSION_V1` item and
     /// destroys their fx login.
     fn install(alloc: std.mem.Allocator, entries: []const [2][]const u8) !*CredentialTestEnv {
         const self = try alloc.create(CredentialTestEnv);
@@ -1498,7 +1498,7 @@ const CredentialTestEnv = struct {
         };
         errdefer self.map.deinit();
 
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         for (entries) |entry| try self.map.put(entry[0], entry[1]);
         io_mod.setEnvironMap(&self.map);
         return self;
@@ -1715,7 +1715,7 @@ test "credential source presence reads metadata without parsing session secrets"
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "");
     defer alloc.free(home);
     const env = try CredentialTestEnv.install(alloc, &.{.{ "HOME", home }});
@@ -1733,7 +1733,7 @@ test "credential source presence reads metadata without parsing session secrets"
         var path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
         const relative_path = try std.mem.print(
             &path_buffer,
-            ".fx/{s}",
+            ".junket/{s}",
             .{case.file_name},
         );
         var file = try tmp.dir.createFile(io_mod.getIo(), relative_path, .{
@@ -1907,7 +1907,7 @@ test "the stored fx login is read as saved, without a refresh" {
 }
 
 /// A HOME holding one saved login file, as another fx would have left it:
-/// `login` written as JSON to `~/.fx/<file_name>`.
+/// `login` written as JSON to `~/.junket/<file_name>`.
 const SavedLoginFixture = struct {
     alloc: std.mem.Allocator,
     tmp: std.testing.TmpDir,
@@ -1920,8 +1920,8 @@ const SavedLoginFixture = struct {
         errdefer tmp.cleanup();
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "");
         errdefer alloc.free(home);
-        try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
-        const auth_path = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", file_name });
+        try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
+        const auth_path = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", file_name });
         errdefer alloc.free(auth_path);
 
         var body: std.Io.Writer.Allocating = .init(alloc);
@@ -2648,9 +2648,9 @@ test "a cancel during a Google plan login refresh ends resolveForProvider as a c
     const env = try CredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
         .{ "GEMINI_API_KEY", "env-gemini-key" },
-        .{ "FX_TEST_GOOGLE_TOKEN_URL", "http://127.0.0.1:1/token" },
-        .{ "FX_TEST_GOOGLE_CLIENT_ID", "test-client-id" },
-        .{ "FX_TEST_GOOGLE_CLIENT_SECRET", "test-client-secret" },
+        .{ "JUNKET_TEST_GOOGLE_TOKEN_URL", "http://127.0.0.1:1/token" },
+        .{ "JUNKET_TEST_GOOGLE_CLIENT_ID", "test-client-id" },
+        .{ "JUNKET_TEST_GOOGLE_CLIENT_SECRET", "test-client-secret" },
     });
     defer env.deinit();
 
@@ -2699,9 +2699,9 @@ test "google provider prefers plan login over GEMINI_API_KEY and never falls bac
     const env = try CredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
         .{ "GEMINI_API_KEY", "env-gemini-key" },
-        .{ "FX_TEST_GOOGLE_TOKEN_URL", "http://127.0.0.1:1/token" },
-        .{ "FX_TEST_GOOGLE_CLIENT_ID", "test-client-id" },
-        .{ "FX_TEST_GOOGLE_CLIENT_SECRET", "test-client-secret" },
+        .{ "JUNKET_TEST_GOOGLE_TOKEN_URL", "http://127.0.0.1:1/token" },
+        .{ "JUNKET_TEST_GOOGLE_CLIENT_ID", "test-client-id" },
+        .{ "JUNKET_TEST_GOOGLE_CLIENT_SECRET", "test-client-secret" },
     });
     defer env.deinit();
 

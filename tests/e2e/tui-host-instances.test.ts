@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN } from "../evals/eval-helpers";
 import { endedLogLines, parseCompleteJsonlLines } from "./saved-sessions";
 import { startFakeIssuer, writeFxLogin } from "./fx-login-fakes";
 import {
@@ -197,7 +197,7 @@ async function withHost(
   options: {
     args?: string;
     instances?: number;
-    // A value of undefined removes the variable, such as FX_MODEL.
+    // A value of undefined removes the variable, such as JUNKET_MODEL.
     env?: Record<string, string | undefined>;
     // The fake gateway's model catalog.
     models?: unknown[];
@@ -214,23 +214,23 @@ async function withHost(
   const gateway = startDynamicFakeGateway(respond, options.models ? { models: options.models as never } : {});
   const home = options.reuse?.home ?? createIsolatedTestHome();
   const workspace = options.reuse?.workspace ?? realpathSync(mkdtempSync(join(tmpdir(), "fx-host-instances-")));
-  mkdirSync(join(home, ".fx"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", ...options.settings }));
+  mkdirSync(join(home, ".junket"), { recursive: true });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", ...options.settings }));
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({
-      cmd: options.args ? `${JSON.stringify(FX_BIN)} ${options.args}` : shellQuote(FX_BIN),
+      cmd: options.args ? `${JSON.stringify(JUNKET_BIN)} ${options.args}` : shellQuote(JUNKET_BIN),
       cwd: workspace,
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-host-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "auto",
-        FX_SOUND: "0",
-        ...(options.instances ? { FX_TEST_INSTANCES: String(options.instances) } : {}),
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_SOUND: "0",
+        ...(options.instances ? { JUNKET_TEST_INSTANCES: String(options.instances) } : {}),
         ...options.env,
       },
       width: 120,
@@ -310,9 +310,9 @@ function preferencesOf(requests: Array<{ body: string; headers: Headers }>, mark
   };
 }
 
-// Saves agent profile `name` under the test home's `~/.fx/agents`.
+// Saves agent profile `name` under the test home's `~/.junket/agents`.
 function writeProfile(home: string, name: string, profile: object) {
-  const dir = join(home, ".fx", "agents", name);
+  const dir = join(home, ".junket", "agents", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "profile.json"), JSON.stringify(profile));
 }
@@ -325,7 +325,7 @@ function sessionHolding(home: string, marker: string): string | null {
     const full = join(path, entry);
     return statSync(full).isDirectory() ? holds(full) : readFileSync(full, "latin1").includes(marker);
   });
-  const dir = join(home, ".fx", "sessions", "v2");
+  const dir = join(home, ".junket", "sessions", "v2");
   if (!existsSync(dir)) return null;
   const ids = readdirSync(dir).filter((id) => !id.startsWith(".") && statSync(join(dir, id)).isDirectory());
   return ids.find((id) => holds(join(dir, id))) ?? null;
@@ -333,7 +333,7 @@ function sessionHolding(home: string, marker: string): string | null {
 
 // The host records in `home`, each as its file's session ids.
 function hostRecords(home: string): string[][] {
-  const dir = join(home, ".fx", "hosts");
+  const dir = join(home, ".junket", "hosts");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
@@ -342,7 +342,7 @@ function hostRecords(home: string): string[][] {
 
 // The host records in `home`, each as the profile of each listed session.
 function hostProfiles(home: string): Array<Array<string | null>> {
-  const dir = join(home, ".fx", "hosts");
+  const dir = join(home, ".junket", "hosts");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
@@ -631,7 +631,7 @@ async function mainGoesOn(session: TmuxSession, gate: Gate, done: string) {
 // made.
 function mcpCallCommand(n: number, wait: boolean): string {
   const hold = wait ? "until [ -f go ]; do sleep 0.1; done; " : "";
-  return `${hold}"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
+  return `${hold}"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
 }
 
 // One `fx mcp call` of the fixture's tool that records how it ended in
@@ -639,7 +639,7 @@ function mcpCallCommand(n: number, wait: boolean): string {
 // It holds no bracket, so a task's `[...]` never cuts it.
 function mcpCallStep(n: number, wait?: string): string {
   const hold = wait ? `until test -f ${wait}; do sleep 0.1; done; ` : "";
-  return `${hold}"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
+  return `${hold}"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
 }
 
 // The model for a subagent of main's whose command calls the fixture's MCP
@@ -674,8 +674,8 @@ function subagentCalls(command: string, hold: Gate, seen: { childDone: boolean; 
 // it with `fx mcp call`.
 function useMcpCallFixture(home: string) {
   const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
   }));
   writeProfile(home, "caller", { description: "Calls the fixture from a command", tools: ["shell"], mcp_servers: ["fixture"], permission_mode: "auto" });
 }
@@ -718,8 +718,8 @@ async function answerMainCommands(session: TmuxSession, done: string): Promise<{
 // Registers the fixture MCP server for the instance, and a subagent profile that uses it.
 function useMcpFixture(home: string) {
   const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
   }));
   writeProfile(home, "runner", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"], permission_mode: "ask" });
 }
@@ -852,7 +852,7 @@ describe.skipIf(!tmuxAvailable())("shell approval grants across instances", () =
   test(
     "a shell refresh retires the grant for every instance: another instance's later grant does not revive the first's",
     async () => {
-      await withHost(runThenAnswer, { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(runThenAnswer, { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         const marker = join(workspace, "m1");
         expect(await runTurn(session, 1, "touch m1")).toBe("asked");
         await approve(session, 1, "2");
@@ -912,13 +912,13 @@ describe.skipIf(!tmuxAvailable())("monitors and host instances", () => {
       await withHost(startThenAnswer, {
         instances: 2,
         settings: { experimental: { monitor: true } },
-        env: { FX_PERMISSION_MODE: "full-access" },
+        env: { JUNKET_PERMISSION_MODE: "full-access" },
       }, async ({ home, session }) => {
         await session.sendText("MONITOR_CLOSE start it");
         await session.waitForReplyAndTurnEnd("MONITOR_CLOSE_STARTED", 30_000);
         const id = sessionHolding(home, "MONITOR_CLOSE_STARTED");
         expect(id).not.toBeNull();
-        const record = join(home, ".fx", "monitors", `${id}.json`);
+        const record = join(home, ".junket", "monitors", `${id}.json`);
         const deadline = Date.now() + 15_000;
         while (!existsSync(record)) {
           if (Date.now() > deadline) throw new Error(`no monitor record at ${record}`);
@@ -928,7 +928,7 @@ describe.skipIf(!tmuxAvailable())("monitors and host instances", () => {
         await session.waitForPane((pane) => !/fx 1\/2/.test(pane) && !pane.includes("1 monitor"), 15_000);
         await session.waitForComposer(15_000);
         expect(existsSync(record)).toBe(false);
-        expect(existsSync(join(home, ".fx", "monitors", id!))).toBe(false);
+        expect(existsSync(join(home, ".junket", "monitors", id!))).toBe(false);
       });
     },
     120_000,
@@ -1071,7 +1071,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
 
         // Only the launched instance was prompted, so its session is the
         // one saved; its turn commits after the answer shows.
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         const captures = async () => {
           for (let attempt = 0; attempt < 100; attempt += 1) {
             const ids = existsSync(sessions) ? readdirSync(sessions).filter((name) => existsSync(join(sessions, name, "log.jsonl"))) : [];
@@ -1106,7 +1106,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         writeProfile(home, "installer", { description: "Installs skills", tools: ["install_skill"] });
         await session.sendLiteral("/launch ");
         // Each row shows the model and effort the instance would start with, as the agent list does, not its
-        // description. FX_MODEL wins over the profile's model, as it does at launch; the effort stays the profile's.
+        // description. JUNKET_MODEL wins over the profile's model, as it does at launch; the effort stays the profile's.
         const listed = await session.waitForPane((pane) => /reviewer\s+gpt-5\s+high/.test(pane), 15_000);
         expect(listed).not.toContain("Reviews code for bugs");
         expect(listed).toMatch(/^\s*main\b/m);
@@ -1259,7 +1259,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   test(
     "each instance keeps its own permission mode",
     async () => {
-      await withHost(runThenAnswer, { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(runThenAnswer, { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         // Full access on the second instance only.
         await switchAgent(session, "next");
         await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
@@ -1284,7 +1284,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   test(
     "an always approval belongs to its own instance and outlives another's /new",
     async () => {
-      await withHost(runThenAnswer, { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(runThenAnswer, { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         const marker = join(workspace, "shared-marker");
         // Always on the first instance.
         expect(await runTurn(session, 1, "touch shared-marker")).toBe("asked");
@@ -1319,7 +1319,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
     "a subagent's always approval of a command is kept: it is not asked again, nor is its sibling or main",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "grant.log");
         await session.waitForComposer(15_000);
@@ -1356,7 +1356,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   test(
     "a subagent's always approval of a file change is kept: it is not asked again, nor is its sibling or main",
     async () => {
-await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Writes files", tools: ["write_file"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 SUB[alpha] FILE[grant-a]");
@@ -1392,9 +1392,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
       const finished = new Set<string>();
-      await withHost(grantRuns(finished, true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
-        writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+      await withHost(grantRuns(finished, true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
+        writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
         }));
         writeProfile(home, "runner", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
@@ -1424,7 +1424,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a nested subagent's always approval is kept: its parent subagent and main are not asked again",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         // `boss` may start subagents; `inner` runs the command.
         writeProfile(home, "lead", { description: "Starts a subagent and runs a command", tools: ["shell", "subagent"], permission_mode: "ask" });
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
@@ -1468,7 +1468,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a subagent's always approval stays in its instance: another instance's subagent still asks",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "grant.log");
         await session.waitForComposer(15_000);
@@ -1503,7 +1503,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a subagent's one-time approval is not kept: its next run, and main's, ask again",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "grant.log");
         const asking = (pane: string, who: string) => pane.includes(who) && pane.includes(COMMAND_APPROVAL_PROMPT);
@@ -1539,7 +1539,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1566,7 +1566,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const other = "echo OTHER >> other.log";
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "auto" } }, async ({ home, workspace, session, classifierRequests }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "auto" } }, async ({ home, workspace, session, classifierRequests }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1600,7 +1600,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1635,7 +1635,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const command = "echo RAN >> same.log";
       const gates = { later: held() };
-      await withHost(sameTurn(grantRuns(new Set()), gates), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set()), gates), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
         await session.sendText(`GRANT_1 TWICE RUN[${command}]`);
@@ -1659,7 +1659,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Writes files", tools: ["write_file"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 LATER[alpha] FILE[same-a]");
@@ -1685,9 +1685,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const finished = new Set<string>();
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
-        writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
+        writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
         }));
         writeProfile(home, "runner", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
@@ -1712,7 +1712,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const finished = new Set<string>();
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         useMcpFixture(home);
         // Main's commands do not wait: the call is made as soon as they start.
         writeFileSync(join(workspace, "go"), "");
@@ -1742,7 +1742,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const finished = new Set<string>();
       const gates = { child: held(), childTask: "2" };
-      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         useMcpFixture(home);
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 BEFORE[alpha] MCPCALL[]");
@@ -1778,7 +1778,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const finished = new Set<string>();
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         useMcpFixture(home);
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 LATER[alpha] MCPCALL[]");
@@ -1878,7 +1878,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const finished = new Set<string>();
       const gates = { child: held(), childTask: "2" };
-      await withHost(sameTurn(grantRuns(finished), gates), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished), gates), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1903,7 +1903,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const finished = new Set<string>();
       const gates = { child: held(), childTask: "2" };
-      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1929,7 +1929,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const command = "echo RAN >> same.log";
       const backOnMain = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { boss: backOnMain, typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { boss: backOnMain, typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "lead", { description: "Runs a command and starts a subagent", tools: ["shell", "subagent"], permission_mode: "ask" });
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
@@ -1957,7 +1957,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const gates = { later: held() };
       const child = held();
       try {
-        await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask", FX_TRACE_LOG: trace } }, async ({ home, workspace, session }) => {
+        await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask", JUNKET_TRACE_LOG: trace } }, async ({ home, workspace, session }) => {
           writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
           const log = join(workspace, "same.log");
           await session.waitForComposer(15_000);
@@ -2231,7 +2231,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
 
         // A member whose session is gone is left out without a notice, the
         // rest come back, and the record follows.
-        rmSync(join(home, ".fx", "sessions", "v2", a), { recursive: true, force: true });
+        rmSync(join(home, ".junket", "sessions", "v2", a), { recursive: true, force: true });
         await withHost(answerByLetter, { args: `--resume ${b}`, reuse: { home, workspace } }, async ({ session }) => {
           const pane = await session.waitForPane((value) => value.includes("fx 1/2") && value.includes("HOST_ANSWER_B"), 30_000);
           expect(pane).not.toContain("Couldn't bring back");
@@ -2253,8 +2253,8 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-picker-esc-")));
-      const sessions = join(home, ".fx", "sessions");
-      const aside = join(home, ".fx", "sessions-aside");
+      const sessions = join(home, ".junket", "sessions");
+      const aside = join(home, ".junket", "sessions-aside");
       try {
         await saveGroup(home, workspace);
         await withHost(answerByLetter, { args: "-r", reuse: { home, workspace } }, async ({ session }) => {
@@ -2300,7 +2300,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         }
         await session.sendText("/exit");
         await session.waitForSessionEnd(15_000);
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         expect(existsSync(sessions)).toBe(true);
         expect(readdirSync(sessions).filter((id) => !id.startsWith(".") && statSync(join(sessions, id)).isDirectory()).length).toBe(3);
       });
@@ -2327,7 +2327,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("tree_sub", "subagent", { request });
         }
         return answerByLetter(body);
-      }, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" } }, async ({ workspace, session }) => {
+      }, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ workspace, session }) => {
         await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
         await switchAgent(session, "next");
         await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
@@ -2371,7 +2371,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       };
       try {
         let closedId = "";
-        await withHost(respond, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(respond, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_A saved");
@@ -2439,7 +2439,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       };
       try {
         let oldId = "";
-        await withHost(respond, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(respond, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_A saved");
@@ -2494,7 +2494,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         return answerByLetter(body);
       };
       try {
-        await withHost(respond, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(respond, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_A saved");
@@ -2550,7 +2550,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("builder_sub", "subagent", { request: { action: "message", agent: "builder", profile: "builder", message: "TREE_BUILDER_TASK" } });
         }
         return answerByLetter(body);
-      }, { env: { FX_PERMISSION_MODE: "full-access" } }, async ({ home: testHome, session }) => {
+      }, { env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ home: testHome, session }) => {
         home = testHome;
         writeProfile(home, "noshell", { description: "Everything but the shell", tools: ["*", "!shell"] });
         writeProfile(home, "builder", { description: "Builds things with every tool", tools: ["*"] });
@@ -2604,7 +2604,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("finder_sub", "subagent", { request: { action: "message", agent: "finder", profile: "finder", message: "TREE_FINDER_TASK" } });
         }
         return answerByLetter(body);
-      }, { args: "--tool-placement glob_files=toolbox", env: { FX_PERMISSION_MODE: "full-access" } }, async ({ home, session }) => {
+      }, { args: "--tool-placement glob_files=toolbox", env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ home, session }) => {
         writeProfile(home, "finder", { description: "Finds files", tools: ["glob_files"] });
         await session.sendText("TREE_USER_FINDER start a finder");
         await session.waitForText("TREE_FINDER_FINAL", 45_000);
@@ -2755,15 +2755,15 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         const home = createIsolatedTestHome();
         const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-mcp-")));
         try {
-          mkdirSync(join(home, ".fx"), { recursive: true });
-          writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
+          mkdirSync(join(home, ".junket"), { recursive: true });
+          writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
             // The shell can ask a server for input, and the fixture checks it says so.
-            mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+            mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
           }));
           writeProfile(home, profile, { description: "Checks MCP access", mcp_servers: servers });
           const bodies = await withHost(respond(direct), {
             args: `--profile ${profile}`,
-            env: { FX_PERMISSION_MODE: "full-access" },
+            env: { JUNKET_PERMISSION_MODE: "full-access" },
             reuse: { home, workspace },
           }, async ({ session }) => {
             await session.sendText("TREE_MCP_USER call the fixture");
@@ -2790,7 +2790,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-placed-")));
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         writeProfile(home, "finder", { description: "Finds files", tools: ["glob_files"] });
         // The profile is read before the flag places glob_files behind
         // toolbox, so main's tools must be decided again once it is.
@@ -2820,7 +2820,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         const requests: Array<{ body: string; headers: Headers }> = [];
         await withHost(echoMarker, {
           args: `${launch === "instances" ? "--instances 2 " : ""}--model openai/gpt-5 --effort high --fast`,
-          env: { FX_MODEL: undefined },
+          env: { JUNKET_MODEL: undefined },
           models: PREFERENCE_MODELS,
           requests,
         }, async ({ session }) => {
@@ -2854,7 +2854,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const requests: Array<{ body: string; headers: Headers }> = [];
       await withHost(echoMarker, {
         args: "--instances 2 --model openai/gpt-5 --effort high",
-        env: { FX_MODEL: undefined },
+        env: { JUNKET_MODEL: undefined },
         models: PREFERENCE_MODELS,
         requests,
       }, async ({ session }) => {
@@ -2881,7 +2881,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       for (const [fxModel, expected] of [[undefined, "profile/model"], ["openai/gpt-5", "openai/gpt-5"]] as const) {
         const requests: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: fxModel }, models: PREFERENCE_MODELS, requests }, async ({ home, session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: fxModel }, models: PREFERENCE_MODELS, requests }, async ({ home, session }) => {
           writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
           await session.sendText("/launch chooser");
           await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
@@ -2906,7 +2906,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
         writeProfile(home, "plain", { description: "Sets no model or effort" });
         const requests: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: "--profile first", env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: "--profile first", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "FIRST_PROFILE");
           for (const [command, count, marker] of [
             ["/launch chooser", 2, "CHOOSER_LAUNCH"],
@@ -2945,7 +2945,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         writeProfile(home, "first", { description: "The launch profile", model: "other/model", effort: "low" });
         writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: "--profile first --effort medium", env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: "--profile first --effort medium", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "SAVED_FIRST");
           await session.sendText("/launch chooser");
           await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
@@ -2957,7 +2957,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "SAVED_CHOOSER")).toMatchObject({ model: "profile/model", reasoning: "medium" });
         const first = sessionHolding(home, "DONE_SAVED_FIRST")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${first}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${first}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_SAVED_FIRST"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_FIRST");
@@ -3057,7 +3057,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       try {
         writeProfile(home, "first", { description: "The launch profile", model: "other/model", effort: "low" });
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: "--profile first", env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: "--profile first", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "PROFILE_TURN");
           await session.sendText("/model profile/model medium normal");
           await session.waitForText("Switched to profile/model", 15_000);
@@ -3072,7 +3072,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "NEW_TURN")).toMatchObject({ model: "profile/model", reasoning: "medium" });
         const id = sessionHolding(home, "DONE_NEW_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_NEW_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
@@ -3096,7 +3096,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       try {
         writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/launch chooser");
           await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
           await session.waitForComposer(15_000);
@@ -3111,7 +3111,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "NEW_TURN")).toMatchObject({ model: "profile/model", reasoning: "high" });
         const id = sessionHolding(home, "DONE_NEW_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_NEW_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
@@ -3126,13 +3126,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/effort in a launched instance under FX_MODEL saves the effort but not the run's model",
+    "/effort in a launched instance under JUNKET_MODEL saves the effort but not the run's model",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-effort-env-model-")));
       try {
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/launch");
           await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
           await session.waitForComposer(15_000);
@@ -3145,12 +3145,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "SAVED_TURN")).toMatchObject({ model: "other/model", reasoning: "low" });
         const id = sessionHolding(home, "DONE_SAVED_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_SAVED_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
         });
-        // FX_MODEL shaped only the run that set it.
+        // JUNKET_MODEL shaped only the run that set it.
         expect(preferencesOf(after, "RESUMED_TURN")?.model).not.toBe("other/model");
       } finally {
         cleanupIsolatedTestHome(home);
@@ -3161,13 +3161,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/fast under FX_MODEL changes the run without saving the run's model to settings",
+    "/fast under JUNKET_MODEL changes the run without saving the run's model to settings",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-fast-env-model-")));
       try {
         const requests: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/fast on");
           await session.waitForText("fast: on", 15_000);
           await session.waitForComposer(15_000);
@@ -3176,7 +3176,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         });
         expect(preferencesOf(requests, "FAST_TURN")).toMatchObject({ model: "other/model", speed: "fast" });
         // fast mode is saved with its model, so neither outlives this run.
-        const settings = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        const settings = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(settings).not.toHaveProperty("models");
         expect(settings).not.toHaveProperty("fast_mode");
       } finally {
@@ -3188,13 +3188,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/new in a launched instance keeps FX_MODEL for the run without saving it",
+    "/new in a launched instance keeps JUNKET_MODEL for the run without saving it",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-new-env-model-")));
       try {
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/launch");
           await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
           await session.waitForComposer(15_000);
@@ -3209,12 +3209,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "NEW_TURN")?.model).toBe("other/model");
         const id = sessionHolding(home, "DONE_NEW_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_NEW_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
         });
-        // FX_MODEL shaped only the run that set it.
+        // JUNKET_MODEL shaped only the run that set it.
         expect(preferencesOf(after, "RESUMED_TURN")?.model).not.toBe("other/model");
       } finally {
         cleanupIsolatedTestHome(home);
@@ -3232,13 +3232,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         ["--profile chooser", "openai/gpt-5", "openai/gpt-5"],
         ["--profile chooser --model other/model", "openai/gpt-5", "other/model"],
       ] as const) {
-        const label = `${args} FX_MODEL=${fxModel}`;
+        const label = `${args} JUNKET_MODEL=${fxModel}`;
         const home = createIsolatedTestHome();
         const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-profile-model-")));
         try {
           writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
           const requests: Array<{ body: string; headers: Headers }> = [];
-          await withHost(echoMarker, { args, env: { FX_MODEL: fxModel }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
+          await withHost(echoMarker, { args, env: { JUNKET_MODEL: fxModel }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
             await promptMarker(session, "PROFILE_START");
           });
           const started = preferencesOf(requests, "PROFILE_START");
@@ -3260,9 +3260,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-mcp-child-")));
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true });
-        writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+        mkdirSync(join(home, ".junket"), { recursive: true });
+        writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
         }));
         writeProfile(home, "mcp-child", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"] });
         const bodies = await withHost((body) => {
@@ -3277,7 +3277,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           if (userTexts(body).join("\n").includes("CHILD_MCP_DONE")) return text("parent_mcp_done", "PARENT_MCP_DONE");
           if (results === 0) return call("start_child", "subagent", { request: { action: "message", agent: "fixer", profile: "mcp-child", message: "CHILD_MCP_TASK" } });
           return text("parent_mcp_started", "PARENT_MCP_STARTED");
-        }, { env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+        }, { env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("PARENT_MCP start the child");
           await session.waitForText("PARENT_MCP_DONE", 45_000);
         });
@@ -3301,14 +3301,14 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const home = createIsolatedTestHome();
       const fxHome = join(home, "profile");
       mkdirSync(fxHome, { mode: 0o700 });
-      // $FX_HOME/sessions is a symlink, so the store refuses to open (D67).
+      // $JUNKET_HOME/sessions is a symlink, so the store refuses to open (D67).
       mkdirSync(join(home, "elsewhere"));
       symlinkSync(join(home, "elsewhere"), join(fxHome, "sessions"));
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-unsaved-")));
-      const notice = "Sessions are not saved: fx could not open $FX_HOME/sessions (SessionPathUnsafe)";
+      const notice = "Sessions are not saved: fx could not open $JUNKET_HOME/sessions (SessionPathUnsafe)";
       const shownOnce = (pane: string) => pane.split(notice).length - 1 === 1;
       try {
-        await withHost(answerByLetter, { instances: 2, remainOnExit: true, env: { FX_HOME: fxHome }, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(answerByLetter, { instances: 2, remainOnExit: true, env: { JUNKET_HOME: fxHome }, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForText(notice, 30_000);
           await switchAgent(session, 2);
           const second = await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes(notice), 15_000);
@@ -3418,7 +3418,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       await withHost((body) => {
         if (answered(body)) return text("note_done", "NOTE_DONE");
         return call("note_shell", "shell", { request: { action: "run", command: "rm -rf ./nothing-here" } });
-      }, { instances: 3, env: { FX_PERMISSION_MODE: "ask" } }, async ({ session }) => {
+      }, { instances: 3, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ session }) => {
         await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
         await switchAgent(session, "previous");
         await session.waitForPane((pane) => pane.includes("fx 3/3"), 15_000);
@@ -3669,10 +3669,10 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           env: {
             // Empty counts as unset, so the saved fx login is the credential.
             AI_GATEWAY_API_KEY: "",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-            FX_TRACE_LOG: trace,
-            FX_TRACE_SCOPES: "input",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_TRACE_LOG: trace,
+            JUNKET_TRACE_SCOPES: "input",
           },
         }, async ({ session }) => {
           // One answered prompt first takes the credential fx refreshed at
@@ -3824,7 +3824,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("list_sub", "subagent", { request: { action: "message", agent: "helper", message: "LIST_TASK look" } });
         }
         return answerByLetter(body);
-      }, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" } }, async ({ session }) => {
+      }, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ session }) => {
         await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("LIST_USER start a helper");
@@ -3916,7 +3916,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "FX_SESSION_ID identifies the calling session in user and clean shells",
+    "JUNKET_SESSION_ID identifies the calling session in user and clean shells",
     async () => {
       let step = 0;
       const results: string[] = [];
@@ -3927,13 +3927,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
             const profile = step++ === 0 ? "user" : "clean";
             return call(`session_env_${step}`, "shell", {
               action: "run",
-              command: "printf 'SESSION_ENV_ID=%s' \"$FX_SESSION_ID\"",
+              command: "printf 'SESSION_ENV_ID=%s' \"$JUNKET_SESSION_ID\"",
               profile,
             });
           }
           return text("session_env_done", "SESSION_ENV_VERIFIED");
         },
-        { env: { FX_PERMISSION_MODE: "full-access" } },
+        { env: { JUNKET_PERMISSION_MODE: "full-access" } },
         async ({ home, session }) => {
           await session.sendText("CHECK_CALLING_SESSION_ENV");
           await session.waitForReplyAndTurnEnd("SESSION_ENV_VERIFIED", 30_000);
@@ -3948,13 +3948,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "a subagent's commands name the chat in FX_SESSION_ID, the subagent in FX_AGENT, and the outer chat in FX_PARENT_SESSION_ID, at every depth",
+    "a subagent's commands name the chat in JUNKET_SESSION_ID, the subagent in JUNKET_AGENT, and the outer chat in JUNKET_PARENT_SESSION_ID, at every depth",
     async () => {
-      // Prints `<label>=<FX_SESSION_ID>/<FX_AGENT>/<FX_PARENT_SESSION_ID>`, with `unset` for each one the command lacks.
+      // Prints `<label>=<JUNKET_SESSION_ID>/<JUNKET_AGENT>/<JUNKET_PARENT_SESSION_ID>`, with `unset` for each one the command lacks.
       const report = (label: string, options: object = { profile: "clean" }) => ({
         action: "run",
         command:
-          "printf '" + label + "=%s/%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_AGENT-unset}\" \"${FX_PARENT_SESSION_ID-unset}\"",
+          "printf '" + label + "=%s/%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
         ...options,
       });
       const results: string[] = [];
@@ -3986,19 +3986,19 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return text("root_ids_done", "ROOT_IDS_SENT");
         },
         // The outer fx's values: its chat reaches every command only as
-        // FX_PARENT_SESSION_ID, and its subagent's names reach none.
+        // JUNKET_PARENT_SESSION_ID, and its subagent's names reach none.
         {
           env: {
-            FX_PERMISSION_MODE: "full-access",
-            FX_SESSION_ID: "outer-session",
-            FX_AGENT: "outer-agent",
-            FX_PARENT_SESSION_ID: "outer-parent",
+            JUNKET_PERMISSION_MODE: "full-access",
+            JUNKET_SESSION_ID: "outer-session",
+            JUNKET_AGENT: "outer-agent",
+            JUNKET_PARENT_SESSION_ID: "outer-parent",
           },
         },
         async ({ home, session }) => {
           await session.sendText("CHECK_IDS_AT_EVERY_DEPTH");
           await waitUntil("the helper's terminal command", () => results.some((result) => result.includes("HELPER_TTY_IDS=")), 60_000, session);
-          const v2Dir = join(home, ".fx", "sessions", "v2");
+          const v2Dir = join(home, ".junket", "sessions", "v2");
           const sessionIds = readdirSync(v2Dir).filter(
             (id) => !id.startsWith(".") && statSync(join(v2Dir, id)).isDirectory(),
           );

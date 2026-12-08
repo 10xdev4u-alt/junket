@@ -7,7 +7,7 @@
 //    proposed one, and the design properties on the observed trace must match the
 //    exhaustive model check of that design.
 // 2. Controls: tampered, partial and empty evidence must not be accepted.
-// 3. With FX_TLA_PROPOSED=1: the binary must conform to the proposed design
+// 3. With JUNKET_TLA_PROPOSED=1: the binary must conform to the proposed design
 //    with every property holding. This fails until fx implements it.
 import { test } from "bun:test";
 import assert from "node:assert/strict";
@@ -99,7 +99,7 @@ test("bridge rejects tampered, partial and empty evidence", async () => {
   assert.equal(empty.verdict, "INCONCLUSIVE", explain(empty));
 }, TIMEOUT);
 
-test.skipIf(process.env.FX_TLA_PROPOSED !== "1")("real fx meets the proposed design", async () => {
+test.skipIf(process.env.JUNKET_TLA_PROPOSED !== "1")("real fx meets the proposed design", async () => {
   const result = await verdict("proposed");
   assert.equal(result.verdict, "ACCEPTED", explain(result));
   for (const property of RUNTIME_PROPERTIES) {

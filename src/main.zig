@@ -3573,7 +3573,7 @@ const App = struct {
         // file, pins included.
         if (!self.sessionPickerOpenHoldsTheme()) app_theme_runtime.Runtime(App).collect(self, now_ms);
 
-        // A configured light|dark pin (FX_THEME or the settings "theme" key)
+        // A configured light|dark pin (JUNKET_THEME or the settings "theme" key)
         // locks the variant; keep owning protocol bytes (monitor started) but
         // never query or apply live theme updates. Custom theme files stay
         // live: updates re-resolve the theme pair.
@@ -4441,20 +4441,20 @@ fn mainC(c_argc: c_int, c_argv: [*][*:0]c_char, c_envp: [*:null]?[*:0]c_char) !v
     try runNonBenchmark(raw_args, raw_env, cli_args);
 }
 
-/// `FX_HOME` replaces `~/.fx` for the whole process. A bad value stops
+/// `JUNKET_HOME` replaces `~/.junket` for the whole process. A bad value stops
 /// fx before it reads or writes anything there.
 fn useFxHomeFromEnv(raw_env: RawEnviron) !void {
-    const value = rawEnvValue(raw_env, "FX_HOME") orelse return;
+    const value = rawEnvValue(raw_env, "JUNKET_HOME") orelse return;
     profile_paths.useFxHome(value, rawEnvValue(raw_env, "HOME")) catch |err| {
         try writeStderrFast(switch (err) {
-            error.FxHomeNotAbsolute => "fx: FX_HOME must be an absolute path\n",
-            error.FxHomeIsRoot => "fx: FX_HOME can't be the root folder\n",
-            error.FxHomeIsHome => "fx: FX_HOME can't be your home folder; fx keeps its folder private\n",
+            error.FxHomeNotAbsolute => "fx: JUNKET_HOME must be an absolute path\n",
+            error.FxHomeIsRoot => "fx: JUNKET_HOME can't be the root folder\n",
+            error.FxHomeIsHome => "fx: JUNKET_HOME can't be your home folder; fx keeps its folder private\n",
         });
         exitFast(1);
     };
     if (namesNonFolderRaw(value)) {
-        try writeStderrFast("fx: FX_HOME must name a folder, but it or a folder above it is a file\n");
+        try writeStderrFast("fx: JUNKET_HOME must name a folder, but it or a folder above it is a file\n");
         exitFast(1);
     }
     // fx creates its own folder on first use, but opens the folder that holds
@@ -4476,7 +4476,7 @@ fn namesNonFolderRaw(path: []const u8) bool {
     return rc != 0 and std.posix.errno(rc) == .NOTDIR;
 }
 
-test "FX_HOME is refused only when it is a file or a path through one" {
+test "JUNKET_HOME is refused only when it is a file or a path through one" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "file", .data = "" });
@@ -4553,8 +4553,8 @@ fn runNonBenchmark(raw_args: []const [*:0]const u8, raw_env: RawEnviron, cli_arg
     io_mod.setRawEnviron(raw_env);
 
     const alloc = processAllocator();
-    const auth_mode = credentials.parseAuthMode(rawEnvValue(raw_env, "FX_AUTH_MODE")) catch {
-        try writeStderrFast("fx: FX_AUTH_MODE must be local or host-managed\n");
+    const auth_mode = credentials.parseAuthMode(rawEnvValue(raw_env, "JUNKET_AUTH_MODE")) catch {
+        try writeStderrFast("fx: JUNKET_AUTH_MODE must be local or host-managed\n");
         exitFast(1);
     };
     const cfg = if (cli_args.len == 0)
@@ -4641,9 +4641,9 @@ fn shouldRunBenchmarkNoArgRaw(raw_args: []const [*:0]const u8, raw_env: RawEnvir
 
 fn benchmarkEnvPresent(raw_env: RawEnviron) bool {
     if (comptime builtin.link_libc) {
-        if (std.c.getenv("FX_BENCH") != null) return true;
+        if (std.c.getenv("JUNKET_BENCH") != null) return true;
     }
-    return rawEnvHas(raw_env, "FX_BENCH");
+    return rawEnvHas(raw_env, "JUNKET_BENCH");
 }
 
 fn rawEnvHas(raw_env: RawEnviron, comptime key: []const u8) bool {
@@ -5731,10 +5731,10 @@ test "quit exits after a timed-out handoff without a completed input epoch" {
     try std.testing.expect(app.terminal_input_runtime.takeDeferredSessionInput() == null);
 }
 
-test "raw benchmark preflight matches no-arg FX_BENCH presence" {
+test "raw benchmark preflight matches no-arg JUNKET_BENCH presence" {
     const no_args = [_][*:0]const u8{"fx"};
     const help_args = [_][*:0]const u8{ "fx", "help" };
-    const bench_env = [_:null]?[*:0]const u8{"FX_BENCH=1"};
+    const bench_env = [_:null]?[*:0]const u8{"JUNKET_BENCH=1"};
     const empty_env = [_:null]?[*:0]const u8{};
 
     try std.testing.expect(shouldRunBenchmarkNoArgRaw(no_args[0..], @ptrCast(&bench_env)));
@@ -11694,7 +11694,7 @@ test "the hand-off wait ends at once, as delivered, for a report that cannot joi
 
 /// The lines of a saved session's log that hold `needle`.
 fn countLogLines(alloc: Allocator, tp: *@import("core/subagent/child_state.zig").TestParent, needle: []const u8) !usize {
-    const log_path = try std.Io.Dir.path.join(alloc, &.{ ".fx", "sessions", "v2", tp.parent.id(), "log.jsonl" });
+    const log_path = try std.Io.Dir.path.join(alloc, &.{ ".junket", "sessions", "v2", tp.parent.id(), "log.jsonl" });
     defer alloc.free(log_path);
     const bytes = try tp.tmp.dir.readFileAlloc(io_mod.getIo(), log_path, alloc, .limited(1 << 20));
     defer alloc.free(bytes);
@@ -14367,7 +14367,7 @@ const TestHome = struct {
         self.* = .{ .alloc = alloc, .map = std.process.Environ.Map.init(alloc) };
         errdefer self.map.deinit();
         try self.map.put("HOME", home);
-        try self.map.put("FX_SOUND", "0");
+        try self.map.put("JUNKET_SOUND", "0");
         io_mod.setEnvironMap(&self.map);
         return self;
     }
@@ -14383,7 +14383,7 @@ const TestHome = struct {
 /// The person's global settings saved under `home`, or null when nothing
 /// wrote them. Caller owns the text.
 fn readUserSettings(alloc: Allocator, home: []const u8) !?[]u8 {
-    const path = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "settings.json" });
+    const path = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "settings.json" });
     defer alloc.free(path);
     var file = std.Io.Dir.openFileAbsolute(io_mod.getIo(), path, .{}) catch |err| switch (err) {
         error.FileNotFound => return null,
@@ -14458,7 +14458,7 @@ test "wait card: a subagent's pick that a ConfigChange hook allows reaches the s
     try test_home.map.put("PATH", "/usr/bin:/bin");
 
     const hooks_text = "{\"hooks\":{\"ConfigChange\":[{\"hooks\":[{\"type\":\"command\",\"id\":\"gate\",\"command\":\"sleep 0.2\"}]}]}}";
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
     const hooks_path = try profile_paths.rootPath(alloc, home, &.{"hooks.json"});
     defer alloc.free(hooks_path);
     try io_mod.writeFileAtomic(alloc, hooks_path, hooks_text);
@@ -14654,7 +14654,7 @@ const HookHeldFixture = struct {
 
     fn writeTrustedHooks(self: *HookHeldFixture, hooks_text: []const u8) !void {
         const alloc = self.alloc;
-        try self.tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+        try self.tmp.dir.createDirPath(io_mod.getIo(), ".junket");
         const hooks_path = try profile_paths.rootPath(alloc, self.home, &.{"hooks.json"});
         defer alloc.free(hooks_path);
         try io_mod.writeFileAtomic(alloc, hooks_path, hooks_text);

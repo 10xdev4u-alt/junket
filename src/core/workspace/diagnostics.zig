@@ -58,7 +58,7 @@ pub const OutputLimitAction = output_limit_metrics.Action;
 pub const output_limit_stop_capacity = output_limit_metrics.ring_capacity;
 
 /// Records a reply cut off at its output limit, and what fx did next, so
-/// `/trace` lists it as a problem without FX_TRACE.
+/// `/trace` lists it as a problem without JUNKET_TRACE.
 pub fn recordOutputLimitStop(stop: OutputLimitRecord) void {
     output_limit_metrics.record(stop);
 }
@@ -134,7 +134,7 @@ pub fn snapshotNetworkTurnRollups(out: []NetworkTurnRollup) usize {
 }
 
 /// Records an auto-mode safety review, or a hold reused from one, so
-/// `/trace` can say what the reviewer decided without FX_TRACE.
+/// `/trace` can say what the reviewer decided without JUNKET_TRACE.
 pub fn recordAutoReview(review: AutoReviewRecord) void {
     auto_review_metrics.record(review);
 }
@@ -159,7 +159,7 @@ pub fn recordToolCall(call: ToolCallMetric) void {
 }
 
 /// Records a model-catalog load, capability lookup, or image gate outcome so
-/// the /trace report can explain capability rejections without FX_TRACE.
+/// the /trace report can explain capability rejections without JUNKET_TRACE.
 pub fn recordModelCatalogEvent(failed: bool, kind: model_catalog_metrics.Kind, comptime fmt: []const u8, args: anytype) void {
     model_catalog_metrics.record(kind, failed, fmt, args);
 }

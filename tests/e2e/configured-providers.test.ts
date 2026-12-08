@@ -4,7 +4,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSyn
 import { createServer, connect as netConnect, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv, REPO_ROOT, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, REPO_ROOT, runFx } from "../evals/eval-helpers";
 import { completion, neverAnswers, stallsAfterFirstChunk, toolCompletion, createConfiguredProviderFixture as fixture } from "./fixtures/chat-completions";
 import * as messagesFake from "./fixtures/anthropic-messages";
 import * as responsesFake from "./fixtures/responses";
@@ -238,10 +238,10 @@ describe("configured providers", () => {
       const restored = f.requests[2].body.messages.find((message: any) => message.reasoning_details);
       expect(restored.reasoning_details).toEqual([firstDetail, secondDetail]);
       expect(restored.tool_calls[0].id).toBe(callId);
-      const switched = await runFx(["ask", "--json", "--resume", saved.session_id, "Continue on the other connection"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote" }, timeoutMs: 20000 });
+      const switched = await runFx(["ask", "--json", "--resume", saved.session_id, "Continue on the other connection"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote" }, timeoutMs: 20000 });
       if (switched.code !== 0) throw new Error(switched.stdout + switched.stderr);
       expect(f.requests).toHaveLength(4);
-      expect(f.requests[3].authorization).toBe(`Bearer ${f.env.FX_TEST_PROVIDER_TOKEN}`);
+      expect(f.requests[3].authorization).toBe(`Bearer ${f.env.JUNKET_TEST_PROVIDER_TOKEN}`);
       expect(f.requests[3].body.messages.every((message: any) => message.reasoning_details === undefined && message.reasoning === undefined && message.reasoning_content === undefined)).toBe(true);
     } finally { f.close(); }
   }, 65000);
@@ -413,7 +413,7 @@ describe("configured providers", () => {
     } finally { f.close(); }
   }, 25000);
 
-  test("ask --provider picks a connection for one request, beats FX_PROVIDER, and is never saved", async () => {
+  test("ask --provider picks a connection for one request, beats JUNKET_PROVIDER, and is never saved", async () => {
     const f = fixture();
     try {
       const first = await runFx(["ask", "--json", "--provider", "remote", "remember this"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
@@ -424,7 +424,7 @@ describe("configured providers", () => {
       expect(JSON.parse(readFileSync(f.settingsPath, "utf8")).provider).toBe("local");
       const saved = JSON.parse(first.stdout);
 
-      const flagWins = await runFx(["ask", "--json", "--no-save", "--provider=local", "say hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote" }, timeoutMs: 20000 });
+      const flagWins = await runFx(["ask", "--json", "--no-save", "--provider=local", "say hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote" }, timeoutMs: 20000 });
       if (flagWins.code !== 0) throw new Error(flagWins.stdout + flagWins.stderr);
       expect(f.requests).toHaveLength(2);
       expect(f.requests[1].authorization).toBeNull();
@@ -447,13 +447,13 @@ describe("configured providers", () => {
       expect(selection.code).toBe(2);
       expect(selection.stdout).toBe("");
       expect(selection.stderr).toBe(
-        'fx provider: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.fx/settings.json\n',
+        'fx provider: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
       );
       // fx ask --provider names it the same way.
       const ask = await runFx(["ask", "--provider", "remte", "hi"], { cwd: f.workspace, env: f.env });
       expect(ask.code).toBe(2);
       expect(ask.stderr).toBe(
-        'fx ask: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.fx/settings.json\n',
+        'fx ask: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
       );
       expect(readFileSync(f.settingsPath, "utf8")).toBe(before);
       expect(f.requests).toHaveLength(0);
@@ -481,7 +481,7 @@ describe("configured providers", () => {
     try {
       f.settings.provider = "remote";
       f.save();
-      const env = { ...f.env, FX_TEST_PROVIDER_TOKEN: undefined };
+      const env = { ...f.env, JUNKET_TEST_PROVIDER_TOKEN: undefined };
       const catalog = await runFx(["models"], { cwd: f.workspace, env });
       if (catalog.code !== 0) throw new Error(catalog.stdout + catalog.stderr);
       expect(catalog.stdout).toContain("remote-model");
@@ -618,7 +618,7 @@ describe("configured providers", () => {
     (f.settings.providers.remote as any).model_metadata = { "shared-model": { context_window: 65536, max_output_tokens: 1024, supports_tool_use: true } };
     f.save();
     try {
-      const first = await runFx(["ask", "--json", "Create the named child"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote" }, timeoutMs: 30000 });
+      const first = await runFx(["ask", "--json", "Create the named child"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote" }, timeoutMs: 30000 });
       hold.check();
       if (first.code !== 0) throw new Error(first.stdout + first.stderr);
       const id = JSON.parse(first.stdout).session_id;
@@ -626,7 +626,7 @@ describe("configured providers", () => {
       expect(f.requests.map(request => request.body.max_tokens)).toEqual([1024, 1024, 1024, 1024]);
       // The resumed run's child waits for a turn past the ones the first run saved.
       hold.mark();
-      const resumed = await runFx(["ask", "--json", "--resume", id, "Continue the named child"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "local" }, timeoutMs: 30000 });
+      const resumed = await runFx(["ask", "--json", "--resume", id, "Continue the named child"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "local" }, timeoutMs: 30000 });
       hold.check();
       if (resumed.code !== 0) throw new Error(resumed.stdout + resumed.stderr);
       const resumedRequests = f.requests.slice(4);
@@ -636,11 +636,11 @@ describe("configured providers", () => {
       // The child keeps the connection it was made with; the parent uses its new one.
       const resumedChild = resumedRequests.filter(request => isChildRequest(request.body));
       const resumedParent = resumedRequests.filter(request => !isChildRequest(request.body));
-      expect(resumedChild.map(request => [request.body.max_tokens, request.authorization])).toEqual([[1024, `Bearer ${f.env.FX_TEST_PROVIDER_TOKEN}`]]);
+      expect(resumedChild.map(request => [request.body.max_tokens, request.authorization])).toEqual([[1024, `Bearer ${f.env.JUNKET_TEST_PROVIDER_TOKEN}`]]);
       expect(resumedParent.map(request => [request.body.max_tokens, request.authorization])).toEqual([[512, null], [512, null], [512, null]]);
       f.settings.providers.remote.base_url += "/changed";
       f.save();
-      const rebound = await runFx(["ask", "--json", "--resume", id, "Continue the named child again"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "local" }, timeoutMs: 30000 });
+      const rebound = await runFx(["ask", "--json", "--resume", id, "Continue the named child again"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "local" }, timeoutMs: 30000 });
       if (rebound.code !== 0) throw new Error(rebound.stdout + rebound.stderr);
       // The child cannot reach its rebound endpoint, so it never asks, and its
       // failure reaches the parent as a report.
@@ -803,11 +803,11 @@ describe("configured providers", () => {
   test("resume uses its own key when a different bearer connection is the default", async () => {
     const f = fixture();
     try {
-      (f.settings.providers.local as any).auth = { type: "bearer", env: "FX_TEST_LOCAL_TOKEN" };
+      (f.settings.providers.local as any).auth = { type: "bearer", env: "JUNKET_TEST_LOCAL_TOKEN" };
       f.save();
-      const env = { ...f.env, FX_TEST_LOCAL_TOKEN: "local-only-token" };
+      const env = { ...f.env, JUNKET_TEST_LOCAL_TOKEN: "local-only-token" };
       // A session keeps a --provider flag with that connection's saved
-      // model; FX_PROVIDER would apply to the one run.
+      // model; JUNKET_PROVIDER would apply to the one run.
       const first = await runFx(["ask", "--json", "--provider", "remote", "remember remote"], { cwd: f.workspace, env, timeoutMs: 20000 });
       if (first.code !== 0) throw new Error(first.stdout + first.stderr);
       const id = JSON.parse(first.stdout).session_id;
@@ -855,7 +855,7 @@ describe("configured providers", () => {
     for (const [key, value] of Object.entries(f.env)) {
       if (value === undefined) delete env[key]; else env[key] = value;
     }
-    const child = Bun.spawn([FX_BIN, "ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([JUNKET_BIN, "ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const output = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
     let forced = false;
     const timer = setTimeout(() => { forced = true; child.kill("SIGKILL"); }, 8000);
@@ -877,7 +877,7 @@ describe("configured providers", () => {
     }
   }, 12000);
 
-  test("a connection without a saved model runs from --model or FX_MODEL and rejects a blank FX_MODEL", async () => {
+  test("a connection without a saved model runs from --model or JUNKET_MODEL and rejects a blank JUNKET_MODEL", async () => {
     const f = fixture();
     try {
       delete (f.settings.models as Record<string, string>).local;
@@ -886,17 +886,17 @@ describe("configured providers", () => {
 
       const flag = await runFx(["ask", "--json", "--no-save", "--model", "flag-model", "hello"], { cwd: f.workspace, env: f.env, timeoutMs: 10000 });
       if (flag.code !== 0) throw new Error(flag.stdout + flag.stderr);
-      const env = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_MODEL: "  env-model  " }, timeoutMs: 10000 });
+      const env = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "  env-model  " }, timeoutMs: 10000 });
       if (env.code !== 0) throw new Error(env.stdout + env.stderr);
       expect(chatModels()).toEqual(["flag-model", "env-model"]);
 
-      const status = await runFx(["status", "--json"], { cwd: f.workspace, env: { ...f.env, FX_MODEL: "env-model" } });
+      const status = await runFx(["status", "--json"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "env-model" } });
       expect(status.code).toBe(0);
-      expect(JSON.parse(status.stdout)).toMatchObject({ model: "env-model", model_origin: "FX_MODEL", model_source: "local" });
+      expect(JSON.parse(status.stdout)).toMatchObject({ model: "env-model", model_origin: "JUNKET_MODEL", model_source: "local" });
 
-      const blank = await runFx(["status"], { cwd: f.workspace, env: { ...f.env, FX_MODEL: "   " } });
+      const blank = await runFx(["status"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "   " } });
       expect(blank.code).toBe(1);
-      expect(blank.stderr).toBe("fx: no model is selected for this connection; save one under \"models\" in ~/.fx/settings.json, or set a model for this run with --model or FX_MODEL\n");
+      expect(blank.stderr).toBe("fx: no model is selected for this connection; save one under \"models\" in ~/.junket/settings.json, or set a model for this run with --model or JUNKET_MODEL\n");
       expect(chatModels()).toHaveLength(2);
       expect(JSON.parse(readFileSync(f.settingsPath, "utf8")).models.local).toBeUndefined();
     } finally { f.close(); }
@@ -906,7 +906,7 @@ describe("configured providers", () => {
     const target = fixture();
     const f = fixture(() => new Response("redirect", { status: 307, headers: { location: `${target.settings.providers.local.base_url}/chat/completions` } }));
     try {
-      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote" } });
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote" } });
       expect(result.code).not.toBe(0);
       expect(f.requests).toHaveLength(1);
       expect(target.requests).toHaveLength(0);
@@ -916,7 +916,7 @@ describe("configured providers", () => {
   test("provider error diagnostics redact the selected key", async () => {
     const f = fixture(() => Response.json({ error: { message: "rejected own-provider-token" } }, { status: 401, headers: { "retry-after": "3" } }));
     try {
-      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote" }, timeoutMs: 10000 });
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote" }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
       expect(() => JSON.parse(result.stdout)).not.toThrow();
       expect(result.stderr).not.toContain("panic");
@@ -931,7 +931,7 @@ describe("configured providers", () => {
     const body = encoding === "plain" ? `rejected ${token}` : encoding === "duplicate" ? `{"error":{"message":"rejected ${encoded}"},"${token}":0,"${encoded}":1}` : `{"error":{"message":"rejected ${encoded}","code":"${encoded}"}}`;
     const f = fixture(() => new Response(body, { status: 400 }));
     try {
-      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_TOKEN: token } });
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_TOKEN: token } });
       expect(result.code).toBe(1);
       expect(() => JSON.parse(result.stdout)).not.toThrow();
       expect(result.stdout + result.stderr).not.toContain(token);
@@ -952,7 +952,7 @@ describe("configured providers", () => {
   test("invalid bearer header bytes are rejected before sending", async () => {
     const f = fixture();
     try {
-      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_TOKEN: "bad\nheader" } });
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_TOKEN: "bad\nheader" } });
       expect(result.code).not.toBe(0);
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
@@ -962,7 +962,7 @@ describe("configured providers", () => {
     const f = fixture();
     try {
       const before = readFileSync(f.settingsPath, "utf8");
-      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote", FX_MODEL: "unlisted-model" } });
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_MODEL: "unlisted-model" } });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(f.requests).toHaveLength(1);
       expect(f.requests[0].body.model).toBe("unlisted-model");
@@ -1040,9 +1040,9 @@ describe("configured providers", () => {
   test("unknown connections and missing keys fail without a Gateway fallback", async () => {
     const f = fixture();
     try {
-      const unknown = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "missing" } });
+      const unknown = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "missing" } });
       expect(unknown.code).not.toBe(0);
-      const missingKey = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_TOKEN: undefined } });
+      const missingKey = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_TOKEN: undefined } });
       expect(missingKey.code).not.toBe(0);
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
@@ -1130,9 +1130,9 @@ describe("custom connection options", () => {
     const f = fixture();
     try {
       metadata(f, "remote").output_limit_field = "max_completion_tokens";
-      connection(f, "remote").headers = { "X-Org": { env: "FX_TEST_PROVIDER_ORG" } };
+      connection(f, "remote").headers = { "X-Org": { env: "JUNKET_TEST_PROVIDER_ORG" } };
       f.save();
-      const env = { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_ORG: "org-fixture-123" };
+      const env = { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" };
       const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env, timeoutMs: 20000 });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(f.requests).toHaveLength(1);
@@ -1142,7 +1142,7 @@ describe("custom connection options", () => {
       expect(f.requests[0].authorization).toBe("Bearer own-provider-token");
 
       // A header whose variable is unset fails before anything is sent.
-      const unset = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...env, FX_TEST_PROVIDER_ORG: undefined }, timeoutMs: 20000 });
+      const unset = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...env, JUNKET_TEST_PROVIDER_ORG: undefined }, timeoutMs: 20000 });
       expect(unset.code).not.toBe(0);
       expect(f.requests).toHaveLength(1);
     } finally { f.close(); }
@@ -1152,9 +1152,9 @@ describe("custom connection options", () => {
     // A 400, because fx shows a server's own words for it; a 401 gets fx's fixed text.
     const f = fixture(() => Response.json({ error: { message: "rejected org-fixture-123 for own-provider-token" } }, { status: 400 }));
     try {
-      connection(f, "remote").headers = { "X-Org": { env: "FX_TEST_PROVIDER_ORG" } };
+      connection(f, "remote").headers = { "X-Org": { env: "JUNKET_TEST_PROVIDER_ORG" } };
       f.save();
-      const env = { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_ORG: "org-fixture-123" };
+      const env = { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" };
       const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env, timeoutMs: 10000 });
       expect(result.code).toBe(1);
       expect(f.requests).toHaveLength(1);
@@ -1168,13 +1168,13 @@ describe("custom connection options", () => {
     ["a model's request fields", (f: ReturnType<typeof fixture>) => { metadata(f).request = { messages: [] }; }, "ReservedRequestField"],
     ["an effort level's fields", (f: ReturnType<typeof fixture>) => { metadata(f).reasoning_efforts = { high: { model: "other" } }; }, "ReservedRequestField"],
     ["the output limit, through a model's request fields", (f: ReturnType<typeof fixture>) => { metadata(f).request = { max_tokens: 1 }; }, "ReservedRequestField"],
-    ["the Authorization header", (f: ReturnType<typeof fixture>) => { connection(f).headers = { authorization: { env: "FX_TEST_PROVIDER_ORG" } }; }, "ReservedHeader"],
+    ["the Authorization header", (f: ReturnType<typeof fixture>) => { connection(f).headers = { authorization: { env: "JUNKET_TEST_PROVIDER_ORG" } }; }, "ReservedHeader"],
   ])("request: settings that would replace %s are refused before any request", async (_what, change, code) => {
     const f = fixture();
     try {
       change(f);
       f.save();
-      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 10000 });
+      const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
       expect(JSON.parse(result.stdout).error).toBe(code);
       expect(f.requests).toHaveLength(0);
@@ -1197,7 +1197,7 @@ describe("custom connection options", () => {
 
       // A model only the server lists takes the connection's defaults; one the
       // settings declare keeps its own.
-      const defaulted = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...f.env, FX_MODEL: "served-a" }, timeoutMs: 20000 });
+      const defaulted = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "served-a" }, timeoutMs: 20000 });
       if (defaulted.code !== 0) throw new Error(defaulted.stdout + defaulted.stderr);
       const chat = f.requests.filter(request => request.path === "/v1/chat/completions");
       expect(chat).toHaveLength(1);
@@ -1212,9 +1212,9 @@ describe("custom connection options", () => {
   test("models: the model list request carries the connection's own key and headers", async () => {
     const f = fixture(undefined, { "/v1/models": () => Response.json({ object: "list", data: [{ id: "served-a" }] }) });
     try {
-      Object.assign(connection(f, "remote"), { fetch_models: true, headers: { "X-Org": { env: "FX_TEST_PROVIDER_ORG" } } });
+      Object.assign(connection(f, "remote"), { fetch_models: true, headers: { "X-Org": { env: "JUNKET_TEST_PROVIDER_ORG" } } });
       f.save();
-      const env = { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_ORG: "org-fixture-123" };
+      const env = { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" };
       const listed = await runFx(["models", "--json"], { cwd: f.workspace, env, timeoutMs: 15000 });
       if (listed.code !== 0) throw new Error(listed.stdout + listed.stderr);
       expect([...JSON.parse(listed.stdout).ids].sort()).toEqual(["remote-model", "served-a"]);
@@ -1298,7 +1298,7 @@ describe("custom connection options", () => {
       metadata(f).supports_vision = false;
       f.save();
       // Vision asks before it sends an image anywhere; auto mode allows it.
-      const result = await runFx(["ask", "--json", "--no-save", "--image", image, "Describe the attached image."], { cwd: f.workspace, env: { ...f.env, FX_PERMISSION_MODE: "auto" }, timeoutMs: 30000 });
+      const result = await runFx(["ask", "--json", "--no-save", "--image", image, "Describe the attached image."], { cwd: f.workspace, env: { ...f.env, JUNKET_PERMISSION_MODE: "auto" }, timeoutMs: 30000 });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(JSON.parse(result.stdout).final_output).toBe("it is a logo");
       const vision = f.requests.filter(request => request.body?.model === "vision-model");
@@ -1404,9 +1404,9 @@ describe.each(OTHER_PROTOCOLS)("custom connection on $protocol", ({ protocol, fa
     const f = protocolFixture();
     try {
       metadata(f, "remote").request = { top_p: 0.9 };
-      connection(f, "remote").headers = { "X-Org": { env: "FX_TEST_PROVIDER_ORG" } };
+      connection(f, "remote").headers = { "X-Org": { env: "JUNKET_TEST_PROVIDER_ORG" } };
       f.save();
-      const env = { ...f.env, FX_PROVIDER: "remote", FX_TEST_PROVIDER_ORG: "org-fixture-123" };
+      const env = { ...f.env, JUNKET_PROVIDER: "remote", JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" };
       const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env, timeoutMs: 20000 });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       const request = sent(f)[0];
@@ -1446,7 +1446,7 @@ describe.each(OTHER_PROTOCOLS)("custom connection on $protocol", ({ protocol, fa
     try {
       connection(f).timeouts = { first_response_ms: 500 };
       f.save();
-      const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...f.env, FX_TEST_RECOVERY_RETRY_BUDGET_MS: "3000" }, timeoutMs: 15000 });
+      const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "3000" }, timeoutMs: 15000 });
       expect(result.code).toBe(1);
       const named = "local did not send a first response within 500 ms; raise timeouts.first_response_ms for this connection in settings";
       // The retry wait is jittered, so the attempt count varies; the text is what is pinned.
@@ -1552,7 +1552,7 @@ describe("replay: fx reads the replies a real local server sent", () => {
       f.save();
       // The recorded call reads a path outside the workspace, which fails;
       // full access lets it run without a prompt.
-      const result = await runFx(["ask", "--json", "--no-save", "Read note.txt"], { cwd: f.workspace, env: { ...f.env, FX_PERMISSION_MODE: "full-access" }, timeoutMs: 20000 });
+      const result = await runFx(["ask", "--json", "--no-save", "Read note.txt"], { cwd: f.workspace, env: { ...f.env, JUNKET_PERMISSION_MODE: "full-access" }, timeoutMs: 20000 });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       const json = JSON.parse(result.stdout);
       expect(json.final_output).toBe(text);
@@ -1587,7 +1587,7 @@ describe("custom connection limits", () => {
       expect(listSeconds).toBeLessThan(10);
 
       // A model only the server lists gets every level from the defaults.
-      const ask = await runFx(["ask", "--json", "--no-save", "--effort", "level15", "say hello"], { cwd: f.workspace, env: { ...f.env, FX_MODEL: "model-9999" }, timeoutMs: 30000 });
+      const ask = await runFx(["ask", "--json", "--no-save", "--effort", "level15", "say hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "model-9999" }, timeoutMs: 30000 });
       if (ask.code !== 0) throw new Error(ask.stdout + ask.stderr);
       const chat = f.requests.filter(request => request.path === "/v1/chat/completions");
       expect(chat).toHaveLength(1);
@@ -1602,7 +1602,7 @@ describe("custom connection limits", () => {
     try {
       connection(f).model_metadata = Object.fromEntries(Array.from({ length: 257 }, (_, index) => [`model-${index}`, {}]));
       f.save();
-      const models = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_MODEL: "model-1" }, timeoutMs: 10000 });
+      const models = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "model-1" }, timeoutMs: 10000 });
       expect(models.code).toBe(1);
       expect(JSON.parse(models.stdout).error).toBe("LimitExceeded");
       connection(f).model_metadata = { "local-model": { reasoning_efforts: Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`l${index}`, {}])) } };
@@ -1629,7 +1629,7 @@ describe("custom connection limits", () => {
       if (first.code !== 0) throw new Error(first.stdout + first.stderr);
       const session = JSON.parse(first.stdout).session_id;
       const env = Object.fromEntries(Object.entries(fxChildEnv(f.env)).filter(([, value]) => value !== undefined)) as Record<string, string>;
-      const child = Bun.spawn([FX_BIN, "ask", "--json", "--resume", session, "second step"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const child = Bun.spawn([JUNKET_BIN, "ask", "--json", "--resume", session, "second step"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
       const deadline = Date.now() + 15_000;
       while (f.requests.length < 2 && Date.now() < deadline) await Bun.sleep(20);
       expect(f.requests).toHaveLength(2);
@@ -1748,7 +1748,7 @@ describe("automatic permission review on a custom connection", () => {
       f.settings.permission_mode = "auto";
       connection(f).reviewer_model = "review-model";
       f.save();
-      tui = await TmuxSession.create({ cmd: shellQuote(FX_BIN), cwd: f.workspace, env: { ...f.env, TMPDIR: f.home }, stderrPath, width: 120, height: 40 });
+      tui = await TmuxSession.create({ cmd: shellQuote(JUNKET_BIN), cwd: f.workspace, env: { ...f.env, TMPDIR: f.home }, stderrPath, width: 120, height: 40 });
       await tui.waitForComposer(30000);
       await tui.sendText("Run the Python snippet");
       await tui.waitForReplyAndTurnEnd("REVIEW_TRACE_DONE", 30000);
@@ -1772,14 +1772,14 @@ describe("automatic permission review on a custom connection", () => {
 // What a person reads when a custom connection's settings are wrong: the file,
 // the setting's path, and what to do, on every surface that reports it.
 describe("custom connection errors name the setting", () => {
-  const settingsFile = "~/.fx/settings.json";
+  const settingsFile = "~/.junket/settings.json";
   const owned = "fx writes this field itself; remove it";
   test.each([
     ["a model's request field fx writes", (f: ReturnType<typeof fixture>) => { metadata(f).request = { messages: [] }; },
       "providers.local.model_metadata.local-model.request.messages", owned],
     ["an effort level's field fx writes", (f: ReturnType<typeof fixture>) => { metadata(f).reasoning_efforts = { high: { model: "other" } }; },
       "providers.local.model_metadata.local-model.reasoning_efforts.high.model", owned],
-    ["a header fx sets", (f: ReturnType<typeof fixture>) => { connection(f).headers = { authorization: { env: "FX_TEST_PROVIDER_ORG" } }; },
+    ["a header fx sets", (f: ReturnType<typeof fixture>) => { connection(f).headers = { authorization: { env: "JUNKET_TEST_PROVIDER_ORG" } }; },
       "providers.local.headers.authorization", "fx sets this header itself; remove it"],
     ["a header given its value", (f: ReturnType<typeof fixture>) => { connection(f).headers = { "X-Org": "acme" }; },
       "providers.local.headers.X-Org", "a header's value is {\"env\": \"VARIABLE\"}, the environment variable that holds it"],
@@ -1798,7 +1798,7 @@ describe("custom connection errors name the setting", () => {
     try {
       change(f);
       f.save();
-      const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 10000 });
+      const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
       expect(result.stderr).toBe(`fx: ${settingsFile}: ${path}: ${fix}\n`);
       expect(f.requests).toHaveLength(0);
@@ -1826,7 +1826,7 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const result = await runFx(["provider", "local"], { cwd: f.workspace, env: f.env, timeoutMs: 15000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe("fx provider: ~/.fx/settings.json: providers.local.model_metadata.local-model.request.messages: fx writes this field itself; remove it\n");
+      expect(result.stderr).toBe("fx provider: ~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: fx writes this field itself; remove it\n");
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 30000);
@@ -1843,17 +1843,17 @@ describe("custom connection errors name the setting", () => {
   }, 15000);
 
   test.each([
-    ["not set", undefined, "which is not set; set it, or remove the header from ~/.fx/settings.json"],
-    ["empty", "", "which is empty; set it, or remove the header from ~/.fx/settings.json"],
+    ["not set", undefined, "which is not set; set it, or remove the header from ~/.junket/settings.json"],
+    ["empty", "", "which is empty; set it, or remove the header from ~/.junket/settings.json"],
     ["holding a control character", "acme\u0001", "whose value has a character a header can't carry; fix the variable"],
   ])("headers: a header variable %s is named with its header and connection, before any request", async (_what, value, rest) => {
     const f = fixture();
     try {
-      connection(f).headers = { "X-Org": { env: "FX_PROBE_ORG" } };
+      connection(f).headers = { "X-Org": { env: "JUNKET_PROBE_ORG" } };
       f.save();
-      const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROBE_ORG: value }, timeoutMs: 10000 });
+      const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROBE_ORG: value }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe(`fx: the header X-Org of connection local reads FX_PROBE_ORG, ${rest}\n`);
+      expect(result.stderr).toBe(`fx: the header X-Org of connection local reads JUNKET_PROBE_ORG, ${rest}\n`);
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 15000);
@@ -1861,21 +1861,21 @@ describe("custom connection errors name the setting", () => {
   test("headers: when headers on more than one connection can't be sent, each is named with its connection", async () => {
     const f = fixture();
     try {
-      connection(f).headers = { "X-Org": { env: "FX_PROBE_ORG" } };
-      (f.settings.providers as Record<string, any>).remote.headers = { "X-Team": { env: "FX_PROBE_TEAM" } };
+      connection(f).headers = { "X-Org": { env: "JUNKET_PROBE_ORG" } };
+      (f.settings.providers as Record<string, any>).remote.headers = { "X-Team": { env: "JUNKET_PROBE_TEAM" } };
       f.save();
-      const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, FX_PROBE_ORG: undefined, FX_PROBE_TEAM: "" }, timeoutMs: 10000 });
+      const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROBE_ORG: undefined, JUNKET_PROBE_TEAM: "" }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe("fx: 2 headers can't be sent: X-Org of connection local reads FX_PROBE_ORG, which is not set; X-Team of connection remote reads FX_PROBE_TEAM, which is empty. Set or fix each variable, or remove its header from ~/.fx/settings.json or its mod\n");
+      expect(result.stderr).toBe("fx: 2 headers can't be sent: X-Org of connection local reads JUNKET_PROBE_ORG, which is not set; X-Team of connection remote reads JUNKET_PROBE_TEAM, which is empty. Set or fix each variable, or remove its header from ~/.junket/settings.json or its mod\n");
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 15000);
 
-  const changed = "fx ask: This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.\n";
+  const changed = "fx ask: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.\n";
   test.each([
     ["its protocol", (f: ReturnType<typeof fixture>) => { connection(f).protocol = "anthropic-messages"; }],
     ["its base_url", (f: ReturnType<typeof fixture>) => { connection(f).base_url = connection(f).base_url.replace("127.0.0.1", "localhost"); }],
-    ["its auth", (f: ReturnType<typeof fixture>) => { connection(f).auth = { type: "bearer", env: "FX_TEST_PROVIDER_TOKEN" }; }],
+    ["its auth", (f: ReturnType<typeof fixture>) => { connection(f).auth = { type: "bearer", env: "JUNKET_TEST_PROVIDER_TOKEN" }; }],
   ])("resume: a session whose connection changed %s says so and sends nothing", async (_what, change) => {
     const f = fixture();
     try {
@@ -1902,7 +1902,7 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const resumed = await runFx(["ask", "--resume", session, "second turn"], { cwd: f.workspace, env: f.env, timeoutMs: 15000 });
       expect(resumed.code).toBe(1);
-      expect(resumed.stderr).toBe("fx ask: This session's custom connection is no longer in ~/.fx/settings.json or an installed mod. Add it back, or start a new session.\n");
+      expect(resumed.stderr).toBe("fx ask: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session.\n");
       expect(f.requests).toHaveLength(1);
     } finally { f.close(); }
   }, 30000);
@@ -1915,9 +1915,9 @@ describe("custom connection errors name the setting", () => {
       const session = JSON.parse(first.stdout).session_id;
       connection(f).timeouts = { stall_ms: 60000 };
       metadata(f).reasoning_efforts = { high: { reasoning_effort: "high" } };
-      connection(f).headers = { "X-Org": { env: "FX_TEST_PROVIDER_ORG" } };
+      connection(f).headers = { "X-Org": { env: "JUNKET_TEST_PROVIDER_ORG" } };
       f.save();
-      const resumed = await runFx(["ask", "--json", "--resume", session, "second turn"], { cwd: f.workspace, env: { ...f.env, FX_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 15000 });
+      const resumed = await runFx(["ask", "--json", "--resume", session, "second turn"], { cwd: f.workspace, env: { ...f.env, JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 15000 });
       if (resumed.code !== 0) throw new Error(resumed.stdout + resumed.stderr);
       expect(f.requests).toHaveLength(2);
       expect(f.requests[1].headers["x-org"]).toBe("org-fixture-123");
@@ -2275,10 +2275,10 @@ describe("custom connection command auth", () => {
       connection(f).auth = { type: "command", command: [helper] };
       f.save();
 
-      const traceLog = join(f.home, ".fx", "trace.log");
+      const traceLog = join(f.home, ".junket", "trace.log");
       const result = await runFx(["ask", "--json", "remember secret check"], {
         cwd: f.workspace,
-        env: { ...f.env, FX_TRACE: "1", FX_TRACE_LOG: traceLog },
+        env: { ...f.env, JUNKET_TRACE: "1", JUNKET_TRACE_LOG: traceLog },
         timeoutMs: 20000,
       });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
@@ -2313,7 +2313,7 @@ describe("custom connection command auth", () => {
       connection(f).auth = { type: "command", command: [helper] };
       f.save();
 
-      const child = Bun.spawn([FX_BIN, "ask", "--no-save", "hello"], {
+      const child = Bun.spawn([JUNKET_BIN, "ask", "--no-save", "hello"], {
         cwd: f.workspace,
         env: fxChildEnv(f.env),
         stdin: "ignore",
@@ -2394,10 +2394,10 @@ describe("custom connection command auth", () => {
       Object.assign(connection(f), { fetch_models: true, auth: { type: "command", command: [helper] } });
       f.save();
 
-      const traceLog = join(f.home, ".fx", "tui-trace.log");
+      const traceLog = join(f.home, ".junket", "tui-trace.log");
       session = await TmuxSession.create({
         cwd: f.workspace,
-        env: { ...f.env, FX_TRACE: "1", FX_TRACE_LOG: traceLog },
+        env: { ...f.env, JUNKET_TRACE: "1", JUNKET_TRACE_LOG: traceLog },
         isolated: true,
       });
       await session.waitForComposer(15000);
@@ -2430,8 +2430,8 @@ describe("custom connection command auth", () => {
       connection(f).auth = { type: "command", command: [helper] };
       f.save();
 
-      const env = Object.fromEntries(Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined));
-      const child = Bun.spawn([FX_BIN, "ask", "--no-save", "hello"], {
+      const env = Object.fromEntries(Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined));
+      const child = Bun.spawn([JUNKET_BIN, "ask", "--no-save", "hello"], {
         cwd: f.workspace,
         env,
         stdin: "ignore",
@@ -2484,8 +2484,8 @@ describe("custom connection command auth", () => {
       connection(f).auth = { type: "command", command: [helper] };
       f.save();
 
-      const env = Object.fromEntries(Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined));
-      const child = Bun.spawn([FX_BIN, "ask", "--no-save", "hello"], {
+      const env = Object.fromEntries(Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined));
+      const child = Bun.spawn([JUNKET_BIN, "ask", "--no-save", "hello"], {
         cwd: f.workspace,
         env,
         stdin: "ignore",
@@ -2529,8 +2529,8 @@ describe("custom connection command auth", () => {
     try {
       connection(f).auth = { type: "command", command: [installChildStartingHelper(f.home, pids)] };
       f.save();
-      const env = Object.fromEntries(Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined));
-      const child = Bun.spawn([FX_BIN, "ask", "--no-save", "hello"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const env = Object.fromEntries(Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined));
+      const child = Bun.spawn([JUNKET_BIN, "ask", "--no-save", "hello"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
 
       expect(await waitForHelperPids(pids, 5000)).toBe(true);
       // `fx ask` closes on SIGHUP: the closer stops the helper's group, and
@@ -2558,7 +2558,7 @@ describe("custom connection command auth", () => {
         // `fetch_models` runs the helper after the first frame, with no prompt.
         Object.assign(connection(f), { fetch_models: true, auth: { type: "command", command: [installChildStartingHelper(f.home, pids)] } });
         f.save();
-        session = await TmuxSession.create({ cwd: f.workspace, env: { ...f.env, FX_SOUND: "0" }, isolated: true });
+        session = await TmuxSession.create({ cwd: f.workspace, env: { ...f.env, JUNKET_SOUND: "0" }, isolated: true });
         await session.waitForComposer(15000);
         expect(await waitForHelperPids(pids, 10000)).toBe(true);
 
@@ -2748,12 +2748,12 @@ describe("outbound proxy", () => {
       const tracePath = join(f.home, "trace.log");
       f.settings.providers.local.base_url = "https://model.invalid/v1";
       f.save();
-      await ask(f, { HTTPS_PROXY: at, FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "proxy" });
+      await ask(f, { HTTPS_PROXY: at, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy" });
       expect(proxy.heads.map(firstLine)).toContain("CONNECT model.invalid:443 HTTP/1.1");
       // The one byte past the limit makes the whole value invalid: fx connects
       // directly and says why, without the URL.
       proxy.heads.length = 0;
-      const result = await ask(f, { HTTPS_PROXY: over, FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "proxy" });
+      const result = await ask(f, { HTTPS_PROXY: over, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy" });
       expect(proxy.heads).toEqual([]);
       expect(readFileSync(tracePath, "utf8")).toContain("variable=HTTPS_PROXY reason=invalid_url");
       expect(result.stderr).toContain("HTTPS_PROXY is not a valid proxy URL, so fx connects directly.");
@@ -2771,7 +2771,7 @@ describe("outbound proxy", () => {
       const tracePath = join(f.home, "trace.log");
       f.settings.providers.local.base_url = "https://model.invalid/v1";
       f.save();
-      await ask(f, { HTTPS_PROXY: proxy.url, NO_PROXY: value, FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "proxy" });
+      await ask(f, { HTTPS_PROXY: proxy.url, NO_PROXY: value, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy" });
       expect(proxy.heads.map(firstLine)).toContain("CONNECT model.invalid:443 HTTP/1.1");
       expect(readFileSync(tracePath, "utf8")).toContain("variable=NO_PROXY kept_bytes=4082");
     } finally { proxy.close(); f.close(); }
@@ -2786,7 +2786,7 @@ describe("outbound proxy", () => {
       f.save();
       const tracePath = join(f.home, "trace.log");
       const proxyUrl = `http://${user}:${password}@127.0.0.1:${proxy.port}`;
-      const result = await ask(f, { HTTPS_PROXY: proxyUrl, FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "proxy,gateway" });
+      const result = await ask(f, { HTTPS_PROXY: proxyUrl, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy,gateway" });
       expect(proxy.heads.length > 0).toBe(true);
       const trace = existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
       expect(result.stdout.includes(password) || result.stdout.includes(user)).toBe(false);
@@ -2801,7 +2801,7 @@ describe("outbound proxy", () => {
     try {
       const tracePath = join(f.home, "trace.log");
       const socksUrl = `socks5://${user}:${password}@127.0.0.1:${proxy.port}`;
-      const result = await ask(f, { HTTPS_PROXY: socksUrl, FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "proxy" });
+      const result = await ask(f, { HTTPS_PROXY: socksUrl, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy" });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(JSON.parse(result.stdout).output).toBe("direct reply");
       expect(proxy.heads).toEqual([]);
@@ -2908,8 +2908,8 @@ describe("outbound proxy", () => {
       const result = await ask(f, {
         HTTPS_PROXY: `http://${user}:${password}@127.0.0.1:${proxy.port}`,
         SSL_CERT_FILE: model.caPath,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "proxy,gateway",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "proxy,gateway",
       });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(JSON.parse(result.stdout).output).toBe("reply through the proxy");
@@ -2933,8 +2933,8 @@ describe("outbound proxy", () => {
       const started = Date.now();
       const result = await ask(f, {
         HTTPS_PROXY: `http://${user}:${password}@127.0.0.1:${proxy.port}`,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "proxy,gateway",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "proxy,gateway",
       });
       expect(result.code).not.toBe(0);
       expect(JSON.parse(result.stdout).error).toBe("ProxyAuthenticationRequired");
@@ -3171,10 +3171,10 @@ describe.each(OTHER_PROTOCOLS)("served model on $protocol", ({ protocol, fake })
 });
 
 describe("a custom connection as a run's choice", () => {
-  test("fx ask does not keep a --provider that has no model outside FX_MODEL, says so, and the session goes on with its own", async () => {
+  test("fx ask does not keep a --provider that has no model outside JUNKET_MODEL, says so, and the session goes on with its own", async () => {
     const f = fixture();
     try {
-      // `remote` has no saved model, so this run's model comes from FX_MODEL alone.
+      // `remote` has no saved model, so this run's model comes from JUNKET_MODEL alone.
       delete (f.settings.models as Record<string, string>).remote;
       f.save();
       const ask = (args: string[], extraEnv: Record<string, string> = {}) =>
@@ -3185,10 +3185,10 @@ describe("a custom connection as a run's choice", () => {
       expect(first.code).toBe(0);
       expect(last()).toEqual({ model: "local-model", authorization: null });
 
-      const flagged = await ask(["--resume", "last", "--provider", "remote", "second"], { FX_MODEL: "remote-model" });
+      const flagged = await ask(["--resume", "last", "--provider", "remote", "second"], { JUNKET_MODEL: "remote-model" });
       expect(flagged.code).toBe(0);
       expect(last()).toEqual({ model: "remote-model", authorization: "Bearer own-provider-token" });
-      expect(flagged.stderr).toContain("fx ask: note: --provider remote is not kept for this session: no remote model is set outside FX_MODEL\n");
+      expect(flagged.stderr).toContain("fx ask: note: --provider remote is not kept for this session: no remote model is set outside JUNKET_MODEL\n");
 
       // The session keeps the provider and model it had.
       const resumed = await ask(["--resume", "last", "third"]);
@@ -3206,15 +3206,15 @@ describe("a custom connection as a run's choice", () => {
 
       // A new session started that way starts from the settings' provider
       // and model, so a resume goes on with those.
-      const fresh = await ask(["--provider", "remote", "new session"], { FX_MODEL: "remote-model" });
+      const fresh = await ask(["--provider", "remote", "new session"], { JUNKET_MODEL: "remote-model" });
       expect(fresh.code).toBe(0);
       expect(last()).toEqual({ model: "remote-model", authorization: "Bearer own-provider-token" });
-      expect(fresh.stderr).toContain("fx ask: note: --provider remote is not kept for this session: no remote model is set outside FX_MODEL\n");
+      expect(fresh.stderr).toContain("fx ask: note: --provider remote is not kept for this session: no remote model is set outside JUNKET_MODEL\n");
       expect((await ask(["--resume", "last", "after the new session"])).code).toBe(0);
       expect(last()).toEqual({ model: "local-model", authorization: null });
 
       // So does a new session that the environment alone pointed elsewhere.
-      const fromEnv = await ask(["environment session"], { FX_PROVIDER: "remote", FX_MODEL: "remote-model" });
+      const fromEnv = await ask(["environment session"], { JUNKET_PROVIDER: "remote", JUNKET_MODEL: "remote-model" });
       expect(fromEnv.code).toBe(0);
       expect(last()).toEqual({ model: "remote-model", authorization: "Bearer own-provider-token" });
       expect((await ask(["--resume", "last", "after the environment session"])).code).toBe(0);

@@ -4551,7 +4551,7 @@ test "a cancel during a child's expired Codex login refresh ends the child's run
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/" ++ profile_paths.chatgpt_auth_file_name,
+        .sub_path = ".junket/" ++ profile_paths.chatgpt_auth_file_name,
         .data = "{\"version\":1,\"access_token\":\"expired-access\",\"refresh_token\":\"saved-refresh\",\"expires_at_ms\":1,\"account_id\":\"acct_fixture\"}",
         .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
     });

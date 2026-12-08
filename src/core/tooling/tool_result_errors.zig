@@ -1012,11 +1012,11 @@ test "malformed tool arguments JSON requests a schema-valid retry" {
 
 test "malformed tool arguments JSON reports the diagnosis without source bytes" {
     const alloc = std.testing.allocator;
-    const raw = "{\"request\":{\"task\":\"FX_REJECTED_SOURCE_SENTINEL and more";
+    const raw = "{\"request\":{\"task\":\"JUNKET_REJECTED_SOURCE_SENTINEL and more";
     const diagnostic = try types.ToolArgumentDiagnostic.diagnose(alloc, raw);
     const payload = try malformedToolArgumentsJson(alloc, "subagent", diagnostic);
     defer alloc.free(payload);
-    try std.testing.expect(std.mem.find(u8, payload, "FX_REJECTED_SOURCE_SENTINEL") == null);
+    try std.testing.expect(std.mem.find(u8, payload, "JUNKET_REJECTED_SOURCE_SENTINEL") == null);
 
     var parsed = try std.json.parseFromSlice(std.json.Value, alloc, payload, .{});
     defer parsed.deinit();

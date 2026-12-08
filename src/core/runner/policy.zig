@@ -1,4 +1,4 @@
-//! The sandbox policy for one fx home: the parsed `~/.fx/sandbox/config.json`,
+//! The sandbox policy for one fx home: the parsed `~/.junket/sandbox/config.json`,
 //! the provider that runs placed commands, and the launch for each placed
 //! command. An app loads one `Policy` and calls `place` for each shell
 //! command. This file does I/O, so it is native only: a WASM build must not
@@ -758,14 +758,14 @@ test "an fx home reached through a symlink loads a valid policy, and its state p
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const alloc = testing.allocator;
-    try tmp.dir.createDirPath(testing.io, "real/.fx/sandbox");
-    try tmp.dir.writeFile(testing.io, .{ .sub_path = "real/.fx/sandbox/config.json", .data = "{\"rules\":[{\"command\":\"zig*\",\"runner\":\"remote\"}]}" });
+    try tmp.dir.createDirPath(testing.io, "real/.junket/sandbox");
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "real/.junket/sandbox/config.json", .data = "{\"rules\":[{\"command\":\"zig*\",\"runner\":\"remote\"}]}" });
     try tmp.dir.symLink(testing.io, "real", "home-link", .{ .is_directory = true });
     const root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(root);
     const link_home = try std.Io.Dir.path.join(alloc, &.{ root, "home-link" });
     defer alloc.free(link_home);
-    const real_state = try std.Io.Dir.path.join(alloc, &.{ root, "real", ".fx", "sandbox", "state" });
+    const real_state = try std.Io.Dir.path.join(alloc, &.{ root, "real", ".junket", "sandbox", "state" });
     defer alloc.free(real_state);
 
     var environ = std.process.Environ.Map.init(alloc);

@@ -544,8 +544,8 @@ fn walkAwayResolve(job: *ResolveJob, err: anyerror) anyerror {
 
 fn dnsTestHold() void {
     if (comptime build_options.libfx) return;
-    const ready_path = io_mod.getenvAbsolutePath("FX_TEST_WEB_FETCH_DNS_READY") orelse return;
-    const release_path = io_mod.getenvAbsolutePath("FX_TEST_WEB_FETCH_DNS_RELEASE") orelse return;
+    const ready_path = io_mod.getenvAbsolutePath("JUNKET_TEST_WEB_FETCH_DNS_READY") orelse return;
+    const release_path = io_mod.getenvAbsolutePath("JUNKET_TEST_WEB_FETCH_DNS_RELEASE") orelse return;
     test_markers.pauseUntilRelease(ready_path, "dns_ready", release_path);
 }
 

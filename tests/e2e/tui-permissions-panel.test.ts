@@ -59,7 +59,7 @@ function expectPanel(report: PanelReport, mode: string) {
 
 scenario("the panel shows the mode, each configured rule, and how to change them, and a mode change still confirms", async (profile) => {
   profile.settings({ permission: { edit: "deny", bash: { "git status *": "allow" } } });
-  const shell = await profile.launch({ env: { FX_PERMISSION_MODE: "auto" } });
+  const shell = await profile.launch({ env: { JUNKET_PERMISSION_MODE: "auto" } });
   await shell.permissions();
   await shell.command("/permissions ask");
   expect(await shell.session.captureFullScrollback()).toContain("* permissions: mode set to ask");
@@ -80,7 +80,7 @@ scenario("the panel shows the mode, each configured rule, and how to change them
 });
 
 scenario("a remembered rule shows with the id /permissions revoke takes, and is gone once revoked", async (profile) => {
-  const shell = await profile.launch({ env: { FX_PERMISSION_MODE: "auto" } });
+  const shell = await profile.launch({ env: { JUNKET_PERMISSION_MODE: "auto" } });
   const id = shell.current()!;
   await shell.prompt("Save this session first.", "SESSION_SAVED");
   const args = JSON.stringify({ action: "run", timeout_ms: 600_000, command: "touch remembered-marker" });
@@ -121,7 +121,7 @@ scenario("a session grant an approval adds while the panel is open shows when th
     },
     () => fakeGatewayFinalText("WROTE_NOTE"),
   ]);
-  const shell = await profile.launch({ env: { FX_PERMISSION_MODE: "ask" } });
+  const shell = await profile.launch({ env: { JUNKET_PERMISSION_MODE: "ask" } });
   const before = profile.gateway.requests.length;
   await shell.session.sendText("Write the note.");
   await shell.session.waitForPane(() => profile.gateway.requests.length > before, STEP);
@@ -176,7 +176,7 @@ scenario("a session grant an approval adds while the panel is open shows when th
 scenario("a long rule wraps under its bullet in a narrow terminal and reads back whole", async (profile) => {
   const pattern = "npm run build -- --filter=packages/terminal/renderer/wrapping";
   profile.settings({ permission: { bash: { [pattern]: "allow" } } });
-  const shell = await profile.launch({ width: 50, env: { FX_PERMISSION_MODE: "auto" } });
+  const shell = await profile.launch({ width: 50, env: { JUNKET_PERMISSION_MODE: "auto" } });
   await shell.permissions();
   expect(await shell.quit()).toBeNull();
   expect(shell.stderrText()).toBe("");
@@ -194,7 +194,7 @@ scenario("a long rule wraps under its bullet in a narrow terminal and reads back
 
 scenario("a short terminal keeps the transcript in view and ↓ scrolls the panel to its last line", async (profile) => {
   profile.settings({ permission: { edit: "deny", bash: { "git status *": "allow", "npm test": "allow" } } });
-  const shell = await profile.launch({ width: 80, height: 14, env: { FX_PERMISSION_MODE: "auto" } });
+  const shell = await profile.launch({ width: 80, height: 14, env: { JUNKET_PERMISSION_MODE: "auto" } });
   await shell.permissions({ scroll: 30 });
   expect(await shell.quit()).toBeNull();
   expect(shell.stderrText()).toBe("");

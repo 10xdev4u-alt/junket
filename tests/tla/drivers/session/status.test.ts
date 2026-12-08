@@ -9,8 +9,8 @@
 // close without adding a row to the transcript.
 //
 // The scripted walk reaches every action and every case D90 names. The
-// random walks (FX_TLA_WALKS, default 2, of FX_TLA_STEPS steps, default 16,
-// from FX_TLA_SEED, default 1) choose among the steps a user could take
+// random walks (JUNKET_TLA_WALKS, default 2, of JUNKET_TLA_STEPS steps, default 16,
+// from JUNKET_TLA_SEED, default 1) choose among the steps a user could take
 // next; the driver tracks only what it did, never what fx should show.
 // Planted changes to a kept run must be rejected, and an empty run is no
 // evidence at all.
@@ -292,9 +292,9 @@ test.skipIf(!tmuxAvailable())("the scripted walk is a behavior of ShellSession",
   kept = observations;
 }, TIMEOUT);
 
-const walks = Number(process.env.FX_TLA_WALKS ?? "2");
-const steps = Number(process.env.FX_TLA_STEPS ?? "16");
-const seed = Number(process.env.FX_TLA_SEED ?? "1");
+const walks = Number(process.env.JUNKET_TLA_WALKS ?? "2");
+const steps = Number(process.env.JUNKET_TLA_STEPS ?? "16");
+const seed = Number(process.env.JUNKET_TLA_SEED ?? "1");
 for (let n = 0; n < walks; n++) {
   test.skipIf(!tmuxAvailable())(`random walk ${n + 1} from seed ${seed} is a behavior of ShellSession`, async () => {
     const pick = prng(seed * 7919 + n);

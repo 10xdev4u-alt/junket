@@ -1170,7 +1170,7 @@ fn writeHookSummary(w: *std.Io.Writer, hooks: []const HookRow, trust_refused: bo
     try w.writeByte('\n');
 }
 
-/// A path as the person sees it: `~/.fx` when the profile is the default one.
+/// A path as the person sees it: `~/.junket` when the profile is the default one.
 fn displayPath(arena: Allocator, path: []const u8) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(arena);
     try profile_paths.writeDisplayText(&out.writer, path);
@@ -1602,7 +1602,7 @@ pub fn workspaceErrorMessage(err: anyerror) ?[]const u8 {
 
 pub const ConfigUnknownSetting = struct {
     key: settings_keys.UnknownKey,
-    /// Where the key is: `~/.fx/settings.json` or `.fx.json`.
+    /// Where the key is: `~/.junket/settings.json` or `.fx.json`.
     file: []const u8,
     suggestion: ?[]const u8 = null,
 };
@@ -1634,7 +1634,7 @@ pub const ConfigSnapshot = struct {
             if (self.show_origin) {
                 switch (entry.origin) {
                     .project => try out.writer.writeAll("file:.fx.json"),
-                    .global => try out.writer.writeAll(profile_paths.displayText("file:~/.fx/settings.json")),
+                    .global => try out.writer.writeAll(profile_paths.displayText("file:~/.junket/settings.json")),
                     .workspace => {
                         try out.writer.writeAll("workspace:");
                         try writeTerminalSafe(&out.writer, alloc, self.workspace_root);
@@ -1669,7 +1669,7 @@ pub const ConfigSnapshot = struct {
                 .origin = @tagName(entry.origin),
                 .variable = omitStr(if (entry.origin == .env) entry.variable.? else null),
                 .file = omitStr(if (entry.origin != .env and entry.origin != .default)
-                    (if (entry.origin == .project) ".fx.json" else profile_paths.displayText("~/.fx/settings.json"))
+                    (if (entry.origin == .project) ".fx.json" else profile_paths.displayText("~/.junket/settings.json"))
                 else
                     null),
                 .workspace = omitStr(if (entry.origin == .workspace) self.workspace_root else null),
@@ -1717,11 +1717,11 @@ pub const ConfigChangeSnapshot = struct {
             .text => {
                 try writeTerminalSafe(&out.writer, alloc, self.key);
                 if (self.unset) {
-                    try out.writer.writeAll(if (self.changed) profile_paths.displayText(" removed from ~/.fx/settings.json.\n") else profile_paths.displayText(" isn't set in ~/.fx/settings.json.\n"));
+                    try out.writer.writeAll(if (self.changed) profile_paths.displayText(" removed from ~/.junket/settings.json.\n") else profile_paths.displayText(" isn't set in ~/.junket/settings.json.\n"));
                 } else {
                     try out.writer.writeAll(if (self.changed) " set to " else " is already ");
                     try writeConfigValue(&out.writer, alloc, self.value orelse .null);
-                    try out.writer.writeAll(if (self.changed) profile_paths.displayText(" in ~/.fx/settings.json.\n") else ".\n");
+                    try out.writer.writeAll(if (self.changed) profile_paths.displayText(" in ~/.junket/settings.json.\n") else ".\n");
                 }
             },
             .json => {
@@ -1732,7 +1732,7 @@ pub const ConfigChangeSnapshot = struct {
                     .key = self.key,
                     .value = self.value orelse std.json.Value.null,
                     .changed = self.changed,
-                    .file = strVal(profile_paths.displayText("~/.fx/settings.json")),
+                    .file = strVal(profile_paths.displayText("~/.junket/settings.json")),
                 });
             },
         }
@@ -2591,7 +2591,7 @@ noinline fn writeModMcpJson(j: *JsonOut, servers: []const ModMcpView) !void {
 
 pub const StatusSnapshot = struct {
     model: []const u8,
-    /// Where startup found `model`: FX_MODEL, settings, or default.
+    /// Where startup found `model`: JUNKET_MODEL, settings, or default.
     model_origin: ?[]const u8 = null,
     /// The reasoning effort a new session starts with, when the caller resolved one.
     effort: ?types.ReasoningEffort = null,
@@ -2618,7 +2618,7 @@ pub const StatusSnapshot = struct {
     /// Why the profile settings could not be read, for the `/status` panel.
     /// The credential they select is then unknown, so no auth row is shown.
     settings_error: ?[]const u8 = null,
-    /// fx's folder: `$FX_HOME`, or `~/.fx` expanded. Shown when set.
+    /// fx's folder: `$JUNKET_HOME`, or `~/.junket` expanded. Shown when set.
     fx_home: ?[]const u8 = null,
     history_turns: usize,
     session_permission_grants: usize,
@@ -3828,7 +3828,7 @@ pub const SessionConvertSnapshot = struct {
         for (self.left_out) |left| {
             try out.writer.print("{f}: converted without {f}", .{ safe(left.id), safe(left.file) });
             if (!std.mem.eql(u8, left.member, left.id)) try out.writer.print(" of its subagent {f}", .{safe(left.member)});
-            try out.writer.print(" because {f}; ~/.fx/sessions/{f} keeps it\n", .{ safe(left.reason), safe(left.member) });
+            try out.writer.print(" because {f}; ~/.junket/sessions/{f} keeps it\n", .{ safe(left.reason), safe(left.member) });
         }
         for (self.kept) |kept| try out.writer.print("{f}: kept as it is: {f}\n", .{ safe(kept.id), safe(kept.reason) });
         return out.toOwnedSlice();
@@ -3908,9 +3908,9 @@ test "fx sessions convert names each file it left out, in text and JSON" {
     defer alloc.free(text);
     try std.testing.expectEqualStrings(
         "converted 1, busy 0, unreadable 0\n" ++
-            "root: converted without logs/commands/replay.bin because it is 600 bytes, more than the 512 the new store keeps in one file; ~/.fx/sessions/root keeps it\n" ++
-            "root: converted without tool-results/big.txt of its subagent kid because it is 700 bytes, more than the 512 the new store keeps in one file; ~/.fx/sessions/kid keeps it\n" ++
-            "root: converted without terminal/state/link because it is not a file or folder; ~/.fx/sessions/root keeps it\n",
+            "root: converted without logs/commands/replay.bin because it is 600 bytes, more than the 512 the new store keeps in one file; ~/.junket/sessions/root keeps it\n" ++
+            "root: converted without tool-results/big.txt of its subagent kid because it is 700 bytes, more than the 512 the new store keeps in one file; ~/.junket/sessions/kid keeps it\n" ++
+            "root: converted without terminal/state/link because it is not a file or folder; ~/.junket/sessions/root keeps it\n",
         text,
     );
     const json = try snapshot.render(alloc, .json);
@@ -4752,7 +4752,7 @@ test "status distinguishes the selected model route from connected providers" {
 test "status reports where the model came from alongside the model" {
     const snapshot = StatusSnapshot{
         .model = "gpt-5.4",
-        .model_origin = "FX_MODEL",
+        .model_origin = "JUNKET_MODEL",
         .provider = .codex,
         .permission_mode = .auto,
         .workspace_root = "/tmp/fx",
@@ -4764,7 +4764,7 @@ test "status reports where the model came from alongside the model" {
     defer std.testing.allocator.free(text);
     try std.testing.expectEqualStrings(
         \\[status] model=gpt-5.4
-        \\[status] model_origin=FX_MODEL
+        \\[status] model_origin=JUNKET_MODEL
         \\[status] model_source=Codex subscription
         \\[status] build_channel=stable
         \\[status] auth=missing
@@ -4782,7 +4782,7 @@ test "status reports where the model came from alongside the model" {
     const json = try snapshot.renderJson(std.testing.allocator);
     defer std.testing.allocator.free(json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"gpt-5.4\",\"model_origin\":\"FX_MODEL\",\"model_source\":\"Codex subscription\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"connected_providers\":[],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
+        "{\"kind\":\"status\",\"model\":\"gpt-5.4\",\"model_origin\":\"JUNKET_MODEL\",\"model_source\":\"Codex subscription\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"connected_providers\":[],\"auth_refreshable\":false,\"permission_mode\":\"auto\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":24,\"ultrafast_requested\":false}",
         json,
     );
 }
@@ -4812,8 +4812,8 @@ fn hooksTestStatus(hooks: HooksStatus) StatusSnapshot {
 test "status says whether hooks run here, and what is wrong, in text" {
     const alloc = std.testing.allocator;
     const problems = [_]HookProblem{
-        .{ .file = "/w/.fx/hooks.json", .where = "hooks.Nope", .message = "unknown event \"Nope\"" },
-        .{ .file = "/w/.fx/hooks.json", .where = "hooks.Stop", .message = "bad matcher" },
+        .{ .file = "/w/.junket/hooks.json", .where = "hooks.Nope", .message = "unknown event \"Nope\"" },
+        .{ .file = "/w/.junket/hooks.json", .where = "hooks.Stop", .message = "bad matcher" },
     };
 
     const off = try hooksTestStatus(.{ .summary = .{
@@ -4896,8 +4896,8 @@ test "status says whether hooks run here, and what is wrong, in text" {
 test "status JSON carries the hook counts, and null when they could not be read" {
     const alloc = std.testing.allocator;
     const problems = [_]HookProblem{
-        .{ .file = "/w/.fx/hooks.json", .where = "hooks.Nope", .message = "unknown event \"Nope\"" },
-        .{ .file = "/w/.fx/hooks.json", .where = "hooks.Stop", .message = "bad matcher" },
+        .{ .file = "/w/.junket/hooks.json", .where = "hooks.Nope", .message = "unknown event \"Nope\"" },
+        .{ .file = "/w/.junket/hooks.json", .where = "hooks.Stop", .message = "bad matcher" },
     };
 
     const counted = try hooksTestStatus(.{ .summary = .{
@@ -5095,16 +5095,16 @@ test "config entries from the environment name their variable" {
     const alloc = std.testing.allocator;
     const entries = [_]settings_entries.Entry{
         .{ .key = "max_agent_steps", .value = .{ .integer = 5 }, .origin = .global },
-        .{ .key = "max_agent_steps", .value = .{ .integer = 20 }, .origin = .env, .variable = "FX_MAX_AGENT_STEPS" },
+        .{ .key = "max_agent_steps", .value = .{ .integer = 20 }, .origin = .env, .variable = "JUNKET_MAX_AGENT_STEPS" },
     };
     const snapshot: ConfigSnapshot = .{ .entries = &entries, .workspace_root = "/w", .show_origin = true };
     const text = try snapshot.render(alloc, .text);
     defer alloc.free(text);
-    try std.testing.expectEqualStrings("file:~/.fx/settings.json\tmax_agent_steps=5\nenv:FX_MAX_AGENT_STEPS\tmax_agent_steps=20\n", text);
+    try std.testing.expectEqualStrings("file:~/.junket/settings.json\tmax_agent_steps=5\nenv:JUNKET_MAX_AGENT_STEPS\tmax_agent_steps=20\n", text);
     const json = try snapshot.render(alloc, .json);
     defer alloc.free(json);
-    try std.testing.expect(std.mem.find(u8, json, "{\"key\":\"max_agent_steps\",\"value\":20,\"origin\":\"env\",\"variable\":\"FX_MAX_AGENT_STEPS\"}") != null);
-    try std.testing.expect(std.mem.find(u8, json, "\"origin\":\"global\",\"file\":\"~/.fx/settings.json\"") != null);
+    try std.testing.expect(std.mem.find(u8, json, "{\"key\":\"max_agent_steps\",\"value\":20,\"origin\":\"env\",\"variable\":\"JUNKET_MAX_AGENT_STEPS\"}") != null);
+    try std.testing.expect(std.mem.find(u8, json, "\"origin\":\"global\",\"file\":\"~/.junket/settings.json\"") != null);
 }
 
 test "MCP config diagnostic renders in status text and JSON but not interactive body" {
@@ -6745,10 +6745,10 @@ pub const SlackSnapshot = struct {
 test "hook list renders text and JSON from one snapshot" {
     const alloc = std.testing.allocator;
     const hooks = [_]HookRow{
-        .{ .id = "lint", .event = "PreToolUse", .matcher = "Bash", .command = "./check.sh", .layer = "profile", .file = "/home/visitor/.fx/hooks.json", .status = .trusted },
-        .{ .id = "notes", .event = "Stop", .matcher = null, .command = "./notes.sh", .layer = "project", .file = "/work/app/.fx/hooks.json", .status = .waiting },
+        .{ .id = "lint", .event = "PreToolUse", .matcher = "Bash", .command = "./check.sh", .layer = "profile", .file = "/home/visitor/.junket/hooks.json", .status = .trusted },
+        .{ .id = "notes", .event = "Stop", .matcher = null, .command = "./notes.sh", .layer = "project", .file = "/work/app/.junket/hooks.json", .status = .waiting },
     };
-    const problems = [_]HookProblem{.{ .file = "/work/app/.fx/hooks.json", .where = "hooks.Nope", .message = "unknown event Nope" }};
+    const problems = [_]HookProblem{.{ .file = "/work/app/.junket/hooks.json", .where = "hooks.Nope", .message = "unknown event Nope" }};
     const snapshot: HookListSnapshot = .{ .enabled = false, .workspace = "/work/app", .trust_refused = false, .hooks = &hooks, .problems = &problems };
 
     const text = try snapshot.render(alloc, .text);
@@ -6756,13 +6756,13 @@ test "hook list renders text and JSON from one snapshot" {
     try std.testing.expectEqualStrings(
         \\Hooks for /work/app (experimental.hooks is off: no hook runs)
         \\ID     EVENT       MATCHER  STATUS           FILE
-        \\lint   PreToolUse  Bash     runs             /home/visitor/.fx/hooks.json
-        \\notes  Stop        -        waits for trust  /work/app/.fx/hooks.json
+        \\lint   PreToolUse  Bash     runs             /home/visitor/.junket/hooks.json
+        \\notes  Stop        -        waits for trust  /work/app/.junket/hooks.json
         \\
         \\2 hooks: 1 running, 1 waiting for trust. Run fx hook trust to trust them.
         \\
         \\Problems:
-        \\  /work/app/.fx/hooks.json (hooks.Nope): unknown event Nope
+        \\  /work/app/.junket/hooks.json (hooks.Nope): unknown event Nope
         \\
     , text);
 
@@ -6770,22 +6770,22 @@ test "hook list renders text and JSON from one snapshot" {
     defer alloc.free(json);
     try std.testing.expectEqualStrings(
         "{\"kind\":\"hook_list\",\"enabled\":false,\"workspace\":\"/work/app\",\"trust_refused\":false,\"hooks\":[" ++
-            "{\"id\":\"lint\",\"event\":\"PreToolUse\",\"matcher\":\"Bash\",\"command\":\"./check.sh\",\"layer\":\"profile\",\"file\":\"/home/visitor/.fx/hooks.json\",\"status\":\"trusted\"}," ++
-            "{\"id\":\"notes\",\"event\":\"Stop\",\"matcher\":null,\"command\":\"./notes.sh\",\"layer\":\"project\",\"file\":\"/work/app/.fx/hooks.json\",\"status\":\"waiting\"}" ++
-            "],\"problems\":[{\"file\":\"/work/app/.fx/hooks.json\",\"where\":\"hooks.Nope\",\"message\":\"unknown event Nope\"}]}",
+            "{\"id\":\"lint\",\"event\":\"PreToolUse\",\"matcher\":\"Bash\",\"command\":\"./check.sh\",\"layer\":\"profile\",\"file\":\"/home/visitor/.junket/hooks.json\",\"status\":\"trusted\"}," ++
+            "{\"id\":\"notes\",\"event\":\"Stop\",\"matcher\":null,\"command\":\"./notes.sh\",\"layer\":\"project\",\"file\":\"/work/app/.junket/hooks.json\",\"status\":\"waiting\"}" ++
+            "],\"problems\":[{\"file\":\"/work/app/.junket/hooks.json\",\"where\":\"hooks.Nope\",\"message\":\"unknown event Nope\"}]}",
         json,
     );
 }
 
 test "hook show renders text and JSON, with the timeout in exact seconds" {
     const alloc = std.testing.allocator;
-    const row: HookRow = .{ .id = "lint", .event = "PreToolUse", .matcher = "Bash", .command = "./check.sh", .layer = "profile", .file = "/home/visitor/.fx/hooks.json", .status = .trusted };
+    const row: HookRow = .{ .id = "lint", .event = "PreToolUse", .matcher = "Bash", .command = "./check.sh", .layer = "profile", .file = "/home/visitor/.junket/hooks.json", .status = .trusted };
     const snapshot: HookShowSnapshot = .{ .hook = row, .timeout_ms = 60_000, .on_failure = "proceed" };
 
     const json = try snapshot.render(alloc, .json);
     defer alloc.free(json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"hook_show\",\"hook\":{\"id\":\"lint\",\"event\":\"PreToolUse\",\"matcher\":\"Bash\",\"command\":\"./check.sh\",\"layer\":\"profile\",\"file\":\"/home/visitor/.fx/hooks.json\",\"status\":\"trusted\",\"type\":\"command\",\"timeout_seconds\":60,\"on_failure\":\"proceed\",\"named_files\":[],\"named_files_dropped\":0}}",
+        "{\"kind\":\"hook_show\",\"hook\":{\"id\":\"lint\",\"event\":\"PreToolUse\",\"matcher\":\"Bash\",\"command\":\"./check.sh\",\"layer\":\"profile\",\"file\":\"/home/visitor/.junket/hooks.json\",\"status\":\"trusted\",\"type\":\"command\",\"timeout_seconds\":60,\"on_failure\":\"proceed\",\"named_files\":[],\"named_files_dropped\":0}}",
         json,
     );
 
@@ -6804,13 +6804,13 @@ test "hook show renders text and JSON, with the timeout in exact seconds" {
 
 test "hook list with no hooks names the files it reads and a refused trust file" {
     const alloc = std.testing.allocator;
-    const files = [_][]const u8{ "/home/visitor/.fx/hooks.json", "/work/app/.fx/hooks.json" };
+    const files = [_][]const u8{ "/home/visitor/.junket/hooks.json", "/work/app/.junket/hooks.json" };
     const snapshot: HookListSnapshot = .{ .enabled = true, .workspace = "/work/app", .trust_refused = false, .checked_files = &files };
 
     const text = try snapshot.render(alloc, .text);
     defer alloc.free(text);
     try std.testing.expectEqualStrings(
-        "Hooks for /work/app\nNo hooks for this workspace.\nfx reads hook files from:\n  /home/visitor/.fx/hooks.json\n  /work/app/.fx/hooks.json\n",
+        "Hooks for /work/app\nNo hooks for this workspace.\nfx reads hook files from:\n  /home/visitor/.junket/hooks.json\n  /work/app/.junket/hooks.json\n",
         text,
     );
 
@@ -6825,11 +6825,11 @@ test "hook list with no hooks names the files it reads and a refused trust file"
 
 test "hook trust, untrust, and state render text and JSON" {
     const alloc = std.testing.allocator;
-    const file = "/home/visitor/.fx/hooks-trust.json";
+    const file = "/home/visitor/.junket/hooks-trust.json";
     const listed_hooks = [_]folder_trust.ListedHook{.{ .id = "lint", .event = "PreToolUse", .matcher = "shell", .command = "./check.sh" }};
     const listed = [_]folder_trust.ListedFile{.{
-        .hook_file = .{ .path = "/work/app/.fx/hooks.json", .file_index = 0, .file_layer = .project, .layer = .project, .hooks_sha256 = @splat(0), .state = .waits_for_trust },
-        .shown = ".fx/hooks.json",
+        .hook_file = .{ .path = "/work/app/.junket/hooks.json", .file_index = 0, .file_layer = .project, .layer = .project, .hooks_sha256 = @splat(0), .state = .waits_for_trust },
+        .shown = ".junket/hooks.json",
         .hooks = &listed_hooks,
     }};
 
@@ -6837,13 +6837,13 @@ test "hook trust, untrust, and state render text and JSON" {
     const one_text = try one.render(alloc, .text);
     defer alloc.free(one_text);
     try std.testing.expectEqualStrings(
-        "Trusted this folder: /work/app\n  .fx/hooks.json\n    lint  PreToolUse shell: ./check.sh\nTrusted the servers in .mcp.json.\nSaved to /home/visitor/.fx/hooks-trust.json.\n",
+        "Trusted this folder: /work/app\n  .junket/hooks.json\n    lint  PreToolUse shell: ./check.sh\nTrusted the servers in .mcp.json.\nSaved to /home/visitor/.junket/hooks-trust.json.\n",
         one_text,
     );
     const one_json = try one.render(alloc, .json);
     defer alloc.free(one_json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"hook_trust\",\"trusted\":[\"lint\"],\"file\":\"/home/visitor/.fx/hooks-trust.json\",\"folder\":\"/work/app\",\"files\":[{\"path\":\"/work/app/.fx/hooks.json\",\"hooks\":[{\"id\":\"lint\",\"event\":\"PreToolUse\",\"matcher\":\"shell\",\"command\":\"./check.sh\"}]}],\"mcp\":true}",
+        "{\"kind\":\"hook_trust\",\"trusted\":[\"lint\"],\"file\":\"/home/visitor/.junket/hooks-trust.json\",\"folder\":\"/work/app\",\"files\":[{\"path\":\"/work/app/.junket/hooks.json\",\"hooks\":[{\"id\":\"lint\",\"event\":\"PreToolUse\",\"matcher\":\"shell\",\"command\":\"./check.sh\"}]}],\"mcp\":true}",
         one_json,
     );
 
@@ -6855,26 +6855,26 @@ test "hook trust, untrust, and state render text and JSON" {
     const removed: HookUntrustSnapshot = .{ .folder = "/work/app", .removed = true, .file = file };
     const removed_text = try removed.render(alloc, .text);
     defer alloc.free(removed_text);
-    try std.testing.expectEqualStrings("Removed the trust of this folder: /work/app. Its hooks wait for trust again. Saved to /home/visitor/.fx/hooks-trust.json.\n", removed_text);
+    try std.testing.expectEqualStrings("Removed the trust of this folder: /work/app. Its hooks wait for trust again. Saved to /home/visitor/.junket/hooks-trust.json.\n", removed_text);
     const kept: HookUntrustSnapshot = .{ .folder = "/work/app", .removed = false, .file = file };
     const kept_json = try kept.render(alloc, .json);
     defer alloc.free(kept_json);
-    try std.testing.expectEqualStrings("{\"kind\":\"hook_untrust\",\"folder\":\"/work/app\",\"removed\":false,\"mcp\":false,\"file\":\"/home/visitor/.fx/hooks-trust.json\"}", kept_json);
+    try std.testing.expectEqualStrings("{\"kind\":\"hook_untrust\",\"folder\":\"/work/app\",\"removed\":false,\"mcp\":false,\"file\":\"/home/visitor/.junket/hooks-trust.json\"}", kept_json);
     const with_servers: HookUntrustSnapshot = .{ .folder = "/work/app", .removed = true, .mcp = true, .file = file };
     const with_servers_text = try with_servers.render(alloc, .text);
     defer alloc.free(with_servers_text);
     try std.testing.expectEqualStrings(
-        "Removed the trust of this folder: its hooks and the servers in .mcp.json. They wait for trust again in /work/app. Saved to /home/visitor/.fx/hooks-trust.json.\n",
+        "Removed the trust of this folder: its hooks and the servers in .mcp.json. They wait for trust again in /work/app. Saved to /home/visitor/.junket/hooks-trust.json.\n",
         with_servers_text,
     );
 
     const off: HookStateSnapshot = .{ .id = "lint", .disabled = true, .file = file };
     const off_text = try off.render(alloc, .text);
     defer alloc.free(off_text);
-    try std.testing.expectEqualStrings("Disabled hook lint for this workspace. Saved to /home/visitor/.fx/hooks-trust.json.\n", off_text);
+    try std.testing.expectEqualStrings("Disabled hook lint for this workspace. Saved to /home/visitor/.junket/hooks-trust.json.\n", off_text);
     const off_json = try off.render(alloc, .json);
     defer alloc.free(off_json);
-    try std.testing.expectEqualStrings("{\"kind\":\"hook_state\",\"id\":\"lint\",\"disabled\":true,\"file\":\"/home/visitor/.fx/hooks-trust.json\"}", off_json);
+    try std.testing.expectEqualStrings("{\"kind\":\"hook_state\",\"id\":\"lint\",\"disabled\":true,\"file\":\"/home/visitor/.junket/hooks-trust.json\"}", off_json);
 }
 
 test "a refused trust change renders its failure as JSON" {
@@ -6894,7 +6894,7 @@ test "a refused trust change renders its failure as JSON" {
 
 test "hook show keeps its named-file fields, always empty" {
     const alloc = std.testing.allocator;
-    const row: HookRow = .{ .id = "lint", .event = "PreToolUse", .matcher = null, .command = "./check.sh", .layer = "project", .file = "/work/app/.fx/hooks.json", .status = .waiting };
+    const row: HookRow = .{ .id = "lint", .event = "PreToolUse", .matcher = null, .command = "./check.sh", .layer = "project", .file = "/work/app/.junket/hooks.json", .status = .waiting };
     const snapshot: HookShowSnapshot = .{ .hook = row, .timeout_ms = 500, .on_failure = "proceed" };
 
     const text = try snapshot.render(alloc, .text);
@@ -6911,7 +6911,7 @@ test "hook show keeps its named-file fields, always empty" {
 test "the list hint is left out when the trust file is refused" {
     const alloc = std.testing.allocator;
     const hooks = [_]HookRow{
-        .{ .id = "lint", .event = "PreToolUse", .matcher = null, .command = "./check.sh", .layer = "project", .file = "/work/app/.fx/hooks.json", .status = .waiting },
+        .{ .id = "lint", .event = "PreToolUse", .matcher = null, .command = "./check.sh", .layer = "project", .file = "/work/app/.junket/hooks.json", .status = .waiting },
     };
     const snapshot: HookListSnapshot = .{ .enabled = true, .workspace = "/work/app", .trust_refused = true, .hooks = &hooks };
 
@@ -6990,7 +6990,7 @@ test "hook text escapes control bytes from the hook's own text in each text rend
         .matcher = "shell" ++ esc,
         .command = "true",
         .layer = "project",
-        .file = "/fixture/.fx/hooks.json",
+        .file = "/fixture/.junket/hooks.json",
         .status = .waiting,
     };
     const list: HookListSnapshot = .{ .enabled = true, .workspace = "/fixture", .trust_refused = false, .hooks = &.{row} };
@@ -7000,7 +7000,7 @@ test "hook text escapes control bytes from the hook's own text in each text rend
     try std.testing.expectEqualStrings(
         \\Hooks for /fixture
         \\ID           EVENT       MATCHER        STATUS           FILE
-        \\bad\x1b[31m  PreToolUse  shell\x1b[31m  waits for trust  /fixture/.fx/hooks.json
+        \\bad\x1b[31m  PreToolUse  shell\x1b[31m  waits for trust  /fixture/.junket/hooks.json
         \\
         \\1 hook: 0 running, 1 waiting for trust. Run fx hook trust to trust them.
         \\
@@ -7104,7 +7104,7 @@ test "hook log renders text and JSON from one snapshot" {
         .{ .time_ms = 1_700_000_000_000, .event = "PreToolUse", .match = "shell", .surface = "ask", .session_id = null, .ran = 1, .decision = "deny", .decided_by = "guard", .reason = "no rm", .notices = 0 },
         .{ .time_ms = 1_700_000_060_000, .event = "Stop", .match = null, .surface = "interactive", .session_id = "s1", .ran = 2, .decision = "proceed", .decided_by = null, .reason = null, .notices = 1 },
     };
-    const snapshot: HookLogSnapshot = .{ .file = "/home/visitor/.fx/logs/hooks.jsonl", .entries = &entries, .skipped_lines = 1 };
+    const snapshot: HookLogSnapshot = .{ .file = "/home/visitor/.junket/logs/hooks.jsonl", .entries = &entries, .skipped_lines = 1 };
 
     const text = try snapshot.render(alloc, .text);
     defer alloc.free(text);
@@ -7120,7 +7120,7 @@ test "hook log renders text and JSON from one snapshot" {
     const json = try snapshot.render(alloc, .json);
     defer alloc.free(json);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"hook_log\",\"file\":\"/home/visitor/.fx/logs/hooks.jsonl\",\"entries\":[" ++
+        "{\"kind\":\"hook_log\",\"file\":\"/home/visitor/.junket/logs/hooks.jsonl\",\"entries\":[" ++
             "{\"time_ms\":1700000000000,\"event\":\"PreToolUse\",\"match\":\"shell\",\"surface\":\"ask\",\"session_id\":null,\"ran\":1,\"decision\":\"deny\",\"decided_by\":\"guard\",\"reason\":\"no rm\",\"notices\":0}," ++
             "{\"time_ms\":1700000060000,\"event\":\"Stop\",\"match\":null,\"surface\":\"interactive\",\"session_id\":\"s1\",\"ran\":2,\"decision\":\"proceed\",\"decided_by\":null,\"reason\":null,\"notices\":1}" ++
             "],\"skipped_lines\":1}",
@@ -7130,18 +7130,18 @@ test "hook log renders text and JSON from one snapshot" {
 
 test "hook log with no run says so, names the log, and counts lines it could not read" {
     const alloc = std.testing.allocator;
-    const empty: HookLogSnapshot = .{ .file = "/home/visitor/.fx/logs/hooks.jsonl" };
+    const empty: HookLogSnapshot = .{ .file = "/home/visitor/.junket/logs/hooks.jsonl" };
     const text = try empty.render(alloc, .text);
     defer alloc.free(text);
-    try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.fx/logs/hooks.jsonl\n", text);
+    try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.junket/logs/hooks.jsonl\n", text);
     const json = try empty.render(alloc, .json);
     defer alloc.free(json);
-    try std.testing.expectEqualStrings("{\"kind\":\"hook_log\",\"file\":\"/home/visitor/.fx/logs/hooks.jsonl\",\"entries\":[],\"skipped_lines\":0}", json);
+    try std.testing.expectEqualStrings("{\"kind\":\"hook_log\",\"file\":\"/home/visitor/.junket/logs/hooks.jsonl\",\"entries\":[],\"skipped_lines\":0}", json);
 
-    const broken: HookLogSnapshot = .{ .file = "/home/visitor/.fx/logs/hooks.jsonl", .skipped_lines = 2 };
+    const broken: HookLogSnapshot = .{ .file = "/home/visitor/.junket/logs/hooks.jsonl", .skipped_lines = 2 };
     const broken_text = try broken.render(alloc, .text);
     defer alloc.free(broken_text);
-    try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.fx/logs/hooks.jsonl\n2 lines could not be read.\n", broken_text);
+    try std.testing.expectEqualStrings("No hook has run yet.\nLog: /home/visitor/.junket/logs/hooks.jsonl\n2 lines could not be read.\n", broken_text);
 }
 
 test "slack text reads the access expiry in the local zone" {
@@ -7424,7 +7424,7 @@ test "ModListSnapshot, ModShowSnapshot, and ModInstallPreviewSnapshot render ter
         .on = true,
         .source = "https://example.com/glm",
         .commit = "0123456789abcdef0123456789abcdef01234567",
-        .path = "/tmp/.fx/mods/glm",
+        .path = "/tmp/.junket/mods/glm",
     }};
     const list_json = try (ModListSnapshot{ .mods = &entries }).render(alloc, .json);
     defer alloc.free(list_json);
@@ -7432,7 +7432,7 @@ test "ModListSnapshot, ModShowSnapshot, and ModInstallPreviewSnapshot render ter
     try std.testing.expect(std.mem.find(u8, list_json, "\"count\":1") != null);
     try std.testing.expect(std.mem.find(u8, list_json, "\"status\":\"on\"") != null);
 
-    const cmd = [_][]const u8{ "/tmp/.fx/mods/glm/bin/auth\x1b[31m", "--ok" };
+    const cmd = [_][]const u8{ "/tmp/.junket/mods/glm/bin/auth\x1b[31m", "--ok" };
     const sends = [_]ModProviderSend{.{ .env = "GLM_TEAM", .header = "X-Team" }};
     const providers = [_]ModProviderView{.{
         .name = "glm",
@@ -7451,7 +7451,7 @@ test "ModListSnapshot, ModShowSnapshot, and ModInstallPreviewSnapshot render ter
     defer alloc.free(preview);
     try std.testing.expect(std.mem.findScalar(u8, preview, '\x1b') == null);
     try std.testing.expect(std.mem.find(u8, preview, "Coding plan") != null);
-    try std.testing.expect(std.mem.find(u8, preview, "runs /tmp/.fx/mods/glm/bin/auth\\x1b[31m --ok") != null);
+    try std.testing.expect(std.mem.find(u8, preview, "runs /tmp/.junket/mods/glm/bin/auth\\x1b[31m --ok") != null);
     try std.testing.expect(std.mem.find(u8, preview, "sends $GLM_TEAM in header X-Team\n") != null);
 
     const show_json = try (ModShowSnapshot{
@@ -7461,7 +7461,7 @@ test "ModListSnapshot, ModShowSnapshot, and ModInstallPreviewSnapshot render ter
         .on = true,
         .description = "Coding plan",
         .source = "/tmp/glm",
-        .path = "/tmp/.fx/mods/glm",
+        .path = "/tmp/.junket/mods/glm",
         .providers = &providers,
         .assets = .{
             .skills = &.{"review"},
@@ -7503,16 +7503,16 @@ test "a mod description of only spaces gets no description row in show or the in
     try std.testing.expect(std.mem.find(u8, preview, "Mod: glm (1.0.0)\n") != null);
     try std.testing.expect(std.mem.find(u8, preview, "description") == null);
     try std.testing.expectEqualStrings("Mod: glm (1.0.0)\n  source       /tmp/glm\n", preview);
-    const show = try (ModShowSnapshot{ .name = "glm", .status = "on", .on = true, .description = "   ", .path = "/tmp/.fx/mods/glm" }).render(alloc, .text);
+    const show = try (ModShowSnapshot{ .name = "glm", .status = "on", .on = true, .description = "   ", .path = "/tmp/.junket/mods/glm" }).render(alloc, .text);
     defer alloc.free(show);
     try std.testing.expect(std.mem.find(u8, show, "glm\n  status       on\n") != null);
     try std.testing.expect(std.mem.find(u8, show, "description") == null);
-    try std.testing.expectEqualStrings("glm\n  status       on\n  path         /tmp/.fx/mods/glm\n", show);
+    try std.testing.expectEqualStrings("glm\n  status       on\n  path         /tmp/.junket/mods/glm\n", show);
     // A description with words keeps its row, in the install preview and in show.
     const worded_preview = try (ModInstallPreviewSnapshot{ .name = "glm", .version = "1.0.0", .description = " Coding plan", .source = "/tmp/glm" }).renderText(alloc);
     defer alloc.free(worded_preview);
     try std.testing.expect(std.mem.find(u8, worded_preview, "  description  Coding plan\n") != null);
-    const worded = try (ModShowSnapshot{ .name = "glm", .status = "on", .on = true, .description = " Coding plan", .path = "/tmp/.fx/mods/glm" }).render(alloc, .text);
+    const worded = try (ModShowSnapshot{ .name = "glm", .status = "on", .on = true, .description = " Coding plan", .path = "/tmp/.junket/mods/glm" }).render(alloc, .text);
     defer alloc.free(worded);
     try std.testing.expect(std.mem.find(u8, worded, "  description  Coding plan\n") != null);
 }
@@ -7602,18 +7602,18 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
         .matcher = "shell",
         .command = "echo ok",
         .layer = "project",
-        .file = "/Users/example/w/.fx/hooks.json",
+        .file = "/Users/example/w/.junket/hooks.json",
         .status = .trusted,
     };
     try expect.pair(
         HookShowSnapshot{ .hook = hook_row, .timeout_ms = 5_000, .on_failure = "warn" },
-        "id: h1\nevent: pre_tool_use\nmatcher: shell\ncommand: echo ok\nlayer: project\nfile: /Users/example/w/.fx/hooks.json\nstatus: runs\ntype: command\ntimeout_seconds: 5\non_failure: warn\n",
-        "{\"kind\":\"hook_show\",\"hook\":{\"id\":\"h1\",\"event\":\"pre_tool_use\",\"matcher\":\"shell\",\"command\":\"echo ok\",\"layer\":\"project\",\"file\":\"/Users/example/w/.fx/hooks.json\",\"status\":\"trusted\",\"type\":\"command\",\"timeout_seconds\":5,\"on_failure\":\"warn\",\"named_files\":[],\"named_files_dropped\":0}}",
+        "id: h1\nevent: pre_tool_use\nmatcher: shell\ncommand: echo ok\nlayer: project\nfile: /Users/example/w/.junket/hooks.json\nstatus: runs\ntype: command\ntimeout_seconds: 5\non_failure: warn\n",
+        "{\"kind\":\"hook_show\",\"hook\":{\"id\":\"h1\",\"event\":\"pre_tool_use\",\"matcher\":\"shell\",\"command\":\"echo ok\",\"layer\":\"project\",\"file\":\"/Users/example/w/.junket/hooks.json\",\"status\":\"trusted\",\"type\":\"command\",\"timeout_seconds\":5,\"on_failure\":\"warn\",\"named_files\":[],\"named_files_dropped\":0}}",
     );
 
     // 2. HookListSnapshot
     const hook_rows = [_]HookRow{hook_row};
-    const hook_probs = [_]HookProblem{.{ .file = "/Users/example/w/.fx/hooks.json", .where = "line 2", .message = "bad json" }};
+    const hook_probs = [_]HookProblem{.{ .file = "/Users/example/w/.junket/hooks.json", .where = "line 2", .message = "bad json" }};
     try expect.pair(
         HookListSnapshot{
             .enabled = true,
@@ -7622,8 +7622,8 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
             .hooks = &hook_rows,
             .problems = &hook_probs,
         },
-        "Hooks for /Users/example/w\nID  EVENT         MATCHER  STATUS  FILE\nh1  pre_tool_use  shell    runs    /Users/example/w/.fx/hooks.json\n\n1 hook: 1 running, 0 waiting for trust.\n\nProblems:\n  /Users/example/w/.fx/hooks.json (line 2): bad json\n",
-        "{\"kind\":\"hook_list\",\"enabled\":true,\"workspace\":\"/Users/example/w\",\"trust_refused\":false,\"hooks\":[{\"id\":\"h1\",\"event\":\"pre_tool_use\",\"matcher\":\"shell\",\"command\":\"echo ok\",\"layer\":\"project\",\"file\":\"/Users/example/w/.fx/hooks.json\",\"status\":\"trusted\"}],\"problems\":[{\"file\":\"/Users/example/w/.fx/hooks.json\",\"where\":\"line 2\",\"message\":\"bad json\"}]}",
+        "Hooks for /Users/example/w\nID  EVENT         MATCHER  STATUS  FILE\nh1  pre_tool_use  shell    runs    /Users/example/w/.junket/hooks.json\n\n1 hook: 1 running, 0 waiting for trust.\n\nProblems:\n  /Users/example/w/.junket/hooks.json (line 2): bad json\n",
+        "{\"kind\":\"hook_list\",\"enabled\":true,\"workspace\":\"/Users/example/w\",\"trust_refused\":false,\"hooks\":[{\"id\":\"h1\",\"event\":\"pre_tool_use\",\"matcher\":\"shell\",\"command\":\"echo ok\",\"layer\":\"project\",\"file\":\"/Users/example/w/.junket/hooks.json\",\"status\":\"trusted\"}],\"problems\":[{\"file\":\"/Users/example/w/.junket/hooks.json\",\"where\":\"line 2\",\"message\":\"bad json\"}]}",
     );
 
     // 3. HookTestSnapshot
@@ -7648,14 +7648,14 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
 
     // 4. HookUntrustSnapshot + HookStateSnapshot
     try expect.pair(
-        HookUntrustSnapshot{ .folder = "/Users/example/w", .removed = true, .mcp = true, .file = "/Users/example/.fx/trust.json" },
-        "Removed the trust of this folder: its hooks and the servers in .mcp.json. They wait for trust again in /Users/example/w. Saved to /Users/example/.fx/trust.json.\n",
-        "{\"kind\":\"hook_untrust\",\"folder\":\"/Users/example/w\",\"removed\":true,\"mcp\":true,\"file\":\"/Users/example/.fx/trust.json\"}",
+        HookUntrustSnapshot{ .folder = "/Users/example/w", .removed = true, .mcp = true, .file = "/Users/example/.junket/trust.json" },
+        "Removed the trust of this folder: its hooks and the servers in .mcp.json. They wait for trust again in /Users/example/w. Saved to /Users/example/.junket/trust.json.\n",
+        "{\"kind\":\"hook_untrust\",\"folder\":\"/Users/example/w\",\"removed\":true,\"mcp\":true,\"file\":\"/Users/example/.junket/trust.json\"}",
     );
     try expect.pair(
-        HookStateSnapshot{ .id = "h1", .disabled = true, .file = "/Users/example/.fx/trust.json" },
-        "Disabled hook h1 for this workspace. Saved to /Users/example/.fx/trust.json.\n",
-        "{\"kind\":\"hook_state\",\"id\":\"h1\",\"disabled\":true,\"file\":\"/Users/example/.fx/trust.json\"}",
+        HookStateSnapshot{ .id = "h1", .disabled = true, .file = "/Users/example/.junket/trust.json" },
+        "Disabled hook h1 for this workspace. Saved to /Users/example/.junket/trust.json.\n",
+        "{\"kind\":\"hook_state\",\"id\":\"h1\",\"disabled\":true,\"file\":\"/Users/example/.junket/trust.json\"}",
     );
 
     // 5. CommandFailureSnapshot
@@ -7701,8 +7701,8 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
     // 7. ConfigChangeSnapshot
     try expect.pair(
         ConfigChangeSnapshot{ .unset = false, .key = "model", .value = .{ .string = "openai/gpt-5" }, .changed = true },
-        "model set to openai/gpt-5 in ~/.fx/settings.json.\n",
-        "{\"kind\":\"config\",\"action\":\"set\",\"key\":\"model\",\"value\":\"openai/gpt-5\",\"changed\":true,\"file\":\"~/.fx/settings.json\"}",
+        "model set to openai/gpt-5 in ~/.junket/settings.json.\n",
+        "{\"kind\":\"config\",\"action\":\"set\",\"key\":\"model\",\"value\":\"openai/gpt-5\",\"changed\":true,\"file\":\"~/.junket/settings.json\"}",
     );
 
     // 8. ModListSnapshot + ModShowSnapshot + ModInstallPreviewSnapshot
@@ -7763,15 +7763,15 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
             .auth = .{ .active_source = .fx_login, .team = "demo-team" },
             .permission_mode = .auto,
             .workspace_root = "/Users/example/w",
-            .fx_home = "/Users/example/.fx",
+            .fx_home = "/Users/example/.junket",
             .history_turns = 2,
             .session_permission_grants = 1,
             .agent_step_limit = 50,
             .ultrafast_requested = false,
             .hooks = .{ .summary = .{ .enabled = true, .count = 2, .trusted = 1, .waiting = 1, .disabled = 0, .trust_refused = false, .problems = &.{} } },
         },
-        "[status] model=anthropic/claude-opus-5.5\n[status] model_origin=settings\n[status] build_channel=stable\n[status] build_revision=abc1234\n[status] auth=fx login\n[status] auth_refreshable=true\n[status] team=demo-team\n[status] permission_mode=auto\n[status] workspace=/Users/example/w\n[status] hooks=2 (1 trusted, 1 waiting for trust)\n[status] fx_home=/Users/example/.fx\n[status] history_turns=2\n[status] session_permission_grants=1\n[status] agent_step_limit=50\n[status] ultrafast_requested=false\n",
-        "{\"kind\":\"status\",\"model\":\"anthropic/claude-opus-5.5\",\"model_origin\":\"settings\",\"build_channel\":\"stable\",\"build_revision\":\"abc1234\",\"auth\":\"fx login\",\"auth_refreshable\":true,\"team\":\"demo-team\",\"permission_mode\":\"auto\",\"workspace\":\"/Users/example/w\",\"fx_home\":\"/Users/example/.fx\",\"history_turns\":2,\"session_permission_grants\":1,\"agent_step_limit\":50,\"ultrafast_requested\":false,\"hooks\":{\"enabled\":true,\"count\":2,\"trusted\":1,\"waiting\":1,\"changed\":0,\"disabled\":0,\"problems\":0,\"trust_refused\":false}}",
+        "[status] model=anthropic/claude-opus-5.5\n[status] model_origin=settings\n[status] build_channel=stable\n[status] build_revision=abc1234\n[status] auth=fx login\n[status] auth_refreshable=true\n[status] team=demo-team\n[status] permission_mode=auto\n[status] workspace=/Users/example/w\n[status] hooks=2 (1 trusted, 1 waiting for trust)\n[status] fx_home=/Users/example/.junket\n[status] history_turns=2\n[status] session_permission_grants=1\n[status] agent_step_limit=50\n[status] ultrafast_requested=false\n",
+        "{\"kind\":\"status\",\"model\":\"anthropic/claude-opus-5.5\",\"model_origin\":\"settings\",\"build_channel\":\"stable\",\"build_revision\":\"abc1234\",\"auth\":\"fx login\",\"auth_refreshable\":true,\"team\":\"demo-team\",\"permission_mode\":\"auto\",\"workspace\":\"/Users/example/w\",\"fx_home\":\"/Users/example/.junket\",\"history_turns\":2,\"session_permission_grants\":1,\"agent_step_limit\":50,\"ultrafast_requested\":false,\"hooks\":{\"enabled\":true,\"count\":2,\"trusted\":1,\"waiting\":1,\"changed\":0,\"disabled\":0,\"problems\":0,\"trust_refused\":false}}",
     );
 
     try expect.pair(

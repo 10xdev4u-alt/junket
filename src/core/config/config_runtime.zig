@@ -272,7 +272,7 @@ pub const ConfigDiagnosticCause = enum {
     invalid_additional_directories,
     invalid_skill_symlink_authorities,
     invalid_ultrafast_mode_override,
-    /// `FX_PROVIDER_ORDER`, `FX_PROVIDER_STRICT` or `FX_REVIEW_MODEL` holds a
+    /// `JUNKET_PROVIDER_ORDER`, `JUNKET_PROVIDER_STRICT` or `JUNKET_REVIEW_MODEL` holds a
     /// value fx refuses, as it refuses the same value in a settings file.
     invalid_provider_order_override,
     invalid_provider_strict_override,
@@ -306,7 +306,7 @@ pub const ConfigDiagnostic = struct {
     pub fn note(self: ConfigDiagnostic) ?[]const u8 {
         return switch (self.cause) {
             .private_state_permissions_tightened => profile_paths.displayText("Other users could write to ~/.fx, so fx took that access away. " ++
-                "If you didn't write ~/.fx/settings.json yourself, check it."),
+                "If you didn't write ~/.junket/settings.json yourself, check it."),
             else => self.message,
         };
     }
@@ -352,7 +352,7 @@ pub fn writeDiagnosticMetadata(writer: *std.Io.Writer, diagnostic: ConfigDiagnos
         );
     }
     switch (diagnostic.cause) {
-        .invalid_ultrafast_mode_override => try writer.writeAll("; FX_ULTRAFAST must be a boolean value"),
+        .invalid_ultrafast_mode_override => try writer.writeAll("; JUNKET_ULTRAFAST must be a boolean value"),
         .invalid_provider_order_override => try writer.writeAll("; " ++ types.provider_order_override_rule),
         .invalid_provider_strict_override => try writer.writeAll("; " ++ types.provider_strict_override_rule),
         .invalid_review_model_override => try writer.writeAll("; " ++ types.review_model_override_rule),
@@ -369,7 +369,7 @@ pub const DetailedSettings = struct {
     model_source: ?ModelSource = null,
     sources: ConfigSources = .{},
     /// The provider the settings files name, bound to its connection, before
-    /// `FX_PROVIDER`; null when they name none or one that does not bind.
+    /// `JUNKET_PROVIDER`; null when they name none or one that does not bind.
     profile_provider: ?model_provider.ProviderId = null,
     /// Process-only override; null leaves the profile preference in effect.
     ultrafast_mode_env_override: ?bool = null,
@@ -400,14 +400,14 @@ pub fn discoverPathsFromHome(alloc: Allocator, home_dir: []const u8, workspace_r
 }
 
 pub fn providerEnvOverride() ?[]const u8 {
-    const raw = io_mod.getenv("FX_PROVIDER") orelse return null;
+    const raw = io_mod.getenv("JUNKET_PROVIDER") orelse return null;
     if (std.mem.trim(u8, raw, " \t\r\n").len == 0) return null;
     return raw;
 }
 
-/// Trimmed FX_MODEL, or null when unset or blank. Borrows process environment storage.
+/// Trimmed JUNKET_MODEL, or null when unset or blank. Borrows process environment storage.
 pub fn modelEnvOverride() ?[]const u8 {
-    const raw = io_mod.getenv("FX_MODEL") orelse return null;
+    const raw = io_mod.getenv("JUNKET_MODEL") orelse return null;
     const trimmed = std.mem.trim(u8, raw, " \t\r\n");
     return if (trimmed.len > 0) trimmed else null;
 }
@@ -420,7 +420,7 @@ pub const ModelSelectionError = error{
 
 /// Chooses the provider and the model it persists as its preference. A saved
 /// model wins. Gateway falls back to `default_model`, and Google to its fixed
-/// default; `run_model` (--model or FX_MODEL) wins over the Google default for
+/// default; `run_model` (--model or JUNKET_MODEL) wins over the Google default for
 /// this run. Codex, Grok, and custom connections have no default and accept
 /// `run_model` only. The result borrows from its arguments.
 ///
@@ -467,17 +467,17 @@ pub fn selectProviderModel(
 pub fn unknownProviderMessage(alloc: Allocator, name: []const u8) ![]u8 {
     return alloc.print(
         "unknown provider {s}; expected " ++ provider_catalog.provider_name_list ++ ", or a name under \"providers\" in {s}",
-        .{ name, profile_paths.displayText("~/.fx/settings.json") },
+        .{ name, profile_paths.displayText("~/.junket/settings.json") },
     );
 }
 
 /// User-facing guidance for a `ModelSelectionError`, or null for any other error.
 pub fn modelNotSelectedMessage(err: anyerror) ?[]const u8 {
-    const for_this_run = "or set a model for this run with --model or FX_MODEL";
+    const for_this_run = "or set a model for this run with --model or JUNKET_MODEL";
     return switch (err) {
         error.CodexModelNotSelected => "no Codex model is selected; run `fx provider codex` to choose one, " ++ for_this_run,
         error.GrokModelNotSelected => "no Grok model is selected; run `fx provider grok` to choose one, " ++ for_this_run,
-        error.ConfiguredModelNotSelected => profile_paths.displayText("no model is selected for this connection; save one under \"models\" in ~/.fx/settings.json, " ++ for_this_run),
+        error.ConfiguredModelNotSelected => profile_paths.displayText("no model is selected for this connection; save one under \"models\" in ~/.junket/settings.json, " ++ for_this_run),
         else => null,
     };
 }
@@ -601,7 +601,7 @@ fn mergeProfileAndModProviders(
             if (diagnostics) |diag_list| {
                 try appendModDiagnostic(alloc, diag_list, try alloc.print(
                     "mod {s}: provider {s} is already in {s}; using settings.",
-                    .{ entry.mod_name, id, profile_paths.displayText("~/.fx/settings.json") },
+                    .{ entry.mod_name, id, profile_paths.displayText("~/.junket/settings.json") },
                 ));
             }
             continue;
@@ -706,8 +706,8 @@ fn formatModClashDiagnostic(
 /// (`tests/tla/configured_provider/ConfiguredResume.tla`).
 pub fn sessionConnectionNotice(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.ConfiguredProviderChanged => profile_paths.displayText("This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session."),
-        error.ConfiguredProviderRemoved => profile_paths.displayText("This session's custom connection is no longer in ~/.fx/settings.json or an installed mod. Add it back, or start a new session."),
+        error.ConfiguredProviderChanged => profile_paths.displayText("This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session."),
+        error.ConfiguredProviderRemoved => profile_paths.displayText("This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session."),
         else => null,
     };
 }
@@ -716,8 +716,8 @@ pub fn sessionConnectionNotice(err: anyerror) ?[]const u8 {
 /// away in the settings after fx loaded them, or null for any other error.
 pub fn switchConnectionNotice(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.ConfiguredProviderChanged => profile_paths.displayText("This custom connection changed in ~/.fx/settings.json or its mod after fx started: its protocol, base_url, or auth. Restart fx to use it."),
-        error.ConfiguredProviderRemoved => profile_paths.displayText("This custom connection is no longer in ~/.fx/settings.json or an installed mod. Restart fx to update the list."),
+        error.ConfiguredProviderChanged => profile_paths.displayText("This custom connection changed in ~/.junket/settings.json or its mod after fx started: its protocol, base_url, or auth. Restart fx to use it."),
+        error.ConfiguredProviderRemoved => profile_paths.displayText("This custom connection is no longer in ~/.junket/settings.json or an installed mod. Restart fx to update the list."),
         else => null,
     };
 }
@@ -734,8 +734,8 @@ pub fn configuredProviderMessage(alloc: Allocator, err: anyerror) Allocator.Erro
         const refusal = (try refusedProviderSetting(alloc, &at)) orelse return null;
         if (refusal.err != err) return null;
         const path = at.text();
-        if (path.len == 0) return try alloc.print("{s}: providers: {s}", .{ profile_paths.displayText("~/.fx/settings.json"), advice });
-        return try alloc.print("{s}: providers.{s}: {s}", .{ profile_paths.displayText("~/.fx/settings.json"), path, advice });
+        if (path.len == 0) return try alloc.print("{s}: providers: {s}", .{ profile_paths.displayText("~/.junket/settings.json"), advice });
+        return try alloc.print("{s}: providers.{s}: {s}", .{ profile_paths.displayText("~/.junket/settings.json"), path, advice });
     }
     if (err == error.MissingConfiguredProviderHeader or err == error.InvalidConfiguredProviderHeader) return headerVariableMessage(alloc);
     if (err == error.ConfiguredCommandAuthLimit) {
@@ -802,7 +802,7 @@ fn headerVariableMessage(alloc: Allocator) Allocator.Error!?[]u8 {
         defer only = null;
         return only.?;
     }
-    const advice = profile_paths.displayText("Set or fix each variable, or remove its header from ~/.fx/settings.json or its mod");
+    const advice = profile_paths.displayText("Set or fix each variable, or remove its header from ~/.junket/settings.json or its mod");
     const unlisted = count -| max_listed_headers;
     if (unlisted == 0) return try alloc.print("{d} headers can't be sent: {s}. {s}", .{ count, listed.items, advice });
     return try alloc.print("{d} headers can't be sent: {s} ({d} more). {s}", .{ count, listed.items, unlisted, advice });
@@ -822,8 +822,8 @@ fn commandAuthFailureMessage(alloc: Allocator) Allocator.Error!?[]u8 {
     var only: ?[]u8 = null;
     defer if (only) |message| alloc.free(message);
     var count: usize = 0;
-    const settings_path = profile_paths.displayText("~/.fx/settings.json");
-    const settings_or_mod = profile_paths.displayText("~/.fx/settings.json or its mod");
+    const settings_path = profile_paths.displayText("~/.junket/settings.json");
+    const settings_or_mod = profile_paths.displayText("~/.junket/settings.json or its mod");
     for (registry.definitions) |definition| {
         const argv = switch (definition.auth) {
             .command => |value| value,
@@ -878,7 +878,7 @@ fn headerProblem(state: configured_provider.HeaderValue) []const u8 {
 /// the header from the mod its connection comes from, or from settings.json.
 /// Caller owns the text.
 fn headerFixText(alloc: Allocator, state: configured_provider.HeaderValue, mod_name: ?[]const u8) Allocator.Error![]u8 {
-    const where = if (mod_name) |name| try alloc.print("mod {s}", .{name}) else try alloc.dupe(u8, profile_paths.displayText("~/.fx/settings.json"));
+    const where = if (mod_name) |name| try alloc.print("mod {s}", .{name}) else try alloc.dupe(u8, profile_paths.displayText("~/.junket/settings.json"));
     defer alloc.free(where);
     return switch (state) {
         .usable => alloc.dupe(u8, "which can be sent"),
@@ -1207,7 +1207,7 @@ fn loadMergedSettingsDetailedWithOptionalHome(
             .layer = .user,
             .cause = .invalid_ultrafast_mode_override,
         });
-        debug_trace.logf("config", "invalid FX_ULTRAFAST value err={t}", .{err});
+        debug_trace.logf("config", "invalid JUNKET_ULTRAFAST value err={t}", .{err});
         break :blk null;
     };
     if (comptime !build_options.libfx) {
@@ -1235,7 +1235,7 @@ fn loadMergedSettingsDetailedWithOptionalHome(
     };
 }
 
-/// The startup warning for a refused `FX_GATEWAY_BASE_URL`, or null when the variable is unset or accepted.
+/// The startup warning for a refused `JUNKET_GATEWAY_BASE_URL`, or null when the variable is unset or accepted.
 fn refusedGatewayBaseUrlWarning(alloc: Allocator) error{OutOfMemory}!?[]u8 {
     const value = io_mod.getenv(gateway_base_url.env_name);
     return switch (gateway_base_url.decide(value)) {
@@ -1291,7 +1291,7 @@ pub const UltrafastModeEnvError = error{InvalidUltrafastMode};
 /// Reads the process-only paid lane override using the repository's standard
 /// environment-boolean vocabulary. A malformed value cannot widen cost.
 pub fn ultrafastModeEnvOverride() UltrafastModeEnvError!?bool {
-    const raw = io_mod.getenv("FX_ULTRAFAST") orelse return null;
+    const raw = io_mod.getenv("JUNKET_ULTRAFAST") orelse return null;
     const trimmed = std.mem.trim(u8, raw, " \t\r\n");
     return parseEnvBool(trimmed) orelse error.InvalidUltrafastMode;
 }
@@ -2033,12 +2033,12 @@ pub const RefusedEnvOverrides = struct {
 };
 
 /// The `FX_*` overrides the loader applies to merged settings:
-/// `FX_PROVIDER_ORDER`, `FX_PROVIDER_STRICT`, and `FX_REVIEW_MODEL`. They beat
+/// `JUNKET_PROVIDER_ORDER`, `JUNKET_PROVIDER_STRICT`, and `JUNKET_REVIEW_MODEL`. They beat
 /// every settings layer, including `fx ask --config`, so
 /// `applySettingOverrides` runs them again after its merge.
 pub fn applyEnvSettingOverrides(alloc: Allocator, settings: *Settings) !RefusedEnvOverrides {
     var refused: RefusedEnvOverrides = .{};
-    if (io_mod.getenv("FX_PROVIDER_ORDER")) |order_override| {
+    if (io_mod.getenv("JUNKET_PROVIDER_ORDER")) |order_override| {
         switch (parseProviderOrderList(alloc, order_override)) {
             .ok => |maybe_order| {
                 if (maybe_order) |order| {
@@ -2050,28 +2050,28 @@ pub fn applyEnvSettingOverrides(alloc: Allocator, settings: *Settings) !RefusedE
                 }
             },
             .invalid => {
-                debug_trace.logf("config", "refusing invalid FX_PROVIDER_ORDER value", .{});
+                debug_trace.logf("config", "refusing invalid JUNKET_PROVIDER_ORDER value", .{});
                 refused.provider_order = true;
             },
         }
     }
-    if (io_mod.getenv("FX_PROVIDER_STRICT")) |strict_override| {
+    if (io_mod.getenv("JUNKET_PROVIDER_STRICT")) |strict_override| {
         const trimmed = std.mem.trim(u8, strict_override, " \t\r\n");
         if (parseEnvBool(trimmed)) |strict| {
             settings.provider_strict = strict;
         } else if (trimmed.len > 0) {
-            debug_trace.logf("config", "refusing invalid FX_PROVIDER_STRICT value", .{});
+            debug_trace.logf("config", "refusing invalid JUNKET_PROVIDER_STRICT value", .{});
             refused.provider_strict = true;
         }
     }
-    if (io_mod.getenv("FX_REVIEW_MODEL")) |review_override| {
+    if (io_mod.getenv("JUNKET_REVIEW_MODEL")) |review_override| {
         const trimmed = std.mem.trim(u8, review_override, " \t\r\n");
         if (trimmed.len > 0) {
             if (settings_store.validateModel(trimmed)) |_| {
                 if (settings.review_model) |old| alloc.free(old);
                 settings.review_model = try alloc.dupe(u8, trimmed);
             } else |_| {
-                debug_trace.logf("config", "refusing invalid FX_REVIEW_MODEL value", .{});
+                debug_trace.logf("config", "refusing invalid JUNKET_REVIEW_MODEL value", .{});
                 refused.review_model = true;
             }
         }
@@ -3021,10 +3021,10 @@ test "discoverPathsFromHome returns home-backed and workspace paths" {
     defer paths.deinit(std.testing.allocator);
 
     try std.testing.expectEqualStrings("/Users/tester", paths.home_dir.?);
-    try std.testing.expectEqualStrings("/Users/tester/.fx/settings.json", paths.user_settings.?);
+    try std.testing.expectEqualStrings("/Users/tester/.junket/settings.json", paths.user_settings.?);
     try std.testing.expectEqualStrings("/tmp/workspace/.fx.json", paths.workspace_settings);
-    try std.testing.expectEqualStrings("/Users/tester/.fx", paths.home_fx_dir.?);
-    try std.testing.expectEqualStrings("/Users/tester/.fx/sessions", paths.sessions_dir.?);
+    try std.testing.expectEqualStrings("/Users/tester/.junket", paths.home_fx_dir.?);
+    try std.testing.expectEqualStrings("/Users/tester/.junket/sessions", paths.sessions_dir.?);
     try std.testing.expectEqualStrings("/tmp/workspace", paths.workspace_root);
 }
 
@@ -3039,7 +3039,7 @@ test "merged settings rejects symlinked durable root reload path" {
         "outside/settings.json",
         "{\"permission_mode\":\"auto\",\"permission\":{\"bash\":\"allow\"}}\n",
     );
-    tmp.dir.symLink(io_mod.getIo(), "../outside", "home/.fx", .{ .is_directory = true }) catch |err| switch (err) {
+    tmp.dir.symLink(io_mod.getIo(), "../outside", "home/.junket", .{ .is_directory = true }) catch |err| switch (err) {
         error.AccessDenied => return error.SkipZigTest,
         else => return err,
     };
@@ -3058,14 +3058,14 @@ test "merged settings rejects symlinked durable root reload path" {
 test "merged settings rejects writable user policy files" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"permission_mode\":\"auto\",\"permission\":{\"bash\":\"allow\"}}\n",
     );
-    var root_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.fx", .{});
+    var root_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.junket", .{});
     defer root_dir.close(io_mod.getIo());
     var file = try root_dir.openFile(io_mod.getIo(), "settings.json", .{ .mode = .read_write });
     file.setPermissions(io_mod.getIo(), std.Io.File.Permissions.fromMode(0o666)) catch {
@@ -3142,7 +3142,7 @@ test "loadMergedSettings merges project defaults before profile layers" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3156,7 +3156,7 @@ test "loadMergedSettings merges project defaults before profile layers" {
     );
     defer std.testing.allocator.free(user_settings);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"model\":\"workspace-model\",\"max_agent_steps\":16}");
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
@@ -3171,7 +3171,7 @@ test "provider routing settings merge across layers with project defaults" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try tmp.dir.createDirPath(io_mod.getIo(), "project-only");
 
@@ -3188,7 +3188,7 @@ test "provider routing settings merge across layers with project defaults" {
     );
     defer std.testing.allocator.free(user_settings);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"provider_order\":[\"azure\",\"openai\"]}");
     try writeFixtureFile(tmp.dir, "project-only/.fx.json", "{\"provider_order\":[\"azure\",\"openai\"],\"provider_strict\":true}");
 
@@ -3215,7 +3215,7 @@ test "provider routing project defaults apply when profile is silent" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3223,7 +3223,7 @@ test "provider routing project defaults apply when profile is silent" {
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{}");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"provider_order\":[\"azure\",\"openai\"],\"provider_strict\":true}");
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
@@ -3240,7 +3240,7 @@ test "provider routing empty list clears an inherited order" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3254,7 +3254,7 @@ test "provider routing empty list clears an inherited order" {
     );
     defer std.testing.allocator.free(user_settings);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -3321,7 +3321,7 @@ test "context limits resolve command line over workspace and global profile valu
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -3333,7 +3333,7 @@ test "context limits resolve command line over workspace and global profile valu
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -3365,7 +3365,7 @@ test "loadStartupStatusSettings merges project defaults before profile layers" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3379,7 +3379,7 @@ test "loadStartupStatusSettings merges project defaults before profile layers" {
     );
     defer std.testing.allocator.free(user_settings);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"model\":\"workspace-model\",\"sandbox\":\"none\",\"max_agent_steps\":16}");
 
     var settings = try loadStartupStatusSettingsFromHome(std.testing.allocator, home_root, workspace_root);
@@ -3394,7 +3394,7 @@ test "loadMergedSettings matches a workspace override when the workspace root ha
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3411,7 +3411,7 @@ test "loadMergedSettings matches a workspace override when the workspace root ha
     const workspace_with_slash = try std.testing.allocator.print("{s}/", .{workspace_root});
     defer std.testing.allocator.free(workspace_with_slash);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"fast_mode\":true}");
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_with_slash);
@@ -3553,7 +3553,7 @@ test "skill_symlink_authorities is profile-only and workspace overrides replace 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try tmp.dir.createDirPath(io_mod.getIo(), "project-only");
 
@@ -3569,7 +3569,7 @@ test "skill_symlink_authorities is profile-only and workspace overrides replace 
         .{workspace_root},
     );
     defer alloc.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"skill_symlink_authorities\":[\"/opt/project-skills\"]}");
     try writeFixtureFile(tmp.dir, "project-only/.fx.json", "{\"skill_symlink_authorities\":[\"/opt/project-skills\"]}");
 
@@ -3592,13 +3592,13 @@ test "invalid skill_symlink_authorities reports a specific diagnostic" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"skill_symlink_authorities\":[\"relative/skills\"]}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"skill_symlink_authorities\":[\"relative/skills\"]}");
 
     var detailed = try loadMergedSettingsDetailedFromHome(alloc, home_root, workspace_root);
     defer detailed.deinit(alloc);
@@ -3621,7 +3621,7 @@ test "late reserved custom connection keeps loading sibling connections with a w
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
@@ -3629,7 +3629,7 @@ test "late reserved custom connection keeps loading sibling connections with a w
     defer alloc.free(workspace_root);
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         \\{"effort":"high","providers":{"google":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"}},"local":{"protocol":"openai-chat-completions","base_url":"http://localhost:11434/v1","auth":{"type":"none"}}}}
         ,
     );
@@ -3746,7 +3746,7 @@ test "first_call_tool_choice ignores unknown strings and rejects invalid types" 
     try std.testing.expectError(error.InvalidFirstCallToolChoiceType, parseSettingsJson(std.testing.allocator, "{\"first_call_tool_choice\":false}"));
 }
 
-test "review_model parses, merges, and yields to FX_REVIEW_MODEL" {
+test "review_model parses, merges, and yields to JUNKET_REVIEW_MODEL" {
     var absent = try parseSettingsJson(std.testing.allocator, "{}");
     defer absent.deinit(std.testing.allocator);
     try std.testing.expect(absent.review_model == null);
@@ -3766,17 +3766,17 @@ test "review_model parses, merges, and yields to FX_REVIEW_MODEL" {
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"review_model\":\"profile/review\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"review_model\":\"profile/review\"}\n");
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
-    try home.map.put("FX_REVIEW_MODEL", "process/review");
+    try home.map.put("JUNKET_REVIEW_MODEL", "process/review");
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer result.deinit(std.testing.allocator);
@@ -3821,9 +3821,9 @@ test "sandbox_team and sandbox_project parse, merge, and refuse what is not a Ve
 test "sandbox names in a project .fx.json are ignored with the profile-only warning" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"sandbox_team\":\"acme\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"sandbox_team\":\"acme\"}\n");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"sandbox_team\":\"other\",\"sandbox_project\":\"x y\"}\n");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3845,13 +3845,13 @@ test "loadProfileSettings ignores malformed .fx.json and merges profile workspac
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{not valid json}\n");
 
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const fx_home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx");
+    const fx_home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket");
     defer alloc.free(fx_home);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
@@ -3878,7 +3878,7 @@ test "loadProfileSettings ignores malformed .fx.json and merges profile workspac
     try jw.endObject();
     try jw.endObject();
     try jw.endObject();
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", buf.written());
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", buf.written());
 
     var from_home = try loadProfileSettingsFromHome(alloc, home_root, workspace_root);
     defer from_home.deinit(alloc);
@@ -3898,12 +3898,12 @@ test "loadProfileSettings reads the sandbox keys when the profile's provider com
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     // `my-connection` has no definition in settings.json, as when a mod installs it.
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"my-connection\",\"sandbox_team\":\"acme\"}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"provider\":\"my-connection\",\"sandbox_team\":\"acme\"}");
 
-    const fx_home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx");
+    const fx_home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket");
     defer alloc.free(fx_home);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
@@ -3936,7 +3936,7 @@ test "an FX_* override beats a setting override for one run" {
     const alloc = std.testing.allocator;
     var env = try TestHome.install(alloc, null);
     defer env.deinit();
-    try env.map.put("FX_PROVIDER_STRICT", "0");
+    try env.map.put("JUNKET_PROVIDER_STRICT", "0");
 
     var settings = try parseSettingsJson(alloc, "{\"provider_strict\":false}");
     defer settings.deinit(alloc);
@@ -3977,7 +3977,7 @@ test "workspace override can change effort from high to auto" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -3990,7 +3990,7 @@ test "workspace override can change effort from high to auto" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -4002,7 +4002,7 @@ test "profile workspace settings effort null loads as auto" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4013,7 +4013,7 @@ test "profile workspace settings effort null loads as auto" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -4025,9 +4025,9 @@ test "invalid permission mode returns InvalidPermissionMode" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"permission_mode\":\"danger\"}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"danger\"}");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4041,7 +4041,7 @@ test "oversized user and workspace settings propagate StreamTooLong" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4057,7 +4057,7 @@ test "oversized user and workspace settings propagate StreamTooLong" {
     try writeRepeatedByteAbsolute(user_settings, 'a', max_settings_bytes + 1);
     try std.testing.expectError(error.StreamTooLong, loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root));
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{}");
     try writeRepeatedByteAbsolute(workspace_settings, 'b', max_settings_bytes + 1);
     try std.testing.expectError(error.StreamTooLong, loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root));
 }
@@ -4066,7 +4066,7 @@ test "permission rules parse from workspace override" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4079,7 +4079,7 @@ test "permission rules parse from workspace override" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -4095,7 +4095,7 @@ test "later permission layers replace earlier rules" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4106,7 +4106,7 @@ test "later permission layers replace earlier rules" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -4120,7 +4120,7 @@ test "empty workspace override permission clears earlier rules" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4133,7 +4133,7 @@ test "empty workspace override permission clears earlier rules" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var settings = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer settings.deinit(std.testing.allocator);
@@ -4146,9 +4146,9 @@ test "nested permission config preserves JSON object order" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"permission\":{\"*\":\"ask\",\"bash\":{\"git *\":\"allow\",\"git push *\":\"deny\"},\"edit\":\"deny\"}}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission\":{\"*\":\"ask\",\"bash\":{\"git *\":\"allow\",\"git push *\":\"deny\"},\"edit\":\"deny\"}}");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4206,7 +4206,7 @@ test "userSettingsPath follows absent and present HOME" {
 
         const path = (try userSettingsPath(std.testing.allocator)).?;
         defer std.testing.allocator.free(path);
-        try std.testing.expectEqualStrings("/Users/tester/.fx/settings.json", path);
+        try std.testing.expectEqualStrings("/Users/tester/.junket/settings.json", path);
     }
 }
 
@@ -4226,7 +4226,7 @@ test "HOME test helper remains stable across absent A and B states" {
 
         const path = (try userSettingsPath(std.testing.allocator)).?;
         defer std.testing.allocator.free(path);
-        try std.testing.expectEqualStrings("/home/a/.fx/settings.json", path);
+        try std.testing.expectEqualStrings("/home/a/.junket/settings.json", path);
     }
 
     {
@@ -4235,7 +4235,7 @@ test "HOME test helper remains stable across absent A and B states" {
 
         const path = (try userSettingsPath(std.testing.allocator)).?;
         defer std.testing.allocator.free(path);
-        try std.testing.expectEqualStrings("/home/b/.fx/settings.json", path);
+        try std.testing.expectEqualStrings("/home/b/.junket/settings.json", path);
     }
 }
 
@@ -4269,7 +4269,7 @@ test "explicit user permission mutation writes top level and preserves local rul
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4280,7 +4280,7 @@ test "explicit user permission mutation writes top level and preserves local rul
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4414,7 +4414,7 @@ test "addPermissionRule preserves unrelated workspace override keys" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4426,7 +4426,7 @@ test "addPermissionRule preserves unrelated workspace override keys" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4444,7 +4444,7 @@ test "addPermissionRule preserves non-object category under star" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4456,7 +4456,7 @@ test "addPermissionRule preserves non-object category under star" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4507,7 +4507,7 @@ test "removePermissionRule missing rule returns false without rewrite" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4519,7 +4519,7 @@ test "removePermissionRule missing rule returns false without rewrite" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4568,7 +4568,7 @@ test "user effort preference preserves unrelated workspace override keys" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4580,7 +4580,7 @@ test "user effort preference preserves unrelated workspace override keys" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4609,7 +4609,7 @@ test "user fast mode preference writes bool and preserves unrelated keys" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4621,7 +4621,7 @@ test "user fast mode preference writes bool and preserves unrelated keys" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4649,11 +4649,11 @@ test "user fast mode preference writes bool and preserves unrelated keys" {
 test "project profile-only settings are ignored and diagnosed by key" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"model\":\"profile/model\",\"permission_mode\":\"auto\",\"permission\":{\"bash\":{\"profile *\":\"allow\"}},\"prompt_history\":{\"enabled\":true},\"status_line\":{\"sandbox\":true,\"context\":false},\"first_call_tool_choice\":\"none\",\"review_model\":\"profile/review\",\"rex_resume_rule\":false,\"fast_mode\":false,\"input_appearance\":\"tint\",\"maxxing_mode\":\"minimal\",\"slash_menu_categories\":false,\"effort\":\"high\",\"output_level\":\"quiet\"}\n",
     );
     try writeFixtureFile(
@@ -4706,9 +4706,9 @@ test "project profile-only settings are ignored and diagnosed by key" {
 test "a project file cannot turn on an experiment" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{}\n");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"experimental\":{\"hooks\":true}}\n");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4744,9 +4744,9 @@ test "a bad experimental setting fails the profile layer" {
     // The layer load reports it the way it reports any malformed field.
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"experimental\":{\"hooks\":\"yes\"}}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"experimental\":{\"hooks\":\"yes\"}}\n");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
@@ -4765,9 +4765,9 @@ test "a bad experimental setting fails the profile layer" {
 test "project auto_compact_percent is ignored with a diagnostic" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{}\n");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"auto_compact_percent\":20}\n");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4786,11 +4786,11 @@ test "project auto_compact_percent is ignored with a diagnostic" {
 test "malformed project profile-only settings are ignored before value parsing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"model\":\"profile/model\",\"permission_mode\":\"ask\",\"fast_mode\":false}\n",
     );
     try writeFixtureFile(
@@ -4889,7 +4889,7 @@ test "legacy sandbox keys are inert unknown data" {
 test "workspace statusline is global only in ordinary and detailed loads" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4902,7 +4902,7 @@ test "workspace statusline is global only in ordinary and detailed loads" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var ordinary = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
     defer ordinary.deinit(std.testing.allocator);
@@ -4917,7 +4917,7 @@ test "workspace statusline is global only in ordinary and detailed loads" {
 test "ordinary and detailed loads agree on workspace overrides with legacy statusline containers" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -4930,7 +4930,7 @@ test "ordinary and detailed loads agree on workspace overrides with legacy statu
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"fast_mode\":true,\"max_agent_steps\":42}\n");
 
     var ordinary = try loadMergedSettingsFromHome(std.testing.allocator, home_root, workspace_root);
@@ -4990,7 +4990,7 @@ test "notification settings default off parse and merge by field" {
 test "notification settings merge global and workspace while project values are ignored" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -5002,7 +5002,7 @@ test "notification settings merge global and workspace while project values are 
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(
         tmp.dir,
         "workspace/.fx.json",
@@ -5026,7 +5026,7 @@ test "notification settings merge global and workspace while project values are 
 test "detailed settings diagnose legacy workspace preferences" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(
         std.testing.allocator,
@@ -5045,7 +5045,7 @@ test "detailed settings diagnose legacy workspace preferences" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     var result = try loadMergedSettingsDetailedFromHome(
         std.testing.allocator,
@@ -5066,7 +5066,7 @@ test "detailed settings diagnose legacy workspace preferences" {
 test "detailed settings preserve model precedence and source" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -5077,7 +5077,7 @@ test "detailed settings preserve model precedence and source" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_fixture);
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"model\":\"project/model\"}\n");
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
@@ -5089,7 +5089,7 @@ test "detailed settings preserve model precedence and source" {
 test "detailed settings expose target sources and permission views" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5106,7 +5106,7 @@ test "detailed settings expose target sources and permission views" {
         .{workspace_root},
     );
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
     try writeFixtureFile(
         tmp.dir,
         "workspace/.fx.json",
@@ -5143,18 +5143,18 @@ test "detailed settings expose target sources and permission views" {
 test "detailed settings report non-empty process model override as winning source" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"model\":\"user/model\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"model\":\"user/model\"}\n");
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
-    try home.map.put("FX_MODEL", "process/model");
+    try home.map.put("JUNKET_MODEL", "process/model");
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer result.deinit(std.testing.allocator);
@@ -5167,7 +5167,7 @@ test "detailed settings report non-empty process model override as winning sourc
 test "full model provenance table drops process override bookkeeping without failing the load" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5185,11 +5185,11 @@ test "full model provenance table drops process override bookkeeping without fai
     try json.writer.writeAll("}}\n");
     const user_settings = try json.toOwnedSlice();
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
-    try home.map.put("FX_MODEL", "process/model");
+    try home.map.put("JUNKET_MODEL", "process/model");
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer result.deinit(std.testing.allocator);
@@ -5203,7 +5203,7 @@ test "full model provenance table drops process override bookkeeping without fai
 test "provider routing stays fail-closed only when provider fields are broken" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5212,7 +5212,7 @@ test "provider routing stays fail-closed only when provider fields are broken" {
     defer std.testing.allocator.free(workspace_root);
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"providers\":{\"local\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://localhost:11434/v1/\",\"auth\":{\"type\":\"none\"}}},\"provider\":\"local\",\"models\":{\"local\":\"local-model\"},\"effort\":42}\n",
     );
 
@@ -5234,7 +5234,7 @@ test "provider routing stays fail-closed only when provider fields are broken" {
 test "broken provider definitions in the profile still fail the load" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5243,7 +5243,7 @@ test "broken provider definitions in the profile still fail the load" {
     defer std.testing.allocator.free(workspace_root);
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"providers\":{\"local\":{\"protocol\":\"bogus\",\"base_url\":\"http://localhost:11434/v1/\",\"auth\":{\"type\":\"none\"}}},\"provider\":\"local\"}\n",
     );
 
@@ -5253,7 +5253,7 @@ test "broken provider definitions in the profile still fail the load" {
 test "workspace provider definitions stay ignored when a sibling workspace field fails to parse" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5269,7 +5269,7 @@ test "workspace provider definitions stay ignored when a sibling workspace field
     );
     const user_settings = try json.toOwnedSlice();
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer result.deinit(std.testing.allocator);
@@ -5291,7 +5291,7 @@ test "workspace provider definitions stay ignored when a sibling workspace field
 test "ignored workspace provider definitions with broken protocols stay inert during recovery" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5307,7 +5307,7 @@ test "ignored workspace provider definitions with broken protocols stay inert du
     );
     const user_settings = try json.toOwnedSlice();
     defer std.testing.allocator.free(user_settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", user_settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", user_settings);
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer result.deinit(std.testing.allocator);
@@ -5316,21 +5316,21 @@ test "ignored workspace provider definitions with broken protocols stay inert du
     try std.testing.expect(result.settings.providers.?.get("shadow") == null);
 }
 
-test "empty FX_PROVIDER is ignored like an empty FX_MODEL" {
+test "empty JUNKET_PROVIDER is ignored like an empty JUNKET_MODEL" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{}\n");
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
-    try home.map.put("FX_PROVIDER", "");
+    try home.map.put("JUNKET_PROVIDER", "");
 
     var result = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer result.deinit(std.testing.allocator);
@@ -5342,9 +5342,9 @@ test "empty FX_PROVIDER is ignored like an empty FX_MODEL" {
 test "invalid user model emits typed diagnostic and project model is ignored" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"model\":\" invalid/model \"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"model\":\" invalid/model \"}\n");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"model\":\"project/model\"}\n");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -5363,10 +5363,10 @@ test "invalid user model emits typed diagnostic and project model is ignored" {
 test "detailed settings remove loose write access, load, and note it once" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"permission_mode\":\"auto\"}\n");
-    var root_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.fx", .{});
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"auto\"}\n");
+    var root_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.junket", .{});
     defer root_dir.close(io_mod.getIo());
     var file = try root_dir.openFile(io_mod.getIo(), "settings.json", .{ .mode = .read_write });
     file.setPermissions(io_mod.getIo(), std.Io.File.Permissions.fromMode(0o666)) catch {
@@ -5387,7 +5387,7 @@ test "detailed settings remove loose write access, load, and note it once" {
         const diagnostic = result.diagnostics[0];
         try std.testing.expectEqual(ConfigDiagnosticCause.private_state_permissions_tightened, diagnostic.cause);
         try std.testing.expect(!diagnostic.reportAtStartup());
-        try std.testing.expect(std.mem.find(u8, diagnostic.note().?, "~/.fx/settings.json") != null);
+        try std.testing.expect(std.mem.find(u8, diagnostic.note().?, "~/.junket/settings.json") != null);
         try std.testing.expect(result.prompt_history_store_allowed);
     }
     const tightened = try root_dir.statFile(io_mod.getIo(), "settings.json", .{});
@@ -5421,12 +5421,12 @@ test "detailed settings treat a missing home as read-only absence" {
 test "invalid user settings report newest valid manual recovery backup" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/backups");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/backups");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{broken");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{broken");
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/backups/settings.json.backup.100-0000000000000001-00000000000000000000000000000000",
+        "home/.junket/backups/settings.json.backup.100-0000000000000001-00000000000000000000000000000000",
         "{\"model\":\"backup/model\"}\n",
     );
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5482,7 +5482,7 @@ test "additional directories load only from the current profile workspace" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, "home/.fx");
+    try tmp.dir.createDirPath(std.testing.io, "home/.junket");
     try tmp.dir.createDir(std.testing.io, "workspace", .default_dir);
     try tmp.dir.createDir(std.testing.io, "shared", .default_dir);
     try tmp.dir.createDir(std.testing.io, "global", .default_dir);
@@ -5504,7 +5504,7 @@ test "additional directories load only from the current profile workspace" {
         .{ global_root, workspace_root, shared_root },
     );
     defer alloc.free(settings_fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", settings_fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", settings_fixture);
 
     const project_fixture = try alloc.print(
         "{{\"additional_directories\":[\"{s}\"],\"max_agent_steps\":17}}\n",
@@ -5534,7 +5534,7 @@ test "detailed settings retain raw additional directory sources beside canonical
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, "home/.fx");
+    try tmp.dir.createDirPath(std.testing.io, "home/.junket");
     try tmp.dir.createDir(std.testing.io, "workspace", .default_dir);
     try tmp.dir.createDir(std.testing.io, "shared", .default_dir);
     tmp.dir.symLink(std.testing.io, "shared", "shared-link", .{ .is_directory = true }) catch |err| switch (err) {
@@ -5555,7 +5555,7 @@ test "detailed settings retain raw additional directory sources beside canonical
         .{ workspace_root, shared_source },
     );
     defer alloc.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     var detailed = try loadMergedSettingsDetailedFromHome(alloc, home_root, workspace_root);
     defer detailed.deinit(alloc);
@@ -5567,7 +5567,7 @@ test "malformed or duplicate additional directories do not discard sibling setti
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, "home/.fx");
+    try tmp.dir.createDirPath(std.testing.io, "home/.junket");
     try tmp.dir.createDir(std.testing.io, "workspace", .default_dir);
 
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -5581,7 +5581,7 @@ test "malformed or duplicate additional directories do not discard sibling setti
             .{ workspace_root, value },
         );
         defer alloc.free(fixture);
-        try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+        try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
         var detailed = try loadMergedSettingsDetailedFromHome(alloc, home_root, workspace_root);
         defer detailed.deinit(alloc);
@@ -5601,9 +5601,9 @@ test "malformed or duplicate additional directories do not discard sibling setti
 test "theme setting parses from profile settings and project theme is ignored" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"theme\":\"cursor-dark\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"theme\":\"cursor-dark\"}\n");
     try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"theme\":\"project-theme\"}\n");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -5685,7 +5685,7 @@ test "selectProviderModel chooses only its provider-scoped model" {
 }
 
 test "selectProviderModel accepts the run model when the provider has none saved" {
-    // FX_PROVIDER=codex FX_MODEL=... in a profile that never saved a Codex model.
+    // JUNKET_PROVIDER=codex JUNKET_MODEL=... in a profile that never saved a Codex model.
     const missing_codex = Settings{ .provider = .codex };
     const env_codex = try selectProviderModel("default/model", &missing_codex, null, "gpt-env");
     try std.testing.expectEqual(model_provider.ProviderId.codex, env_codex.provider);
@@ -5695,19 +5695,19 @@ test "selectProviderModel accepts the run model when the provider has none saved
     const env_grok = try selectProviderModel("default/model", &missing_grok, null, "grok-env");
     try std.testing.expectEqualStrings("grok-env", env_grok.model);
 
-    // FX_PROVIDER=local names a custom connection, which has no default either.
+    // JUNKET_PROVIDER=local names a custom connection, which has no default either.
     const missing_local = Settings{ .provider = model_provider.parse("local").? };
     try std.testing.expectError(error.ConfiguredModelNotSelected, selectProviderModel("default/model", &missing_local, null, null));
     const env_local = try selectProviderModel("default/model", &missing_local, null, "local-env");
     try std.testing.expectEqualStrings("local-env", env_local.model);
 
-    // --provider codex with FX_MODEL from a Gateway-only profile.
+    // --provider codex with JUNKET_MODEL from a Gateway-only profile.
     const gateway_only = Settings{ .provider = .gateway };
     const launched = try selectProviderModel("default/model", &gateway_only, .codex, "gpt-env");
     try std.testing.expectEqual(model_provider.ProviderId.codex, launched.provider);
     try std.testing.expectEqualStrings("gpt-env", launched.model);
 
-    // A saved model remains the persisted preference; FX_MODEL applies on top of it later.
+    // A saved model remains the persisted preference; JUNKET_MODEL applies on top of it later.
     var saved_codex = Settings{ .provider = .codex };
     defer saved_codex.deinit(std.testing.allocator);
     try saved_codex.models.putCopy(std.testing.allocator, .codex, "gpt-saved");
@@ -5796,10 +5796,10 @@ test "selectProviderModel does not auto-default with zero or several configured 
 test "modelNotSelectedMessage names the provider and both ways to recover" {
     const codex = modelNotSelectedMessage(error.CodexModelNotSelected).?;
     try std.testing.expect(std.mem.find(u8, codex, "`fx provider codex`") != null);
-    try std.testing.expect(std.mem.find(u8, codex, "--model or FX_MODEL") != null);
+    try std.testing.expect(std.mem.find(u8, codex, "--model or JUNKET_MODEL") != null);
     try std.testing.expect(std.mem.find(u8, modelNotSelectedMessage(error.GrokModelNotSelected).?, "`fx provider grok`") != null);
     const configured = modelNotSelectedMessage(error.ConfiguredModelNotSelected).?;
-    try std.testing.expect(std.mem.find(u8, configured, "\"models\" in ~/.fx/settings.json") != null);
+    try std.testing.expect(std.mem.find(u8, configured, "\"models\" in ~/.junket/settings.json") != null);
     try std.testing.expect(std.mem.find(u8, configured, "/model") == null);
     try std.testing.expect(modelNotSelectedMessage(error.OutOfMemory) == null);
 }
@@ -5809,23 +5809,23 @@ test "a mod connection's unset header names the header, its connection, and the 
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
     try installFixtureMod(alloc, &tmp, mods_root, "demo-kit",
-        \\{"name":"demo-kit","version":"1","providers":{"demo":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"demo-model":{}},"headers":{"X-Team":{"env":"FX_TEST_MOD_HEADER_UNSET"}}}}}
+        \\{"name":"demo-kit","version":"1","providers":{"demo":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"demo-model":{}},"headers":{"X-Team":{"env":"JUNKET_TEST_MOD_HEADER_UNSET"}}}}}
     );
 
     const home = try TestHome.install(alloc, home_root);
     defer home.deinit();
     const msg = (try configuredProviderMessage(alloc, error.MissingConfiguredProviderHeader)).?;
     defer alloc.free(msg);
-    try std.testing.expectEqualStrings("the header X-Team of connection demo reads FX_TEST_MOD_HEADER_UNSET, which is not set; set it, or remove the header from mod demo-kit", msg);
+    try std.testing.expectEqualStrings("the header X-Team of connection demo reads JUNKET_TEST_MOD_HEADER_UNSET, which is not set; set it, or remove the header from mod demo-kit", msg);
 }
 
-test "headers on a settings and a mod connection name settings.json or its mod, and FX_HOME moves the name" {
+test "headers on a settings and a mod connection name settings.json or its mod, and JUNKET_HOME moves the name" {
     if (comptime build_options.libfx) return;
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
@@ -5839,10 +5839,10 @@ test "headers on a settings and a mod connection name settings.json or its mod, 
     const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "fx-home/mods");
     defer alloc.free(mods_root);
     try writeFixtureFile(tmp.dir, "fx-home/settings.json",
-        \\{"providers":{"local":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"local-model":{}},"headers":{"X-Org":{"env":"FX_TEST_HDR_SETTINGS_UNSET"}}}}}
+        \\{"providers":{"local":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"},"model_metadata":{"local-model":{}},"headers":{"X-Org":{"env":"JUNKET_TEST_HDR_SETTINGS_UNSET"}}}}}
     );
     try installFixtureMod(alloc, &tmp, mods_root, "demo-kit",
-        \\{"name":"demo-kit","version":"1","providers":{"demo":{"protocol":"openai-chat-completions","base_url":"https://example.com/v2","auth":{"type":"none"},"model_metadata":{"demo-model":{}},"headers":{"X-Team":{"env":"FX_TEST_HDR_MOD_UNSET"}}}}}
+        \\{"name":"demo-kit","version":"1","providers":{"demo":{"protocol":"openai-chat-completions","base_url":"https://example.com/v2","auth":{"type":"none"},"model_metadata":{"demo-model":{}},"headers":{"X-Team":{"env":"JUNKET_TEST_HDR_MOD_UNSET"}}}}}
     );
 
     try profile_paths.useFxHome(fx_home, home_root);
@@ -5852,21 +5852,21 @@ test "headers on a settings and a mod connection name settings.json or its mod, 
     const msg = (try configuredProviderMessage(alloc, error.MissingConfiguredProviderHeader)).?;
     defer alloc.free(msg);
     try std.testing.expect(std.mem.find(u8, msg, "2 headers can't be sent") != null);
-    try std.testing.expect(std.mem.find(u8, msg, "remove its header from $FX_HOME/settings.json or its mod") != null);
-    try std.testing.expect(std.mem.find(u8, msg, "~/.fx") == null);
+    try std.testing.expect(std.mem.find(u8, msg, "remove its header from $JUNKET_HOME/settings.json or its mod") != null);
+    try std.testing.expect(std.mem.find(u8, msg, "~/.junket") == null);
 }
 
 test "two failed sign-in commands in settings name settings.json or its mod in the fix" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home_root);
     const settings_json =
         \\{"providers":{"glm":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"command","command":["/bin/sh","-c","exit 3"]}},"glm2":{"protocol":"openai-chat-completions","base_url":"https://example.com/v2","auth":{"type":"command","command":["/bin/sh","-c","exit 3"]}}}}
     ;
-    try writeFixtureFile(tmp.dir, ".fx/settings.json", settings_json);
+    try writeFixtureFile(tmp.dir, ".junket/settings.json", settings_json);
     const home = try TestHome.install(alloc, home_root);
     defer home.deinit();
 
@@ -5886,7 +5886,7 @@ test "two failed sign-in commands in settings name settings.json or its mod in t
     const msg = (try configuredProviderMessage(alloc, error.ConfiguredCommandAuthFailed)).?;
     defer alloc.free(msg);
     try std.testing.expect(std.mem.find(u8, msg, "2 sign-in commands failed") != null);
-    try std.testing.expect(std.mem.find(u8, msg, "Run each yourself to sign in, or fix auth.command in ~/.fx/settings.json or its mod") != null);
+    try std.testing.expect(std.mem.find(u8, msg, "Run each yourself to sign in, or fix auth.command in ~/.junket/settings.json or its mod") != null);
 }
 
 test "configuredProviderMessage names failed sign-in command without arguments and explains limit" {
@@ -5897,13 +5897,13 @@ test "configuredProviderMessage names failed sign-in command without arguments a
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home_root);
     const settings_json =
         \\{"providers":{"glm":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"command","command":["/bin/sh","-c","printf 'no session\\n' >&2; exit 3","--secret-arg"]}}}}
     ;
-    try writeFixtureFile(tmp.dir, ".fx/settings.json", settings_json);
+    try writeFixtureFile(tmp.dir, ".junket/settings.json", settings_json);
 
     const home = try TestHome.install(alloc, home_root);
     defer home.deinit();
@@ -5925,14 +5925,14 @@ test "configuredProviderMessage names failed sign-in command without arguments a
     try std.testing.expect(std.mem.find(u8, msg, "connection glm (/bin/sh) failed:") != null);
     try std.testing.expect(std.mem.find(u8, msg, "no session") != null);
     try std.testing.expect(std.mem.find(u8, msg, "providers.glm.auth.command") != null);
-    try std.testing.expect(std.mem.find(u8, msg, "~/.fx/settings.json") != null);
+    try std.testing.expect(std.mem.find(u8, msg, "~/.junket/settings.json") != null);
     try std.testing.expect(std.mem.find(u8, msg, "--secret-arg") == null);
 
     command_auth.resetForTest();
     const esc_json =
         \\{"providers":{"esc":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"command","command":["/nonexistent/bad\u001b[31mprog","--secret-arg"]}}}}
     ;
-    try writeFixtureFile(tmp.dir, ".fx/settings.json", esc_json);
+    try writeFixtureFile(tmp.dir, ".junket/settings.json", esc_json);
     var esc_registry = try loadConfiguredProviders(alloc);
     defer esc_registry.deinit(alloc);
     const esc = esc_registry.get("esc").?;
@@ -5948,36 +5948,36 @@ test "configuredProviderMessage names failed sign-in command without arguments a
     try std.testing.expect(std.mem.find(u8, esc_msg, "--secret-arg") == null);
 }
 
-test "FX_ULTRAFAST overrides the profile and diagnoses malformed values" {
+test "JUNKET_ULTRAFAST overrides the profile and diagnoses malformed values" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"ultrafast_mode\":true}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"ultrafast_mode\":true}\n");
 
     const home = try TestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
-    try home.map.put("FX_ULTRAFAST", "true");
+    try home.map.put("JUNKET_ULTRAFAST", "true");
     var enabled = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer enabled.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(?bool, true), enabled.ultrafast_mode_env_override);
 
-    try home.map.put("FX_ULTRAFAST", "1");
+    try home.map.put("JUNKET_ULTRAFAST", "1");
     var numeric_enabled = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer numeric_enabled.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(?bool, true), numeric_enabled.ultrafast_mode_env_override);
 
-    try home.map.put("FX_ULTRAFAST", "0");
+    try home.map.put("JUNKET_ULTRAFAST", "0");
     var disabled = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer disabled.deinit(std.testing.allocator);
     try std.testing.expect(disabled.settings.ultrafast_mode.?);
     try std.testing.expectEqual(@as(?bool, false), disabled.ultrafast_mode_env_override);
 
-    try home.map.put("FX_ULTRAFAST", "paid");
+    try home.map.put("JUNKET_ULTRAFAST", "paid");
     var malformed = try loadMergedSettingsDetailedFromHome(std.testing.allocator, home_root, workspace_root);
     defer malformed.deinit(std.testing.allocator);
     try std.testing.expect(malformed.ultrafast_mode_env_override == null);
@@ -5988,23 +5988,23 @@ test "FX_ULTRAFAST overrides the profile and diagnoses malformed values" {
     try std.testing.expect(diagnosed);
 }
 
-test "a refused FX_PROVIDER_ORDER, FX_PROVIDER_STRICT or FX_REVIEW_MODEL never applies and is diagnosed" {
+test "a refused JUNKET_PROVIDER_ORDER, JUNKET_PROVIDER_STRICT or JUNKET_REVIEW_MODEL never applies and is diagnosed" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider_order\":[\"azure\"],\"provider_strict\":true,\"review_model\":\"saved/reviewer\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"provider_order\":[\"azure\"],\"provider_strict\":true,\"review_model\":\"saved/reviewer\"}\n");
 
     const home = try TestHome.install(alloc, home_root);
     defer home.deinit();
-    try home.map.put("FX_PROVIDER_ORDER", "a,b,c,d,e,f,g,h,i");
-    try home.map.put("FX_PROVIDER_STRICT", "maybe");
-    try home.map.put("FX_REVIEW_MODEL", "bad\x07model");
+    try home.map.put("JUNKET_PROVIDER_ORDER", "a,b,c,d,e,f,g,h,i");
+    try home.map.put("JUNKET_PROVIDER_STRICT", "maybe");
+    try home.map.put("JUNKET_REVIEW_MODEL", "bad\x07model");
     var refused = try loadMergedSettingsDetailedFromHome(alloc, home_root, workspace_root);
     defer refused.deinit(alloc);
     // The settings file's values stay, and each refused variable is named.
@@ -6026,11 +6026,11 @@ test "a refused FX_PROVIDER_ORDER, FX_PROVIDER_STRICT or FX_REVIEW_MODEL never a
     try std.testing.expectEqualStrings("; " ++ types.provider_order_override_rule, detail.written());
 }
 
-test "FX_REVIEW_MODEL takes a model id with spaces around it, and its rule does not say spaces are refused" {
+test "JUNKET_REVIEW_MODEL takes a model id with spaces around it, and its rule does not say spaces are refused" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
@@ -6039,7 +6039,7 @@ test "FX_REVIEW_MODEL takes a model id with spaces around it, and its rule does 
 
     const home = try TestHome.install(alloc, home_root);
     defer home.deinit();
-    try home.map.put("FX_REVIEW_MODEL", "  openai/review \t");
+    try home.map.put("JUNKET_REVIEW_MODEL", "  openai/review \t");
     var loaded = try loadMergedSettingsDetailedFromHome(alloc, home_root, workspace_root);
     defer loaded.deinit(alloc);
     try std.testing.expectEqualStrings("openai/review", loaded.settings.review_model.?);
@@ -6416,18 +6416,18 @@ test "mods merge with settings: settings win, two-mod clash drops both, off/brok
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
 
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"providers\":{\"winner\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"https://settings.example.com/v1\",\"auth\":{\"type\":\"none\"}}}}",
     );
 
@@ -6457,7 +6457,7 @@ test "mods merge with settings: settings win, two-mod clash drops both, off/brok
     try std.testing.expectEqual(mods.Outcome.ok, try mods.setOn(alloc, mods_root, "off-mod", false));
 
     // Broken mod (dangling link) and escaping `..` mod contribute nothing and yield diagnostics naming them.
-    var mods_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.fx/mods", .{});
+    var mods_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.junket/mods", .{});
     defer mods_dir.close(io_mod.getIo());
     try mods_dir.symLink(io_mod.getIo(), ".store/dangling-0000000000000001", "broken-mod", .{ .is_directory = true });
 
@@ -6518,24 +6518,24 @@ test "with experimental.mods off, every loader keeps the settings providers and 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
 
     try writeFixtureFile(
         tmp.dir,
-        "home/.fx/settings.json",
+        "home/.junket/settings.json",
         "{\"providers\":{\"winner\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"https://settings.example.com/v1\",\"auth\":{\"type\":\"none\"}}}}",
     );
     try installFixtureMod(alloc, &tmp, mods_root, "mod-win",
         \\{"name":"mod-win","version":"1","providers":{"from-mod":{"protocol":"openai-chat-completions","base_url":"https://mod.example.com/v1","auth":{"type":"none"}}}}
     );
-    var mods_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.fx/mods", .{});
+    var mods_dir = try tmp.dir.openDir(io_mod.getIo(), "home/.junket/mods", .{});
     defer mods_dir.close(io_mod.getIo());
     try mods_dir.symLink(io_mod.getIo(), ".store/dangling-0000000000000001", "broken-mod", .{ .is_directory = true });
 
@@ -6567,10 +6567,10 @@ test "mod provider binding_identity stays stable across unchanged update and cha
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
 
     const v1_json =
@@ -6618,11 +6618,11 @@ test "merged settings and mod providers stay bounded by max_providers" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace_root);
@@ -6636,7 +6636,7 @@ test "merged settings and mod providers stay bounded by max_providers" {
         try settings_buf.writer.print("\"s{d}\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"https://example.com/v1\",\"auth\":{{\"type\":\"none\"}}}}", .{i});
     }
     try settings_buf.writer.writeAll("}}");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", settings_buf.written());
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", settings_buf.written());
 
     try installFixtureMod(alloc, &tmp, mods_root, "m1",
         \\{"name":"m1","version":"1","providers":{"mod-p1":{"protocol":"openai-chat-completions","base_url":"https://example.com/v1","auth":{"type":"none"}}}}
@@ -6660,16 +6660,16 @@ test "merged settings and mod providers stay bounded by max_providers" {
 
 test "changed connection notices name the mod as well as settings.json" {
     const session_notice = sessionConnectionNotice(error.ConfiguredProviderChanged).?;
-    try std.testing.expect(std.mem.find(u8, session_notice, "changed in ~/.fx/settings.json or its mod after the session was saved") != null);
+    try std.testing.expect(std.mem.find(u8, session_notice, "changed in ~/.junket/settings.json or its mod after the session was saved") != null);
     const switch_notice = switchConnectionNotice(error.ConfiguredProviderChanged).?;
-    try std.testing.expect(std.mem.find(u8, switch_notice, "changed in ~/.fx/settings.json or its mod after fx started") != null);
+    try std.testing.expect(std.mem.find(u8, switch_notice, "changed in ~/.junket/settings.json or its mod after fx started") != null);
 }
 
 test "too many settings connections name the providers setting with no trailing dot" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home_root);
     var json: std.Io.Writer.Allocating = .init(alloc);
@@ -6680,13 +6680,13 @@ test "too many settings connections name the providers setting with no trailing 
         try json.writer.print("\"c{d}\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{{\"type\":\"none\"}}}}", .{i});
     }
     try json.writer.writeAll("}}");
-    try writeFixtureFile(tmp.dir, ".fx/settings.json", json.written());
+    try writeFixtureFile(tmp.dir, ".junket/settings.json", json.written());
 
     const home = try TestHome.install(alloc, home_root);
     defer home.deinit();
     const msg = (try configuredProviderMessage(alloc, error.LimitExceeded)).?;
     defer alloc.free(msg);
-    try std.testing.expectEqualStrings("~/.fx/settings.json: providers: this is over fx's limit; make it shorter, or use fewer entries", msg);
+    try std.testing.expectEqualStrings("~/.junket/settings.json: providers: this is over fx's limit; make it shorter, or use fewer entries", msg);
 }
 
 test "sessionConnectionNotice includes installed mods for removed connections" {

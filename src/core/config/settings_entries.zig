@@ -28,7 +28,7 @@ pub const Entry = struct {
     /// Borrowed from the parsed file or the environment.
     value: std.json.Value,
     origin: Origin,
-    /// The variable an `env` entry comes from, such as `FX_MAX_AGENT_STEPS`.
+    /// The variable an `env` entry comes from, such as `JUNKET_MAX_AGENT_STEPS`.
     variable: ?[]const u8 = null,
 };
 

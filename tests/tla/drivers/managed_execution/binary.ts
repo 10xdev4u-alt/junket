@@ -24,7 +24,7 @@ import { binary, targetHelpers, testEnvironment } from "../lib/context";
 import { TLA_ROOT, outDir, runTlc } from "../lib/tlc";
 
 // The model's clock for this driver: one tick is TickMs of the binary's
-// time, and the quiet limit FX_TEST_SHELL_QUIET_NOTICE_MS is Limit ticks.
+// time, and the quiet limit JUNKET_TEST_SHELL_QUIET_NOTICE_MS is Limit ticks.
 // An interact without input waits at least 5 seconds
 // (effective_interact_yield_time in src/tools/shell/shell.zig), so the
 // yields start there.
@@ -155,9 +155,9 @@ async function runOnce(index: number, plan: Plan, out: string): Promise<Observat
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const observations: Observation[] = [];
   const problems: string[] = [];
   let sent = 0;
@@ -210,13 +210,13 @@ async function runOnce(index: number, plan: Plan, out: string): Promise<Observat
       env: testEnvironment({
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-quiet-wait-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_TEST_SHELL_QUIET_NOTICE_MS: String(LimitMs),
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "shell",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_TEST_SHELL_QUIET_NOTICE_MS: String(LimitMs),
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "shell",
       }),
       stdout: "pipe",
       stderr: "pipe",

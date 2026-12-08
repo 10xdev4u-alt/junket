@@ -140,9 +140,9 @@ export class Fixture {
     this.home = join(this.root, "home");
     this.workspace = join(this.root, "workspace");
     this.traceLog = join(this.root, "fx-trace.log");
-    mkdirSync(join(this.home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(this.home, ".junket"), { recursive: true, mode: 0o700 });
     mkdirSync(this.workspace, { recursive: true, mode: 0o700 });
-    writeFileSync(join(this.home, ".fx", "settings.json"), `${JSON.stringify({ session_titles: false, permission_mode: "full-access" })}\n`, { mode: 0o600 });
+    writeFileSync(join(this.home, ".junket", "settings.json"), `${JSON.stringify({ session_titles: false, permission_mode: "full-access" })}\n`, { mode: 0o600 });
   }
 
   async init() {
@@ -216,13 +216,13 @@ export class Fixture {
       NO_COLOR: "1",
       HOME: this.home,
       AI_GATEWAY_API_KEY: "acp-prompt-delivery-fake-key",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TRACE_LOG: this.traceLog,
-      FX_TRACE_SCOPES: "acp",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TRACE_LOG: this.traceLog,
+      JUNKET_TRACE_SCOPES: "acp",
     });
     const acp = new Acp(
       Bun.spawn([this.fxBin, "acp"], { cwd: this.workspace, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }),

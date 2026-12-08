@@ -2,7 +2,7 @@
 // back. The keys are raw JSON tokens that a JSON reader would decode: an escape, a non-ASCII character, an astral code
 // point, a quote and a slash. The state holds whitespace, escapes and a JSON text that a normalizing writer would
 // change. The `mrtr_raw` mode of fixtures/mcp-modern-stdio.mjs sends them as written, and writes each tools/call line
-// it gets to FX_MCP_RAW_LINES as it arrived.
+// it gets to JUNKET_MCP_RAW_LINES as it arrived.
 
 import { expect } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";

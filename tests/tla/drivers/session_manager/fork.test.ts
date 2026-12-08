@@ -25,19 +25,19 @@ type App = { session: any; pid: number; stderr: string };
 function fixture(label: string) {
   const root = mkdtempSync(join(artifacts, `fork-${label}-`));
   const home = join(root, "home"), workspace = join(root, "workspace"), trace = join(root, "wiring.log");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { mode: 0o700 });
-  const sessionsRoot = join(home, ".fx/sessions/v2");
+  const sessionsRoot = join(home, ".junket/sessions/v2");
   let reply: Reply = () => fakeGatewayFinalText("UNSCRIPTED");
   const gateway = startDynamicFakeGateway(body => reply(body));
   const processes: Process[] = [];
   const apps: App[] = [];
   const env = () => testEnvironment({
-    HOME: home, AI_GATEWAY_API_KEY: "synthetic-fork-fixture", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: FAKE_GATEWAY_MODEL, FX_PERMISSION_MODE: "full-access", NO_COLOR: "1",
-    FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "wiring",
+    HOME: home, AI_GATEWAY_API_KEY: "synthetic-fork-fixture", JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_PERMISSION_MODE: "full-access", NO_COLOR: "1",
+    JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "wiring",
   });
   return {
     root, trace, sessionsRoot, processes,

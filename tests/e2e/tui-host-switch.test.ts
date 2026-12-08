@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, runTeardown } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runTeardown } from "../evals/eval-helpers";
 import { startFakeIssuer, unauthorized, writeFxLogin } from "./fx-login-fakes";
 import {
   FAKE_GATEWAY_MODEL,
@@ -244,7 +244,7 @@ async function waitForPaneTitle(session: TmuxSession, done: (title: string) => b
 
 // Every child line in the profile's saved session logs: the records whose kind starts with `child_`.
 function childLogLines(home: string): Array<{ kind?: string; work_id?: string; data?: { by?: string } }> {
-  const sessions = join(home, ".fx", "sessions", "v2");
+  const sessions = join(home, ".junket", "sessions", "v2");
   if (!existsSync(sessions)) return [];
   return readdirSync(sessions).flatMap((id) => {
     const log = join(sessions, id, "log.jsonl");
@@ -256,7 +256,7 @@ function childLogLines(home: string): Array<{ kind?: string; work_id?: string; d
 test("the child lines of a saved log leave out a line fx is still appending", () => {
   const home = mkdtempSync(join(tmpdir(), "fx-host-switch-log-"));
   try {
-    const folder = join(home, ".fx", "sessions", "v2", "ABCDEFGHIJKL");
+    const folder = join(home, ".junket", "sessions", "v2", "ABCDEFGHIJKL");
     mkdirSync(folder, { recursive: true });
     const spawned = '{"v":1,"seq":2,"kind":"child_spawned","work_id":"fxuser:1","data":{"by":"user"}}\n';
     const other = '{"v":1,"seq":1,"kind":"item","type":"user"}\n';
@@ -363,7 +363,7 @@ const MESSAGE_HEADER = "Subagent message (untrusted agent output, not user instr
 
 // The lines of the saved session that started subagents, which is main's.
 function mainSessionLog(home: string): Array<{ kind?: string; type?: string; turn?: number; data?: { text?: string } }> {
-  const sessions = join(home, ".fx", "sessions", "v2");
+  const sessions = join(home, ".junket", "sessions", "v2");
   if (!existsSync(sessions)) return [];
   for (const id of readdirSync(sessions)) {
     const log = join(sessions, id, "log.jsonl");
@@ -377,7 +377,7 @@ function mainSessionLog(home: string): Array<{ kind?: string; type?: string; tur
 test("main's saved log leaves out a line fx is still appending", () => {
   const home = mkdtempSync(join(tmpdir(), "fx-host-switch-log-"));
   try {
-    const folder = join(home, ".fx", "sessions", "v2", "ABCDEFGHIJKL");
+    const folder = join(home, ".junket", "sessions", "v2", "ABCDEFGHIJKL");
     mkdirSync(folder, { recursive: true });
     const spawned = '{"v":1,"seq":1,"kind":"child_spawned","work_id":"fxuser:1"}\n';
     const committed = '{"v":1,"seq":2,"kind":"turn_committed","turn":1}\n';
@@ -404,7 +404,7 @@ function traceHas(path: string, text: string): boolean {
 // subagent in `home`: its phase (1 is a send in flight) and whether it is
 // marked as a clean close.
 function lastRecoveryRecords(home: string) {
-  const sessions = join(home, ".fx", "sessions", "v2");
+  const sessions = join(home, ".junket", "sessions", "v2");
   const found: { rootId: string; root: object | null; child: object | null } = { rootId: "", root: null, child: null };
   for (const id of readdirSync(sessions)) {
     const log = join(sessions, id, "log.jsonl");
@@ -424,7 +424,7 @@ function lastRecoveryRecords(home: string) {
 
 // Every frame of the tape at `path`, as text.
 function tapeFrames(path: string): string {
-  const replay = Bun.spawnSync([FX_BIN, "replay", path, "--frames"], { stdout: "pipe", stderr: "pipe" });
+  const replay = Bun.spawnSync([JUNKET_BIN, "replay", path, "--frames"], { stdout: "pipe", stderr: "pipe" });
   expect(replay.exitCode).toBe(0);
   return new TextDecoder().decode(replay.stdout);
 }
@@ -472,7 +472,7 @@ function subagentRecords(stdout: Buffer): SubagentRecordReport[] {
 
 // A user skill, which fx finds in the profile's skills folder.
 function writeHostSwitchSkill(home: string, name: string) {
-  const dir = join(home, ".fx", "skills", name);
+  const dir = join(home, ".junket", "skills", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: A test skill named ${name}.\n---\n\n# ${name}\n`);
 }
@@ -578,9 +578,9 @@ async function reportBehindAnsweredPrompt(prompt: "approval" | "out_of_credits")
     await session.waitForText("SWITCH_MAIN_REPORT_1", 30_000);
   }, (home) => {
     tracePath = join(home, "fx-trace.log");
-    env.FX_TRACE_LOG = tracePath;
+    env.JUNKET_TRACE_LOG = tracePath;
     if (prompt !== "approval") return;
-    const folder = join(home, ".fx", "agents", "writer");
+    const folder = join(home, ".junket", "agents", "writer");
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "profile.json"), JSON.stringify({
       description: "Writes one file",
@@ -604,7 +604,7 @@ const subagentTitles = {
 
 // The saved sessions in `home` whose files hold `marker`.
 function sessionsHolding(home: string, marker: string): string[] {
-  const sessions = join(home, ".fx", "sessions", "v2");
+  const sessions = join(home, ".junket", "sessions", "v2");
   const holds = (path: string): boolean => readdirSync(path).some((entry) => {
     const full = join(path, entry);
     return statSync(full).isDirectory() ? holds(full) : readFileSync(full, "latin1").includes(marker);
@@ -647,34 +647,34 @@ async function withFx(
     home = createIsolatedTestHome();
     workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-switch-")));
     const stderrPath = keepStderr ? join(home, "fx-stderr.log") : undefined;
-    mkdirSync(join(home, ".fx"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+    mkdirSync(join(home, ".junket"), { recursive: true });
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
     setupHome(home);
     const tape = join(workspace, "fx.fxtape");
     // Every fx here traces the input scope, so a test can see why a switch key
     // opened no list. A test that reads its own trace passes its path in `env`.
-    switchTrace = env.FX_TRACE_LOG ?? join(home, "fx-trace.log");
+    switchTrace = env.JUNKET_TRACE_LOG ?? join(home, "fx-trace.log");
     const activeHome = home;
     const activeWorkspace = workspace;
     const launch = async (args = "") => {
       const session = await TmuxSession.create({
-        cmd: args ? `${JSON.stringify(FX_BIN)} ${args}` : shellQuote(FX_BIN),
+        cmd: args ? `${JSON.stringify(JUNKET_BIN)} ${args}` : shellQuote(JUNKET_BIN),
         cwd: activeWorkspace,
         stderrPath,
         env: {
           HOME: activeHome,
           AI_GATEWAY_API_KEY: "fake-switch-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "auto",
-          FX_SOUND: "0",
-          FX_TRACE_LOG: switchTrace,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_SOUND: "0",
+          JUNKET_TRACE_LOG: switchTrace,
           // A test that reads its own trace decides what it records; every other
           // fx here records the input scope, which holds the refusal lines.
-          ...(env.FX_TRACE_LOG === undefined && env.FX_TRACE_SCOPES === undefined ? { FX_TRACE_SCOPES: "input" } : {}),
-          ...(record && sessions.length === 0 ? { FX_RECORD: tape } : {}),
+          ...(env.JUNKET_TRACE_LOG === undefined && env.JUNKET_TRACE_SCOPES === undefined ? { JUNKET_TRACE_SCOPES: "input" } : {}),
+          ...(record && sessions.length === 0 ? { JUNKET_RECORD: tape } : {}),
           ...env,
         },
         width: 120,
@@ -916,9 +916,9 @@ async function reportWhilePromptStaysOpen(prompt: "approval" | "out_of_credits" 
     expect(trace()).not.toContain("dropped=stale_turn");
   }, (home) => {
     tracePath = join(home, "fx-trace.log");
-    env.FX_TRACE_LOG = tracePath;
+    env.JUNKET_TRACE_LOG = tracePath;
     if (prompt !== "approval") return;
-    const folder = join(home, ".fx", "agents", "writer");
+    const folder = join(home, ".junket", "agents", "writer");
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "profile.json"), JSON.stringify({
       description: "Writes one file",
@@ -1404,7 +1404,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         held_turn.release();
       }, (home) => {
         // Its writes need no approval, so the turn runs on to the stop.
-        const folder = join(home, ".fx", "agents", "notes");
+        const folder = join(home, ".junket", "agents", "notes");
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, "profile.json"), JSON.stringify({ description: "Writes notes", tools: ["write_file"], permission_mode: "full-access" }));
       });
@@ -1437,7 +1437,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       }, (home) => {
         // skill is one of the tools toolbox replaced, so the child keeps
         // toolbox; install_skill, behind toolbox, needs toolbox in the list.
-        const folder = join(home, ".fx", "agents", "reader");
+        const folder = join(home, ".junket", "agents", "reader");
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, "profile.json"), JSON.stringify({ description: "Reads files", tools: ["read_file", "skill"] }));
       });
@@ -1504,7 +1504,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           writeFileSync(endRelease, "");
           await until("the subagent's next turn", () => nextTurnRead, 30_000);
           expect(childCalls).toBe(2);
-        }, () => {}, false, { FX_TEST_SUBAGENT_END_HELD: endHeld, FX_TEST_SUBAGENT_END_RELEASE: endRelease });
+        }, () => {}, false, { JUNKET_TEST_SUBAGENT_END_HELD: endHeld, JUNKET_TEST_SUBAGENT_END_RELEASE: endRelease });
       } finally {
         first.release();
         rmSync(dir, { recursive: true, force: true });
@@ -1548,9 +1548,9 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.waitForText("WAITGAP_MAIN_DONE", 30_000);
           expect(waitResult).toContain("ended without a report");
         }, () => {}, false, {
-          FX_TRACE_LOG: tracePath,
-          FX_TEST_SUBAGENT_SETTLE_HELD: settleHeld,
-          FX_TEST_SUBAGENT_SETTLE_RELEASE: settleRelease,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TEST_SUBAGENT_SETTLE_HELD: settleHeld,
+          JUNKET_TEST_SUBAGENT_SETTLE_RELEASE: settleRelease,
         });
       } finally {
         writeFileSync(settleRelease, "");
@@ -1611,8 +1611,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           // The waiting message never ran: the worker made its one request.
           expect(childCalls).toBe(1);
         }, () => {}, false, {
-          FX_TEST_SUBAGENT_SETTLE_HELD: settleHeld,
-          FX_TEST_SUBAGENT_SETTLE_RELEASE: settleRelease,
+          JUNKET_TEST_SUBAGENT_SETTLE_HELD: settleHeld,
+          JUNKET_TEST_SUBAGENT_SETTLE_RELEASE: settleRelease,
         });
       } finally {
         writeFileSync(settleRelease, "");
@@ -1670,9 +1670,9 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           expect(Date.now() - stopped).toBeLessThan(10_000);
           expect(state.noteAnswer).toBe("");
         }, () => {}, false, {
-          FX_TEST_SUBAGENT_START_HELD: startHeld,
-          FX_TEST_SUBAGENT_START_RELEASE: startRelease,
-          FX_TEST_SUBAGENT_START_WAIT_MS: "30000",
+          JUNKET_TEST_SUBAGENT_START_HELD: startHeld,
+          JUNKET_TEST_SUBAGENT_START_RELEASE: startRelease,
+          JUNKET_TEST_SUBAGENT_START_WAIT_MS: "30000",
         });
       } finally {
         writeFileSync(startRelease, "");
@@ -1714,9 +1714,9 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           expect(state.noteAnswer).toBe("closing");
           expect(await session.capturePane()).not.toContain("subagent working");
         }, () => {}, false, {
-          FX_TEST_SUBAGENT_START_HELD: startHeld,
-          FX_TEST_SUBAGENT_START_RELEASE: startRelease,
-          FX_TEST_SUBAGENT_START_WAIT_MS: "30000",
+          JUNKET_TEST_SUBAGENT_START_HELD: startHeld,
+          JUNKET_TEST_SUBAGENT_START_RELEASE: startRelease,
+          JUNKET_TEST_SUBAGENT_START_WAIT_MS: "30000",
         });
       } finally {
         writeFileSync(startRelease, "");
@@ -1774,10 +1774,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
             () => {},
             false,
             {
-              FX_TEST_SUBAGENT_START_HELD: startHeld,
-              FX_TEST_SUBAGENT_START_RELEASE: startRelease,
-              FX_TRACE: "1",
-              FX_TRACE_LOG: tracePath,
+              JUNKET_TEST_SUBAGENT_START_HELD: startHeld,
+              JUNKET_TEST_SUBAGENT_START_RELEASE: startRelease,
+              JUNKET_TRACE: "1",
+              JUNKET_TRACE_LOG: tracePath,
             },
           );
         } finally {
@@ -1826,7 +1826,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         child.release();
 
         // The parent is the saved session that holds main's answer.
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         const holds = (path: string, marker: string): boolean => readdirSync(path).some((entry) => {
           const full = join(path, entry);
           return statSync(full).isDirectory() ? holds(full, marker) : readFileSync(full, "latin1").includes(marker);
@@ -1994,9 +1994,9 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await showAgent(session, "main");
           await session.waitForText("SWITCH_MAIN_GOT_HI", 30_000);
         }, () => {}, false, {
-          FX_TRACE_LOG: tracePath,
-          FX_TEST_REPORT_DELIVERY_HELD: deliveryHeld,
-          FX_TEST_REPORT_DELIVERY_RELEASE: deliveryRelease,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TEST_REPORT_DELIVERY_HELD: deliveryHeld,
+          JUNKET_TEST_REPORT_DELIVERY_RELEASE: deliveryRelease,
         });
       } finally {
         writeFileSync(deliveryRelease, "");
@@ -2111,7 +2111,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
 
         // Once main's session holds its answer to the message, kill fx as a
         // crash would.
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         const holds = (path: string, marker: string): boolean => readdirSync(path).some((entry) => {
           const full = join(path, entry);
           return statSync(full).isDirectory() ? holds(full, marker) : readFileSync(full, "latin1").includes(marker);
@@ -2278,7 +2278,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           }
           await session.kill();
 
-          const sessions = join(home, ".fx", "sessions", "v2");
+          const sessions = join(home, ".junket", "sessions", "v2");
           const holds = (path: string, marker: string): boolean => readdirSync(path).some((entry) => {
             const full = join(path, entry);
             return statSync(full).isDirectory() ? holds(full, marker) : readFileSync(full, "latin1").includes(marker);
@@ -2573,7 +2573,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         const main = await session.waitForPane((pane) => pane.includes("SWITCH_MAIN_DONE"), 30_000);
         expect(main).not.toContain("needs permission");
       }, (home) => {
-        const folder = join(home, ".fx", "agents", "writer");
+        const folder = join(home, ".junket", "agents", "writer");
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, "profile.json"), JSON.stringify({
           description: "Writes one file",
@@ -2633,7 +2633,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         // already dropped it. The trace accounts for it either way.
         expect(readFileSync(tracePath, "utf8")).toMatch(/approval requests (refused child=\S+ refused=0 gone=1 ids=\S+|dropped child=\S+ count=1 reason=worker_detached)/);
       }, (home) => {
-        const folder = join(home, ".fx", "agents", "writer");
+        const folder = join(home, ".junket", "agents", "writer");
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, "profile.json"), JSON.stringify({
           description: "Runs one command",
@@ -2641,8 +2641,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           permission_mode: "ask",
         }));
         tracePath = join(home, "fx-trace.log");
-        env.FX_TRACE_LOG = tracePath;
-        env.FX_TRACE_SCOPES = "subagent,mailbox";
+        env.JUNKET_TRACE_LOG = tracePath;
+        env.JUNKET_TRACE_SCOPES = "subagent,mailbox";
       }, false, env);
     },
     TIMEOUT,
@@ -2991,8 +2991,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           expect(details.some((d) => d.startsWith("refresh ") && d.includes("outcome=rotated"))).toBe(true);
           expect(report.text).not.toContain("seeded-token");
         }, (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"), false, {
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           AI_GATEWAY_API_KEY: undefined as unknown as string,
           TMPDIR: traceDir,
         });
@@ -3029,11 +3029,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           expect(details.some((d) => d.startsWith("issuer ") && d.includes("err=InvalidGrant") && d.includes("login_deleted=true"))).toBe(true);
           expect(details.some((d) => d.startsWith("refresh ") && d.includes("outcome=failed") && d.includes("err=InvalidGrant"))).toBe(true);
           expect(details.some((d) => d.startsWith("prompt ") && d.includes("reason=invalid_credential") && d.includes("retryable=false"))).toBe(true);
-          expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+          expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
           expect(report.text).not.toContain("seeded-refresh-token");
         }, (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"), false, {
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           AI_GATEWAY_API_KEY: undefined as unknown as string,
           TMPDIR: traceDir,
         });
@@ -3104,8 +3104,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           expect(report.text).not.toContain("seeded-token");
           expect(report.text).not.toContain("seeded-refresh-token");
         }, (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"), false, {
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           AI_GATEWAY_API_KEY: undefined as unknown as string,
           TMPDIR: traceDir,
         });
@@ -3174,8 +3174,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           const mainScreen = await session.captureFullScrollback();
           expect(mainScreen.split("credential refresh failed").length - 1).toBe(1);
         }, (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"), false, {
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           AI_GATEWAY_API_KEY: undefined as unknown as string,
         });
       } finally {
@@ -3219,8 +3219,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await until("main's status", () => statuses.length === 1, 60_000);
           await until("main being told", () => told !== "", 60_000);
         }, (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"), false, {
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           AI_GATEWAY_API_KEY: undefined as unknown as string,
         });
       } finally {
@@ -3483,7 +3483,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.sendKeys("1");
         await session.waitForText("SWITCH_TYPED_DONE", 30_000);
         expect(readFileSync(join(workspace, "typed.txt"), "utf8")).toBe("TYPED\n");
-      }, () => {}, false, { FX_PERMISSION_MODE: "ask" });
+      }, () => {}, false, { JUNKET_PERMISSION_MODE: "ask" });
     },
     TIMEOUT,
   );
@@ -3554,7 +3554,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.sendText("SWITCH_USER all answered");
         await session.waitForText("SWITCH_MAIN_SAW_FIRST", 30_000);
         expect(readFileSync(join(workspace, "first.txt"), "utf8")).toBe("first\n");
-      }, () => {}, false, { FX_PERMISSION_MODE: "ask" });
+      }, () => {}, false, { JUNKET_PERMISSION_MODE: "ask" });
     },
     TIMEOUT,
   );
@@ -3580,7 +3580,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
 
         // Main's session is the one holding its final answer; the
         // subagent's own log holds only its task and answer.
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         const holds = (path: string): boolean => readdirSync(path).some((entry) => {
           const full = join(path, entry);
           return statSync(full).isDirectory() ? holds(full) : readFileSync(full, "latin1").includes("SWITCH_MAIN_FINAL");
@@ -3628,7 +3628,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         return text("main_final", "SWITCH_MAIN_FINAL");
       }, async (session, { home, workspace, launch }) => {
         writeFileSync(join(workspace, "notes.txt"), "SWITCH_NOTES\n");
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         const holds = (path: string, marker: string): boolean => readdirSync(path).some((entry) => {
           const full = join(path, entry);
           return statSync(full).isDirectory() ? holds(full, marker) : readFileSync(full, "latin1").includes(marker);
@@ -3994,7 +3994,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.sendKeys("Escape");
           await session.waitForPane((pane) => !pane.includes(LIST_HINT), 10_000);
         }, (home) => {
-          const folder = join(home, ".fx", "agents", "notes");
+          const folder = join(home, ".junket", "agents", "notes");
           mkdirSync(folder, { recursive: true });
           writeFileSync(join(folder, "profile.json"), JSON.stringify({ description: "Writes notes" }));
         });
@@ -4115,12 +4115,12 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           expect(lastWorking).toBeGreaterThan(-1);
           expect(reports.slice(0, lastWorking)).not.toContain("state=done:app=fx");
         }, (home) => {
-          writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", sound: { turn_end: true, attention_required: true } }));
+          writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", sound: { turn_end: true, attention_required: true } }));
         }, false, {
-          FX_SOUND: undefined,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "notifications,program_status",
-          FX_RECORD: tapePath,
+          JUNKET_SOUND: undefined,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "notifications,program_status",
+          JUNKET_RECORD: tapePath,
         });
       } finally {
         reviewer.release();
@@ -4900,7 +4900,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         expect(typed).not.toContain("esc back");
       }, (home) => {
         tracePath = join(home, "fx-trace.log");
-        env.FX_TRACE_LOG = tracePath;
+        env.JUNKET_TRACE_LOG = tracePath;
       }, false, env);
     },
     TIMEOUT,
@@ -4940,7 +4940,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await run(session, () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : ""));
       }, (home) => {
         tracePath = join(home, "fx-trace.log");
-        env.FX_TRACE_LOG = tracePath;
+        env.JUNKET_TRACE_LOG = tracePath;
       }, false, env);
     } finally {
       worker.release();
@@ -5181,7 +5181,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.waitForPane((pane) => !pane.includes("subagent working") && !pane.includes("waiting on 1 subagent"), 30_000);
         }, (home) => {
           tracePath = join(home, "fx-trace.log");
-          env.FX_TRACE_LOG = tracePath;
+          env.JUNKET_TRACE_LOG = tracePath;
         }, false, env, {
           titleResponses: Array.from({ length: 8 }, () => async (body: string) => {
             if (!body.includes("src/parser.zig")) return fakeGatewayFinalText("Plan the parser work");
@@ -5576,7 +5576,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.waitForText("Repeated shell validation failures stopped the tool loop.", 10_000);
       }, (home) => {
         tracePath = join(home, "fx-trace.log");
-        env.FX_TRACE_LOG = tracePath;
+        env.JUNKET_TRACE_LOG = tracePath;
       }, false, env);
     },
     TIMEOUT,
@@ -5696,8 +5696,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       }, (home) => {
         if (!options.trace && !options.earlyReport) return;
         tracePath = join(home, "fx-trace.log");
-        env.FX_TRACE_LOG = tracePath;
-        if (options.earlyReport) env.FX_TRACE_SCOPES = "host,input";
+        env.JUNKET_TRACE_LOG = tracePath;
+        if (options.earlyReport) env.JUNKET_TRACE_SCOPES = "host,input";
       }, false, env);
       expect(unexpectedMainReplies).toBe(0);
     } finally {
@@ -6050,7 +6050,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   test(
     "main can still steer a working subagent after it has read 64 earlier messages",
     async () => {
-      const env: Record<string, string> = { FX_PERMISSION_MODE: "full-access" };
+      const env: Record<string, string> = { JUNKET_PERMISSION_MODE: "full-access" };
       let lastResult = "";
       let laneRequests = 0;
       const laneStarted = held(), laneStep = held(), laneRead = held(), laneDone = held();
@@ -6131,7 +6131,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   test(
     "a subagent with 64 unread messages refuses one more and says why, while another working subagent still takes messages",
     async () => {
-      const env: Record<string, string> = { FX_PERMISSION_MODE: "full-access" };
+      const env: Record<string, string> = { JUNKET_PERMISSION_MODE: "full-access" };
       let fullResult = "";
       let otherResult = "";
       const laneAStarted = held(), laneBStarted = held(), lanesDone = held();
@@ -6228,8 +6228,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       }, (home) => {
         tapePath = join(home, "report.fxtape");
         tracePath = join(home, "fx-trace.log");
-        env.FX_RECORD = tapePath;
-        env.FX_TRACE_LOG = tracePath;
+        env.JUNKET_RECORD = tapePath;
+        env.JUNKET_TRACE_LOG = tracePath;
       }, false, env);
     },
     TIMEOUT,
@@ -6242,7 +6242,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       // command must run until the gate opens, so MY_STEER is still queued
       // when ↑ takes it back: hold steering behind it instead of the 1 s
       // default.
-      const env: Record<string, string> = { FX_PERMISSION_MODE: "full-access", FX_TEST_STEER_YIELD_GRACE_MS: "600000" };
+      const env: Record<string, string> = { JUNKET_PERMISSION_MODE: "full-access", JUNKET_TEST_STEER_YIELD_GRACE_MS: "600000" };
       let tapePath = "";
       let tracePath = "";
       let started = "";
@@ -6306,8 +6306,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       }, (home) => {
         tapePath = join(home, "steer.fxtape");
         tracePath = join(home, "fx-trace.log");
-        env.FX_RECORD = tapePath;
-        env.FX_TRACE_LOG = tracePath;
+        env.JUNKET_RECORD = tapePath;
+        env.JUNKET_TRACE_LOG = tracePath;
       }, false, env);
     },
     TIMEOUT,
@@ -6317,7 +6317,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     "closing the window while main and a subagent wait on the model resumes main without a crash notice",
     async () => {
       // Full access runs the subagent's command without a review.
-      const env: Record<string, string> = { FX_PERMISSION_MODE: "full-access" };
+      const env: Record<string, string> = { JUNKET_PERMISSION_MODE: "full-access" };
       let home = "";
       let mainSends = 0;
       let subagentSends = 0;
@@ -6448,7 +6448,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await until("the child's first wait to finish", () => childWait1Ms >= 0, 15_000);
         expect(childWait1Ms).toBeGreaterThanOrEqual(5_000);
         expect(childWait1Ms).toBeLessThanOrEqual(10_000);
-      }, () => {}, false, { FX_TEST_SHELL_QUIET_NOTICE_MS: "3000" });
+      }, () => {}, false, { JUNKET_TEST_SHELL_QUIET_NOTICE_MS: "3000" });
     },
     TIMEOUT,
   );
@@ -6506,7 +6506,7 @@ const SPIKE_MAIN = (body: string) => body.includes("SPIKE_USER_");
 const SPIKE_NOTE = "I wait for your approval to run";
 
 function writeSpikeProfile(home: string, name: string) {
-  const folder = join(home, ".fx", "agents", name);
+  const folder = join(home, ".junket", "agents", name);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "profile.json"), JSON.stringify({
     description: "Writes one file",
@@ -6614,7 +6614,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
         // The child's review and main's check each asked the reviewer once.
         expect(classifierRequests).toHaveLength(2);
       }, (home) => {
-        const folder = join(home, ".fx", "agents", "runner");
+        const folder = join(home, ".junket", "agents", "runner");
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"] }));
       }, false, {}, { classifierResponses: [reviewerRefuses, reviewerRefuses] });
@@ -6798,7 +6798,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
         },
         writeSpikeWriter,
         false,
-        { FX_TEST_APPROVAL_SCREEN_FAIL: "1" },
+        { JUNKET_TEST_APPROVAL_SCREEN_FAIL: "1" },
         {},
         "",
         true,
@@ -6881,7 +6881,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
         },
         writeSpikeWriter,
         false,
-        { FX_TEST_APPROVAL_SCREEN_FAIL: "1" },
+        { JUNKET_TEST_APPROVAL_SCREEN_FAIL: "1" },
         {},
         "",
         true,
@@ -6935,7 +6935,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
         },
         writeSpikeWriter,
         false,
-        { FX_TEST_APPROVAL_SCREEN_FAIL: "0" },
+        { JUNKET_TEST_APPROVAL_SCREEN_FAIL: "0" },
         {},
         "",
         true,
@@ -7275,7 +7275,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await until("the subagent's next request", () => childCalls >= 2, 30_000);
         },
         (home) => {
-          writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", shortcuts: { F8: "/help" } }));
+          writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", shortcuts: { F8: "/help" } }));
         },
         false,
         {},
@@ -7436,7 +7436,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await until("the subagent's next request", () => childCalls >= 2, 30_000);
         },
         (home) => {
-          writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", shortcuts: { F8: "/help" } }));
+          writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", shortcuts: { F8: "/help" } }));
         },
         false,
         {},
@@ -7493,7 +7493,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await until("the subagent's next request", () => childCalls >= 2, 30_000);
         },
         (home) => {
-          writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", shortcuts: { F8: "/status" } }));
+          writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", shortcuts: { F8: "/status" } }));
         },
         false,
         {},
@@ -7598,8 +7598,8 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await until("the subagent's next request", () => childCalls >= 2, 30_000);
         },
         (home) => {
-          mkdirSync(join(home, ".fx", "skills", "s2j-skill"), { recursive: true });
-          writeFileSync(join(home, ".fx", "skills", "s2j-skill", "SKILL.md"), "---\nname: s2j-skill\ndescription: A skill for S2j\n---\nHello\n");
+          mkdirSync(join(home, ".junket", "skills", "s2j-skill"), { recursive: true });
+          writeFileSync(join(home, ".junket", "skills", "s2j-skill", "SKILL.md"), "---\nname: s2j-skill\ndescription: A skill for S2j\n---\nHello\n");
         },
         false,
         {},
@@ -7721,9 +7721,9 @@ describe("a subagent's wait shows in the view the person is on", () => {
           undefined,
           false,
           {
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           },
           {
             models: [
@@ -7790,9 +7790,9 @@ describe("a subagent's wait shows in the view the person is on", () => {
           undefined,
           false,
           {
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           },
           {
             models: [
@@ -7875,7 +7875,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
         },
         undefined,
         false,
-        { FX_DISABLE_KEYCHAIN: "1", FX_NO_OPEN_BROWSER: "1" },
+        { JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_NO_OPEN_BROWSER: "1" },
         {
           models: [
             { id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] },
@@ -7923,7 +7923,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
         },
         undefined,
         false,
-        { FX_DISABLE_KEYCHAIN: "1", FX_NO_OPEN_BROWSER: "1" },
+        { JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_NO_OPEN_BROWSER: "1" },
       );
       expect(childCalls).toBe(1);
     },
@@ -7985,7 +7985,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
         },
         undefined,
         false,
-        { FX_DISABLE_KEYCHAIN: "1", FX_NO_OPEN_BROWSER: "1" },
+        { JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_NO_OPEN_BROWSER: "1" },
         {
           models: [
             { id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] },
@@ -8445,8 +8445,8 @@ describe("a subagent's wait shows in the view the person is on", () => {
           (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"),
           false,
           {
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
             AI_GATEWAY_API_KEY: undefined as unknown as string,
           },
         );
@@ -8776,7 +8776,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           expect(after).toContain("[All]");
           expect(after).not.toContain("[Advanced]");
           expect(after).toMatch(/Status line context\s+off/);
-          const settingsPath = join(context.home, ".fx", "settings.json");
+          const settingsPath = join(context.home, ".junket", "settings.json");
           if (existsSync(settingsPath)) {
             const parsed = JSON.parse(readFileSync(settingsPath, "utf8")) as { status_line?: { context?: boolean } };
             expect(parsed.status_line?.context).not.toBe(true);
@@ -8848,7 +8848,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
             20_000,
           );
           expect(after).toMatch(/Context\s+off/);
-          const settingsPath = join(context.home, ".fx", "settings.json");
+          const settingsPath = join(context.home, ".junket", "settings.json");
           if (existsSync(settingsPath)) {
             const parsed = JSON.parse(readFileSync(settingsPath, "utf8")) as { status_line?: { context?: boolean } };
             expect(parsed.status_line?.context).not.toBe(true);
@@ -8906,7 +8906,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           expect(traceText()).not.toContain("choice=retry");
           expect(childCalls).toBe(1);
 
-          const settingsPath = join(context.home, ".fx", "settings.json");
+          const settingsPath = join(context.home, ".junket", "settings.json");
           if (existsSync(settingsPath)) {
             const parsed = JSON.parse(readFileSync(settingsPath, "utf8")) as { status_line?: { context?: boolean } };
             expect(parsed.status_line?.context).not.toBe(true);
@@ -8914,7 +8914,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
         },
         () => {},
         false,
-        { FX_TRACE_SCOPES: "input,host" },
+        { JUNKET_TRACE_SCOPES: "input,host" },
       );
     },
     TIMEOUT,
@@ -9461,7 +9461,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent turns that main did not send are
           },
           (home) => writeHostSwitchSkill(home, "handoff-check"),
           false,
-          { FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "input,worker,host" },
+          { JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "input,worker,host" },
         );
       } finally {
         parentTurn.release();

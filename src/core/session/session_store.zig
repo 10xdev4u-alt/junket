@@ -975,7 +975,7 @@ const TempStore = struct {
 
 fn initTempStore(alloc: Allocator, tmp: *std.testing.TmpDir) !TempStore {
     // The read-only store only sees a sessions folder that already exists.
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/sessions");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/sessions");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     errdefer alloc.free(home);
@@ -1084,7 +1084,7 @@ test "reads of an empty or missing home find nothing and create nothing" {
         try std.testing.expect((try candidates.nextId(alloc, null)) == null);
         try std.testing.expectError(error.SessionNotFound, store.loadReadOnly(alloc, "missing"));
     }
-    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "home/.fx", .{}));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "home/.junket", .{}));
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "missing-home", .{}));
 }
 
@@ -1137,7 +1137,7 @@ test "FXC-2762: a regular remembered selection reads back through the regular-fi
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(io, "workspace");
-    _ = try tmp.dir.createDirPathStatus(io, "home/.fx/sessions", .fromMode(0o700));
+    _ = try tmp.dir.createDirPathStatus(io, "home/.junket/sessions", .fromMode(0o700));
     const alloc = std.testing.allocator;
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);

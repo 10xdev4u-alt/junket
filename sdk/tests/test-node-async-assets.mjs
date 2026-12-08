@@ -66,7 +66,7 @@ async function exercise(sdk, surface, options) {
   let runtime;
   try {
     runtime = await sdk.createFxTerminal({ ...options, terminal, fetch: modelFetch,
-      env: { AI_GATEWAY_API_KEY: "async-asset-key", FX_SOUND: "0" } });
+      env: { AI_GATEWAY_API_KEY: "async-asset-key", JUNKET_SOUND: "0" } });
     await runtime.interactive;
     assert.ok(output > 0);
   }

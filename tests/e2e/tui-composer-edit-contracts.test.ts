@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv } from "../evals/eval-helpers";
 import {
   composerContains,
   FAKE_GATEWAY_MODEL,
@@ -75,7 +75,7 @@ async function startFx(
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-edit-contracts-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   // fx reads the clipboard by running `osascript`, `pbpaste`, or `xclip` from
   // PATH. These stubs stand in for them, so no test reads the developer's
@@ -95,7 +95,7 @@ async function startFx(
   writeShim(binDir, "pbpaste", clipboardTextShim);
   writeShim(binDir, "xclip", clipboardTextShim);
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   stderrPath = join(root, "stderr.log");
@@ -111,7 +111,7 @@ async function startFx(
     ),
   );
   writeFileSync(join(workspace, "target.txt"), "target\n");
-  const skillRoot = join(home, ".fx", "skills", "review");
+  const skillRoot = join(home, ".junket", "skills", "review");
   mkdirSync(skillRoot, { recursive: true });
   writeFileSync(
     join(skillRoot, "SKILL.md"),
@@ -146,20 +146,20 @@ async function startFx(
   }
 
   session = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: workspace,
     env: {
       HOME: home,
       AI_GATEWAY_API_KEY: withGateway ? "fake-edit-contract-key" : undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway?.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway?.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: gateway
+      JUNKET_GATEWAY_BASE_URL: gateway?.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway?.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: gateway
         ? `${gateway.baseUrl}/coding-agent/v1/models`
         : undefined,
-      FX_MODEL: withGateway ? FAKE_GATEWAY_MODEL : undefined,
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: traceScopes,
+      JUNKET_MODEL: withGateway ? FAKE_GATEWAY_MODEL : undefined,
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: traceScopes,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
     },
     width: 112,
@@ -1022,9 +1022,9 @@ tmuxTest(
     root = realpathSync(mkdtempSync(join(tmpdir(), "fx-paste-submit-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
     stderrPath = join(root, "stderr.log");
     writeFileSync(stderrPath, "");
 
@@ -1047,7 +1047,7 @@ tmuxTest(
     pasteLines.push("", "- PENDING_PROBE_LAST_LINE");
 
     session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: workspace,
       width: 168,
       height: 75,
@@ -1060,16 +1060,16 @@ tmuxTest(
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-paste-submit-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_E2E_DISABLE_DOTENV: "1",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_SOUND: "0",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_PERMISSION_MODE: "full-access",
-        FX_GATEWAY_BASE_URL: dynamicGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${dynamicGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_E2E_DISABLE_DOTENV: "1",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_GATEWAY_BASE_URL: dynamicGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${dynamicGateway.baseUrl}/coding-agent/v1/models`,
       },
     });
     try {
@@ -1355,13 +1355,13 @@ tmuxTest(
       expect(note![1]).toBe(String(requestIndex + 1));
       expect(gateway!.requests[requestIndex]!.body).not.toContain(fixtureImagePath!);
       const saved = JSON.parse(note![2]!) as string;
-      expect(saved.startsWith(join(root!, "home", ".fx", "sessions"))).toBe(true);
+      expect(saved.startsWith(join(root!, "home", ".junket", "sessions"))).toBe(true);
       expect(readFileSync(saved)).toEqual(readFileSync(fixtureImagePath!));
       return saved;
     });
     // The session keeps those bytes once, as the blob named by their hash.
     expect(savedPaths[1]).toBe(savedPaths[0]);
-    expect(savedPaths[0]!.startsWith(join(root!, "home", ".fx", "sessions", "v2"))).toBe(true);
+    expect(savedPaths[0]!.startsWith(join(root!, "home", ".junket", "sessions", "v2"))).toBe(true);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1639,9 +1639,9 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-terminal-clipboard-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
   const options = {
     models: [{
       id: FAKE_GATEWAY_MODEL,
@@ -1656,7 +1656,7 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
     : startFakeGateway([fakeGatewayFinalText("clipboard image received")], options);
 
   ptyOutput = "";
-  ptyFx = Bun.spawn([FX_BIN], {
+  ptyFx = Bun.spawn([JUNKET_BIN], {
     cwd: workspace,
     env: fxChildEnv({
       HOME: home,
@@ -1666,11 +1666,11 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
       SSH_CONNECTION: "203.0.113.7 52144 198.51.100.9 22",
       TMUX: undefined,
       AI_GATEWAY_API_KEY: "fake-terminal-clipboard-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_SOUND: "0",
     }),
     terminal: {
       cols: 112,

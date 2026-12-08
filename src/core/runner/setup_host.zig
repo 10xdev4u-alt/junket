@@ -38,14 +38,14 @@ const choice_yes = "Yes";
 const choice_no = "No";
 
 const e4_prefix = "fx did not run this command: ";
-const e4_suffix = " Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.";
+const e4_suffix = " Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.";
 pub const e5_text = "fx did not run this command: no Vercel login. Ask the person to run `vercel login` or set VERCEL_TOKEN.";
 pub const e6_text = "fx did not run this command: the Vercel login has expired or was rejected. Ask the person to run `vercel whoami` to refresh it, or run `vercel login`.";
 pub const e7_text = "fx did not run this command: this repository needs remote consent, and fx cannot ask here. Run the first remote command in the fx TUI or `fx ask` in a terminal.";
 pub const e8_text = "fx did not run this command: the person declined copying this repository to Vercel. Do not retry in this turn.";
 const e9_prefix = "fx did not run this command: remote setup failed: ";
 pub const e10_text = "fx did not run this command: this repository is not set up for remote commands. Set it up from the main conversation first.";
-const e14_text = "fx did not run this command: ~/.fx/sandbox/config.json changed since fx started. Restart fx to use it.";
+const e14_text = "fx did not run this command: ~/.junket/sandbox/config.json changed since fx started. Restart fx to use it.";
 pub const e15_text = "fx did not run this command: the remote copy question was not answered in 15 minutes. Do not retry in this turn.";
 
 pub const SetupIntent = setup.Intent;
@@ -1658,11 +1658,11 @@ test "FXC-2596: config_invalid refusal encodes the diagnostic for the model and 
 
     const texts = try refusalText(a, "/opt/custom/bin/fx", .{ .config_invalid = "rules[0] \"bad\x1b]0;x\x07\n\"" });
     try testing.expectEqualStrings(
-        "fx did not run this command: rules[0] &quot;bad&#x1b;]0;x&#x07;&#x0a;&quot; Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.",
+        "fx did not run this command: rules[0] &quot;bad&#x1b;]0;x&#x07;&#x0a;&quot; Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
         texts.model,
     );
     try testing.expectEqualStrings(
-        "fx did not run this command: rules[0] \"bad\\x1b]0;x\\x07\\x0a\" Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.",
+        "fx did not run this command: rules[0] \"bad\\x1b]0;x\\x07\\x0a\" Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
         texts.display.?,
     );
 }

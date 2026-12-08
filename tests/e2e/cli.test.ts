@@ -22,7 +22,7 @@ import { dirname, join, sep } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   HAS_API_KEY,
   REPO_ROOT,
@@ -64,12 +64,12 @@ import {
 
 /** The Google provider ships dark; this turns it on in `home`'s profile (`src/core/config/experiments.zig`). */
 function turnOnGoogle(home: string): void {
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { google: true } }) + "\n", { mode: 0o600 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { google: true } }) + "\n", { mode: 0o600 });
 }
 
 // The Linux revoked-terminal tests inject EIO through LD_PRELOAD.
-const PRELOADS_LIBRARIES = loadsPreloadedLibraries(FX_BIN);
+const PRELOADS_LIBRARIES = loadsPreloadedLibraries(JUNKET_BIN);
 
 const TIMEOUT = 15_000;
 const NO_GATEWAY_AUTH = {
@@ -79,7 +79,7 @@ const NO_GATEWAY_AUTH = {
 
 /** Keeps an fx login sign-out that an earlier logout or stopped login left at `issuerUrl`, as `pending_revocation.zig` writes it. Returns the record's path and text. */
 function writeKeptFxLoginSignOut(home: string, issuerUrl: string): { path: string; text: string } {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const path = join(fxDir, "auth-revocations.json");
@@ -100,8 +100,8 @@ function writeKeptFxLoginSignOut(home: string, issuerUrl: string): { path: strin
 // `fx config` shows these when they're set, so its tests clear them.
 const NO_SETTING_ENV = Object.fromEntries(
   [
-    "FX_PROVIDER", "FX_MODEL", "FX_ULTRAFAST", "FX_REVIEW_MODEL", "FX_PROVIDER_ORDER", "FX_PROVIDER_STRICT",
-    "FX_PERMISSION_MODE", "FX_MAX_AGENT_STEPS", "FX_AUTO_COMPACT_PERCENT", "FX_THEME", "FX_SOUND", ].map((name) => [name, undefined]),
+    "JUNKET_PROVIDER", "JUNKET_MODEL", "JUNKET_ULTRAFAST", "JUNKET_REVIEW_MODEL", "JUNKET_PROVIDER_ORDER", "JUNKET_PROVIDER_STRICT",
+    "JUNKET_PERMISSION_MODE", "JUNKET_MAX_AGENT_STEPS", "JUNKET_AUTO_COMPACT_PERCENT", "JUNKET_THEME", "JUNKET_SOUND", ].map((name) => [name, undefined]),
 );
 const MISSING_AUTH_MESSAGE =
   "fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
@@ -111,7 +111,7 @@ const MODERN_MCP_FIXTURE = join(
   "mcp-modern-stdio.mjs",
 );
 
-const KEYCHAIN_SERVICE = "FX_AI_GATEWAY_API_KEY";
+const KEYCHAIN_SERVICE = "JUNKET_AI_GATEWAY_API_KEY";
 
 /** Resolves once `path` exists. It waits on a file-system event; the test's own timeout ends a wait that never sees one. */
 function fileAppears(path: string): Promise<boolean> {
@@ -158,7 +158,7 @@ function writeSeededFxAuth(
   issuer = "https://vercel.com",
   expiresAtMs = Date.now() + 60 * 60 * 1000,
 ): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, "auth.json");
@@ -309,9 +309,9 @@ function snapshotTree(root: string): string[] {
   return entries;
 }
 
-/** Each file under `home`'s `.fx` with its text, to show that a run changed nothing in the profile. */
+/** Each file under `home`'s `.junket` with its text, to show that a run changed nothing in the profile. */
 function profileFiles(home: string): Record<string, string> {
-  const root = join(home, ".fx");
+  const root = join(home, ".junket");
   const files: Record<string, string> = {};
   const visit = (dir: string): void => {
     for (const name of readdirSync(dir).sort()) {
@@ -355,10 +355,10 @@ function writeLegacySession(
     historyLen?: number;
   } = {},
 ): void {
-  const sessionDir = join(home, ".fx", "sessions", sessionId);
+  const sessionDir = join(home, ".junket", "sessions", sessionId);
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  chmodSync(join(home, ".fx"), 0o700);
-  chmodSync(join(home, ".fx", "sessions"), 0o700);
+  chmodSync(join(home, ".junket"), 0o700);
+  chmodSync(join(home, ".junket", "sessions"), 0o700);
   chmodSync(sessionDir, 0o700);
   const historyLen = opts.historyLen ?? 0;
   writeFileSync(
@@ -391,10 +391,10 @@ function writeConversationSession(
     turns?: string[];
   } = {},
 ): void {
-  const sessionDir = join(home, ".fx", "sessions", sessionId);
+  const sessionDir = join(home, ".junket", "sessions", sessionId);
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  chmodSync(join(home, ".fx"), 0o700);
-  chmodSync(join(home, ".fx", "sessions"), 0o700);
+  chmodSync(join(home, ".junket"), 0o700);
+  chmodSync(join(home, ".junket", "sessions"), 0o700);
   chmodSync(sessionDir, 0o700);
   writeFileSync(
     join(sessionDir, "session.json"),
@@ -513,7 +513,7 @@ describe("cli: help", () => {
     async () => {
       const env = {
         ...NO_GATEWAY_AUTH,
-        FX_DISABLE_KEYCHAIN: "1",
+        JUNKET_DISABLE_KEYCHAIN: "1",
       };
       const expected = `fx ask
 
@@ -737,7 +737,7 @@ describe("cli: startup notes", () => {
     const root = mkdtempSync(join(tmpdir(), "fx-e2e-proxy-status-warning-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     mkdirSync(workspace);
     const gateway = startFakeGateway([]);
 
@@ -748,10 +748,10 @@ describe("cli: startup notes", () => {
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "proxy-status-warning-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           HTTPS_PROXY: "socks5://127.0.0.1:1080",
           https_proxy: undefined,
           HTTP_PROXY: undefined,
@@ -780,15 +780,15 @@ describe("cli: output errors", () => {
       try {
         for (const args of [["--version"], ["status"]]) {
           // `>&-` closes stdout, so every write to it fails.
-          const result = spawnSync("sh", ["-c", 'exec "$0" "$@" >&-', FX_BIN, ...args], {
+          const result = spawnSync("sh", ["-c", 'exec "$0" "$@" >&-', JUNKET_BIN, ...args], {
             encoding: "utf8",
             env: {
               PATH: process.env.PATH,
               HOME: home,
-              FX_SOUND: "0",
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "core",
+              JUNKET_SOUND: "0",
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "core",
             },
           });
           expect(result.status, args.join(" ")).toBe(1);
@@ -819,7 +819,7 @@ describe("cli: output errors", () => {
         try {
           // `>&-` closes stdout, so the answer can't be written. The fake
           // gateway answers from this process, so fx runs asynchronously.
-          const proc = Bun.spawn(["sh", "-c", 'exec "$0" "$@" >&-', FX_BIN, "ask", ...flags, "--auto", "Say the answer."], {
+          const proc = Bun.spawn(["sh", "-c", 'exec "$0" "$@" >&-', JUNKET_BIN, "ask", ...flags, "--auto", "Say the answer."], {
             cwd: workspace,
             stdin: "ignore",
             stdout: "ignore",
@@ -828,14 +828,14 @@ describe("cli: output errors", () => {
               PATH: process.env.PATH,
               HOME: home,
               AI_GATEWAY_API_KEY: "closed-stdout-key",
-              FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_SOUND: "0",
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "core",
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_SOUND: "0",
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "core",
             },
           });
           const stderr = await new Response(proc.stderr).text();
@@ -846,7 +846,7 @@ describe("cli: output errors", () => {
           expect(trace).toContain("command error err=OutputWriteFailed");
 
           // No file fx opened took stdout's place, such as the store's lock.
-          const lock = join(home, ".fx", "sessions", "v2", "index.lock");
+          const lock = join(home, ".junket", "sessions", "v2", "index.lock");
           if (existsSync(lock)) expect(readFileSync(lock, "utf8")).not.toContain("ANSWER_KEPT_IN_SESSION");
 
           // The turn is saved, so the answer can still be read.
@@ -880,7 +880,7 @@ describe("cli: closed output pipe", () => {
   ].join("\n");
 
   async function runWithReaderGone(args: string[], env: Record<string, string | undefined>, cwd?: string) {
-    const proc = Bun.spawn(["python3", "-c", readerGoneRunner, FX_BIN, ...args], {
+    const proc = Bun.spawn(["python3", "-c", readerGoneRunner, JUNKET_BIN, ...args], {
       cwd,
       stdin: "ignore",
       stdout: "pipe",
@@ -897,7 +897,7 @@ describe("cli: closed output pipe", () => {
     async () => {
       const home = createIsolatedTestHome();
       try {
-        const env = { PATH: process.env.PATH, HOME: home, FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" };
+        const env = { PATH: process.env.PATH, HOME: home, JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1" };
         // `fx --version` ends before fx's I/O starts, so SIGPIPE ends it;
         // `fx status` gets the closed pipe as a failed write.
         for (const args of [["--version"], ["status"]]) {
@@ -927,12 +927,12 @@ describe("cli: closed output pipe", () => {
             PATH: process.env.PATH,
             HOME: home,
             AI_GATEWAY_API_KEY: "reader-gone-key",
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_SOUND: "0",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_SOUND: "0",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           }, workspace);
           expect(result.status, result.stderr).toBe(141);
           expect(result.stderr).toBe("");
@@ -1103,7 +1103,7 @@ describe("cli: closed terminal", () => {
           ...(opts.stdinDevNull ? ["devnull_stdin"] : []),
           ...(opts.closeWhen ? ["close_on_stdin"] : []),
         ].join("+"),
-        FX_BIN,
+        JUNKET_BIN,
         opts.cwd,
         stderrPath,
         opts.needle ?? "",
@@ -1168,9 +1168,9 @@ describe("cli: closed terminal", () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-ask-pty-stream-")));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspaceFile = join(workspace, "note.txt");
       writeFileSync(workspaceFile, "hello\n");
       let releaseTurn2!: () => void;
@@ -1210,14 +1210,14 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             AI_GATEWAY_API_KEY: "pty-hangup-key",
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_SOUND: "0",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_SOUND: "0",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -1236,9 +1236,9 @@ describe("cli: closed terminal", () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-ask-pty-startup-")));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       try {
         const result = await runInPty({
           mode: "wait_needle",
@@ -1249,10 +1249,10 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             AI_GATEWAY_API_KEY: "pty-startup-key",
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_SOUND: "0",
-            FX_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_SOUND: "0",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -1278,7 +1278,7 @@ describe("cli: closed terminal", () => {
           mode: "wait_needle",
           argv: ["replay", tapePath, "--frames"],
           cwd: workspace,
-          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0" },
+          env: { HOME: home, TERM: "xterm-256color", JUNKET_SOUND: "0" },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
       } finally {
@@ -1297,7 +1297,7 @@ describe("cli: closed terminal", () => {
           mode: "immediate",
           argv: ["status"],
           cwd: home,
-          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" },
+          env: { HOME: home, TERM: "xterm-256color", JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1" },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
       } finally {
@@ -1324,8 +1324,8 @@ describe("cli: closed terminal", () => {
             env: {
               HOME: home,
               TERM: "xterm-256color",
-              FX_SOUND: "0",
-              ...(argv.includes("google") ? { FX_DISABLE_KEYCHAIN: "1" } : {}),
+              JUNKET_SOUND: "0",
+              ...(argv.includes("google") ? { JUNKET_DISABLE_KEYCHAIN: "1" } : {}),
             },
           });
           const afterPrompt = result.stderr.split("input hidden): ").slice(1).join("");
@@ -1359,14 +1359,14 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_GOOGLE_AUTH_URL: `http://127.0.0.1:${google.port}/o/oauth2/v2/auth`,
-            FX_TEST_GOOGLE_TOKEN_URL: `http://127.0.0.1:${google.port}/token`,
-            FX_TEST_GOOGLE_REVOKE_URL: `http://127.0.0.1:${google.port}/revoke`,
-            FX_TEST_GOOGLE_CLIENT_ID: "test-client-id",
-            FX_TEST_GOOGLE_CLIENT_SECRET: "test-client-secret",
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_GOOGLE_AUTH_URL: `http://127.0.0.1:${google.port}/o/oauth2/v2/auth`,
+            JUNKET_TEST_GOOGLE_TOKEN_URL: `http://127.0.0.1:${google.port}/token`,
+            JUNKET_TEST_GOOGLE_REVOKE_URL: `http://127.0.0.1:${google.port}/revoke`,
+            JUNKET_TEST_GOOGLE_CLIENT_ID: "test-client-id",
+            JUNKET_TEST_GOOGLE_CLIENT_SECRET: "test-client-secret",
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -1401,10 +1401,10 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grokIssuer.port}`,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grokIssuer.port}`,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -1436,12 +1436,12 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_CHATGPT_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
-            FX_TEST_CHATGPT_TOKEN_URL: `http://127.0.0.1:${issuer.port}/token`,
-            FX_TEST_CHATGPT_REVOKE_URL: `http://127.0.0.1:${issuer.port}/revoke`,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_CHATGPT_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
+            JUNKET_TEST_CHATGPT_TOKEN_URL: `http://127.0.0.1:${issuer.port}/token`,
+            JUNKET_TEST_CHATGPT_REVOKE_URL: `http://127.0.0.1:${issuer.port}/revoke`,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -1509,13 +1509,13 @@ describe("cli: closed terminal", () => {
             HOME: home,
             PATH: `${bin}:${process.env.PATH ?? ""}`,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: undefined,
-            FX_TEST_CHATGPT_ISSUER_URL: base,
-            FX_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
-            FX_TEST_CHATGPT_REVOKE_URL: `${base}/revoke`,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: undefined,
+            JUNKET_TEST_CHATGPT_ISSUER_URL: base,
+            JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
+            JUNKET_TEST_CHATGPT_REVOKE_URL: `${base}/revoke`,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
           },
         });
         const openedLine = () => existsSync(opened) && readFileSync(opened, "utf8").includes("\n");
@@ -1526,9 +1526,9 @@ describe("cli: closed terminal", () => {
         expect(first).toBe("models");
         const result = await run;
         expect(result).toEqual({ status: 129, stderr: "" });
-        expect(existsSync(join(home, ".fx", "chatgpt-auth.json"))).toBe(true);
+        expect(existsSync(join(home, ".junket", "chatgpt-auth.json"))).toBe(true);
         // The provider switch never finished, so the saved provider is not Codex.
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
         expect(settings.provider).not.toBe("codex");
       } finally {
@@ -1545,15 +1545,15 @@ describe("cli: closed terminal", () => {
     return {
       HOME: home,
       TERM: "xterm-256color",
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_TEST_OAUTH_ISSUER_URL: base,
-      FX_GATEWAY_BASE_URL: base,
-      FX_TEST_GATEWAY_CHAT_URL: `${base}/chat`,
-      FX_TEST_GATEWAY_MODELS_URL: `${base}/models`,
-      FX_TEST_GATEWAY_CREDITS_URL: `${base}/credits`,
+      JUNKET_TEST_OAUTH_ISSUER_URL: base,
+      JUNKET_GATEWAY_BASE_URL: base,
+      JUNKET_TEST_GATEWAY_CHAT_URL: `${base}/chat`,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_GATEWAY_CREDITS_URL: `${base}/credits`,
     };
   }
 
@@ -1888,7 +1888,7 @@ describe("cli: closed terminal", () => {
           closeWhen: modelsAsked.promise,
           // Far past the helper's wait after the close, so only the
           // hang-up can end doctor's wait in time.
-          env: { ...localVercelEnv(home, base), AI_GATEWAY_API_KEY: undefined, FX_TEST_DOCTOR_DEADLINE_MS: "60000" },
+          env: { ...localVercelEnv(home, base), AI_GATEWAY_API_KEY: undefined, JUNKET_TEST_DOCTOR_DEADLINE_MS: "60000" },
         });
         const first = await Promise.race([modelsAsked.promise.then(() => "provider check"), run.then(() => "exit")]);
         expect(first).toBe("provider check");
@@ -1948,7 +1948,7 @@ describe("cli: closed terminal", () => {
         expect(await run).toEqual({ status: 129, stderr: "" });
         // Today, the finished week and month, then the cancelled budget.
         expect(paths).toEqual(["/v1/report", "/v1/report", "/v1/report", "/ai-gateway/usage-report"]);
-        expect(existsSync(join(home, ".fx", "usage-cache"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "usage-cache"))).toBe(false);
         const { "auth.lock": _lock, ...after } = profileFiles(home);
         expect(after).toEqual(before);
       } finally {
@@ -1984,7 +1984,7 @@ describe("cli: closed terminal", () => {
           env: { ...localVercelEnv(home, base), AI_GATEWAY_API_KEY: undefined },
         });
         expect(result).toEqual({ status: 0, stderr: "" });
-        expect(readdirSync(join(home, ".fx", "usage-cache")).filter((name) => name.endsWith(".json")).length).toBe(1);
+        expect(readdirSync(join(home, ".junket", "usage-cache")).filter((name) => name.endsWith(".json")).length).toBe(1);
       } finally {
         vercel.stop(true);
         rmSync(home, { recursive: true, force: true });
@@ -1996,7 +1996,7 @@ describe("cli: closed terminal", () => {
   /** Old side folders whose session is gone, one in each root `fx doctor --fix` sweeps. */
   function writeOrphanFolders(home: string): string[] {
     const twoDaysAgo = (Date.now() - 2 * 24 * 3600 * 1000) / 1000;
-    const orphans = [join(home, ".fx", "terminal", "OldOrphan0001"), join(home, ".fx", "session-files", "OldOrphan0002")];
+    const orphans = [join(home, ".junket", "terminal", "OldOrphan0001"), join(home, ".junket", "session-files", "OldOrphan0002")];
     for (const dir of orphans) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       chmodSync(dirname(dir), 0o700);
@@ -2032,7 +2032,7 @@ describe("cli: closed terminal", () => {
             argv,
             cwd: home,
             stdinDevNull: true,
-            env: { ...localVercelEnv(home, base), AI_GATEWAY_API_KEY: undefined, FX_TEST_DOCTOR_DEADLINE_MS: "60000" },
+            env: { ...localVercelEnv(home, base), AI_GATEWAY_API_KEY: undefined, JUNKET_TEST_DOCTOR_DEADLINE_MS: "60000" },
           });
           expect(result).toEqual({ status: 129, stderr: "" });
           for (const dir of orphans) expect(existsSync(dir)).toBe(true);
@@ -2255,10 +2255,10 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -2305,11 +2305,11 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_OAUTH_CLIENT_ID: "test-client",
-            FX_TEST_OAUTH_ISSUER_URL: issuerUrl,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_OAUTH_CLIENT_ID: "test-client",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuerUrl,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -2347,14 +2347,14 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_GOOGLE_AUTH_URL: `http://127.0.0.1:${google.port}/o/oauth2/v2/auth`,
-            FX_TEST_GOOGLE_TOKEN_URL: `http://127.0.0.1:${google.port}/token`,
-            FX_TEST_GOOGLE_REVOKE_URL: `http://127.0.0.1:${google.port}/revoke`,
-            FX_TEST_GOOGLE_CLIENT_ID: "test-client-id",
-            FX_TEST_GOOGLE_CLIENT_SECRET: "test-client-secret",
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_GOOGLE_AUTH_URL: `http://127.0.0.1:${google.port}/o/oauth2/v2/auth`,
+            JUNKET_TEST_GOOGLE_TOKEN_URL: `http://127.0.0.1:${google.port}/token`,
+            JUNKET_TEST_GOOGLE_REVOKE_URL: `http://127.0.0.1:${google.port}/revoke`,
+            JUNKET_TEST_GOOGLE_CLIENT_ID: "test-client-id",
+            JUNKET_TEST_GOOGLE_CLIENT_SECRET: "test-client-secret",
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -2390,10 +2390,10 @@ describe("cli: closed terminal", () => {
           env: {
             HOME: home,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grokIssuer.port}`,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grokIssuer.port}`,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
@@ -2459,12 +2459,12 @@ describe("cli: closed terminal", () => {
             HOME: home,
             PATH: `${bin}:${process.env.PATH ?? ""}`,
             TERM: "xterm-256color",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: undefined,
-            FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grok.port}`,
-            FX_TEST_GROK_TOKEN_URL: `http://127.0.0.1:${grok.port}/token`,
-            FX_TEST_GROK_USERINFO_URL: `http://127.0.0.1:${grok.port}/userinfo`,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: undefined,
+            JUNKET_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grok.port}`,
+            JUNKET_TEST_GROK_TOKEN_URL: `http://127.0.0.1:${grok.port}/token`,
+            JUNKET_TEST_GROK_USERINFO_URL: `http://127.0.0.1:${grok.port}/userinfo`,
           },
         });
         const openedLine = () => existsSync(opened) && readFileSync(opened, "utf8").includes("\n");
@@ -2476,9 +2476,9 @@ describe("cli: closed terminal", () => {
         expect(first).toBe("userinfo");
         const result = await run;
         expect(result).toEqual({ status: 129, stderr: "" });
-        expect(existsSync(join(home, ".fx", "grok-auth.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "grok-auth.json"))).toBe(false);
         // The granted refresh token stays kept, for the next fx login, fx logout, or start to revoke.
-        expect(readFileSync(join(home, ".fx", "grok-revocations.json"), "utf8")).toContain("grok-granted-refresh");
+        expect(readFileSync(join(home, ".junket", "grok-revocations.json"), "utf8")).toContain("grok-granted-refresh");
       } finally {
         release();
         grok.stop(true);
@@ -2525,17 +2525,17 @@ describe("cli: closed terminal", () => {
         HOME: home,
         PATH: `${bin}:${process.env.PATH ?? ""}`,
         TERM: "xterm-256color",
-        FX_SOUND: "0",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_NO_OPEN_BROWSER: undefined,
-        FX_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grok.port}`,
-        FX_TEST_GROK_TOKEN_URL: `http://127.0.0.1:${grok.port}/token`,
-        FX_TEST_GROK_USERINFO_URL: `http://127.0.0.1:${grok.port}/userinfo`,
+        JUNKET_SOUND: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_NO_OPEN_BROWSER: undefined,
+        JUNKET_TEST_GROK_ISSUER_URL: `http://127.0.0.1:${grok.port}`,
+        JUNKET_TEST_GROK_TOKEN_URL: `http://127.0.0.1:${grok.port}/token`,
+        JUNKET_TEST_GROK_USERINFO_URL: `http://127.0.0.1:${grok.port}/userinfo`,
       };
       for (const [key, value] of Object.entries(fxChildEnv(own))) {
         if (value !== undefined) env[key] = value;
       }
-      const fx = Bun.spawn([FX_BIN, "login", "grok"], { cwd: home, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+      const fx = Bun.spawn([JUNKET_BIN, "login", "grok"], { cwd: home, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
       try {
         const openedLine = () => existsSync(opened) && readFileSync(opened, "utf8").includes("\n");
         await untilChangeWithin(home, openedLine, 6000, "fx to open the Grok sign-in page");
@@ -2543,9 +2543,9 @@ describe("cli: closed terminal", () => {
         await fetch(readFileSync(opened, "utf8").split("\n")[0]!, { redirect: "follow" }).catch(() => {});
         const [code] = await Promise.all([fx.exited, new Response(fx.stdout).text(), new Response(fx.stderr).text()]);
         expect(code).toBe(1);
-        expect(existsSync(join(home, ".fx", "grok-auth.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "grok-auth.json"))).toBe(false);
         // The granted refresh token stays kept, for the next fx login, fx logout, or start to revoke.
-        expect(readFileSync(join(home, ".fx", "grok-revocations.json"), "utf8")).toContain("grok-granted-refresh");
+        expect(readFileSync(join(home, ".junket", "grok-revocations.json"), "utf8")).toContain("grok-granted-refresh");
       } finally {
         fx.kill("SIGKILL");
         grok.stop(true);
@@ -2587,13 +2587,13 @@ describe("cli: closed terminal", () => {
             TERM: "xterm-256color",
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
           },
         });
         expect(result).toEqual({ status: 129, stderr: "" });
-        const persisted = JSON.parse(readFileSync(join(home, ".fx", "auth.json"), "utf8")) as { team_id?: string };
+        const persisted = JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")) as { team_id?: string };
         expect(persisted.team_id).toBe("team_old");
       } finally {
         issuer.stop(true);
@@ -2623,7 +2623,7 @@ describe("cli: closed terminal", () => {
           mode: "open",
           argv: ["status"],
           cwd: home,
-          env: { HOME: home, TERM: "xterm-256color", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" },
+          env: { HOME: home, TERM: "xterm-256color", JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1" },
         });
         expect(result).toEqual({ status: 0, stderr: "" });
       } finally {
@@ -2639,12 +2639,12 @@ describe("cli: closed terminal", () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-pty-env-isolation-")));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const gateway = startDynamicFakeGateway(async () => fakeGatewayFinalText("PTY_CLEAN_OK"));
-      const prevDurableFail = process.env.FX_TEST_FAIL_ON_DURABLE_MUTATION;
-      process.env.FX_TEST_FAIL_ON_DURABLE_MUTATION = "1";
+      const prevDurableFail = process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION;
+      process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION = "1";
       try {
         const result = await runInPty({
           mode: "open",
@@ -2654,20 +2654,20 @@ describe("cli: closed terminal", () => {
             HOME: home,
             TERM: "xterm-256color",
             AI_GATEWAY_API_KEY: "pty-env-key",
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_SOUND: "0",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_SOUND: "0",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
         });
         expect(result).toEqual({ status: 0, stderr: "" });
       } finally {
-        if (prevDurableFail === undefined) delete process.env.FX_TEST_FAIL_ON_DURABLE_MUTATION;
-        else process.env.FX_TEST_FAIL_ON_DURABLE_MUTATION = prevDurableFail;
+        if (prevDurableFail === undefined) delete process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION;
+        else process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION = prevDurableFail;
         gateway.stop();
         rmSync(root, { recursive: true, force: true });
       }
@@ -2677,31 +2677,31 @@ describe("cli: closed terminal", () => {
 });
 
 describe("cli: status", () => {
-  // A refused FX_GATEWAY_BASE_URL is a warning on every surface (`ConfigDiagnostic.isWarning`), as `fx ask` and the
+  // A refused JUNKET_GATEWAY_BASE_URL is a warning on every surface (`ConfigDiagnostic.isWarning`), as `fx ask` and the
   // TUI show it, and the JSON on stdout stays clean.
-  test("status labels a refused FX_GATEWAY_BASE_URL as a warning on stderr", async () => {
+  test("status labels a refused JUNKET_GATEWAY_BASE_URL as a warning on stderr", async () => {
     const root = mkdtempSync(join(tmpdir(), "fx-e2e-status-base-url-warning-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     mkdirSync(workspace);
     try {
       const env = {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "status-base-url-warning-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_GATEWAY_BASE_URL: "https://example.com/v1",
-        FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
-        FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_GATEWAY_BASE_URL: "https://example.com/v1",
+        JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+        JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
       };
       const cwd = realpathSync(workspace);
       for (const args of [["status"], ["status", "--json"]]) {
         const result = await runFx(args, { cwd, env });
         expect(result.code).toBe(0);
-        const lines = result.stderr.split("\n").filter((line) => line.includes("FX_GATEWAY_BASE_URL="));
+        const lines = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
         expect(lines).toEqual([
-          "fx: warning: FX_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+          "fx: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
         ]);
         if (args.includes("--json")) expect(JSON.parse(result.stdout).kind).toBe("status");
       }
@@ -2716,7 +2716,7 @@ describe("cli: status", () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-mcp-config-diagnostic-"));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true, mode: 0o700 });
       mkdirSync(workspace);
       writeFileSync(join(fxDir, "mcp.json"), "{invalid json", { mode: 0o600 });
@@ -2727,10 +2727,10 @@ describe("cli: status", () => {
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "mcp-config-diagnostic-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const cwd = realpathSync(workspace);
         const before = snapshotTree(home);
@@ -2756,7 +2756,7 @@ describe("cli: status", () => {
           mcp_config_error: "McpConfigInvalidJson",
         });
         expect(doctorText.stdout).toContain(
-          "MCP servers\n  \u2717 mcp_config failed to load ~/.fx/mcp.json: McpConfigInvalidJson\n",
+          "MCP servers\n  \u2717 mcp_config failed to load ~/.junket/mcp.json: McpConfigInvalidJson\n",
         );
         const doctorJson = JSON.parse(doctorJsonResult.stdout);
         expect(doctorJson.fail_count).toBe(1);
@@ -2768,8 +2768,8 @@ describe("cli: status", () => {
           {
             name: "mcp_config",
             status: "fail",
-            detail: "failed to load ~/.fx/mcp.json: McpConfigInvalidJson",
-            fix: "fix or remove ~/.fx/mcp.json, then run fx doctor again",
+            detail: "failed to load ~/.junket/mcp.json: McpConfigInvalidJson",
+            fix: "fix or remove ~/.junket/mcp.json, then run fx doctor again",
           },
         ]);
         expect(ask.code).toBe(1);
@@ -2833,7 +2833,7 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
           join(workspace, ".mcp.json"),
@@ -2848,10 +2848,10 @@ describe("cli: status", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "mcp-url-reason-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const statusText = await runFx(["status"], { cwd: workspace, env });
         const statusJson = await runFx(["status", "--json"], { cwd: workspace, env });
@@ -2890,18 +2890,18 @@ describe("cli: status", () => {
   );
 
   test(
-    "status and doctor skip one bad entry of ~/.fx/mcp.json with a note, and still show its good entry and the project's server",
+    "status and doctor skip one bad entry of ~/.junket/mcp.json with a note, and still show its good entry and the project's server",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-profile-entry-")));
       const gateway = startFakeGateway([]);
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         // Disabled, so doctor makes no connection: both still show, as configured.
         writeFileSync(
-          join(home, ".fx", "mcp.json"),
+          join(home, ".junket", "mcp.json"),
           JSON.stringify({
             mcp: {
               bad: { type: "http", url: "http://example.com/mcp" },
@@ -2915,18 +2915,18 @@ describe("cli: status", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "mcp-profile-entry-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const statusText = await runFx(["status"], { cwd: workspace, env });
         const statusJson = await runFx(["status", "--json"], { cwd: workspace, env });
         const doctorText = await runFx(["doctor"], { cwd: workspace, env });
         const doctorJson = await runFx(["doctor", "--json"], { cwd: workspace, env });
 
-        const note = "~/.fx/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https.";
-        const fix = "fix ~/.fx/mcp.json, then run fx doctor again";
+        const note = "~/.junket/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https.";
+        const fix = "fix ~/.junket/mcp.json, then run fx doctor again";
         const named = (stdout: string) =>
           (JSON.parse(stdout).mcp.servers as { name: string; source: string }[]).map((server) => `${server.source}:${server.name}`).sort();
 
@@ -2972,11 +2972,11 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         // Disabled, so status makes no connection: the entry shows as configured.
         writeFileSync(
-          join(home, ".fx", "mcp.json"),
+          join(home, ".junket", "mcp.json"),
           JSON.stringify({ mcp: { local: { type: "http", url: "http://localhost/mcp", enabled: false } } }) + "\n",
           { mode: 0o600 },
         );
@@ -2984,10 +2984,10 @@ describe("cli: status", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "mcp-loopback-no-port-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const statusText = await runFx(["status"], { cwd: workspace, env });
         const statusJson = await runFx(["status", "--json"], { cwd: workspace, env });
@@ -3019,10 +3019,10 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const cwd = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(cwd);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             $schema: "https://fx.sh/schemas/settings.json",
             fast_mdoe: true,
@@ -3034,7 +3034,7 @@ describe("cli: status", () => {
           { mode: 0o600 },
         );
         writeFileSync(join(cwd, ".fx.json"), JSON.stringify({ $schema: "https://fx.sh/schemas/fx.json", max_agent_step: 5 }) + "\n");
-        const env = { ...NO_GATEWAY_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const env = { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
 
         const doctor = await runFx(["doctor", "--json"], { cwd, env });
         expect(doctor.code).toBe(1);
@@ -3044,9 +3044,9 @@ describe("cli: status", () => {
         // The old `statusLine` group is an unknown key now, so doctor names its
         // current key. Its children are not checked, since the group is ignored.
         expect(warnings).toEqual([
-          "unknown setting fast_mdoe in ~/.fx/settings.json (did you mean fast_mode?)",
-          "unknown setting statusLine in ~/.fx/settings.json (did you mean status_line?)",
-          `unknown setting efort in ~/.fx/settings.json for workspace ${cwd} (did you mean effort?)`,
+          "unknown setting fast_mdoe in ~/.junket/settings.json (did you mean fast_mode?)",
+          "unknown setting statusLine in ~/.junket/settings.json (did you mean status_line?)",
+          `unknown setting efort in ~/.junket/settings.json for workspace ${cwd} (did you mean effort?)`,
           "unknown setting max_agent_step in .fx.json (did you mean max_agent_steps?)",
         ]);
 
@@ -3114,9 +3114,9 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const cwd = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(cwd);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -3130,7 +3130,7 @@ describe("cli: status", () => {
           { mode: 0o600 },
         );
         writeFileSync(join(cwd, ".fx.json"), JSON.stringify({ max_agent_steps: 7, model: "ignored/here" }) + "\n");
-        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const before = readFileSync(settingsPath, "utf8");
 
         const list = await runFx(["config", "list", "--show-origin"], { cwd, env });
@@ -3138,15 +3138,15 @@ describe("cli: status", () => {
         expect(list.stdout).toBe(
           [
             "file:.fx.json\tmax_agent_steps=7",
-            "file:~/.fx/settings.json\tfast_mode=true",
-            "file:~/.fx/settings.json\tstatus_line.context=true",
-            "file:~/.fx/settings.json\tmodels.codex=gpt-5.5",
-            'file:~/.fx/settings.json\tprovider_order=["a","b"]',
+            "file:~/.junket/settings.json\tfast_mode=true",
+            "file:~/.junket/settings.json\tstatus_line.context=true",
+            "file:~/.junket/settings.json\tmodels.codex=gpt-5.5",
+            'file:~/.junket/settings.json\tprovider_order=["a","b"]',
             `workspace:${cwd}\tfast_mode=false`,
             "",
           ].join("\n"),
         );
-        expect(list.stderr).toBe("fx config: unknown setting fast_mdoe in ~/.fx/settings.json (did you mean fast_mode?)\n");
+        expect(list.stderr).toBe("fx config: unknown setting fast_mdoe in ~/.junket/settings.json (did you mean fast_mode?)\n");
 
         // get reads the settings the runtime resolves, so it gives the same
         // warnings a run does: this .fx.json sets a profile-only key.
@@ -3166,17 +3166,17 @@ describe("cli: status", () => {
         expect(typo.stderr).toStartWith("fx config: unknown setting fast_mdoe (did you mean fast_mode?)\nusage: fx config");
 
         // Documented FX_* overrides come last, as fx applies them; an ignored value doesn't show.
-        const withEnv = { ...env, FX_MAX_AGENT_STEPS: "20", FX_SOUND: "off" };
+        const withEnv = { ...env, JUNKET_MAX_AGENT_STEPS: "20", JUNKET_SOUND: "off" };
         const fromEnv = await runFx(["config", "list", "--show-origin"], { cwd, env: withEnv });
         expect(fromEnv.stdout.trimEnd().split("\n").slice(-4)).toEqual([
-          "env:FX_MAX_AGENT_STEPS\tmax_agent_steps=20",
-          "env:FX_SOUND\tsound.turn_end=false",
-          "env:FX_SOUND\tsound.attention_required=false",
-          "env:FX_SOUND\tsound.max=false",
+          "env:JUNKET_MAX_AGENT_STEPS\tmax_agent_steps=20",
+          "env:JUNKET_SOUND\tsound.turn_end=false",
+          "env:JUNKET_SOUND\tsound.attention_required=false",
+          "env:JUNKET_SOUND\tsound.max=false",
         ]);
         const envGet = await runFx(["config", "get", "max_agent_steps"], { cwd, env: withEnv });
         expect([envGet.code, envGet.stdout]).toEqual([0, "20\n"]);
-        const ignored = await runFx(["config", "get", "max_agent_steps"], { cwd, env: { ...env, FX_MAX_AGENT_STEPS: "many" } });
+        const ignored = await runFx(["config", "get", "max_agent_steps"], { cwd, env: { ...env, JUNKET_MAX_AGENT_STEPS: "many" } });
         expect([ignored.code, ignored.stdout]).toEqual([0, "7\n"]);
         const scoped = await runFx(["config", "list", "--global", "--show-origin"], { cwd, env: withEnv });
         expect(scoped.stdout).not.toContain("env:");
@@ -3185,7 +3185,7 @@ describe("cli: status", () => {
         expect(json.code).toBe(0);
         expect(JSON.parse(json.stdout)).toEqual({
           kind: "config",
-          entries: [{ key: "fast_mode", value: false, origin: "workspace", file: "~/.fx/settings.json", workspace: cwd }],
+          entries: [{ key: "fast_mode", value: false, origin: "workspace", file: "~/.junket/settings.json", workspace: cwd }],
           unknown: [],
         });
 
@@ -3204,15 +3204,15 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const cwd = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(cwd);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(settingsPath, JSON.stringify({ status_line: { session: true } }) + "\n", { mode: 0o600 });
-        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const settings = () => JSON.parse(readFileSync(settingsPath, "utf8"));
 
         const set = await runFx(["config", "set", "fast_mode", "on"], { cwd, env });
-        expect([set.code, set.stdout, set.stderr]).toEqual([0, "fast_mode set to true in ~/.fx/settings.json.\n", ""]);
+        expect([set.code, set.stdout, set.stderr]).toEqual([0, "fast_mode set to true in ~/.junket/settings.json.\n", ""]);
         const again = await runFx(["config", "set", "fast_mode", "true"], { cwd, env });
         expect([again.code, again.stdout]).toEqual([0, "fast_mode is already true.\n"]);
         const steps = await runFx(["config", "set", "max_agent_steps", "40", "--json"], { cwd, env });
@@ -3223,10 +3223,10 @@ describe("cli: status", () => {
           key: "max_agent_steps",
           value: 40,
           changed: true,
-          file: "~/.fx/settings.json",
+          file: "~/.junket/settings.json",
         });
         const unset = await runFx(["config", "unset", "status_line.session"], { cwd, env });
-        expect([unset.code, unset.stdout]).toEqual([0, "status_line.session removed from ~/.fx/settings.json.\n"]);
+        expect([unset.code, unset.stdout]).toEqual([0, "status_line.session removed from ~/.junket/settings.json.\n"]);
         expect(settings()).toEqual({ fast_mode: true, max_agent_steps: 40 });
         const get = await runFx(["config", "get", "max_agent_steps"], { cwd, env });
         expect([get.code, get.stdout]).toEqual([0, "40\n"]);
@@ -3277,24 +3277,24 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const cwd = join(root, "workspace");
-        const themesDir = join(home, ".fx", "themes");
+        const themesDir = join(home, ".junket", "themes");
         mkdirSync(themesDir, { recursive: true });
         mkdirSync(cwd);
         writeFileSync(join(themesDir, "mine.json"), JSON.stringify({ type: "dark", colors: { hint: "#E0A040" } }));
         writeFileSync(join(themesDir, "half.json"), '{ "type": "dark", "colors": ');
-        const settingsPath = join(home, ".fx", "settings.json");
-        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const settingsPath = join(home, ".junket", "settings.json");
+        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const savedTheme = () => JSON.parse(readFileSync(settingsPath, "utf8")).theme;
 
         for (const [value, saved] of [["OFF", "off"], ["fx", "fx"], ["mine", "mine"], ["geist", "geist"]]) {
           const result = await runFx(["config", "set", "theme", value], { cwd, env });
-          expect([result.code, result.stdout, result.stderr]).toEqual([0, `theme set to ${saved} in ~/.fx/settings.json.\n`, ""]);
+          expect([result.code, result.stdout, result.stderr]).toEqual([0, `theme set to ${saved} in ~/.junket/settings.json.\n`, ""]);
           expect(savedTheme()).toBe(saved);
         }
 
         const refusals: [string, string][] = [
           ["nope", "fx config: invalid value for theme: nope (use off, fx, light, dark, geist, breadbin, dotmatrix, beige, or mine)\n"],
-          ["half", "fx config: invalid value for theme: half (~/.fx/themes/half.json is not valid JSON; fix the file, or use another theme)\n"],
+          ["half", "fx config: invalid value for theme: half (~/.junket/themes/half.json is not valid JSON; fix the file, or use another theme)\n"],
         ];
         for (const [value, stderr] of refusals) {
           const result = await runFx(["config", "set", "theme", value], { cwd, env });
@@ -3303,7 +3303,7 @@ describe("cli: status", () => {
         }
 
         const doctor = await runFx(["doctor"], { cwd, env });
-        expect(doctor.stdout).toContain("~/.fx/themes/half.json is not valid JSON, so /theme can't use it");
+        expect(doctor.stdout).toContain("~/.junket/themes/half.json is not valid JSON, so /theme can't use it");
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -3314,12 +3314,12 @@ describe("cli: status", () => {
   test("shortcut edits use key identity and preserve unrelated bindings", async () => {
     const home = mkdtempSync(join(tmpdir(), "fx-shortcut-identity-"));
     try {
-      const profile = join(home, ".fx");
+      const profile = join(home, ".junket");
       mkdirSync(profile);
       const file = join(profile, "settings.json");
       writeFileSync(file, JSON.stringify({ theme: "light", shortcuts: { "Alt+Ctrl+K": "/model", F8: "/model" } }));
       const config = (...args: string[]) => runFx(["config", ...args], {
-        cwd: home, env: { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, FX_HOME: profile },
+        cwd: home, env: { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_HOME: profile },
       });
       const original = readFileSync(file, "utf8");
       const restricted = await config("set", "shortcuts.f9", "/permissions ask");
@@ -3361,12 +3361,12 @@ describe("cli: status", () => {
   test("a hand-written refused shortcut is named at load and keeps the rest of the profile", async () => {
     const home = mkdtempSync(join(tmpdir(), "fx-shortcut-refused-load-"));
     try {
-      const profile = join(home, ".fx");
+      const profile = join(home, ".junket");
       mkdirSync(profile);
       const file = join(profile, "settings.json");
       writeFileSync(file, JSON.stringify({ theme: "light", shortcuts: { "ctrl+u": "/permissions ask", "alt+m": "/model" } }));
       const config = (...args: string[]) => runFx(["config", ...args], {
-        cwd: home, env: { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, FX_HOME: profile },
+        cwd: home, env: { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_HOME: profile },
       });
       const theme = await config("get", "theme");
       expect([theme.code, theme.stdout.trim()]).toEqual([0, "light"]);
@@ -3386,11 +3386,11 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const cwd = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(cwd);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(settingsPath, "{}\n", { mode: 0o600 });
-        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const settings = () => JSON.parse(readFileSync(settingsPath, "utf8"));
 
         const help = await runFx(["--help"], { cwd, env });
@@ -3399,14 +3399,14 @@ describe("cli: status", () => {
         const defaults = await runFx(["config", "get", "tool_placement.install_skill"], { cwd, env });
         expect([defaults.code, defaults.stdout]).toEqual([0, "toolbox\n"]);
         const set = await runFx(["config", "set", "tool_placement.web_search", "Toolbox"], { cwd, env });
-        expect([set.code, set.stdout, set.stderr]).toEqual([0, "tool_placement.web_search set to toolbox in ~/.fx/settings.json.\n", ""]);
+        expect([set.code, set.stdout, set.stderr]).toEqual([0, "tool_placement.web_search set to toolbox in ~/.junket/settings.json.\n", ""]);
         const direct = await runFx(["config", "set", "tool_placement.install_skill", "direct"], { cwd, env });
         expect(direct.code).toBe(0);
         expect(settings()).toEqual({ tool_placement: { web_search: "toolbox", install_skill: "direct" } });
         const origin = await runFx(["config", "get", "tool_placement.web_search", "--show-origin"], { cwd, env });
-        expect(origin.stdout).toBe("file:~/.fx/settings.json\ttoolbox\n");
+        expect(origin.stdout).toBe("file:~/.junket/settings.json\ttoolbox\n");
         const unset = await runFx(["config", "unset", "tool_placement.web_search"], { cwd, env });
-        expect([unset.code, unset.stdout]).toEqual([0, "tool_placement.web_search removed from ~/.fx/settings.json.\n"]);
+        expect([unset.code, unset.stdout]).toEqual([0, "tool_placement.web_search removed from ~/.junket/settings.json.\n"]);
         expect(settings()).toEqual({ tool_placement: { install_skill: "direct" } });
 
         // vision stays where fx puts it, and a placement is toolbox or direct.
@@ -3437,7 +3437,7 @@ describe("cli: status", () => {
         const env = {
           ...NO_GATEWAY_AUTH,
           HOME: realpathSync(root),
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         };
         const status = await runFx(["status", "--json"], { env });
         const doctor = await runFx(["doctor", "--json"], { env });
@@ -3487,9 +3487,9 @@ describe("cli: status", () => {
         try {
           const home = join(root, "home");
           const workspace = join(root, "workspace");
-          mkdirSync(join(home, ".fx"), { recursive: true });
+          mkdirSync(join(home, ".junket"), { recursive: true });
           mkdirSync(workspace);
-          const settingsPath = join(home, ".fx", "settings.json");
+          const settingsPath = join(home, ".junket", "settings.json");
           const settings = JSON.stringify({
             provider: scenario.provider,
             models: { [scenario.provider]: "test-model" },
@@ -3498,7 +3498,7 @@ describe("cli: status", () => {
           writeFileSync(settingsPath, settings);
           const options = {
             cwd: realpathSync(workspace),
-            env: { ...NO_GATEWAY_AUTH, HOME: realpathSync(home), FX_DISABLE_KEYCHAIN: "1" },
+            env: { ...NO_GATEWAY_AUTH, HOME: realpathSync(home), JUNKET_DISABLE_KEYCHAIN: "1" },
           };
 
           for (const command of ["status", "doctor"]) {
@@ -3534,8 +3534,8 @@ describe("cli: status", () => {
     );
   }
 
-  test("FX_HOME under a symlinked folder reads its own skills folder", async () => {
-    // fx resolves a symlinked folder above FX_HOME, such as macOS's $TMPDIR,
+  test("JUNKET_HOME under a symlinked folder reads its own skills folder", async () => {
+    // fx resolves a symlinked folder above JUNKET_HOME, such as macOS's $TMPDIR,
     // and reads the profile's skills folder at its real path.
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-home-link-")));
     try {
@@ -3550,10 +3550,10 @@ describe("cli: status", () => {
         cwd: workspace,
         env: {
           HOME: home,
-          FX_HOME: join(root, "link", "profile"),
+          JUNKET_HOME: join(root, "link", "profile"),
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         },
       };
       const skillChecks = async () => {
@@ -3570,7 +3570,7 @@ describe("cli: status", () => {
       mkdirSync(join(skills, "linked-home"), { recursive: true });
       writeFileSync(
         join(skills, "linked-home", "SKILL.md"),
-        "---\nname: linked-home\ndescription: skill under a linked FX_HOME\n---\n\nBody\n",
+        "---\nname: linked-home\ndescription: skill under a linked JUNKET_HOME\n---\n\nBody\n",
       );
       expect(await skillChecks()).toEqual([]);
 
@@ -3590,7 +3590,7 @@ describe("cli: status", () => {
     }
   }, TIMEOUT);
 
-  test("FX_HOME holds settings and sessions in place of ~/.fx", async () => {
+  test("JUNKET_HOME holds settings and sessions in place of ~/.junket", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-home-")));
     const gateway = startFakeGateway([fakeGatewayFinalText("SAVED_UNDER_FX_HOME")]);
     try {
@@ -3603,20 +3603,20 @@ describe("cli: status", () => {
         cwd: workspace,
         env: {
           HOME: home,
-          FX_HOME: fxHome,
+          JUNKET_HOME: fxHome,
           AI_GATEWAY_API_KEY: "fx-home-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         },
       };
 
       const set = await runFx(["config", "set", "theme", "light"], options);
       expect(set.code).toBe(0);
-      expect(set.stdout).toBe("theme set to light in $FX_HOME/settings.json.\n");
+      expect(set.stdout).toBe("theme set to light in $JUNKET_HOME/settings.json.\n");
       expect(JSON.parse(readFileSync(join(fxHome, "settings.json"), "utf8")).theme).toBe("light");
 
       const status = await runFx(["status", "--json"], options);
@@ -3630,30 +3630,30 @@ describe("cli: status", () => {
       const sessions = await runFx(["sessions", "--json"], options);
       expect(sessions.stdout).toContain(sessionId);
 
-      expect(existsSync(join(home, ".fx"))).toBe(false);
+      expect(existsSync(join(home, ".junket"))).toBe(false);
 
-      const relative = await runFx(["status"], { ...options, env: { ...options.env, FX_HOME: "profile" } });
+      const relative = await runFx(["status"], { ...options, env: { ...options.env, JUNKET_HOME: "profile" } });
       expect(relative.code).toBe(1);
-      expect(relative.stderr).toBe("fx: FX_HOME must be an absolute path\n");
+      expect(relative.stderr).toBe("fx: JUNKET_HOME must be an absolute path\n");
 
-      // A relative HOME counts as unset, so with FX_HOME unset fx has no
+      // A relative HOME counts as unset, so with JUNKET_HOME unset fx has no
       // folder of its own, and status names none.
       const relativeHome = await runFx(["status", "--json"], {
         ...options,
-        env: { ...options.env, HOME: "relative/home", FX_HOME: undefined },
+        env: { ...options.env, HOME: "relative/home", JUNKET_HOME: undefined },
       });
       expect(relativeHome.code).toBe(0);
       expect(JSON.parse(relativeHome.stdout).fx_home).toBeUndefined();
 
-      // With FX_HOME set, a relative HOME counts as unset the same way, so
-      // FX_HOME still holds fx's files.
+      // With JUNKET_HOME set, a relative HOME counts as unset the same way, so
+      // JUNKET_HOME still holds fx's files.
       const relativeWithFxHome = { ...options, env: { ...options.env, HOME: "relative/home" } };
       const statusWithFxHome = await runFx(["status", "--json"], relativeWithFxHome);
       expect(statusWithFxHome.code).toBe(0);
       expect(JSON.parse(statusWithFxHome.stdout).fx_home).toBe(fxHome);
       const added = await runFx(["mcp", "add", "probe", "--", "/bin/echo", "hi"], relativeWithFxHome);
       expect(added.code).toBe(0);
-      expect(added.stdout).toBe("Added probe to $FX_HOME/mcp.json.\n");
+      expect(added.stdout).toBe("Added probe to $JUNKET_HOME/mcp.json.\n");
       expect(existsSync(join(workspace, "relative"))).toBe(false);
     } finally {
       gateway.stop();
@@ -3670,9 +3670,9 @@ describe("cli: status", () => {
     try {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       const settings = { provider: "gateway", models: { gateway: FAKE_GATEWAY_MODEL } };
       writeFileSync(settingsPath, JSON.stringify(settings));
       const options = {
@@ -3681,11 +3681,11 @@ describe("cli: status", () => {
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "exact-source-control-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         },
       };
       const seeded = await runFx(["ask", "--json", "Create a short greeting."], options);
@@ -3739,9 +3739,9 @@ describe("cli: status", () => {
         const env = {
           ...NO_GATEWAY_AUTH,
           HOME: realpathSync(home),
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
           // Doctor asks the provider; a refused local port keeps it offline.
-          FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+          JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
         };
         const cwd = realpathSync(workspace);
 
@@ -3800,8 +3800,8 @@ describe("cli: status", () => {
         const env = {
           ...NO_GATEWAY_AUTH,
           HOME: realpathSync(home),
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_OAUTH_ISSUER_URL: requestCatcher.issuerUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: requestCatcher.issuerUrl,
         };
         const cwd = realpathSync(workspace);
 
@@ -3837,9 +3837,9 @@ describe("cli: status", () => {
           HOME: realpathSync(root),
           VERCEL_OIDC_TOKEN: undefined,
           AI_GATEWAY_API_KEY: envToken,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
           // Doctor asks the provider; a refused local port keeps it offline.
-          FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+          JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
         };
 
         const status = await runFx(["status", "--json"], { env });
@@ -3891,14 +3891,14 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
 
         // A color and a window title in the id; written raw, the terminal
         // would act on them and show "acme/red".
         const result = await runFx(["status"], {
           cwd: realpathSync(workspace),
-          env: { ...NO_GATEWAY_AUTH, HOME: home, FX_MODEL: "acme/\x1b[31mred\x1b]0;owned\x07" },
+          env: { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_MODEL: "acme/\x1b[31mred\x1b]0;owned\x07" },
         });
         expect(result.code).toBe(0);
         expect(result.stdout).toContain("[status] model=acme/\\x1b[31mred\\x1b]0;owned\\x07\n");
@@ -3919,7 +3919,7 @@ describe("cli: status", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const elsewhere = join(root, "elsewhere");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(elsewhere);
         const env = { ...NO_GATEWAY_AUTH, HOME: home };
@@ -3929,7 +3929,7 @@ describe("cli: status", () => {
         expect(JSON.parse(unset.stdout.trim()).effort).toBe("auto");
 
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({ effort: "xhigh", workspaces: { [realpathSync(workspace)]: { effort: "low" } } }) + "\n",
           { mode: 0o600 },
         );
@@ -3995,7 +3995,7 @@ describe("cli: status", () => {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
-            FX_PERMISSION_MODE: undefined,
+            JUNKET_PERMISSION_MODE: undefined,
           },
         });
         expect(r.code).toBe(0);
@@ -4009,7 +4009,7 @@ describe("cli: status", () => {
   );
 
   test(
-    "status and doctor apply an exact FX_MAX_AGENT_STEPS override",
+    "status and doctor apply an exact JUNKET_MAX_AGENT_STEPS override",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-agent-step-limit-"));
       try {
@@ -4019,9 +4019,9 @@ describe("cli: status", () => {
         mkdirSync(workspace);
         const env = {
           ...NO_GATEWAY_AUTH,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
           HOME: realpathSync(home),
-          FX_MAX_AGENT_STEPS: "3",
+          JUNKET_MAX_AGENT_STEPS: "3",
         };
 
         const status = await runFx(["status", "--json"], {
@@ -4056,20 +4056,20 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(workspace);
         const homeRoot = realpathSync(home);
         const workspaceRoot = realpathSync(workspace);
         const env = {
           ...NO_GATEWAY_AUTH,
           HOME: homeRoot,
-          FX_MODEL: undefined,
-          FX_PERMISSION_MODE: undefined,
-          FX_MAX_AGENT_STEPS: undefined,
+          JUNKET_MODEL: undefined,
+          JUNKET_PERMISSION_MODE: undefined,
+          JUNKET_MAX_AGENT_STEPS: undefined,
         };
 
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             model: "anthropic/claude-sonnet-4.6",
             permission_mode: "auto",
@@ -4111,7 +4111,7 @@ describe("cli: status", () => {
         expect(status.stderr).not.toContain("danger");
 
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             model: "anthropic/claude-sonnet-4.6",
             permission_mode: "auto",
@@ -4141,13 +4141,13 @@ describe("cli: status", () => {
   );
 
   test(
-    "FX_TRACE_LOG as a FIFO fails closed without blocking startup",
+    "JUNKET_TRACE_LOG as a FIFO fails closed without blocking startup",
     async () => {
       if (platform() === "win32") return;
       const home = createIsolatedTestHome();
       const fifoDir = mkdtempSync(join(tmpdir(), "fx-e2e-trace-fifo-"));
       try {
-        const fxHome = join(home, ".fx");
+        const fxHome = join(home, ".junket");
         const fifo = join(fifoDir, "trace.fifo");
         expect(spawnSync("mkfifo", [fifo]).status).toBe(0);
 
@@ -4156,9 +4156,9 @@ describe("cli: status", () => {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: home,
-            FX_HOME: fxHome,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TRACE_LOG: fifo,
+            JUNKET_HOME: fxHome,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TRACE_LOG: fifo,
           },
           timeoutMs: 5_000,
         });
@@ -4181,7 +4181,7 @@ describe("cli: status", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        const fxDir = join(home, ".fx");
+        const fxDir = join(home, ".junket");
         mkdirSync(fxDir, { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         chmodSync(fxDir, 0o700);
@@ -4189,9 +4189,9 @@ describe("cli: status", () => {
         const env = {
           ...NO_GATEWAY_AUTH,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
         };
 
         expect(spawnSync("mkfifo", [join(fxDir, "settings.json")]).status).toBe(0);
@@ -4255,16 +4255,16 @@ describe("cli: resumed token calibration", () => {
       const env = fxChildEnv({
         HOME: home,
         AI_GATEWAY_API_KEY: "resume-calibration-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_AUTO_COMPACT_PERCENT: "20",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_AUTO_COMPACT_PERCENT: "20",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const ask = async (args: string[], prompt: string) => {
-        const proc = Bun.spawn([FX_BIN, "ask", "--json", "--auto", ...args, prompt], {
+        const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", ...args, prompt], {
           cwd: workspace,
           env,
           stdin: "ignore",
@@ -4334,17 +4334,17 @@ describe("cli: resumed token calibration", () => {
       const env = fxChildEnv({
         HOME: home,
         AI_GATEWAY_API_KEY: "resume-calibration-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_AUTO_COMPACT_PERCENT: String(percent),
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "context_compaction",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_AUTO_COMPACT_PERCENT: String(percent),
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "context_compaction",
       });
-      const proc = Bun.spawn([FX_BIN, "ask", "--json", "--auto", ...args, prompt], {
+      const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", ...args, prompt], {
         cwd: workspace,
         env,
         stdin: "ignore",
@@ -4383,14 +4383,14 @@ describe("cli: resumed token calibration", () => {
       const env = fxChildEnv({
         HOME: home,
         AI_GATEWAY_API_KEY: "resume-pool-key",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const ask = async (args: string[], prompt: string) => {
-        const proc = Bun.spawn([FX_BIN, "ask", "--json", "--auto", ...args, prompt], {
+        const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", ...args, prompt], {
           cwd: workspace,
           env,
           stdin: "ignore",
@@ -4402,13 +4402,13 @@ describe("cli: resumed token calibration", () => {
         return JSON.parse(stdout) as { session_id: string; answer?: string };
       };
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true });
-        writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ models: { gateway: FAKE_GATEWAY_MODEL }, session_titles: false }));
+        mkdirSync(join(home, ".junket"), { recursive: true });
+        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ models: { gateway: FAKE_GATEWAY_MODEL }, session_titles: false }));
         const first = await ask([], "Seed the gateway session.");
         const seeded = gateway.completionConnectionCount();
         // The profile now starts on another provider; the resumed session
         // stays on AI Gateway.
-        writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ provider: "codex", models: { codex: "gpt-5.4" }, session_titles: false }));
+        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ provider: "codex", models: { codex: "gpt-5.4" }, session_titles: false }));
         const resumed = await ask(["--resume", first.session_id], "Continue on the gateway.");
         expect(JSON.stringify(resumed)).toContain("POOL_RESUME_DONE");
         expect(gateway.requests).toHaveLength(3);
@@ -4750,7 +4750,7 @@ describe("cli: usage", () => {
         },
       });
       writeSeededFxAuth(fixture.home, "team_e2e", fixture.gateway.baseUrl);
-      const env = { ...fixture.env, FX_TEST_OAUTH_ISSUER_URL: fixture.gateway.baseUrl };
+      const env = { ...fixture.env, JUNKET_TEST_OAUTH_ISSUER_URL: fixture.gateway.baseUrl };
       try {
         const json = await runFx(["usage", "--json"], { env });
         expect(json.code).toBe(0);
@@ -4782,16 +4782,16 @@ describe("cli: usage", () => {
   );
 
   test(
-    "fx usage keeps its cache in FX_HOME",
+    "fx usage keeps its cache in JUNKET_HOME",
     async () => {
       const fixture = usageFixture("fx-e2e-usage-fx-home-");
       const fxHome = join(realpathSync(fixture.root), "profile");
-      const env = { ...fixture.env, AI_GATEWAY_API_KEY: "e2e-usage-key", FX_HOME: fxHome };
+      const env = { ...fixture.env, AI_GATEWAY_API_KEY: "e2e-usage-key", JUNKET_HOME: fxHome };
       try {
         const json = await runFx(["usage", "--json"], { env });
         expect(json.code).toBe(0);
         expect(readdirSync(join(fxHome, "usage-cache")).length).toBeGreaterThan(0);
-        expect(existsSync(join(fixture.home, ".fx"))).toBe(false);
+        expect(existsSync(join(fixture.home, ".junket"))).toBe(false);
       } finally {
         fixture.stop();
       }
@@ -4840,7 +4840,7 @@ describe("cli: usage", () => {
       });
       writeChatGptLogin(fixture.home, "acct_e2e");
       // Times show in the local zone, fixed here at five and a half hours east of UTC.
-      const env = { ...fixture.env, FX_PROVIDER: "codex", FX_MODEL: "codex-e2e-model", TZ: "IST-5:30" };
+      const env = { ...fixture.env, JUNKET_PROVIDER: "codex", JUNKET_MODEL: "codex-e2e-model", TZ: "IST-5:30" };
       try {
         const text = await runFx(["usage", "--period", "today"], { env });
         expect(text.code).toBe(0);
@@ -4885,7 +4885,7 @@ describe("cli: usage", () => {
       });
       writeGrokLogin(fixture.home, "acct_grok_e2e");
       // Times show in the local zone; five and a half hours east, the reset moves to the next day.
-      const env = { ...fixture.env, FX_PROVIDER: "grok", FX_MODEL: "grok-4.20", TZ: "IST-5:30" };
+      const env = { ...fixture.env, JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20", TZ: "IST-5:30" };
       try {
         const text = await runFx(["usage"], { env });
         expect(text.code).toBe(0);
@@ -5005,9 +5005,9 @@ describe("cli: permissions", () => {
       const home = createIsolatedTestHome();
       try {
         // A rule from settings.json, with ESC, a C1 CSI, and a BiDi override.
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({ permission: { bash: { "make \u001b]0;t\u0007 \u009b31m\u202ex": "allow" } } }) + "\n",
           { mode: 0o600 },
         );
@@ -5038,7 +5038,7 @@ describe("cli: doctor", () => {
           cwd: realpathSync(workspace),
           env: {
             ...NO_GATEWAY_AUTH,
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
             HOME: realpathSync(home),
           },
           timeoutMs: TIMEOUT,
@@ -5083,7 +5083,7 @@ describe("cli: doctor", () => {
           cwd: realpathSync(workspace),
           env: {
             ...NO_GATEWAY_AUTH,
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
             HOME: realpathSync(home),
           },
           timeoutMs: TIMEOUT,
@@ -5091,7 +5091,7 @@ describe("cli: doctor", () => {
 
         expect(r.code).toBe(1);
         expect(JSON.parse(r.stdout.trim()).kind).toBe("doctor");
-        expect(existsSync(join(home, ".fx"))).toBe(false);
+        expect(existsSync(join(home, ".junket"))).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -5120,13 +5120,13 @@ describe("cli: doctor", () => {
           );
         }
 
-        expect(existsSync(join(home, ".fx", "sessions", "summary.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "sessions", "summary.json"))).toBe(false);
 
         const r = await runFx(["doctor", "--json"], {
           cwd: workspaceRoot,
           env: {
             ...NO_GATEWAY_AUTH,
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
             HOME: home,
           },
           timeoutMs: TIMEOUT,
@@ -5171,7 +5171,7 @@ describe("cli: logout", () => {
     "fx logout revokes refresh and access tokens after local deletion",
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-logout-revocation-"));
-      const authPath = join(home, ".fx", "auth.json");
+      const authPath = join(home, ".junket", "auth.json");
       const issuer = startLogoutIssuer([200, 200], authPath);
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
@@ -5180,7 +5180,7 @@ describe("cli: logout", () => {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
           },
         });
 
@@ -5225,7 +5225,7 @@ describe("cli: logout", () => {
     "fx logout warns once and sends no tokens without a revocation endpoint",
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-logout-no-revocation-"));
-      const authPath = join(home, ".fx", "auth.json");
+      const authPath = join(home, ".junket", "auth.json");
       const issuer = startLogoutIssuer([], authPath, null);
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
@@ -5234,7 +5234,7 @@ describe("cli: logout", () => {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
           },
         });
 
@@ -5245,7 +5245,7 @@ describe("cli: logout", () => {
         );
         expect(existsSync(authPath)).toBe(false);
         // No retry could revoke it there, so nothing is kept.
-        expect(existsSync(join(home, ".fx", "auth-revocations.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "auth-revocations.json"))).toBe(false);
         expect(issuer.requests).toEqual([
           { method: "GET", path: "/.well-known/openid-configuration" },
         ]);
@@ -5261,7 +5261,7 @@ describe("cli: logout", () => {
     "fx logout warns once and sends no tokens to an invalid revocation endpoint",
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-logout-invalid-revocation-"));
-      const authPath = join(home, ".fx", "auth.json");
+      const authPath = join(home, ".junket", "auth.json");
       const catcher = startRequestCatcher();
       const issuer = startLogoutIssuer([], authPath, catcher.endpoint);
       try {
@@ -5271,7 +5271,7 @@ describe("cli: logout", () => {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
           },
         });
 
@@ -5283,7 +5283,7 @@ describe("cli: logout", () => {
         );
         expect(existsSync(authPath)).toBe(false);
         // No retry could revoke it there, so nothing is kept.
-        expect(existsSync(join(home, ".fx", "auth-revocations.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "auth-revocations.json"))).toBe(false);
         expect(issuer.requests).toEqual([
           { method: "GET", path: "/.well-known/openid-configuration" },
         ]);
@@ -5301,7 +5301,7 @@ describe("cli: logout", () => {
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-logout-rejected-login-"));
       const issuer = startLogoutIssuer([200, 200]);
-      const authPath = join(home, ".fx", "auth.json");
+      const authPath = join(home, ".junket", "auth.json");
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
         chmodSync(authPath, 0o644);
@@ -5310,7 +5310,7 @@ describe("cli: logout", () => {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
           },
         });
 
@@ -5342,7 +5342,7 @@ describe("cli: logout", () => {
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-logout-delete-failure-"));
       const issuer = startLogoutIssuer([200, 200]);
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       const authPath = join(fxDir, "auth.json");
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
@@ -5351,7 +5351,7 @@ describe("cli: logout", () => {
         const env = {
           ...NO_GATEWAY_AUTH,
           HOME: realpathSync(home),
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         };
         const logout = await runFx(["logout"], { env });
         const status = await runFx(["status", "--json"], { env });
@@ -5377,7 +5377,7 @@ describe("cli: logout", () => {
     "fx logout deletes only the saved login and keeps environment credentials available",
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-logout-env-"));
-      const authPath = join(home, ".fx", "auth.json");
+      const authPath = join(home, ".junket", "auth.json");
       const issuer = startLogoutIssuer([500, 200], authPath);
       const oidcToken = "logout-oidc-token";
       const apiToken = "logout-api-key-token";
@@ -5387,7 +5387,7 @@ describe("cli: logout", () => {
           HOME: realpathSync(home),
           VERCEL_OIDC_TOKEN: oidcToken,
           AI_GATEWAY_API_KEY: apiToken,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         };
 
         const logout = await runFx(["logout"], { env });
@@ -5397,7 +5397,7 @@ describe("cli: logout", () => {
         expect(logout.stderr).toBe(
           "Warning: signed out locally, but the remote session could not be revoked. fx will try again later.\n",
         );
-        expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
         expect(issuer.requests).toEqual([
           { method: "GET", path: "/.well-known/openid-configuration" },
           {
@@ -5421,7 +5421,7 @@ describe("cli: logout", () => {
         const apiStatus = await runFx(["status", "--json"], { env: apiEnv });
         // Doctor asks the provider; a refused local port keeps it offline.
         const doctor = await runFx(["doctor", "--json"], {
-          env: { ...apiEnv, FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models" },
+          env: { ...apiEnv, JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models" },
         });
         expect(JSON.parse(oidcStatus.stdout)).toMatchObject({
           auth: "VERCEL_OIDC_TOKEN",
@@ -5471,7 +5471,7 @@ describe("cli: logout", () => {
           HOME: realpathSync(home),
           VERCEL_OIDC_TOKEN: undefined,
           AI_GATEWAY_API_KEY: apiToken,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         };
         const logout = await runFx(["logout"], { env });
         const status = await runFx(["status", "--json"], { env });
@@ -5532,7 +5532,7 @@ describe("cli: logout", () => {
 
         expect(logout.code).toBe(0);
         expect(logout.stderr).toBe("");
-        expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
         expect(stored.status).toBe(0);
         expect(stored.stdout.trim()).toBe(keychainToken);
         expect(JSON.parse(status.stdout).auth).not.toBe("fx login");
@@ -5568,7 +5568,7 @@ describe("cli: setup", () => {
     "fx setup is removed: it exits 2 and names fx login vercel --api-key",
     async () => {
       const r = await runFx(["setup", "--anything"], {
-        env: { ...NO_GATEWAY_AUTH, FX_DISABLE_KEYCHAIN: "1" },
+        env: { ...NO_GATEWAY_AUTH, JUNKET_DISABLE_KEYCHAIN: "1" },
       });
       expect(r.code).toBe(2);
       expect(r.stdout).toBe("");
@@ -5581,10 +5581,10 @@ describe("cli: setup", () => {
     "fx login --api-key pastes a key and is only for vercel and google",
     async () => {
       for (const args of [["login", "--api-key"], ["login", "vercel", "--api-key"]]) {
-        const disabled = await runFx(args, { env: { ...NO_GATEWAY_AUTH, FX_DISABLE_KEYCHAIN: "1" } });
+        const disabled = await runFx(args, { env: { ...NO_GATEWAY_AUTH, JUNKET_DISABLE_KEYCHAIN: "1" } });
         expect(disabled.code).toBe(1);
         expect(disabled.stdout).toBe("");
-        expect(disabled.stderr).toBe("fx login: stored API keys are disabled by FX_DISABLE_KEYCHAIN\n");
+        expect(disabled.stderr).toBe("fx login: stored API keys are disabled by JUNKET_DISABLE_KEYCHAIN\n");
       }
 
       const noTerminal = await runFx(["login", "--api-key"], { env: { ...NO_GATEWAY_AUTH } });
@@ -5630,7 +5630,7 @@ exit 99
           env: {
             ...NO_GATEWAY_AUTH,
             USER: `fx-e2e-setup-${runId}`,
-            FX_VERCEL_CLI_PATH: fakeCli,
+            JUNKET_VERCEL_CLI_PATH: fakeCli,
           },
           timeoutMs: TIMEOUT,
         });
@@ -5652,7 +5652,7 @@ describe("cli: stored key file backend", () => {
     "a 0600 key file resolves, and a loosened one is refused rather than reported absent",
     async () => {
       const home = mkdtempSync(join(tmpdir(), "fx-stored-key-file-"));
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true, mode: 0o700 });
       chmodSync(fxDir, 0o700);
       const keyPath = join(fxDir, "api-key");
@@ -5764,10 +5764,10 @@ describe("cli: Keychain authentication", () => {
               ...NO_GATEWAY_AUTH,
               HOME: realpathSync(home),
               USER: account,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: TIMEOUT,
           },
@@ -5779,7 +5779,7 @@ describe("cli: Keychain authentication", () => {
           "Keychain ask complete",
         );
         expect(result.stdout).not.toContain(fakeKey);
-        expect(existsSync(join(home, ".fx"))).toBe(false);
+        expect(existsSync(join(home, ".junket"))).toBe(false);
         expect(gateway.requests).toHaveLength(1);
         expect(gateway.requests[0]!.headers.get("authorization")).toBe(
           `Bearer ${fakeKey}`,
@@ -5830,8 +5830,8 @@ describe("cli: read-only no-create matrix", () => {
             env: {
               ...NO_GATEWAY_AUTH,
               HOME: realpathSync(home),
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_TEST_FAIL_ON_DURABLE_MUTATION: "1",
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: "1",
             },
             timeoutMs: TIMEOUT,
           });
@@ -5847,7 +5847,7 @@ describe("cli: read-only no-create matrix", () => {
             expect(result.stderr).toBe("");
           }
           expect(snapshotTree(home)).toEqual(before);
-          expect(existsSync(join(home, ".fx"))).toBe(false);
+          expect(existsSync(join(home, ".junket"))).toBe(false);
         } finally {
           rmSync(root, { recursive: true, force: true });
         }
@@ -5873,7 +5873,7 @@ describe("cli: missing durable home", () => {
         const baseEnv = {
           HOME: home,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         };
 
         const status = await runFx(["status", "--json"], {
@@ -5906,9 +5906,9 @@ describe("cli: missing durable home", () => {
             env: {
               ...baseEnv,
               AI_GATEWAY_API_KEY: "missing-home-key",
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: TIMEOUT,
           },
@@ -5917,7 +5917,7 @@ describe("cli: missing durable home", () => {
         expect(JSON.parse(asked.stdout).output.trim()).toBe(
           "missing home persisted",
         );
-        expect(existsSync(join(home, ".fx", "sessions"))).toBe(true);
+        expect(existsSync(join(home, ".junket", "sessions"))).toBe(true);
         expect(gateway.requests).toHaveLength(1);
       } finally {
         gateway.stop();
@@ -5937,7 +5937,7 @@ describe("cli: missing durable home", () => {
         const cwd = realpathSync(workspace);
         const env = {
           ...NO_GATEWAY_AUTH,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
           HOME: undefined,
         };
 
@@ -6044,10 +6044,10 @@ describe("cli: sessions", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        const sessionsDir = join(home, ".fx", "sessions");
+        const sessionsDir = join(home, ".junket", "sessions");
         mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        chmodSync(join(home, ".fx"), 0o700);
+        chmodSync(join(home, ".junket"), 0o700);
         chmodSync(sessionsDir, 0o700);
         const workspaceRoot = realpathSync(workspace);
         writeConversationSession(home, workspaceRoot, "named-session", {
@@ -6123,7 +6123,7 @@ describe("cli: sessions", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx", "sessions"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket", "sessions"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
         // A saved file's language can hold a C1 CSI and a BiDi override:
@@ -6192,10 +6192,10 @@ describe("cli: sessions", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        const sessionsDir = join(home, ".fx", "sessions");
+        const sessionsDir = join(home, ".junket", "sessions");
         mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        chmodSync(join(home, ".fx"), 0o700);
+        chmodSync(join(home, ".junket"), 0o700);
         chmodSync(sessionsDir, 0o700);
         const workspaceRoot = realpathSync(workspace);
         for (let index = 0; index < 201; index += 1) {
@@ -6302,7 +6302,7 @@ describe("cli: sessions", () => {
         );
         expect(fixture.status).toBe(0);
 
-        const before = snapshotSessionData(join(home, ".fx"));
+        const before = snapshotSessionData(join(home, ".junket"));
         const listed = await runFx(["sessions", "--json"], {
           cwd: workspaceRoot,
           env: { HOME: home },
@@ -6337,7 +6337,7 @@ describe("cli: sessions", () => {
             },
           ],
         });
-        expect(snapshotSessionData(join(home, ".fx"))).toEqual(before);
+        expect(snapshotSessionData(join(home, ".junket"))).toEqual(before);
 
         const latest = await runFx(["session", "last", "--json"], {
           cwd: workspaceRoot,
@@ -6357,7 +6357,7 @@ describe("cli: sessions", () => {
           history_len: 1,
           conversation_language: "en",
         });
-        expect(snapshotSessionData(join(home, ".fx"))).toEqual(before);
+        expect(snapshotSessionData(join(home, ".junket"))).toEqual(before);
 
         const detail = await runFx(
           ["session", "--id", "benchmark-session-00", "--json"],
@@ -6374,10 +6374,10 @@ describe("cli: sessions", () => {
         expect(failure.code).toBe("InvalidSessionFormat");
         expect(failure.error).toContain("AccessDenied");
         expect(failure.error).toContain("run `fx doctor`");
-        expect(snapshotSessionData(join(home, ".fx"))).toEqual(before);
+        expect(snapshotSessionData(join(home, ".junket"))).toEqual(before);
         // Their event logs cannot be read, so whether each is a child's
         // cannot be told: they are listed, and nothing is written back.
-        expect(existsSync(join(home, ".fx", "sessions", ".resume-catalog"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "sessions", ".resume-catalog"))).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -6526,7 +6526,7 @@ describe("cli: sessions", () => {
           ["invalid-json", "{"],
           ["truncated", '{"schema_version":2,"id":"truncated"}'],
         ] as const) {
-          const directory = join(home, ".fx", "sessions", id);
+          const directory = join(home, ".junket", "sessions", id);
           mkdirSync(directory, { recursive: true, mode: 0o700 });
           writeFileSync(join(directory, "session.json"), contents, {
             mode: 0o600,
@@ -6546,7 +6546,7 @@ describe("cli: sessions", () => {
           sessions: [{ id: "readable-session" }],
         });
 
-        rmSync(join(home, ".fx", "sessions", "readable-session"), {
+        rmSync(join(home, ".junket", "sessions", "readable-session"), {
           recursive: true,
           force: true,
         });
@@ -6621,9 +6621,9 @@ describe("cli: sessions", () => {
         try {
           const home = join(root, "home");
           const workspace = join(root, "workspace");
-          mkdirSync(join(home, ".fx", "sessions"), { recursive: true });
+          mkdirSync(join(home, ".junket", "sessions"), { recursive: true });
           mkdirSync(workspace, { recursive: true });
-          writeFileSync(join(home, ".fx", "sessions", "list.json"), cached);
+          writeFileSync(join(home, ".junket", "sessions", "list.json"), cached);
 
           const r = await runFx(["sessions", "--json"], {
             cwd: realpathSync(workspace),
@@ -6776,7 +6776,7 @@ describe("cli: removed task and background commands", () => {
         mkdirSync(workspace, { recursive: true });
         const workspaceRoot = realpathSync(workspace);
         writeLegacySession(home, workspaceRoot, "legacy-tasks-session");
-        const tasksDir = join(home, ".fx", "sessions", "legacy-tasks-session", "tasks");
+        const tasksDir = join(home, ".junket", "sessions", "legacy-tasks-session", "tasks");
         mkdirSync(tasksDir, { recursive: true });
         writeFileSync(join(tasksDir, "unreadable-legacy-shape.json"), "not json\n");
 
@@ -6804,8 +6804,8 @@ function modelsGatewayEnv(home: string, modelsUrl: string) {
     AI_GATEWAY_API_KEY: SEEDED_GATEWAY_TOKEN,
     VERCEL_OIDC_TOKEN: undefined,
     HOME: home,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_GATEWAY_MODELS_URL: modelsUrl,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_GATEWAY_MODELS_URL: modelsUrl,
   };
 }
 
@@ -6943,8 +6943,8 @@ describe("cli: models", () => {
           const result = await runFx(["models", "--json"], {
             env: {
               ...modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "catalog",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "catalog",
             },
           });
 
@@ -7083,8 +7083,8 @@ describe("cli: models", () => {
 
         // Switching to the Gateway from another provider loads its catalog
         // the same way, and a failed switch keeps the saved provider.
-        const settingsPath = join(home, ".fx", "settings.json");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        const settingsPath = join(home, ".junket", "settings.json");
+        mkdirSync(join(home, ".junket"), { recursive: true });
         writeFileSync(settingsPath, JSON.stringify({ provider: "codex" }));
         const selection = await runFx(["provider", "gateway"], { env });
         expect(selection.code).not.toBe(0);
@@ -7101,22 +7101,22 @@ describe("cli: models", () => {
   );
 
   test(
-    "fx provider writes why the target's model list did not load to FX_TRACE_LOG",
+    "fx provider writes why the target's model list did not load to JUNKET_TRACE_LOG",
     async () => {
       const home = createIsolatedTestHome();
       const gateway = startFakeGateway([], {
         models: () => Response.json({ error: "unavailable" }, { status: 503 }),
       });
       try {
-        const settingsPath = join(home, ".fx", "settings.json");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        const settingsPath = join(home, ".junket", "settings.json");
+        mkdirSync(join(home, ".junket"), { recursive: true });
         writeFileSync(settingsPath, JSON.stringify({ provider: "codex" }));
         const tracePath = join(home, "trace.log");
         const selection = await runFx(["provider", "gateway"], {
           env: {
             ...modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "catalog",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "catalog",
           },
         });
         expect(selection.code).not.toBe(0);
@@ -7195,7 +7195,7 @@ describe("cli: models", () => {
       const gateway = startFakeGateway([], {
         models: () => new Promise<Response>(() => {}),
       });
-      const proc = Bun.spawn([FX_BIN, "models", "--json"], {
+      const proc = Bun.spawn([JUNKET_BIN, "models", "--json"], {
         cwd: REPO_ROOT,
         env: fxChildEnv(modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`)),
         stdout: "pipe",
@@ -7252,10 +7252,10 @@ describe("cli: models", () => {
         const r = await runFx(["models", "--json"], {
           env: {
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
             AI_GATEWAY_API_KEY: "redirect-proof-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_TEST_GATEWAY_MODELS_URL: `http://127.0.0.1:${redirectServer.port}/v1/models`,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `http://127.0.0.1:${redirectServer.port}/v1/models`,
           },
         });
 
@@ -7401,11 +7401,11 @@ describe("cli: models", () => {
               ...NO_GATEWAY_AUTH,
               ...scenario.authEnv,
               HOME: realpathSync(home),
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_GATEWAY_BASE_URL: `http://127.0.0.1:${server.port}`,
-              FX_TEST_GATEWAY_MODELS_URL: undefined,
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "catalog",
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_GATEWAY_BASE_URL: `http://127.0.0.1:${server.port}`,
+              JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "catalog",
             },
             timeoutMs: TIMEOUT,
           });
@@ -7513,8 +7513,8 @@ describe("cli: credits", () => {
             AI_GATEWAY_API_KEY: "credits-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: realpathSync(home),
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_GATEWAY_CREDITS_URL: `http://127.0.0.1:${server.port}/v1/credits`,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_GATEWAY_CREDITS_URL: `http://127.0.0.1:${server.port}/v1/credits`,
             HOME: home,
           },
         });
@@ -7559,8 +7559,8 @@ describe("cli: credits", () => {
           AI_GATEWAY_API_KEY: "credits-fake-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_GATEWAY_CREDITS_URL: `http://127.0.0.1:${server.port}/v1/credits`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_GATEWAY_CREDITS_URL: `http://127.0.0.1:${server.port}/v1/credits`,
         };
         const json = await runFx(["credits", "--json"], { env });
         expect(json.code).toBe(0);
@@ -7639,7 +7639,7 @@ describe("cli: replay failures", () => {
   );
 });
 
-/// A tape, as `FX_RECORD` writes one, whose frames are the given stdout reads.
+/// A tape, as `JUNKET_RECORD` writes one, whose frames are the given stdout reads.
 function stdoutTape(cols: number, rows: number, reads: string[]): Buffer {
   const version = Buffer.from("test");
   const header = Buffer.alloc(18);
@@ -7724,8 +7724,8 @@ describe("cli: ask input validation", () => {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
             AI_GATEWAY_API_KEY: "invalid-utf8-proof-key",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_GATEWAY_CHAT_URL: `http://127.0.0.1:${server.port}/ai/v1/chat/completions`,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_GATEWAY_CHAT_URL: `http://127.0.0.1:${server.port}/ai/v1/chat/completions`,
           },
           stdin: Uint8Array.from([0xff, 0xfe, 0x80, 0x68, 0x69]),
           timeoutMs: TIMEOUT,
@@ -7738,7 +7738,7 @@ describe("cli: ask input validation", () => {
           error: "InvalidPromptText",
         });
         expect(requests).toEqual([]);
-        expect(existsSync(join(home, ".fx"))).toBe(false);
+        expect(existsSync(join(home, ".junket"))).toBe(false);
       } finally {
         server.stop(true);
         rmSync(root, { recursive: true, force: true });
@@ -7761,15 +7761,15 @@ describe("cli: ask input validation", () => {
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "override-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
       });
       const result = await runFx(["ask", "--json", "Delegate one reply."], { cwd: home, env, timeoutMs: 60_000 });
       expect({ code: result.code, stderr: result.stderr }).toMatchObject({ code: 0 });
@@ -7797,17 +7797,17 @@ describe("cli: ask input validation", () => {
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "refused-write-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
         // Every write of the turn's running tool calls fails as a full disk fails it.
-        FX_TEST_SESSION_TOOL_CALLS_FAIL: "1",
+        JUNKET_TEST_SESSION_TOOL_CALLS_FAIL: "1",
       });
       const result = await runFx(["ask", "--json", "Write the file."], { cwd: home, env, timeoutMs: 60_000 });
       expect(existsSync(target)).toBe(false);
@@ -7824,7 +7824,7 @@ describe("cli: ask input validation", () => {
   // a CR LF model used to start a child that failed only on its resume.
   test("a subagent started from a profile with a control byte in its model is refused and starts no child", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    const profileDir = join(home, ".fx", "agents", "badmodel");
+    const profileDir = join(home, ".junket", "agents", "badmodel");
     mkdirSync(profileDir, { recursive: true });
     writeFileSync(
       join(profileDir, "profile.json"),
@@ -7840,15 +7840,15 @@ describe("cli: ask input validation", () => {
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "profile-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
       });
       const result = await runFx(["ask", "--json", "Delegate one reply."], { cwd: home, env, timeoutMs: 60_000 });
       expect({ code: result.code, stderr: result.stderr }).toMatchObject({ code: 0 });
@@ -7876,15 +7876,15 @@ describe("cli: ask input validation", () => {
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "trace-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
       });
       const result = await runFx(["ask", "--json", "Delegate one reply."], { cwd: home, env, timeoutMs: 60_000 });
       expect({ code: result.code, stderr: result.stderr }).toMatchObject({ code: 0 });
@@ -7920,10 +7920,10 @@ describe("cli: ask input validation", () => {
   test("a subagent's commands name the chat and the subagent, main's name only the chat, and both name the outer chat", async () => {
     for (const options of [{ profile: "clean" }, { profile: "user" }, { tty: true }]) {
       const home = realpathSync(createIsolatedTestHome());
-      // Prints `IDS=<FX_SESSION_ID>/<FX_AGENT>/<FX_PARENT_SESSION_ID>`, with `unset` for each one the command lacks.
+      // Prints `IDS=<JUNKET_SESSION_ID>/<JUNKET_AGENT>/<JUNKET_PARENT_SESSION_ID>`, with `unset` for each one the command lacks.
       const report = {
         action: "run",
-        command: "printf 'IDS=%s/%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_AGENT-unset}\" \"${FX_PARENT_SESSION_ID-unset}\"",
+        command: "printf 'IDS=%s/%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
         ...options,
       };
       const gateway = startDynamicFakeGateway((body: string) => {
@@ -7942,20 +7942,20 @@ describe("cli: ask input validation", () => {
       try {
         const env = fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
+          JUNKET_HOME: join(home, ".junket"),
           AI_GATEWAY_API_KEY: "ids-fake-gateway-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "full-access",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "full-access",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
           // The outer fx's values: its chat reaches every command only as
-          // FX_PARENT_SESSION_ID, and its subagent's names reach none.
-          FX_SESSION_ID: "outer-session",
-          FX_AGENT: "outer-agent",
-          FX_PARENT_SESSION_ID: "outer-parent",
+          // JUNKET_PARENT_SESSION_ID, and its subagent's names reach none.
+          JUNKET_SESSION_ID: "outer-session",
+          JUNKET_AGENT: "outer-agent",
+          JUNKET_PARENT_SESSION_ID: "outer-parent",
         });
         const result = await runFx(["ask", "--json", "Report the ids, then delegate."], { cwd: home, env, timeoutMs: 60_000 });
         expect({ code: result.code, stderr: result.stderr, options }).toMatchObject({ code: 0 });
@@ -7975,33 +7975,33 @@ describe("cli: ask input validation", () => {
     }
   }, 180_000);
 
-  test("a command of an fx that no other fx started gets no FX_PARENT_SESSION_ID, nor an inherited one", async () => {
-    // FX_SESSION_ID that is not a session id names no outer chat.
+  test("a command of an fx that no other fx started gets no JUNKET_PARENT_SESSION_ID, nor an inherited one", async () => {
+    // JUNKET_SESSION_ID that is not a session id names no outer chat.
     const cases: Array<{ name: string; inherited: Record<string, string> }> = [
-      { name: "top", inherited: { FX_PARENT_SESSION_ID: "stale-parent" } },
-      { name: "bad id", inherited: { FX_SESSION_ID: "bad/id", FX_PARENT_SESSION_ID: "stale-parent" } },
-      { name: "empty id", inherited: { FX_SESSION_ID: "", FX_PARENT_SESSION_ID: "stale-parent" } },
+      { name: "top", inherited: { JUNKET_PARENT_SESSION_ID: "stale-parent" } },
+      { name: "bad id", inherited: { JUNKET_SESSION_ID: "bad/id", JUNKET_PARENT_SESSION_ID: "stale-parent" } },
+      { name: "empty id", inherited: { JUNKET_SESSION_ID: "", JUNKET_PARENT_SESSION_ID: "stale-parent" } },
     ];
     for (const { name, inherited } of cases) {
       const home = realpathSync(createIsolatedTestHome());
       const gateway = startFakeGateway([
         fakeGatewayToolCall("parent_ids", "shell", {
-          request: { action: "run", command: "printf 'PARENT=%s' \"${FX_PARENT_SESSION_ID-unset}\"", profile: "clean" },
+          request: { action: "run", command: "printf 'PARENT=%s' \"${JUNKET_PARENT_SESSION_ID-unset}\"", profile: "clean" },
         }),
         fakeGatewayFinalText("PARENT_IDS_DONE\n"),
       ]);
       try {
         const env = fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
+          JUNKET_HOME: join(home, ".junket"),
           AI_GATEWAY_API_KEY: "parent-ids-fake-gateway-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "full-access",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "full-access",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
           ...inherited,
         });
         const result = await runFx(["ask", "--json", "Report the outer chat."], { cwd: home, env, timeoutMs: 60_000 });
@@ -8016,8 +8016,8 @@ describe("cli: ask input validation", () => {
     }
   }, 180_000);
 
-  test("every command gets FX_BIN, the fx that runs it, in place of an inherited one", async () => {
-    const version = spawnSync(FX_BIN, ["--version"], { encoding: "utf8" }).stdout.trim();
+  test("every command gets JUNKET_BIN, the fx that runs it, in place of an inherited one", async () => {
+    const version = spawnSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).stdout.trim();
     expect(version.length).toBeGreaterThan(0);
     for (const options of [{ profile: "clean" }, { profile: "user" }, { tty: true }]) {
       const home = realpathSync(createIsolatedTestHome());
@@ -8026,33 +8026,33 @@ describe("cli: ask input validation", () => {
         fakeGatewayToolCall("fx_bin", "shell", {
           request: {
             action: "run",
-            command: `{ printf 'BIN=%s\\n' "\${FX_BIN-unset}"; printf 'VERSION=%s\\n' "$("$FX_BIN" --version)"; } > '${report}'`,
+            command: `{ printf 'BIN=%s\\n' "\${JUNKET_BIN-unset}"; printf 'VERSION=%s\\n' "$("$JUNKET_BIN" --version)"; } > '${report}'`,
             ...options,
           },
         }),
-        fakeGatewayFinalText("FX_BIN_DONE\n"),
+        fakeGatewayFinalText("JUNKET_BIN_DONE\n"),
       ]);
       try {
         const env = fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
+          JUNKET_HOME: join(home, ".junket"),
           AI_GATEWAY_API_KEY: "fx-bin-fake-gateway-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "full-access",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "full-access",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
           // The outer fx's, which no command may see.
-          FX_BIN: "/outer/fx",
+          JUNKET_BIN: "/outer/fx",
         });
         const result = await runFx(["ask", "--json", "Report the fx binary."], { cwd: home, env, timeoutMs: 60_000 });
         expect({ options, code: result.code, stderr: result.stderr }).toMatchObject({ options, code: 0 });
         const output = readFileSync(report, "utf8");
         const bin = /^BIN=(.*)$/m.exec(output)?.[1] ?? "";
         expect({ options, absolute: bin.startsWith("/") }).toEqual({ options, absolute: true });
-        expect({ options, same: existsSync(bin) && realpathSync(bin) === realpathSync(FX_BIN) }).toEqual({ options, same: true });
+        expect({ options, same: existsSync(bin) && realpathSync(bin) === realpathSync(JUNKET_BIN) }).toEqual({ options, same: true });
         expect({ options, output }).toEqual({ options, output: `BIN=${bin}\nVERSION=${version}\n` });
       } finally {
         gateway.stop();
@@ -8079,7 +8079,7 @@ describe("cli: session", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx", "sessions"), {
+        mkdirSync(join(home, ".junket", "sessions"), {
           recursive: true,
           mode: 0o700,
         });
@@ -8092,7 +8092,7 @@ describe("cli: session", () => {
         writeLegacySession(home, workspaceRoot, childId);
         const childControl = join(
           home,
-          ".fx",
+          ".junket",
           "sessions",
           childId,
           "subagent",
@@ -8108,7 +8108,7 @@ describe("cli: session", () => {
           ["session", "--id", parentId, "--json"],
           {
             cwd: workspaceRoot,
-            env: { HOME: home, FX_DISABLE_KEYCHAIN: "1" },
+            env: { HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
           },
         );
         expect(parent).toMatchObject({ code: 0, stderr: "" });
@@ -8121,7 +8121,7 @@ describe("cli: session", () => {
           ["session", "--id", childId, "--json"],
           {
             cwd: workspaceRoot,
-            env: { HOME: home, FX_DISABLE_KEYCHAIN: "1" },
+            env: { HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
           },
         );
         expect(child.code).toBe(1);
@@ -8144,21 +8144,21 @@ describe("cli: session", () => {
       HOME: home,
       AI_GATEWAY_API_KEY: "session-fork-test-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
   }
 
   // Starts fx without waiting, so a test can work while it runs. The caller
   // owns `proc` and must end it.
   function startFx(args: string[], env: Record<string, string | undefined>, cwd: string) {
-    const proc = Bun.spawn([FX_BIN, ...args], {
+    const proc = Bun.spawn([JUNKET_BIN, ...args], {
       cwd,
       env: Object.fromEntries(
-        Object.entries({ ...env, NO_COLOR: "1", FX_SOUND: "0", PATH: process.env.PATH })
+        Object.entries({ ...env, NO_COLOR: "1", JUNKET_SOUND: "0", PATH: process.env.PATH })
           .filter((entry): entry is [string, string] => entry[1] !== undefined),
       ),
       stdin: "ignore",
@@ -8452,7 +8452,7 @@ describe("cli: pr", () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-noauth-"));
       try {
         const r = await runFx(["pr"], {
-          env: { ...NO_GATEWAY_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" },
+          env: { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
         });
         expect(r.code).not.toBe(0);
         expect(r.stderr).toContain(MISSING_AUTH_MESSAGE);
@@ -8471,7 +8471,7 @@ describe("cli: issue", () => {
       const home = mkdtempSync(join(tmpdir(), "fx-e2e-noauth-"));
       try {
         const r = await runFx(["issue"], {
-          env: { ...NO_GATEWAY_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" },
+          env: { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
         });
         expect(r.code).not.toBe(0);
         expect(r.stderr).toContain(MISSING_AUTH_MESSAGE);
@@ -8490,7 +8490,7 @@ describe("cli: ask success", () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-explicit-skill-"));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const skillDirectory = join(home, ".fx", "skills", "cli-explicit");
+      const skillDirectory = join(home, ".junket", "skills", "cli-explicit");
       const skillBody = "CLI_EXPLICIT_SKILL_BODY";
       const gateway = startFakeGateway([
         fakeGatewayFinalText("explicit skill ask complete"),
@@ -8517,9 +8517,9 @@ describe("cli: ask success", () => {
               HOME: realpathSync(home),
               AI_GATEWAY_API_KEY: "fake-explicit-skill-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: TIMEOUT,
           },
@@ -8572,9 +8572,9 @@ describe("cli: ask success", () => {
             fakeGatewayFinalText("Done after the question."),
           ]);
           try {
-            mkdirSync(join(home, ".fx"), { recursive: true });
+            mkdirSync(join(home, ".junket"), { recursive: true });
             mkdirSync(workspace);
-            writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(settings));
+            writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(settings));
 
             const result = await runFx(["ask", ...flags, "--auto", "--no-save", "Ask me, then finish."], {
               cwd: realpathSync(workspace),
@@ -8582,9 +8582,9 @@ describe("cli: ask success", () => {
                 HOME: realpathSync(home),
                 AI_GATEWAY_API_KEY: "fake-question-break-key",
                 VERCEL_OIDC_TOKEN: undefined,
-                FX_GATEWAY_BASE_URL: gateway.baseUrl,
-                FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-                FX_MODEL: FAKE_GATEWAY_MODEL,
+                JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+                JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+                JUNKET_MODEL: FAKE_GATEWAY_MODEL,
               },
               timeoutMs: TIMEOUT,
             });
@@ -8621,9 +8621,9 @@ describe("cli: ask success", () => {
         }] },
       );
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), "{}\n");
+        writeFileSync(join(home, ".junket", "settings.json"), "{}\n");
 
         for (const [index, size] of sizes.entries()) {
           const prompt = `B${"x".repeat(size - 2)}E`;
@@ -8635,9 +8635,9 @@ describe("cli: ask success", () => {
                 HOME: home,
                 AI_GATEWAY_API_KEY: "fake-large-stdin-key",
                 VERCEL_OIDC_TOKEN: undefined,
-                FX_GATEWAY_BASE_URL: gateway.baseUrl,
-                FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-                FX_MODEL: FAKE_GATEWAY_MODEL,
+                JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+                JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+                JUNKET_MODEL: FAKE_GATEWAY_MODEL,
               },
               stdin: prompt,
               timeoutMs: 60_000,
@@ -8669,7 +8669,7 @@ describe("cli: ask success", () => {
       const oversized = Buffer.alloc(8 * 1024 * 1024 + 1, 0x78);
       const home = createIsolatedTestHome();
       try {
-        const env = { ...NO_GATEWAY_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const env = { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const textResult = await runFx(["ask", "--auto", "--no-save"], {
           env,
           stdin: oversized,
@@ -8719,10 +8719,10 @@ describe("cli: ask success", () => {
         },
       );
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           `${JSON.stringify({ model, effort: "high" })}\n`,
         );
 
@@ -8734,9 +8734,9 @@ describe("cli: ask success", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-portable-ask-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
             },
             timeoutMs: 60_000,
           },
@@ -8746,11 +8746,11 @@ describe("cli: ask success", () => {
         expect(
           result.stderr
             .replace(
-              /fx ask: warning: skipped \d+ invalid or unreadable skill candidates?; relaunch with FX_TRACE=1 to write a trace log\n/g,
+              /fx ask: warning: skipped \d+ invalid or unreadable skill candidates?; relaunch with JUNKET_TRACE=1 to write a trace log\n/g,
               "",
             )
             .replace(
-              /\[notice\] skill discovery warning: [^\n]*; relaunch with FX_TRACE=1 to write a trace log\n/g,
+              /\[notice\] skill discovery warning: [^\n]*; relaunch with JUNKET_TRACE=1 to write a trace log\n/g,
               "",
             ),
         ).toBe("");
@@ -8799,9 +8799,9 @@ describe("cli: ask success", () => {
         { models: [entry(model), entry(envModel)] },
       );
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model })}\n`);
+        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
         const ask = (args: string[], extraEnv: Record<string, string> = {}) =>
           runFx(["ask", "--auto", ...args], {
             cwd: realpathSync(workspace),
@@ -8809,10 +8809,10 @@ describe("cli: ask success", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-run-choices-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_SOUND: "0",
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_SOUND: "0",
               ...extraEnv,
             },
             timeoutMs: 60_000,
@@ -8840,7 +8840,7 @@ describe("cli: ask success", () => {
         expect((await ask(["--resume", "last", "no flags again"])).code).toBe(0);
         expect(sent()).toEqual({ model, reasoning: "low", fast: false });
 
-        expect((await ask(["--resume", "last", "from the environment"], { FX_MODEL: envModel })).code).toBe(0);
+        expect((await ask(["--resume", "last", "from the environment"], { JUNKET_MODEL: envModel })).code).toBe(0);
         expect(sent().model).toBe(envModel);
 
         expect((await ask(["--resume", "last", "after the environment"])).code).toBe(0);
@@ -8854,7 +8854,7 @@ describe("cli: ask success", () => {
   );
 
   test(
-    "fx ask keeps a --provider flag with that provider's settings model or default, never with FX_MODEL, and with a --model flag beside it",
+    "fx ask keeps a --provider flag with that provider's settings model or default, never with JUNKET_MODEL, and with a --model flag beside it",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-provider-choice-"));
       const envModel = "openai/env-model";
@@ -8869,9 +8869,9 @@ describe("cli: ask success", () => {
         const profile = (name: string, settings: Record<string, unknown>) => {
           const home = join(root, name, "home");
           const workspace = join(root, name, "workspace");
-          mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+          mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
           mkdirSync(workspace, { recursive: true });
-          writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify(settings)}\n`);
+          writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify(settings)}\n`);
           return (args: string[], extraEnv: Record<string, string> = {}) =>
             runFx(["ask", "--auto", ...args], {
               cwd: realpathSync(workspace),
@@ -8879,10 +8879,10 @@ describe("cli: ask success", () => {
                 HOME: home,
                 AI_GATEWAY_API_KEY: "fake-provider-choice-key",
                 VERCEL_OIDC_TOKEN: undefined,
-                FX_GATEWAY_BASE_URL: gateway.baseUrl,
-                FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-                FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-                FX_SOUND: "0",
+                JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+                JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+                JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+                JUNKET_SOUND: "0",
                 ...extraEnv,
               },
               timeoutMs: 60_000,
@@ -8891,11 +8891,11 @@ describe("cli: ask success", () => {
         const sentModel = () => gateway.requests.at(-1)!.headers.get("ai-language-model-id");
 
         const withSettings = profile("settings", { model: settingsModel });
-        expect((await withSettings(["--provider", "gateway", "first"], { FX_MODEL: envModel })).code).toBe(0);
+        expect((await withSettings(["--provider", "gateway", "first"], { JUNKET_MODEL: envModel })).code).toBe(0);
         expect(sentModel()).toBe(envModel);
         expect((await withSettings(["--resume", "last", "second"])).code).toBe(0);
         expect(sentModel()).toBe(settingsModel);
-        expect((await withSettings(["--resume", "last", "--provider", "gateway", "--model", flagModel, "third"], { FX_MODEL: envModel })).code).toBe(0);
+        expect((await withSettings(["--resume", "last", "--provider", "gateway", "--model", flagModel, "third"], { JUNKET_MODEL: envModel })).code).toBe(0);
         expect(sentModel()).toBe(flagModel);
         expect((await withSettings(["--resume", "last", "fourth"])).code).toBe(0);
         expect(sentModel()).toBe(flagModel);
@@ -8906,7 +8906,7 @@ describe("cli: ask success", () => {
         expect((await withDefault(["fresh"])).code).toBe(0);
         const defaultModel = sentModel();
         expect(defaultModel).not.toBe(envModel);
-        expect((await withDefault(["--provider", "gateway", "first"], { FX_MODEL: envModel })).code).toBe(0);
+        expect((await withDefault(["--provider", "gateway", "first"], { JUNKET_MODEL: envModel })).code).toBe(0);
         expect(sentModel()).toBe(envModel);
         expect((await withDefault(["--resume", "last", "second"])).code).toBe(0);
         expect(sentModel()).toBe(defaultModel);
@@ -8947,9 +8947,9 @@ describe("cli: ask success", () => {
         },
       );
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model })}\n`);
+        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
         const ask = (args: string[]) =>
           runFx(["ask", "--auto", "--no-save", ...args], {
             cwd: realpathSync(workspace),
@@ -8957,10 +8957,10 @@ describe("cli: ask success", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-signed-in-catalog-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_SOUND: "0",
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_SOUND: "0",
             },
             timeoutMs: 60_000,
           });
@@ -9005,9 +9005,9 @@ describe("cli: ask success", () => {
         },
       );
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model })}\n`);
+        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
         const ask = (args: string[]) =>
           runFx(["ask", "--auto", ...args], {
             cwd: realpathSync(workspace),
@@ -9015,10 +9015,10 @@ describe("cli: ask success", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-unlisted-effort-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_SOUND: "0",
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_SOUND: "0",
             },
             timeoutMs: 60_000,
           });
@@ -9081,16 +9081,16 @@ describe("cli: ask success", () => {
           }],
         });
         try {
-          mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+          mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
           mkdirSync(workspace);
-          writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model: family.model })}\n`);
+          writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model: family.model })}\n`);
           const env = {
             HOME: home,
             AI_GATEWAY_API_KEY: "fake-effort-updates-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
           const ask = async (args: string[]) => {
             const result = await runFx(["ask", "--json", "--auto", ...args], { cwd: realpathSync(workspace), env, timeoutMs: 60_000 });
@@ -9175,16 +9175,16 @@ describe("cli: ask success", () => {
         }],
       });
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), `${JSON.stringify({ model })}\n`);
+        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
         const env = {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-effort-update-refused-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const ask = async (args: string[]) => {
           const result = await runFx(["ask", "--json", "--auto", ...args], { cwd: realpathSync(workspace), env, timeoutMs: 60_000 });
@@ -9279,10 +9279,10 @@ describe("cli: ask success", () => {
       });
 
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           `${JSON.stringify({ model, effort: "high" })}\n`,
         );
 
@@ -9295,8 +9295,8 @@ describe("cli: ask success", () => {
               ...NO_GATEWAY_AUTH,
               HOME: realpathSync(home),
               AI_GATEWAY_API_KEY: "fake-gzip-catalog-key",
-              FX_GATEWAY_BASE_URL: baseUrl,
-              FX_GATEWAY_CHAT_URL: `${baseUrl}/ai/v1/chat/completions`,
+              JUNKET_GATEWAY_BASE_URL: baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: `${baseUrl}/ai/v1/chat/completions`,
             },
             timeoutMs: TIMEOUT,
           },
@@ -9325,10 +9325,10 @@ describe("cli: ask success", () => {
       const workspace = join(root, "workspace");
       const tracePath = join(root, "trace.log");
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           `${JSON.stringify({
             model: "openai/gpt-5.6-sol",
             effort: "high",
@@ -9341,18 +9341,18 @@ describe("cli: ask success", () => {
             "--json",
             "--auto",
             "--no-save",
-            "Reply with exactly: FX_PORTABLE_REASONING_LIVE_OK",
+            "Reply with exactly: JUNKET_PORTABLE_REASONING_LIVE_OK",
           ],
           {
             cwd: realpathSync(workspace),
             env: {
               HOME: home,
-              FX_MODEL: undefined,
-              FX_TRACE: "1",
-              FX_TRACE_LOG: tracePath,
-              FX_GATEWAY_BASE_URL: undefined,
-              FX_GATEWAY_CHAT_URL: undefined,
-              FX_TEST_GATEWAY_MODELS_URL: undefined,
+              JUNKET_MODEL: undefined,
+              JUNKET_TRACE: "1",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_GATEWAY_BASE_URL: undefined,
+              JUNKET_GATEWAY_CHAT_URL: undefined,
+              JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
               VERCEL_OIDC_TOKEN: undefined,
             },
             timeoutMs: 120_000,
@@ -9361,7 +9361,7 @@ describe("cli: ask success", () => {
 
         expect(result.code).toBe(0);
         expect(JSON.parse(result.stdout).output).toContain(
-          "FX_PORTABLE_REASONING_LIVE_OK",
+          "JUNKET_PORTABLE_REASONING_LIVE_OK",
         );
         expect(readFileSync(tracePath, "utf8")).toContain(
           "reasoning=selected",
@@ -9448,12 +9448,12 @@ describe("cli: ask success", () => {
               HOME: realpathSync(home),
               AI_GATEWAY_API_KEY: "fake-ask-usage-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: 60_000,
           },
@@ -9481,7 +9481,7 @@ describe("cli: ask success", () => {
         }
         expect(gateway.requests).toHaveLength(toolLoop ? 2 : 1);
         expect(gateway.classifierRequests).toHaveLength(0);
-        expect(existsSync(join(home, ".fx"))).toBe(false);
+        expect(existsSync(join(home, ".junket"))).toBe(false);
       } finally {
         gateway.stop();
         rmSync(root, { recursive: true, force: true });
@@ -9516,10 +9516,10 @@ describe("cli: ask success", () => {
               HOME: realpathSync(savedHome),
               AI_GATEWAY_API_KEY: "fake-ask-persistence-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: 60_000,
           },
@@ -9561,10 +9561,10 @@ describe("cli: ask success", () => {
               HOME: realpathSync(savedHome),
               AI_GATEWAY_API_KEY: "fake-ask-persistence-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: 60_000,
           },
@@ -9599,10 +9599,10 @@ describe("cli: ask success", () => {
               HOME: realpathSync(noSaveHome),
               AI_GATEWAY_API_KEY: "fake-ask-persistence-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: 60_000,
           },
@@ -9615,7 +9615,7 @@ describe("cli: ask success", () => {
         expect(gateway.requests[2]?.headers.get("x-session-id")).toBeNull();
         expect(gateway.requests[2]?.headers.get("x-session-affinity")).toBeNull();
         expect(gateway.requests[2]?.headers.get("x-ai-trace-id")).toBeNull();
-        expect(existsSync(join(noSaveHome, ".fx"))).toBe(false);
+        expect(existsSync(join(noSaveHome, ".junket"))).toBe(false);
         expect(gateway.requests).toHaveLength(3);
       } finally {
         gateway.stop();
@@ -9641,7 +9641,7 @@ describe("cli: ask success", () => {
         const workspaceRoot = realpathSync(workspace);
         const sessionId = "legacy-ask-convert";
         writeLegacySession(home, workspaceRoot, sessionId);
-        const legacyDir = join(home, ".fx", "sessions", sessionId);
+        const legacyDir = join(home, ".junket", "sessions", sessionId);
         const legacyPath = join(legacyDir, "session.json");
         const legacy = JSON.parse(readFileSync(legacyPath, "utf8"));
         const legacyOutput = "LEGACY_AVAILABLE_RESULT_BYTES";
@@ -9679,10 +9679,10 @@ describe("cli: ask success", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-legacy-convert-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         };
 
         const first = await runFx(
@@ -9765,10 +9765,10 @@ describe("cli: ask success", () => {
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "fake-session-cache-free-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         };
 
         const unrelated = await runFx(
@@ -9788,7 +9788,7 @@ describe("cli: ask success", () => {
         expect(first.code).toBe(0);
         expect(first.stderr).toBe("");
         const sessionId = JSON.parse(first.stdout).session_id as string;
-        const sessionsDir = join(home, ".fx", "sessions");
+        const sessionsDir = join(home, ".junket", "sessions");
         expect(existsSync(join(sessionsDir, "index.json"))).toBe(false);
         expect(existsSync(join(sessionsDir, "latest"))).toBe(false);
         expect(existsSync(join(sessionsDir, "latest.lock"))).toBe(false);
@@ -9957,9 +9957,9 @@ describe("cli: error handling", () => {
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "ask-options-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         };
 
         const rejected = await runFx(["ask", "--definitely-unknown"], {
@@ -10042,9 +10042,9 @@ describe("cli: error handling", () => {
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "ask-conflict-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         };
 
         for (const args of [
@@ -10132,8 +10132,8 @@ describe("cli: workspace access", () => {
         const shared = join(root, "shared");
         const unknown = join(root, "unknown");
         const missing = join(root, "missing");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-        chmodSync(join(home, ".fx"), 0o700);
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+        chmodSync(join(home, ".junket"), 0o700);
         mkdirSync(workspace);
         mkdirSync(shared);
         mkdirSync(unknown);
@@ -10169,7 +10169,7 @@ describe("cli: workspace access", () => {
         ]);
 
         const stored = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(stored.workspaces[workspaceRoot].additional_directories).toEqual([
           sharedRoot,
@@ -10248,7 +10248,7 @@ describe("cli: workspace access", () => {
           additional_directories: [],
         });
         const removedSettings = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(
           removedSettings.workspaces?.[workspaceRoot]?.additional_directories,
@@ -10290,8 +10290,8 @@ describe("cli: workspace access", () => {
         const missing = join(root, "missing");
         const realParent = join(root, "real-parent");
         const parentLink = join(root, "parent-link");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-        chmodSync(join(home, ".fx"), 0o700);
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+        chmodSync(join(home, ".junket"), 0o700);
         mkdirSync(workspace);
         mkdirSync(shared);
         mkdirSync(realParent);
@@ -10299,7 +10299,7 @@ describe("cli: workspace access", () => {
         symlinkSync(realParent, parentLink, "dir");
         const workspaceRoot = realpathSync(workspace);
         const sharedRoot = realpathSync(shared);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         const baseEnv = {
           ...NO_GATEWAY_AUTH,
           HOME: realpathSync(home),
@@ -10420,23 +10420,23 @@ describe("cli: MCP profile", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const pidPath = join(root, "mcp.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}\n", { mode: 0o600 });
+      writeFileSync(join(home, ".junket", "settings.json"), "{}\n", { mode: 0o600 });
       writeFileSync(
-        join(home, ".fx", "mcp.json"),
+        join(home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
             fixture: {
               type: "local",
               command: [process.execPath, MODERN_MCP_FIXTURE],
-              environment: { FX_MCP_PID_PATH: pidPath },
+              environment: { JUNKET_MCP_PID_PATH: pidPath },
             },
           },
         }),
         { mode: 0o600 },
       );
-      const env = { HOME: home, ...NO_GATEWAY_AUTH, FX_DISABLE_KEYCHAIN: "1" };
+      const env = { HOME: home, ...NO_GATEWAY_AUTH, JUNKET_DISABLE_KEYCHAIN: "1" };
       const status = await runFx(["status", "--json"], { cwd: workspace, env });
       expect(status.code).toBe(0);
       expect(JSON.parse(status.stdout.trim()).mcp).toMatchObject({
@@ -10452,7 +10452,7 @@ describe("cli: MCP profile", () => {
 
       const listed = await runFx(["mcp", "list"], { cwd: workspace, env });
       expect(listed.code).toBe(0);
-      expect(listed.stdout).toMatch(/fixture +~\/\.fx\/mcp\.json +stdio +not started/);
+      expect(listed.stdout).toMatch(/fixture +~\/\.junket\/mcp\.json +stdio +not started/);
       expect(existsSync(pidPath)).toBe(false);
 
       // Doctor checks each server in its own `fx mcp show` child.
@@ -10482,8 +10482,8 @@ describe("cli: MCP profile", () => {
   test("add refuses a profile with both mcp and mcpServers and leaves it as it was", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-mcp-keys-")));
     const home = join(root, "home");
-    const profilePath = join(home, ".fx", "mcp.json");
-    mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+    const profilePath = join(home, ".junket", "mcp.json");
+    mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     const both = JSON.stringify({
       mcp: { alpha: { command: "alpha-server" } },
       mcpServers: { beta: { command: "beta-server" } },
@@ -10496,7 +10496,7 @@ describe("cli: MCP profile", () => {
       );
       expect(refused.code).toBe(1);
       expect(refused.stderr).toBe(
-          "Couldn't add gamma to ~/.fx/mcp.json: the file has both \"mcp\" and \"mcpServers\"; merge them into one.\n",
+          "Couldn't add gamma to ~/.junket/mcp.json: the file has both \"mcp\" and \"mcpServers\"; merge them into one.\n",
       );
       expect(readFileSync(profilePath, "utf8")).toBe(both);
     } finally {
@@ -10504,11 +10504,11 @@ describe("cli: MCP profile", () => {
     }
   });
 
-  test.skipIf(platform() === "win32")("status, list, and add finish when ~/.fx/mcp.json is a fifo", async () => {
+  test.skipIf(platform() === "win32")("status, list, and add finish when ~/.junket/mcp.json is a fifo", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-mcp-fifo-")));
     const home = join(root, "home");
-    const profilePath = join(home, ".fx", "mcp.json");
-    mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+    const profilePath = join(home, ".junket", "mcp.json");
+    mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     const env = { HOME: home, ...NO_GATEWAY_AUTH };
     try {
       // Opening a fifo for reading waits for a writer, and nothing writes here.
@@ -10519,12 +10519,12 @@ describe("cli: MCP profile", () => {
 
       const list = await runFx(["mcp", "list"], { cwd: root, env });
       expect(list.code).toBe(1);
-      expect(list.stderr).toBe("fx mcp: ~/.fx/mcp.json isn't a plain file; replace it with one\n");
+      expect(list.stderr).toBe("fx mcp: ~/.junket/mcp.json isn't a plain file; replace it with one\n");
 
       const add = await runFx(["mcp", "add", "probe", "--", "/bin/echo", "hi"], { cwd: root, env });
       expect(add.code).toBe(1);
       expect(add.stderr).toBe(
-        "Couldn't add probe to ~/.fx/mcp.json: it isn't a plain file; replace it with one.\n",
+        "Couldn't add probe to ~/.junket/mcp.json: it isn't a plain file; replace it with one.\n",
       );
       expect(lstatSync(profilePath).isFIFO()).toBe(true);
     } finally {
@@ -10532,15 +10532,15 @@ describe("cli: MCP profile", () => {
     }
   });
 
-  test.skipIf(platform() === "win32")("list, add, and ask say what's wrong with an ~/.fx/mcp.json fx can't read", async () => {
-    const linkLoop = "~/.fx/mcp.json is a link that loops or passes through too many links; replace it with a plain file";
-    const tooLarge = "~/.fx/mcp.json is over 1 MB, the most fx reads; make it smaller";
+  test.skipIf(platform() === "win32")("list, add, and ask say what's wrong with an ~/.junket/mcp.json fx can't read", async () => {
+    const linkLoop = "~/.junket/mcp.json is a link that loops or passes through too many links; replace it with a plain file";
+    const tooLarge = "~/.junket/mcp.json is over 1 MB, the most fx reads; make it smaller";
     const cases = [
       {
         label: "link loop",
         make: (path: string) => symlinkSync("mcp.json", path),
         list: `fx mcp: ${linkLoop}\n`,
-        add: "Couldn't add probe to ~/.fx/mcp.json: it is a link that loops or passes through too many links; replace it with a plain file.\n",
+        add: "Couldn't add probe to ~/.junket/mcp.json: it is a link that loops or passes through too many links; replace it with a plain file.\n",
         ask: `fx ask: ${linkLoop}\n`,
       },
       {
@@ -10548,21 +10548,21 @@ describe("cli: MCP profile", () => {
         make: (path: string) =>
           writeFileSync(path, JSON.stringify({ mcpServers: {}, pad: "x".repeat(1024 * 1024) }), { mode: 0o600 }),
         list: `fx mcp: ${tooLarge}\n`,
-        add: "Couldn't add probe to ~/.fx/mcp.json: it is over 1 MB, the most fx reads; make it smaller.\n",
+        add: "Couldn't add probe to ~/.junket/mcp.json: it is over 1 MB, the most fx reads; make it smaller.\n",
         ask: `fx ask: ${tooLarge}\n`,
       },
       {
         label: "fifo",
         // Opening a fifo for reading waits for a writer, and nothing writes here.
         make: (path: string) => expect(spawnSync("mkfifo", [path]).status).toBe(0),
-        ask: "fx ask: ~/.fx/mcp.json isn't a plain file; replace it with one\n",
+        ask: "fx ask: ~/.junket/mcp.json isn't a plain file; replace it with one\n",
       },
     ];
     for (const item of cases) {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-mcp-unreadable-")));
       const home = join(root, "home");
-      const profilePath = join(home, ".fx", "mcp.json");
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+      const profilePath = join(home, ".junket", "mcp.json");
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
       const gateway = startFakeGateway([]);
       try {
         item.make(profilePath);
@@ -10580,9 +10580,9 @@ describe("cli: MCP profile", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "mcp-unreadable-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         };
         const ask = await runFx(["ask", "--no-save", "Do nothing."], { cwd: root, env: askEnv });
         expect({ label: item.label, code: ask.code, stderr: ask.stderr }).toEqual({ label: item.label, code: 1, stderr: item.ask });
@@ -10610,7 +10610,7 @@ describe("cli: MCP profile", () => {
       expect(first.code).toBe(0);
       expect(second.code).toBe(0);
       const profile = JSON.parse(
-        readFileSync(join(home, ".fx", "mcp.json"), "utf8"),
+        readFileSync(join(home, ".junket", "mcp.json"), "utf8"),
       );
       expect(Object.keys(profile.mcpServers).sort()).toEqual(["first", "second"]);
     } finally {
@@ -10793,7 +10793,7 @@ type GrantedLogin = { refreshToken: string; accessToken: string; issuerUrl: stri
 /// Checks that fx kept the granted login it did not save as one unleased
 /// record, with every field a later revocation needs.
 function expectKeptUnsavedLogin(home: string, login: GrantedLogin) {
-  const kept = JSON.parse(readFileSync(join(home, ".fx", "auth-revocations.json"), "utf8")) as { entries: Record<string, unknown>[] };
+  const kept = JSON.parse(readFileSync(join(home, ".junket", "auth-revocations.json"), "utf8")) as { entries: Record<string, unknown>[] };
   expect(kept.entries).toHaveLength(1);
   const entry = kept.entries[0]!;
   expect(entry).not.toHaveProperty("sender_pid");
@@ -10812,7 +10812,7 @@ function expectKeptLoginRevoked(home: string, revocations: RevocationForm[], log
     { client_id: "test-client", token: login.refreshToken, token_type_hint: "refresh_token" },
     { client_id: "test-client", token: login.accessToken, token_type_hint: "access_token" },
   ]);
-  expect(existsSync(join(home, ".fx", "auth-revocations.json"))).toBe(false);
+  expect(existsSync(join(home, ".junket", "auth-revocations.json"))).toBe(false);
 }
 
 /// Answers a Vercel sign-in and its team list with `teams`. `onTeams` runs as fx asks for the list, before the list is sent.
@@ -10893,21 +10893,21 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx login t
     mkdirSync(join(dir, "holder"));
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
     const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
-    const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 0<"$2" 2>"$3"', "sh", FX_BIN, ttyPath, errPath], {
+    const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 0<"$2" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errPath], {
       cwd: home,
       env: {
         HOME: home,
         PATH: "/usr/bin:/bin",
         TERM: "xterm-256color",
-        FX_HOME: join(home, ".fx"),
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_OAUTH_CLIENT_ID: "test-client",
-        FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+        JUNKET_HOME: join(home, ".junket"),
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_OAUTH_CLIENT_ID: "test-client",
+        JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
         LD_PRELOAD: library,
-        FX_STDIN_EIO_ARM: arm,
-        FX_STDIN_EIO_RECORD: record,
+        JUNKET_STDIN_EIO_ARM: arm,
+        JUNKET_STDIN_EIO_RECORD: record,
       },
       stdin: "ignore",
       stdout: "pipe",
@@ -10928,7 +10928,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx login t
       expect(passes).toContain("readv-eio");
       expect(passes).toContain("isatty-0");
       expect(stdout).toContain("Team [1]: ");
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
     } finally {
       clearTimeout(timer);
       await holder.dispose();
@@ -10948,15 +10948,15 @@ describe("fx login team picker on a hung-up terminal", () => {
   function loginEnv(home: string, issuerUrl: string, gatewayBaseUrl: string): Record<string, string> {
     return {
       HOME: home,
-      FX_HOME: join(home, ".fx"),
+      JUNKET_HOME: join(home, ".junket"),
       PATH: "/usr/bin:/bin",
       TERM: "xterm-256color",
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_OAUTH_CLIENT_ID: "test-client",
-      FX_TEST_OAUTH_ISSUER_URL: issuerUrl,
-      FX_GATEWAY_BASE_URL: gatewayBaseUrl,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_OAUTH_CLIENT_ID: "test-client",
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gatewayBaseUrl,
     };
   }
 
@@ -10970,7 +10970,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       hungUp = true;
       terminal.close();
     });
-    const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 1>"$2" 2>"$3"', "sh", FX_BIN, outPath, errPath], {
+    const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 1>"$2" 2>"$3"', "sh", JUNKET_BIN, outPath, errPath], {
       cwd: home,
       env: loginEnv(home, issuer.issuerUrl, gatewayBaseUrl),
       terminal,
@@ -10994,7 +10994,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 129, stderr: "" });
       expect(result.stdout).not.toContain("Select a Vercel team");
       expect(result.stdout).not.toContain("Team [");
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
     } finally {
       gateway.stop();
       rmSync(home, { recursive: true, force: true });
@@ -11008,7 +11008,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       const result = await loginWithHungUpStdin(home, [PICKER_TEAMS[0]], gateway.baseUrl);
       expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 0, stderr: "" });
       expect(result.stdout).not.toContain("Select a Vercel team");
-      expect(JSON.parse(readFileSync(join(home, ".fx", "auth.json"), "utf8")).team_id).toBe("team_alpha");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_alpha");
     } finally {
       gateway.stop();
       rmSync(home, { recursive: true, force: true });
@@ -11034,7 +11034,7 @@ describe("fx login team picker on a hung-up terminal", () => {
     });
     try {
       try {
-        pty = await PtySession.launch({ bin: FX_BIN, args: ["login", "vercel"], env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl), cwd: home, dir });
+        pty = await PtySession.launch({ bin: JUNKET_BIN, args: ["login", "vercel"], env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl), cwd: home, dir });
         resolvePty(pty);
       } catch (err) {
         rejectPty(err);
@@ -11044,9 +11044,9 @@ describe("fx login team picker on a hung-up terminal", () => {
       expect(pty.stderr()).toBe("");
       expect(pty.output()).not.toContain("Select a Vercel team");
       expect(pty.output()).not.toContain("Team [");
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
       // Vercel granted the login before the team list; fx keeps it for the next start to revoke.
-      expect(readFileSync(join(home, ".fx", "auth-revocations.json"), "utf8")).toContain("picker-refresh-token");
+      expect(readFileSync(join(home, ".junket", "auth-revocations.json"), "utf8")).toContain("picker-refresh-token");
     } finally {
       await pty?.dispose();
       issuer.stop();
@@ -11067,7 +11067,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       hungUp = true;
       terminal.close();
     });
-    const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 0<"$2" 2>"$3"', "sh", FX_BIN, answer, errPath], {
+    const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 0<"$2" 2>"$3"', "sh", JUNKET_BIN, answer, errPath], {
       cwd: home,
       env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl),
       terminal,
@@ -11077,7 +11077,7 @@ describe("fx login team picker on a hung-up terminal", () => {
     try {
       expect(await fx.exited).toBe(129);
       expect(readFileSync(errPath, "utf8")).toBe("");
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
     } finally {
       if (!hungUp) terminal.close();
       issuer.stop();
@@ -11093,11 +11093,11 @@ describe("fx login team picker on a hung-up terminal", () => {
     const gateway = startLoginGateway();
     const issuer = startTeamPickerIssuer(PICKER_TEAMS, () => {});
     const env = loginEnv(home, issuer.issuerUrl, gateway.baseUrl);
-    const authPath = join(home, ".fx", "auth.json");
+    const authPath = join(home, ".junket", "auth.json");
     const granted = { refreshToken: "picker-refresh-token", accessToken: "picker-login-token", issuerUrl: issuer.issuerUrl };
     let pty: PtySession | null = null;
     try {
-      pty = await PtySession.launch({ bin: FX_BIN, args: ["login", "vercel"], env, cwd: home, dir });
+      pty = await PtySession.launch({ bin: JUNKET_BIN, args: ["login", "vercel"], env, cwd: home, dir });
       expect(await pty.waitForOutput((output) => output.includes("Select a Vercel team"), 30_000)).toBe(true);
       pty.write("\x1b");
       expect(await pty.waitForExit(30_000)).toEqual({ code: 1, signal: null });
@@ -11106,7 +11106,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       expect(issuer.revocations).toEqual([]);
 
       // The next sign-in that completes revokes the kept grant and saves its own.
-      const fx = Bun.spawn([FX_BIN, "login", "vercel"], {
+      const fx = Bun.spawn([JUNKET_BIN, "login", "vercel"], {
         cwd: home,
         env,
         stdin: new Response("2\n"),
@@ -11130,7 +11130,7 @@ describe("fx login team picker on a hung-up terminal", () => {
     const gateway = startLoginGateway();
     const issuer = startTeamPickerIssuer(PICKER_TEAMS, () => {});
     try {
-      const fx = Bun.spawn([FX_BIN, "login", "vercel"], {
+      const fx = Bun.spawn([JUNKET_BIN, "login", "vercel"], {
         cwd: home,
         env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl),
         stdin: new Response("2\n"),
@@ -11141,7 +11141,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       expect(stderr).toBe("");
       expect(stdout).toContain("Team [1]: ");
       expect(code).toBe(0);
-      expect(JSON.parse(readFileSync(join(home, ".fx", "auth.json"), "utf8")).team_id).toBe("team_beta");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_beta");
     } finally {
       issuer.stop();
       gateway.stop();
@@ -11154,7 +11154,7 @@ describe("fx login team picker on a hung-up terminal", () => {
     const gateway = startLoginGateway();
     const issuer = startTeamPickerIssuer([PICKER_TEAMS[0]], () => {});
     try {
-      const fx = Bun.spawn([FX_BIN, "login", "vercel"], {
+      const fx = Bun.spawn([JUNKET_BIN, "login", "vercel"], {
         cwd: home,
         env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl),
         stdin: new Response(""),
@@ -11165,7 +11165,7 @@ describe("fx login team picker on a hung-up terminal", () => {
       expect(stderr).toBe("");
       expect(stdout).not.toContain("Select a Vercel team");
       expect(code).toBe(0);
-      expect(JSON.parse(readFileSync(join(home, ".fx", "auth.json"), "utf8")).team_id).toBe("team_alpha");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_alpha");
     } finally {
       issuer.stop();
       gateway.stop();
@@ -11246,24 +11246,24 @@ describe("fx login and teams", () => {
         env: {
           ...NO_GATEWAY_AUTH,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_OAUTH_CLIENT_ID: "test-client",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_OAUTH_CLIENT_ID: "test-client",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
         },
       });
       expect(r.code).toBe(1);
       expect(r.stderr).toContain("fx login: Vercel teams could not be loaded");
       expect(r.stdout).not.toContain("Signed in to Vercel.");
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
       // The new login that fx did not save is kept for the next start to revoke.
       const granted = { refreshToken: "cli-refresh-token", accessToken: "cli-login-token", issuerUrl: issuer.issuerUrl };
       expectKeptUnsavedLogin(home, granted);
       expect(issuer.revocations).toEqual([]);
 
       const logout = await runFx(["logout"], {
-        env: { ...NO_GATEWAY_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_OAUTH_CLIENT_ID: "test-client", FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl },
+        env: { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_OAUTH_CLIENT_ID: "test-client", JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl },
       });
       expect(logout.code).toBe(0);
       expectKeptLoginRevoked(home, issuer.revocations, granted);
@@ -11283,17 +11283,17 @@ describe("fx login and teams", () => {
     const env = {
       ...NO_GATEWAY_AUTH,
       HOME: home,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_OAUTH_CLIENT_ID: "test-client",
-      FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_OAUTH_CLIENT_ID: "test-client",
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
     };
     try {
       const r = await runFx(["login"], { env });
       expect(r.code).toBe(1);
       expect(r.stdout).not.toContain("Signed in to Vercel.");
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
       // The issuer granted the login, but fx cannot save a session that has already expired.
       const granted = { refreshToken: "cli-refresh-token", accessToken: "cli-login-token", issuerUrl: issuer.issuerUrl };
       expectKeptUnsavedLogin(home, granted);
@@ -11315,16 +11315,16 @@ describe("fx login and teams", () => {
     const env = {
       ...NO_GATEWAY_AUTH,
       HOME: home,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_OAUTH_CLIENT_ID: "test-client",
-      FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_OAUTH_CLIENT_ID: "test-client",
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
     };
     try {
       const first = await runFx(["login"], { env });
       expect(first.code).toBe(1);
       expect(issuer.revocations).toEqual([]);
-      const kept = join(home, ".fx", "auth-revocations.json");
+      const kept = join(home, ".junket", "auth-revocations.json");
       expect(readFileSync(kept, "utf8")).toContain("cli-refresh-token");
 
       // Stopped logins in a row would otherwise fill the record and drop the oldest unrevoked.
@@ -11349,11 +11349,11 @@ describe("fx login and teams", () => {
         env: {
           ...NO_GATEWAY_AUTH,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_OAUTH_CLIENT_ID: "test-client",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          FX_TRACE_LOG: trace,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_OAUTH_CLIENT_ID: "test-client",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_TRACE_LOG: trace,
         },
       });
       expect(r.code).toBe(1);
@@ -11377,17 +11377,17 @@ describe("fx login and teams", () => {
     });
     try {
       writeSeededFxAuth(home, "team_old", issuer.issuerUrl);
-      const authPath = join(home, ".fx", "auth.json");
+      const authPath = join(home, ".junket", "auth.json");
       const before = readFileSync(authPath, "utf8");
       const r = await runFx(["login"], {
         env: {
           ...NO_GATEWAY_AUTH,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_OAUTH_CLIENT_ID: "test-client",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_OAUTH_CLIENT_ID: "test-client",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
         },
       });
       expect(r.code).toBe(1);
@@ -11407,16 +11407,16 @@ describe("fx login and teams", () => {
     const env = {
       ...NO_GATEWAY_AUTH,
       HOME: home,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_OAUTH_CLIENT_ID: "test-client",
-      FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_OAUTH_CLIENT_ID: "test-client",
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
     };
     try {
       const login = await runFx(["login"], { env });
       expect(login.code).toBe(0);
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
       settings.provider = "google";
       settings.experimental = { google: true };
@@ -11448,16 +11448,16 @@ describe("fx login and teams", () => {
     const env = {
       ...NO_GATEWAY_AUTH,
       HOME: home,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_OAUTH_CLIENT_ID: "test-client",
-      FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_OAUTH_CLIENT_ID: "test-client",
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
     };
     try {
       const login = await runFx(["login"], { env });
       expect(login.code, `stdout: ${login.stdout}\nstderr: ${login.stderr}`).toBe(0);
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
       settings.provider = "google";
       settings.experimental = { google: true };
@@ -11501,11 +11501,11 @@ describe("fx login and teams", () => {
           AI_GATEWAY_API_KEY: "fake-ask-model-id-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const askA = await runFx(["ask", "--json", "--no-save", "--model", modelA, "Which model are you?"], {
           cwd: workspace,
@@ -11583,11 +11583,11 @@ describe("fx ask --json recovery", () => {
             AI_GATEWAY_API_KEY: "fake-cf-a-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_MODEL: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: undefined,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
           const res = await runFx(["ask", "--json", "--no-save", "blocked 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
           expect(res.code).toBe(1);
@@ -11624,11 +11624,11 @@ describe("fx ask --json recovery", () => {
             AI_GATEWAY_API_KEY: "fake-cf-b-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_MODEL: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: undefined,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
           const res = await runFx(["ask", "--json", "--no-save", "partial 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
           expect(res.code).toBe(1);
@@ -11677,11 +11677,11 @@ describe("fx ask --json recovery", () => {
             AI_GATEWAY_API_KEY: "fake-cf-c-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_MODEL: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: undefined,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
           const res = await runFx(["ask", "--json", "--no-save", "partial then recovered"], { cwd: workspace, env, timeoutMs: TIMEOUT });
           expect(res.code, res.stderr).toBe(0);
@@ -11726,11 +11726,11 @@ describe("fx ask --json recovery", () => {
           AI_GATEWAY_API_KEY: "fake-unsafe-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(["ask", "--json", "--no-save", "unsafe reconciliation"], { cwd: workspace, env, timeoutMs: TIMEOUT });
         expect(res.code).toBe(1);
@@ -11776,11 +11776,11 @@ describe("fx ask --json recovery", () => {
           AI_GATEWAY_API_KEY: "fake-http-400-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(["ask", "--json", "--no-save", "http 400"], { cwd: workspace, env, timeoutMs: TIMEOUT });
         expect(res.code).toBe(1);
@@ -11824,11 +11824,11 @@ describe("fx ask --json recovery", () => {
           AI_GATEWAY_API_KEY: "fake-cf-empty-last-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(["ask", "--json", "--no-save", "restarted then empty"], { cwd: workspace, env, timeoutMs: TIMEOUT });
         expect(res.code).toBe(1);
@@ -11893,11 +11893,11 @@ describe("fx ask --json recovery", () => {
           AI_GATEWAY_API_KEY: "fake-cf-then-400-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(["ask", "--json", "--no-save", "restarted then http 400"], { cwd: workspace, env, timeoutMs: TIMEOUT });
         expect(res.code).toBe(1);
@@ -11957,11 +11957,11 @@ describe("cli: ask stream events", () => {
           AI_GATEWAY_API_KEY: "fake-ask-stream-events-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
 
         const streamed = await runFx(
@@ -12083,19 +12083,19 @@ describe("cli: ask stream events", () => {
         ]),
       ]);
       const proc = Bun.spawn(
-        [FX_BIN, "ask", "--stream-events", "--full-access", "--model", FAKE_GATEWAY_MODEL, "Run sleep 10"],
+        [JUNKET_BIN, "ask", "--stream-events", "--full-access", "--model", FAKE_GATEWAY_MODEL, "Run sleep 10"],
         {
           cwd: workspace,
           env: fxChildEnv({
             AI_GATEWAY_API_KEY: "fake-ask-sigterm-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_MODEL: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            FX_TRACE_LOG: tracePath,
+            JUNKET_MODEL: undefined,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TRACE_LOG: tracePath,
           }),
           stdout: "pipe",
           stderr: "pipe",
@@ -12160,8 +12160,8 @@ describe("cli: ask stream events", () => {
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_MODEL: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_MODEL: undefined,
+          JUNKET_DISABLE_KEYCHAIN: "1",
         };
 
         // Usage error (--unknown-flag) exits 2 with stderr diagnostic and stream result line.
@@ -12254,23 +12254,23 @@ describe("cli: ask stream events", () => {
             ...fxChildEnv({
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-head-key",
-              FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_TRACE_LOG: tracePath,
-              FX_ERR_PATH: errPath,
-              FX_STATUS_PATH: statusPath,
-              FX_HEAD_OUT: headOutPath,
-              FX_HEAD_DONE: headDonePath,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_ERR_PATH: errPath,
+              JUNKET_STATUS_PATH: statusPath,
+              JUNKET_HEAD_OUT: headOutPath,
+              JUNKET_HEAD_DONE: headDonePath,
             }),
           };
           const proc = Bun.spawn(
             [
               "sh",
               "-c",
-              '("$0" "$@" 2>"$FX_ERR_PATH"; echo $? > "$FX_STATUS_PATH") | (head -n 1 > "$FX_HEAD_OUT"; exec <&-; touch "$FX_HEAD_DONE")',
-              FX_BIN,
+              '("$0" "$@" 2>"$JUNKET_ERR_PATH"; echo $? > "$JUNKET_STATUS_PATH") | (head -n 1 > "$JUNKET_HEAD_OUT"; exec <&-; touch "$JUNKET_HEAD_DONE")',
+              JUNKET_BIN,
               "ask",
               "--stream-events",
               "--no-save",
@@ -12307,21 +12307,21 @@ describe("cli: ask stream events", () => {
             ...fxChildEnv({
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-full-key",
-              FX_MODEL: FAKE_GATEWAY_MODEL,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              FX_TRACE_LOG: tracePath,
-              FX_ERR_PATH: errPath,
-              FX_STATUS_PATH: statusPath,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_ERR_PATH: errPath,
+              JUNKET_STATUS_PATH: statusPath,
             }),
           };
           const proc = Bun.spawn(
             [
               "sh",
               "-c",
-              '"$0" "$@" >/dev/full 2>"$FX_ERR_PATH"; echo $? > "$FX_STATUS_PATH"',
-              FX_BIN,
+              '"$0" "$@" >/dev/full 2>"$JUNKET_ERR_PATH"; echo $? > "$JUNKET_STATUS_PATH"',
+              JUNKET_BIN,
               "ask",
               "--stream-events",
               "--no-save",
@@ -12354,7 +12354,7 @@ describe("cli: ask stream events", () => {
       const home = createIsolatedTestHome();
       try {
         const res = await runFx(["ask", "--system", "--stream-events"], {
-          env: { FX_HOME: home },
+          env: { JUNKET_HOME: home },
           timeoutMs: TIMEOUT,
         });
         expect(res.code).toBe(2);
@@ -12417,10 +12417,10 @@ describe("cli: ask stream events", () => {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(
           ["ask", "--stream-events", "--no-save", "--full-access", "--model", FAKE_GATEWAY_MODEL, "paths"],
@@ -12495,10 +12495,10 @@ describe("cli: ask stream events", () => {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(
           ["ask", "--stream-events", "--no-save", "--full-access", "--model", FAKE_GATEWAY_MODEL, "paths"],
@@ -12550,10 +12550,10 @@ describe("cli: ask stream events", () => {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const res = await runFx(
           ["ask", "--stream-events", "--no-save", "--auto", "--model", FAKE_GATEWAY_MODEL, "Read notes.txt."],
@@ -12607,10 +12607,10 @@ describe("cli: ask stream events", () => {
             AI_GATEWAY_API_KEY: "test-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
           const flag = mode === "stream" ? "--stream-events" : "--json";
           const res = await runFx(
@@ -12681,10 +12681,10 @@ describe("cli: ask stream events", () => {
             AI_GATEWAY_API_KEY: "test-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
           const flag = mode === "stream" ? "--stream-events" : "--json";
           const res = await runFx(
@@ -12731,11 +12731,11 @@ describe("cli: ask stream events", () => {
         const env = fxChildEnv({
           HOME: home,
           AI_GATEWAY_API_KEY: "test-key",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_TRACE_STDERR: "1",
-          FX_TRACE_SCOPES: "cli_ask,core",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TRACE_STDERR: "1",
+          JUNKET_TRACE_SCOPES: "cli_ask,core",
           LLVM_PROFILE_FILE: join(home, "limited-%p.profraw"),
         });
         const pyScript = [
@@ -12755,7 +12755,7 @@ describe("cli: ask stream events", () => {
             pyScript,
             outPath,
             errPath,
-            FX_BIN,
+            JUNKET_BIN,
             "ask",
             "--stream-events",
             "--no-save",
@@ -12788,7 +12788,7 @@ describe("cli: ask stream events", () => {
         const home = createIsolatedTestHome();
         try {
           const res = await runFx(["ask", "--model", "--json"], {
-            env: { FX_HOME: home },
+            env: { JUNKET_HOME: home },
             timeoutMs: TIMEOUT,
           });
           expect(res.code).toBe(2);
@@ -12825,10 +12825,10 @@ describe("cli: ask stream events", () => {
               AI_GATEWAY_API_KEY: "test-key",
               VERCEL_OIDC_TOKEN: undefined,
               HOME: home,
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
             };
             const args = ["ask", "--stream-events", "--no-save", "--full-access", "--model", FAKE_GATEWAY_MODEL];
             if (quiet) args.push("--quiet");
@@ -12867,9 +12867,9 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
     const record = join(dir, "stdin-eio.record");
     const trace = join(home, "trace.log");
     const wireLog = join(home, "mcp-wire.jsonl");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -12877,10 +12877,10 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
             command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs")],
             enabled: true,
             environment: {
-              FX_MCP_WIRE_LOG: wireLog,
-              FX_MCP_PID_PATH: join(home, "mcp.pid"),
-              FX_MCP_MODE: "mrtr_input_required",
-              FX_MCP_COMPACT_FIELD: JSON.stringify({
+              JUNKET_MCP_WIRE_LOG: wireLog,
+              JUNKET_MCP_PID_PATH: join(home, "mcp.pid"),
+              JUNKET_MCP_MODE: "mrtr_input_required",
+              JUNKET_MCP_COMPACT_FIELD: JSON.stringify({
                 type: "string",
                 title: "Team",
                 oneOf: [
@@ -12888,7 +12888,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
                   { const: "ops", title: "Operations" },
                 ],
               }),
-              FX_STDIN_EIO_ARM: "/nonexistent-fx-mcp-eio",
+              JUNKET_STDIN_EIO_ARM: "/nonexistent-fx-mcp-eio",
               LD_PRELOAD: "",
             },
           },
@@ -12912,25 +12912,25 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
       const errTtyPath = readFileSync(join(dir, "holder-err", "tty"), "utf8").trim();
-      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --auto --no-save "Choose the team." 0<"$2" 1>"$3" 2>"$3"', "sh", FX_BIN, ttyPath, errTtyPath], {
+      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --auto --no-save "Choose the team." 0<"$2" 1>"$3" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errTtyPath], {
         cwd: home,
         env: fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
+          JUNKET_HOME: join(home, ".junket"),
           AI_GATEWAY_API_KEY: "mcp-eio-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "auto",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           LD_PRELOAD: library,
-          FX_STDIN_EIO_ARM: arm,
-          FX_STDIN_EIO_RECORD: record,
-          FX_TRACE_LOG: trace,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_STDIN_EIO_ARM: arm,
+          JUNKET_STDIN_EIO_RECORD: record,
+          JUNKET_TRACE_LOG: trace,
+          JUNKET_TRACE_SCOPES: "mcp",
         }),
         stdin: "ignore",
         stdout: "ignore",
@@ -12972,9 +12972,9 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
     const record = join(dir, "stdin-eio.record");
     const trace = join(home, "trace.log");
     const serverLog = join(home, "elicit-2025.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           elicit2025: {
@@ -12982,9 +12982,9 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
             command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-elicit-2025-stdio.mjs")],
             enabled: true,
             environment: {
-              FX_MCP_ELICIT_LOG: serverLog,
-              FX_MCP_ELICIT_SLOW_MS: "30000",
-              FX_STDIN_EIO_ARM: "/nonexistent-fx-mcp-eio",
+              JUNKET_MCP_ELICIT_LOG: serverLog,
+              JUNKET_MCP_ELICIT_SLOW_MS: "30000",
+              JUNKET_STDIN_EIO_ARM: "/nonexistent-fx-mcp-eio",
               LD_PRELOAD: "",
             },
           },
@@ -13008,25 +13008,25 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
       const errTtyPath = readFileSync(join(dir, "holder-err", "tty"), "utf8").trim();
       const started = Date.now();
-      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --auto --no-save "Run ask_twice." 0<"$2" 1>"$3" 2>"$3"', "sh", FX_BIN, ttyPath, errTtyPath], {
+      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --auto --no-save "Run ask_twice." 0<"$2" 1>"$3" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errTtyPath], {
         cwd: home,
         env: fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
+          JUNKET_HOME: join(home, ".junket"),
           AI_GATEWAY_API_KEY: "mcp-elicit2025-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "auto",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           LD_PRELOAD: library,
-          FX_STDIN_EIO_ARM: arm,
-          FX_STDIN_EIO_RECORD: record,
-          FX_TRACE_LOG: trace,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_STDIN_EIO_ARM: arm,
+          JUNKET_STDIN_EIO_RECORD: record,
+          JUNKET_TRACE_LOG: trace,
+          JUNKET_TRACE_SCOPES: "mcp",
         }),
         stdin: "ignore",
         stdout: "ignore",
@@ -13069,7 +13069,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask on 
 describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx mcp call on a revoked terminal, Linux", () => {
   test.each([
     ["a read error", {}, "readv-eio"],
-    ["end of input", { FX_STDIN_HANGUP_EOF: "1" }, "readv-eof"],
+    ["end of input", { JUNKET_STDIN_HANGUP_EOF: "1" }, "readv-eof"],
   ])("fx mcp call with its arguments on stdin revoked as %s ends quietly with 129 and sends no call", async (_how, mode, recorded) => {
     const home = realpathSync(createIsolatedTestHome());
     const dir = join(home, "pty");
@@ -13091,18 +13091,18 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx mcp cal
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
-      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" mcp call mcp_fixture_echo - 0<"$2" 2>"$3"', "sh", FX_BIN, ttyPath, errPath], {
+      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" mcp call mcp_fixture_echo - 0<"$2" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errPath], {
         cwd: home,
         env: fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_MCP_CALL_SOCKET: bridgePath,
+          JUNKET_HOME: join(home, ".junket"),
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_MCP_CALL_SOCKET: bridgePath,
           ...mode,
           LD_PRELOAD: library,
-          FX_STDIN_EIO_ARM: arm,
-          FX_STDIN_EIO_RECORD: record,
+          JUNKET_STDIN_EIO_ARM: arm,
+          JUNKET_STDIN_EIO_RECORD: record,
         }),
         stdin: "ignore",
         stdout: "pipe",
@@ -13152,22 +13152,22 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("fx ask pro
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
-      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --no-save 0<"$2" 2>"$3"', "sh", FX_BIN, ttyPath, errPath], {
+      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --no-save 0<"$2" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errPath], {
         cwd: home,
         env: fxChildEnv({
           HOME: home,
-          FX_HOME: join(home, ".fx"),
+          JUNKET_HOME: join(home, ".junket"),
           AI_GATEWAY_API_KEY: "stdin-eio-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           LD_PRELOAD: library,
-          FX_STDIN_EIO_ARM: arm,
-          FX_STDIN_EIO_RECORD: record,
+          JUNKET_STDIN_EIO_ARM: arm,
+          JUNKET_STDIN_EIO_RECORD: record,
         }),
         stdin: "ignore",
         stdout: "pipe",
@@ -13231,7 +13231,7 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
       const errTtyPath = readFileSync(join(dir, "holder-err", "tty"), "utf8").trim();
-      const fx = Bun.spawn(["/bin/sh", "-c", `exec "$1" ask --full-access ${askArgs} 0<"$2" 1>"$3" 2>"$3"`, "sh", FX_BIN, ttyPath, errTtyPath], {
+      const fx = Bun.spawn(["/bin/sh", "-c", `exec "$1" ask --full-access ${askArgs} 0<"$2" 1>"$3" 2>"$3"`, "sh", JUNKET_BIN, ttyPath, errTtyPath], {
         cwd: workspace,
         env,
         stdin: "ignore",
@@ -13293,10 +13293,10 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     spawnSync("git", ["init", "-q"], { cwd: workspace });
     spawnSync("git", ["add", "a.txt"], { cwd: workspace });
     spawnSync("git", ["-c", "user.name=fx", "-c", "user.email=fx@example.com", "commit", "-q", "-m", "initial"], { cwd: workspace });
-    mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: true } }));
+    mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: true } }));
     writeFileSync(
-      join(home, ".fx", "sandbox", "config.json"),
+      join(home, ".junket", "sandbox", "config.json"),
       JSON.stringify({
         rules: [
           { command: "echo isolated-one", runner: "isolated" },
@@ -13313,17 +13313,17 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         ...setup.env,
       });
       const run = await askThenHangUp(home, workspace, env, COPY_QUESTION, gateway);
@@ -13342,9 +13342,9 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
 
   test("a hang-up at an MCP question of a shell command's fx mcp call ends the turn with 129", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -13352,10 +13352,10 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
             command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs")],
             enabled: true,
             environment: {
-              FX_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
-              FX_MCP_PID_PATH: join(home, "mcp.pid"),
-              FX_MCP_MODE: "mrtr_input_required",
-              FX_MCP_COMPACT_FIELD: JSON.stringify({
+              JUNKET_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
+              JUNKET_MCP_PID_PATH: join(home, "mcp.pid"),
+              JUNKET_MCP_MODE: "mrtr_input_required",
+              JUNKET_MCP_COMPACT_FIELD: JSON.stringify({
                 type: "string",
                 title: "Team",
                 oneOf: [
@@ -13370,22 +13370,22 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
       }),
     );
     const command =
-      `"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > out1.txt; echo "call1_exit=$?"; ` +
-      `"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"again"}' > out2.txt; echo "call2_exit=$?"`;
+      `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > out1.txt; echo "call1_exit=$?"; ` +
+      `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"again"}' > out2.txt; echo "call2_exit=$?"`;
     const gateway = startFakeGateway([fakeGatewayToolCall("run_call", "shell", { action: "run", command }), fakeGatewayFinalText("FU2_DONE\n")]);
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const run = await askThenHangUp(home, home, env, MCP_QUESTION, gateway);
       expect(run.timedOut).toBe(false);
@@ -13403,11 +13403,11 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
   // The MCP call is held until after the hang-up, so the question would come only after the terminal is gone.
   test("a hang-up while an MCP call is out ends fx ask with 129 before its question, and asks nothing", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     const started = join(home, "mcp-call-started");
     const release = join(home, "mcp-call-release");
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -13415,10 +13415,10 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
             command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs")],
             enabled: true,
             environment: {
-              FX_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
-              FX_MCP_PID_PATH: join(home, "mcp.pid"),
-              FX_MCP_MODE: "mrtr_input_required",
-              FX_MCP_COMPACT_FIELD: JSON.stringify({
+              JUNKET_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
+              JUNKET_MCP_PID_PATH: join(home, "mcp.pid"),
+              JUNKET_MCP_MODE: "mrtr_input_required",
+              JUNKET_MCP_COMPACT_FIELD: JSON.stringify({
                 type: "string",
                 title: "Team",
                 oneOf: [
@@ -13426,8 +13426,8 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
                   { const: "ops", title: "Operations" },
                 ],
               }),
-              FX_MCP_CALL_STARTED_PATH: started,
-              FX_MCP_CALL_RELEASE_PATH: release,
+              JUNKET_MCP_CALL_STARTED_PATH: started,
+              JUNKET_MCP_CALL_RELEASE_PATH: release,
               LD_PRELOAD: "",
             },
           },
@@ -13442,16 +13442,16 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const run = await askThenHangUp(home, home, env, MCP_QUESTION, gateway, '--no-save "Run it."', undefined, undefined, {
         started,
@@ -13482,8 +13482,8 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const workspace = join(home, "work");
       mkdirSync(workspace);
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ permission_mode: "ask", sandbox: "none" }));
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ permission_mode: "ask", sandbox: "none" }));
       const marker = join(workspace, "must-not-run.txt");
       const dir = join(home, "pty");
       mkdirSync(join(dir, "holder"), { recursive: true });
@@ -13508,21 +13508,21 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
       const stderrPath = join(dir, "stderr.txt");
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
       fx = Bun.spawn(
-        ["/bin/sh", "-c", 'bin="$1"; tty="$2"; out="$3"; err="$4"; shift 4; exec "$bin" ask "$@" 0<"$tty" 1>"$out" 2>"$err"', "sh", FX_BIN, ttyPath, stdoutPath, stderrPath, ...args],
+        ["/bin/sh", "-c", 'bin="$1"; tty="$2"; out="$3"; err="$4"; shift 4; exec "$bin" ask "$@" 0<"$tty" 1>"$out" 2>"$err"', "sh", JUNKET_BIN, ttyPath, stdoutPath, stderrPath, ...args],
         {
           cwd: workspace,
           env: fxChildEnv({
             HOME: home,
-            FX_HOME: join(home, ".fx"),
+            JUNKET_HOME: join(home, ".junket"),
             AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_SOUND: "0",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_SOUND: "0",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           }),
           stdin: "ignore",
           stdout: "ignore",
@@ -13574,9 +13574,9 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
 
   test("a hang-up at an MCP question of a subagent's fx mcp call ends a saved fx ask with 129", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -13584,10 +13584,10 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
             command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs")],
             enabled: true,
             environment: {
-              FX_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
-              FX_MCP_PID_PATH: join(home, "mcp.pid"),
-              FX_MCP_MODE: "mrtr_input_required",
-              FX_MCP_COMPACT_FIELD: JSON.stringify({
+              JUNKET_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
+              JUNKET_MCP_PID_PATH: join(home, "mcp.pid"),
+              JUNKET_MCP_MODE: "mrtr_input_required",
+              JUNKET_MCP_COMPACT_FIELD: JSON.stringify({
                 type: "string",
                 title: "Team",
                 oneOf: [
@@ -13601,7 +13601,7 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
         },
       }),
     );
-    const subagentCommand = `"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
+    const subagentCommand = `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
     const bodies: string[] = [];
     let mainRequests = 0;
     let subagentRequests = 0;
@@ -13620,16 +13620,16 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       // A saved session (no --no-save) has a subagent host: its child's hang-up must end the ask too.
       const run = await askThenHangUp(home, home, env, MCP_QUESTION, { requests: bodies, stop: () => gateway.stop() }, '"Spawn worker."');
@@ -13650,9 +13650,9 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
   // reports the command's end to the terminal presenter, which the ask must free only after that join.
   test("a hang-up at an MCP question ends a saved fx ask while a sibling subagent still runs a shell command, with 129", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -13660,10 +13660,10 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
             command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs")],
             enabled: true,
             environment: {
-              FX_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
-              FX_MCP_PID_PATH: join(home, "mcp.pid"),
-              FX_MCP_MODE: "mrtr_input_required",
-              FX_MCP_COMPACT_FIELD: JSON.stringify({
+              JUNKET_MCP_WIRE_LOG: join(home, "mcp-wire.jsonl"),
+              JUNKET_MCP_PID_PATH: join(home, "mcp.pid"),
+              JUNKET_MCP_MODE: "mrtr_input_required",
+              JUNKET_MCP_COMPACT_FIELD: JSON.stringify({
                 type: "string",
                 title: "Team",
                 oneOf: [
@@ -13678,7 +13678,7 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
       }),
     );
     const siblingStarted = join(home, "sibling-started");
-    const askerCommand = `"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
+    const askerCommand = `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
     const sleeperCommand = `touch '${siblingStarted}'; sleep 60`;
     const bodies: string[] = [];
     const gateway = startDynamicFakeGateway((body: string) => {
@@ -13700,16 +13700,16 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const run = await askThenHangUp(
         home,
@@ -13736,15 +13736,15 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
   // the asker's hang-up joins it. The tool never answers on its own, so progress flows until the teardown cancels it.
   test("a hang-up at an MCP question ends a saved fx ask while a sibling's MCP call streams progress, with 129", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     const fixture = (mode: string, environment: Record<string, string>) => ({
       type: "local",
       command: [process.execPath, join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs")],
       enabled: true,
       environment: {
-        FX_MCP_WIRE_LOG: join(home, `mcp-wire-${mode}.jsonl`),
-        FX_MCP_PID_PATH: join(home, `mcp-${mode}.pid`),
-        FX_MCP_MODE: mode,
+        JUNKET_MCP_WIRE_LOG: join(home, `mcp-wire-${mode}.jsonl`),
+        JUNKET_MCP_PID_PATH: join(home, `mcp-${mode}.pid`),
+        JUNKET_MCP_MODE: mode,
         ...environment,
         LD_PRELOAD: "",
       },
@@ -13753,11 +13753,11 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     const tickerGate = join(home, "ticker-gate");
     const traceLog = join(home, "trace.log");
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: fixture("mrtr_input_required", {
-            FX_MCP_COMPACT_FIELD: JSON.stringify({
+            JUNKET_MCP_COMPACT_FIELD: JSON.stringify({
               type: "string",
               title: "Team",
               oneOf: [
@@ -13766,11 +13766,11 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
               ],
             }),
           }),
-          ticker: fixture("progress_forever", { FX_MCP_FOREVER_STARTED_PATH: tickerStarted, FX_MCP_FOREVER_GATE_PATH: tickerGate }),
+          ticker: fixture("progress_forever", { JUNKET_MCP_FOREVER_STARTED_PATH: tickerStarted, JUNKET_MCP_FOREVER_GATE_PATH: tickerGate }),
         },
       }),
     );
-    const askerCommand = `"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
+    const askerCommand = `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
     const bodies: string[] = [];
     const gateway = startDynamicFakeGateway((body: string) => {
       bodies.push(body);
@@ -13791,17 +13791,17 @@ describe.skipIf(process.platform !== "linux")("fx ask hang-up ends the turn, Lin
     try {
       const env = fxChildEnv({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_TRACE_LOG: traceLog,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_TRACE_LOG: traceLog,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const run = await askThenHangUp(
         home,

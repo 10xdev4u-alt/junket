@@ -28,11 +28,11 @@ Highest first:
 2. A flag on this command.
 3. An env var.
 4. The profile's entry for this folder, `workspaces["<path>"]`.
-5. The profile, `~/.fx/settings.json`.
+5. The profile, `~/.junket/settings.json`.
 6. The project's `.fx.json`, project-safe keys only.
 7. The built-in default.
 
-Run flags and env vars never save; setter commands do (see Flags). Every effective value reports its layer: `fx config list --show-origin` shows each file value and, last, each documented `FX_*` setting override that is set, as `env:FX_NAME`.
+Run flags and env vars never save; setter commands do (see Flags). Every effective value reports its layer: `fx config list --show-origin` shows each file value and, last, each documented `FX_*` setting override that is set, as `env:JUNKET_NAME`.
 
 ## Commands
 
@@ -62,10 +62,10 @@ SKILL.md has the shape, the choice between a subcommand and a flag, and the grou
 - Every key goes in the settings list, `src/core/config/settings_keys.zig`, marked `.profile` or `.project_safe`, with its kind, a one-line description, and its allowed values or bounds. A project file that sets a `.profile` key is ignored with a warning. `fx doctor` reports keys missing from the list, with the closest known one. A retired key stays listed as `.retired`, so it is ignored without a report, and an older form that fx still reads gets `superseded_by`.
 - `fx config schema` builds the JSON Schema for `settings.json`, and `--project` the one for `.fx.json`, from that list. When the schema output changes, refresh the copies fx.sh serves at `https://fx.sh/schemas/settings.json` and `https://fx.sh/schemas/fx.json`.
 - Scope words are `--global` (the profile), `--workspace` (this folder's entry in the profile), and `--project` only for commands that write a committed file, such as `fx mcp` with `.mcp.json`. [decided-names.md](decided-names.md) lists the older words that still work.
-- `fx config` works like `git config`. `list` shows the values set in each layer as `key=value` with dotted keys, lowest precedence first, and `--show-origin` names each value's layer. `get <key>` prints the value a run uses, defaults included. `set` and `unset` change plain preferences in `~/.fx/settings.json` and print one line that names the key, the value, and the file.
+- `fx config` works like `git config`. `list` shows the values set in each layer as `key=value` with dotted keys, lowest precedence first, and `--show-origin` names each value's layer. `get <key>` prints the value a run uses, defaults included. `set` and `unset` change plain preferences in `~/.junket/settings.json` and print one line that names the key, the value, and the file.
 - `fx config` refuses the security and account keys and points to the command that owns each, because an agent can run `fx config` through its shell tool and must not change `permission_mode` or `review_model` that way. It never writes committed files and never handles credentials.
 - Unknown keys are ignored at startup, reported by `fx doctor` and `fx config list`, and rejected by `fx config get` and `set`.
-- Data that fx writes for itself, such as `~/.fx/sessions/`, is state, never a setting.
+- Data that fx writes for itself, such as `~/.junket/sessions/`, is state, never a setting.
 
 ## Env vars
 
@@ -73,20 +73,20 @@ Each env var has one job and that job's namespace:
 
 | Job | Namespace | Example |
 |---|---|---|
-| Override a setting for one process | `FX_<SETTING>`, same name and values as the setting | `FX_MODEL` |
+| Override a setting for one process | `FX_<SETTING>`, same name and values as the setting | `JUNKET_MODEL` |
 | CI credentials | The provider's own name | `AI_GATEWAY_API_KEY` |
-| Location of fx's home | `FX_HOME` | `FX_HOME=/tmp/fx-test` |
-| Integration with the surroundings | `FX_<INTEGRATION>` | `FX_HERDR=0`, `FX_NO_OPEN_BROWSER=1` |
-| Diagnostics | `FX_TRACE*`, `FX_RECORD*`, `FX_DEBUG_*` | `FX_TRACE=1` |
-| Test hooks | `FX_TEST_*` | Every test hook uses it, and nothing else does |
+| Location of fx's home | `JUNKET_HOME` | `JUNKET_HOME=/tmp/fx-test` |
+| Integration with the surroundings | `FX_<INTEGRATION>` | `JUNKET_HERDR=0`, `JUNKET_NO_OPEN_BROWSER=1` |
+| Diagnostics | `JUNKET_TRACE*`, `JUNKET_RECORD*`, `JUNKET_DEBUG_*` | `JUNKET_TRACE=1` |
+| Test hooks | `JUNKET_TEST_*` | Every test hook uses it, and nothing else does |
 | Unix standards | As defined | `NO_COLOR`, `TERM`, `HOME` |
 
 - A setting gets a named env override only when CI jobs or wrapper scripts need it for a whole process tree. For one `fx ask` request, `--config key=value` overrides any key `fx config set` takes, with the same checks. Like `git -c`, it is the top settings layer: it beats every settings file, while dedicated flags and `FX_*` variables still beat it. It repeats, the last value for a key wins, and it never saves. Interactive sessions don't take it; they change settings with `/settings` and slash commands.
-- An override uses the setting's name: `collapse_tool_calls` becomes `FX_COLLAPSE_TOOL_CALLS`, never an invented short name.
+- An override uses the setting's name: `collapse_tool_calls` becomes `JUNKET_COLLAPSE_TOOL_CALLS`, never an invented short name.
 - No unprefixed names except Unix standards and the variables of third-party integrations, which are listed under `external_env` in `scripts/cli_shape_registry.json`.
 - Every `FX_*` name in `src/` is registered in `scripts/cli_shape_registry.json` with its job and stability, and the ones documented on fx.sh are `stable`. CI's shape check fails on an unregistered or stale name, and on an override that `fx config list` reports but that isn't `stable`.
 - An env var shapes context. It never changes what a command does.
-- `FX_HOME` is an absolute path that replaces `~/.fx` for everything fx keeps there; the OS keychain stays shared. It can't be the home folder itself, because fx keeps its folder private. Help text still says `~/.fx`.
+- `JUNKET_HOME` is an absolute path that replaces `~/.junket` for everything fx keeps there; the OS keychain stays shared. It can't be the home folder itself, because fx keeps its folder private. Help text still says `~/.junket`.
 - Respect `NO_COLOR` and `TERM=dumb` on every output path; `NO_COLOR` counts only when it is not empty. Help and `fx ask` drop color for either. The interactive session drops color for `NO_COLOR`, and refuses `TERM=dumb` with a message that points to `fx ask`.
 
 ## Slash commands

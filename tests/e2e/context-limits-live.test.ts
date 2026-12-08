@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HAS_API_KEY, runFx } from "../evals/eval-helpers";
 
-const LIVE_ENABLED = process.env.FX_E2E_REAL_API === "1";
+const LIVE_ENABLED = process.env.JUNKET_E2E_REAL_API === "1";
 const TIMEOUT = 180_000;
 const MODEL = "openai/gpt-5";
 
@@ -22,10 +22,10 @@ describe.skipIf(!LIVE_ENABLED || !HAS_API_KEY)("live source context limits", () 
         "live-context-probe",
       );
       const tracePath = join(root, "trace.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(skillDirectory, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({
           model: MODEL,
           context_limits: { skill_description_bytes: 16 },
@@ -59,12 +59,12 @@ describe.skipIf(!LIVE_ENABLED || !HAS_API_KEY)("live source context limits", () 
             cwd: workspace,
             env: {
               HOME: home,
-              FX_MODEL: MODEL,
-              FX_GATEWAY_BASE_URL: undefined,
-              FX_GATEWAY_CHAT_URL: undefined,
-              FX_TEST_GATEWAY_CHAT_URL: undefined,
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "agent,gateway,stream",
+              JUNKET_MODEL: MODEL,
+              JUNKET_GATEWAY_BASE_URL: undefined,
+              JUNKET_GATEWAY_CHAT_URL: undefined,
+              JUNKET_TEST_GATEWAY_CHAT_URL: undefined,
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "agent,gateway,stream",
             },
             timeoutMs: TIMEOUT,
           },

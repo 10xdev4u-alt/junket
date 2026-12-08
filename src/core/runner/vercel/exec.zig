@@ -759,7 +759,7 @@ test "the exec request carries the wrapper, the stamp, the folder, R, only the s
     var out_stderr: std.Io.Writer.Allocating = .init(arena);
     const sinks: Sinks = .{ .stdout = &out_stdout.writer, .stderr = &out_stderr.writer };
 
-    const env = [_]Pair{.{ .name = "FX_SET", .value = "yes" }};
+    const env = [_]Pair{.{ .name = "JUNKET_SET", .value = "yes" }};
     var request = testRequest(&env);
     request.timeout_ms = 5_000;
     request.grace_ms = 1_000;
@@ -771,7 +771,7 @@ test "the exec request carries the wrapper, the stamp, the folder, R, only the s
     try testing.expect(std.mem.find(u8, body, "\"command\":\"bash\"") != null);
     try testing.expect(std.mem.find(u8, body, "\"cwd\":\"/w/repo\"") != null);
     try testing.expect(std.mem.find(u8, body, "\"/w/repo/.git/fx-stamp-run1\",\"/w/repo/app\",\"echo hi\"") != null);
-    try testing.expect(std.mem.find(u8, body, "\"env\":{\"FX_SET\":\"yes\"}") != null);
+    try testing.expect(std.mem.find(u8, body, "\"env\":{\"JUNKET_SET\":\"yes\"}") != null);
     try testing.expect(std.mem.find(u8, body, "\"wait\":true,\"logs\":true,\"timeout\":6000") != null);
     try testing.expectEqual(@as(usize, 1), server.servedCount());
 }

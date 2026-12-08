@@ -86,10 +86,10 @@ function git(cwd: string, home: string, args: string[]) {
 }
 
 function makeRepo(dir: string, home: string, name: string) {
-  mkdirSync(join(dir, ".fx", "skills", `${name}-skill`), { recursive: true });
+  mkdirSync(join(dir, ".junket", "skills", `${name}-skill`), { recursive: true });
   writeFileSync(join(dir, "AGENTS.md"), `# ${name} rules\n\nKeep changes small in ${name}.\n`);
   writeFileSync(
-    join(dir, ".fx", "skills", `${name}-skill`, "SKILL.md"),
+    join(dir, ".junket", "skills", `${name}-skill`, "SKILL.md"),
     `---\nname: ${name}-skill\ndescription: Fixture skill for ${name}.\n---\nFollow the ${name} fixture steps.\n`,
   );
   writeFileSync(join(dir, "README.md"), `${name} readme\n`);
@@ -184,11 +184,11 @@ export async function collectObservations(ctx: RunContext): Promise<Capture> {
     const env = testEnvironment({
       HOME: fixtureHome,
       AI_GATEWAY_API_KEY: "fake-prompt-cache-key",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_MODEL: ctx.model,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_MODEL: ctx.model,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     });
     const argv = [binary, "ask", "--full-access", "--json", "--", plan.prompt];
     log("fx_spawn", { session: plan.session, worktree: plan.worktree, cwd: paths[plan.worktree], argv });
@@ -338,11 +338,11 @@ export async function collectMidSession(ctx: RunContext, events?: readonly MidSe
       const env = testEnvironment({
         HOME: fixtureHome,
         AI_GATEWAY_API_KEY: "fake-prompt-cache-key",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_MODEL: ctx.model,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_MODEL: ctx.model,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       const resume = index === 0 ? [] : ["--resume", "last"];
       const access = turn.defaultAccess ? [] : ["--full-access"];

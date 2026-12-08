@@ -15,7 +15,7 @@ const types = @import("../shared/types.zig");
 const Allocator = std.mem.Allocator;
 
 pub const Override = struct {
-    /// The variable, such as `FX_MAX_AGENT_STEPS`.
+    /// The variable, such as `JUNKET_MAX_AGENT_STEPS`.
     variable: []const u8,
     /// The dotted setting it overrides, such as `max_agent_steps`.
     key: []const u8,
@@ -23,7 +23,7 @@ pub const Override = struct {
     value: std.json.Value,
 };
 
-/// `FX_SOUND` is a preset for the whole `sound` group.
+/// `JUNKET_SOUND` is a preset for the whole `sound` group.
 pub const SoundPreset = enum {
     /// Every sound off.
     off,
@@ -33,7 +33,7 @@ pub const SoundPreset = enum {
     max,
 };
 
-/// The preset `FX_SOUND` names: `max`, or `0`, `false`, or `off` for off.
+/// The preset `JUNKET_SOUND` names: `max`, or `0`, `false`, or `off` for off.
 /// Any other non-blank value turns sounds on.
 pub fn soundPreset(raw: []const u8) ?SoundPreset {
     const trimmed = std.mem.trim(u8, raw, " \t\r\n");
@@ -45,7 +45,7 @@ pub fn soundPreset(raw: []const u8) ?SoundPreset {
     return if (off) .off else .on;
 }
 
-/// True when a test switch such as `FX_TEST_SKIP_ONBOARDING` is set to a
+/// True when a test switch such as `JUNKET_TEST_SKIP_ONBOARDING` is set to a
 /// non-blank value other than `0` or `false` (any case), after trimming
 /// spaces, tabs, CR and LF.
 pub fn testSwitchOn(raw: ?[]const u8) bool {
@@ -57,7 +57,7 @@ pub fn testSwitchOn(raw: ?[]const u8) bool {
 
 /// Every documented `FX_*` setting override set in this process, in a fixed
 /// order, with the value fx uses. A value fx ignores or rejects, such as
-/// `FX_MAX_AGENT_STEPS=many`, is left out. `FX_MODEL` overrides the model of
+/// `JUNKET_MAX_AGENT_STEPS=many`, is left out. `JUNKET_MODEL` overrides the model of
 /// `provider`, the provider fx would use without it. Everything, including
 /// the returned slice, is allocated with `arena`.
 pub fn collect(arena: Allocator, provider: model_provider.ProviderId) ![]Override {
@@ -68,72 +68,72 @@ pub fn collect(arena: Allocator, provider: model_provider.ProviderId) ![]Overrid
     if (config_runtime.providerEnvOverride()) |raw| {
         if (model_provider.parse(std.mem.trim(u8, raw, " \t\r\n"))) |parsed| {
             model_provider_id = parsed;
-            try list.append(arena, .{ .variable = "FX_PROVIDER", .key = "provider", .value = .{ .string = try arena.dupe(u8, parsed.label()) } });
+            try list.append(arena, .{ .variable = "JUNKET_PROVIDER", .key = "provider", .value = .{ .string = try arena.dupe(u8, parsed.label()) } });
         }
     }
     if (config_runtime.modelEnvOverride()) |model| {
         const key = try std.mem.concat(arena, u8, &.{ "models.", model_provider.NameKey.fromProvider(model_provider_id).label() });
-        try list.append(arena, .{ .variable = "FX_MODEL", .key = key, .value = .{ .string = model } });
+        try list.append(arena, .{ .variable = "JUNKET_MODEL", .key = key, .value = .{ .string = model } });
     }
     if (config_runtime.ultrafastModeEnvOverride() catch null) |enabled| {
-        try list.append(arena, .{ .variable = "FX_ULTRAFAST", .key = "ultrafast_mode", .value = .{ .bool = enabled } });
+        try list.append(arena, .{ .variable = "JUNKET_ULTRAFAST", .key = "ultrafast_mode", .value = .{ .bool = enabled } });
     }
-    if (getenv("FX_REVIEW_MODEL")) |raw| {
+    if (getenv("JUNKET_REVIEW_MODEL")) |raw| {
         const trimmed = std.mem.trim(u8, raw, " \t\r\n");
         if (trimmed.len > 0) {
             if (settings_store.validateModel(trimmed)) |_| {
-                try list.append(arena, .{ .variable = "FX_REVIEW_MODEL", .key = "review_model", .value = .{ .string = trimmed } });
+                try list.append(arena, .{ .variable = "JUNKET_REVIEW_MODEL", .key = "review_model", .value = .{ .string = trimmed } });
             } else |_| {}
         }
     }
-    if (getenv("FX_PROVIDER_ORDER")) |raw| {
+    if (getenv("JUNKET_PROVIDER_ORDER")) |raw| {
         switch (config_runtime.parseProviderOrderList(arena, raw)) {
             .ok => |maybe_order| if (maybe_order) |order| {
                 var array: std.json.Array = .init(arena);
                 for (order) |slug| try array.append(.{ .string = slug });
-                try list.append(arena, .{ .variable = "FX_PROVIDER_ORDER", .key = "provider_order", .value = .{ .array = array } });
+                try list.append(arena, .{ .variable = "JUNKET_PROVIDER_ORDER", .key = "provider_order", .value = .{ .array = array } });
             },
             .invalid => {},
         }
     }
-    if (getenv("FX_PROVIDER_STRICT")) |raw| {
+    if (getenv("JUNKET_PROVIDER_STRICT")) |raw| {
         if (config_runtime.parseEnvBool(std.mem.trim(u8, raw, " \t\r\n"))) |strict| {
-            try list.append(arena, .{ .variable = "FX_PROVIDER_STRICT", .key = "provider_strict", .value = .{ .bool = strict } });
+            try list.append(arena, .{ .variable = "JUNKET_PROVIDER_STRICT", .key = "provider_strict", .value = .{ .bool = strict } });
         }
     }
-    if (getenv("FX_PERMISSION_MODE")) |raw| {
+    if (getenv("JUNKET_PERMISSION_MODE")) |raw| {
         if (types.PermissionMode.parse(raw)) |mode| {
-            try list.append(arena, .{ .variable = "FX_PERMISSION_MODE", .key = "permission_mode", .value = .{ .string = mode.label() } });
+            try list.append(arena, .{ .variable = "JUNKET_PERMISSION_MODE", .key = "permission_mode", .value = .{ .string = mode.label() } });
         }
     }
-    if (agent_steps.parseMaxAgentSteps(getenv("FX_MAX_AGENT_STEPS"))) |steps| {
+    if (agent_steps.parseMaxAgentSteps(getenv("JUNKET_MAX_AGENT_STEPS"))) |steps| {
         // fx accepts any usize, which can exceed a JSON integer.
         const value: std.json.Value = if (std.math.cast(i64, steps)) |fits|
             .{ .integer = fits }
         else
             .{ .number_string = try fmt_rt.allocPrint(arena, "{d}", .{steps}) };
-        try list.append(arena, .{ .variable = "FX_MAX_AGENT_STEPS", .key = "max_agent_steps", .value = value });
+        try list.append(arena, .{ .variable = "JUNKET_MAX_AGENT_STEPS", .key = "max_agent_steps", .value = value });
     }
-    if (compactor.parsePercent(getenv("FX_AUTO_COMPACT_PERCENT"))) |percent| {
-        try list.append(arena, .{ .variable = "FX_AUTO_COMPACT_PERCENT", .key = "auto_compact_percent", .value = .{ .integer = percent } });
+    if (compactor.parsePercent(getenv("JUNKET_AUTO_COMPACT_PERCENT"))) |percent| {
+        try list.append(arena, .{ .variable = "JUNKET_AUTO_COMPACT_PERCENT", .key = "auto_compact_percent", .value = .{ .integer = percent } });
     }
-    if (getenv("FX_THEME")) |raw| {
-        if (raw.len > 0) try list.append(arena, .{ .variable = "FX_THEME", .key = "theme", .value = .{ .string = raw } });
+    if (getenv("JUNKET_THEME")) |raw| {
+        if (raw.len > 0) try list.append(arena, .{ .variable = "JUNKET_THEME", .key = "theme", .value = .{ .string = raw } });
     }
-    if (getenv("FX_SOUND")) |raw| {
+    if (getenv("JUNKET_SOUND")) |raw| {
         if (soundPreset(raw)) |preset| {
             const values = [_]struct { key: []const u8, on: bool }{
                 .{ .key = "sound.turn_end", .on = preset != .off },
                 .{ .key = "sound.attention_required", .on = preset != .off },
                 .{ .key = "sound.max", .on = preset == .max },
             };
-            for (values) |entry| try list.append(arena, .{ .variable = "FX_SOUND", .key = entry.key, .value = .{ .bool = entry.on } });
+            for (values) |entry| try list.append(arena, .{ .variable = "JUNKET_SOUND", .key = entry.key, .value = .{ .bool = entry.on } });
         }
     }
     return list.toOwnedSlice(arena);
 }
 
-test "FX_SOUND presets read the words fx accepts" {
+test "JUNKET_SOUND presets read the words fx accepts" {
     try std.testing.expectEqual(SoundPreset.max, soundPreset(" MAX\n").?);
     try std.testing.expectEqual(SoundPreset.off, soundPreset("0").?);
     try std.testing.expectEqual(SoundPreset.off, soundPreset("Off").?);
@@ -172,26 +172,26 @@ test "collect shows each set override as the setting fx uses, and skips ignored 
     var env: std.process.Environ.Map = .init(std.testing.allocator);
     defer env.deinit();
     for ([_][2][]const u8{
-        .{ "FX_PROVIDER", "codex" },
-        .{ "FX_MODEL", " gpt-test " },
-        .{ "FX_MAX_AGENT_STEPS", "12" },
+        .{ "JUNKET_PROVIDER", "codex" },
+        .{ "JUNKET_MODEL", " gpt-test " },
+        .{ "JUNKET_MAX_AGENT_STEPS", "12" },
         // Out of range, so fx ignores it.
-        .{ "FX_AUTO_COMPACT_PERCENT", "5" },
-        .{ "FX_PERMISSION_MODE", "yolo" },
-        .{ "FX_SOUND", "max" },
+        .{ "JUNKET_AUTO_COMPACT_PERCENT", "5" },
+        .{ "JUNKET_PERMISSION_MODE", "yolo" },
+        .{ "JUNKET_SOUND", "max" },
     }) |entry| try env.put(entry[0], entry[1]);
     io_mod.setEnvironMap(&env);
     defer io_mod.setEnvironMap(restore);
 
     const found = try collect(arena.allocator(), .gateway);
     const expected = [_]struct { variable: []const u8, key: []const u8 }{
-        .{ .variable = "FX_PROVIDER", .key = "provider" },
-        .{ .variable = "FX_MODEL", .key = "models.codex" },
-        .{ .variable = "FX_PERMISSION_MODE", .key = "permission_mode" },
-        .{ .variable = "FX_MAX_AGENT_STEPS", .key = "max_agent_steps" },
-        .{ .variable = "FX_SOUND", .key = "sound.turn_end" },
-        .{ .variable = "FX_SOUND", .key = "sound.attention_required" },
-        .{ .variable = "FX_SOUND", .key = "sound.max" },
+        .{ .variable = "JUNKET_PROVIDER", .key = "provider" },
+        .{ .variable = "JUNKET_MODEL", .key = "models.codex" },
+        .{ .variable = "JUNKET_PERMISSION_MODE", .key = "permission_mode" },
+        .{ .variable = "JUNKET_MAX_AGENT_STEPS", .key = "max_agent_steps" },
+        .{ .variable = "JUNKET_SOUND", .key = "sound.turn_end" },
+        .{ .variable = "JUNKET_SOUND", .key = "sound.attention_required" },
+        .{ .variable = "JUNKET_SOUND", .key = "sound.max" },
     };
     try std.testing.expectEqual(expected.len, found.len);
     for (expected, found) |want, got| {

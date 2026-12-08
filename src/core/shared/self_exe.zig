@@ -26,7 +26,7 @@ pub fn pathForPeerReexec(alloc: Allocator) ![]u8 {
     return productionPathForPeerReexec(alloc);
 }
 
-/// The path every program and hook that fx starts gets as `FX_BIN`, so it
+/// The path every program and hook that fx starts gets as `JUNKET_BIN`, so it
 /// reaches this same build: `pathForPeerReexec`, resolved on first use and
 /// kept for the life of the process. Null when fx cannot name its own
 /// executable, and on WASI, which starts no programs.

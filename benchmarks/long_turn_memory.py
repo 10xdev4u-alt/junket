@@ -35,11 +35,11 @@ def main():
     root = Path(args.output).resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     home, workspace = root / "home", root / "workspace"
-    (home / ".fx").mkdir(parents=True, mode=0o700)
+    (home / ".junket").mkdir(parents=True, mode=0o700)
     workspace.mkdir()
     # Background title generation would consume one fixture response and shift
     # the step accounting, so the fixture profile keeps titles off.
-    (home / ".fx/settings.json").write_text(json.dumps({"provider": "gateway", "model": "openai/gpt-5.5", "max_agent_steps": 0, "session_titles": False}))
+    (home / ".junket/settings.json").write_text(json.dumps({"provider": "gateway", "model": "openai/gpt-5.5", "max_agent_steps": 0, "session_titles": False}))
     count = 0
     request_bytes = 0
 
@@ -80,7 +80,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("FX_", "OPENAI_", "GROK_", "XAI_", "AI_GATEWAY_", "VERCEL_"))}
     base_url = f"http://127.0.0.1:{server.server_port}"
-    env.update(HOME=str(home), AI_GATEWAY_API_KEY="fixture-key", FX_GATEWAY_BASE_URL=base_url, FX_TEST_GATEWAY_CHAT_URL=base_url + "/chat", FX_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models", FX_MODEL="openai/gpt-5.5", FX_MAX_AGENT_STEPS="0")
+    env.update(HOME=str(home), AI_GATEWAY_API_KEY="fixture-key", JUNKET_GATEWAY_BASE_URL=base_url, JUNKET_TEST_GATEWAY_CHAT_URL=base_url + "/chat", JUNKET_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models", JUNKET_MODEL="openai/gpt-5.5", JUNKET_MAX_AGENT_STEPS="0")
 
     def limits():
         resource.setrlimit(resource.RLIMIT_AS, (args.limit_mib * 1024**2,) * 2)
@@ -106,7 +106,7 @@ def main():
     server.shutdown()
     # What the session kept: its log and blobs, and each step's tool result.
     retained = {"session_bytes": 0, "tool_output_bytes": 0, "tool_steps": 0}
-    for log in (home / ".fx/sessions/v2").glob("*/log.jsonl"):
+    for log in (home / ".junket/sessions/v2").glob("*/log.jsonl"):
         retained["session_bytes"] += sum(path.stat().st_size for path in log.parent.rglob("*") if path.is_file())
         result_count = 0
         output_bytes = 0

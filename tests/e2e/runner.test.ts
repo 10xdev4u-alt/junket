@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, runFx } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -92,7 +92,7 @@ const E2_STOP = "runner is not accepted for stop.";
 const E3_SHELL = "shell applies only to local runs";
 const E3_RELOAD = "reload applies only to local runs";
 const E3_PROFILE = "profile applies only to local runs";
-const E12 = `${REFUSAL_PREFIX}a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.fx/sandbox/config.json.`;
+const E12 = `${REFUSAL_PREFIX}a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.junket/sandbox/config.json.`;
 
 type ShellSchema = { properties: Record<string, unknown>; required: string[] };
 type Gateway = ReturnType<typeof startFakeGateway>;
@@ -122,8 +122,8 @@ function createDir(): string {
 function createProfile(sandboxOn: boolean): Profile {
   const home = createDir();
   const workspace = createDir();
-  mkdirSync(join(home, ".fx"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
+  mkdirSync(join(home, ".junket"), { recursive: true });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
   return { home, workspace };
 }
 
@@ -133,14 +133,14 @@ function gatewayEnv(home: string, gateway: Gateway): Record<string, string | und
     AI_GATEWAY_API_KEY: "fake-runner-key",
     VERCEL_OIDC_TOKEN: undefined,
     VERCEL_TOKEN: undefined,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "auto",
-    FX_SOUND: "0",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
 }
 
@@ -250,7 +250,7 @@ async function tuiShellSchema(runnerOn: boolean): Promise<ShellSchema> {
   const gateway = startFakeGateway([fakeGatewayFinalText("Schema checked.\n"), fakeGatewayFinalText("Schema checked.\n")]);
   gateways.push(gateway);
   const session = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: workspace,
     env: gatewayEnv(home, gateway),
     width: 112,
@@ -319,20 +319,20 @@ async function withSandboxFixture(
     mkdirSync(join(root, "real-home"));
     symlinkSync(join(root, "real-home"), home);
   }
-  mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
+  mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
   mkdirSync(repo);
   writeFileSync(join(repo, "a.txt"), "hello\n");
   git(repo, ["init", "-q"]);
   git(repo, ["add", "a.txt"]);
   git(repo, ["commit", "-q", "-m", "initial"]);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
   const defaultRemote = active.remoteFor(fakeTeam, { id: fakeTeam.projects[0]!.id, name: "fx-sandbox" });
   const configBody = {
     rules: [],
     remote: defaultRemote,
     ...config(repo),
   } as Record<string, unknown>;
-  writeFileSync(join(home, ".fx", "sandbox", "config.json"), JSON.stringify(configBody));
+  writeFileSync(join(home, ".junket", "sandbox", "config.json"), JSON.stringify(configBody));
   const remoteSection = configBody.remote as Record<string, string> | undefined;
   if (remoteSection?.user_id && remoteSection.team_id && remoteSection.project_id) {
     seedConsent(home, remoteSection.user_id, repo, remoteSection.team_id, remoteSection.project_id);
@@ -475,7 +475,7 @@ describe("ACP advertises the shell runner field only with sandbox execution on",
     const { home, workspace } = createProfile(true);
     const gateway = startFakeGateway([fakeGatewayFinalText("Schema checked.\n"), fakeGatewayFinalText("Schema checked.\n")]);
     gateways.push(gateway);
-    const proc = spawn(FX_BIN, ["acp"], { cwd: workspace, env: gatewayEnv(home, gateway), stdio: ["pipe", "pipe", "pipe"] });
+    const proc = spawn(JUNKET_BIN, ["acp"], { cwd: workspace, env: gatewayEnv(home, gateway), stdio: ["pipe", "pipe", "pipe"] });
     children.push(proc);
     const client = acpClient(proc);
     await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
@@ -880,11 +880,11 @@ async function withSetup(
 }
 
 function sandboxConfigText(fixture: Fixture): string {
-  return readFileSync(join(fixture.home, ".fx", "sandbox", "config.json"), "utf8");
+  return readFileSync(join(fixture.home, ".junket", "sandbox", "config.json"), "utf8");
 }
 
 function consentFilePath(home: string, userId: string, repoRoot: string): string {
-  return join(realpathSync(home), ".fx", "sandbox", "state", repoKeyFor(userId, repoRoot), "consent.json");
+  return join(realpathSync(home), ".junket", "sandbox", "state", repoKeyFor(userId, repoRoot), "consent.json");
 }
 
 function expectRemoteWritten(fixture: Fixture, team: SetupTeam, project: SetupProject, userId: string) {
@@ -949,12 +949,12 @@ async function acpRun(
   const merged = {
     ...gatewayEnv(fixture.home, fixture.gateway),
     ...fixture.setup.env,
-    FX_PERMISSION_MODE: options.permissionMode ?? "full-access",
+    JUNKET_PERMISSION_MODE: options.permissionMode ?? "full-access",
     PATH: process.env.PATH,
     ...options.env,
   };
   for (const [key, value] of Object.entries(merged)) if (value !== undefined) env[key] = value;
-  const proc = spawn(FX_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(JUNKET_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
   children.push(proc);
   const pending = new Map<number, (message: any) => void>();
   const elicitations: AcpElicitation[] = [];
@@ -1063,12 +1063,12 @@ async function acpLoadUpdates(fixture: Fixture, sessionId: string): Promise<Arra
   const merged = {
     ...gatewayEnv(fixture.home, fixture.gateway),
     ...fixture.setup.env,
-    FX_PERMISSION_MODE: "full-access",
+    JUNKET_PERMISSION_MODE: "full-access",
     PATH: process.env.PATH,
   };
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(merged)) if (value !== undefined) env[key] = value;
-  const proc = spawn(FX_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(JUNKET_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
   children.push(proc);
   const received: Array<Record<string, any>> = [];
   const waiting = new Map<number, () => void>();
@@ -1164,8 +1164,8 @@ describe("FXC-2596: a hostile sandbox config or provider refusal shows plain tex
       input: { command: "echo hostile-config" },
       config: () => ({ rules: [{ command: "echo hostile*", runner: "sandbox" }] }),
       homeName: 'bad\x1b[31m\x07\n"cfg',
-      encoded: "bad&#x1b;[31m&#x07;&#x0a;&quot;cfg/.fx/sandbox/config.json",
-      plain: 'bad\\x1b[31m\\x07\\x0a"cfg/.fx/sandbox/config.json',
+      encoded: "bad&#x1b;[31m&#x07;&#x0a;&quot;cfg/.junket/sandbox/config.json",
+      plain: 'bad\\x1b[31m\\x07\\x0a"cfg/.junket/sandbox/config.json',
     });
   }, TIMEOUT * 3);
 
@@ -1396,7 +1396,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         shellCall({ command: "echo cfg", runner: "remote" }),
         async (fixture) => {
           const broken = '{"provider_args": [';
-          writeFileSync(join(fixture.home, ".fx", "sandbox", "config.json"), broken);
+          writeFileSync(join(fixture.home, ".junket", "sandbox", "config.json"), broken);
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           expect(sandboxConfigText(fixture)).toBe(broken);
           expect(existsSync(consentFilePath(fixture.home, fakeUser.id, fixture.workspace))).toBe(false);
@@ -1488,7 +1488,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
           async (fixture) => {
             writeCliLoginAndTeam(fixture.home, { currentTeam: fakeTeam.id });
             writeFileSync(
-              join(fixture.home, ".fx", "settings.json"),
+              join(fixture.home, ".junket", "settings.json"),
               JSON.stringify({ experimental: { sandbox_execution: true }, sandbox_team: fakeSecondTeam.slug }),
             );
             const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
@@ -1510,14 +1510,14 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         shellCall({ command: "echo missing-proj", runner: "remote" }),
         async (fixture) => {
           writeFileSync(
-            join(fixture.home, ".fx", "settings.json"),
+            join(fixture.home, ".junket", "settings.json"),
             JSON.stringify({ experimental: { sandbox_execution: true }, sandbox_project: "does-not-exist" }),
           );
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           expect(run.elicitations).toEqual([]);
           const texts = toolTexts(fixture.gateway);
           expect(texts).toContain("does-not-exist");
-          expect(texts).toContain(`${realpathSync(FX_BIN)} config set sandbox_project <name>`);
+          expect(texts).toContain(`${realpathSync(JUNKET_BIN)} config set sandbox_project <name>`);
           expect(setup.api.log.filter((entry) => entry.route === "createProject")).toEqual([]);
           expect(execEvents(fixture)).toEqual([]);
         },
@@ -1632,7 +1632,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
 
           // Destination change in repo A asks again.
           writeFileSync(
-            join(fixture.home, ".fx", "settings.json"),
+            join(fixture.home, ".junket", "settings.json"),
             JSON.stringify({ experimental: { sandbox_execution: true }, sandbox_team: fakeSecondTeam.slug }),
           );
           const runA2 = await acpRun(fixture, ["Run in A again."], answerCopy("Yes"));
@@ -1756,9 +1756,9 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
                 env: {
                   HOME: fixture.home,
                   AI_GATEWAY_API_KEY: "fake-gateway-key",
-                  FX_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
-                  FX_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
-                  FX_MODEL: "openai/gpt-5",
+                  JUNKET_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
+                  JUNKET_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
+                  JUNKET_MODEL: "openai/gpt-5",
                 },
               },
             );
@@ -1848,7 +1848,7 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
             timeoutMs: TIMEOUT,
             env: {
               ...gatewayEnv(fixture.home, fixture.gateway),
-              FX_TEST_VERCEL_API_URL: setup.api.url,
+              JUNKET_TEST_VERCEL_API_URL: setup.api.url,
               XDG_DATA_HOME: undefined,
             },
           });
@@ -1883,7 +1883,7 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
             timeoutMs: TIMEOUT,
             env: {
               ...gatewayEnv(fixture.home, fixture.gateway),
-              FX_TEST_VERCEL_API_URL: setup.api.url,
+              JUNKET_TEST_VERCEL_API_URL: setup.api.url,
               XDG_DATA_HOME: undefined,
             },
           });
@@ -1911,7 +1911,7 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
             timeoutMs: TIMEOUT,
             env: {
               ...gatewayEnv(fixture.home, fixture.gateway),
-              FX_TEST_VERCEL_API_URL: "http://example.com:9",
+              JUNKET_TEST_VERCEL_API_URL: "http://example.com:9",
             },
           });
           expect(result.code).toBe(0);
@@ -1930,8 +1930,8 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
   test("E10: a sub-agent's remote call with no remote is refused, and the fake sees no request", async () => {
     await withSetup({}, async (setup) => {
       const { home, workspace } = createProfile(true);
-      mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
-      writeFileSync(join(home, ".fx", "sandbox", "config.json"), JSON.stringify({ rules: [] }));
+      mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
+      writeFileSync(join(home, ".junket", "sandbox", "config.json"), JSON.stringify({ rules: [] }));
       const childBodies: string[] = [];
       const gateway = startDynamicFakeGateway((body) => {
         if (body.includes("call-sub")) return fakeGatewayFinalText("delegated\n");
@@ -2031,7 +2031,7 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
       await withSandboxFixture(
         [fakeGatewayToolCall("call-1", "shell", { command: "echo fresh-profile", runner: "remote" }), fakeGatewayFinalText("done\n")],
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
           expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
@@ -2116,9 +2116,9 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
       await withSandboxFixture(
         shellCall({ command: "printf 'fresh-tmux\\n'", runner: "remote" }),
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const session = await TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} ask --permission-mode full-access "Run it."`,
+            cmd: `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access "Run it."`,
             cwd: fixture.workspace,
             width: 200,
             env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env },
@@ -2149,12 +2149,12 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
           fakeGatewayFinalText("Second done.\n"),
         ],
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
@@ -2190,16 +2190,16 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
           }
           if (body.includes("config-set-call")) return fakeGatewayFinalText("Team set to fx-second-team.\n");
           return fakeGatewayToolCall("config-set-call", "shell", {
-            command: `${shellQuote(FX_BIN)} config set sandbox_team ${fakeSecondTeam.slug}`,
+            command: `${shellQuote(JUNKET_BIN)} config set sandbox_team ${fakeSecondTeam.slug}`,
           });
         },
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
@@ -2229,7 +2229,7 @@ describe("remote setup in a terminal (AC-25)", () => {
         shellCall({ command: "printf 'tui%s\\n' ok-42", runner: "remote" }),
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} ask --permission-mode full-access "Run it."`,
+            cmd: `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access "Run it."`,
             cwd: fixture.workspace,
             width: 200,
             env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env },
@@ -2267,7 +2267,7 @@ describe("remote setup in a terminal (AC-25)", () => {
           },
         ],
         async (fixture) => {
-          const script = `${shellQuote(FX_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+          const script = `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
           const cmd = `/bin/sh -c ${shellQuote(script)}`;
           const session = await TmuxSession.create({
             cmd,
@@ -2331,7 +2331,7 @@ describe("remote setup in a terminal (AC-25)", () => {
         ],
         async (fixture) => {
           const width = 80;
-          const script = `${shellQuote(FX_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+          const script = `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
           const cmd = `/bin/sh -c ${shellQuote(script)}`;
           const session = await TmuxSession.create({
             cmd,
@@ -2392,7 +2392,7 @@ describe("remote setup in a terminal (AC-25)", () => {
         ],
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} ask --no-save --permission-mode full-access "Run two commands."`,
+            cmd: `${shellQuote(JUNKET_BIN)} ask --no-save --permission-mode full-access "Run two commands."`,
             cwd: fixture.workspace,
             env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env },
           });
@@ -2421,7 +2421,7 @@ describe("the built-in runner process: command line, contract and login (block 5
     flags: string[] = [],
     mode = "remote",
     repo = "/Users/example/repo",
-    state = `/Users/example/.fx/sandbox/state/${REPO_KEY}`,
+    state = `/Users/example/.junket/sandbox/state/${REPO_KEY}`,
   ) => [
     "__fx_runner__",
     "run",
@@ -2456,7 +2456,7 @@ describe("the built-in runner process: command line, contract and login (block 5
 
   function runRunner(env: Record<string, string>, args: string[]) {
     const home = createDir();
-    const result = Bun.spawnSync([FX_BIN, ...args], {
+    const result = Bun.spawnSync([JUNKET_BIN, ...args], {
       cwd: home,
       env: { PATH: process.env.PATH ?? "", HOME: home, ...env },
       stdout: "pipe",
@@ -2469,7 +2469,7 @@ describe("the built-in runner process: command line, contract and login (block 5
   function runRunnerAsync(env: Record<string, string>, args: string[]): Promise<{ code: number | null; stderr: string }> {
     const home = createDir();
     return new Promise((resolve, reject) => {
-      const child = spawn(FX_BIN, args, {
+      const child = spawn(JUNKET_BIN, args, {
         cwd: home,
         env: { PATH: process.env.PATH ?? "", HOME: home, ...env },
         stdio: ["ignore", "pipe", "pipe"],
@@ -2690,7 +2690,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       command,
     ];
     const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, ...runner.env };
-    const child = spawn(FX_BIN, args, { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(JUNKET_BIN, args, { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
     children.push(child);
     const result = new Promise<RunnerResult>((resolve, reject) => {
       let stdout = "";
@@ -4030,7 +4030,7 @@ describe("a placed run's result through the host: the runner's lines pass throug
 // `fx ask` as a person runs it in a terminal: its exit code is printed on a line of its
 // own, and the pane stays after fx exits, so the scrollback can be read at the end.
 function askInTerminal(): string {
-  const script = `${shellQuote(FX_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+  const script = `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
   return `/bin/sh -c ${shellQuote(script)}`;
 }
 
@@ -4043,10 +4043,10 @@ describe("the notice of a shell run reaches the person in the TUI and in plain f
       shellCall({ command: "uname -s", runner: "remote" }),
       async (fixture) => {
         const session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: fixture.workspace,
           width: 200,
-          env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, FX_PERMISSION_MODE: "full-access" },
+          env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, JUNKET_PERMISSION_MODE: "full-access" },
         });
         sessions.push(session);
         await session.waitForComposer(TIMEOUT);
@@ -4120,10 +4120,10 @@ describe("shell rows and group headers name non-local runners (D8)", () => {
         ],
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
@@ -4157,10 +4157,10 @@ describe("shell rows and group headers name non-local runners (D8)", () => {
         ],
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);

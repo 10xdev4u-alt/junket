@@ -170,7 +170,7 @@ pub fn Runtime(comptime App: type) type {
             model: ?[]const u8 = null,
             effort: ?types.ReasoningEffort = null,
             /// `model` or `effort` came from the launch profile rather than
-            /// `--model`, `--effort`, or `FX_MODEL`. The first instance starts
+            /// `--model`, `--effort`, or `JUNKET_MODEL`. The first instance starts
             /// with them, but later instances don't inherit them as the
             /// process's choice, so `/launch <profile>` applies its own.
             model_from_profile: bool = false,
@@ -503,7 +503,7 @@ pub fn Runtime(comptime App: type) type {
                 }
             }
             if (comptime @hasField(App, "terminal_input_runtime") and @hasField(App, "terminal")) {
-                // Own theme protocol bytes even under FX_THEME; probing stays gated.
+                // Own theme protocol bytes even under JUNKET_THEME; probing stays gated.
                 app.terminal_input_runtime.terminal_theme_monitor.start();
                 if (startup.theme_monitor_enabled) {
                     app.terminal.enableThemeNotifications() catch |err| {
@@ -1397,8 +1397,8 @@ test "app_bootstrap_runtime watches the startup theme's files from what startup 
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/mytheme.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#00FF00\"}}" });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/mytheme.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#00FF00\"}}" });
     const home = try shared_io.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
     var env = std.process.Environ.Map.init(alloc);

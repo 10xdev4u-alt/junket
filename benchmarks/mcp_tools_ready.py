@@ -117,7 +117,7 @@ def kill_process_group(proc):
 def run_one(binary, server_count, fixture_path, runtime_bin, keep_trace=False, timeout_s=PROC_TIMEOUT_S, base_dir="/tmp"):
     # Use a short path under /tmp by default because Unix domain socket paths are limited to 103 bytes on macOS.
     root = Path(tempfile.mkdtemp(prefix="fx-mcp-ready-", dir=os.fspath(base_dir)))
-    fx_home = root / "home" / ".fx"
+    fx_home = root / "home" / ".junket"
     server = None
     proc = None
     succeeded = False
@@ -143,9 +143,9 @@ def run_one(binary, server_count, fixture_path, runtime_bin, keep_trace=False, t
                 "args": [str(fixture_path)],
                 "enabled": True,
                 "environment": {
-                    "FX_MCP_WIRE_LOG": str(wire_path),
-                    "FX_MCP_PID_PATH": str(pid_path),
-                    "FX_MCP_MODE": "normal",
+                    "JUNKET_MCP_WIRE_LOG": str(wire_path),
+                    "JUNKET_MCP_PID_PATH": str(pid_path),
+                    "JUNKET_MCP_MODE": "normal",
                 },
             }
         (fx_home / "mcp.json").write_text(json.dumps({"mcp": mcp_servers}))
@@ -205,17 +205,17 @@ def run_one(binary, server_count, fixture_path, runtime_bin, keep_trace=False, t
         env.update(
             HOME=str(home),
             AI_GATEWAY_API_KEY="fixture-key",
-            FX_GATEWAY_BASE_URL=base_url,
-            FX_GATEWAY_CHAT_URL=base_url + "/chat",
-            FX_TEST_GATEWAY_CHAT_URL=base_url + "/chat",
-            FX_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models",
-            FX_MODEL="openai/gpt-5",
-            FX_MAX_AGENT_STEPS="0",
-            FX_DISABLE_KEYCHAIN="1",
-            FX_SOUND="0",
-            FX_PERMISSION_MODE="auto",
-            FX_TRACE_LOG=str(trace_path),
-            FX_TRACE_SCOPES="mcp,mcp-owner",
+            JUNKET_GATEWAY_BASE_URL=base_url,
+            JUNKET_GATEWAY_CHAT_URL=base_url + "/chat",
+            JUNKET_TEST_GATEWAY_CHAT_URL=base_url + "/chat",
+            JUNKET_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models",
+            JUNKET_MODEL="openai/gpt-5",
+            JUNKET_MAX_AGENT_STEPS="0",
+            JUNKET_DISABLE_KEYCHAIN="1",
+            JUNKET_SOUND="0",
+            JUNKET_PERMISSION_MODE="auto",
+            JUNKET_TRACE_LOG=str(trace_path),
+            JUNKET_TRACE_SCOPES="mcp,mcp-owner",
         )
 
         t_spawn = time.monotonic()

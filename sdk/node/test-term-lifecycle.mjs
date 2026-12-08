@@ -277,7 +277,7 @@ async function runFailureChild(scenario) {
   };
   const options = {
     backend: "wasm", wasm: await readFile(wasmPath), terminal: host,
-    env: { AI_GATEWAY_API_KEY: "term-lifecycle-key", FX_SOUND: "0" },
+    env: { AI_GATEWAY_API_KEY: "term-lifecycle-key", JUNKET_SOUND: "0" },
     onEvent(event) { events.push({ ...event, requestAborted: requestSignal?.aborted }); },
     fetch: async (_url, init) => {
       requestCount += 1;

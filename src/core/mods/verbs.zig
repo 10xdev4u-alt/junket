@@ -174,7 +174,7 @@ test "a terminal that hung up before the install question ends the verb with 129
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
 
@@ -233,7 +233,7 @@ test "add --yes ends with 129 and installs nothing when stderr reports its termi
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
 
@@ -261,7 +261,7 @@ test "add --yes ends with 129 and installs nothing when stderr reports its termi
 
     try std.testing.expectEqual(output_contracts.terminal_hung_up_exit_code, code);
     try std.testing.expect(std.mem.find(u8, out_w.written(), "Installed") == null);
-    try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(io_mod.getIo(), "home/.fx/mods/plain", .{}));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(io_mod.getIo(), "home/.junket/mods/plain", .{}));
 }
 
 fn parseVerbToken(token: []const u8) ?Verb {
@@ -1601,7 +1601,7 @@ test "mods verbs exercise cli and shell add preview, list, show, on/off, update,
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
 
@@ -1704,7 +1704,7 @@ test "add and show refuse a mod.json that is a link or named pipe without hangin
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, "home/.fx");
+    try tmp.dir.createDirPath(io, "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
 
@@ -1968,7 +1968,7 @@ test "mods update confirmation paths cover no-tty, tty yes/no, --yes, batch skip
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
 
@@ -2158,7 +2158,7 @@ test "add and update print bad_mcp server path and reason on invalid mod mcp ent
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, ".fx");
+    try tmp.dir.createDirPath(io, ".junket");
     try tmp.dir.createDirPath(io, "alpha");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);

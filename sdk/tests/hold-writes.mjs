@@ -47,7 +47,7 @@ export function holdWrites(durability, held, { landFirst = false, unreported = f
     try {
       return await write();
     } catch (error) {
-      if (unreported && error?.code === "FX_FENCED" && held(entry)) return entry.a;
+      if (unreported && error?.code === "JUNKET_FENCED" && held(entry)) return entry.a;
       throw error;
     } finally {
       done();

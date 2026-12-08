@@ -43,7 +43,7 @@ const sessionStore = {
     const current = records.get(id);
     if (current?.revision !== expectedRevision) {
       const error = new Error("session revision conflict");
-      error.code = "FX_SESSION_REVISION_CONFLICT";
+      error.code = "JUNKET_SESSION_REVISION_CONFLICT";
       throw error;
     }
     const revision = String(nextRevision++);
@@ -98,7 +98,7 @@ async function start(args = []) {
     wasm,
     args,
     terminal: capture.terminal,
-    env: { AI_GATEWAY_API_KEY: "term-session-test-key", FX_THEME: "dark" },
+    env: { AI_GATEWAY_API_KEY: "term-session-test-key", JUNKET_THEME: "dark" },
     fetch: mockFetch,
     sessionStore,
   });

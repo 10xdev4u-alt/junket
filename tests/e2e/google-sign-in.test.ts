@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome as createBareTestHome,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   REPO_ROOT,
   runFx,
@@ -32,13 +32,13 @@ const GOOGLE_ON = { experimental: { google: true } };
 
 function createIsolatedTestHome(_prefix?: string): string {
   const home = createBareTestHome();
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(GOOGLE_ON) + "\n", { mode: 0o600 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(GOOGLE_ON) + "\n", { mode: 0o600 });
   return home;
 }
 
 const HAS_TMUX = tmuxAvailable();
-if (process.env.FX_REQUIRE_TMUX === "1" && !HAS_TMUX) {
+if (process.env.JUNKET_REQUIRE_TMUX === "1" && !HAS_TMUX) {
   throw new Error("tmux is required for google-sign-in.test.ts");
 }
 
@@ -246,13 +246,13 @@ function startFakeGoogleOAuth(options: {
 
   const baseUrl = `http://127.0.0.1:${server.port}`;
   const env: Record<string, string> = {
-    FX_TEST_GOOGLE_AUTH_URL: `${baseUrl}/o/oauth2/v2/auth`,
-    FX_TEST_GOOGLE_TOKEN_URL: `${baseUrl}/token`,
-    FX_TEST_GOOGLE_REVOKE_URL: `${baseUrl}/revoke`,
-    FX_TEST_GOOGLE_CLIENT_ID: CLIENT_ID,
-    FX_TEST_GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
-    FX_NO_OPEN_BROWSER: "1",
-    FX_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_GOOGLE_AUTH_URL: `${baseUrl}/o/oauth2/v2/auth`,
+    JUNKET_TEST_GOOGLE_TOKEN_URL: `${baseUrl}/token`,
+    JUNKET_TEST_GOOGLE_REVOKE_URL: `${baseUrl}/revoke`,
+    JUNKET_TEST_GOOGLE_CLIENT_ID: CLIENT_ID,
+    JUNKET_TEST_GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+    JUNKET_NO_OPEN_BROWSER: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1",
   };
 
   return {
@@ -285,7 +285,7 @@ function spawnFxLoginGoogle(
     if (v === undefined) delete childEnv[k];
     else childEnv[k] = v;
   }
-  const proc = nodeSpawn(FX_BIN, ["login", "google"], {
+  const proc = nodeSpawn(JUNKET_BIN, ["login", "google"], {
     cwd: REPO_ROOT,
     env: childEnv,
     stdio: [options.pipeStdin ? "pipe" : "ignore", "pipe", "pipe"],
@@ -374,7 +374,7 @@ test("fx login google completes via loopback callback, verifies PKCE and code-ha
   expect(google.tokenChecks[0]!.dpopHtm).toBe("POST");
   expect(google.tokenChecks[0]!.dpopHtu).toBe(`${google.baseUrl}/token`);
 
-  const authPath = join(home, ".fx", "google-auth.json");
+  const authPath = join(home, ".junket", "google-auth.json");
   expect(existsSync(authPath)).toBe(true);
   const savedAuth = JSON.parse(readFileSync(authPath, "utf8")) as {
     active_account_sub: string;
@@ -385,7 +385,7 @@ test("fx login google completes via loopback callback, verifies PKCE and code-ha
   expect(savedAuth.accounts["sub-ultra-1"]!.email).toBe("ultra@example.com");
   expect(savedAuth.accounts["sub-ultra-1"]!.refresh_token).toBe("1//fake-refresh-1");
 
-  const settings = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")) as {
+  const settings = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")) as {
     provider: string;
     models: { google: string };
   };
@@ -404,7 +404,7 @@ test("fx login google on access_denied prints Sign-in was canceled. and keeps an
   expect((await fetch(firstUrl, { redirect: "follow" })).status).toBe(200);
   expect((await first.closePromise).code).toBe(0);
 
-  const authPath = join(home, ".fx", "google-auth.json");
+  const authPath = join(home, ".junket", "google-auth.json");
   const savedBefore = readFileSync(authPath, "utf8");
 
   google.setAccessDenied(true);
@@ -442,7 +442,7 @@ test("fx login google refuses a callback with a mismatched state", async () => {
   const result = await closePromise;
   expect(result.code).not.toBe(0);
   expect(google.tokenChecks).toHaveLength(0);
-  expect(existsSync(join(home, ".fx", "google-auth.json"))).toBe(false);
+  expect(existsSync(join(home, ".junket", "google-auth.json"))).toBe(false);
 }, TIMEOUT);
 
 test("fx login google accepts manual paste of the full callback URL on stdin", async () => {
@@ -482,7 +482,7 @@ test("fx logout google --disconnect posts refresh token to /revoke with no DPoP 
   expect((await fetch(await login1.urlPromise, { redirect: "follow" })).status).toBe(200);
   expect((await login1.closePromise).code).toBe(0);
 
-  const authPath = join(home, ".fx", "google-auth.json");
+  const authPath = join(home, ".junket", "google-auth.json");
   expect(existsSync(authPath)).toBe(true);
 
   const disconnectOk = await runFx(["logout", "google", "--disconnect"], {
@@ -508,7 +508,7 @@ test("fx logout google --disconnect posts refresh token to /revoke with no DPoP 
   expect(disconnectQueued.code).toBe(0);
   expect(disconnectQueued.stderr).toContain("https://myaccount.google.com/connections");
   expect(existsSync(authPath)).toBe(false);
-  const revocationsPath = join(home, ".fx", "google-revocations.json");
+  const revocationsPath = join(home, ".junket", "google-revocations.json");
   expect(existsSync(revocationsPath)).toBe(true);
 
   google.setRevokeStatus(200);
@@ -537,7 +537,7 @@ test("fx logout google revokes the Google sign-outs that an earlier disconnect k
     timeoutMs: TIMEOUT,
   });
   expect(disconnect.code).toBe(0);
-  const revocationsPath = join(home, ".fx", "google-revocations.json");
+  const revocationsPath = join(home, ".junket", "google-revocations.json");
   expect(existsSync(revocationsPath)).toBe(true);
   const failedCalls = google.revokeCalls.length;
 
@@ -569,7 +569,7 @@ test("fx logout google --disconnect with no saved session revokes the Google sig
     timeoutMs: TIMEOUT,
   });
   expect(failed.code).toBe(0);
-  const revocationsPath = join(home, ".fx", "google-revocations.json");
+  const revocationsPath = join(home, ".junket", "google-revocations.json");
   expect(existsSync(revocationsPath)).toBe(true);
   const failedCalls = google.revokeCalls.length;
 
@@ -598,15 +598,15 @@ tmuxTest(
     cleanups.push(() => google.stop());
 
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "test-gateway-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         ...google.env,
       },
       stderrPath,
@@ -699,7 +699,7 @@ tmuxTest(
 
     await session.sendText("/logout google --disconnect");
     await session.waitForText("Disconnected your Google Account.", TIMEOUT);
-    expect(existsSync(join(home, ".fx", "google-auth.json"))).toBe(false);
+    expect(existsSync(join(home, ".junket", "google-auth.json"))).toBe(false);
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
@@ -745,7 +745,7 @@ test("fx ask on Google plan route shows daily-limit CLI hints with fx login goog
       cwd: REPO_ROOT,
       env: {
         HOME: home,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       timeoutMs: TIMEOUT,
@@ -824,7 +824,7 @@ test("auto-mode safety review on the Google plan route asks gemini-4-hydrogen wi
       cwd: home,
       env: {
         HOME: home,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       timeoutMs: TIMEOUT,
@@ -887,16 +887,16 @@ tmuxTest(
     expect((await login.closePromise).code).toBe(0);
 
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "test-gateway-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       stderrPath,
@@ -973,16 +973,16 @@ tmuxTest(
     expect((await login.closePromise).code).toBe(0);
 
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "test-gateway-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       stderrPath,
@@ -1025,8 +1025,8 @@ test("fx login google announces provider switch when changing from gateway and s
   const google = startFakeGoogleOAuth({ email: "ultra@example.com", sub: "sub-switch-1" });
   cleanups.push(() => google.stop());
 
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "gateway" }) + "\n", {
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "gateway" }) + "\n", {
     mode: 0o600,
   });
 
@@ -1135,7 +1135,7 @@ type LogEntry = { kind: string; reason?: string };
 /// Every saved root session's log lines. A home with no saved session has
 /// none.
 function rootSessionLogs(home: string): LogEntry[][] {
-  const store = join(home, ".fx", "sessions", "v2");
+  const store = join(home, ".junket", "sessions", "v2");
   if (!existsSync(store)) return [];
   const logs: LogEntry[][] = [];
   for (const name of readdirSync(store)) {
@@ -1216,25 +1216,25 @@ for (const scenario of accountErrorCases) {
         expect((await fetch(await login.urlPromise, { redirect: "follow" })).status).toBe(200);
         expect((await login.closePromise).code).toBe(0);
       } else {
-        mkdirSync(join(home, ".fx"), { recursive: true });
-        writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "google", model: "gemini-4-hydrogen" }));
+        mkdirSync(join(home, ".junket"), { recursive: true });
+        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "google", model: "gemini-4-hydrogen" }));
       }
 
       const launch = async (fxHome: string, args: string, label: string) => {
         const stderrPath = join(fxHome, `stderr-${label}.log`);
         writeFileSync(stderrPath, "");
         const session = await TmuxSession.create({
-          cmd: args ? `${shellQuote(FX_BIN)} ${args}` : shellQuote(FX_BIN),
+          cmd: args ? `${shellQuote(JUNKET_BIN)} ${args}` : shellQuote(JUNKET_BIN),
           env: {
             HOME: fxHome,
             AI_GATEWAY_API_KEY: "test-gateway-key",
             VERCEL_OIDC_TOKEN: undefined,
             GEMINI_API_KEY: scenario.route === "api-key" ? "AIzaSyFakeBadKey123456" : undefined,
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            FX_TEST_GEMINI_BASE_URL: gemini.baseUrl,
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GEMINI_BASE_URL: gemini.baseUrl,
             ...google.env,
           },
           stderrPath,
@@ -1257,7 +1257,7 @@ for (const scenario of accountErrorCases) {
       // The turn ended on the error, so the log has no turn that a later
       // launch calls interrupted or sends again.
       expect(unfinishedTurns(home)).toEqual([]);
-      cpSync(join(home, ".fx"), join(copiedHome, ".fx"), { recursive: true });
+      cpSync(join(home, ".junket"), join(copiedHome, ".junket"), { recursive: true });
       gemini.succeed();
       const sentBefore = gemini.bodies.length;
 

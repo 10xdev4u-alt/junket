@@ -395,7 +395,7 @@ fn saveCancelled(
 fn saveRows(alloc: Allocator, dir: ?io_mod.VerifiedDir, rows: []const Row, previous: ?[]const u8) void {
     const root = dir orelse return;
     // A listing that a test holds to writing nothing must not write this file.
-    if (io_mod.getenv("FX_TEST_FAIL_ON_DURABLE_MUTATION")) |value| {
+    if (io_mod.getenv("JUNKET_TEST_FAIL_ON_DURABLE_MUTATION")) |value| {
         if (std.mem.eql(u8, value, "1")) return;
     }
     // A profile with no v1 sessions gets no file: there is nothing to say,
@@ -951,8 +951,8 @@ test "counting the sessions asks the caller's stop" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/one");
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/two");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/one");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/two");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
     var store = try session_store.Store.initReadOnlyFromHome(alloc, home, "/");
@@ -968,11 +968,11 @@ test "a store holds more sessions than the limit only past it" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/session-0");
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/session-1");
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/session-2");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/session-0");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/session-1");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/session-2");
     {
-        var file = try tmp.dir.createFile(std.testing.io, ".fx/sessions/session-3", .{});
+        var file = try tmp.dir.createFile(std.testing.io, ".junket/sessions/session-3", .{});
         file.close(std.testing.io);
     }
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
@@ -1254,9 +1254,9 @@ test "a listing whose caller already stopped reads nothing" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/one");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/one");
     {
-        var file = try tmp.dir.createFile(std.testing.io, ".fx/sessions/one/session.json", .{});
+        var file = try tmp.dir.createFile(std.testing.io, ".junket/sessions/one/session.json", .{});
         defer file.close(std.testing.io);
         try file.writeStreamingAll(std.testing.io, "{\"schema_version\":2,\"id\":\"one\",\"created_at_ms\":1,\"updated_at_ms\":2,\"workspace_root\":null,\"conversation_language\":\"en\",\"history_len\":1,\"history\":[{\"user\":\"u\",\"assistant\":\"a\"}]}");
     }

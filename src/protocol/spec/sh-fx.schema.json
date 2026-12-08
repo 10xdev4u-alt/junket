@@ -6,17 +6,17 @@
     "MethodName": {
       "description": "The name of an sh.fx method or notification: `_sh.fx/` followed by `<area>/<action>` in snake_case.",
       "type": "string",
-      "pattern": "^_sh\\.fx/[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$"
+      "pattern": "^_sh\\.junket/[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$"
     },
     "CapabilityName": {
       "description": "The name of an sh.fx capability: `sh.fx/` followed by a camelCase name.",
       "type": "string",
-      "pattern": "^sh\\.fx/[a-z][A-Za-z0-9]*$"
+      "pattern": "^sh\\.junket/[a-z][A-Za-z0-9]*$"
     },
     "MetaKey": {
       "description": "An sh.fx key in a `_meta` object: `sh.fx/` followed by a camelCase name.",
       "type": "string",
-      "pattern": "^sh\\.fx/[a-z][A-Za-z0-9]*$"
+      "pattern": "^sh\\.junket/[a-z][A-Za-z0-9]*$"
     },
     "Capability": {
       "description": "The value of an sh.fx capability entry. It stays empty unless the extension defines options. Peers ignore fields they don't know.",
@@ -26,8 +26,8 @@
       "description": "The sh.fx entries that fx lists in `agentCapabilities._meta` of its `initialize` response.",
       "type": "object",
       "propertyNames": {
-        "if": { "pattern": "^sh\\.fx/" },
-        "then": { "pattern": "^sh\\.fx/[a-z][A-Za-z0-9]*$" }
+        "if": { "pattern": "^sh\\.junket/" },
+        "then": { "pattern": "^sh\\.junket/[a-z][A-Za-z0-9]*$" }
       },
       "properties": {
         "sh.fx/promptDelivery": { "$ref": "#/$defs/PromptDeliveryCapability" },
@@ -39,15 +39,15 @@
         "sh.fx/subagentPrompts": { "$ref": "#/$defs/Capability" }
       },
       "patternProperties": {
-        "^sh\\.fx/": { "$ref": "#/$defs/Capability" }
+        "^sh\\.junket/": { "$ref": "#/$defs/Capability" }
       }
     },
     "ClientCapabilitiesMeta": {
       "description": "The sh.fx entries that a client lists in `clientCapabilities._meta` of its `initialize` request.",
       "type": "object",
       "propertyNames": {
-        "if": { "pattern": "^sh\\.fx/" },
-        "then": { "pattern": "^sh\\.fx/[a-z][A-Za-z0-9]*$" }
+        "if": { "pattern": "^sh\\.junket/" },
+        "then": { "pattern": "^sh\\.junket/[a-z][A-Za-z0-9]*$" }
       },
       "properties": {
         "sh.fx/promptDelivery": { "$ref": "#/$defs/Capability" },
@@ -58,7 +58,7 @@
         "sh.fx/subagentPrompts": { "$ref": "#/$defs/Capability" }
       },
       "patternProperties": {
-        "^sh\\.fx/": { "$ref": "#/$defs/Capability" }
+        "^sh\\.junket/": { "$ref": "#/$defs/Capability" }
       }
     },
     "PromptDeliveryCapability": {

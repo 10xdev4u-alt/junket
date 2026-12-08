@@ -221,9 +221,9 @@ async function runTurn(
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(join(workspace, "notes.txt"), "fixture\n");
   try {
     const started = performance.now();
@@ -232,13 +232,13 @@ async function runTurn(
       env: testEnvironment({
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-malformed-driver-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
-        FX_MAX_AGENT_STEPS: String(limit),
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
+        JUNKET_MAX_AGENT_STEPS: String(limit),
+        JUNKET_SOUND: "0",
       }),
       stdin: "ignore",
       stdout: "pipe",

@@ -656,7 +656,7 @@ function nextBlocker(): string | null {
   if (!existsSync(join(worktree, "src", "core", "runner"))) {
     return "src/core/runner/ is not in this checkout: the runner code these models describe is missing";
   }
-  if (!existsSync(binary)) return `missing ${binary}; run zig build first or set FX_TLA_BIN`;
+  if (!existsSync(binary)) return `missing ${binary}; run zig build first or set JUNKET_TLA_BIN`;
   return null;
 }
 
@@ -741,17 +741,17 @@ async function schemaBlocker(): Promise<string | null> {
       bodies.push(body);
       return fakeGatewayFinalText("schema probe done");
     }, { models: [{ id: NEXT_MODEL, type: "language", tags: ["tool-use"] }] });
-    mkdirSync(join(home, ".fx"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: true } }));
+    mkdirSync(join(home, ".junket"), { recursive: true });
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: true } }));
     const proc = Bun.spawn([binary, "ask", "--json", "--no-save", "Probe the shell schema."], {
       cwd: home,
       env: testEnvironment({
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-runner-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: NEXT_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: NEXT_MODEL,
       }),
       stdout: "pipe",
       stderr: "pipe",
@@ -928,7 +928,7 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
     // No folder name is a prefix of another: the fake API rewrites Mac paths with a plain string replace.
     const paths = Object.fromEntries(REPOS.map((repo) => [repo, join(home, "work", repo === "A" ? "repo" : "second-repo")])) as Record<Repo, string>;
     for (const repo of repos) mkdirSync(paths[repo], { recursive: true });
-    mkdirSync(join(home, ".fx", "sandbox"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket", "sandbox"), { recursive: true, mode: 0o700 });
     const problems: string[] = [];
     const file = f.drive.file ? join(paths.A, f.drive.file) : null;
     const pushed = "mac version 0\n";
@@ -939,8 +939,8 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
     const settings: Record<string, unknown> = { experimental: { sandbox_execution: true }, permission_mode: "full-access" };
     if (f.drive.teamSetting !== undefined) settings.sandbox_team = f.drive.teamSetting;
     if (f.drive.projectSetting !== undefined) settings.sandbox_project = f.drive.projectSetting;
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(settings));
-    const configPath = join(home, ".fx", "sandbox", "config.json");
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(settings));
+    const configPath = join(home, ".junket", "sandbox", "config.json");
     writeFileSync(configPath, sandboxConfig(f, world, paths), { mode: 0o600 });
     writeLogin(home, world.login, f.drive.cliTeam ?? null);
     // The consent records start as the fixture says, for the login's user.
@@ -1079,11 +1079,11 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
         XDG_DATA_HOME: join(home, ".local", "share"),
         AI_GATEWAY_API_KEY: "fake-runner-key",
         VERCEL_OIDC_TOKEN: "",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_VERCEL_API_URL: api.url,
-        FX_MODEL: NEXT_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_VERCEL_API_URL: api.url,
+        JUNKET_MODEL: NEXT_MODEL,
       });
 
       // Watch the remote and Mac copies of the file while the run goes on (AC-12).
@@ -1234,7 +1234,7 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
       const config = existsSync(configPath) ? parseJson(readFileSync(configPath, "utf8")) : null;
       const slot = config?.remote ?? null;
       return Object.fromEntries(repos.map((repo): [string, Consent] => {
-        const file = join(home, ".fx", "sandbox", "state", remoteSetup.repoKeyFor(loginUser.id, paths[repo]), "consent.json");
+        const file = join(home, ".junket", "sandbox", "state", remoteSetup.repoKeyFor(loginUser.id, paths[repo]), "consent.json");
         if (!existsSync(file)) return [repo, "none"];
         const record = parseJson(readFileSync(file, "utf8"));
         const same = slot !== null && record?.team_id === slot.team_id && record?.project_id === slot.project_id;

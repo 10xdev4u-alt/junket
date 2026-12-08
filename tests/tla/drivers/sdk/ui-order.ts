@@ -22,7 +22,7 @@
 // the turn's own events, a reader that comes after, and a reconnect from the
 // middle show the words in order, and libfx called the World with one chunk
 // at a time. A scenario's events, observed module, and TLC log go to a
-// folder under FX_TLA_OUT or the system temp folder. A rejected or failed
+// folder under JUNKET_TLA_OUT or the system temp folder. A rejected or failed
 // fuzz case is saved there as scenario.json. Exits 1 when a run is rejected.
 //
 // With --old-model the run is checked against libfx as it was before the fix
@@ -41,9 +41,9 @@ import { local } from "../../../../sdk/durable/local.mjs";
 import { burstHarness, burstWord, slowChunkWrites, watchStreamWrites } from "../../../../sdk/tests/ui-order-fixtures.mjs";
 
 // No fx process runs here; these keep anything libfx reads off the developer's profile.
-process.env.FX_SOUND = "0";
-process.env.FX_DISABLE_KEYCHAIN = "1";
-process.env.FX_HOME = mkdtempSync(join(tmpdir(), "fx-ui-order-home-"));
+process.env.JUNKET_SOUND = "0";
+process.env.JUNKET_DISABLE_KEYCHAIN = "1";
+process.env.JUNKET_HOME = mkdtempSync(join(tmpdir(), "fx-ui-order-home-"));
 
 type Scenario = {
   name: string;

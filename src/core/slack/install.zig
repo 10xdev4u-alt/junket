@@ -55,7 +55,7 @@ const Installation = struct {
 // The caller supplies an arena; the returned snapshot borrows its allocations.
 pub fn run(alloc: Allocator, action: Action, transport: transport_mod.Provider, opener: host.UrlOpener) !output.SlackSnapshot {
     if (comptime builtin.target.os.tag == .windows or builtin.target.os.tag == .wasi) return error.SlackInstallationUnsupported;
-    const origin = io.getenv("FX_TEST_SLACK_ORIGIN") orelse "https://fx.sh";
+    const origin = io.getenv("JUNKET_TEST_SLACK_ORIGIN") orelse "https://fx.sh";
     if (!std.mem.eql(u8, origin, "https://fx.sh") and !test_origin(origin)) return error.InvalidSlackTestOrigin;
     const home = io.homeDir() orelse return error.HomeNotSet;
     var home_dir = io.VerifiedDir{ .dir = try std.Io.Dir.openDirAbsolute(io.getIo(), profile_paths.rootParent(home), .{ .iterate = true }) };
@@ -111,7 +111,7 @@ pub fn run(alloc: Allocator, action: Action, transport: transport_mod.Provider, 
         // Checked before the message, so a hung-up terminal ends quietly with no output and no browser.
         try failIfTerminalsHungUp();
         try writeProgress("Authorize the workspace installation in your browser. Keep fx running.\n");
-        if (io.getenv("FX_NO_OPEN_BROWSER") != null or !try opener.open(alloc, start_url)) {
+        if (io.getenv("JUNKET_NO_OPEN_BROWSER") != null or !try opener.open(alloc, start_url)) {
             try writeProgress(try fmt_rt.allocPrint(alloc, "Open on this computer: {s}\n", .{start_url}));
         }
         var context = oauth.FormCallbackContext{

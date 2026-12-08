@@ -10,15 +10,15 @@ const defaultWasm = resolve(scriptDir, "../../zig-out/bin/fx-core.wasm");
 const wasmPath = resolve(process.argv[2] || defaultWasm);
 const backend = process.env.LIBFX_LIVE_BACKEND || "wasm";
 const nativeAddon = resolve(scriptDir, "../../zig-out/lib/libfx.node");
-const apiKey = process.env.AI_GATEWAY_API_KEY || process.env.FX_API_KEY;
-const model = process.env.FX_MODEL || "google/gemini-2.5-flash-lite";
+const apiKey = process.env.AI_GATEWAY_API_KEY || process.env.JUNKET_API_KEY;
+const model = process.env.JUNKET_MODEL || "google/gemini-2.5-flash-lite";
 
 if (!supportsJspi()) {
   console.error("Node JSPI is disabled. Run with: node --experimental-wasm-jspi sdk/scripts/test-core-live.mjs");
   process.exit(2);
 }
 if (!apiKey) {
-  console.error("Set AI_GATEWAY_API_KEY or FX_API_KEY to run the live gateway smoke test");
+  console.error("Set AI_GATEWAY_API_KEY or JUNKET_API_KEY to run the live gateway smoke test");
   process.exit(2);
 }
 

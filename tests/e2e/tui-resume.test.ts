@@ -25,7 +25,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { completion as configuredCompletion, createConfiguredProviderFixture, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
 import { replayGrids } from "./info-panel";
 import { catalogMenuItemCount, findFooterBlocks } from "./tui-render-assertions";
@@ -118,9 +118,9 @@ function gatewayEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tui-resume-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
   };
 }
@@ -179,7 +179,7 @@ function withoutEscapes(text: string): string {
     .replace(/\x1b[@-_]/g, "");
 }
 
-// Which of `texts` fx ever drew, read from the tapes FX_RECORD wrote, one
+// Which of `texts` fx ever drew, read from the tapes JUNKET_RECORD wrote, one
 // per process: the screen after every write, through fx's own terminal
 // (`fx replay --frames-dir`), and the text of every write, so a line that
 // scrolls off within the write that drew it still counts. Read the tapes
@@ -187,7 +187,7 @@ function withoutEscapes(text: string): string {
 function tapesShowed(tapes: readonly string[], texts: readonly string[], framesRoot: string): string[] {
   const seen = new Set<string>();
   tapes.forEach((tape, at) => {
-    for (const grid of replayGrids(FX_BIN, tape, join(framesRoot, String(at))).values()) {
+    for (const grid of replayGrids(JUNKET_BIN, tape, join(framesRoot, String(at))).values()) {
       const screen = grid.join("\n");
       for (const text of texts) if (screen.includes(text)) seen.add(text);
     }
@@ -337,7 +337,7 @@ test.skipIf(!tmuxAvailable())("suspended sessions retain exclusive writer owners
     fakeGatewayFinalText("AFTER_FOREGROUND_TURN"),
     fakeGatewayFinalText("COLD_REOPEN_TURN"),
   ]);
-  const env = { ...gatewayEnv(home, gateway), FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TRACE_LOG: trace };
+  const env = { ...gatewayEnv(home, gateway), JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TRACE_LOG: trace };
   let tui: TmuxSession | undefined;
   try {
     const seeded = await runFx(["ask", "--json", "Remember the original turn."], { cwd: workspace, env, timeoutMs: TIMEOUT });
@@ -350,7 +350,7 @@ test.skipIf(!tmuxAvailable())("suspended sessions retain exclusive writer owners
       env: { ...env, PS1: "SESSION_SHELL> " },
     });
     await tui.waitForText("SESSION_SHELL>", TIMEOUT);
-    await tui.sendText(`${shellQuote(FX_BIN)} --resume ${shellQuote(id)} 2>${shellQuote(stderr)}`);
+    await tui.sendText(`${shellQuote(JUNKET_BIN)} --resume ${shellQuote(id)} 2>${shellQuote(stderr)}`);
     await tui.waitForText("FIRST_ACCEPTED_TURN", TIMEOUT);
     await tui.waitForStableComposer(TIMEOUT);
     await tui.sendLiteral("DRAFT_SURVIVES_SUSPENSION");
@@ -397,9 +397,9 @@ test.skipIf(!tmuxAvailable())(
     const launchGate = join(root, "launch-gate");
     const stderrPath = join(root, "stderr.log");
     const tapePath = join(root, "resume.fxtape");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
     const labels = Array.from({ length: 67 }, (_, i) => `RESUME_ROW_${String(i).padStart(3, "0")}`);
     const gateway = startFakeGateway([
       fakeGatewayFinalText(labels.join("\n\n")),
@@ -407,9 +407,9 @@ test.skipIf(!tmuxAvailable())(
     ]);
     const env = {
       ...gatewayEnv(home, gateway),
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_E2E_DISABLE_DOTENV: "1",
     };
     let active: TmuxSession | undefined;
     const expectPublishedRows = (capture: string) => {
@@ -437,11 +437,11 @@ test.skipIf(!tmuxAvailable())(
       for (const label of labels) expect(events).toContain(label);
 
       // Pause after real terminal output, with no synthetic cursor response.
-      const launch = `printf '\\033[2J\\033[H'; i=1; while [ "$i" -le 66 ]; do printf 'PRIOR_%03d\\n' "$i"; i=$((i+1)); done; : > ${shellQuote(launchReady)}; while [ ! -f ${shellQuote(launchGate)} ]; do sleep 0.02; done; exec ${shellQuote(FX_BIN)} --resume ${shellQuote(id)}`;
+      const launch = `printf '\\033[2J\\033[H'; i=1; while [ "$i" -le 66 ]; do printf 'PRIOR_%03d\\n' "$i"; i=$((i+1)); done; : > ${shellQuote(launchReady)}; while [ ! -f ${shellQuote(launchGate)} ]; do sleep 0.02; done; exec ${shellQuote(JUNKET_BIN)} --resume ${shellQuote(id)}`;
       active = await TmuxSession.create({
         cmd: `/bin/sh -c ${shellQuote(launch)}`,
         cwd: workspace,
-        env: { ...env, FX_RECORD: tapePath },
+        env: { ...env, JUNKET_RECORD: tapePath },
         width: 168, height: 75, isolated: true, remainOnExit: true,
         stderrPath,
       });
@@ -941,7 +941,7 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const sessionId = "internal-handoff-resume";
-    const sessionDir = join(home, ".fx", "sessions", sessionId);
+    const sessionDir = join(home, ".junket", "sessions", sessionId);
     mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
     mkdirSync(workspace);
     const summary = "<context_handoff>\n## Authoritative continuation state\n" +
@@ -990,9 +990,9 @@ test.skipIf(!tmuxAvailable())(
         const stderrPath = join(root, `${mode}.stderr`);
         const tapePath = join(root, `${mode}.fxtape`);
         active = await TmuxSession.create({
-          cmd: mode === "startup" ? `${shellQuote(FX_BIN)} --resume ${sessionId}` : shellQuote(FX_BIN),
+          cmd: mode === "startup" ? `${shellQuote(JUNKET_BIN)} --resume ${sessionId}` : shellQuote(JUNKET_BIN),
           cwd: realpathSync(workspace),
-          env: { ...gatewayEnv(home, gateway), FX_RECORD: tapePath },
+          env: { ...gatewayEnv(home, gateway), JUNKET_RECORD: tapePath },
           stderrPath,
         });
         await active.waitForComposer(TIMEOUT);
@@ -1074,16 +1074,16 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
 
     const prompt = "Persist this fx ask metadata.";
-    const answer = "FX_ASK_METADATA_COMPLETE";
+    const answer = "JUNKET_ASK_METADATA_COMPLETE";
     const askGateway = startFakeGateway([fakeGatewayFinalText(answer)]);
     let active: TmuxSession | null = null;
     try {
@@ -1099,7 +1099,7 @@ test.skipIf(!tmuxAvailable())(
       const resumeGateway = startFakeGateway([]);
       try {
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume last`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: realpathSync(workspace),
           // A fixed zone, so entry headers show this zone's local time on every machine.
           env: { ...gatewayEnv(home, resumeGateway), TZ: "IST-5:30" },
@@ -1153,7 +1153,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, seedGateway),
         stderrPath: seedStderrPath,
@@ -1171,11 +1171,11 @@ test.skipIf(!tmuxAvailable())(
       const sessionId = sessionIdFromHome(home);
       const cases = [
         {
-          command: `${shellQuote(FX_BIN)} session resume ${sessionId}`,
+          command: `${shellQuote(JUNKET_BIN)} session resume ${sessionId}`,
           stderrPath: exactStderrPath,
         },
         {
-          command: `${shellQuote(FX_BIN)} session resume last`,
+          command: `${shellQuote(JUNKET_BIN)} session resume last`,
           stderrPath: lastStderrPath,
         },
       ];
@@ -1219,7 +1219,7 @@ test.skipIf(!tmuxAvailable())(
 const TOOLBOX_CHANGE_NOTE = "The toolbox now holds something other than the toolbox menu above lists.";
 
 function writeProfileSkill(home: string, name: string): void {
-  const dir = join(home, ".fx", "skills", name);
+  const dir = join(home, ".junket", "skills", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: The ${name} steps.\n---\n\n# ${name}\n`);
 }
@@ -1240,9 +1240,9 @@ test.skipIf(!tmuxAvailable())(
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-toolbox-menu-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
     writeProfileSkill(home, "menu-first");
     const answers = ["TUI_MENU_FIRST", "TUI_MENU_SECOND", "TUI_MENU_THIRD"];
     let turn = 0;
@@ -1259,7 +1259,7 @@ test.skipIf(!tmuxAvailable())(
         const stderrPath = join(root, `turn-${turn}.stderr`);
         writeFileSync(stderrPath, "");
         active = await TmuxSession.create({
-          cmd: index === 0 ? shellQuote(FX_BIN) : `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+          cmd: index === 0 ? shellQuote(JUNKET_BIN) : `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
           cwd: realpathSync(workspace),
           env: gatewayEnv(home, gateway),
           stderrPath,
@@ -1332,10 +1332,10 @@ test.skipIf(!tmuxAvailable())(
     const trailingMarker = "BOUNDARY_TRAILING";
     const literalClose = "LITERAL_CLOSE_</stdout>";
     const doneMarker = "CONTROL_OUTPUT_DONE";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -1368,14 +1368,14 @@ printf '${trailingMarker}   '
     let resumedGateway: ReturnType<typeof startFakeGateway> | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,core,tool,render,transcript,command_output,session",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,core,tool,render,transcript,command_output,session",
         },
         stderrPath,
         width: 72,
@@ -1486,7 +1486,7 @@ printf '${trailingMarker}   '
 
       resumedGateway = startFakeGateway([]);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, resumedGateway),
         stderrPath: resumedStderrPath,
@@ -1551,10 +1551,10 @@ test.skipIf(!tmuxAvailable())(
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.txt");
     const resumedStderrPath = join(root, "resumed-stderr.txt");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
 
@@ -1585,7 +1585,7 @@ test.skipIf(!tmuxAvailable())(
     let resumedGateway: ReturnType<typeof startFakeGateway> | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -1613,7 +1613,7 @@ test.skipIf(!tmuxAvailable())(
 
       resumedGateway = startFakeGateway([]);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, resumedGateway),
         stderrPath: resumedStderrPath,
@@ -1651,10 +1651,10 @@ test.skipIf(!tmuxAvailable())(
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.txt");
     const resumedStderrPath = join(root, "resumed-stderr.txt");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
 
@@ -1689,7 +1689,7 @@ test.skipIf(!tmuxAvailable())(
     let resumedGateway: ReturnType<typeof startFakeGateway> | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -1713,7 +1713,7 @@ test.skipIf(!tmuxAvailable())(
 
       resumedGateway = startFakeGateway([]);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, resumedGateway),
         stderrPath: resumedStderrPath,
@@ -1748,10 +1748,10 @@ test.skipIf(!tmuxAvailable())(
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-resume-session-label-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "full-access", permission: {} }),
     );
 
@@ -1766,7 +1766,7 @@ test.skipIf(!tmuxAvailable())(
     let resumedGateway: ReturnType<typeof startFakeGateway> | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: gatewayEnv(home, gateway),
         stderrPath: join(root, "stderr.log"),
@@ -1790,7 +1790,7 @@ test.skipIf(!tmuxAvailable())(
 
       resumedGateway = startFakeGateway([]);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspace,
         env: gatewayEnv(home, resumedGateway),
         stderrPath: join(root, "stderr-resumed.log"),
@@ -1840,10 +1840,10 @@ test.skipIf(!tmuxAvailable())(
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-resume-stale-handles-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "full-access", permission: {} }),
     );
 
@@ -1855,7 +1855,7 @@ test.skipIf(!tmuxAvailable())(
     let resumedGateway: ReturnType<typeof startFakeGateway> | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: gatewayEnv(home, gateway),
         stderrPath: join(root, "stderr.log"),
@@ -1878,7 +1878,7 @@ test.skipIf(!tmuxAvailable())(
         fakeGatewayFinalText("STALE_NOTE_PHASE3_DONE"),
       ]);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspace,
         env: gatewayEnv(home, resumedGateway),
         stderrPath: join(root, "stderr-resumed.log"),
@@ -1922,10 +1922,10 @@ test.skipIf(!tmuxAvailable())(
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-resume-live-handles-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "full-access", permission: {} }),
     );
 
@@ -1937,7 +1937,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: gatewayEnv(home, gateway),
         stderrPath: join(root, "stderr.log"),
@@ -1990,10 +1990,10 @@ test.skipIf(!tmuxAvailable())(
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
     const tapePath = join(root, "ctrl-o.fxtape");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -2010,10 +2010,10 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         // A fixed zone, so entry headers show this zone's local time on every machine.
-        env: { ...gatewayEnv(home, gateway), FX_RECORD: tapePath, TZ: "IST-5:30" },
+        env: { ...gatewayEnv(home, gateway), JUNKET_RECORD: tapePath, TZ: "IST-5:30" },
         stderrPath,
         width: 100,
         height: 32,
@@ -2134,10 +2134,10 @@ test.skipIf(!tmuxAvailable())(
     const stderrPath = join(root, "stderr.log");
     const tracePath = join(root, "trace.log");
     const tapePath = join(root, "command-output-cap.fxtape");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -2161,14 +2161,14 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,tool,worker,render,transcript,command_output",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,tool,worker,render,transcript,command_output",
         },
         stderrPath,
         width: 160,
@@ -2250,10 +2250,10 @@ test.skipIf(!tmuxAvailable())(
     const tailMarker = "ACTIVE_OVERFLOW_TAIL";
     const doneMarker = "ACTIVE_OVERFLOW_DONE";
     const futureMarker = "    … full output available when command finishes";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -2287,12 +2287,12 @@ printf '${tailMarker}\\n'
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "agent,core,tool,worker,render,transcript,command_output,transcript_retention,session",
         },
         stderrPath,
@@ -2449,10 +2449,10 @@ test.skipIf(!tmuxAvailable())(
     const nextMarker = "CANCEL_CAP_UNRELATED_TURN_DONE";
     const callId = "cancelled-cap-command";
     const readyPath = join(workspace, ".cancel-cap-ready");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -2497,14 +2497,14 @@ while :; do :; done
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "core,agent,tool,worker,interrupt,command_output,transcript,transcript_retention,render",
         },
         stderrPath,
@@ -2689,10 +2689,10 @@ test.skipIf(!tmuxAvailable())(
     const headMarker = "CANCEL_BELOW_CAP_HEAD";
     const tailMarker = "CANCEL_BELOW_CAP_TERM_TAIL_ONLY";
     const readyPath = join(workspace, ".cancel-below-ready");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -2719,14 +2719,14 @@ while :; do :; done
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "core,agent,tool,worker,interrupt,command_output,transcript,render",
         },
         stderrPath,
@@ -2826,11 +2826,11 @@ test.skipIf(!tmuxAvailable())(
     const ctrlOScrollbackPath = join(root, "ctrl-o-scrollback.txt");
     const ctrlOAnsiPath = join(root, "ctrl-o-scrollback.ansi.txt");
     const replayJsonPath = join(root, "replay.json");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspaceDir);
     const workspace = realpathSync(workspaceDir);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -2873,14 +2873,14 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,tool,render,transcript,gateway",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,tool,render,transcript,gateway",
         },
         stderrPath,
         width: 100,
@@ -2980,7 +2980,7 @@ test.skipIf(!tmuxAvailable())(
         const gateway = startFakeGateway([
           () => streamedTextResponse(response),
         ]);
-        const launch = `${stty}; exec ${shellQuote(FX_BIN)}`;
+        const launch = `${stty}; exec ${shellQuote(JUNKET_BIN)}`;
         let active: TmuxSession | null = null;
         try {
           active = await TmuxSession.create({
@@ -3034,11 +3034,11 @@ test.skipIf(!tmuxAvailable())(
     const tapePath = join(root, "ctrl-o-draft.fxtape");
     const sentinel = "CTRL_O_DRAFT_SCROLLBACK_SENTINEL";
     const draft = "CTRL_O_UNSENT_DRAFT";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(stderrPath, "");
 
-    const script = `for i in {1..14}; do printf "${sentinel}_%02d: pre-fx shell scrollback\\n" "$i"; done; exec ${shellQuote(FX_BIN)}`;
+    const script = `for i in {1..14}; do printf "${sentinel}_%02d: pre-fx shell scrollback\\n" "$i"; done; exec ${shellQuote(JUNKET_BIN)}`;
     const cmd = `zsh -lc ${shellQuote(script)}`;
     let active: TmuxSession | null = null;
     try {
@@ -3049,7 +3049,7 @@ test.skipIf(!tmuxAvailable())(
           HOME: home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_RECORD: tapePath,
+          JUNKET_RECORD: tapePath,
           NO_COLOR: "1",
         },
         stderrPath,
@@ -3109,7 +3109,7 @@ test.skipIf(!tmuxAvailable())(
     const stderrPath = join(root, "stderr.log");
     const saved = "CMD_R_SAVED_SESSION";
     const draft = "CMD_R_UNSENT_DRAFT";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(stderrPath, "");
 
@@ -3117,7 +3117,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -3178,7 +3178,7 @@ test.skipIf(!tmuxAvailable())(
     const saved = "CMD_R_BROWSED_SAVED";
     const prior = "CMD_R_BROWSED_PRIOR_PROMPT";
     const draft = "keep this browsed draft";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(stderrPath, "");
 
@@ -3186,7 +3186,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -3236,10 +3236,10 @@ test.skipIf(!tmuxAvailable())(
     const firstDone = "CTRL_O_INPUT_FIRST_DONE";
     const followUpDone = "CTRL_O_INPUT_FOLLOW_UP_DONE";
     const fullViewDraft = "CTRL_O_FULL_VIEW_COMPOSER_DRAFT";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3251,7 +3251,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -3319,10 +3319,10 @@ test.skipIf(!tmuxAvailable())(
     const stderrPath = join(root, "stderr.log");
     const tapePath = join(root, "ctrl-o-cancel.fxtape");
     const streamMarker = "CTRL_O_CANCEL_STREAM";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3334,9 +3334,9 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, gateway), FX_RECORD: tapePath },
+        env: { ...gatewayEnv(home, gateway), JUNKET_RECORD: tapePath },
         stderrPath,
         width: 100,
         height: 32,
@@ -3384,10 +3384,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3402,7 +3402,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -3451,10 +3451,10 @@ test.skipIf(!tmuxAvailable())(
     const tapePath = join(root, "stream-scroll.fxtape");
     const tracePath = join(root, "trace.log");
     const phaseTwoComplete = join(workspace, "phase-two.complete");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3469,14 +3469,14 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "full_transcript,full_transcript_cache,input,scroll,frame_diff,frame_commit",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "full_transcript,full_transcript_cache,input,scroll,frame_diff,frame_commit",
         },
         stderrPath,
         width: 100,
@@ -3619,10 +3619,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3640,7 +3640,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -3698,10 +3698,10 @@ test.skipIf(!tmuxAvailable())(
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
     const tapePath = join(root, "ctrl-o-question.fxtape");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3730,9 +3730,9 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, gateway), FX_RECORD: tapePath },
+        env: { ...gatewayEnv(home, gateway), JUNKET_RECORD: tapePath },
         stderrPath,
         width: 100,
         height: 32,
@@ -3778,10 +3778,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3809,7 +3809,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         // A fixed zone, so entry headers show this zone's local time on every machine.
         env: { ...gatewayEnv(home, gateway), TZ: "IST-5:30" },
@@ -3895,10 +3895,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -3918,7 +3918,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -3969,13 +3969,13 @@ test.skipIf(!tmuxAvailable())(
         const home = join(root, String(width), "home");
         const workspace = join(root, String(width), "workspace");
         const stderrPath = join(root, String(width), "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(workspace);
         const gateway = startFakeGateway([fakeGatewayFinalText(response)]);
         let active: TmuxSession | null = null;
         try {
           active = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: workspace,
             env: gatewayEnv(home, gateway),
             stderrPath,
@@ -4051,10 +4051,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(
@@ -4070,7 +4070,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -4112,10 +4112,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(join(workspace, "README.md"), "READ_FULL_DETAIL_MARKER\n");
@@ -4133,7 +4133,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -4178,10 +4178,10 @@ test.skipIf(!tmuxAvailable())(
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
     const tapePath = join(root, "ctrl-o-file-approval.fxtape");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({
         sandbox: "none",
         permission_mode: "ask",
@@ -4234,9 +4234,9 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, gateway), FX_RECORD: tapePath },
+        env: { ...gatewayEnv(home, gateway), JUNKET_RECORD: tapePath },
         stderrPath,
         width: 100,
         height: 30,
@@ -4317,10 +4317,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -4338,7 +4338,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -4380,10 +4380,10 @@ test.skipIf(!tmuxAvailable())(
     const stderrPath = join(root, "stderr.log");
     const actionTimeout = 8_000;
     const transcriptTimeout = 90_000;
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -4481,7 +4481,7 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -4552,10 +4552,10 @@ test.skipIf(!tmuxAvailable())(
     const scrollbackPath = join(root, "scrollback.txt");
     const ansiScrollbackPath = join(root, "scrollback.ansi.txt");
     const releasePath = join(workspace, ".ctrl-o-pressure-release");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -4662,12 +4662,12 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, gateway),
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
         stderrPath,
         width: 104,
@@ -4961,7 +4961,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       writeFileSync(ownerStderrPath, "");
       owner = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, ownerGateway),
         stderrPath: ownerStderrPath,
@@ -4973,12 +4973,12 @@ test.skipIf(!tmuxAvailable())(
 
       writeFileSync(contenderStderrPath, "");
       contender = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: {
           ...gatewayEnv(home, ownerGateway),
-          FX_RECORD: contenderTapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_RECORD: contenderTapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
         stderrPath: contenderStderrPath,
         remainOnExit: true,
@@ -5024,7 +5024,7 @@ test.skipIf(!tmuxAvailable())(
 
       writeFileSync(retryStderrPath, "");
       retry = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, retryGateway),
         stderrPath: retryStderrPath,
@@ -5089,7 +5089,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       writeFileSync(ownerStderrPath, "");
       owner = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, ownerGateway),
         stderrPath: ownerStderrPath,
@@ -5102,7 +5102,7 @@ test.skipIf(!tmuxAvailable())(
 
       writeFileSync(contenderStderrPath, "");
       contender = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         // The selected picker row is found by its color, so this session keeps it.
         env: { ...gatewayEnv(home, contenderGateway), NO_COLOR: undefined },
@@ -5178,10 +5178,10 @@ test.skipIf(!tmuxAvailable())(
     const nested = join(workspace, "nested");
     const liveStderrPath = join(root, "live-stderr.log");
     const resumeStderrPath = join(root, "resume-stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(nested, { recursive: true });
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(join(workspace, "AGENTS.md"), "DEFERRED_TOOL_ROOT_SCOPE\n");
@@ -5304,7 +5304,7 @@ test.skipIf(!tmuxAvailable())(
 
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, gateway),
         stderrPath: liveStderrPath,
@@ -5332,7 +5332,7 @@ test.skipIf(!tmuxAvailable())(
       active = null;
 
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, resumeGateway),
         stderrPath: resumeStderrPath,
@@ -5416,7 +5416,7 @@ test.skipIf(!tmuxAvailable())(
 
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -5471,7 +5471,7 @@ test.skipIf(!tmuxAvailable())(
     mkdirSync(home);
     mkdirSync(workspace);
     mkdirSync(binDir);
-    symlinkSync(FX_BIN, join(binDir, "fx"));
+    symlinkSync(JUNKET_BIN, join(binDir, "fx"));
     writeFileSync(stderrPath, "");
     writeFileSync(resumedStderrPath, "");
     const initialGateway = startFakeGateway([fakeGatewayFinalText(marker)]);
@@ -5482,13 +5482,13 @@ test.skipIf(!tmuxAvailable())(
 
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, initialGateway),
           PATH: path,
-          FX_RECORD: tapePath,
-          FX_THEME: "dark",
+          JUNKET_RECORD: tapePath,
+          JUNKET_THEME: "dark",
         },
         stderrPath,
         width: 120,
@@ -5579,9 +5579,9 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, gateway), FX_THEME: "dark" },
+        env: { ...gatewayEnv(home, gateway), JUNKET_THEME: "dark" },
         stderrPath,
         width: 120,
         height: 32,
@@ -5637,7 +5637,7 @@ test.skipIf(!tmuxAvailable())(
       // At 40 columns a label and command on one row do not fit, which is
       // where fx used to indent the command on a second row.
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -5696,12 +5696,12 @@ test.skipIf(!tmuxAvailable())(
 
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           ...gatewayEnv(home, initialGateway),
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,worker,gateway,session",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,worker,gateway,session",
         },
         stderrPath,
         width: 120,
@@ -5769,7 +5769,7 @@ test.skipIf(!tmuxAvailable())(
       writeFileSync(stderrPath, "");
       // A bare --resume opens the same picker as -r.
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -5854,7 +5854,7 @@ async function saveSessionEndingInCompaction(
   const { home, workspaceRoot, stderrPath, tail, shortAnswers, gateway } = fixture;
   writeFileSync(stderrPath, "");
   const active = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: workspaceRoot,
     env: gatewayEnv(home, gateway),
     stderrPath,
@@ -5895,7 +5895,7 @@ async function resumeFromPicker(
 ): Promise<TmuxSession> {
   writeFileSync(fixture.stderrPath, "");
   const active = await TmuxSession.create({
-    cmd: `${shellQuote(FX_BIN)} -r`,
+    cmd: `${shellQuote(JUNKET_BIN)} -r`,
     cwd: fixture.workspaceRoot,
     env: gatewayEnv(fixture.home, fixture.gateway),
     stderrPath: fixture.stderrPath,
@@ -6039,7 +6039,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(savedGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, savedGateway),
         stderrPath,
@@ -6063,7 +6063,7 @@ test.skipIf(!tmuxAvailable())(
         gateways.push(gateway);
         writeFileSync(stderrPath, "");
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} ${args.map(shellQuote).join(" ")}`,
+          cmd: `${shellQuote(JUNKET_BIN)} ${args.map(shellQuote).join(" ")}`,
           cwd: workspaceRoot,
           env: gatewayEnv(home, gateway),
           stderrPath,
@@ -6116,7 +6116,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(initialGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, initialGateway),
         stderrPath,
@@ -6138,7 +6138,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(pickerGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} -r`,
+        cmd: `${shellQuote(JUNKET_BIN)} -r`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, pickerGateway),
         stderrPath,
@@ -6178,11 +6178,11 @@ test.skipIf(!tmuxAvailable())(
         gateways.push(gateway);
         writeFileSync(stderrPath, "");
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} ${args.join(" ")}`,
+          cmd: `${shellQuote(JUNKET_BIN)} ${args.join(" ")}`,
           cwd: workspaceRoot,
           env: {
             ...gatewayEnv(home, gateway),
-            FX_RECORD: tapePath,
+            JUNKET_RECORD: tapePath,
           },
           stderrPath,
           width: args[1] === sessionId ? 42 : 100,
@@ -6267,10 +6267,10 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(markdownGateway);
       writeFileSync(markdownStderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(markdownWorkspace),
         // The restored code block is checked for its syntax colors.
-        env: { ...gatewayEnv(markdownHome, markdownGateway), FX_RECORD: markdownTapePath, NO_COLOR: undefined },
+        env: { ...gatewayEnv(markdownHome, markdownGateway), JUNKET_RECORD: markdownTapePath, NO_COLOR: undefined },
         stderrPath: markdownStderrPath,
         width: 72,
         height: 32,
@@ -6313,11 +6313,11 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(resumedMarkdownGateway);
       writeFileSync(markdownStderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(markdownWorkspace),
         env: {
           ...gatewayEnv(markdownHome, resumedMarkdownGateway),
-          FX_RECORD: resumedMarkdownTapePath,
+          JUNKET_RECORD: resumedMarkdownTapePath,
           NO_COLOR: undefined,
         },
         stderrPath: markdownStderrPath,
@@ -6362,10 +6362,10 @@ test.skipIf(!tmuxAvailable())(
       const toolWorkspace = join(root, "tool-workspace");
       const toolStderrPath = join(root, "tool-stderr.log");
       const toolWorkspaceMarker = "tool-workspace";
-      mkdirSync(join(toolHome, ".fx"), { recursive: true });
+      mkdirSync(join(toolHome, ".junket"), { recursive: true });
       mkdirSync(toolWorkspace);
       writeFileSync(
-        join(toolHome, ".fx", "settings.json"),
+        join(toolHome, ".junket", "settings.json"),
         JSON.stringify({}),
       );
       const toolWorkspaceRoot = realpathSync(toolWorkspace);
@@ -6377,7 +6377,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(toolGateway);
       writeFileSync(toolStderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: toolWorkspaceRoot,
         env: gatewayEnv(toolHome, toolGateway),
         stderrPath: toolStderrPath,
@@ -6409,7 +6409,7 @@ test.skipIf(!tmuxAvailable())(
         gateways.push(gateway);
         writeFileSync(toolStderrPath, "");
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} ${args.join(" ")}`,
+          cmd: `${shellQuote(JUNKET_BIN)} ${args.join(" ")}`,
           cwd: toolWorkspaceRoot,
           env: gatewayEnv(toolHome, gateway),
           stderrPath: toolStderrPath,
@@ -6503,7 +6503,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       writeFileSync(stderrPath, "");
       first = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -6519,7 +6519,7 @@ test.skipIf(!tmuxAvailable())(
       await first.kill();
       first = null;
 
-      const gatedResume = `while [ ! -e ${shellQuote(launchGate)} ]; do sleep 0.02; done; for i in $(seq 1 31); do echo "RESUME_PREFILL_$i"; done; exec ${shellQuote(FX_BIN)} -c`;
+      const gatedResume = `while [ ! -e ${shellQuote(launchGate)} ]; do sleep 0.02; done; for i in $(seq 1 31); do echo "RESUME_PREFILL_$i"; done; exec ${shellQuote(JUNKET_BIN)} -c`;
       resumed = await TmuxSession.create({
         cmd: `/bin/sh -c ${shellQuote(gatedResume)}`,
         cwd: workspaceRoot,
@@ -6659,7 +6659,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -6682,7 +6682,7 @@ test.skipIf(!tmuxAvailable())(
       const sessionId = sessionIdFromHome(home);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -6775,7 +6775,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(initialGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, initialGateway),
         stderrPath,
@@ -6799,7 +6799,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(flagGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, flagGateway),
         stderrPath,
@@ -6822,7 +6822,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(pickerGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, pickerGateway),
         stderrPath,
@@ -6902,7 +6902,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(initialGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, initialGateway),
         stderrPath,
@@ -6931,7 +6931,7 @@ test.skipIf(!tmuxAvailable())(
       ]);
       gateways.push(resumedGateway);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, resumedGateway),
         stderrPath,
@@ -6991,10 +6991,10 @@ test.skipIf(!tmuxAvailable())(
     );
     const firstCompletion = "RESUMED_FIRST_FILE_COMPLETE";
     const secondCompletion = "RESUMED_SECOND_FILE_COMPLETE";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -7015,9 +7015,9 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, initialGateway), FX_RECORD: initialTapePath },
+        env: { ...gatewayEnv(home, initialGateway), JUNKET_RECORD: initialTapePath },
         stderrPath,
         width: 120,
         height: 32,
@@ -7060,9 +7060,9 @@ test.skipIf(!tmuxAvailable())(
       expect(eventsJsonl).not.toContain("sk-abcdefghijklmnop");
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, resumedGateway), FX_RECORD: resumedTapePath },
+        env: { ...gatewayEnv(home, resumedGateway), JUNKET_RECORD: resumedTapePath },
         stderrPath,
         width: 120,
         height: 32,
@@ -7132,10 +7132,10 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
     );
     writeFileSync(stderrPath, "");
@@ -7156,9 +7156,9 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, gateway), FX_RECORD: join(root, "initial.fxtape") },
+        env: { ...gatewayEnv(home, gateway), JUNKET_RECORD: join(root, "initial.fxtape") },
         stderrPath,
         width: 120,
         height: 32,
@@ -7186,9 +7186,9 @@ test.skipIf(!tmuxAvailable())(
       const resumedGateway = startFakeGateway([]);
       try {
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
           cwd: realpathSync(workspace),
-          env: { ...gatewayEnv(home, resumedGateway), FX_RECORD: join(root, "resumed.fxtape") },
+          env: { ...gatewayEnv(home, resumedGateway), JUNKET_RECORD: join(root, "resumed.fxtape") },
           stderrPath,
           width: 120,
           height: 32,
@@ -7238,9 +7238,9 @@ test.skipIf(!tmuxAvailable())(
     mkdirSync(home);
     mkdirSync(workspace);
     const workspaceRoot = realpathSync(workspace);
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
     );
     const lineCount = 40;
@@ -7335,9 +7335,9 @@ printf '${stdoutTail2}\\n'
       gateways.push(initialGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
-        env: { ...gatewayEnv(home, initialGateway), FX_PERMISSION_MODE: "ask" },
+        env: { ...gatewayEnv(home, initialGateway), JUNKET_PERMISSION_MODE: "ask" },
         stderrPath,
         width: 100,
         height: 32,
@@ -7360,7 +7360,7 @@ printf '${stdoutTail2}\\n'
       gateways.push(flagGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, flagGateway),
         stderrPath,
@@ -7383,7 +7383,7 @@ printf '${stdoutTail2}\\n'
       gateways.push(pickerGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, pickerGateway),
         stderrPath,
@@ -7437,7 +7437,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(workspaceAGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceARoot,
         env: gatewayEnv(home, workspaceAGateway),
         stderrPath,
@@ -7456,7 +7456,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(workspaceBGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceBRoot,
         env: gatewayEnv(home, workspaceBGateway),
         stderrPath,
@@ -7475,7 +7475,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(pickerGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceARoot,
         env: gatewayEnv(home, pickerGateway),
         stderrPath,
@@ -7563,7 +7563,7 @@ test.skipIf(!tmuxAvailable())(
       for (let index = 0; index < prompts.length; index += 1) {
         writeFileSync(stderrPath, "");
         active = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: workspaceRoot,
           env: gatewayEnv(home, sessionGateway),
           stderrPath,
@@ -7584,7 +7584,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(pickerGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} -r`,
+        cmd: `${shellQuote(JUNKET_BIN)} -r`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, pickerGateway),
         stderrPath,
@@ -7652,11 +7652,11 @@ test.skipIf(!tmuxAvailable())(
         gateways.push(gateway);
         writeFileSync(stderrPath, "");
         active = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: workspaceRoot,
           env: {
             ...gatewayEnv(home, gateway),
-            FX_THEME: "dark",
+            JUNKET_THEME: "dark",
             NO_COLOR: undefined,
           },
           stderrPath,
@@ -7677,11 +7677,11 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(pickerGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: {
           ...gatewayEnv(home, pickerGateway),
-          FX_THEME: "dark",
+          JUNKET_THEME: "dark",
           NO_COLOR: undefined,
         },
         stderrPath,
@@ -7788,7 +7788,7 @@ test.skipIf(!tmuxAvailable())(
         gateways.push(gateway);
         writeFileSync(stderrPath, "");
         active = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: workspaceRoot,
           env: gatewayEnv(home, gateway),
           stderrPath,
@@ -7809,7 +7809,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(gateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, gateway),
         stderrPath,
@@ -7939,11 +7939,11 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(initialGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: {
           ...gatewayEnv(home, initialGateway),
-          FX_RECORD: initialTapePath,
+          JUNKET_RECORD: initialTapePath,
         },
         stderrPath,
         width: 80,
@@ -7966,11 +7966,11 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(resumedGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
         cwd: workspaceRoot,
         env: {
           ...gatewayEnv(home, resumedGateway),
-          FX_RECORD: tapePath,
+          JUNKET_RECORD: tapePath,
         },
         stderrPath,
         width: 80,
@@ -8018,7 +8018,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(savedGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, savedGateway),
         stderrPath,
@@ -8036,7 +8036,7 @@ test.skipIf(!tmuxAvailable())(
       gateways.push(heldGateway);
       writeFileSync(stderrPath, "");
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspaceRoot,
         env: gatewayEnv(home, heldGateway),
         stderrPath,
@@ -8063,7 +8063,7 @@ test.skipIf(!tmuxAvailable())(
       const resumedGateway = startFakeGateway([]);
       gateways.push(resumedGateway);
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspaceRoot,
         env: gatewayEnv(home, resumedGateway),
         stderrPath,
@@ -8115,10 +8115,10 @@ test.skipIf(!tmuxAvailable())(
     const bufferedTailMarker = "INTERRUPT_BUFFERED_TAIL";
     const artifactTailMarker = "INTERRUPT_TERM_TAIL";
     const followUpMarker = "INTERRUPT_FOLLOW_UP_DONE";
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(initialStderrPath, "");
@@ -8156,12 +8156,12 @@ while :; do sleep 1; done
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, initialGateway),
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "session,agent,tool,worker,interrupt,command_output,transcript",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "session,agent,tool,worker,interrupt,command_output,transcript",
         },
         stderrPath: initialStderrPath,
         width: 120,
@@ -8218,7 +8218,7 @@ while :; do sleep 1; done
       expect(readFileSync(initialStderrPath, "utf8")).toBe("");
 
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, resumedGateway),
         stderrPath: resumedStderrPath,
@@ -8284,10 +8284,10 @@ test.skipIf(!tmuxAvailable())(
     const tracePath = join(root, "trace.log");
     const readyPath = join(workspace, ".zero-ready");
     const scriptPath = join(workspace, "z.sh");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     writeFileSync(initialStderrPath, "");
@@ -8306,12 +8306,12 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
         env: {
           ...gatewayEnv(home, initialGateway),
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "session,agent,tool,worker,interrupt,command_output,transcript",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "session,agent,tool,worker,interrupt,command_output,transcript",
         },
         stderrPath: initialStderrPath,
         width: 100,
@@ -8339,7 +8339,7 @@ test.skipIf(!tmuxAvailable())(
       expect(readFileSync(initialStderrPath, "utf8")).toBe("");
 
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, resumedGateway),
         stderrPath: resumedStderrPath,
@@ -8453,10 +8453,10 @@ for (const scenario of cancelledRowCases) {
       const workspace = join(root, "workspace");
       const tracePath = join(root, "trace.log");
       const readyPath = join(workspace, ".cancel-ready");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
       );
       const initialGateway = startFakeGateway([
@@ -8468,9 +8468,9 @@ for (const scenario of cancelledRowCases) {
       let passed = false;
       try {
         active = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: realpathSync(workspace),
-          env: { ...gatewayEnv(home, initialGateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session,interrupt" },
+          env: { ...gatewayEnv(home, initialGateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session,interrupt" },
           width: 100,
           height: 32,
         });
@@ -8499,7 +8499,7 @@ for (const scenario of cancelledRowCases) {
         const items = savedItems(home, onlySessionId(home));
 
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume last`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: realpathSync(workspace),
           env: gatewayEnv(home, resumedGateway),
           width: 100,
@@ -8576,12 +8576,12 @@ for (const scenario of cancelledCallCases) {
       const workspace = join(root, "workspace");
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
       writeFileSync(join(workspace, "notes.md"), "notes\n");
       writeFileSync(stderrPath, "");
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ sandbox: "none", permission: scenario.permission }),
       );
       const initialGateway = startFakeGateway([scenario.call()]);
@@ -8590,9 +8590,9 @@ for (const scenario of cancelledCallCases) {
       let passed = false;
       try {
         active = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: realpathSync(workspace),
-          env: { ...gatewayEnv(home, initialGateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session,interrupt" },
+          env: { ...gatewayEnv(home, initialGateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session,interrupt" },
           stderrPath,
           width: 100,
           height: 32,
@@ -8615,7 +8615,7 @@ for (const scenario of cancelledCallCases) {
         expect(live).toContain(scenario.row);
 
         active = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume last`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: realpathSync(workspace),
           env: gatewayEnv(home, resumedGateway),
           stderrPath,
@@ -8667,10 +8667,10 @@ test.skipIf(!tmuxAvailable())(
     const workspace = join(root, "workspace");
     const tracePath = join(root, "trace.log");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(stderrPath, "");
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
     const initialGateway = startFakeGateway([
       fakeGatewayToolCall("cancelled-question", "ask_user_question", {
         questions: [{ question: "Which one?", options: [{ label: "A" }, { label: "B" }] }],
@@ -8681,9 +8681,9 @@ test.skipIf(!tmuxAvailable())(
     let passed = false;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(workspace),
-        env: { ...gatewayEnv(home, initialGateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session,interrupt" },
+        env: { ...gatewayEnv(home, initialGateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session,interrupt" },
         stderrPath,
         width: 100,
         height: 32,
@@ -8706,7 +8706,7 @@ test.skipIf(!tmuxAvailable())(
       active = null;
 
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(workspace),
         env: gatewayEnv(home, resumedGateway),
         stderrPath,
@@ -8766,7 +8766,7 @@ test.skipIf(!tmuxAvailable())(
       expect(seed.code).toBe(0);
       const id = JSON.parse(seed.stdout).session_id;
       // v1 folders a crash left mid-creation, where the converter looks.
-      const sessions = join(home, ".fx", "sessions");
+      const sessions = join(home, ".junket", "sessions");
       const eventsPath = logOf(home, id);
       const before = readFileSync(eventsPath);
       const metadata = { schema_version: 4, created_at_ms: 1, updated_at_ms: 2, workspace_root: workspace };
@@ -8782,7 +8782,7 @@ test.skipIf(!tmuxAvailable())(
       }
       for (const [flag, reply] of [["--resume last", "LATEST_CONTINUATION_SAVED"], ["-r", "PICKER_CONTINUATION_SAVED"]] as const) {
         const stderrPath = join(root, `${flag}.stderr`);
-        active = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} ${flag}`, cwd: workspace, env, stderrPath, remainOnExit: true });
+        active = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} ${flag}`, cwd: workspace, env, stderrPath, remainOnExit: true });
         if (flag === "-r") {
           await active.waitForText("Sessions 1", TIMEOUT);
           await active.sendKeys("Enter");
@@ -8878,7 +8878,7 @@ test.skipIf(!tmuxAvailable())(
       expect(await active.waitForSessionEnd(TIMEOUT)).toBe(true);
       await active.kill();
       active = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
         cwd: workspace,
         env: gatewayEnv(home, gateway),
         width: 100,
@@ -8916,9 +8916,9 @@ test.skipIf(!tmuxAvailable())(
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ max_tool_result_bytes: 2 * 1024 * 1024 }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ max_tool_result_bytes: 2 * 1024 * 1024 }));
     writeFileSync(join(workspace, "result.txt"), Array.from({ length: 400 }, (_, index) =>
       `SAVED_OUTPUT_ROW_${String(index).padStart(4, "0")} ${"local-fixture-".repeat(7)}`
     ).join("\n") + "\n");
@@ -8970,9 +8970,9 @@ for (const inspectDetails of [false, true]) {
       const workspace = join(root, "workspace");
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({
         sound: false, permission_mode: "auto", sandbox: "none",
       }));
       const ledger = Array.from({ length: 420 }, (_, i) => `ROW_${i + 1} café 東京`).join("\n") + "\n";
@@ -9005,8 +9005,8 @@ for (const inspectDetails of [false, true]) {
         for (const marker of markers) expect(plain).toContain(marker);
       };
       try {
-        const env = { ...gatewayEnv(home, gateway), FX_SOUND: "0", FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "agent,worker" };
-        active = await TmuxSession.create({ cmd: shellQuote(FX_BIN), cwd: workspace, env, stderrPath, isolated: true, remainOnExit: true, width: 160, height: 48 });
+        const env = { ...gatewayEnv(home, gateway), JUNKET_SOUND: "0", JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "agent,worker" };
+        active = await TmuxSession.create({ cmd: shellQuote(JUNKET_BIN), cwd: workspace, env, stderrPath, isolated: true, remainOnExit: true, width: 160, height: 48 });
         await active.waitForComposer(TIMEOUT);
         await prompt("Read every line of ledger.txt without changing it.");
         await prompt("Create receipt.txt containing RECEIVED and a newline. Keep ledger.txt unchanged.");
@@ -9014,7 +9014,7 @@ for (const inspectDetails of [false, true]) {
         expect(readFileSync(stderrPath, "utf8")).toBe("");
         const sessionId = sessionIdFromHome(home);
         await active.kill();
-        active = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, env, stderrPath, isolated: true, remainOnExit: true, width: 88, height: 24 });
+        active = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, env, stderrPath, isolated: true, remainOnExit: true, width: 88, height: 24 });
         await active.waitForComposer(TIMEOUT);
         await assertHistory();
         if (inspectDetails) {
@@ -9078,8 +9078,8 @@ test.skipIf(!tmuxAvailable())("remembered continuation restores the selected con
   let passed = false;
   async function open(args: string[], label: string, profile = home) {
     return TmuxSession.create({
-      cmd: [FX_BIN, ...args].map(shellQuote).join(" "), cwd: workspace,
-      env: { ...env, HOME: profile, FX_TRACE_LOG: join(root, label + ".trace"), FX_TRACE_SCOPES: "core,session" },
+      cmd: [JUNKET_BIN, ...args].map(shellQuote).join(" "), cwd: workspace,
+      env: { ...env, HOME: profile, JUNKET_TRACE_LOG: join(root, label + ".trace"), JUNKET_TRACE_SCOPES: "core,session" },
       stderrPath: join(root, label + ".stderr"), isolated: true, remainOnExit: true,
       width: 110, height: 40,
     });
@@ -9159,8 +9159,8 @@ test.skipIf(!tmuxAvailable())("remembered continuation restores the selected con
     // A v1 bookmark fx cannot read, in a profile the new store remembers
     // nothing for, is named as such (D86).
     const unread = join(root, "unread-home");
-    const bookmark = join(unread, ".fx", "continue", createHash("sha256").update(workspace).digest("hex"));
-    mkdirSync(join(unread, ".fx", "continue"), { recursive: true, mode: 0o700 });
+    const bookmark = join(unread, ".junket", "continue", createHash("sha256").update(workspace).digest("hex"));
+    mkdirSync(join(unread, ".junket", "continue"), { recursive: true, mode: 0o700 });
     const fifo = Bun.spawnSync(["mkfifo", bookmark]);
     expect(fifo.exitCode).toBe(0);
     active = await open(["-c"], "invalid-bookmark", unread);
@@ -9182,7 +9182,7 @@ test.skipIf(!tmuxAvailable())("resumed command rows reclip to live width after t
   mkdirSync(workspacePath, { recursive: true });
   const workspace = realpathSync(workspacePath);
   const sessionId = "moved-workspace-reclip";
-  const sessionDir = join(home, ".fx", "sessions", sessionId);
+  const sessionDir = join(home, ".junket", "sessions", sessionId);
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
 
   // The session was created in a workspace that no longer applies, then later
@@ -9271,7 +9271,7 @@ test.skipIf(!tmuxAvailable())("resumed command rows reclip to live width after t
   let active: TmuxSession | null = null;
   try {
     active = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
       cwd: workspace,
       width: 200,
       height: 40,
@@ -9315,10 +9315,10 @@ function resumeFixture(prefix: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
   );
   return { root, home, workspace: realpathSync(workspace) };
@@ -9335,7 +9335,7 @@ async function launchFx(
   const stderrPath = join(fixture.root, `${name}-stderr.log`);
   writeFileSync(stderrPath, "");
   const session = await TmuxSession.create({
-    cmd: `${shellQuote(FX_BIN)} ${args}`.trim(),
+    cmd: `${shellQuote(JUNKET_BIN)} ${args}`.trim(),
     cwd: fixture.workspace,
     env: { ...gatewayEnv(fixture.home, gateway), ...extraEnv },
     stderrPath,
@@ -9516,8 +9516,8 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       const { session, stderrPath } = await launchFx(fixture, gateway, "", "only", {
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "worker",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "worker",
       });
       active = session;
       await active.sendText(userTask);
@@ -9617,9 +9617,9 @@ test.skipIf(!tmuxAvailable())(
     // and fx loads the rules in the workspace's AGENTS.md.
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-auto-resume-rules-")));
     const home = join(root, "home");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     const workspace = join(home, "project");
@@ -9649,8 +9649,8 @@ test.skipIf(!tmuxAvailable())(
       const before = gateway.requests.length;
       const tracePath = join(fixture.root, "second-trace.log");
       const second = await launchFx(fixture, gateway, "-c", "second", {
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "session,recovery",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "session,recovery",
       });
       active = second.session;
       await active.waitForText("RESUMED_RULES_7311", TIMEOUT);
@@ -9928,7 +9928,7 @@ test.skipIf(!tmuxAvailable())(
       // "1" picks the picker's retry, and the Enter right after it reaches
       // the composer while the status still says the request waits.
       const tracePath = join(fixture.root, "third-trace.log");
-      const third = await launchFx(fixture, gateway, "", "third", { FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "recovery" });
+      const third = await launchFx(fixture, gateway, "", "third", { JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "recovery" });
       active = third.session;
       await active.sendText("Pay me.");
       await active.waitForPane(
@@ -10041,7 +10041,7 @@ async function launchFxRecordingTty(
     wrapperPath,
     [
       "#!/bin/sh",
-      shellQuote(FX_BIN),
+      shellQuote(JUNKET_BIN),
       "status=$?",
       `/bin/stty -a > ${shellQuote(tmpPath)}`,
       `/bin/mv ${shellQuote(tmpPath)} ${shellQuote(ttyAfterPath)}`,
@@ -10159,8 +10159,8 @@ for (const [signal, expectedStatus] of [
       try {
         const run = await launchFxRecordingTty(fixture, gateway, "exit", {
           extraEnv: {
-            FX_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
-            FX_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
+            JUNKET_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
+            JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
           },
         });
         active = run.session;
@@ -10193,8 +10193,8 @@ test.skipIf(!tmuxAvailable())(
     try {
       const first = await launchFxRecordingTty(fixture, gateway, "first", {
         extraEnv: {
-          FX_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
-          FX_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
         },
       });
       sessions.push(first.session);
@@ -10235,16 +10235,16 @@ test.skipIf(!tmuxAvailable())(
     const { gateway } = holdingGateway("Unused.");
     const heldPath = join(fixture.root, "shutdown.held");
     const releasePath = join(fixture.root, "shutdown.release");
-    mkdirSync(join(fixture.home, ".fx"), { recursive: true });
-    writeFileSync(join(fixture.home, ".fx", "recordings"), "not-a-directory");
+    mkdirSync(join(fixture.home, ".junket"), { recursive: true });
+    writeFileSync(join(fixture.home, ".junket", "recordings"), "not-a-directory");
     let active: TmuxSession | null = null;
     try {
       const run = await launchFxRecordingTty(fixture, gateway, "err", {
         waitForComposer: false,
         extraEnv: {
-          FX_DEBUG_RECORD: "1",
-          FX_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
-          FX_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
+          JUNKET_DEBUG_RECORD: "1",
+          JUNKET_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
         },
       });
       active = run.session;
@@ -10274,8 +10274,8 @@ test.skipIf(!tmuxAvailable())(
     try {
       const run = await launchFxRecordingTty(fixture, gateway, "clean", {
         extraEnv: {
-          FX_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
-          FX_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
         },
       });
       active = run.session;
@@ -10306,8 +10306,8 @@ test.skipIf(!tmuxAvailable())(
     try {
       const run = await launchFxRecordingTty(fixture, gateway, "int", {
         extraEnv: {
-          FX_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
-          FX_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_HELD: heldPath,
+          JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE: releasePath,
         },
       });
       active = run.session;
@@ -10929,7 +10929,7 @@ function composerText(pane: string): string {
 
 function writeStalledMcpConfig(home: string, url: string) {
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -10955,12 +10955,12 @@ async function launchQueuingFx(
   const stderrPath = join(fixture.root, `${name}-stderr.log`);
   writeFileSync(stderrPath, "");
   const session = await TmuxSession.create({
-    cmd: `${shellQuote(FX_BIN)} ${args}`.trim(),
+    cmd: `${shellQuote(JUNKET_BIN)} ${args}`.trim(),
     cwd: fixture.workspace,
     env: {
       ...gatewayEnv(fixture.home, gateway),
-      FX_PERMISSION_MODE: "full-access",
-      FX_SOUND: "0",
+      JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_SOUND: "0",
       ...extraEnv,
     },
     stderrPath,
@@ -11210,7 +11210,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       active = (
         await launchQueuingFx(fixture, gateway, "", "first", {
-          FX_TEST_STEER_YIELD_GRACE_MS: "600000",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: "600000",
         })
       ).session;
 
@@ -11285,7 +11285,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       active = (
         await launchQueuingFx(fixture, gateway, "", "first", {
-          FX_TEST_STEER_YIELD_GRACE_MS: "600000",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: "600000",
         })
       ).session;
 
@@ -11554,7 +11554,7 @@ type DrainCase = {
   /// `duringDrain` writes the rest of the history itself, so a typed
   /// prompt finds it written.
   drainEndsBeforeSend?: boolean;
-  /// Lowers the per-frame history budget via `FX_TEST_HISTORY_SLICE_BYTES`
+  /// Lowers the per-frame history budget via `JUNKET_TEST_HISTORY_SLICE_BYTES`
   /// for tests that assert mid-drain state instead of racing a few frames.
   sliceBytes?: number;
 };
@@ -11628,11 +11628,11 @@ async function resumeLongHistory(options: DrainCase) {
   const root = mkdtempSync(join(tmpdir(), "fx-resume-drain-"));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   writeFileSync(join(workspace, "a.txt"), "alpha\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
   const history = Array.from({ length: options.lines }, (_, i) => `history line ${String(i + 1).padStart(5, "0")} alpha beta gamma`);
   const hold = heldFakeGatewayFinalText();
   let seeding = true;
@@ -11658,11 +11658,11 @@ async function resumeLongHistory(options: DrainCase) {
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-tui-resume-key",
-    FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const tracePath = join(root, "resume.trace");
   const stderrPath = join(root, "resume.stderr");
@@ -11670,21 +11670,21 @@ async function resumeLongHistory(options: DrainCase) {
   let terminal: TmuxSession | undefined;
   let passed = false;
   try {
-    const seed = Bun.spawn([FX_BIN, "ask", "--json", "--auto", "Seed one turn."], { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const seed = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", "Seed one turn."], { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const [code, out] = await Promise.all([seed.exited, new Response(seed.stdout).text()]);
     expect(code).toBe(0);
     seeding = false;
     const sessionId = JSON.parse(out).session_id;
     const terminalEnv = {
       ...env,
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "scroll,input,session",
-      ...(options.sliceBytes !== undefined ? { FX_TEST_HISTORY_SLICE_BYTES: String(options.sliceBytes) } : {}),
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "scroll,input,session",
+      ...(options.sliceBytes !== undefined ? { JUNKET_TEST_HISTORY_SLICE_BYTES: String(options.sliceBytes) } : {}),
     };
     const prompt = options.send === "launch" ? ` ${shellQuote(DRAIN_PROMPT)}` : "";
-    const command = `/usr/bin/env -i ${Object.entries(terminalEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(FX_BIN)} --resume ${shellQuote(sessionId)}${prompt}`;
+    const command = `/usr/bin/env -i ${Object.entries(terminalEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(JUNKET_BIN)} --resume ${shellQuote(sessionId)}${prompt}`;
     terminal = await TmuxSession.create({
-      cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true,
+      cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true,
       width: 100, height: 40, startupWaitMs: 0, minimumHistoryLines: options.lines + 5000, stderrPath,
     });
     const trace = () => readFileSync(tracePath, "utf8");
@@ -11825,10 +11825,10 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
     const root = mkdtempSync(join(tmpdir(), "fx-resume-drain-restore-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
+    writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
     const mcpFixture = startModernMcpHttpFixture("stall_call");
     writeStalledMcpConfig(home, mcpFixture.url);
     const history = Array.from({ length: lines }, (_, i) => `history line ${String(i + 1).padStart(5, "0")} alpha beta gamma`);
@@ -11857,11 +11857,11 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
     const env = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
       TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-tui-resume-key",
-      FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-      FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     const tracePath = join(root, "resume.trace");
     const stderrPath = join(root, "resume.stderr");
@@ -11869,14 +11869,14 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
     let terminal: TmuxSession | undefined;
     let passed = false;
     const launch = async (sessionId: string, extra: Record<string, string>) => {
-      const command = `/usr/bin/env -i ${Object.entries({ ...env, ...extra }).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(FX_BIN)} --resume ${shellQuote(sessionId)}`;
+      const command = `/usr/bin/env -i ${Object.entries({ ...env, ...extra }).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(JUNKET_BIN)} --resume ${shellQuote(sessionId)}`;
       return TmuxSession.create({
-        cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true,
+        cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true,
         width: 100, height: 40, startupWaitMs: 0, minimumHistoryLines: lines + 5000, stderrPath,
       });
     };
     try {
-      const seed = Bun.spawn([FX_BIN, "ask", "--json", "--auto", "Seed one turn."], { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const seed = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", "Seed one turn."], { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
       const [code, out] = await Promise.all([seed.exited, new Response(seed.stdout).text()]);
       expect(code).toBe(0);
       const sessionId = JSON.parse(out).session_id;
@@ -11896,7 +11896,7 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
 
       phase = "resumed";
       writeFileSync(stderrPath, "");
-      terminal = await launch(sessionId, { FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "scroll,input,session" });
+      terminal = await launch(sessionId, { JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "scroll,input,session" });
       const trace = () => readFileSync(tracePath, "utf8");
       await waitForCondition(() => resumedRequests === 1, "the killed turn's request, sent again");
       // The queued prompt is back after the first frame, and the history is
@@ -12041,7 +12041,7 @@ for (const scenario of endedTurnCases) {
 
         // The turn ended on the error, so no launch calls it interrupted.
         expect(unfinishedRootTurns(fixture.home)).toEqual([]);
-        cpSync(join(fixture.home, ".fx"), join(copy.home, ".fx"), { recursive: true, force: true });
+        cpSync(join(fixture.home, ".junket"), join(copy.home, ".junket"), { recursive: true, force: true });
         failing = false;
 
         // Plain fx shows no hint: it is written after the first frame,
@@ -12175,7 +12175,7 @@ function geminiServer(refusing: { on: boolean }) {
 
 function writeGeminiSettings(home: string, workspaceCapture: boolean): void {
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({
       sandbox: "none",
       permission_mode: "auto",
@@ -12194,11 +12194,11 @@ function geminiVars(home: string, baseUrl: string): Record<string, string> {
   return {
     HOME: home,
     GEMINI_API_KEY: GEMINI_KEY,
-    FX_TEST_GEMINI_BASE_URL: baseUrl,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_GEMINI_BASE_URL: baseUrl,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
     NO_COLOR: "1",
   };
 }
@@ -12211,7 +12211,7 @@ async function launchGeminiFx(root: string, home: string, workspace: string, bas
   const stderrPath = join(root, `${name}-stderr.log`);
   writeFileSync(stderrPath, "");
   const session = await TmuxSession.create({
-    cmd: `${shellQuote(FX_BIN)} ${args}`.trim(),
+    cmd: `${shellQuote(JUNKET_BIN)} ${args}`.trim(),
     cwd: workspace,
     env: geminiVars(home, baseUrl),
     stderrPath,
@@ -12247,7 +12247,7 @@ test.skipIf(!tmuxAvailable())(
         .map((line) => line.reason);
       expect(ends).toEqual(["failed"]);
 
-      cpSync(join(fixture.home, ".fx"), join(copy.home, ".fx"), { recursive: true, force: true });
+      cpSync(join(fixture.home, ".junket"), join(copy.home, ".junket"), { recursive: true, force: true });
       refusing.on = false;
       const plain = await launchGeminiFx(copy.root, copy.home, fixture.workspace, gemini.baseUrl, "", "plain");
       sessions.push(plain.session);
@@ -12289,7 +12289,7 @@ test.skipIf(!tmuxAvailable())(
       expect(readFileSync(first.stderrPath, "utf8")).toBe("");
       expect(unfinishedRootTurns(fixture.home)).toEqual([]);
 
-      cpSync(join(fixture.home, ".fx"), join(copy.home, ".fx"), { recursive: true, force: true });
+      cpSync(join(fixture.home, ".junket"), join(copy.home, ".junket"), { recursive: true, force: true });
       refusing.on = false;
       const plain = await launchGeminiFx(copy.root, copy.home, fixture.workspace, gemini.baseUrl, "", "plain");
       sessions.push(plain.session);
@@ -12351,7 +12351,7 @@ test.skipIf(!tmuxAvailable())(
     });
     let active: TmuxSession | null = null;
     try {
-      active = (await launchFx(fixture, gateway, "", "first", { FX_MODEL: model })).session;
+      active = (await launchFx(fixture, gateway, "", "first", { JUNKET_MODEL: model })).session;
       await active.sendText("Pay me.");
       await active.waitForText("Out of credits. What should fx do?", TIMEOUT);
       await endFx(active, "SIGKILL");
@@ -12362,9 +12362,9 @@ test.skipIf(!tmuxAvailable())(
       holdModels = true;
       const tracePath = join(fixture.root, "second-trace.log");
       const second = await launchFx(fixture, gateway, "-c --effort high", "second", {
-        FX_MODEL: model,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "agent,worker",
+        JUNKET_MODEL: model,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "agent,worker",
       });
       active = second.session;
       const trace = () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "");
@@ -12428,7 +12428,7 @@ test.skipIf(!tmuxAvailable())(
     });
     let active: TmuxSession | null = null;
     try {
-      active = (await launchFx(fixture, gateway, "", "first", { FX_MODEL: model })).session;
+      active = (await launchFx(fixture, gateway, "", "first", { JUNKET_MODEL: model })).session;
       await active.sendText("Plan the trip.");
       await inFlight;
       await endFx(active, "SIGKILL");
@@ -12438,9 +12438,9 @@ test.skipIf(!tmuxAvailable())(
       // xhigh has loaded: the turn read the model's levels from it first.
       const tracePath = join(fixture.root, "second-trace.log");
       const second = await launchFx(fixture, gateway, "-c --effort xhigh", "second", {
-        FX_MODEL: model,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "agent,worker,gateway",
+        JUNKET_MODEL: model,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "agent,worker,gateway",
       });
       active = second.session;
       const trace = () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "");
@@ -12511,7 +12511,7 @@ test.skipIf(!tmuxAvailable())(
     });
     let active: TmuxSession | null = null;
     try {
-      active = (await launchFx(fixture, gateway, "", "first", { FX_MODEL: model })).session;
+      active = (await launchFx(fixture, gateway, "", "first", { JUNKET_MODEL: model })).session;
       await active.sendText("Plan the trip.");
       await inFlight;
       await endFx(active, "SIGKILL");
@@ -12520,9 +12520,9 @@ test.skipIf(!tmuxAvailable())(
       holdModels = true;
       const tracePath = join(fixture.root, "second-trace.log");
       const second = await launchFx(fixture, gateway, "-c --effort xhigh", "second", {
-        FX_MODEL: model,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "agent,effort,catalog",
+        JUNKET_MODEL: model,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "agent,effort,catalog",
       });
       active = second.session;
       const trace = () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "");
@@ -12595,7 +12595,7 @@ test.skipIf(!tmuxAvailable())(
     });
     let active: TmuxSession | null = null;
     try {
-      active = (await launchQueuingFx(fixture, gateway, "", "first", { FX_MODEL: model })).session;
+      active = (await launchQueuingFx(fixture, gateway, "", "first", { JUNKET_MODEL: model })).session;
       for (const n of [1, 2, 3]) {
         await active.sendText(`Seed turn ${n}`);
         await active.waitForPane(
@@ -12608,9 +12608,9 @@ test.skipIf(!tmuxAvailable())(
 
       const tracePath = join(fixture.root, "second-trace.log");
       const second = await launchQueuingFx(fixture, gateway, "-c --effort xhigh", "second", {
-        FX_MODEL: model,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "agent,effort,catalog",
+        JUNKET_MODEL: model,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "agent,effort,catalog",
       });
       active = second.session;
       await active.sendText("/compact");

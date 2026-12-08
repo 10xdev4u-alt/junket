@@ -179,7 +179,7 @@ jobs:
         env:
           # Ubuntu has sh, dash, and bash, and the step above adds zsh, so the
           # shell parity tests fail here if any of them is missing.
-          FX_TEST_SHELL_PARITY_ALL_SHELLS: "1"
+          JUNKET_TEST_SHELL_PARITY_ALL_SHELLS: "1"
         run: |
           started_at=$SECONDS
           trap 'printf "Unit tests elapsed: %ss\n" "$((SECONDS - started_at))"' EXIT

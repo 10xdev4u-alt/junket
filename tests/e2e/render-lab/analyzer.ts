@@ -20,7 +20,7 @@ const ACTIVE_TOOL_FINAL_MARKER = "RENDER_LAB_LOCAL_GATEWAY_OK";
 const OBSERVABILITY_PERMISSION_PROMPT = "Would you like to run the following command?";
 const OBSERVABILITY_PERMISSION_REVIEW = "Permission needed";
 // The shell prompt the scenarios print before each fx launch.
-export const PROMPT_TEXT = "FX_RENDER_LAB%";
+export const PROMPT_TEXT = "JUNKET_RENDER_LAB%";
 
 export function commandMoreCount(text: string): number | null {
   const match = text.match(/│ … (\d+) (?:(?:line|lines) more \(ctrl(?:\+| )o to view\)|more \(ctrl(?:\+| )o\)|more)/);

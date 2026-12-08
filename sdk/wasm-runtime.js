@@ -598,7 +598,7 @@ function createRuntime(options) {
       bytes(revisionPtr, revision.length).set(revision);
       writeU32(revisionLenOut, revision.length);
       return 0;
-    }).catch((error) => error?.code === "FX_OAUTH_SESSION_REVISION_CONFLICT" ? -2 : -1);
+    }).catch((error) => error?.code === "JUNKET_OAUTH_SESSION_REVISION_CONFLICT" ? -2 : -1);
   }
 
   function oauthSessionRemove(expectedPtr, expectedLen) {
@@ -606,7 +606,7 @@ function createRuntime(options) {
     const expectedRevision = expectedLen ? text(expectedPtr, expectedLen) : undefined;
     return Promise.resolve().then(() => options.oauthSessionStore.remove(expectedRevision)).then((result) =>
       result === false || result === "missing" ? 1 : 0
-    ).catch((error) => error?.code === "FX_OAUTH_SESSION_REVISION_CONFLICT" ? -2 : -1);
+    ).catch((error) => error?.code === "JUNKET_OAUTH_SESSION_REVISION_CONFLICT" ? -2 : -1);
   }
 
   function configGet(idPtr, idLen, outPtr, outCap) {
@@ -708,7 +708,7 @@ function createRuntime(options) {
       bytes(revisionPtr, revision.length).set(revision);
       writeU32(revisionLenOut, revision.length);
       return 0;
-    }).catch((error) => error?.code === "FX_SESSION_REVISION_CONFLICT" ? -2 : -1);
+    }).catch((error) => error?.code === "JUNKET_SESSION_REVISION_CONFLICT" ? -2 : -1);
   }
 
   function sessionList(outPtr, outCap) {

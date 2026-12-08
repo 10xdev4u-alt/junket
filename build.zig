@@ -224,7 +224,7 @@ pub fn build(b: *std.Build) void {
     fuzz_root.addImport("session_manager", session_manager);
     fuzz_root.addImport("test_paths", test_paths_module);
     addFuzzStep(b, fuzz_step, fuzz_corpora, fuzz_target, .{
-        .fx = fuzz_root,
+        .junket = fuzz_root,
         .session_manager = session_manager,
     });
 
@@ -423,14 +423,14 @@ pub fn build(b: *std.Build) void {
     );
     if (pgso_artifact) |artifact| {
         const selected: *std.Build.Step.Compile = switch (artifact) {
-            .fx => exe,
+            .junket => exe,
             .file_index => file_index_bench,
             .ui_activity => ui_activity_bench,
             .approval_review => approval_review_bench,
             .unit_tests => pgso_tests,
         };
         const output_name = switch (artifact) {
-            .fx => "pgso/fx.bc",
+            .junket => "pgso/fx.bc",
             .file_index => "pgso/file-index.bc",
             .ui_activity => "pgso/ui-activity.bc",
             .approval_review => "pgso/approval-review.bc",
@@ -489,7 +489,7 @@ fn addWasmArtifact(
     wasm_options.addOption(WasmSurface, "wasm_surface", surface);
     wasm_options.addOption(bool, "libfx", true);
     // The core surface starts with `minimal_kernel`, which never reads
-    // `FX_TRACE*`; only the term surface runs the full app, and the SDK tests
+    // `JUNKET_TRACE*`; only the term surface runs the full app, and the SDK tests
     // turn tracing on there through `env:`.
     wasm_options.addOption(bool, "trace_log", surface == .term);
     wasm_options.addOption(bool, "builtin_tools", surface == .term);
@@ -685,7 +685,7 @@ fn sessionManagerModule(
 }
 
 /// fx's Google Desktop OAuth client secret, which stays out of the source:
-/// the `google-oauth-client-secret` option, else FX_GOOGLE_OAUTH_CLIENT_SECRET
+/// the `google-oauth-client-secret` option, else JUNKET_GOOGLE_OAUTH_CLIENT_SECRET
 /// (release workflows set it), else the git-ignored
 /// `.google-oauth-client-secret` file for hand builds. Empty when none is
 /// set; plan sign-in then says the build has no Google client secret.
@@ -694,7 +694,7 @@ fn readGoogleOAuthClientSecret(b: *std.Build) []const u8 {
         []const u8,
         "google-oauth-client-secret",
         "fx's Google Desktop OAuth client secret, for Google AI Ultra plan sign-in",
-    ) orelse b.graph.environ_map.get("FX_GOOGLE_OAUTH_CLIENT_SECRET") orelse readGoogleOAuthClientSecretFile(b);
+    ) orelse b.graph.environ_map.get("JUNKET_GOOGLE_OAUTH_CLIENT_SECRET") orelse readGoogleOAuthClientSecretFile(b);
     return std.mem.trim(u8, value, " \t\r\n");
 }
 
@@ -894,7 +894,7 @@ fn addFuzzStep(
             if (!std.mem.eql(u8, name, corpus.target.name)) continue;
         }
         const filters = switch (corpus.target.module) {
-            .fx => &fx_filters,
+            .junket => &fx_filters,
             .session_manager => &session_manager_filters,
         };
         filters.append(b.allocator, corpus.target.@"test") catch |err|

@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { rootSessionIds } from "./saved-sessions";
 import {
   FAKE_GATEWAY_MODEL,
@@ -43,10 +43,10 @@ function createFixture(prefix: string) {
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({
       permission_mode: "yolo",
       sandbox: "os",
@@ -68,7 +68,7 @@ function createFixture(prefix: string) {
 async function launch(
   fixture: ReturnType<typeof createFixture>,
   gateway: ReturnType<typeof startFakeGateway>,
-  cmd = shellQuote(FX_BIN),
+  cmd = shellQuote(JUNKET_BIN),
 ) {
   const session = await TmuxSession.create({
     isolated: true,
@@ -79,12 +79,12 @@ async function launch(
       SHELL: terminalFixtureShell(),
       AI_GATEWAY_API_KEY: "fake-shell-tool-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_PERMISSION_MODE: "yolo",
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TRACE_LOG: fixture.tracePath,
-      FX_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
+      JUNKET_PERMISSION_MODE: "yolo",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TRACE_LOG: fixture.tracePath,
+      JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
     },
     width: 120,
     height: 32,
@@ -146,10 +146,10 @@ function schemaFromRequest(body: string): Record<string, unknown> {
   return shell.inputSchema as Record<string, unknown>;
 }
 
-/// Every hosted terminal's record; their state lives under `~/.fx/terminal`
+/// Every hosted terminal's record; their state lives under `~/.junket/terminal`
 /// (D45).
 function terminalRecords(home: string): Array<Record<string, unknown>> {
-  const sessionsRoot = join(home, ".fx", "terminal");
+  const sessionsRoot = join(home, ".junket", "terminal");
   if (!existsSync(sessionsRoot)) return [];
   return readdirSync(sessionsRoot).flatMap((sessionId) => {
     const terminalRoot = join(sessionsRoot, sessionId, "terminal", "state");
@@ -171,14 +171,14 @@ function askEnv(
     SHELL: terminalFixtureShell(),
     AI_GATEWAY_API_KEY: "fake-shell-tool-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_PERMISSION_MODE: "yolo",
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TRACE_LOG: fixture.tracePath,
-    FX_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,terminal_store,shutdown",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_PERMISSION_MODE: "yolo",
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TRACE_LOG: fixture.tracePath,
+    JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,terminal_store,shutdown",
   };
 }
 
@@ -206,8 +206,8 @@ async function waitUntilGone(pids: number[], timeoutMs: number): Promise<number>
 }
 
 function expectNoTerminalHostDaemon(fixture: ReturnType<typeof createFixture>): void {
-  expect(processesMatching(`${FX_BIN} --fx-internal-terminal-host`)).toEqual([]);
-  expect(existsSync(join(fixture.home, ".fx", "terminal-host-v7"))).toBe(false);
+  expect(processesMatching(`${JUNKET_BIN} --fx-internal-terminal-host`)).toEqual([]);
+  expect(existsSync(join(fixture.home, ".junket", "terminal-host-v7"))).toBe(false);
 }
 
 function terminalRecord(home: string, sessionId: string): Record<string, unknown> {
@@ -367,10 +367,10 @@ test.skipIf(!tmuxAvailable())(
         SHELL: terminalFixtureShell(),
         AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "yolo",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_PERMISSION_MODE: "yolo",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         PS1: "CHECK_SHELL> ",
       },
       width: 100,
@@ -380,7 +380,7 @@ test.skipIf(!tmuxAvailable())(
     const row = async (prefix: string) =>
       (await session.capturePaneGrid()).map((line) => line.trimEnd()).find((line) => line.startsWith(prefix));
     await session.waitForText("CHECK_SHELL>", TIMEOUT);
-    await session.sendText(`${shellQuote(FX_BIN)} 2>${fixture.stderrPath}`);
+    await session.sendText(`${shellQuote(JUNKET_BIN)} 2>${fixture.stderrPath}`);
     await session.waitForStableComposer(TIMEOUT);
     await session.sendText("Start the script and check on it.");
 
@@ -407,7 +407,7 @@ test.skipIf(!tmuxAvailable())(
     // The resumed row says the same.
     const fxSessionIds = rootSessionIds(fixture.home);
     expect(fxSessionIds).toHaveLength(1);
-    await session.sendText(`clear; ${shellQuote(FX_BIN)} --resume ${fxSessionIds[0]} 2>>${fixture.stderrPath}`);
+    await session.sendText(`clear; ${shellQuote(JUNKET_BIN)} --resume ${fxSessionIds[0]} 2>>${fixture.stderrPath}`);
     await session.waitForText("session resumed", TIMEOUT);
     await session.waitForStableComposer(TIMEOUT);
     expect(await row("● Waited for ")).toBe("● Waited for python3 · 2 calls");
@@ -450,11 +450,11 @@ test.skipIf(!tmuxAvailable())(
         SHELL: terminalFixtureShell(),
         AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "yolo",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_RECORD: tapePath,
+        JUNKET_PERMISSION_MODE: "yolo",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_RECORD: tapePath,
       },
       width: 100,
       height: 36,
@@ -470,7 +470,7 @@ test.skipIf(!tmuxAvailable())(
 
     // Every frame the terminal drew: once the row says the command ran, it
     // never says it waits for it again while a later check runs.
-    const replay = execFileSync(FX_BIN, ["replay", tapePath, "--frames"], {
+    const replay = execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames"], {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -837,12 +837,12 @@ test.skipIf(!tmuxAvailable())(
         SHELL: terminalFixtureShell(),
         AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "yolo",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TRACE_LOG: fixture.tracePath,
-        FX_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
+        JUNKET_PERMISSION_MODE: "yolo",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TRACE_LOG: fixture.tracePath,
+        JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
       },
       width: 160,
       height: 32,
@@ -911,10 +911,10 @@ test.skipIf(!tmuxAvailable())(
         SHELL: terminalFixtureShell(),
         AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "yolo",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_PERMISSION_MODE: "yolo",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       },
       width: 100,
       height: 72,
@@ -1025,12 +1025,12 @@ test.skipIf(!tmuxAvailable())(
         SHELL: terminalFixtureShell(),
         AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "yolo",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TRACE_LOG: fixture.tracePath,
-        FX_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
+        JUNKET_PERMISSION_MODE: "yolo",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TRACE_LOG: fixture.tracePath,
+        JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
         PS1: "RESUME_SHELL> ",
       },
       width: 160,
@@ -1038,7 +1038,7 @@ test.skipIf(!tmuxAvailable())(
     });
     sessions.push(session);
     await session.waitForText("RESUME_SHELL>", TIMEOUT);
-    await session.sendText(`${shellQuote(FX_BIN)} 2>${fixture.stderrPath}`);
+    await session.sendText(`${shellQuote(JUNKET_BIN)} 2>${fixture.stderrPath}`);
     await session.waitForStableComposer(TIMEOUT);
     await session.sendText("Run and observe the session.");
     await session.waitForReplyAndTurnEnd("RESUME_WIDTH_DONE", TIMEOUT);
@@ -1048,7 +1048,7 @@ test.skipIf(!tmuxAvailable())(
     const fxSessionIds = rootSessionIds(fixture.home);
     expect(fxSessionIds).toHaveLength(1);
 
-    await session.sendText(`${shellQuote(FX_BIN)} --resume ${fxSessionIds[0]} 2>>${fixture.stderrPath}`);
+    await session.sendText(`${shellQuote(JUNKET_BIN)} --resume ${fxSessionIds[0]} 2>>${fixture.stderrPath}`);
     await session.waitForText("session resumed", TIMEOUT);
     await session.waitForStableComposer(TIMEOUT);
 
@@ -1311,7 +1311,7 @@ test.skipIf(!tmuxAvailable())(
     const resumed = await launch(
       fixture,
       gateway,
-      `${shellQuote(FX_BIN)} --resume last`,
+      `${shellQuote(JUNKET_BIN)} --resume last`,
     );
     await resumed.sendText("Use the earlier managed TTY.");
     await resumed.waitForText("SHELL_TTY_RESUME_OK", TIMEOUT);
@@ -1502,7 +1502,7 @@ test("the full terminal budget starts, refuses one more, and ends together at ex
 
   const result = await runFx(["ask", "--json", "Fill the terminal budget."], {
     cwd: fixture.workspace,
-    env: { ...askEnv(fixture, gateway), FX_MAX_AGENT_STEPS: "100" },
+    env: { ...askEnv(fixture, gateway), JUNKET_MAX_AGENT_STEPS: "100" },
     timeoutMs: 120_000,
   });
   const exitedAt = Date.now();
@@ -1527,17 +1527,17 @@ test("the full terminal budget starts, refuses one more, and ends together at ex
   expect(records.every((record) => record.lifecycle === "lost")).toBe(true);
 }, 150_000);
 
-test("FX_SESSION_ID is exported in interactive terminals and cleared for unsaved runs, and the outer chat stays in FX_PARENT_SESSION_ID", async () => {
+test("JUNKET_SESSION_ID is exported in interactive terminals and cleared for unsaved runs, and the outer chat stays in JUNKET_PARENT_SESSION_ID", async () => {
   const fixture = createFixture("fx-session-id-tty-");
   const ttyGateway = startFakeGateway([
-    ttyRun("shell_tty_sid", "printf 'TTY_SID=%s TTY_PARENT=%s\\n' \"$FX_SESSION_ID\" \"${FX_PARENT_SESSION_ID-unset}\""),
+    ttyRun("shell_tty_sid", "printf 'TTY_SID=%s TTY_PARENT=%s\\n' \"$JUNKET_SESSION_ID\" \"${JUNKET_PARENT_SESSION_ID-unset}\""),
     fakeGatewayFinalText("TTY_SID_DONE"),
   ]);
   gateways.push(ttyGateway);
 
   const saved = await runFx(["ask", "--json", "Check TTY session id."], {
     cwd: fixture.workspace,
-    env: { ...askEnv(fixture, ttyGateway), FX_SESSION_ID: "outer-inherited-session" },
+    env: { ...askEnv(fixture, ttyGateway), JUNKET_SESSION_ID: "outer-inherited-session" },
     timeoutMs: TIMEOUT,
   });
   expect(saved.code).toBe(0);
@@ -1551,14 +1551,14 @@ test("FX_SESSION_ID is exported in interactive terminals and cleared for unsaved
     fakeGatewayToolCall("shell_unsaved_clean", "shell", {
       request: {
         action: "run",
-        command: "printf 'UNSAVED_CLEAN=%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_PARENT_SESSION_ID-unset}\"",
+        command: "printf 'UNSAVED_CLEAN=%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
         profile: "clean",
       },
     }),
     fakeGatewayToolCall("shell_unsaved_user", "shell", {
       request: {
         action: "run",
-        command: "printf 'UNSAVED_USER=%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_PARENT_SESSION_ID-unset}\"",
+        command: "printf 'UNSAVED_USER=%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
         profile: "user",
       },
     }),
@@ -1568,7 +1568,7 @@ test("FX_SESSION_ID is exported in interactive terminals and cleared for unsaved
 
   const unsaved = await runFx(["ask", "--no-save", "--json", "Check unsaved session id."], {
     cwd: fixture.workspace,
-    env: { ...askEnv(fixture, unsavedGateway), FX_SESSION_ID: "outer-inherited-session" },
+    env: { ...askEnv(fixture, unsavedGateway), JUNKET_SESSION_ID: "outer-inherited-session" },
     timeoutMs: TIMEOUT,
   });
   expect(unsaved.code).toBe(0);

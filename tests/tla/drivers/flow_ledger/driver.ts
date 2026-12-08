@@ -18,7 +18,7 @@
 //                  model treats as a frame with nothing owed changing;
 //   Esc            the turn stopped with Esc, then a second prompt.
 // The turn's reply comes once every history row is written (Completes).
-// From fx's own terminal tape (`FX_RECORD`) and the final scrollback the
+// From fx's own terminal tape (`JUNKET_RECORD`) and the final scrollback the
 // driver then checks: LiveShown (the prompt row is on screen after every
 // complete frame from its first until the reply, except while Ctrl+O's view
 // covers it), ScrollbackOrdered (every history row once, in order, and each
@@ -47,7 +47,7 @@
 // Exit codes: 0 every walk matched, 1 a mismatch, 2 a setup failure.
 
 import { existsSync } from "node:fs";
-import { FX_BIN } from "../../../evals/eval-helpers";
+import { JUNKET_BIN } from "../../../evals/eval-helpers";
 import { BUSY_REDRAW_MESSAGE, FRAME_BYTES, TIMEOUT, TRANSCRIPT_VIEW_HINT, resetFrames, resumeWithLiveTurn, waitFor, type Scenario } from "../../../e2e/resume-fill-harness";
 import type { TmuxSession } from "../../../e2e/tmux-helpers";
 import type { FillSteps } from "../../../e2e/resume-fill-harness";
@@ -224,7 +224,7 @@ async function checkWalk(walk: Walk, hiddenExpected: number): Promise<string[]> 
   return problems;
 }
 
-if (!existsSync(FX_BIN)) fail(2, `no fx build at ${FX_BIN}; run zig build first`);
+if (!existsSync(JUNKET_BIN)) fail(2, `no fx build at ${JUNKET_BIN}; run zig build first`);
 
 const next = generator(seed);
 let mismatches = 0;

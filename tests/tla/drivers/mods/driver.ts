@@ -1599,8 +1599,8 @@ function changedServeReader(from: Model, to: Model, pred: (i: number) => boolean
 function serveLabEnv(): Record<string, string> {
   return {
     ...process.env,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
   };
 }
 

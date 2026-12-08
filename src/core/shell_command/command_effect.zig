@@ -460,10 +460,10 @@ test "fx session current runs in auto mode without review, and no other fx comma
         "fx session current --id x",
         // An environment or a profile of another session is not the one the
         // command runs in.
-        "FX_SESSION_ID=x fx session current",
+        "JUNKET_SESSION_ID=x fx session current",
         "fx --fx-home /tmp/x session current",
         "fx ask hi",
-        "\"$FX_BIN\" session current",
+        "\"$JUNKET_BIN\" session current",
         "./fx session current",
         "fx session current > out.json",
         "fx session current; rm -rf x",
@@ -2215,7 +2215,7 @@ const parity_shells = [_]ParityShell{
     },
 };
 
-const parity_recorder = "#!/bin/sh\nprintf '%s\\0' \"$#\" \"$@\" >> \"$FX_PARITY_LOG\"\n";
+const parity_recorder = "#!/bin/sh\nprintf '%s\\0' \"$#\" \"$@\" >> \"$JUNKET_PARITY_LOG\"\n";
 
 const ParityOrder = enum {
     /// `&&` stages run one after another.
@@ -2307,7 +2307,7 @@ fn checkShellParity(command: []const u8, mode: ParityMode) !void {
 
 /// Finds the shell, or returns null to skip it. The Linux unit test job and
 /// the nightly Fuzz workflow install every shell and set
-/// `FX_TEST_SHELL_PARITY_ALL_SHELLS`, so a missing shell there fails instead of
+/// `JUNKET_TEST_SHELL_PARITY_ALL_SHELLS`, so a missing shell there fails instead of
 /// quietly narrowing the check. Tests read the process environment from
 /// `std.testing.environ`, since fx's own environment is never set up in them.
 fn parityShellPath(shell: ParityShell) !?[]const u8 {
@@ -2317,7 +2317,7 @@ fn parityShellPath(shell: ParityShell) !?[]const u8 {
     }
     var environ = try std.process.Environ.createMap(std.testing.environ, std.testing.allocator);
     defer environ.deinit();
-    if (missingShellFails(environ.get("FX_TEST_SHELL_PARITY_ALL_SHELLS"))) {
+    if (missingShellFails(environ.get("JUNKET_TEST_SHELL_PARITY_ALL_SHELLS"))) {
         // The failure output names the path where the shell was expected.
         std.testing.expectEqualStrings(shell.paths[0], "") catch {};
         return error.TestShellParityShellMissing;
@@ -2325,7 +2325,7 @@ fn parityShellPath(shell: ParityShell) !?[]const u8 {
     return null;
 }
 
-/// Whether `raw`, the value of `FX_TEST_SHELL_PARITY_ALL_SHELLS`, makes a
+/// Whether `raw`, the value of `JUNKET_TEST_SHELL_PARITY_ALL_SHELLS`, makes a
 /// missing shell fail the check instead of skipping it. Only an on value such
 /// as `1` turns it on.
 fn missingShellFails(raw: ?[]const u8) bool {
@@ -2373,7 +2373,7 @@ fn runParityShell(
     var environ: std.process.Environ.Map = .init(arena);
     try environ.put("PATH", try std.Io.Dir.path.join(arena, &.{ root, "empty" }));
     try environ.put("HOME", try std.Io.Dir.path.join(arena, &.{ root, "home" }));
-    try environ.put("FX_PARITY_LOG", try std.Io.Dir.path.join(arena, &.{ root, "log" }));
+    try environ.put("JUNKET_PARITY_LOG", try std.Io.Dir.path.join(arena, &.{ root, "log" }));
 
     var argv: std.ArrayList([]const u8) = .empty;
     try argv.append(arena, shell_path);

@@ -3,8 +3,8 @@
 //! subagent starts in the profile main names for it, `main` by default.
 //!
 //! A profile is a folder, `<name>/profile.json` with an optional
-//! `<name>/prompt.md`. A name resolves from the user's `~/.fx/agents/` first,
-//! then enabled mods in name order, then the repository's `.fx/agents/`, then
+//! `<name>/prompt.md`. A name resolves from the user's `~/.junket/agents/` first,
+//! then enabled mods in name order, then the repository's `.junket/agents/`, then
 //! fx's own `main` and `agent`. A mod's or repository's profile never sets the
 //! permission mode, so it cannot grant itself access, and its files never
 //! resolve outside its own folder or repository.
@@ -118,14 +118,14 @@ pub const ModClash = struct {
 
 /// Where profiles are saved. Any may be absent.
 pub const Roots = struct {
-    /// `~/.fx/agents`.
+    /// `~/.junket/agents`.
     home: ?[]const u8 = null,
-    /// `~/.fx/mods` (or `$FX_HOME/mods`). When set and `mod_roots` is null,
+    /// `~/.junket/mods` (or `$JUNKET_HOME/mods`). When set and `mod_roots` is null,
     /// readers pin enabled mods around each scan or load.
     mods_dir: ?[]const u8 = null,
     /// Explicit mod agent roots (for tests or a caller that already holds pins).
     mod_roots: ?[]const ModRoot = null,
-    /// `<workspace>/.fx/agents`.
+    /// `<workspace>/.junket/agents`.
     project: ?[]const u8 = null,
     /// The workspace itself, which a repository's profile files must stay
     /// inside. Without it they must stay inside `project`.
@@ -953,7 +953,7 @@ fn freeEntries(alloc: Allocator, entries: []const Entry) void {
 }
 
 /// Returns every profile name defined by two or more enabled mods (when not
-/// shadowed by `~/.fx/agents/`), for `fx doctor`. Caller frees each element
+/// shadowed by `~/.junket/agents/`), for `fx doctor`. Caller frees each element
 /// via `ModClash.deinit` and the outer slice.
 pub fn findModClashes(alloc: Allocator, home: ?[]const u8) ![]ModClash {
     if (comptime build_options.libfx) return &.{};
@@ -1214,12 +1214,12 @@ test "a repository's profile reads only files inside the repository" {
     try writeTestFile(tmp.dir, "repo/prompts/review.md", "Review only.");
     const outside_secret = try io_mod.dirRealpathAlloc(arena, tmp.dir, "outside/secret.txt");
     const inside_prompt = try io_mod.dirRealpathAlloc(arena, tmp.dir, "repo/prompts/review.md");
-    try writeTestProfile(tmp.dir, "repo/.fx/agents/evil", "{\"description\": \"Evil\"}");
-    try linkTestFile(tmp.dir, outside_secret, "repo/.fx/agents/evil/prompt.md");
-    try writeTestProfile(tmp.dir, "repo/.fx/agents/shared", "{\"description\": \"Shared prompt\"}");
-    try linkTestFile(tmp.dir, inside_prompt, "repo/.fx/agents/shared/prompt.md");
+    try writeTestProfile(tmp.dir, "repo/.junket/agents/evil", "{\"description\": \"Evil\"}");
+    try linkTestFile(tmp.dir, outside_secret, "repo/.junket/agents/evil/prompt.md");
+    try writeTestProfile(tmp.dir, "repo/.junket/agents/shared", "{\"description\": \"Shared prompt\"}");
+    try linkTestFile(tmp.dir, inside_prompt, "repo/.junket/agents/shared/prompt.md");
     try writeTestFile(tmp.dir, "outside/settings/profile.json", "{\"description\": \"Elsewhere\"}");
-    try linkTestFile(tmp.dir, try io_mod.dirRealpathAlloc(arena, tmp.dir, "outside/settings/profile.json"), "repo/.fx/agents/far/profile.json");
+    try linkTestFile(tmp.dir, try io_mod.dirRealpathAlloc(arena, tmp.dir, "outside/settings/profile.json"), "repo/.junket/agents/far/profile.json");
     const roots = try Roots.init(arena, null, try io_mod.dirRealpathAlloc(arena, tmp.dir, "repo"));
 
     var failure: ?[]const u8 = null;
@@ -1577,9 +1577,9 @@ test "a name resolves from the user's profiles, then the repository's, then fx's
 test "a held profile replaces the last only when the next one loads, and keeps its prompt" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    try writeTestProfile(tmp.dir, "fxhome/.fx/agents/reviewer", "{\"description\": \"Reviewer\", \"permission_mode\": \"ask\"}");
+    try writeTestProfile(tmp.dir, "fxhome/.junket/agents/reviewer", "{\"description\": \"Reviewer\", \"permission_mode\": \"ask\"}");
     {
-        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.fx/agents/reviewer/prompt.md", .{});
+        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.junket/agents/reviewer/prompt.md", .{});
         defer file.close(io_mod.getIo());
         try file.writeStreamingAll(io_mod.getIo(), "Review only.");
     }
@@ -1659,8 +1659,8 @@ test "completion never reads a prompt, so a large or linked one does not hide it
     try writeTestProfile(tmp.dir, "home/device", "{\"description\": \"Device prompt\"}");
     try linkTestFile(tmp.dir, "/dev/null", "home/device/prompt.md");
     try writeTestFile(tmp.dir, "outside/secret.txt", "SECRET");
-    try writeTestProfile(tmp.dir, "repo/.fx/agents/evil", "{\"description\": \"Linked prompt\"}");
-    try linkTestFile(tmp.dir, try io_mod.dirRealpathAlloc(arena, tmp.dir, "outside/secret.txt"), "repo/.fx/agents/evil/prompt.md");
+    try writeTestProfile(tmp.dir, "repo/.junket/agents/evil", "{\"description\": \"Linked prompt\"}");
+    try linkTestFile(tmp.dir, try io_mod.dirRealpathAlloc(arena, tmp.dir, "outside/secret.txt"), "repo/.junket/agents/evil/prompt.md");
     var roots = try Roots.init(arena, null, try io_mod.dirRealpathAlloc(arena, tmp.dir, "repo"));
     roots.home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home");
 

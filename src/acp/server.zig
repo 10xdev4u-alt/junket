@@ -366,7 +366,7 @@ const ActivePrompt = struct {
 
 const UserHooksSlot = if (host_target.is_wasm) void else ?hooks_host.Runtime;
 
-/// A startup note from config, such as a refused `FX_GATEWAY_BASE_URL`, owned by `ServerState` until a session shows it.
+/// A startup note from config, such as a refused `JUNKET_GATEWAY_BASE_URL`, owned by `ServerState` until a session shows it.
 pub const StartupNote = struct {
     text: []u8,
     warning: bool,
@@ -5523,7 +5523,7 @@ pub fn loadStartingMode(state: *ServerState, alloc: Allocator) StartingMode {
             }
         }
     }
-    // `fx acp --permission-mode` beats the saved mode, as FX_PERMISSION_MODE does.
+    // `fx acp --permission-mode` beats the saved mode, as JUNKET_PERMISSION_MODE does.
     if (state.cfg.permission_override) |mode| state.permission_mode = mode;
     return .{
         .id = state.cfg.mode_registry.startingModeId(state.permission_mode),
@@ -5717,9 +5717,9 @@ test "initialize sent again after a cancel in its catalog wait frees what the fi
     defer alloc.free(home_path);
     // A rule, a provider order, and a review model in the profile's settings,
     // so each try reads all three.
-    try home.dir.createDirPath(io, ".fx");
+    try home.dir.createDirPath(io, ".junket");
     try home.dir.writeFile(io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\",\"permission\":{\"bash\":{\"rm -rf *\":\"deny\"}},\"provider_order\":[\"azure\"],\"review_model\":\"openai/test-review-model\"}",
     });
     // A directory beside the workspace, so each try sets workspace access.
@@ -5900,13 +5900,13 @@ test "ACP initialize answers while a slow skill directory loads, and a prompt se
     };
     var home = std.testing.tmpDir(.{});
     defer home.cleanup();
-    try home.dir.createDirPath(io, ".fx/skills/slow-skill");
+    try home.dir.createDirPath(io, ".junket/skills/slow-skill");
     try home.dir.writeFile(io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\"}",
     });
     try home.dir.writeFile(io, .{
-        .sub_path = ".fx/skills/slow-skill/SKILL.md",
+        .sub_path = ".junket/skills/slow-skill/SKILL.md",
         .data = "---\nname: slow-skill\ndescription: Found behind a slow directory.\n---\nbody\n",
     });
     try home.dir.createDirPath(io, "workspace");
@@ -5968,7 +5968,7 @@ test "a session's skills, loaded while the launch folder's still load, are the o
     defer home.cleanup();
     for ([_][]const u8{ "launch", "session" }) |name| {
         var dir_buf: [64]u8 = undefined;
-        const dir = try std.mem.print(&dir_buf, "{s}/.fx/skills/{s}-skill", .{ name, name });
+        const dir = try std.mem.print(&dir_buf, "{s}/.junket/skills/{s}-skill", .{ name, name });
         try home.dir.createDirPath(io, dir);
         var path_buf: [96]u8 = undefined;
         var data_buf: [128]u8 = undefined;
@@ -6034,7 +6034,7 @@ test "ACP initialize reads the fx login once when settings prefer a sign-in of a
     defer home.deinit();
     // The Gateway reads a Codex preference as none, as `initialize` asks it to.
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\",\"credential_source\":\"chatgpt_subscription\"}",
     });
     const login = "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
@@ -6889,7 +6889,7 @@ test "eb03: ACP steering records input_accepted unless session journal declares 
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -7051,7 +7051,7 @@ test "eb03: $/cancel_request withdraws queued steer, records input_withdrawn, an
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -7118,7 +7118,7 @@ test "eb03: turn end withdraws queued v2 steering ids in chunks even when active
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -7254,7 +7254,7 @@ test "ACP setConfigOption provider=google reports Google guidance when no creden
     var env_map = std.process.Environ.Map.init(alloc);
     defer env_map.deinit();
     try env_map.put("HOME", home);
-    try env_map.put("FX_DISABLE_KEYCHAIN", "1");
+    try env_map.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env_map);
     defer io_mod.resetEnvironForTest();
 

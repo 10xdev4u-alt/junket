@@ -271,14 +271,14 @@ export const coreAnswered = Symbol.for("libfx.coreAnswered");
  * Another writer took over the session after this agent loaded it. A
  * persistence store rejects an append whose `expected` cursor is not its head
  * with this error; the agent stops its turn at once and makes no further
- * effect or write. Check `code === "FX_FENCED"` when the error may come from
+ * effect or write. Check `code === "JUNKET_FENCED"` when the error may come from
  * another copy of libfx.
  */
 export class FxFencedError extends Error {
   constructor(message) {
     super(message);
     this.name = "FxFencedError";
-    this.code = "FX_FENCED";
+    this.code = "JUNKET_FENCED";
   }
 }
 
@@ -287,12 +287,12 @@ export class FxJournalVersionError extends Error {
   constructor(message) {
     super(message);
     this.name = "FxJournalVersionError";
-    this.code = "FX_JOURNAL_VERSION";
+    this.code = "JUNKET_JOURNAL_VERSION";
   }
 }
 
 // A journal this libfx cannot open: more than one load holds
-// (FX_JOURNAL_TOO_LARGE), or events that do not fold (FX_JOURNAL_INVALID).
+// (JUNKET_JOURNAL_TOO_LARGE), or events that do not fold (JUNKET_JOURNAL_INVALID).
 function journalLoadError(message, code, cause) {
   const error = new Error(message, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -304,13 +304,13 @@ function journalLoadError(message, code, cause) {
 // limit: libfx refuses a journal over it before the core sees one, so that
 // entry is a backstop.
 const journalOpenErrorCodes = new Map([
-  ["Invalid libfx journal", "FX_JOURNAL_INVALID"],
-  ["libfx journal events are out of order", "FX_JOURNAL_INVALID"],
-  ["libfx journal is too large", "FX_JOURNAL_TOO_LARGE"],
-  ["libfx journal holds more than 1024 turns", "FX_JOURNAL_TOO_LARGE"],
-  ["libfx journal images are too large", "FX_JOURNAL_TOO_LARGE"],
-  ["Invalid libfx journal images", "FX_JOURNAL_INVALID"],
-  ["libfx image does not match its name", "FX_JOURNAL_IMAGE_MISSING"],
+  ["Invalid libfx journal", "JUNKET_JOURNAL_INVALID"],
+  ["libfx journal events are out of order", "JUNKET_JOURNAL_INVALID"],
+  ["libfx journal is too large", "JUNKET_JOURNAL_TOO_LARGE"],
+  ["libfx journal holds more than 1024 turns", "JUNKET_JOURNAL_TOO_LARGE"],
+  ["libfx journal images are too large", "JUNKET_JOURNAL_TOO_LARGE"],
+  ["Invalid libfx journal images", "JUNKET_JOURNAL_INVALID"],
+  ["libfx image does not match its name", "JUNKET_JOURNAL_IMAGE_MISSING"],
 ]);
 
 // An image's name in a persistence's image store: the lowercase hex SHA-256
@@ -323,7 +323,7 @@ async function imageName(bytes) {
 }
 
 function imageMissingError(name, cause) {
-  const error = journalLoadError(`libfx journal names an image the store does not hold: ${name}`, "FX_JOURNAL_IMAGE_MISSING", cause);
+  const error = journalLoadError(`libfx journal names an image the store does not hold: ${name}`, "JUNKET_JOURNAL_IMAGE_MISSING", cause);
   error.image = name;
   return error;
 }
@@ -384,7 +384,7 @@ export const resumeAfterCutoff = Symbol.for("libfx.resumeAfterCutoff");
 
 function journalAppendError(cause) {
   const error = new Error("libfx journal append failed", { cause });
-  error.code = "FX_JOURNAL_APPEND_FAILED";
+  error.code = "JUNKET_JOURNAL_APPEND_FAILED";
   return error;
 }
 
@@ -461,13 +461,13 @@ function decodeJournalRecord(data) {
   let value;
   try { value = JSON.parse(decoder.decode(persistenceBytes(data, "a journal record's data"))); } catch (error) {
     if (error instanceof TypeError && /must be bytes/.test(error.message)) throw error;
-    throw journalLoadError("Invalid libfx journal", "FX_JOURNAL_INVALID", error);
+    throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID", error);
   }
   if (value?.format !== journalRecordFormat || !Array.isArray(value.events)) {
     if (typeof value?.format === "string" && value.format.startsWith("libfx-journal-v")) {
       throw new FxJournalVersionError("libfx journal was written by a newer fx");
     }
-    throw journalLoadError("Invalid libfx journal", "FX_JOURNAL_INVALID");
+    throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID");
   }
   return value.events;
 }
@@ -476,7 +476,7 @@ function decodeJournalRecord(data) {
 // byte, then the seq as a little-endian u64. The core checks the rest.
 function checkpointSeq(bytes) {
   if (bytes.byteLength < 13 || decoder.decode(bytes.subarray(0, 4)) !== "FXSN") {
-    throw journalLoadError("Invalid libfx journal", "FX_JOURNAL_INVALID");
+    throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID");
   }
   return Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(5, true));
 }
@@ -496,7 +496,7 @@ async function loadPersistence(persistence) {
     const { data, through } = loaded.checkpoint;
     if (!validCursor(through)) throw new TypeError("persistence.load() checkpoint.through must be a cursor string");
     checkpoint = persistenceBytes(data, "checkpoint.data").slice();
-    if (checkpoint.byteLength > maxCheckpointBytes) throw journalLoadError("libfx journal is too large", "FX_JOURNAL_TOO_LARGE");
+    if (checkpoint.byteLength > maxCheckpointBytes) throw journalLoadError("libfx journal is too large", "JUNKET_JOURNAL_TOO_LARGE");
     covered = checkpointSeq(checkpoint);
     head = through;
   }
@@ -553,13 +553,13 @@ function journalMarks(events) {
 function agentEnvironment(options) {
   return {
     ...(options.apiKey === undefined ? {} : { AI_GATEWAY_API_KEY: options.apiKey }),
-    ...(options.providerName === undefined ? {} : { FX_PROVIDER: options.providerName }),
-    ...(options.customProvider === undefined ? {} : { FX_CONFIGURED_PROVIDERS: options.customProvider.json }),
-    ...(options.model === undefined ? {} : { FX_MODEL: options.model }),
-    ...(options.effort === undefined ? {} : { FX_EFFORT: options.effort }),
-    ...(options.fast === undefined ? {} : { FX_FAST: options.fast ? "true" : "false" }),
-    ...(options.ultrafast === undefined ? {} : { FX_ULTRAFAST: options.ultrafast ? "true" : "false" }),
-    ...(options.gatewayChatUrl === undefined ? {} : { FX_GATEWAY_CHAT_URL: options.gatewayChatUrl }),
+    ...(options.providerName === undefined ? {} : { JUNKET_PROVIDER: options.providerName }),
+    ...(options.customProvider === undefined ? {} : { JUNKET_CONFIGURED_PROVIDERS: options.customProvider.json }),
+    ...(options.model === undefined ? {} : { JUNKET_MODEL: options.model }),
+    ...(options.effort === undefined ? {} : { JUNKET_EFFORT: options.effort }),
+    ...(options.fast === undefined ? {} : { JUNKET_FAST: options.fast ? "true" : "false" }),
+    ...(options.ultrafast === undefined ? {} : { JUNKET_ULTRAFAST: options.ultrafast ? "true" : "false" }),
+    ...(options.gatewayChatUrl === undefined ? {} : { JUNKET_GATEWAY_CHAT_URL: options.gatewayChatUrl }),
   };
 }
 
@@ -1408,7 +1408,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       if (journalFailure) return;
       journalFailure = journalAppendError(error);
       emit("journal.error", { error: error instanceof Error ? error.name : "Error" });
-      journalHook("journal.error", { error: error instanceof Error ? error.name : "Error", fenced: error?.code === "FX_FENCED" || error?.cause?.code === "FX_FENCED" });
+      journalHook("journal.error", { error: error instanceof Error ? error.name : "Error", fenced: error?.code === "JUNKET_FENCED" || error?.cause?.code === "JUNKET_FENCED" });
       rejectInputWaiters([...inputWaiters.keys()], journalFailure);
       // Nothing the turn does from here can be saved, and after a fence the
       // session has another owner: stop the turn and its effects now.
@@ -1843,7 +1843,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
     if (journal) {
       const { events, checkpoint } = loaded;
       const journalBytes = events.length > 0 ? encoder.encode(JSON.stringify(withoutSupersededProgress(events))) : null;
-      if (journalBytes && journalBytes.byteLength > maxJournalBytes) throw journalLoadError("libfx journal is too large", "FX_JOURNAL_TOO_LARGE");
+      if (journalBytes && journalBytes.byteLength > maxJournalBytes) throw journalLoadError("libfx journal is too large", "JUNKET_JOURNAL_TOO_LARGE");
       const openFailed = (error) => {
         const message = error?.message ?? "";
         if (/newer fx/.test(message)) throw new FxJournalVersionError(message);
@@ -2246,7 +2246,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
     let pendingSteeringBytes = 0;
     // This turn's steers: whether each reached the core, or was withdrawn first.
     const steers = new Map();
-    const withdrawnSteer = (id) => Object.assign(new Error("steer was withdrawn"), { code: "FX_STEER_WITHDRAWN", id });
+    const withdrawnSteer = (id) => Object.assign(new Error("steer was withdrawn"), { code: "JUNKET_STEER_WITHDRAWN", id });
     const startSteer = (id, text) => {
       if (finished || cancelled || activeTurn !== turn) {
         return Promise.reject(new Error("no prompt is running"));
@@ -2267,7 +2267,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
             runtime.steer(text, id);
             // The web core accepts it when it takes it at the next boundary,
             // and shows where it joined the turn then.
-            return accepted().then(() => ({ id }), (error) => (error?.code === "FX_STEER_WITHDRAWN" ? { id, withdrawn: true } : Promise.reject(error)));
+            return accepted().then(() => ({ id }), (error) => (error?.code === "JUNKET_STEER_WITHDRAWN" ? { id, withdrawn: true } : Promise.reject(error)));
           }
           return request("libfx/steer", { sessionId, text, id }).then(accepted).then(() => ({ id }));
         } catch (error) {

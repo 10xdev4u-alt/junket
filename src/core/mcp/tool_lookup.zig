@@ -381,14 +381,14 @@ test "a page for an unset variable names the variable and says nothing of a logi
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    // The page the search writes for a server held back on `${FX_KEY}`, not one typed here.
-    const held = try tool_search.writeAuthenticationRequired(arena, "keyed", .{ .bearer_environment = "FX_KEY" });
+    // The page the search writes for a server held back on `${JUNKET_KEY}`, not one typed here.
+    const held = try tool_search.writeAuthenticationRequired(arena, "keyed", .{ .bearer_environment = "JUNKET_KEY" });
     const cases = [_]struct { page: []const u8, problem: []const u8 }{
-        .{ .page = held, .problem = "MCP server 'keyed' needs FX_KEY set before fx starts." },
+        .{ .page = held, .problem = "MCP server 'keyed' needs JUNKET_KEY set before fx starts." },
         // A page that names no variable, or says a login can help, is a login.
         .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"interactive\":false,\"message\":\"MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again.\"}}", .problem = "MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again." },
-        .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"interactive\":true,\"environment\":\"FX_KEY\",\"message\":\"MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again.\"}}", .problem = "MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again." },
-        .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"environment\":\"FX_KEY\",\"message\":\"MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again.\"}}", .problem = "MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again." },
+        .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"interactive\":true,\"environment\":\"JUNKET_KEY\",\"message\":\"MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again.\"}}", .problem = "MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again." },
+        .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"environment\":\"JUNKET_KEY\",\"message\":\"MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again.\"}}", .problem = "MCP server 'keyed' needs a login. Ask the user to run fx mcp login keyed in a terminal, then try again." },
         .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"interactive\":false,\"environment\":7}}", .problem = "MCP server 'keyed' needs a login." },
         // An empty name still says a variable, never a gap.
         .{ .page = "{\"tools\":[],\"authentication_required\":{\"server\":\"keyed\",\"interactive\":false,\"environment\":\"\"}}", .problem = "MCP server 'keyed' needs a variable set before fx starts." },

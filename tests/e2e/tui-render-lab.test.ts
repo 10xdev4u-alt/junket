@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import {
   analyzeRun,
   readQuiescence,
@@ -38,10 +38,10 @@ test("render-lab lists gated Plan B native scenarios", () => {
   expect(output).toContain("native-terminal-app-relaunch");
   expect(output).toContain("native-terminal-app-command-k");
   expect(output).toContain("native-warp-relaunch");
-  expect(output).toContain("FX_RENDER_LAB_NATIVE=1");
+  expect(output).toContain("JUNKET_RENDER_LAB_NATIVE=1");
 });
 
-test.skipIf(!existsSync(FX_BIN))("buffer-system frame benchmark writes timing artifact", () => {
+test.skipIf(!existsSync(JUNKET_BIN))("buffer-system frame benchmark writes timing artifact", () => {
   outDir = mkdtempSync(join(tmpdir(), "fx-frame-bench-test-"));
   const output = execFileSync(
     "bun",
@@ -79,7 +79,7 @@ test.skipIf(!existsSync(FX_BIN))("buffer-system frame benchmark writes timing ar
   expect(benchmark.sizes[0].allocations.instrumentation).toBe("unavailable");
 });
 
-test.skipIf(!existsSync(FX_BIN))("buffer-system p95 gate rejects undersampled runs", () => {
+test.skipIf(!existsSync(JUNKET_BIN))("buffer-system p95 gate rejects undersampled runs", () => {
   outDir = mkdtempSync(join(tmpdir(), "fx-frame-bench-samples-test-"));
   const result = spawnSync(
     "bun",
@@ -110,9 +110,9 @@ test.skipIf(!existsSync(FX_BIN))("buffer-system p95 gate rejects undersampled ru
 test("native render-lab scenarios require explicit opt-in", () => {
   outDir = mkdtempSync(join(tmpdir(), "fx-render-lab-gate-test-"));
   const env = { ...process.env };
-  delete env.FX_RENDER_LAB_NATIVE;
-  delete env.FX_RENDER_LAB_NATIVE_COMMAND_K;
-  delete env.FX_RENDER_LAB_NATIVE_ALLOW_CLIPBOARD;
+  delete env.JUNKET_RENDER_LAB_NATIVE;
+  delete env.JUNKET_RENDER_LAB_NATIVE_COMMAND_K;
+  delete env.JUNKET_RENDER_LAB_NATIVE_ALLOW_CLIPBOARD;
 
   const result = spawnSync(
     "bun",
@@ -136,7 +136,7 @@ test("native render-lab scenarios require explicit opt-in", () => {
   );
 
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain("FX_RENDER_LAB_NATIVE=1");
+  expect(result.stderr).toContain("JUNKET_RENDER_LAB_NATIVE=1");
 });
 
 test.skipIf(SKIP)("a render-lab tmux server ignores the developer's tmux config", () => {
@@ -175,25 +175,25 @@ test("a render-lab pane starts without the names TmuxSession clears and keeps it
   const probe = join(outDir, "probe");
   writeFileSync(probe, "#!/bin/sh\nenv\n", { mode: 0o755 });
   const inherited = Object.fromEntries(DEFAULT_UNSET_ENV_KEYS.map((key) => [key, `stale-${key.toLowerCase()}`]));
-  const command = renderLabPaneCommand(probe, { FX_PERMISSION_MODE: "render-lab-own", HOME: outDir });
+  const command = renderLabPaneCommand(probe, { JUNKET_PERMISSION_MODE: "render-lab-own", HOME: outDir });
 
   const paneEnv = execFileSync("/bin/sh", ["-c", command], {
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin", ...inherited },
     encoding: "utf8",
   }).split("\n");
 
-  expect(DEFAULT_UNSET_ENV_KEYS).toContain("FX_TEST_GREP_RELEASE");
+  expect(DEFAULT_UNSET_ENV_KEYS).toContain("JUNKET_TEST_GREP_RELEASE");
   // tmux sets TMUX and TMUX_PANE for each pane, naming the pane's own server,
   // so the pane's command keeps them and drops every other name.
   expect(paneEnv.filter((row) => row.includes("=stale-")).sort()).toEqual(["TMUX=stale-tmux", "TMUX_PANE=stale-tmux_pane"]);
-  expect(paneEnv).toContain("FX_PERMISSION_MODE=render-lab-own");
+  expect(paneEnv).toContain("JUNKET_PERMISSION_MODE=render-lab-own");
   expect(paneEnv).toContain(`HOME=${outDir}`);
 });
 
 // A pane starts from the tmux server's environment, not from the client that
 // asks for it, so a server that runs already with the developer's
-// FX_SOUND=max must not give it to fx.
-test.skipIf(SKIP)("a render-lab pane mutes fx on a tmux server that already runs with FX_SOUND=max", () => {
+// JUNKET_SOUND=max must not give it to fx.
+test.skipIf(SKIP)("a render-lab pane mutes fx on a tmux server that already runs with JUNKET_SOUND=max", () => {
   outDir = mkdtempSync(join(tmpdir(), "fx-render-lab-pane-sound-test-"));
   const socket = `fx-render-lab-sound-${process.pid}-${Date.now().toString(36)}`;
   const envPath = join(outDir, "env.txt");
@@ -205,7 +205,7 @@ test.skipIf(SKIP)("a render-lab pane mutes fx on a tmux server that already runs
     [
       "#!/bin/sh",
       `env > ${quoted(envPath)}`,
-      `${quoted(FX_BIN)} config list --json > ${quoted(configPath)} 2>&1`,
+      `${quoted(JUNKET_BIN)} config list --json > ${quoted(configPath)} 2>&1`,
       `${tmuxShell(socket)} wait-for -S probe-done`,
       "",
     ].join("\n"),
@@ -213,10 +213,10 @@ test.skipIf(SKIP)("a render-lab pane mutes fx on a tmux server that already runs
   );
   try {
     tmux(["-f", "/dev/null", "new-session", "-d", "-s", "keep", "sleep 60"], {
-      env: { ...fxChildEnv(), FX_SOUND: "max" },
+      env: { ...fxChildEnv(), JUNKET_SOUND: "max" },
       server: socket,
     });
-    const command = renderLabPaneCommand(probe, { HOME: outDir, FX_DISABLE_KEYCHAIN: "1" });
+    const command = renderLabPaneCommand(probe, { HOME: outDir, JUNKET_DISABLE_KEYCHAIN: "1" });
     tmux(renderLabSessionArgs("render-lab", 80, 24, outDir, command), {
       env: fxChildEnv(),
       server: socket,
@@ -224,7 +224,7 @@ test.skipIf(SKIP)("a render-lab pane mutes fx on a tmux server that already runs
     // The probe signals once both files are written.
     tmux(["wait-for", "probe-done"], { timeout: 30_000, server: socket });
     const paneEnv = readFileSync(envPath, "utf8").split("\n");
-    expect(paneEnv).toContain("FX_SOUND=0");
+    expect(paneEnv).toContain("JUNKET_SOUND=0");
     const listed = JSON.parse(readFileSync(configPath, "utf8")) as { entries?: { key: string; value: unknown }[] };
     const sound = (listed.entries ?? []).filter((entry) => entry.key.startsWith("sound."));
     expect(sound.length).toBeGreaterThan(0);
@@ -772,7 +772,7 @@ describe.skipIf(SKIP)("tui: render lab", () => {
 
       expect(output).toContain("same-shell-relaunch");
       expect(output).toContain("run-");
-      expect(FX_BIN).toContain("zig-out/bin/fx");
+      expect(JUNKET_BIN).toContain("zig-out/bin/fx");
       const runDir = output.trim().split(/\s+/).at(-1)!;
       const manifest = JSON.parse(readFileSync(join(runDir, "manifest.json"), "utf8"));
       const replay = JSON.parse(readFileSync(join(runDir, "replay-summary.json"), "utf8"));
@@ -892,7 +892,7 @@ function writeAnalyzerFixture(
     timestampMs: 0,
     width: 80,
     height: grid.length,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256: "test",
     grid,
     escapes: "",
@@ -911,7 +911,7 @@ function writeAnalyzerFixture(
     completedAt: null,
     repoRoot: import.meta.dirname,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256: "test",
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),

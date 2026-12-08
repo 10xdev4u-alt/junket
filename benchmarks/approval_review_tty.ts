@@ -23,9 +23,9 @@ const SEED = "0xf17ed1ff20260805";
 // inline transcript stream used to prepare the session.
 const HISTORY_LINES = 200;
 const DIFF_LINES = (() => {
-  const value = Number(process.env.FX_APPROVAL_PROFILE_DIFF_LINES ?? "50000");
+  const value = Number(process.env.JUNKET_APPROVAL_PROFILE_DIFF_LINES ?? "50000");
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`invalid FX_APPROVAL_PROFILE_DIFF_LINES: ${JSON.stringify(value)}`);
+    throw new Error(`invalid JUNKET_APPROVAL_PROFILE_DIFF_LINES: ${JSON.stringify(value)}`);
   }
   return value;
 })();
@@ -371,9 +371,9 @@ async function waitForPaneDeath(session: TmuxSession, timeoutMs: number): Promis
   throw new Error("timed out waiting for fx process exit");
 }
 
-const binary = realpathSync(requiredEnv("FX_APPROVAL_PROFILE_BIN"));
-const outRoot = requiredEnv("FX_APPROVAL_PROFILE_OUT");
-const cycles = positiveInteger(process.env.FX_APPROVAL_PROFILE_CYCLES, DEFAULT_CYCLES);
+const binary = realpathSync(requiredEnv("JUNKET_APPROVAL_PROFILE_BIN"));
+const outRoot = requiredEnv("JUNKET_APPROVAL_PROFILE_OUT");
+const cycles = positiveInteger(process.env.JUNKET_APPROVAL_PROFILE_CYCLES, DEFAULT_CYCLES);
 mkdirSync(outRoot, { recursive: true });
 
 const home = join(outRoot, "home");
@@ -384,14 +384,14 @@ const stderrPath = join(outRoot, "approval-review.stderr.log");
 const samplesPath = join(outRoot, "timings.jsonl");
 const resourcesPath = join(outRoot, "resources.jsonl");
 const fixturePath = join(outRoot, "fixture.json");
-mkdirSync(join(home, ".fx"), { recursive: true });
+mkdirSync(join(home, ".junket"), { recursive: true });
 mkdirSync(workspace, { recursive: true });
 writeFileSync(samplesPath, "");
 writeFileSync(resourcesPath, "");
 writeFileSync(tracePath, "");
 writeFileSync(stderrPath, "");
 writeFileSync(
-  join(home, ".fx", "settings.json"),
+  join(home, ".junket", "settings.json"),
   JSON.stringify({
     sandbox: "none",
     permission_mode: "ask",
@@ -458,15 +458,15 @@ try {
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-approval-profile-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: "openai/gpt-5",
-      FX_PERMISSION_MODE: "ask",
-      FX_RECORD: tapePath,
-      FX_RECORD_INPUT: "1",
-      FX_SYNC_UPDATES: "1",
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "permission,input,frame_render,terminal_diff",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: "openai/gpt-5",
+      JUNKET_PERMISSION_MODE: "ask",
+      JUNKET_RECORD: tapePath,
+      JUNKET_RECORD_INPUT: "1",
+      JUNKET_SYNC_UPDATES: "1",
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "permission,input,frame_render,terminal_diff",
     },
     stderrPath,
     width: 120,

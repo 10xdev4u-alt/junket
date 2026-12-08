@@ -107,7 +107,7 @@ fn writeProfile(dir: std.Io.Dir, sub_path: []const u8, text: []const u8) !void {
 }
 
 fn tempHome(tmp: *std.testing.TmpDir) ![]u8 {
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     return io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
 }
 
@@ -121,7 +121,7 @@ test "profile shortcuts are absent without a settings file or key" {
     try std.testing.expectEqual(@as(?Stamp, null), try stampOf(std.testing.allocator, home));
     try std.testing.expectEqual(std.meta.Tag(Load).absent, std.meta.activeTag(try readInto(std.testing.allocator, home, &map)));
 
-    try writeProfile(tmp.dir, "home/.fx/settings.json", "{\"theme\":\"dark\"}");
+    try writeProfile(tmp.dir, "home/.junket/settings.json", "{\"theme\":\"dark\"}");
     try std.testing.expectEqual(std.meta.Tag(Load).absent, std.meta.activeTag(try readInto(std.testing.allocator, home, &map)));
 }
 
@@ -132,7 +132,7 @@ test "profile shortcuts load the valid map and report malformed content as inval
     defer std.testing.allocator.free(home);
 
     var map: shortcut_rules.Map = .{};
-    try writeProfile(tmp.dir, "home/.fx/settings.json",
+    try writeProfile(tmp.dir, "home/.junket/settings.json",
         \\{"shortcuts":{"ctrl+1":"/model"}}
     );
     const loaded = try readInto(std.testing.allocator, home, &map);
@@ -140,13 +140,13 @@ test "profile shortcuts load the valid map and report malformed content as inval
     try std.testing.expect(map.find(shortcut_rules.Chord.parse("ctrl+1").?) != null);
     try std.testing.expect(map.find(shortcut_rules.Chord.parse("alt+m").?) == null);
 
-    try writeProfile(tmp.dir, "home/.fx/settings.json", "{\"shortcuts\":");
+    try writeProfile(tmp.dir, "home/.junket/settings.json", "{\"shortcuts\":");
     const malformed = try readInto(std.testing.allocator, home, &map);
     try std.testing.expectEqual(std.meta.Tag(Load).invalid, std.meta.activeTag(malformed));
     try std.testing.expectEqualStrings("", malformed.invalid.chord());
     try std.testing.expect(map.find(shortcut_rules.Chord.parse("ctrl+1").?) != null);
 
-    try writeProfile(tmp.dir, "home/.fx/settings.json",
+    try writeProfile(tmp.dir, "home/.junket/settings.json",
         \\{"shortcuts":{"ctrl+not-a-key":"/model"}}
     );
     const bad_chord = try readInto(std.testing.allocator, home, &map);
@@ -161,15 +161,15 @@ test "profile stamp changes on atomic replace and on a resized edit" {
     const home = try tempHome(&tmp);
     defer std.testing.allocator.free(home);
 
-    try writeProfile(tmp.dir, "home/.fx/settings.json", "{}");
+    try writeProfile(tmp.dir, "home/.junket/settings.json", "{}");
     const first = (try stampOf(std.testing.allocator, home)).?;
 
-    try writeProfile(tmp.dir, "home/.fx/settings-next.json", "{\"shortcuts\":{}}");
-    try tmp.dir.rename("home/.fx/settings-next.json", tmp.dir, "home/.fx/settings.json", io_mod.getIo());
+    try writeProfile(tmp.dir, "home/.junket/settings-next.json", "{\"shortcuts\":{}}");
+    try tmp.dir.rename("home/.junket/settings-next.json", tmp.dir, "home/.junket/settings.json", io_mod.getIo());
     const replaced = (try stampOf(std.testing.allocator, home)).?;
     try std.testing.expect(replaced.inode != first.inode);
 
-    try writeProfile(tmp.dir, "home/.fx/settings.json", "{\"shortcuts\":{\"alt+m\":\"/model\"}}");
+    try writeProfile(tmp.dir, "home/.junket/settings.json", "{\"shortcuts\":{\"alt+m\":\"/model\"}}");
     const edited = (try stampOf(std.testing.allocator, home)).?;
     try std.testing.expect(edited.size != replaced.size);
 }
@@ -181,7 +181,7 @@ test "profile shortcuts name a refused command and keep the last map" {
     defer std.testing.allocator.free(home);
 
     var map: shortcut_rules.Map = .{};
-    try writeProfile(tmp.dir, "home/.fx/settings.json",
+    try writeProfile(tmp.dir, "home/.junket/settings.json",
         \\{"shortcuts":{"ctrl+u":"/permissions ask"}}
     );
     const loaded = try readInto(std.testing.allocator, home, &map);

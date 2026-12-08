@@ -42,12 +42,12 @@
 // under "today", the model of fx before secret.Wiping, which accepts the
 // leaks fx had.
 //
-// Every fx process runs through env -i with FX_SOUND=0, FX_DISABLE_KEYCHAIN=1,
-// FX_NO_OPEN_BROWSER=1, a private FX_HOME, and only local fakes. A stub `open`
+// Every fx process runs through env -i with JUNKET_SOUND=0, JUNKET_DISABLE_KEYCHAIN=1,
+// JUNKET_NO_OPEN_BROWSER=1, a private JUNKET_HOME, and only local fakes. A stub `open`
 // first on PATH keeps any browser launch local. The napi run needs
 // zig-out/lib/libfx.node (zig build libfx-napi -Dnapi-surface=core) and node;
 // LIBFX_NODE picks another addon. The keychain-read run needs zig on PATH, and
-// never touches the real Keychain: fx runs with FX_DISABLE_KEYCHAIN=1, and the
+// never touches the real Keychain: fx runs with JUNKET_DISABLE_KEYCHAIN=1, and the
 // zig test it starts reads from a fake child, not /usr/bin/security.
 //
 // Usage (from the repository root, after zig build):
@@ -190,15 +190,15 @@ class Run {
       HOME: this.home,
       PATH: `${this.binDir}:/usr/bin:/bin`,
       TMPDIR: this.root,
-      FX_HOME: this.fxHome,
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_E2E_DISABLE_DOTENV: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_HOME: this.fxHome,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       DYLD_INSERT_LIBRARIES: scanLibrary,
-      FX_SECRET_SCAN_RECORD: this.recordPath,
-      FX_SECRET_SCAN_MARKERS: this.markersPath,
+      JUNKET_SECRET_SCAN_RECORD: this.recordPath,
+      JUNKET_SECRET_SCAN_MARKERS: this.markersPath,
       ...extra,
     };
   }
@@ -358,10 +358,10 @@ function vercelSession(issuer: string, access: string, refresh: string, expiresA
 
 function vercelEnv(issuer: string, gateway: { baseUrl: string; chatUrl: string }): Record<string, string> {
   return {
-    FX_TEST_OAUTH_ISSUER_URL: issuer,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: gatewayHelpers.FAKE_GATEWAY_MODEL,
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: gatewayHelpers.FAKE_GATEWAY_MODEL,
   };
 }
 
@@ -401,11 +401,11 @@ function codexIssuer(tokens: { code: string; access: string; refresh: string }, 
 
 function codexEnv(base: string): Record<string, string> {
   return {
-    FX_TEST_CHATGPT_ISSUER_URL: base,
-    FX_TEST_CHATGPT_TOKEN_URL: `${base}/chatgpt/token`,
-    FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/chatgpt/models`,
-    FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/chatgpt/responses`,
-    FX_TEST_CODEX_CLIENT_VERSION: "0.153.0",
+    JUNKET_TEST_CHATGPT_ISSUER_URL: base,
+    JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/chatgpt/token`,
+    JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/chatgpt/models`,
+    JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/chatgpt/responses`,
+    JUNKET_TEST_CODEX_CLIENT_VERSION: "0.153.0",
   };
 }
 
@@ -440,14 +440,14 @@ function grokIssuer(tokens: { code: string; access: string; refresh: string }, f
 
 function grokEnv(base: string): Record<string, string> {
   return {
-    FX_TEST_GROK_ISSUER_URL: base,
-    FX_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
-    FX_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
-    FX_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
-    FX_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
-    FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
-    FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
-    FX_TEST_GROK_CLIENT_VERSION: "1.0.6",
+    JUNKET_TEST_GROK_ISSUER_URL: base,
+    JUNKET_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
+    JUNKET_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
+    JUNKET_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
+    JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
+    JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
+    JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
+    JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
   };
 }
 
@@ -476,7 +476,7 @@ type Scenario = {
 
 // The Keychain read is run as a zig test, in src/core/hosts/native_keychain_reply_tests.zig,
 // compiled here once: a real read would need /usr/bin/security and the user's
-// Keychain, and fx under FX_DISABLE_KEYCHAIN=1 never makes one. The test feeds
+// Keychain, and fx under JUNKET_DISABLE_KEYCHAIN=1 never makes one. The test feeds
 // the read a fake child in place of `security`. A link to src/ in the probe's
 // folder makes that file and the files it imports one zig module.
 let keychainProbe: string | null = null;
@@ -650,7 +650,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("chatgpt-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...codexEnv(issuer.base), FX_PROVIDER: "codex", FX_MODEL: "gpt-5.6-luna" });
+          { ...codexEnv(issuer.base), JUNKET_PROVIDER: "codex", JUNKET_MODEL: "gpt-5.6-luna" });
         const refresh = issuer.requests.find((r) => r.path === "/chatgpt/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the saved session holds the new refresh token", run.saved("chatgpt-auth.json").includes(tokens.refresh));
@@ -670,7 +670,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("chatgpt-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...codexEnv(issuer.base), FX_PROVIDER: "codex", FX_MODEL: "gpt-5.6-luna" });
+          { ...codexEnv(issuer.base), JUNKET_PROVIDER: "codex", JUNKET_MODEL: "gpt-5.6-luna" });
         const refresh = issuer.requests.find((r) => r.path === "/chatgpt/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the cut-off reply carried the new access token", refresh !== undefined);
@@ -706,7 +706,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("grok-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...grokEnv(issuer.base), FX_PROVIDER: "grok", FX_MODEL: "grok-4.20" });
+          { ...grokEnv(issuer.base), JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20" });
         const refresh = issuer.requests.find((r) => r.path === "/oauth2/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the saved session holds the new refresh token", run.saved("grok-auth.json").includes(tokens.refresh));
@@ -726,7 +726,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("grok-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...grokEnv(issuer.base), FX_PROVIDER: "grok", FX_MODEL: "grok-4.20" });
+          { ...grokEnv(issuer.base), JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20" });
         const refresh = issuer.requests.find((r) => r.path === "/oauth2/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the cut-off reply carried the new access token", refresh !== undefined);
@@ -798,9 +798,9 @@ const scenarios: Scenario[] = [
       // of the fake child makes and frees, must not hold it.
       const half = Math.floor(reply.length / 2);
       const result = await run.exec([probe], run.baseEnv({
-        FX_SECRET_SCAN_KEYCHAIN_FIRST: reply.slice(0, half),
-        FX_SECRET_SCAN_KEYCHAIN_SECOND: reply.slice(half),
-        FX_SECRET_SCAN_KEYCHAIN_BYTES: String(4096 + tokenBytes),
+        JUNKET_SECRET_SCAN_KEYCHAIN_FIRST: reply.slice(0, half),
+        JUNKET_SECRET_SCAN_KEYCHAIN_SECOND: reply.slice(half),
+        JUNKET_SECRET_SCAN_KEYCHAIN_BYTES: String(4096 + tokenBytes),
       }));
       run.expect("both reads returned the reply the child printed", result.code === 0);
       return result;

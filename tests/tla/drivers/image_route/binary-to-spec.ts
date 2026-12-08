@@ -141,9 +141,9 @@ async function runSession(bin: string, dir: string, name: string, turns: Turn[],
   const root = mkdtempSync(join(dir, "session-"));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const gateway = new FakeGateway();
   const observations: Observation[] = [];
   let sessionId = "";
@@ -173,9 +173,9 @@ async function runSession(bin: string, dir: string, name: string, turns: Turn[],
           HOME: home,
           TMPDIR: root,
           AI_GATEWAY_API_KEY: "fake-image-route-key",
-          FX_MODEL: MODEL,
-          FX_GATEWAY_BASE_URL: turn.view === "down" ? refused : gateway.base,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_GATEWAY_BASE_URL: turn.view === "down" ? refused : gateway.base,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         }),
       });
       const timer = setTimeout(() => proc.kill("SIGKILL"), 30_000);
@@ -284,7 +284,7 @@ function mismatchesFrom(output: string, observations: Observation[]): Mismatch[]
 }
 
 export async function binaryToSpec(options: { bin: string; dir: string; seed: number; randomSessions: number; maxTurns: number; all?: boolean }): Promise<BinaryToSpecResult> {
-  if (!existsSync(options.bin)) throw new Error(`no fx binary at ${options.bin}; run zig build, or point FX_TLA_BIN at one`);
+  if (!existsSync(options.bin)) throw new Error(`no fx binary at ${options.bin}; run zig build, or point JUNKET_TLA_BIN at one`);
   const sessions = [...matrixSessions(), ...randomSessions(options.seed, options.randomSessions, options.maxTurns)];
   mkdirSync(options.dir, { recursive: true });
   const refused = await refusedBase();
@@ -358,8 +358,8 @@ if (import.meta.main) {
   const result = await binaryToSpec({
     bin: flag("--bin") ?? binary,
     dir: outDir("image-route-binary"),
-    seed: Number(flag("--seed") ?? process.env.FX_IMAGE_ROUTE_SEED ?? "20261022"),
-    randomSessions: Number(flag("--sessions") ?? process.env.FX_IMAGE_ROUTE_BINARY_SESSIONS ?? "8"),
+    seed: Number(flag("--seed") ?? process.env.JUNKET_IMAGE_ROUTE_SEED ?? "20261022"),
+    randomSessions: Number(flag("--sessions") ?? process.env.JUNKET_IMAGE_ROUTE_BINARY_SESSIONS ?? "8"),
     maxTurns: 5,
     // Standalone runs list every turn that disagrees, not just the first.
     all: true,

@@ -114,7 +114,7 @@ async function runFx(shell: Shell, scenario: Scenario, index: number): Promise<O
   const label = `${shell.cls} / ${scenario.name}`;
   const root = mkdtempSync(join(artifacts, `run-${index}-`));
   const home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd);
   const startup = Array.from({ length: scenario.aliases }, (_, i) => `alias fx_tla_alias_${i}='true'\n`).join("");
   writeFileSync(join(home, ".zshrc"), startup);
@@ -128,11 +128,11 @@ async function runFx(shell: Shell, scenario: Scenario, index: number): Promise<O
       cwd,
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
       env: testEnvironment({
-        HOME: home, FX_HOME: join(home, ".fx"), TMPDIR: root,
-        AI_GATEWAY_API_KEY: "synthetic-shell-eval-error", FX_TEST_SKIP_ONBOARDING: "1", FX_PERMISSION_MODE: "auto",
-        FX_MODEL: helpers.FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        DYLD_INSERT_LIBRARIES: loginShellLibrary(), FX_TLA_LOGIN_SHELL: shell.path,
+        HOME: home, JUNKET_HOME: join(home, ".junket"), TMPDIR: root,
+        AI_GATEWAY_API_KEY: "synthetic-shell-eval-error", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        DYLD_INSERT_LIBRARIES: loginShellLibrary(), JUNKET_TLA_LOGIN_SHELL: shell.path,
       }),
     });
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);

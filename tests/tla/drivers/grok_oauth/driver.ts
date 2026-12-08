@@ -30,8 +30,8 @@
 // must reject them.
 //
 // fx runs only through `env -i` with every variable written out: a temporary
-// HOME, TMPDIR, and FX_HOME, FX_DISABLE_KEYCHAIN=1, FX_SOUND=0,
-// FX_NO_OPEN_BROWSER=1, the fake issuer and provider URLs, and a fake gateway
+// HOME, TMPDIR, and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0,
+// JUNKET_NO_OPEN_BROWSER=1, the fake issuer and provider URLs, and a fake gateway
 // key and URL. Every Grok URL must be a loopback fake before fx starts. The
 // fakes count every request; a run that reaches the fake gateway, asks the
 // fakes for anything the run does not expect, or makes a different number of
@@ -387,16 +387,16 @@ function startIssuer(c: Case, helpers: any) {
   return {
     base,
     env: {
-      FX_TEST_GROK_ISSUER_URL: base,
-      FX_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
-      FX_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
-      FX_TEST_GROK_ORIGIN: base,
-      FX_TEST_GROK_VERSION_URL: `${base}/version`,
-      FX_TEST_GROK_CLIENT_VERSION: "1.0.6",
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
+      JUNKET_TEST_GROK_ISSUER_URL: base,
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
+      JUNKET_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
+      JUNKET_TEST_GROK_ORIGIN: base,
+      JUNKET_TEST_GROK_VERSION_URL: `${base}/version`,
+      JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
     } as Record<string, string>,
     requests,
     unexpected,
@@ -490,7 +490,7 @@ async function runFx(
   cwd: string,
   during?: (child: ReturnType<typeof Bun.spawn>, output: () => string) => Promise<void>,
 ): Promise<Spawned> {
-  for (const key of ["FX_TEST_GROK_ISSUER_URL", "FX_TEST_GROK_TOKEN_URL", "FX_TEST_GROK_USERINFO_URL", "FX_TEST_XAI_GROK_RESPONSES_URL"]) {
+  for (const key of ["JUNKET_TEST_GROK_ISSUER_URL", "JUNKET_TEST_GROK_TOKEN_URL", "JUNKET_TEST_GROK_USERINFO_URL", "JUNKET_TEST_XAI_GROK_RESPONSES_URL"]) {
     if (!vars[key]?.startsWith("http://127.0.0.1:")) throw new Error(`${key} is not a loopback fake; refusing to start fx`);
   }
   const argv = ["/usr/bin/env", "-i", ...Object.entries(vars).map(([k, v]) => `${k}=${v}`), binary, ...args];
@@ -548,7 +548,7 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
   const root = mkdtempSync(join(scratch, `${c.id}-`));
   const home = join(root, "home");
   const tmp = join(root, "tmp");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   mkdirSync(home, { recursive: true });
   mkdirSync(tmp, { recursive: true });
   const issuer = startIssuer(c, helpers);
@@ -558,19 +558,19 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
     HOME: home,
     PATH: "/usr/bin:/bin",
     TMPDIR: tmp,
-    FX_HOME: fxHome,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_NO_OPEN_BROWSER: "1",
+    JUNKET_HOME: fxHome,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_NO_OPEN_BROWSER: "1",
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-grok-identity-key",
-    FX_GATEWAY_BASE_URL: gateway.base,
-    FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`,
+    JUNKET_GATEWAY_BASE_URL: gateway.base,
+    JUNKET_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`,
     ...issuer.env,
   };
-  const askVars = { ...vars, FX_PROVIDER: "grok", FX_MODEL: MODEL };
+  const askVars = { ...vars, JUNKET_PROVIDER: "grok", JUNKET_MODEL: MODEL };
   const askArgs = ["ask", "--json", "--no-save", "Answer directly."];
   const evidence: Record<string, unknown> = {};
   const anomalies: string[] = [];
@@ -695,18 +695,18 @@ async function runStress(n: number, helpers: any, scratch: string): Promise<Obse
   const root = mkdtempSync(join(scratch, `${c.id}-`));
   const home = join(root, "home");
   const tmp = join(root, "tmp");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   mkdirSync(home, { recursive: true });
   mkdirSync(tmp, { recursive: true });
   const issuer = startIssuer(c, helpers);
   const gateway = startGateway();
   const authPath = join(fxHome, "grok-auth.json");
   const vars: Record<string, string> = {
-    HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, FX_HOME: fxHome,
-    FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
-    AI_GATEWAY_API_KEY: "fake-grok-identity-key", FX_GATEWAY_BASE_URL: gateway.base,
-    FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, FX_PROVIDER: "grok", FX_MODEL: MODEL,
+    HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, JUNKET_HOME: fxHome,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_SOUND: "0", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
+    AI_GATEWAY_API_KEY: "fake-grok-identity-key", JUNKET_GATEWAY_BASE_URL: gateway.base,
+    JUNKET_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, JUNKET_PROVIDER: "grok", JUNKET_MODEL: MODEL,
     ...issuer.env,
   };
   const out: Observation[] = [];
@@ -769,7 +769,7 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
     const root = mkdtempSync(join(scratch, `${c.id}-`));
     const home = join(root, "home");
     const tmp = join(root, "tmp");
-    const fxHome = join(home, ".fx");
+    const fxHome = join(home, ".junket");
     mkdirSync(home, { recursive: true });
     mkdirSync(tmp, { recursive: true });
     const issuer = startIssuer(c, helpers);
@@ -780,11 +780,11 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
     try {
       seedLogin(fxHome, c, issuer);
       const vars: Record<string, string> = {
-        HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, FX_HOME: fxHome,
-        FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1",
-        FX_TEST_SKIP_ONBOARDING: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
-        AI_GATEWAY_API_KEY: "fake-grok-identity-key", FX_GATEWAY_BASE_URL: gateway.base,
-        FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, FX_PROVIDER: "grok", FX_MODEL: MODEL,
+        HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, JUNKET_HOME: fxHome,
+        JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_SOUND: "0", JUNKET_E2E_DISABLE_DOTENV: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
+        AI_GATEWAY_API_KEY: "fake-grok-identity-key", JUNKET_GATEWAY_BASE_URL: gateway.base,
+        JUNKET_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, JUNKET_PROVIDER: "grok", JUNKET_MODEL: MODEL,
         ...issuer.env,
       };
       const ask = ["ask", "--json", "--no-save", "Answer directly."];
@@ -877,7 +877,7 @@ function summary(o: Observation) {
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const helpers = await targetHelpers();

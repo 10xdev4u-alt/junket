@@ -17,15 +17,15 @@
 //  11. traceability: DESIGN.md, the configs, the tests, and the bugs agree;
 //  12. binary to spec: the built fx binary through three compaction cycles,
 //      Ctrl+O, and a resume, its traced window steps replayed on the core and
-//      checked by TLC (binary-to-spec.ts). FX_TLA_BIN picks the binary.
+//      checked by TLC (binary-to-spec.ts). JUNKET_TLA_BIN picks the binary.
 //
 // With --ci, CI's TLA+ transcript window job leaves out steps 9, 10, and 12:
 // the planted bugs measure the checks rather than the code, and the binary
 // run needs a built fx and tmux.
 //
-// Settings: FX_TRANSCRIPT_WINDOW_SEED (default 20261030),
-// FX_TRANSCRIPT_WINDOW_TRACES (random traces per session kind, default 200),
-// FX_TLA_OUT (where the report goes).
+// Settings: JUNKET_TRANSCRIPT_WINDOW_SEED (default 20261030),
+// JUNKET_TRANSCRIPT_WINDOW_TRACES (random traces per session kind, default 200),
+// JUNKET_TLA_OUT (where the report goes).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_ROOT, outDir, writeJson } from "../lib/tlc.ts";
@@ -36,8 +36,8 @@ import { coreMutations, specMutations } from "./mutations.ts";
 import { specToCode } from "./spec-to-code.ts";
 import { checkTraceability } from "./traceability.ts";
 
-const seed = Number(process.env.FX_TRANSCRIPT_WINDOW_SEED ?? "20261030");
-const randomTraces = Number(process.env.FX_TRANSCRIPT_WINDOW_TRACES ?? "200");
+const seed = Number(process.env.JUNKET_TRANSCRIPT_WINDOW_SEED ?? "20261030");
+const randomTraces = Number(process.env.JUNKET_TRANSCRIPT_WINDOW_TRACES ?? "200");
 const ci = process.argv.includes("--ci");
 const out = outDir("transcript-window");
 const report: Record<string, unknown> = { started: new Date().toISOString(), seed, randomTraces, ci, out };
@@ -141,7 +141,7 @@ try {
 
   if (!ci) {
     at = performance.now();
-    const fx = process.env.FX_TLA_BIN ?? join(REPO_ROOT, "zig-out", "bin", "fx");
+    const fx = process.env.JUNKET_TLA_BIN ?? join(REPO_ROOT, "zig-out", "bin", "fx");
     const binary = await binaryToSpec({ bin: fx, dir: join(out, "binary-to-spec") });
     report.binaryToSpec = { ...binary, tlc: binary.tlc ? { verdict: binary.tlc.verdict, property: binary.tlc.property, distinct: binary.tlc.distinct } : null };
     stage("binary to spec", binary.problem === null,

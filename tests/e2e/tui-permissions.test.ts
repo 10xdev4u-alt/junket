@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   composerContains,
   FAKE_GATEWAY_MODEL,
@@ -75,11 +75,11 @@ function createIsolatedRoot(): IsolatedRoot {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const external = join(root, "external");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   mkdirSync(external, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({
       sandbox: "none",
       permission_mode: "ask",
@@ -104,10 +104,10 @@ function gatewayEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-file-approval-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "ask",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "ask",
     NO_COLOR: "1",
     ...overrides,
   };
@@ -122,7 +122,7 @@ async function launch(
   const stderrPath = join(root.root, "stderr.log");
   writeFileSync(stderrPath, "");
   activeSession = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: root.workspace,
     env: gatewayEnv(root, gateway, envOverrides),
     stderrPath,
@@ -389,7 +389,7 @@ describe.skipIf(!tmuxAvailable())("shell approval epoch while the prompt is open
     async () => {
       const root = createIsolatedRoot();
       const bashrc = join(root.home, ".bashrc");
-      writeFileSync(bashrc, "export FX_REVIEW_VER=v1\n");
+      writeFileSync(bashrc, "export JUNKET_REVIEW_VER=v1\n");
       writeFileSync(join(root.home, ".bash_profile"), 'source "$HOME/.bashrc"\n');
       writeFileSync(join(root.home, ".profile"), 'source "$HOME/.bashrc"\n');
       const gateway = startDynamicFakeGateway((body) => {
@@ -397,29 +397,29 @@ describe.skipIf(!tmuxAvailable())("shell approval epoch while the prompt is open
         if (text.includes("STEP_WARM")) {
           return endsWithToolResult
             ? replyTurn("warm_done", "DONE_WARM")
-            : shellRunTurn("warm_call", "printf '%s' \"$FX_REVIEW_VER\" > warm.txt");
+            : shellRunTurn("warm_call", "printf '%s' \"$JUNKET_REVIEW_VER\" > warm.txt");
         }
         if (text.includes("STEP_CHECK")) {
           return endsWithToolResult
             ? replyTurn("check_done", "DONE_CHECK")
-            : shellRunTurn("check_call", "printf '%s' \"$FX_REVIEW_VER\" > ver.txt");
+            : shellRunTurn("check_call", "printf '%s' \"$JUNKET_REVIEW_VER\" > ver.txt");
         }
         return replyTurn("other", "OTHER");
       });
       gateways.push(gateway);
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
           SHELL: "/bin/bash",
           AI_GATEWAY_API_KEY: "fake-file-approval-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "ask",
-          FX_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "ask",
+          JUNKET_SOUND: "0",
           NO_COLOR: "1",
         },
         width: 120,
@@ -438,7 +438,7 @@ describe.skipIf(!tmuxAvailable())("shell approval epoch while the prompt is open
       await session.sendText("STEP_CHECK");
       await session.waitForText(COMMAND_APPROVAL_PROMPT, TIMEOUT);
       const promptsBeforeAnswer = approvalPromptCount(await session.capturePane());
-      writeFileSync(bashrc, "export FX_REVIEW_VER=v2\n");
+      writeFileSync(bashrc, "export JUNKET_REVIEW_VER=v2\n");
       const later = new Date(Date.now() + 5_000);
       utimesSync(bashrc, later, later);
 
@@ -498,9 +498,9 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         width: 120,
         height: 36,
       }, {
-        FX_RECORD: tapePath,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "agent,permission,frame_commit,scroll",
+        JUNKET_RECORD: tapePath,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "agent,permission,frame_commit,scroll",
       });
       const expectCompleteHistory = async () => {
         const text = (await session.captureFullScrollback()).replace(/\s+/g, "");
@@ -632,7 +632,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         root,
         gateway,
         {},
-        { FX_RECORD: tapePath, FX_SYNC_UPDATES: "1" },
+        { JUNKET_RECORD: tapePath, JUNKET_SYNC_UPDATES: "1" },
       );
 
       await session.sendText("Run the file approval pacing fixture.");
@@ -718,10 +718,10 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         gateway,
         { width: 80, height: 14 },
         {
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,permission",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,permission",
         },
       );
 
@@ -934,7 +934,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         root,
         gateway,
         { width: 80, height: 30 },
-        { FX_RECORD: tapePath, FX_SYNC_UPDATES: "1" },
+        { JUNKET_RECORD: tapePath, JUNKET_SYNC_UPDATES: "1" },
       );
 
       await session.sendText("Create the short review fixture.");
@@ -1222,7 +1222,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         root,
         gateway,
         {},
-        { FX_RECORD: tapePath, FX_SYNC_UPDATES: "1" },
+        { JUNKET_RECORD: tapePath, JUNKET_SYNC_UPDATES: "1" },
       );
 
       await launched.session.sendText("Create the cancellation fixture.");
@@ -1301,7 +1301,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
           root,
           gateway,
           { width: 120, height: 40 },
-          { FX_THEME: "dark", NO_COLOR: undefined },
+          { JUNKET_THEME: "dark", NO_COLOR: undefined },
         );
 
         await launched.session.sendText(`Create the ${testCase.name} marker fixture.`);
@@ -1343,7 +1343,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         const content = "private-value\n";
         writeFileSync(target, content);
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({
             sandbox: "none",
             permission: {
@@ -1439,7 +1439,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
       const content = "private-value\n";
       writeFileSync(target, content);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: {
@@ -1495,7 +1495,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
       writeFileSync(target, content);
       chmodSync(target, 0o444);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: {
@@ -1547,7 +1547,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
       writeFileSync(target, content);
       chmodSync(target, 0o444);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: {
@@ -1612,7 +1612,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
           root,
           gateway,
           { width: 120, height: 40 },
-          { FX_THEME: theme, NO_COLOR: undefined },
+          { JUNKET_THEME: theme, NO_COLOR: undefined },
         );
 
         await launched.session.sendText(
@@ -1660,13 +1660,13 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         const target = join(root.workspace, "marker.txt");
         writeFileSync(target, "before\n");
         if (selection === "named") {
-          mkdirSync(join(root.home, ".fx", "themes"), { recursive: true });
-          writeFileSync(join(root.home, ".fx", "themes", "marker-dark.json"), JSON.stringify({
+          mkdirSync(join(root.home, ".junket", "themes"), { recursive: true });
+          writeFileSync(join(root.home, ".junket", "themes", "marker-dark.json"), JSON.stringify({
             name: "Marker Dark",
             type: "dark",
             colors: { diff_added_marker: "#30A46C", diff_removed_marker: "#E5484D" },
           }));
-          writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({
+          writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({
             sandbox: "none",
             permission_mode: "ask",
             permission: {},
@@ -1682,7 +1682,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
           finalText(`${selection} marker complete`),
         ]);
         const { session, stderrPath } = await launch(root, gateway, {}, {
-          FX_THEME: selection === "pinned" ? "dark" : undefined,
+          JUNKET_THEME: selection === "pinned" ? "dark" : undefined,
           NO_COLOR: undefined,
           COLORTERM: undefined,
           TERM_PROGRAM: "Apple_Terminal",
@@ -1740,8 +1740,8 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         finalText("long path edits complete"),
       ]);
       const { session, stderrPath } = await launch(root, gateway, { width }, {
-        FX_PERMISSION_MODE: "full-access",
-        FX_THEME: "dark",
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_THEME: "dark",
         NO_COLOR: undefined,
         COLORTERM: undefined,
         TERM_PROGRAM: "Apple_Terminal",
@@ -1845,9 +1845,9 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root, gateway), FX_DEBUG_RECORD: "1" },
+        env: { ...gatewayEnv(root, gateway), JUNKET_DEBUG_RECORD: "1" },
         stderrPath,
         width: 180,
         height: 40,
@@ -1962,7 +1962,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         root,
         gateway,
         { width: 72, height: 40 },
-        { FX_RECORD: tapePath },
+        { JUNKET_RECORD: tapePath },
       );
 
       await session.sendText("Replace the wrapped fixture value.");
@@ -2276,8 +2276,8 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
     "hostile path stays encoded through approval transcript changes and undo",
     async () => {
       const root = createIsolatedRoot();
-      const hostileName = "name\x1b]2;FX_PWN\x07\nfile.txt";
-      const encodedName = "name\\x1b]2;FX_PWN\\x07\\x0afile.txt";
+      const hostileName = "name\x1b]2;JUNKET_PWN\x07\nfile.txt";
+      const encodedName = "name\\x1b]2;JUNKET_PWN\\x07\\x0afile.txt";
       const target = join(root.workspace, hostileName);
       const gateway = startFakeGateway([
         toolCall("hostile_write", "write_file", {
@@ -2303,12 +2303,12 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
 
       expect(readFileSync(target, "utf8")).toBe("hostile\n");
       expect(settled).toContain(encodedName);
-      expect(settled).not.toContain("\x1b]2;FX_PWN\x07");
+      expect(settled).not.toContain("\x1b]2;JUNKET_PWN\x07");
 
       await session.sendText("/undo");
       settled = await session.waitForText("Deleted", TIMEOUT);
       expect(settled).toContain(encodedName);
-      expect(settled).not.toContain("\x1b]2;FX_PWN\x07");
+      expect(settled).not.toContain("\x1b]2;JUNKET_PWN\x07");
       expect(existsSync(target)).toBe(false);
       expectCleanStderr(stderrPath);
     },
@@ -2363,18 +2363,18 @@ async function launchOwnServer(
     PATH: process.env.PATH ?? "/usr/bin:/bin",
     TERM: "xterm-256color",
     TMPDIR: root.root,
-    FX_SOUND: "0",
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
     ...Object.fromEntries(Object.entries(gatewayEnv(root, gateway)).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     ...env,
   };
   const launcher = nonblocking ? `/usr/bin/perl -e ${shellQuote(NONBLOCKING_TTY)} ` : "";
   activeSession = await TmuxSession.create({
-    cmd: `/usr/bin/env -i ${Object.entries(fxEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${launcher}${shellQuote(FX_BIN)}`,
+    cmd: `/usr/bin/env -i ${Object.entries(fxEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${launcher}${shellQuote(JUNKET_BIN)}`,
     cwd: root.workspace,
-    env: { HOME: root.home, FX_SOUND: "0" },
+    env: { HOME: root.home, JUNKET_SOUND: "0" },
     stderrPath,
     isolated: true,
     socketName,
@@ -2410,8 +2410,8 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
         finalText("BIG_WRITE_DONE"),
       ]);
       const { session, stderrPath } = await launch(root, gateway, size, {
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "permission,terminal",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "permission,terminal",
       });
       try {
         await session.sendText("Create big.ts");
@@ -2453,8 +2453,8 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
     });
     gateways.push(gateway);
     const { session, stderrPath, serverPid, fxPid, paneTty } = await launchOwnServer(root, gateway, { width: 240, height: 72 }, {
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "permission,terminal,frame_commit",
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "permission,terminal,frame_commit",
     }, true);
     let filler: ReturnType<typeof Bun.spawn> | undefined;
     try {
@@ -2510,8 +2510,8 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
       finalText("SMALL_WRITE_DONE"),
     ]);
     const { session, stderrPath, serverPid, paneTty } = await launchOwnServer(root, gateway, { width: 100, height: 40 }, {
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "permission,terminal",
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "permission,terminal",
       // A terminal that shows OSC 9;4 progress (`terminal_progress.supportedFor`).
       WT_SESSION: "fx-permissions-busy",
     }, true);

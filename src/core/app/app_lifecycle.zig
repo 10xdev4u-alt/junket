@@ -290,8 +290,8 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
         io_mod.getenv("TERM_PROGRAM"),
     );
     ui_render.setTruecolorSupport(truecolor);
-    // Theme selection: FX_THEME wins over the settings "theme" key; an empty
-    // FX_THEME counts as unset per the codebase convention. light, dark, and
+    // Theme selection: JUNKET_THEME wins over the settings "theme" key; an empty
+    // JUNKET_THEME counts as unset per the codebase convention. light, dark, and
     // off pin their theme and skip the OSC 11 probe; fx follows the terminal;
     // any other value names a theme.
     var configured_theme: ?[]const u8 = state.theme;
@@ -300,7 +300,7 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
         configured_theme = value;
         theme_origin = .env;
     }
-    const theme_value: themes.Value = if (configured_theme) |text| themes.parseValue(text) orelse .fx else .fx;
+    const theme_value: themes.Value = if (configured_theme) |text| themes.parseValue(text) orelse .junket else .fx;
     switch (theme_value) {
         .light, .dark => {
             // Any configured pin locks live theme updates out.
@@ -328,7 +328,7 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
             }
             if (resolved) |*result| state.theme_notice = try themes.fallbackNotice(cfg.alloc, theme_origin, name, result, null);
         },
-        .fx => {
+        .junket => {
             shared_theme.setSource(null, .none);
             const detected = ui_render.detectTheme(cfg.alloc, cfg.terminal);
             ui_render.noteTerminalMode(detected.light);
@@ -453,8 +453,8 @@ fn holdBeforeDisableRawMode() void {
     }
     if (comptime build_options.libfx) return;
     const controls = shutdownReleaseControls(
-        io_mod.getenvAbsolutePath("FX_TEST_SHUTDOWN_RELEASE_HELD"),
-        io_mod.getenvAbsolutePath("FX_TEST_SHUTDOWN_RELEASE_RELEASE"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_SHUTDOWN_RELEASE_HELD"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE"),
     ) orelse return;
     writeShutdownMarker(controls.held_path) catch return;
 
@@ -509,7 +509,7 @@ fn shutdownInteractiveShellWithOptions(
 
 /// Stage timing for interactive shutdown. Each mark logs the delta since the
 /// previous stage plus the total, so a slow exit names its stage in
-/// FX_TRACE_LOG under the "shutdown" scope. Stages are also recorded in
+/// JUNKET_TRACE_LOG under the "shutdown" scope. Stages are also recorded in
 /// memory and persisted at exit, so the next session's /trace report shows
 /// the last shutdown breakdown without any flag.
 pub const ShutdownStageTrace = struct {

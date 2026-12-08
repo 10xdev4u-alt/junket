@@ -5138,7 +5138,7 @@ fn sessionChildCapability(session: *server.ActiveSessionState) ?*session_child_s
     return session.sink.childCapability() catch null;
 }
 
-/// With `FX_TEST_ACP_COMMIT_FAIL=<n>`, the first n turn commits of a saved
+/// With `JUNKET_TEST_ACP_COMMIT_FAIL=<n>`, the first n turn commits of a saved
 /// session in the process fail as a full disk fails them
 /// (`tests/e2e/acp.test.ts`, "ACP continueRecovery whose save fails keeps the
 /// stopped turn for the next prompt"). Only tests set it, so the libfx
@@ -5147,7 +5147,7 @@ var test_commit_failures = std.atomic.Value(u32).init(0);
 
 fn testCommitFails() bool {
     if (comptime !server.has_v2_session_store or @import("build_options").libfx) return false;
-    const raw = io_mod.getenv("FX_TEST_ACP_COMMIT_FAIL") orelse return false;
+    const raw = io_mod.getenv("JUNKET_TEST_ACP_COMMIT_FAIL") orelse return false;
     const limit = std.fmt.parseInt(u32, raw, 10) catch return false;
     return test_commit_failures.fetchAdd(1, .seq_cst) < limit;
 }

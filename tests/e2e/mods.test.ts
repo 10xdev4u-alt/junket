@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { loadsPreloadedLibraries } from "./preloaded-libraries";
 import { completion, createConfiguredProviderFixture, toolCompletion } from "./fixtures/chat-completions";
 import { collectFiles, runGit, waitForCondition } from "./fixtures/shared-helpers";
@@ -34,7 +34,7 @@ type Fixture = ReturnType<typeof fixture>;
 
 /** The profile's mods folder (`src/core/config/config_runtime.zig` `modsDirFromPaths`). */
 function modsDir(f: Fixture): string {
-  return join(f.home, ".fx", "mods");
+  return join(f.home, ".junket", "mods");
 }
 
 function writeFile(dir: string, rel: string, data: string, executable = false): void {
@@ -107,9 +107,9 @@ function fxMod(f: Fixture, args: string[], timeoutMs = 20000) {
 /** Runs fx with stderr joined into stdout on one pipe, as a terminal shows both. */
 async function fxModOneStream(f: Fixture, args: string[]): Promise<{ code: number; output: string; err: string }> {
   const env = Object.fromEntries(
-    Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
-  const child = Bun.spawn(["/bin/sh", "-c", `"$0" "$@" 2>&1`, FX_BIN, "mod", ...args], {
+  const child = Bun.spawn(["/bin/sh", "-c", `"$0" "$@" 2>&1`, JUNKET_BIN, "mod", ...args], {
     cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
   });
   const [output, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
@@ -119,9 +119,9 @@ async function fxModOneStream(f: Fixture, args: string[]): Promise<{ code: numbe
 /** Runs fx with stderr closed, as `2>&-` does in a shell: its preview cannot be written, and the command must still run. */
 async function fxModStderrClosed(f: Fixture, args: string[]): Promise<{ code: number; output: string }> {
   const env = Object.fromEntries(
-    Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
-  const child = Bun.spawn(["/bin/sh", "-c", `exec "$0" "$@" 2>&-`, FX_BIN, "mod", ...args], {
+  const child = Bun.spawn(["/bin/sh", "-c", `exec "$0" "$@" 2>&-`, JUNKET_BIN, "mod", ...args], {
     cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "ignore",
   });
   const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
@@ -131,9 +131,9 @@ async function fxModStderrClosed(f: Fixture, args: string[]): Promise<{ code: nu
 /** Runs fx with stdout closed, as `1>&-` does in a shell: its result lines cannot be written, and the command must still run. */
 async function fxModStdoutClosed(f: Fixture, args: string[]): Promise<{ code: number; stderr: string }> {
   const env = Object.fromEntries(
-    Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
-  const child = Bun.spawn(["/bin/sh", "-c", `exec "$0" "$@" 1>&-`, FX_BIN, "mod", ...args], {
+  const child = Bun.spawn(["/bin/sh", "-c", `exec "$0" "$@" 1>&-`, JUNKET_BIN, "mod", ...args], {
     cwd: f.workspace, env, stdin: "ignore", stdout: "ignore", stderr: "pipe",
   });
   const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
@@ -165,15 +165,15 @@ function isModLink(f: Fixture, name: string): boolean {
 
 /** The fx command in a shell that prints an exit marker, so a tmux test can wait for the outcome. */
 function terminalCommand(args: string[]): string {
-  const fx = [FX_BIN, ...args].map(shellQuote).join(" ");
+  const fx = [JUNKET_BIN, ...args].map(shellQuote).join(" ");
   const script = `${fx}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
   return `/bin/sh -c ${shellQuote(script)}`;
 }
 
-describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(FX_BIN))("fx mod add on a revoked terminal, Linux", () => {
+describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_BIN))("fx mod add on a revoked terminal, Linux", () => {
   test.each([
-    ["a read error", { FX_STDIN_KEEP_ISATTY: "1" }, "readv-eio"],
-    ["end of input", { FX_STDIN_KEEP_ISATTY: "1", FX_STDIN_HANGUP_EOF: "1" }, "readv-eof"],
+    ["a read error", { JUNKET_STDIN_KEEP_ISATTY: "1" }, "readv-eio"],
+    ["end of input", { JUNKET_STDIN_KEEP_ISATTY: "1", JUNKET_STDIN_HANGUP_EOF: "1" }, "readv-eof"],
   ])("a revoked terminal as %s at the install question ends quietly with 129 and installs nothing", async (_how, mode, recorded) => {
     const f = fixture(() => completion("glm-model", "unused"));
     const dir = join(f.home, "pty");
@@ -192,9 +192,9 @@ describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(FX_BIN)
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: f.home, dir: join(dir, "holder") });
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
-      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" mod add "$2" 0<"$3" 2>"$4"', "sh", FX_BIN, folder, ttyPath, errPath], {
+      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" mod add "$2" 0<"$3" 2>"$4"', "sh", JUNKET_BIN, folder, ttyPath, errPath], {
         cwd: f.workspace,
-        env: { ...f.env, ...mode, LD_PRELOAD: library, FX_STDIN_EIO_ARM: arm, FX_STDIN_EIO_RECORD: record },
+        env: { ...f.env, ...mode, LD_PRELOAD: library, JUNKET_STDIN_EIO_ARM: arm, JUNKET_STDIN_EIO_RECORD: record },
         stdin: "ignore",
         stdout: "ignore",
         stderr: "ignore",
@@ -238,7 +238,7 @@ async function runFxAfterHangUp(f: Fixture, name: string, args: string[], stdout
   const script = stdoutPath === null ? `read _ <"$1"; shift; exec ${toTerminal}"$@"` : `read _ <"$1"; out="$2"; shift 2; exec ${toTerminal}"$@" >"$out"`;
   const session = await PtySession.launch({
     bin: "/bin/sh",
-    args: ["-c", script, "sh", gate, ...(stdoutPath === null ? [] : [stdoutPath]), FX_BIN, ...args],
+    args: ["-c", script, "sh", gate, ...(stdoutPath === null ? [] : [stdoutPath]), JUNKET_BIN, ...args],
     // The fixture marks the names it unsets as undefined; the wrapper's `env -i` takes only the set ones.
     env: definedEnv(f.env),
     cwd: f.workspace,
@@ -447,9 +447,9 @@ describe.skipIf(process.platform !== "linux")("fx mod add --yes with a stderr th
     try {
       const folder = makeModFolder(f, "plain", { name: "plain", version: "1.0.0", description: "Plain" });
       const env = Object.fromEntries(
-        Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
+        Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
       );
-      const child = Bun.spawn(["/bin/sh", "-c", 'exec "$0" "$@" 2>/dev/full', FX_BIN, "mod", "add", "--yes", folder], {
+      const child = Bun.spawn(["/bin/sh", "-c", 'exec "$0" "$@" 2>/dev/full', JUNKET_BIN, "mod", "add", "--yes", folder], {
         cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
       });
       const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
@@ -472,7 +472,7 @@ describe("fx mod add on a live terminal", () => {
       const folder = makeModFolder(f, "glm", glmManifest("http://127.0.0.1:1/v1", null));
       const dir = join(f.home, "live");
       mkdirSync(dir, { recursive: true });
-      const session = await PtySession.launch({ bin: FX_BIN, args: ["mod", "add", folder], env: definedEnv(f.env), cwd: f.workspace, dir });
+      const session = await PtySession.launch({ bin: JUNKET_BIN, args: ["mod", "add", folder], env: definedEnv(f.env), cwd: f.workspace, dir });
       try {
         // The answer waits in the terminal's input until fx reads the question.
         session.write(`${answer}\r`);
@@ -564,10 +564,10 @@ describe("fx mod add", () => {
           "",
         ].join("\n"), true);
         const env = Object.fromEntries(
-          Object.entries(fxChildEnv({ ...f.env, FX_SOUND: "0", GIT_SSH_COMMAND: join(f.home, "fake-ssh.sh") }))
+          Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0", GIT_SSH_COMMAND: join(f.home, "fake-ssh.sh") }))
             .filter((entry): entry is [string, string] => entry[1] !== undefined),
         );
-        const child = Bun.spawn([FX_BIN, "mod", "add", "--yes", "ssh://example.invalid/repo.git"], {
+        const child = Bun.spawn([JUNKET_BIN, "mod", "add", "--yes", "ssh://example.invalid/repo.git"], {
           cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
         });
         const started = await waitForCondition(() => existsSync(pidFile) && existsSync(childPidFile), 10000);
@@ -1331,7 +1331,7 @@ describe("mod profiles and themes", () => {
     } finally { f.close(); }
   }, 60000);
 
-  test.skipIf(!tmuxAvailable())("FX_THEME loads a theme from an enabled mod in fx ask presentation", async () => {
+  test.skipIf(!tmuxAvailable())("JUNKET_THEME loads a theme from an enabled mod in fx ask presentation", async () => {
     const f = fixture(body => completion(body.model, "themed `reply`"));
     let session: TmuxSession | null = null;
     try {
@@ -1355,7 +1355,7 @@ describe("mod profiles and themes", () => {
         env: {
           ...f.env,
           NO_COLOR: undefined,
-          FX_THEME: "mod-accent",
+          JUNKET_THEME: "mod-accent",
           COLORFGBG: "15;0",
           COLORTERM: undefined,
           TERM_PROGRAM: "Apple_Terminal",
@@ -1445,7 +1445,7 @@ async function themedEscapes(f: Fixture, theme: string): Promise<string> {
       env: {
         ...f.env,
         NO_COLOR: undefined,
-        FX_THEME: theme,
+        JUNKET_THEME: theme,
         COLORFGBG: "15;0",
         COLORTERM: undefined,
         TERM_PROGRAM: "Apple_Terminal",
@@ -1514,10 +1514,10 @@ describe("mod clashes and order", () => {
   test("the user's profile beats a mod's, and a mod's beats the project's, with no clash warning", async () => {
     const f = spawnFixture("helper");
     try {
-      writeFile(join(f.home, ".fx", "agents"), "helper/profile.json", JSON.stringify({ description: "home helper" }));
-      writeFile(join(f.home, ".fx", "agents"), "helper/prompt.md", "HOME_HELPER_MARKER");
-      writeFile(join(f.workspace, ".fx", "agents"), "helper/profile.json", JSON.stringify({ description: "project helper" }));
-      writeFile(join(f.workspace, ".fx", "agents"), "helper/prompt.md", "PROJECT_HELPER_MARKER");
+      writeFile(join(f.home, ".junket", "agents"), "helper/profile.json", JSON.stringify({ description: "home helper" }));
+      writeFile(join(f.home, ".junket", "agents"), "helper/prompt.md", "HOME_HELPER_MARKER");
+      writeFile(join(f.workspace, ".junket", "agents"), "helper/profile.json", JSON.stringify({ description: "project helper" }));
+      writeFile(join(f.workspace, ".junket", "agents"), "helper/prompt.md", "PROJECT_HELPER_MARKER");
       const alpha = makeModFolder(f, "alpha", { name: "alpha", version: "1.0.0", description: "Alpha" }, profileFiles("helper", "ALPHA_HELPER_MARKER"));
       expect((await fxMod(f, ["add", "--yes", alpha])).code).toBe(0);
 
@@ -1528,7 +1528,7 @@ describe("mod clashes and order", () => {
       expect(sentSince(f, 0)).not.toContain("PROJECT_HELPER_MARKER");
       expect((await doctorJson(f)).stdout).not.toContain("is defined by multiple mods");
 
-      rmSync(join(f.home, ".fx", "agents", "helper"), { recursive: true });
+      rmSync(join(f.home, ".junket", "agents", "helper"), { recursive: true });
       const before = f.requests.length;
       const fromMod = await spawnAsk(f);
       expect(fromMod.code, fromMod.stderr).toBe(0);
@@ -1539,7 +1539,7 @@ describe("mod clashes and order", () => {
     }
   }, 90000);
 
-  test.skipIf(!tmuxAvailable())("two mods with one theme name load neither: FX_THEME falls back, and doctor warns", async () => {
+  test.skipIf(!tmuxAvailable())("two mods with one theme name load neither: JUNKET_THEME falls back, and doctor warns", async () => {
     const f = fixture(body => completion(body.model, "themed `reply`"));
     try {
       const alpha = makeModFolder(f, "alpha", { name: "alpha", version: "1.0.0", description: "Alpha" }, { "themes/clash.json": themeFile("#FF0000") });
@@ -1558,10 +1558,10 @@ describe("mod clashes and order", () => {
     }
   }, 90000);
 
-  test.skipIf(!tmuxAvailable())("a theme in ~/.fx/themes shadows a clashing mod theme, with no warning", async () => {
+  test.skipIf(!tmuxAvailable())("a theme in ~/.junket/themes shadows a clashing mod theme, with no warning", async () => {
     const f = fixture(body => completion(body.model, "themed `reply`"));
     try {
-      writeFile(join(f.home, ".fx", "themes"), "clash.json", themeFile("#0000FF"));
+      writeFile(join(f.home, ".junket", "themes"), "clash.json", themeFile("#0000FF"));
       const alpha = makeModFolder(f, "alpha", { name: "alpha", version: "1.0.0", description: "Alpha" }, { "themes/clash.json": themeFile("#FF0000") });
       const beta = makeModFolder(f, "beta", { name: "beta", version: "1.0.0", description: "Beta" }, { "themes/clash.json": themeFile("#00FF00") });
       expect((await fxMod(f, ["add", "--yes", alpha])).code).toBe(0);
@@ -1706,9 +1706,9 @@ describe("mods change a running fx", () => {
       locks = await holdExclusiveLocks(mods.map(mod => mod.pin));
       for (const mod of mods) rmSync(mod.link);
 
-      session = await TmuxSession.create({ cwd: f.workspace, env: { ...f.env, FX_TRACE_LOG: tracePath }, width: 120, height: 40 });
+      session = await TmuxSession.create({ cwd: f.workspace, env: { ...f.env, JUNKET_TRACE_LOG: tracePath }, width: 120, height: 40 });
       await session.waitForComposer(TIMEOUT_MS);
-      writeFile(join(f.home, ".fx", "skills"), "late-skill/SKILL.md", skillMd("late-skill", "Added while the pins are locked"));
+      writeFile(join(f.home, ".junket", "skills"), "late-skill/SKILL.md", skillMd("late-skill", "Added while the pins are locked"));
       for (const mod of mods) symlinkSync(mod.target, mod.link);
 
       const first = f.requests.length;
@@ -2098,7 +2098,7 @@ describe("mod MCP servers", () => {
     const body = readFileSync(MODERN_STDIO_FIXTURE, "utf8");
     return resultText === undefined
       ? body
-      : body.replace('process.env.FX_MCP_RESULT_TEXT ?? "MODERN_MCP_TOOL_RESULT"', JSON.stringify(resultText));
+      : body.replace('process.env.JUNKET_MCP_RESULT_TEXT ?? "MODERN_MCP_TOOL_RESULT"', JSON.stringify(resultText));
   }
 
   test("fx mcp list shows mod <name>, fx ask calls its tool without project approval, and order/clash rules hold", async () => {
@@ -2122,8 +2122,8 @@ describe("mod MCP servers", () => {
           name: "alpha",
           version: "1.0.0",
           mcp: {
-            modsrv: { command: [process.execPath, "bin/server.mjs"], env: { FX_MCP_RESULT_TEXT: "ALPHA_MOD_RESULT" } },
-            prof_wins: { command: [process.execPath, "bin/server.mjs"], env: { FX_MCP_RESULT_TEXT: "MOD_SHOULD_LOSE" } },
+            modsrv: { command: [process.execPath, "bin/server.mjs"], env: { JUNKET_MCP_RESULT_TEXT: "ALPHA_MOD_RESULT" } },
+            prof_wins: { command: [process.execPath, "bin/server.mjs"], env: { JUNKET_MCP_RESULT_TEXT: "MOD_SHOULD_LOSE" } },
             clash_srv: { command: [process.execPath, "bin/server.mjs"] },
           },
         },
@@ -2142,10 +2142,10 @@ describe("mod MCP servers", () => {
         { "bin/server.mjs": modServerFile() },
       );
       writeFileSync(
-        join(f.home, ".fx", "mcp.json"),
+        join(f.home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
-            prof_wins: { command: process.execPath, args: [MODERN_STDIO_FIXTURE], env: { FX_MCP_RESULT_TEXT: "PROFILE_WINS" } },
+            prof_wins: { command: process.execPath, args: [MODERN_STDIO_FIXTURE], env: { JUNKET_MCP_RESULT_TEXT: "PROFILE_WINS" } },
           },
         }),
       );
@@ -2153,7 +2153,7 @@ describe("mod MCP servers", () => {
         join(f.workspace, ".mcp.json"),
         JSON.stringify({
           mcpServers: {
-            modsrv: { command: process.execPath, args: [MODERN_STDIO_FIXTURE], env: { FX_MCP_RESULT_TEXT: "PROJECT_SHOULD_LOSE" } },
+            modsrv: { command: process.execPath, args: [MODERN_STDIO_FIXTURE], env: { JUNKET_MCP_RESULT_TEXT: "PROJECT_SHOULD_LOSE" } },
             proj_only: { command: process.execPath, args: [MODERN_STDIO_FIXTURE] },
           },
         }),
@@ -2858,7 +2858,7 @@ describe("mod connections in fx models and fx provider", () => {
 
       session = await TmuxSession.create({
         cwd: f.workspace,
-        env: { ...f.env, FX_TEST_PROVIDER_TOKEN: undefined },
+        env: { ...f.env, JUNKET_TEST_PROVIDER_TOKEN: undefined },
         width: 120,
         height: 40,
       });
@@ -2906,7 +2906,7 @@ describe("mod connections in fx models and fx provider", () => {
       expect(pane).not.toContain("session was saved");
       expect(pane).not.toContain("temporarily unavailable");
       expect(pane).toContain("The current provider is unchanged.");
-      expect(pane).toContain("changed in ~/.fx/settings.json or its mod");
+      expect(pane).toContain("changed in ~/.junket/settings.json or its mod");
       expect(JSON.parse(readFileSync(f.settingsPath, "utf8")).provider).toBe("gateway");
     } finally {
       if (session) await session.kill();
@@ -2934,9 +2934,9 @@ describe("mod connections in fx models and fx provider", () => {
       const env = {
         ...f.env,
         AI_GATEWAY_API_KEY: "gateway-test-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       };
       session = await TmuxSession.create({ cwd: f.workspace, env, width: 120, height: 40 });
       await session.waitForComposer(TIMEOUT_MS);

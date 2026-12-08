@@ -15,7 +15,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
-FX_BIN="${REPO_ROOT}/zig-out/bin/fx"
+JUNKET_BIN="${REPO_ROOT}/zig-out/bin/fx"
 RESULTS_DIR="${REPO_ROOT}/benchmarks/results"
 SESSION_FIXTURE_ROOT="${TMPDIR:-/tmp}/fx-session-list-benchmark-$$"
 SESSION_FIXTURE_HOME="${SESSION_FIXTURE_ROOT}/home"
@@ -49,20 +49,20 @@ if [ "$SKIP_BUILD" = false ]; then
   (CDPATH='' cd -- "$REPO_ROOT" && zig build -Doptimize=ReleaseSafe)
 fi
 
-if [ ! -x "$FX_BIN" ]; then
-  echo "error: fx binary not found at $FX_BIN"
+if [ ! -x "$JUNKET_BIN" ]; then
+  echo "error: fx binary not found at $JUNKET_BIN"
   exit 1
 fi
 
 mkdir -p "$RESULTS_DIR"
 rm -f "${RESULTS_DIR}/tasks.json"
 mkdir -p "$SESSION_FIXTURE_HOME" "$SESSION_FIXTURE_WORKSPACE" "$GENERAL_FIXTURE_HOME"
-mkdir -p "$GENERAL_FIXTURE_HOME/.fx"
-chmod 700 "$GENERAL_FIXTURE_HOME/.fx"
+mkdir -p "$GENERAL_FIXTURE_HOME/.junket"
+chmod 700 "$GENERAL_FIXTURE_HOME/.junket"
 printf '%s\n' \
   '{"model":"openai/gpt-5.4","effort":"high","fast_mode":false,"prompt_history":{"enabled":true},"statusLine":{"sandbox":true,"context":true},"permission":{"bash":{"git status *":"allow"}}}' \
-  > "$GENERAL_FIXTURE_HOME/.fx/settings.json"
-chmod 600 "$GENERAL_FIXTURE_HOME/.fx/settings.json"
+  > "$GENERAL_FIXTURE_HOME/.junket/settings.json"
+chmod 600 "$GENERAL_FIXTURE_HOME/.junket/settings.json"
 python3 "${REPO_ROOT}/benchmarks/session_list_fixture.py" \
   --home "$SESSION_FIXTURE_HOME" \
   --workspace "$SESSION_FIXTURE_WORKSPACE"
@@ -76,7 +76,7 @@ else
 fi
 
 echo "=== fx startup benchmarks ==="
-echo "binary: $FX_BIN"
+echo "binary: $JUNKET_BIN"
 echo "runs:   $RUNS (warmup: $WARMUP)"
 echo ""
 
@@ -95,13 +95,13 @@ echo ""
 
 # Benchmark 0: fx startup (CLI dispatch, no TTY needed)
 echo "--- fx (startup) ---"
-HOME="$GENERAL_FIXTURE_HOME" FX_BENCH=1 hyperfine \
+HOME="$GENERAL_FIXTURE_HOME" JUNKET_BENCH=1 hyperfine \
   "${SHELL_OPTS[@]}" \
   --runs "$RUNS" \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/startup.json" \
   --command-name "fx (startup)" \
-  "$FX_BIN"
+  "$JUNKET_BIN"
 
 echo ""
 
@@ -113,7 +113,7 @@ HOME="$GENERAL_FIXTURE_HOME" hyperfine \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/help.json" \
   --command-name "fx help" \
-  "$FX_BIN help"
+  "$JUNKET_BIN help"
 
 echo ""
 
@@ -125,7 +125,7 @@ HOME="$GENERAL_FIXTURE_HOME" hyperfine \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/status.json" \
   --command-name "fx status --json" \
-  "$FX_BIN status --json"
+  "$JUNKET_BIN status --json"
 
 echo ""
 
@@ -137,7 +137,7 @@ HOME="$SESSION_FIXTURE_HOME" hyperfine \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/sessions.json" \
   --command-name "fx sessions --json" \
-  "$FX_BIN sessions --json"
+  "$JUNKET_BIN sessions --json"
 
 echo ""
 

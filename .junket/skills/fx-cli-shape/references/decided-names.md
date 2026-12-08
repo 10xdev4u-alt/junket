@@ -32,7 +32,7 @@ SKILL.md's table "Built today and planned" says what works today.
 |---|---|
 | Setting | `permission_mode`: `ask`, `auto`, or `full-access` (legacy `yolo` is read until fx 0.0.18, never written) |
 | Flag | `--permission-mode <mode>`, with aliases `--ask`, `--auto`, `--full-access`, `--yolo` |
-| Env var | `FX_PERMISSION_MODE` |
+| Env var | `JUNKET_PERMISSION_MODE` |
 | Slash command | `/permissions [ask\|auto\|full-access\|reset]` |
 | Read-only view | `fx permissions` |
 
@@ -40,7 +40,7 @@ SKILL.md's table "Built today and planned" says what works today.
 
 | Word | Means |
 |---|---|
-| `--global` | The profile, `~/.fx/settings.json` |
+| `--global` | The profile, `~/.junket/settings.json` |
 | `--workspace` | This folder's entry in the profile |
 | `--project` | A committed file in the repo, only for commands that write one (`fx mcp` and `.mcp.json`) |
 
@@ -52,11 +52,11 @@ Removed. `fx mcp --profile` fails with exit 2 and names `--global`. `/allowlist 
 |---|---|
 | Settings command | `fx config list\|get\|set\|unset\|schema`; `--global`, `--workspace` (list and get), `--show-origin` |
 | Generic per-run override | `fx ask --config key=value`, with the keys `fx config set` takes |
-| Sound | `sound.turn_end`, `sound.attention_required`, `sound.max` (the older `notifications.*` is read until fx 0.0.18); `/sound on\|off\|max` and `FX_SOUND` are presets for the group |
+| Sound | `sound.turn_end`, `sound.attention_required`, `sound.max` (the older `notifications.*` is read until fx 0.0.18); `/sound on\|off\|max` and `JUNKET_SOUND` are presets for the group |
 | Status line | `status_line.*` (the older `statusLine` is read until fx 0.0.18) |
 | Experiments | `experimental.<name>`; none today |
-| Home | `FX_HOME` (default `~/.fx`) |
-| Test hooks | `FX_TEST_*` |
+| Home | `JUNKET_HOME` (default `~/.junket`) |
+| Test hooks | `JUNKET_TEST_*` |
 | Save a default model | `/model` in a session saves it to the profile. `fx config set` refuses the model keys and points there |
 | User aliases | `alias.<name>` (planned); there is no `/alias` command until then |
 

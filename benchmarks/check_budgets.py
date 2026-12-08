@@ -78,7 +78,7 @@ def main():
     result_files = sorted(
         glob.glob(
             os.environ.get(
-                "FX_BENCH_RESULTS_GLOB",
+                "JUNKET_BENCH_RESULTS_GLOB",
                 "benchmarks/results/*.json",
             )
         )

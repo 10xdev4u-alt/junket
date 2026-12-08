@@ -48,7 +48,7 @@ export function generationOfNonce(nonce: string | null | undefined): number {
 }
 
 export function googleAuthPath(home: string): string {
-  return join(home, ".fx", "google-auth.json");
+  return join(home, ".junket", "google-auth.json");
 }
 
 export type SeedLoginOptions = {
@@ -67,7 +67,7 @@ export function writeGoogleAuth(home: string, opts: SeedLoginOptions = {}): void
   const accessExpiresAtS = opts.accessExpiresAtS ?? nowS + HOUR_S;
   const refreshExpiresAtS = opts.refreshExpiresAtS ?? nowS + WEEK_S;
 
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
 
@@ -438,7 +438,7 @@ export function startFakeGoogleWorld(opts: WorldOptions) {
   // no watcher behind.
   let watcher: FSWatcher | null = null;
   try {
-    watcher = watch(join(home, ".fx"), (_eventType, filename) => {
+    watcher = watch(join(home, ".junket"), (_eventType, filename) => {
       if (!filename || filename === "google-auth.json") {
         syncDiskState();
       }
@@ -475,13 +475,13 @@ export function startFakeGoogleWorld(opts: WorldOptions) {
     envFor(label: string, extra: Record<string, string> = {}): Record<string, string> {
       return testEnvironment({
         HOME: home,
-        FX_PROVIDER: "google",
-        FX_MODEL: MODEL,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_TEST_GOOGLE_TOKEN_URL: `${baseUrl}/${encodeURIComponent(label)}/token`,
-        FX_TEST_GOOGLE_CLIENT_ID: CLIENT_ID,
-        FX_TEST_GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
-        FX_TEST_GEMINI_BASE_URL: baseUrl,
+        JUNKET_PROVIDER: "google",
+        JUNKET_MODEL: MODEL,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_TEST_GOOGLE_TOKEN_URL: `${baseUrl}/${encodeURIComponent(label)}/token`,
+        JUNKET_TEST_GOOGLE_CLIENT_ID: CLIENT_ID,
+        JUNKET_TEST_GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+        JUNKET_TEST_GEMINI_BASE_URL: baseUrl,
         ...extra,
       });
     },
@@ -520,11 +520,11 @@ export function spawnGoogleAsk(
 ): SpawnedFx {
   if (!existsSync(bin)) throw new Error(`fx binary not found at ${bin}; run zig build first`);
   traceSeq += 1;
-  const tracePath = extraEnv.FX_TRACE_LOG ?? join(world.home, `trace-${label}-${traceSeq}.log`);
+  const tracePath = extraEnv.JUNKET_TRACE_LOG ?? join(world.home, `trace-${label}-${traceSeq}.log`);
   if (!existsSync(tracePath)) writeFileSync(tracePath, "", { mode: 0o600 });
   const env = world.envFor(label, {
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "auth",
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "auth",
     ...extraEnv,
   });
   const child = spawn(
@@ -569,11 +569,11 @@ export function spawnGoogleLogout(world: FakeGoogleWorld, bin: string, extraEnv:
   if (!existsSync(bin)) throw new Error(`fx binary not found at ${bin}; run zig build first`);
   world.setLogoutPending(true);
   traceSeq += 1;
-  const tracePath = extraEnv.FX_TRACE_LOG ?? join(world.home, `trace-logout-${traceSeq}.log`);
+  const tracePath = extraEnv.JUNKET_TRACE_LOG ?? join(world.home, `trace-logout-${traceSeq}.log`);
   if (!existsSync(tracePath)) writeFileSync(tracePath, "", { mode: 0o600 });
   const env = world.envFor("logout", {
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "auth",
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "auth",
     ...extraEnv,
   });
   const child = spawn(bin, ["logout", "google"], {

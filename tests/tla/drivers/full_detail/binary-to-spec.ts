@@ -25,7 +25,7 @@ import { join } from "node:path";
 import { TLA_ROOT, fxBin, outDir, runTlc } from "../lib/tlc";
 import { onlySessionId } from "../../../e2e/saved-sessions";
 
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { FAKE_GATEWAY_MODEL, TmuxSession, fakeGatewaySse, startFakeGateway, tmuxAvailable } = await import(
   "../../../e2e/tmux-helpers"
 );
@@ -132,11 +132,11 @@ async function observe(bin: string, crash: boolean): Promise<{ live: Item[]; rep
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-full-detail-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0",
   };
   let session: Session | undefined;
   try {

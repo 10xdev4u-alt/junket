@@ -512,7 +512,7 @@ pub fn traceTeamCheck(index: usize, team: Team, tries: u8) void {
 }
 
 /// Writes one `traceTeamCheck` row to the sign-in ring and to the debug
-/// trace, so `fx teams`, which has no `/trace`, keeps it in `FX_TRACE_LOG`.
+/// trace, so `fx teams`, which has no `/trace`, keeps it in `JUNKET_TRACE_LOG`.
 fn recordTeamCheck(comptime fmt: []const u8, args: anytype) void {
     sign_in_trace.record(.team_check, true, fmt, args);
     debug_trace.logf("auth", "team check " ++ fmt, args);
@@ -2155,7 +2155,7 @@ const BrowserOpenPrompt = struct {
         const stdin_is_tty = try stdin.isTty(io_mod.getIo());
         return .{
             .url = url,
-            .enabled = browserOpenEnabled(io_mod.getenv("FX_NO_OPEN_BROWSER") != null, stdin_is_tty, host.current()),
+            .enabled = browserOpenEnabled(io_mod.getenv("JUNKET_NO_OPEN_BROWSER") != null, stdin_is_tty, host.current()),
         };
     }
 
@@ -4025,7 +4025,7 @@ test "a team sign-in whose revocation fails keeps the login for the next start t
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DISABLE_KEYCHAIN", "1");
+    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
@@ -4058,7 +4058,7 @@ test "a CLI sign-in keeps the tokens a cancel dropped, unleased, for the next st
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DISABLE_KEYCHAIN", "1");
+    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 

@@ -29,7 +29,7 @@
 // "plain"), which must each reject them.
 //
 // fx runs only through `env -i` with every variable written out: a temporary
-// HOME and FX_HOME, FX_DISABLE_KEYCHAIN=1, FX_SOUND=0, the fake endpoints, and
+// HOME and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0, the fake endpoints, and
 // a fake gateway key and URL. The fake gateway counts every request it gets; a
 // run that reaches it, or that asks the fakes for anything the scenario does
 // not expect, fails the driver.
@@ -231,25 +231,25 @@ function startFakes(c: SubscriptionCase, authPath: string, helpers: any) {
   const gatewayBase = `http://127.0.0.1:${gateway.port}`;
   const env: Record<string, string> = c.provider === "codex"
     ? {
-      FX_PROVIDER: "codex",
-      FX_MODEL: "gpt-5.4-mini",
-      FX_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
-      FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
-      FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_CODEX_CLIENT_VERSION: "0.153.0",
+      JUNKET_PROVIDER: "codex",
+      JUNKET_MODEL: "gpt-5.4-mini",
+      JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_CODEX_CLIENT_VERSION: "0.153.0",
     }
     : {
-      FX_PROVIDER: "grok",
-      FX_MODEL: "grok-4.20",
-      FX_TEST_GROK_TOKEN_URL: `${base}/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_GROK_CLIENT_VERSION: "1.0.6",
+      JUNKET_PROVIDER: "grok",
+      JUNKET_MODEL: "grok-4.20",
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
     };
   return {
-    env: { ...env, FX_GATEWAY_BASE_URL: gatewayBase, FX_GATEWAY_CHAT_URL: `${gatewayBase}/v1/chat/completions` },
+    env: { ...env, JUNKET_GATEWAY_BASE_URL: gatewayBase, JUNKET_GATEWAY_CHAT_URL: `${gatewayBase}/v1/chat/completions` },
     requests,
     unexpected,
     gatewayRequests,
@@ -262,7 +262,7 @@ function startFakes(c: SubscriptionCase, authPath: string, helpers: any) {
 }
 
 function seedLogin(home: string, c: SubscriptionCase): string {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, c.provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json");
@@ -339,11 +339,11 @@ async function runSubscriptionCaseIn(root: string, c: SubscriptionCase, helpers:
     HOME: home,
     PATH: "/usr/bin:/bin",
     TMPDIR: tmp,
-    FX_HOME: join(home, ".fx"),
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_HOME: join(home, ".junket"),
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-auth-driver-key",
     ...fakes.env,
@@ -502,7 +502,7 @@ async function runMcpCaseIn(root: string, c: McpCase): Promise<Observation> {
   const tmp = join(root, "tmp");
   mkdirSync(home, { recursive: true });
   mkdirSync(tmp, { recursive: true });
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(join(fxDir, "mcp-credentials"), { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const fakes = await startMcpFakes();
@@ -522,15 +522,15 @@ async function runMcpCaseIn(root: string, c: McpCase): Promise<Observation> {
       HOME: home,
       PATH: "/usr/bin:/bin",
       TMPDIR: tmp,
-      FX_HOME: fxDir,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0",
-      FX_E2E_DISABLE_DOTENV: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_HOME: fxDir,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       NO_COLOR: "1",
       AI_GATEWAY_API_KEY: "fake-auth-driver-key",
-      FX_GATEWAY_BASE_URL: fakes.gatewayBase,
-      FX_GATEWAY_CHAT_URL: `${fakes.gatewayBase}/v1/chat/completions`,
+      JUNKET_GATEWAY_BASE_URL: fakes.gatewayBase,
+      JUNKET_GATEWAY_CHAT_URL: `${fakes.gatewayBase}/v1/chat/completions`,
     };
     const argv = ["/usr/bin/env", "-i", ...Object.entries(vars).map(([k, v]) => `${k}=${v}`), binary, "mcp", "show", "fixture", "--json"];
     const started = performance.now();
@@ -640,7 +640,7 @@ async function firstMismatch(observations: Observation[], model: Model, parent: 
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const helpers = await targetHelpers();

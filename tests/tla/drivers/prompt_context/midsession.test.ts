@@ -24,7 +24,7 @@
 // effort on every request and rides as an update message right before that
 // turn's own message (D106, src/gateway/vercel_protocol.zig).
 //
-// Evidence goes to FX_TLA_OUT or a temp folder, under midsession/: every
+// Evidence goes to JUNKET_TLA_OUT or a temp folder, under midsession/: every
 // Gateway request, activity.jsonl, observed.json, timeline.md and TLC logs.
 import { test } from "bun:test";
 import assert from "node:assert/strict";

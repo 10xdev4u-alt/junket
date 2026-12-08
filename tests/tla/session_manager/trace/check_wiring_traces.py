@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Checks fx's `wiring` trace lines against Wiring.tla (WiringTrace.tla).
 
-usage: check_wiring_traces.py FILE...   trace logs written with FX_TRACE=1,
-                                        FX_TRACE_SCOPES=wiring, FX_TRACE_LOG
+usage: check_wiring_traces.py FILE...   trace logs written with JUNKET_TRACE=1,
+                                        JUNKET_TRACE_SCOPES=wiring, JUNKET_TRACE_LOG
        check_wiring_traces.py --selftest
 
 JOBS=N runs N TLC checks at once (default 6).

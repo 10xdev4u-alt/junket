@@ -98,7 +98,7 @@ test("control: a sign-in redeems the code of the callback whose state matches, t
   expect(r.out).toContain("Signed in to web.");
   expect(r.tokens.length).toBe(1);
   expect(r.after.result).toBe("closed");
-  expect(readFileSync(join(r.f.home, ".fx", "mcp-credentials", "credentials-v3.json"), "utf8")).toContain("\"name\":\"web\"");
+  expect(readFileSync(join(r.f.home, ".junket", "mcp-credentials", "credentials-v3.json"), "utf8")).toContain("\"name\":\"web\"");
   // Signed in only after the server took a request with the new token.
   expect(r.checks.map((c) => c.result)).toEqual(["accept"]);
   expect(r.verdict.verdict).toBe("ACCEPTED");
@@ -197,7 +197,7 @@ test("contract: a login asked for again while one waits is that login: the same 
     }
   };
   try {
-    await shell.start({ FX_RECORD: tapePath }, 400);
+    await shell.start({ JUNKET_RECORD: tapePath }, 400);
     records.push({ event: "login", at: Date.now() });
     await shell.tui.sendText("/mcp login web");
     const [first] = await addresses(0);
@@ -401,9 +401,9 @@ test("crash recovery: fx killed while the check request is in flight leaves no s
 }, 120_000);
 
 // Stress: the same refusing server, sign-in after sign-in. None is reported as signed in
-// or left saved, and each costs one exchange and one check. FX_TLA_SIGNIN_STRESS sets the count.
+// or left saved, and each costs one exchange and one check. JUNKET_TLA_SIGNIN_STRESS sets the count.
 test("stress: repeated sign-ins to a server that refuses every login never report one or save one", async () => {
-  const rounds = Number(process.env.FX_TLA_SIGNIN_STRESS ?? 6);
+  const rounds = Number(process.env.JUNKET_TLA_SIGNIN_STRESS ?? 6);
   const f = fixture(artifacts, "signin-refused-stress");
   const fake = await startFake(f, {}, REFUSE);
   writeProfile(f, { web: { type: "http", url: fake.url } });

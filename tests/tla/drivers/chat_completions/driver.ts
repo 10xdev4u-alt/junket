@@ -20,7 +20,7 @@
 // another of the model's Bug values instead of the design.
 //
 // Every fx process runs under `env -i` with each variable written out: a
-// temporary HOME and FX_HOME, FX_DISABLE_KEYCHAIN=1, FX_SOUND=0, a fake key,
+// temporary HOME and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0, a fake key,
 // and Gateway URLs that point back at the local server. A request to any path
 // but the connection's chat URL is a harness failure.
 //
@@ -28,7 +28,7 @@
 //   bun tests/tla/drivers/chat_completions/driver.ts
 //   bun tests/tla/drivers/chat_completions/driver.ts --self-check
 //   bun tests/tla/drivers/chat_completions/driver.ts --random 300 --seed 7 --jobs 8
-//   FX_TLA_BIN=/path/to/other/fx bun tests/tla/drivers/chat_completions/driver.ts --bug today
+//   JUNKET_TLA_BIN=/path/to/other/fx bun tests/tla/drivers/chat_completions/driver.ts --bug today
 //
 // Exit codes: 0 every reply accepted (and the self-check rejected), 1 a reply
 // the model cannot produce, 2 a toolchain, build, or harness failure.
@@ -238,7 +238,7 @@ async function runReply(id: string, events: Event[], seed: number, scratch: stri
   });
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   const workspace = join(root, "workspace");
   mkdirSync(fxHome, { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
@@ -262,14 +262,14 @@ async function runReply(id: string, events: Event[], seed: number, scratch: stri
       "/usr/bin/env", "-i",
       `PATH=${process.env.PATH ?? "/usr/bin:/bin"}`,
       `HOME=${home}`,
-      `FX_HOME=${fxHome}`,
+      `JUNKET_HOME=${fxHome}`,
       `TMPDIR=${root}`,
-      "FX_DISABLE_KEYCHAIN=1",
-      "FX_SOUND=0",
-      "FX_E2E_DISABLE_DOTENV=1",
+      "JUNKET_DISABLE_KEYCHAIN=1",
+      "JUNKET_SOUND=0",
+      "JUNKET_E2E_DISABLE_DOTENV=1",
       "NO_COLOR=1",
-      `FX_GATEWAY_CHAT_URL=${unexpected}`,
-      `FX_GATEWAY_BASE_URL=${unexpected}`,
+      `JUNKET_GATEWAY_CHAT_URL=${unexpected}`,
+      `JUNKET_GATEWAY_BASE_URL=${unexpected}`,
       "AI_GATEWAY_API_KEY=fake-chat-stream-driver-key",
       binary, "ask", "--json", "--no-save", "say hello",
     ], { cwd: workspace, stdin: "ignore", stdout: "pipe", stderr: "pipe" });

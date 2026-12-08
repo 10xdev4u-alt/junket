@@ -3,7 +3,7 @@
 // This file is not a `*.test.ts`, so `bun test` does not find it. tests/AGENTS.md keeps credentialed,
 // on-request checks in tests/evals/.
 //
-//   FX_RUNNER_LIVE=1 FX_LIVE_TEAM_SLUG=<team slug> FX_LIVE_PROJECT_NAME=fx-live-<name> \
+//   JUNKET_RUNNER_LIVE=1 JUNKET_LIVE_TEAM_SLUG=<team slug> JUNKET_LIVE_PROJECT_NAME=fx-live-<name> \
 //     bun tests/evals/live-vercel-runner.ts
 //
 // VERCEL_TOKEN is optional. Without it, the token comes from the Vercel CLI login file, found by the
@@ -24,7 +24,7 @@ const API = "https://api.vercel.com";
 const PROJECT_PREFIX = "fx-live-";
 
 export function liveVercelChildEnv(token: string): Record<string, string | undefined> {
-  return fxChildEnv({ VERCEL_TOKEN: token, FX_SOUND: "0" });
+  return fxChildEnv({ VERCEL_TOKEN: token, JUNKET_SOUND: "0" });
 }
 
 function refuse(message: string): never {
@@ -33,11 +33,11 @@ function refuse(message: string): never {
 }
 
 async function runLive(): Promise<void> {
-  if (process.env.FX_RUNNER_LIVE !== "1") refuse("set FX_RUNNER_LIVE=1; this check creates real Vercel sandboxes");
-  const teamSlug = process.env.FX_LIVE_TEAM_SLUG;
-  if (!teamSlug) refuse("set FX_LIVE_TEAM_SLUG to the team slug; there is no default team");
-  const projectName = process.env.FX_LIVE_PROJECT_NAME;
-  if (!projectName) refuse("set FX_LIVE_PROJECT_NAME to a project whose name starts with fx-live-");
+  if (process.env.JUNKET_RUNNER_LIVE !== "1") refuse("set JUNKET_RUNNER_LIVE=1; this check creates real Vercel sandboxes");
+  const teamSlug = process.env.JUNKET_LIVE_TEAM_SLUG;
+  if (!teamSlug) refuse("set JUNKET_LIVE_TEAM_SLUG to the team slug; there is no default team");
+  const projectName = process.env.JUNKET_LIVE_PROJECT_NAME;
+  if (!projectName) refuse("set JUNKET_LIVE_PROJECT_NAME to a project whose name starts with fx-live-");
   if (!projectName.startsWith(PROJECT_PREFIX)) refuse(`the project name must start with ${PROJECT_PREFIX}; this check never runs against another project`);
 // The login rule of fx (src/core/runner/vercel/credentials.zig): a set VERCEL_TOKEN wins. Otherwise the
 // first auth.json that exists decides, and a file that exists but is broken gives no token.

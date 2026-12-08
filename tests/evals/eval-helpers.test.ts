@@ -16,7 +16,7 @@ import {
   createIsolatedTestHome,
   CREDENTIAL_ENV_KEYS,
   DEFAULT_UNSET_ENV_KEYS,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   fxEnvChanges,
   fxPaneEnvArgs,
@@ -36,92 +36,92 @@ function evalHomes(): Set<string> {
 }
 
 describe("eval helpers", () => {
-  test("fxChildEnv mutes sound unless the caller sets FX_SOUND", () => {
-    const loud = { FX_SOUND: "max", PATH: "/bin" };
-    expect(fxChildEnv({}, { inherited: loud }).FX_SOUND).toBe("0");
-    expect(fxChildEnv({ FX_SOUND: "1" }, { inherited: loud }).FX_SOUND).toBe("1");
-    expect(fxChildEnv({ FX_SOUND: undefined }, { inherited: loud }).FX_SOUND).toBeUndefined();
-    expect(fxChildEnv({}, { inherited: {} }).FX_SOUND).toBe("0");
+  test("fxChildEnv mutes sound unless the caller sets JUNKET_SOUND", () => {
+    const loud = { JUNKET_SOUND: "max", PATH: "/bin" };
+    expect(fxChildEnv({}, { inherited: loud }).JUNKET_SOUND).toBe("0");
+    expect(fxChildEnv({ JUNKET_SOUND: "1" }, { inherited: loud }).JUNKET_SOUND).toBe("1");
+    expect(fxChildEnv({ JUNKET_SOUND: undefined }, { inherited: loud }).JUNKET_SOUND).toBeUndefined();
+    expect(fxChildEnv({}, { inherited: {} }).JUNKET_SOUND).toBe("0");
   });
 
   test("fxEnvChanges removes the listed names, mutes sound, and lets the caller set or remove any name", () => {
     const plain = fxEnvChanges();
-    expect(plain.set).toEqual({ FX_SOUND: "0" });
+    expect(plain.set).toEqual({ JUNKET_SOUND: "0" });
     expect(new Set(plain.unset)).toEqual(new Set(DEFAULT_UNSET_ENV_KEYS));
 
-    const own = fxEnvChanges({ FX_SOUND: "1", AI_GATEWAY_API_KEY: "test-key", EXTRA: "x", FX_HOME: undefined });
-    expect(own.set).toEqual({ FX_SOUND: "1", AI_GATEWAY_API_KEY: "test-key", EXTRA: "x" });
+    const own = fxEnvChanges({ JUNKET_SOUND: "1", AI_GATEWAY_API_KEY: "test-key", EXTRA: "x", JUNKET_HOME: undefined });
+    expect(own.set).toEqual({ JUNKET_SOUND: "1", AI_GATEWAY_API_KEY: "test-key", EXTRA: "x" });
     expect(own.unset).not.toContain("AI_GATEWAY_API_KEY");
-    expect(own.unset).toContain("FX_HOME");
+    expect(own.unset).toContain("JUNKET_HOME");
 
-    const silent = fxEnvChanges({ FX_SOUND: undefined });
+    const silent = fxEnvChanges({ JUNKET_SOUND: undefined });
     expect(silent.set).toEqual({});
-    expect(silent.unset).toContain("FX_SOUND");
+    expect(silent.unset).toContain("JUNKET_SOUND");
 
     const kept = fxEnvChanges({}, { keepCredentials: true });
     for (const key of CREDENTIAL_ENV_KEYS) expect(kept.unset).not.toContain(key);
-    expect(kept.unset).toContain("FX_TEST_GATEWAY_CHAT_URL");
+    expect(kept.unset).toContain("JUNKET_TEST_GATEWAY_CHAT_URL");
   });
 
   test("fxPaneEnvArgs gives a pane's command the same changes, each quoted for the shell", () => {
     const note = `it's "quoted" $HOME; echo gone`;
-    const args = fxPaneEnvArgs({ NOTE: note, FX_SOUND: undefined });
+    const args = fxPaneEnvArgs({ NOTE: note, JUNKET_SOUND: undefined });
     expect(args).toContain(`'NOTE=it'\\''s "quoted" $HOME; echo gone'`);
     // A pane keeps the TMUX and TMUX_PANE that its own server sets.
     expect(args.filter((arg) => arg === "-u")).toHaveLength(DEFAULT_UNSET_ENV_KEYS.length - PANE_OWN_ENV_KEYS.length + 1);
     for (const key of PANE_OWN_ENV_KEYS) expect(args).not.toContain(`'${key}'`);
-    expect(fxPaneEnvArgs()).toContain("'FX_SOUND=0'");
+    expect(fxPaneEnvArgs()).toContain("'JUNKET_SOUND=0'");
 
     // The words, read by a shell, give the pane exactly those changes.
-    const show = 'printf "%s|%s|%s|%s" "${FX_SOUND-unset}" "${FX_HOME-unset}" "$NOTE" "$KEEP"';
+    const show = 'printf "%s|%s|%s|%s" "${JUNKET_SOUND-unset}" "${JUNKET_HOME-unset}" "$NOTE" "$KEEP"';
     const result = Bun.spawnSync(["/bin/sh", "-c", `exec env ${args.join(" ")} /bin/sh -c '${show}'`], {
-      env: { FX_SOUND: "max", FX_HOME: "/tmp/stale-home", KEEP: "kept", PATH: process.env.PATH ?? "" },
+      env: { JUNKET_SOUND: "max", JUNKET_HOME: "/tmp/stale-home", KEEP: "kept", PATH: process.env.PATH ?? "" },
     });
     expect(result.stdout.toString()).toBe(`unset|unset|${note}|kept`);
   });
 
-  test("passes the selected eval model to fx through FX_MODEL", () => {
-    const previous = process.env.FX_MODEL;
-    process.env.FX_MODEL = "ambient/model";
+  test("passes the selected eval model to fx through JUNKET_MODEL", () => {
+    const previous = process.env.JUNKET_MODEL;
+    process.env.JUNKET_MODEL = "ambient/model";
 
     try {
       const env = buildEvalProcessEnv("/tmp/fx-eval-home-test", "selected/model");
 
-      expect(env.FX_MODEL).toBe("selected/model");
+      expect(env.JUNKET_MODEL).toBe("selected/model");
       expect(env.HOME).toBe("/tmp/fx-eval-home-test");
       expect(env.NO_COLOR).toBe("1");
     } finally {
       if (previous === undefined) {
-        delete process.env.FX_MODEL;
+        delete process.env.JUNKET_MODEL;
       } else {
-        process.env.FX_MODEL = previous;
+        process.env.JUNKET_MODEL = previous;
       }
     }
   });
 
-  test("strips inherited FX_TEST_* switches while keeping credentials and explicit overrides", () => {
+  test("strips inherited JUNKET_TEST_* switches while keeping credentials and explicit overrides", () => {
     const previous = {
-      FX_HOME: process.env.FX_HOME,
-      FX_TEST_RECOVERY_RETRY_BUDGET_MS: process.env.FX_TEST_RECOVERY_RETRY_BUDGET_MS,
-      FX_TEST_MCP_IDLE_MS: process.env.FX_TEST_MCP_IDLE_MS,
+      JUNKET_HOME: process.env.JUNKET_HOME,
+      JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: process.env.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS,
+      JUNKET_TEST_MCP_IDLE_MS: process.env.JUNKET_TEST_MCP_IDLE_MS,
       AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
     };
-    process.env.FX_HOME = "/Users/example/profile";
-    process.env.FX_TEST_RECOVERY_RETRY_BUDGET_MS = "100";
-    process.env.FX_TEST_MCP_IDLE_MS = "50";
+    process.env.JUNKET_HOME = "/Users/example/profile";
+    process.env.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS = "100";
+    process.env.JUNKET_TEST_MCP_IDLE_MS = "50";
     process.env.AI_GATEWAY_API_KEY = "eval-key-sentinel";
 
     try {
       const env = buildEvalProcessEnv("/tmp/fx-eval-home-test", "selected/model");
-      expect(env).not.toHaveProperty("FX_HOME");
-      expect(env).not.toHaveProperty("FX_TEST_RECOVERY_RETRY_BUDGET_MS");
-      expect(env).not.toHaveProperty("FX_TEST_MCP_IDLE_MS");
+      expect(env).not.toHaveProperty("JUNKET_HOME");
+      expect(env).not.toHaveProperty("JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS");
+      expect(env).not.toHaveProperty("JUNKET_TEST_MCP_IDLE_MS");
       expect(env.AI_GATEWAY_API_KEY).toBe("eval-key-sentinel");
 
       const explicit = buildEvalProcessEnv("/tmp/fx-eval-home-test", "selected/model", {
-        FX_TEST_RECOVERY_RETRY_BUDGET_MS: "1500",
+        JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500",
       });
-      expect(explicit.FX_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
+      expect(explicit.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];
@@ -130,14 +130,14 @@ describe("eval helpers", () => {
     }
   });
 
-  test("fxChildEnv strips an inherited FX_DEBUG_REVIEW_RECORD and FX_DEBUG_RECORD", () => {
+  test("fxChildEnv strips an inherited JUNKET_DEBUG_REVIEW_RECORD and JUNKET_DEBUG_RECORD", () => {
     const env = fxChildEnv(
       {},
-      { inherited: { FX_DEBUG_REVIEW_RECORD: "1", FX_DEBUG_RECORD: "1" } },
+      { inherited: { JUNKET_DEBUG_REVIEW_RECORD: "1", JUNKET_DEBUG_RECORD: "1" } },
     );
 
-    expect(env).not.toHaveProperty("FX_DEBUG_REVIEW_RECORD");
-    expect(env).not.toHaveProperty("FX_DEBUG_RECORD");
+    expect(env).not.toHaveProperty("JUNKET_DEBUG_REVIEW_RECORD");
+    expect(env).not.toHaveProperty("JUNKET_DEBUG_RECORD");
   });
 
   test("passes the eval budget to fx --timeout in seconds", () => {
@@ -149,7 +149,7 @@ describe("eval helpers", () => {
     expect(args.at(-1)).toBe("hello");
   });
 
-  test.skipIf(!existsSync(FX_BIN))(
+  test.skipIf(!existsSync(JUNKET_BIN))(
     "stops fx when the eval budget runs out and removes its home",
     async () => {
       let modelRequests = 0;
@@ -178,9 +178,9 @@ describe("eval helpers", () => {
       });
       const overrides: Record<string, string> = {
         AI_GATEWAY_API_KEY: "fake-key",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: `http://127.0.0.1:${gateway.port}`,
-        FX_GATEWAY_CHAT_URL: `http://127.0.0.1:${gateway.port}/v4/ai/language-model`,
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: `http://127.0.0.1:${gateway.port}`,
+        JUNKET_GATEWAY_CHAT_URL: `http://127.0.0.1:${gateway.port}/v4/ai/language-model`,
       };
       const previous = Object.fromEntries(
         Object.keys(overrides).map((key) => [key, process.env[key]]),
@@ -223,7 +223,7 @@ describe("eval helpers", () => {
   );
 
   test("does not load repository dotenv files in a hermetic run", () => {
-    expect(shouldLoadDotEnv({ FX_E2E_DISABLE_DOTENV: "1" })).toBe(false);
+    expect(shouldLoadDotEnv({ JUNKET_E2E_DISABLE_DOTENV: "1" })).toBe(false);
     expect(shouldLoadDotEnv({})).toBe(true);
   });
 
@@ -244,7 +244,7 @@ describe("eval helpers", () => {
       expect(homesBefore.has(basename(evalHome))).toBe(false);
 
       for (const home of [isolatedHome, evalHome]) {
-        const macSocketPath = join("/private/tmp", basename(home), ".fx", "run", "mcp-owner-v2.sock");
+        const macSocketPath = join("/private/tmp", basename(home), ".junket", "run", "mcp-owner-v2.sock");
         expect(macSocketPath.length).toBeLessThanOrEqual(MAX_MACOS_OWNER_SOCKET_PATH);
       }
     } finally {

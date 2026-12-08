@@ -52,12 +52,12 @@ def startup_file(kind, marker, delay):
 
 
 def write_home(home, marker, delay, with_mcp=False):
-    (home / ".fx").mkdir(parents=True, mode=0o700)
+    (home / ".junket").mkdir(parents=True, mode=0o700)
     # Background title generation would consume one fixture response and shift
     # the call accounting, so the fixture profile keeps titles off.
-    (home / ".fx/settings.json").write_text(json.dumps({"provider": "gateway", "model": "openai/gpt-5.5", "max_agent_steps": 0, "session_titles": False}))
+    (home / ".junket/settings.json").write_text(json.dumps({"provider": "gateway", "model": "openai/gpt-5.5", "max_agent_steps": 0, "session_titles": False}))
     if with_mcp:
-        (home / ".fx/mcp.json").write_text(json.dumps({"mcpServers": {"bench": {"command": "/bin/true"}}}))
+        (home / ".junket/mcp.json").write_text(json.dumps({"mcpServers": {"bench": {"command": "/bin/true"}}}))
     for index in range(PATH_EDITS):
         (home / f"bench-path/d{index:02d}").mkdir(parents=True)
     (home / marker).mkdir()
@@ -139,7 +139,7 @@ def main():
     parser.add_argument("--calls", type=int, default=100)
     parser.add_argument("--rc-delay", type=float, default=0.2, help="seconds each startup-file load sleeps")
     parser.add_argument("--timeout", type=int, default=600)
-    parser.add_argument("--with-mcp", action="store_true", help="configure an MCP server in ~/.fx/mcp.json and verify the fx mcp call bridge runs")
+    parser.add_argument("--with-mcp", action="store_true", help="configure an MCP server in ~/.junket/mcp.json and verify the fx mcp call bridge runs")
     args = parser.parse_args()
     if args.calls < 1:
         parser.error("--calls must be at least 1")
@@ -209,10 +209,10 @@ def main():
     for key in ("ZDOTDIR", "BASH_ENV", "ENV"):
         env.pop(key, None)
     base_url = f"http://127.0.0.1:{server.server_port}"
-    env.update(HOME=str(home), AI_GATEWAY_API_KEY="fixture-key", FX_GATEWAY_BASE_URL=base_url, FX_TEST_GATEWAY_CHAT_URL=base_url + "/chat", FX_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models", FX_MODEL="openai/gpt-5.5", FX_MAX_AGENT_STEPS="0")
+    env.update(HOME=str(home), AI_GATEWAY_API_KEY="fixture-key", JUNKET_GATEWAY_BASE_URL=base_url, JUNKET_TEST_GATEWAY_CHAT_URL=base_url + "/chat", JUNKET_TEST_GATEWAY_MODELS_URL=base_url + "/coding-agent/v1/models", JUNKET_MODEL="openai/gpt-5.5", JUNKET_MAX_AGENT_STEPS="0")
     trace_log = root / "fx-trace.log"
     if args.with_mcp:
-        env.update(FX_TRACE_LOG=str(trace_log), FX_TRACE_SCOPES=TRACE_SCOPES)
+        env.update(JUNKET_TRACE_LOG=str(trace_log), JUNKET_TRACE_SCOPES=TRACE_SCOPES)
 
     timed_out = False
     with (root / "stdout.json").open("w") as out, (root / "stderr.log").open("w") as err:

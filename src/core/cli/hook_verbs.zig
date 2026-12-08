@@ -385,7 +385,7 @@ fn hookListSnapshot(
     }
     const checked = try arena.alloc([]const u8, 2);
     checked[0] = try profile_paths.rootPath(arena, home, &.{"hooks.json"});
-    checked[1] = try std.Io.Dir.path.join(arena, &.{ workspace_root, ".fx/hooks.json" });
+    checked[1] = try std.Io.Dir.path.join(arena, &.{ workspace_root, ".junket/hooks.json" });
     return .{
         .enabled = enabled,
         .workspace = workspace_root,
@@ -889,16 +889,16 @@ test "a failed trust save says why in plain words, and names the folder when no 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try std.testing.expectEqualStrings(
-        "could not save the trust file: no free temporary name in /Users/example/.fx",
-        try trustSaveMessage(arena, "/Users/example/.fx/hooks-trust.json", error.NoFreeTempName),
+        "could not save the trust file: no free temporary name in /Users/example/.junket",
+        try trustSaveMessage(arena, "/Users/example/.junket/hooks-trust.json", error.NoFreeTempName),
     );
     try std.testing.expectEqualStrings(
         "could not save the trust file: permission denied",
-        try trustSaveMessage(arena, "/Users/example/.fx/hooks-trust.json", error.AccessDenied),
+        try trustSaveMessage(arena, "/Users/example/.junket/hooks-trust.json", error.AccessDenied),
     );
     try std.testing.expectEqualStrings(
         "could not save the trust file: path already exists",
-        try trustSaveMessage(arena, "/Users/example/.fx/hooks-trust.json", error.PathAlreadyExists),
+        try trustSaveMessage(arena, "/Users/example/.junket/hooks-trust.json", error.PathAlreadyExists),
     );
 }
 
@@ -1145,7 +1145,7 @@ test "a /hook test run the way the TUI job runs it leaves the SIGTERM handler al
         "\"}]}]}}",
     });
     defer alloc.free(text);
-    try tmp.dir.createDirPath(io, ".fx");
+    try tmp.dir.createDirPath(io, ".junket");
     const hooks_file = try profile_paths.rootPath(alloc, home, &.{"hooks.json"});
     defer alloc.free(hooks_file);
     try io_mod.writeFileAtomic(alloc, hooks_file, text);
@@ -1207,15 +1207,15 @@ test "the trust step refuses a trust file it cannot read before it trusts any .m
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
-    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
     try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.mcp.json", .data = "{\"mcpServers\":{\"docs\":{\"command\":\"true\"}}}" });
     // The trust file turns unreadable after the command's first read: the step itself must still refuse it.
-    try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "home/.fx/hooks-trust.json", .data = "not json" });
+    try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "home/.junket/hooks-trust.json", .data = "not json" });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
@@ -1242,7 +1242,7 @@ test "the trust step refuses a trust file it cannot read before it trusts any .m
     try std.testing.expectEqual(exit_failure, try runHookTrust(alloc, ctx, arena_state.allocator(), true, home, trust_file, .json));
     try std.testing.expect(std.mem.find(u8, out.written(), "\"code\":\"TrustFileRefused\"") != null);
     // Nothing was trusted: no settings file, so no .mcp.json flag.
-    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "home/.fx/settings.json", .{}));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "home/.junket/settings.json", .{}));
 }
 
 test "golden byte-exact hook_verbs usage and error formatting" {

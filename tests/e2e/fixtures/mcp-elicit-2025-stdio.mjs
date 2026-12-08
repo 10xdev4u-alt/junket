@@ -1,11 +1,11 @@
 // A 2025-06-18 MCP server. Its `ask_twice` tool asks two form questions in turn: the second
-// comes once the first is answered. The call then runs for FX_MCP_ELICIT_SLOW_MS unless the
-// client cancels it. What it receives and sends is logged to FX_MCP_ELICIT_LOG.
+// comes once the first is answered. The call then runs for JUNKET_MCP_ELICIT_SLOW_MS unless the
+// client cancels it. What it receives and sends is logged to JUNKET_MCP_ELICIT_LOG.
 import { appendFileSync } from "node:fs";
 import readline from "node:readline";
 
-const logFile = process.env.FX_MCP_ELICIT_LOG;
-const slowMs = Number(process.env.FX_MCP_ELICIT_SLOW_MS || 30000);
+const logFile = process.env.JUNKET_MCP_ELICIT_LOG;
+const slowMs = Number(process.env.JUNKET_MCP_ELICIT_SLOW_MS || 30000);
 const log = (line) => {
   if (logFile) appendFileSync(logFile, `${line}\n`);
 };

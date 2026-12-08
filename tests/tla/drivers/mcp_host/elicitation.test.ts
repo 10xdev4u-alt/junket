@@ -27,7 +27,7 @@ test("An answer to a withdrawn 2025 question reaches no one, and question 2 gets
     fakeGatewayToolCall("call", "toolbox", { run: TOOL, arguments: {} }),
     fakeGatewayFinalText("ELICIT_TURN_DONE"),
   ], { models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }] });
-  const env = fxEnv(f, { FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: "openai/gpt-5", FX_PERMISSION_MODE: "full-access" });
+  const env = fxEnv(f, { JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: "openai/gpt-5", JUNKET_PERMISSION_MODE: "full-access" });
   const tui = await TmuxSession.create({
     cmd: `${shellQuote(binary)} ask --no-save ${shellQuote("Use the fixture's elicit tool.")}`,
     // No stderrPath: fx ask declares elicitation only when stdin and stderr are a terminal.

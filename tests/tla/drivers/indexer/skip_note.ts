@@ -226,13 +226,13 @@ function parseResult(output: string) {
 }
 
 function snapshotFiles(home: string): string[] {
-  const dir = join(home, ".fx", "file-index");
+  const dir = join(home, ".junket", "file-index");
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((name) => name.endsWith(".idx")).map((name) => join(dir, name));
 }
 
 function snapshotTemps(home: string): number {
-  const dir = join(home, ".fx", "file-index");
+  const dir = join(home, ".junket", "file-index");
   return existsSync(dir) ? readdirSync(dir).filter((name) => name.includes(".tmp.")).length : 0;
 }
 
@@ -314,10 +314,10 @@ async function saveSnapshot(helpers: any, c: Case, root: string, workspace: stri
     const arm = join(root, "fault-armed");
     record = join(root, "fault-hits.txt");
     writeFileSync(arm, "armed");
-    mkdirSync(join(home, ".fx", "file-index"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket", "file-index"), { recursive: true, mode: 0o700 });
     tuiEnv = {
-      ...env, DYLD_INSERT_LIBRARIES: pathFaultLibrary(out), FX_PATH_FAULT_MODE: "refuse", FX_PATH_FAULT_ARM: arm,
-      FX_PATH_FAULT_RECORD: record, FX_PATH_FAULT_TARGETS: join(home, ".fx", "file-index"),
+      ...env, DYLD_INSERT_LIBRARIES: pathFaultLibrary(out), JUNKET_PATH_FAULT_MODE: "refuse", JUNKET_PATH_FAULT_ARM: arm,
+      JUNKET_PATH_FAULT_RECORD: record, JUNKET_PATH_FAULT_TARGETS: join(home, ".junket", "file-index"),
     };
   }
   if (c.fault === "killed" && c.refresh) {
@@ -372,9 +372,9 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
   const root = realpathSync(mkdtempSync(join(scratch, `${c.id}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeLayout(workspace, c.layout);
   if (c.repo) {
     const init = Bun.spawnSync(["git", "init", "-q"], { cwd: workspace, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home } });
@@ -406,14 +406,14 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
   const trace = join(root, "trace.log");
   const env: Env = testEnvironment({
     HOME: home,
-    FX_HOME: join(home, ".fx"),
+    JUNKET_HOME: join(home, ".junket"),
     AI_GATEWAY_API_KEY: "fake-skip-note-driver-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
-    FX_MAX_AGENT_STEPS: String(searches.length + 5),
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
+    JUNKET_MAX_AGENT_STEPS: String(searches.length + 5),
   });
   let unreadable = "";
   try {
@@ -426,7 +426,7 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
     const started = performance.now();
     const child = Bun.spawn([binary, "ask", "--json", "--auto", "--no-save", "Search the folder."], {
       cwd: workspace,
-      env: { ...env, FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "core" },
+      env: { ...env, JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "core" },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

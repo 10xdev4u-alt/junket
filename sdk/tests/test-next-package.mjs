@@ -34,7 +34,7 @@ const preload = fileURLToPath(new URL("./next-preload.mjs", import.meta.url));
 const fallbackMarker = "fx WebAssembly requires JSPI";
 const token = randomUUID();
 const env = { ...process.env, NODE_OPTIONS: "", NODE_PATH: "", NEXT_TELEMETRY_DISABLED: "1", AI_GATEWAY_API_KEY: "",
-  FX_SESSIONS_DIR: resolve(root, "sessions"),
+  JUNKET_SESSIONS_DIR: resolve(root, "sessions"),
   LIBFX_LIVE: "0", LIBFX_SMOKE_TOKEN: token, LIBFX_TEST_MODEL: "" };
 const servers = new Set();
 const results = [];

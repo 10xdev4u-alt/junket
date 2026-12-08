@@ -1460,7 +1460,7 @@ fn activateProviderSelection(
     };
 }
 
-/// `FX_TRACE` and `FX_TRACE_LOG` keep a trace for the auth commands, such as
+/// `JUNKET_TRACE` and `JUNKET_TRACE_LOG` keep a trace for the auth commands, such as
 /// why a sign-in starts on the first team, for `fx provider`, such as why the
 /// target's model list did not load, and for `fx acp`, such as the frames it
 /// refuses. Without a working directory the command goes on without one.
@@ -1491,7 +1491,7 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
         return;
     }
     try writeProviderActivationError(alloc, deps, caller, switch (err) {
-        error.ClientIdMissing => "missing FX_OAUTH_CLIENT_ID; configure the fx Vercel App client id first",
+        error.ClientIdMissing => "missing JUNKET_OAUTH_CLIENT_ID; configure the fx Vercel App client id first",
         error.AccessDenied, error.ChatGptAuthorizationFailed, error.GrokAuthorizationFailed => "authorization denied",
         error.ExpiredToken, error.LoginTimedOut, error.ChatGptLoginTimedOut, error.GrokLoginTimedOut => "authorization expired; run fx login again",
         error.TeamRequestFailed => "Vercel teams could not be loaded; the current credential is unchanged",
@@ -1675,7 +1675,7 @@ fn activateProviderSelectionFallible(
     const previous_provider: ?model_provider.ProviderId = if (effective_selection) |selection| selection.provider else settings.provider;
     const already_selected = previous_provider != null and previous_provider.?.eql(target);
     // A selected provider without a persisted model still needs one chosen
-    // below; FX_MODEL only covers a single run, so it does not count here.
+    // below; JUNKET_MODEL only covers a single run, so it does not count here.
     const has_persisted_model = if (config_runtime.selectProviderModel(cfg.default_model, &settings, target, null)) |_| true else |_| false;
     if (caller == .provider_command and already_selected and has_persisted_model and
         (cfg.auth_mode == .host_managed or prepared_credential != null))
@@ -1720,7 +1720,7 @@ fn activateProviderSelectionFallible(
                 .grok => "Grok credential is unavailable",
                 .google => "configure a Google credential first: run fx login google to use your Google AI Ultra plan, or, for a Gemini API key, run fx login google --api-key or set GEMINI_API_KEY",
                 .gateway => "configure a Gateway credential first",
-                .configured => "configure the connection's auth in ~/.fx/settings.json first",
+                .configured => "configure the connection's auth in ~/.junket/settings.json first",
             },
         );
         return false;
@@ -1984,7 +1984,7 @@ fn runNonInteractiveWithDeps(
                 },
             };
             defer acp_opts.deinit(alloc);
-            // `--log-file` wins over FX_TRACE, FX_TRACE_LOG and FX_TRACE_STDERR:
+            // `--log-file` wins over JUNKET_TRACE, JUNKET_TRACE_LOG and JUNKET_TRACE_STDERR:
             // the server opens it, and the trace can be set up only once.
             if (acp_opts.log_file == null) configureCommandTrace(alloc);
             try cfg.acp_runner.run(alloc, .{
@@ -2090,7 +2090,7 @@ fn runNonInteractiveWithDeps(
                 .codex => try writeStdout(deps, "Signed in with Codex.\n"),
                 .grok => try writeStdout(deps, "Signed in with Grok.\n"),
                 .google => unreachable,
-                .configured => try writeStdout(deps, "Custom connections configure auth in ~/.fx/settings.json.\n"),
+                .configured => try writeStdout(deps, "Custom connections configure auth in ~/.junket/settings.json.\n"),
             }
             try switch_notice.write(deps);
             return .handled_success;
@@ -2995,7 +2995,7 @@ fn runPasteSetup(
     command: []const u8,
 ) !bool {
     if (secret_store.isDisabled()) {
-        try writePasteFailure(alloc, deps, command, "stored API keys are disabled by FX_DISABLE_KEYCHAIN");
+        try writePasteFailure(alloc, deps, command, "stored API keys are disabled by JUNKET_DISABLE_KEYCHAIN");
         return false;
     }
     if (!try deps.setup_terminal_available(deps.setup_ctx)) {
@@ -3652,8 +3652,8 @@ test "fx hook with a malformed settings file treats hooks as off, names the prob
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
-    const settings_path = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "settings.json" });
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
+    const settings_path = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "settings.json" });
     defer alloc.free(settings_path);
     try io_mod.writeFileAtomic(alloc, settings_path, "{not json}");
 
@@ -3756,7 +3756,7 @@ fn runMcpVerbs(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, deps: 
     };
     const workspace_root = try io_mod.realpathAlloc(alloc, ".");
     defer alloc.free(workspace_root);
-    // `FX_TRACE` and `FX_TRACE_LOG` keep a trace here, as in the shell.
+    // `JUNKET_TRACE` and `JUNKET_TRACE_LOG` keep a trace here, as in the shell.
     debug_trace.configureFromEnv(alloc, workspace_root);
     const args = try alloc.alloc([]const u8, rest.len);
     defer alloc.free(args);
@@ -4030,7 +4030,7 @@ fn openTopLevelMcpUrl(
     try writeStdout(presentation.deps, "Open this URL to authenticate the MCP server:\n");
     try writeStdout(presentation.deps, encoded_url.bytes);
     try writeStdout(presentation.deps, "\n\nWaiting for browser authorization...\n");
-    if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) {
+    if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) {
         _ = try presentation.opener.open(alloc, url);
     }
     return true;
@@ -4184,7 +4184,7 @@ fn usageFailureMessage(err: anyerror) []const u8 {
         error.HomeNotSet => io_mod.no_home_dir_reason,
         error.DurablePathUnsafe,
         error.PrivateStatePermissionsUnsupported,
-        => "the ~/.fx folder is unsafe",
+        => "the ~/.junket folder is unsafe",
         else => "couldn't load the fx profile",
     };
 }
@@ -5070,7 +5070,7 @@ fn commandFailureMessage(err: anyerror) ?[]const u8 {
 }
 
 /// Why `fx session current` has no session to read.
-const not_in_fx_session_message = "FX_SESSION_ID is not set, so this command does not run in an fx session; use fx session last or fx session <id>";
+const not_in_fx_session_message = "JUNKET_SESSION_ID is not set, so this command does not run in an fx session; use fx session last or fx session <id>";
 
 fn lookupFailureMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
@@ -7768,7 +7768,7 @@ test "fx login stops without signing in when the provider question is left" {
 fn putGeminiTestHome(environ: *std.process.Environ.Map, home: []const u8) !void {
     try environ.put("HOME", home);
     try environ.put("PATH", "");
-    try environ.put("FX_DISABLE_KEYCHAIN", "1");
+    try environ.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(environ);
 }
 
@@ -8937,7 +8937,7 @@ test "status and doctor inspect MCP configuration once per command" {
     try std.testing.expect(std.mem.find(
         u8,
         doctor_capture.stdout.written(),
-        "\"detail\":\"failed to load ~/.fx/mcp.json: McpConfigInvalidJson\"",
+        "\"detail\":\"failed to load ~/.junket/mcp.json: McpConfigInvalidJson\"",
     ) != null);
 }
 
@@ -9516,9 +9516,9 @@ test "activateProviderSelection reports switch notice when switching back to gat
     try environ.put("AI_GATEWAY_API_KEY", "test-gw-key");
     defer io_mod.resetEnvironForTest();
 
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"google\"}\n",
         .flags = .{ .permissions = .fromMode(0o600) },
     });

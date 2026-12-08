@@ -1,6 +1,6 @@
 // MixedBuilds: real `fx mcp list --json`, `fx mcp login` (against the fake
 // HTTP server with fake OAuth) and `fx mcp logout` runs against a scratch
-// HOME (FX_DISABLE_KEYCHAIN=1, so the file backend), with an older build
+// HOME (JUNKET_DISABLE_KEYCHAIN=1, so the file backend), with an older build
 // beside it played by the harness: it writes credentials-v2.json as builds
 // from before version 2 of the document do, version 1 with only its own
 // login. Both documents are read back after each step, and the trace is

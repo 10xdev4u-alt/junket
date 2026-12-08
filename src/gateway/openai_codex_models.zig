@@ -18,7 +18,7 @@ const max_model_id_bytes: usize = durable_model.max_bytes;
 pub const max_catalog_bytes: usize = 4 * 1024 * 1024;
 const fetch_timeout_ms: i64 = 30_000;
 const default_models_endpoint = "https://chatgpt.com/backend-api/codex/models";
-const e2e_models_endpoint_env = "FX_TEST_OPENAI_CODEX_MODELS_URL";
+const e2e_models_endpoint_env = "JUNKET_TEST_OPENAI_CODEX_MODELS_URL";
 
 pub const reviewer_model = "gpt-5.6-luna";
 /// Title generation tracks the smallest catalog-backed fast model
@@ -428,7 +428,7 @@ fn expectCodexCatalogFailure(answer: ?[]const u8, category: model_catalog.Failur
         try alloc.dupe(u8, "http://127.0.0.1:1/backend-api/codex/models");
     defer alloc.free(url);
     const env = try raw_answer_testing.Env.install(alloc, &[_][2][]const u8{
-        .{ "FX_TEST_OPENAI_CODEX_MODELS_URL", url },
+        .{ "JUNKET_TEST_OPENAI_CODEX_MODELS_URL", url },
     });
     defer env.deinit();
     const result = try model_catalog_provider.fetch(alloc, .{ .access = codex_test_access, .endpoint = "" });

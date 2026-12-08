@@ -27,7 +27,7 @@ const tool_result_limits = @import("../tooling/tool_result_limits.zig");
 const Allocator = std.mem.Allocator;
 
 fn profileDisplay() []const u8 {
-    return profile_paths.displayText("~/.fx/settings.json");
+    return profile_paths.displayText("~/.junket/settings.json");
 }
 pub const project_display = ".fx.json";
 
@@ -428,12 +428,12 @@ fn ownerHint(key: []const u8) []const u8 {
         .{ .keys = &.{"permission_mode"}, .hint = "use /permissions in a session, or --permission-mode for one run" },
         .{ .keys = &.{"permission"}, .hint = "use /permissions in a session" },
         .{ .keys = &.{"credential_source"}, .hint = "use fx login" },
-        .{ .keys = &.{"review_model"}, .hint = profile_paths.displayText("edit ~/.fx/settings.json, or set FX_REVIEW_MODEL for one run") },
+        .{ .keys = &.{"review_model"}, .hint = profile_paths.displayText("edit ~/.junket/settings.json, or set JUNKET_REVIEW_MODEL for one run") },
         .{ .keys = &.{ "workspaces", "additional_directories" }, .hint = "use fx workspace" },
         .{ .keys = &.{ "enabledMcpjsonServers", "disabledMcpjsonServers" }, .hint = "use fx mcp approve or reject" },
         .{ .keys = &.{"enableAllProjectMcpServers"}, .hint = "use /trust in a session" },
-        .{ .keys = &.{"context_limits"}, .hint = profile_paths.displayText("use --context-limit for one run, or edit ~/.fx/settings.json") },
-        .{ .keys = &.{"provider_order"}, .hint = profile_paths.displayText("use --provider-order for one run, or edit ~/.fx/settings.json") },
+        .{ .keys = &.{"context_limits"}, .hint = profile_paths.displayText("use --context-limit for one run, or edit ~/.junket/settings.json") },
+        .{ .keys = &.{"provider_order"}, .hint = profile_paths.displayText("use --provider-order for one run, or edit ~/.junket/settings.json") },
         .{ .keys = &.{ "yolo_acknowledged", "fast_mode_model_bound", "skill_match_fuzzy" }, .hint = "fx manages it" },
         .{ .keys = &.{"status_line"}, .hint = groupHint("status_line") },
         .{ .keys = &.{"sound"}, .hint = groupHint("sound") },
@@ -446,7 +446,7 @@ fn ownerHint(key: []const u8) []const u8 {
             if (std.mem.eql(u8, name, head)) return entry.hint;
         }
     }
-    return profile_paths.displayText("edit ~/.fx/settings.json");
+    return profile_paths.displayText("edit ~/.junket/settings.json");
 }
 
 /// `can't change permission_mode with fx config; use /permissions ...` or
@@ -920,8 +920,8 @@ fn jsonEqual(a: std.json.Value, b: std.json.Value) bool {
     };
 }
 
-/// The provider the settings files choose, which `FX_MODEL` applies to unless
-/// `FX_PROVIDER` picks another.
+/// The provider the settings files choose, which `JUNKET_MODEL` applies to unless
+/// `JUNKET_PROVIDER` picks another.
 fn savedProvider(entries: []const settings_entries.Entry) model_provider.ProviderId {
     var index = entries.len;
     while (index > 0) {
@@ -937,7 +937,7 @@ fn unknownSetting(key: settings_keys.UnknownKey, file: []const u8) output_contra
 }
 
 /// Why a settings file couldn't be loaded, in words, as in
-/// `~/.fx/settings.json can't be read: permission denied`.
+/// `~/.junket/settings.json can't be read: permission denied`.
 pub fn loadFailureReason(err: anyerror) []const u8 {
     return switch (err) {
         error.StreamTooLong => "is larger than 64 KiB",
@@ -950,7 +950,7 @@ pub fn loadFailureReason(err: anyerror) []const u8 {
 }
 
 /// Why saving the profile's settings file failed, in words, with what to do
-/// where there is something, as in `failed to save ~/.fx/settings.json:
+/// where there is something, as in `failed to save ~/.junket/settings.json:
 /// another fx is saving settings; try again`.
 pub fn saveFailureReason(err: anyerror) []const u8 {
     return switch (err) {
@@ -964,7 +964,7 @@ pub fn saveFailureReason(err: anyerror) []const u8 {
         error.PrivateStatePermissionsUnsupported => "the file system can't keep the file private",
         error.InvalidSettingsFormat => "it isn't valid JSON; fix it or move it aside",
         error.ShortcutOccupied => "that key already has a shortcut; unset it first",
-        error.ShortcutsMalformed => "shortcuts isn't an object; edit ~/.fx/settings.json",
+        error.ShortcutsMalformed => "shortcuts isn't an object; edit ~/.junket/settings.json",
         error.ShortcutInvalid => "the shortcuts would not load; fix or unset the invalid entry first",
         else => @errorName(err),
     };
@@ -1133,11 +1133,11 @@ test "config set explains a bad value or a key it doesn't change" {
     const cases = [_]struct { args: []const [:0]const u8, err: anyerror, message: []const u8 }{
         .{ .args = &.{ "set", "fast_mode", "maybe" }, .err = error.InvalidConfigValue, .message = "invalid value for fast_mode: maybe (use true or false)" },
         .{ .args = &.{ "set", "experimental.sandbox_execution", "maybe" }, .err = error.InvalidConfigValue, .message = "invalid value for experimental.sandbox_execution: maybe (use true or false)" },
-        .{ .args = &.{ "set", "experimental.workspace_capture", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental.workspace_capture with fx config; edit ~/.fx/settings.json" },
+        .{ .args = &.{ "set", "experimental.workspace_capture", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental.workspace_capture with fx config; edit ~/.junket/settings.json" },
         .{ .args = &.{ "set", "experimental", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental with fx config; set experimental.hooks, experimental.monitor, or experimental.sandbox_execution" },
         .{ .args = &.{ "set", "max_tool_result_bytes", "12" }, .err = error.InvalidConfigValue, .message = "invalid value for max_tool_result_bytes: 12 (use a whole number of bytes, at least 1024)" },
         .{ .args = &.{ "set", "permission_mode", "full-access" }, .err = error.RefusedConfigSetting, .message = "can't change permission_mode with fx config; use /permissions in a session, or --permission-mode for one run" },
-        .{ .args = &.{ "unset", "review_model" }, .err = error.RefusedConfigSetting, .message = "can't change review_model with fx config; edit ~/.fx/settings.json, or set FX_REVIEW_MODEL for one run" },
+        .{ .args = &.{ "unset", "review_model" }, .err = error.RefusedConfigSetting, .message = "can't change review_model with fx config; edit ~/.junket/settings.json, or set JUNKET_REVIEW_MODEL for one run" },
         .{ .args = &.{ "set", "models.codex", "gpt" }, .err = error.RefusedConfigSetting, .message = "can't change models.codex with fx config; use /model in a session" },
         .{ .args = &.{ "set", "yolo_acknowledged", "true" }, .err = error.RefusedConfigSetting, .message = "can't change yolo_acknowledged with fx config; fx manages it" },
         .{ .args = &.{ "set", "enableAllProjectMcpServers", "true" }, .err = error.RefusedConfigSetting, .message = "can't change enableAllProjectMcpServers with fx config; use /trust in a session" },
@@ -1248,8 +1248,8 @@ test "load ends with the FX_* overrides fx applies, only without a scope" {
     const restore = io_mod.environMap() orelse try env_settings.emptyTestEnviron();
     var env: std.process.Environ.Map = .init(alloc);
     defer env.deinit();
-    try env.put("FX_MAX_AGENT_STEPS", "9");
-    try env.put("FX_MODEL", "gpt-env");
+    try env.put("JUNKET_MAX_AGENT_STEPS", "9");
+    try env.put("JUNKET_MODEL", "gpt-env");
     io_mod.setEnvironMap(&env);
     defer io_mod.setEnvironMap(restore);
 
@@ -1259,9 +1259,9 @@ test "load ends with the FX_* overrides fx applies, only without a scope" {
     const steps = try settings_entries.lookup(alloc, all.entries.items, "max_agent_steps");
     defer alloc.free(steps);
     try std.testing.expectEqual(settings_entries.Origin.env, steps[0].origin);
-    try std.testing.expectEqualStrings("FX_MAX_AGENT_STEPS", steps[0].variable.?);
+    try std.testing.expectEqualStrings("JUNKET_MAX_AGENT_STEPS", steps[0].variable.?);
     try std.testing.expectEqual(@as(i64, 9), steps[0].value.integer);
-    // The saved provider decides which model FX_MODEL replaces.
+    // The saved provider decides which model JUNKET_MODEL replaces.
     const models = try settings_entries.lookup(alloc, all.entries.items, "models.codex");
     defer alloc.free(models);
     try std.testing.expectEqualStrings("gpt-env", models[0].value.string);
@@ -1370,12 +1370,12 @@ test "sandbox names round trip through settings.json: set, list, get, unset" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const io = std.testing.io;
-    try tmp.dir.createDirPath(io, "home/.fx");
-    try tmp.dir.writeFile(io, .{ .sub_path = "home/.fx/settings.json", .data = "{}\n" });
+    try tmp.dir.createDirPath(io, "home/.junket");
+    try tmp.dir.writeFile(io, .{ .sub_path = "home/.junket/settings.json", .data = "{}\n" });
     const io_mod = @import("../shared/io.zig");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
-    const settings_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/settings.json");
+    const settings_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/settings.json");
     defer alloc.free(settings_path);
     var paths: config_runtime.Paths = .{
         .user_settings = try alloc.dupe(u8, settings_path),

@@ -4,10 +4,10 @@
 //
 // TLC simulates N random behaviors of tests/tla/usage/LeanUsageDrive.tla (or the given
 // trace files are replayed). Each behavior runs two fx TUIs (p1, p2) in tmux
-// that share one HOME, so one ~/.fx/usage-cache. Identity a and b are two
+// that share one HOME, so one ~/.junket/usage-cache. Identity a and b are two
 // AI Gateway API keys; each process has its own fake gateway that holds every
 // /v1/report request until the behavior says the fetch completes or fails.
-// The usage clock seam (FX_TEST_USAGE_CLOCK_FILE) maps model time to real time:
+// The usage clock seam (JUNKET_TEST_USAGE_CLOCK_FILE) maps model time to real time:
 // tick n is 23:40 UTC + 5n minutes, so the 60 s floor is one tick, the
 // 15-minute timer three, and UTC midnight falls between ticks 3 and 4.
 //
@@ -26,7 +26,7 @@ import { join, resolve } from "node:path";
 import { REPO_ROOT, TLA_ROOT, outDir as newOutDir, tlcToolchain } from "../../lib/tlc";
 import { parseBehavior, type State, type Value } from "./tla.ts";
 
-const WORKTREE = process.env.FX_WORKTREE ?? REPO_ROOT;
+const WORKTREE = process.env.JUNKET_WORKTREE ?? REPO_ROOT;
 const { startFakeGateway, TmuxSession } = await import(join(WORKTREE, "tests/e2e/tmux-helpers.ts"));
 const { usageEnv, utcDate, writeUsageClock } = await import(join(WORKTREE, "tests/e2e/usage-fakes.ts"));
 
@@ -110,7 +110,7 @@ function actionBetween(s: State, t: State): Action {
 
 function cachePath(home: string, ident: string): string {
   const hash = createHash("sha256").update(`fx-usage-cache-v1\0api_key\0${KEYS[ident]}\0`).digest("hex");
-  return join(home, ".fx", "usage-cache", `${hash}.json`);
+  return join(home, ".junket", "usage-cache", `${hash}.json`);
 }
 
 type CacheRec = { todayDay: number | null; todayAt: number | null; finDay: number | null };
@@ -167,11 +167,11 @@ class Process {
         HOME: home,
         AI_GATEWAY_API_KEY: KEYS[this.ident],
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-        FX_SOUND: "0",
-        FX_DEBUG_RECORD: undefined,
-        FX_DEBUG_RECORD_SILENT_BANNER: undefined,
+        JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_SOUND: "0",
+        JUNKET_DEBUG_RECORD: undefined,
+        JUNKET_DEBUG_RECORD_SILENT_BANNER: undefined,
       },
     });
     await this.session.waitForComposer(TIMEOUT_MS * 2);

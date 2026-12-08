@@ -57,11 +57,11 @@ fn traceDroppedCrossing(
 }
 
 /// The quiet limit (`quiet_notice.zig`), or the shorter one the end-to-end
-/// tests set with `FX_TEST_SHELL_QUIET_NOTICE_MS`. Read when a wait or a
+/// tests set with `JUNKET_TEST_SHELL_QUIET_NOTICE_MS`. Read when a wait or a
 /// result needs it, since `Runtime.init` also runs at compile time as a
 /// default field value.
 fn quietLimitMs() u64 {
-    return quiet_notice.limitFromValue(io_mod.getenv("FX_TEST_SHELL_QUIET_NOTICE_MS"));
+    return quiet_notice.limitFromValue(io_mod.getenv("JUNKET_TEST_SHELL_QUIET_NOTICE_MS"));
 }
 
 /// How long a wait still runs after it starts when steering asks it to
@@ -70,10 +70,10 @@ fn quietLimitMs() u64 {
 const default_steer_yield_grace_ms: i64 = 1_000;
 
 /// The steering yield grace, or the one the end-to-end tests set with
-/// `FX_TEST_STEER_YIELD_GRACE_MS` to hold steering behind a running command.
+/// `JUNKET_TEST_STEER_YIELD_GRACE_MS` to hold steering behind a running command.
 /// Read once per wait.
 pub fn steerYieldGraceMs() i64 {
-    return steerYieldGraceFromValue(io_mod.getenv("FX_TEST_STEER_YIELD_GRACE_MS"));
+    return steerYieldGraceFromValue(io_mod.getenv("JUNKET_TEST_STEER_YIELD_GRACE_MS"));
 }
 
 /// The grace `value` names in whole milliseconds, or the default when it is
@@ -3183,7 +3183,7 @@ test "cancelling or preempting a run or wait past the quiet limit traces the dro
 
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
-    try env.put("FX_TEST_SHELL_QUIET_NOTICE_MS", "100");
+    try env.put("JUNKET_TEST_SHELL_QUIET_NOTICE_MS", "100");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
@@ -4253,7 +4253,7 @@ test "a managed rebuild keeps a placed command's placement, profile, and launch"
     const launch_value: sandbox_launch.Launch = .{
         .provider = &provider,
         .provider_args = &provider_args,
-        .state_dir = "/Users/example/.fx/sandbox/state",
+        .state_dir = "/Users/example/.junket/sandbox/state",
         .workspace_root = "/Users/example/repo",
         .env = &env,
         .profiles = &profiles,
@@ -4290,7 +4290,7 @@ test "a managed rebuild keeps a placed command's placement, profile, and launch"
     try std.testing.expect(run != &launch_value);
     try std.testing.expectEqualStrings("/opt/fx/vercel.sh", run.provider[0]);
     try std.testing.expectEqualStrings("team", run.provider_args[1]);
-    try std.testing.expectEqualStrings("/Users/example/.fx/sandbox/state", run.state_dir);
+    try std.testing.expectEqualStrings("/Users/example/.junket/sandbox/state", run.state_dir);
     try std.testing.expectEqualStrings("/Users/example/repo", run.workspace_root);
     try std.testing.expectEqualStrings("CI_TOKEN_1", run.env[0]);
     try std.testing.expectEqualStrings("media", run.profiles[0].name);

@@ -6,7 +6,7 @@ const profile_paths = @import("profile_paths.zig");
 const Allocator = std.mem.Allocator;
 
 /// Without it every entry point below does nothing, as in a build whose
-/// environment holds no `FX_TRACE*`, and the log's formatting is not built.
+/// environment holds no `JUNKET_TRACE*`, and the log's formatting is not built.
 const trace_compiled_in = build_options.trace_log;
 
 const State = struct {
@@ -1069,10 +1069,10 @@ fn appendLineToFile(zio: std.Io, path: []const u8, line: []const u8) void {
 }
 
 fn loadOptionsFromEnv(alloc: Allocator, workspace_root: []const u8) !Options {
-    const trace_log = loadOptionalEnv("FX_TRACE_LOG");
-    const trace_flag = loadOptionalEnv("FX_TRACE");
-    const trace_stderr = loadOptionalEnv("FX_TRACE_STDERR");
-    const trace_scopes = loadOptionalEnv("FX_TRACE_SCOPES");
+    const trace_log = loadOptionalEnv("JUNKET_TRACE_LOG");
+    const trace_flag = loadOptionalEnv("JUNKET_TRACE");
+    const trace_stderr = loadOptionalEnv("JUNKET_TRACE_STDERR");
+    const trace_scopes = loadOptionalEnv("JUNKET_TRACE_SCOPES");
     const stderr_enabled = isTruthy(trace_stderr);
 
     if (trace_log) |raw_path| {
@@ -1176,7 +1176,7 @@ test "home default log path uses fx logs directory" {
     const alloc = std.testing.allocator;
     const path = try defaultLogPathForHome(alloc, "/tmp/fake-home");
     defer alloc.free(path);
-    try std.testing.expectEqualStrings("/tmp/fake-home/.fx/logs/trace.log", path);
+    try std.testing.expectEqualStrings("/tmp/fake-home/.junket/logs/trace.log", path);
 }
 
 test "fallback default log path uses tmp trace path" {
@@ -1239,16 +1239,16 @@ test "trace id generators reset for tests" {
 
 test "keylessJsonPreview reports shape without keys or values" {
     const alloc = std.testing.allocator;
-    const preview_text = try keylessJsonPreview(alloc, "{\"FX_DYNAMIC_PATH\":\"secret.txt\",\"FX_DYNAMIC_CONTENT\":\"very secret\",\"nested\":{\"FX_DYNAMIC_TOKEN\":\"abc\"}}");
+    const preview_text = try keylessJsonPreview(alloc, "{\"JUNKET_DYNAMIC_PATH\":\"secret.txt\",\"JUNKET_DYNAMIC_CONTENT\":\"very secret\",\"nested\":{\"JUNKET_DYNAMIC_TOKEN\":\"abc\"}}");
     defer alloc.free(preview_text);
 
     try std.testing.expectEqualStrings(
         "<object_fields=3 values=[<string_bytes=10>,<string_bytes=11>,<object_fields=1 values=[<string_bytes=3>]>]>",
         preview_text,
     );
-    try std.testing.expect(std.mem.find(u8, preview_text, "FX_DYNAMIC_PATH") == null);
-    try std.testing.expect(std.mem.find(u8, preview_text, "FX_DYNAMIC_CONTENT") == null);
-    try std.testing.expect(std.mem.find(u8, preview_text, "FX_DYNAMIC_TOKEN") == null);
+    try std.testing.expect(std.mem.find(u8, preview_text, "JUNKET_DYNAMIC_PATH") == null);
+    try std.testing.expect(std.mem.find(u8, preview_text, "JUNKET_DYNAMIC_CONTENT") == null);
+    try std.testing.expect(std.mem.find(u8, preview_text, "JUNKET_DYNAMIC_TOKEN") == null);
     try std.testing.expect(std.mem.find(u8, preview_text, "secret.txt") == null);
     try std.testing.expect(std.mem.find(u8, preview_text, "very secret") == null);
     try std.testing.expect(std.mem.find(u8, preview_text, "abc") == null);
@@ -1454,9 +1454,9 @@ test "shutdown clears state and allows reconfigure" {
 test "configureFromEnv leaves tracing disabled without env" {
     resetForTest();
     defer resetForTest();
-    try std.testing.expect(io_mod.getenv("FX_TRACE_LOG") == null);
-    try std.testing.expect(io_mod.getenv("FX_TRACE") == null);
-    try std.testing.expect(io_mod.getenv("FX_TRACE_STDERR") == null);
+    try std.testing.expect(io_mod.getenv("JUNKET_TRACE_LOG") == null);
+    try std.testing.expect(io_mod.getenv("JUNKET_TRACE") == null);
+    try std.testing.expect(io_mod.getenv("JUNKET_TRACE_STDERR") == null);
     configureFromEnv(std.testing.allocator, "/tmp/workspace");
     try std.testing.expect(!isEnabled());
 }

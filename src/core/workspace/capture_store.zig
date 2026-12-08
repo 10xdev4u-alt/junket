@@ -93,7 +93,7 @@ pub const Repository = struct {
 pub const Phase = enum { start, end };
 
 pub const Request = struct {
-    /// The fx profile root, such as `~/.fx`.
+    /// The fx profile root, such as `~/.junket`.
     profile_root: []const u8,
     /// An absolute folder inside the worktree to capture, such as the
     /// session's working directory. The whole worktree that holds it is
@@ -583,7 +583,7 @@ const Run = struct {
         return null;
     }
 
-    /// Finds fx's own profile folder, `~/.fx` or `$FX_HOME`, in the work
+    /// Finds fx's own profile folder, `~/.junket` or `$JUNKET_HOME`, in the work
     /// tree. It holds sessions, credentials and this very store, so a capture
     /// never lists it: otherwise every capture would list the objects the
     /// earlier ones wrote. A work tree that is the profile folder itself
@@ -2151,7 +2151,7 @@ fn pathKey(arena: Allocator, path: []const u8) Allocator.Error![]const u8 {
 }
 
 pub const CopyRequest = struct {
-    /// The fx profile root, such as `~/.fx`.
+    /// The fx profile root, such as `~/.junket`.
     profile_root: []const u8,
     /// The session whose captures are copied. Its refs are only read.
     from_session_id: []const u8,
@@ -3946,10 +3946,10 @@ test "capture store: fx's profile folder inside the work tree is never listed an
     defer repos.deinit();
     try repos.makeShapes("repo");
     // A profile kept in the repository, which then holds the capture store.
-    try repos.write("repo/.fx/sessions/s1/log.jsonl", "prompt\n");
+    try repos.write("repo/.junket/sessions/s1/log.jsonl", "prompt\n");
     const repo = try repos.repository("repo");
     var request = repos.request(repo, "d", .{});
-    request.profile_root = try std.Io.Dir.path.join(repos.arena, &.{ repo.work_tree, ".fx" });
+    request.profile_root = try std.Io.Dir.path.join(repos.arena, &.{ repo.work_tree, ".junket" });
     const store = try storeGitDir(repos.arena, try storeDir(repos.arena, request.profile_root, repo.common_dir));
     // Each capture writes objects into the store under the profile; none of
     // them, nor fx's sessions, is listed or recorded, so every capture stays
@@ -3962,13 +3962,13 @@ test "capture store: fx's profile folder inside the work tree is never listed an
         try testing.expectEqual(@as(usize, 0), outcome.excluded.len);
         try testing.expectEqual(Listing.git, outcome.listing.?);
         const listed = try repos.git(repos.root, &.{ "--git-dir", store, "ls-tree", "-r", "--name-only", tree });
-        try testing.expect(std.mem.find(u8, listed, ".fx/") == null);
+        try testing.expect(std.mem.find(u8, listed, ".junket/") == null);
         try testing.expect(std.mem.find(u8, listed, "a.txt") != null);
     }
     // A file the user's git tracks in the profile is left out too, and the
     // folder is recorded once, however many files it holds.
-    try repos.write("repo/.fx/settings.json", "{\"secret\":true}\n");
-    _ = try repos.gitIn("repo", &.{ "add", "-f", ".fx/settings.json" });
+    try repos.write("repo/.junket/settings.json", "{\"secret\":true}\n");
+    _ = try repos.gitIn("repo", &.{ "add", "-f", ".junket/settings.json" });
     try repos.commit("repo", "profile");
     for (0..2) |_| {
         const outcome = try capture(repos.arena, request);
@@ -3976,9 +3976,9 @@ test "capture store: fx's profile folder inside the work tree is never listed an
         try testing.expectEqual(Status.partial, outcome.status);
         try testing.expectEqual(policy.Reason.sensitive, outcome.reason.?);
         try testing.expectEqual(@as(usize, 1), outcome.excluded.len);
-        try expectExcluded(outcome, ".fx", .sensitive);
+        try expectExcluded(outcome, ".junket", .sensitive);
         const listed = try repos.git(repos.root, &.{ "--git-dir", store, "ls-tree", "-r", "--name-only", tree });
-        try testing.expect(std.mem.find(u8, listed, ".fx/") == null);
+        try testing.expect(std.mem.find(u8, listed, ".junket/") == null);
     }
     try testing.expect((try profileWithin(repos.arena, repo.work_tree, repos.profile)) == null);
     // A work tree that is the profile folder itself is never captured.

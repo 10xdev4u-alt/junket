@@ -50,7 +50,7 @@ pub const StartupState = struct {
     selected_model: []u8 = &.{},
     configured_model: []u8 = &.{},
     /// The model a `--provider` flag's provider resolves to from the settings
-    /// files and its own default alone, without `--config`, `FX_MODEL` or
+    /// files and its own default alone, without `--config`, `JUNKET_MODEL` or
     /// `--model`. Owned; null without the flag, or when that provider has no
     /// default and the settings name no model for it. A session keeps a
     /// flagged provider with this model (`session_codec.runChoices`).
@@ -244,7 +244,7 @@ pub const StartupState = struct {
         return value;
     }
 
-    /// Applies an interactive launch `--model` override. Like FX_MODEL, it
+    /// Applies an interactive launch `--model` override. Like JUNKET_MODEL, it
     /// marks a process override and drops compiled-default fast mode; an
     /// explicit --fast restores fast separately in applyLaunchTurnOverrides.
     pub fn applyLaunchModelOverride(self: *StartupState, alloc: Allocator, model: []const u8) !void {
@@ -341,7 +341,7 @@ pub const ModelOrigin = enum {
 
     pub fn label(self: ModelOrigin) []const u8 {
         return switch (self) {
-            .env => "FX_MODEL",
+            .env => "JUNKET_MODEL",
             .settings => "settings",
             .default => "default",
         };
@@ -416,7 +416,7 @@ pub fn loadStartupStateWithAuthMode(
     return loadStartupStateForRun(alloc, transport, secret_store, default_model, default_agent_step_limit, auth_mode, null, null);
 }
 
-/// `provider_override` is the run's `--provider`; it wins over FX_PROVIDER and
+/// `provider_override` is the run's `--provider`; it wins over JUNKET_PROVIDER and
 /// settings and binds configured provider names like the launch flag does.
 /// `model_override` is the run's `--model`. It stands in for a provider without
 /// a saved model; callers still apply it over the selected or resumed model.
@@ -785,7 +785,7 @@ fn loadStartupStateWithKeychainRead(
     try skill_runtime.setConfiguredSymlinkAuthorities(settings.skill_symlink_authorities orelse &.{});
 
     // A launch --provider override must bind configured provider names against
-    // the registry just like the settings and FX_PROVIDER paths do.
+    // the registry just like the settings and JUNKET_PROVIDER paths do.
     const bound_override = if (provider_override) |override|
         try override.bind(settings.providers orelse .{})
     else
@@ -857,7 +857,7 @@ pub fn resolveSettings(alloc: Allocator, state: *StartupState, detailed: *const 
     state.permission_rules = try types.dupePermissionRuleSet(alloc, settings.permission_rules);
     state.agent_step_limit = loadAgentStepLimit(state.agent_step_limit, settings.max_agent_steps);
     state.max_tool_result_bytes = tool_result_limits.resolveMaxToolResultBytes(settings.max_tool_result_bytes, tool_result_limits.default_max_tool_result_bytes);
-    state.auto_compact_percent = compactor.resolvePercent(settings.auto_compact_percent, io_mod.getenv("FX_AUTO_COMPACT_PERCENT"));
+    state.auto_compact_percent = compactor.resolvePercent(settings.auto_compact_percent, io_mod.getenv("JUNKET_AUTO_COMPACT_PERCENT"));
     state.context_limits = config_runtime.resolveContextLimits(settings, &.{});
     state.tool_placement = settings.tool_placement;
     state.context_enabled = settings.context orelse true;
@@ -926,9 +926,9 @@ pub fn resolveSettings(alloc: Allocator, state: *StartupState, detailed: *const 
     state.experimental_hooks = settings.experimental_hooks orelse false;
 }
 
-/// `FX_THEME`, which beats the `theme` setting. An empty value counts as unset.
+/// `JUNKET_THEME`, which beats the `theme` setting. An empty value counts as unset.
 pub fn themeEnvOverride() ?[]const u8 {
-    const value = io_mod.getenv("FX_THEME") orelse return null;
+    const value = io_mod.getenv("JUNKET_THEME") orelse return null;
     return if (value.len > 0) value else null;
 }
 
@@ -958,11 +958,11 @@ fn resolveStartupFastMode(
 
 fn loadPermissionMode(configured: ?PermissionMode) PermissionMode {
     const fallback = configured orelse default_permission_mode;
-    const mode = io_mod.getenv("FX_PERMISSION_MODE") orelse return fallback;
+    const mode = io_mod.getenv("JUNKET_PERMISSION_MODE") orelse return fallback;
     return config_runtime.parsePermissionMode(mode) orelse fallback;
 }
 
-/// The permission mode startup would load now, including `FX_PERMISSION_MODE`.
+/// The permission mode startup would load now, including `JUNKET_PERMISSION_MODE`.
 /// Long-running hosts read it when a session starts, so a mode saved by
 /// another fx process since startup applies. `home_dir` defaults to `HOME`.
 pub fn loadSavedPermissionMode(alloc: Allocator, home_dir: ?[]const u8, workspace_root: []const u8) !PermissionMode {
@@ -980,7 +980,7 @@ test "loadSavedPermissionMode reads the mode saved after startup" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
@@ -991,25 +991,25 @@ test "loadSavedPermissionMode reads the mode saved after startup" {
     defer env.deinit();
     try std.testing.expectEqual(default_permission_mode, try loadSavedPermissionMode(alloc, null, workspace_root));
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"permission_mode\":\"ask\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"ask\"}\n");
     try std.testing.expectEqual(PermissionMode.ask, try loadSavedPermissionMode(alloc, null, workspace_root));
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"permission_mode\":\"yolo\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"yolo\"}\n");
     try std.testing.expectEqual(PermissionMode.yolo, try loadSavedPermissionMode(alloc, home_root, workspace_root));
 }
 
-test "loadSavedPermissionMode keeps the FX_PERMISSION_MODE override" {
+test "loadSavedPermissionMode keeps the JUNKET_PERMISSION_MODE override" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"permission_mode\":\"yolo\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"yolo\"}\n");
 
     var env = try TestEnv.install(alloc, &.{
         .{ .key = "HOME", .value = home_root },
-        .{ .key = "FX_PERMISSION_MODE", .value = "ask" },
+        .{ .key = "JUNKET_PERMISSION_MODE", .value = "ask" },
     });
     defer env.deinit();
     try std.testing.expectEqual(PermissionMode.ask, try loadSavedPermissionMode(alloc, null, home_root));
@@ -1019,7 +1019,7 @@ fn loadAgentStepLimit(fallback: usize, configured: ?usize) usize {
     return agent_steps.resolveMaxAgentStepsWithOverride(
         configured,
         fallback,
-        io_mod.getenv("FX_MAX_AGENT_STEPS"),
+        io_mod.getenv("JUNKET_MAX_AGENT_STEPS"),
     );
 }
 
@@ -1027,10 +1027,10 @@ fn initialModelId(default_model: []const u8, configured: ?[]const u8) []const u8
     return config_runtime.modelEnvOverride() orelse configured orelse default_model;
 }
 
-test "loadStartupState starts Codex from FX_PROVIDER and FX_MODEL without a saved model" {
+test "loadStartupState starts Codex from JUNKET_PROVIDER and JUNKET_MODEL without a saved model" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -1039,8 +1039,8 @@ test "loadStartupState starts Codex from FX_PROVIDER and FX_MODEL without a save
 
     var env = try TestEnv.install(std.testing.allocator, &.{
         .{ .key = "HOME", .value = home_root },
-        .{ .key = "FX_PROVIDER", .value = "codex" },
-        .{ .key = "FX_MODEL", .value = "  gpt-env  " },
+        .{ .key = "JUNKET_PROVIDER", .value = "codex" },
+        .{ .key = "JUNKET_MODEL", .value = "  gpt-env  " },
     });
     defer env.deinit();
 
@@ -1051,11 +1051,11 @@ test "loadStartupState starts Codex from FX_PROVIDER and FX_MODEL without a save
     try std.testing.expectEqualStrings("gpt-env", state.configured_model);
     try std.testing.expectEqual(config_runtime.ModelSource.process_override, state.model_source);
 
-    // A blank FX_MODEL is no model at all, so the setup error still surfaces.
+    // A blank JUNKET_MODEL is no model at all, so the setup error still surfaces.
     var blank_env = try TestEnv.install(std.testing.allocator, &.{
         .{ .key = "HOME", .value = home_root },
-        .{ .key = "FX_PROVIDER", .value = "codex" },
-        .{ .key = "FX_MODEL", .value = " \t " },
+        .{ .key = "JUNKET_PROVIDER", .value = "codex" },
+        .{ .key = "JUNKET_MODEL", .value = " \t " },
     });
     defer blank_env.deinit();
     try std.testing.expectError(
@@ -1068,7 +1068,7 @@ test "loadStartupState seeds a provider without a saved model from the launch --
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
@@ -1077,12 +1077,12 @@ test "loadStartupState seeds a provider without a saved model from the launch --
 
     var env = try TestEnv.install(alloc, &.{
         .{ .key = "HOME", .value = home_root },
-        .{ .key = "FX_MODEL", .value = "gpt-env" },
+        .{ .key = "JUNKET_MODEL", .value = "gpt-env" },
     });
     defer env.deinit();
 
     // fx --provider codex --model gpt-flag from a Gateway-only profile: the
-    // flag outranks FX_MODEL as the seeded preference; callers apply it last.
+    // flag outranks JUNKET_MODEL as the seeded preference; callers apply it last.
     var state = try loadStartupStateFromOwnedWorkspace(
         alloc,
         oauth_transport.unavailable_provider,
@@ -1105,15 +1105,15 @@ test "loadStartupStatus reports where the selected model came from" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
 
     {
         var env = try TestEnv.install(alloc, &.{
             .{ .key = "HOME", .value = home_root },
-            .{ .key = "FX_PROVIDER", .value = "codex" },
-            .{ .key = "FX_MODEL", .value = "gpt-env" },
+            .{ .key = "JUNKET_PROVIDER", .value = "codex" },
+            .{ .key = "JUNKET_MODEL", .value = "gpt-env" },
         });
         defer env.deinit();
         var status = try loadStartupStatusWithAuthMode(alloc, host.unavailable_secret_store, "default/model", 25, .host_managed);
@@ -1125,7 +1125,7 @@ test "loadStartupStatus reports where the selected model came from" {
     {
         var env = try TestEnv.install(alloc, &.{
             .{ .key = "HOME", .value = home_root },
-            .{ .key = "FX_PROVIDER", .value = "codex" },
+            .{ .key = "JUNKET_PROVIDER", .value = "codex" },
         });
         defer env.deinit();
         try std.testing.expectError(
@@ -1147,7 +1147,7 @@ test "loadStartupStatus reports where the selected model came from" {
         try std.testing.expectEqualStrings("default/model", status.selected_model);
         try std.testing.expectEqual(ModelOrigin.default, status.model_origin);
     }
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"codex\",\"models\":{\"codex\":\"gpt-saved\"}}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"provider\":\"codex\",\"models\":{\"codex\":\"gpt-saved\"}}\n");
     {
         var env = try TestEnv.install(alloc, &.{.{ .key = "HOME", .value = home_root }});
         defer env.deinit();
@@ -1213,11 +1213,11 @@ fn loadStartupStatusModel(alloc: Allocator, default_model: []const u8, configure
 }
 
 pub fn credentialOnboardingDisabled() bool {
-    return env_settings.testSwitchOn(io_mod.getenv("FX_TEST_SKIP_ONBOARDING"));
+    return env_settings.testSwitchOn(io_mod.getenv("JUNKET_TEST_SKIP_ONBOARDING"));
 }
 
 fn soundEnvOverride() ?env_settings.SoundPreset {
-    return env_settings.soundPreset(io_mod.getenv("FX_SOUND") orelse return null);
+    return env_settings.soundPreset(io_mod.getenv("JUNKET_SOUND") orelse return null);
 }
 
 const EnvEntry = struct {
@@ -1272,7 +1272,7 @@ test "permission mode loader defaults to auto" {
 
 test "permission mode environment accepts yolo without changing fallback" {
     var env = try TestEnv.install(std.testing.allocator, &.{
-        .{ .key = "FX_PERMISSION_MODE", .value = "yolo" },
+        .{ .key = "JUNKET_PERMISSION_MODE", .value = "yolo" },
     });
     defer env.deinit();
 
@@ -1302,8 +1302,8 @@ test "loadStartupState applies core env overrides" {
         .{ .key = "FX_PROVIDER", .value = "gateway" },
         .{ .key = "FX_MODEL", .value = "  env-model  " },
         .{ .key = "AI_GATEWAY_API_KEY", .value = "gateway-key" },
-        .{ .key = "FX_PERMISSION_MODE", .value = "auto" },
-        .{ .key = "FX_MAX_AGENT_STEPS", .value = "37" },
+        .{ .key = "JUNKET_PERMISSION_MODE", .value = "auto" },
+        .{ .key = "JUNKET_MAX_AGENT_STEPS", .value = "37" },
     });
     defer env.deinit();
 
@@ -1331,7 +1331,7 @@ test "ultrafast startup separates profile preferences from process overrides" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "profile-off");
     try tmp.dir.createDirPath(io_mod.getIo(), "profile-on");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -1345,11 +1345,11 @@ test "ultrafast startup separates profile preferences from process overrides" {
         .{ profile_off_root, profile_on_root },
     );
     defer alloc.free(settings);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", settings);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", settings);
 
     const env = try TestEnv.install(alloc, &.{
         .{ .key = "HOME", .value = home_root },
-        .{ .key = "FX_ULTRAFAST", .value = "1" },
+        .{ .key = "JUNKET_ULTRAFAST", .value = "1" },
     });
     defer env.deinit();
     var profile_off_env_on = try loadStartupStateForWorkspace(alloc, profile_off_root, "default/model", 25);
@@ -1358,25 +1358,25 @@ test "ultrafast startup separates profile preferences from process overrides" {
     try std.testing.expect(profile_off_env_on.ultrafast_mode);
     try std.testing.expectEqual(@as(?bool, true), profile_off_env_on.ultrafast_process_override);
 
-    try env.map.put("FX_ULTRAFAST", "0");
+    try env.map.put("JUNKET_ULTRAFAST", "0");
     var profile_on_env_off = try loadStartupStateForWorkspace(alloc, profile_on_root, "default/model", 25);
     defer profile_on_env_off.deinit(alloc);
     try std.testing.expect(profile_on_env_off.configured_ultrafast_mode);
     try std.testing.expect(!profile_on_env_off.ultrafast_mode);
     try std.testing.expectEqual(@as(?bool, false), profile_on_env_off.ultrafast_process_override);
 
-    try env.map.put("FX_ULTRAFAST", "paid");
+    try env.map.put("JUNKET_ULTRAFAST", "paid");
     try std.testing.expectError(
         error.InvalidUltrafastOverride,
         loadStartupStateForWorkspace(alloc, profile_on_root, "default/model", 25),
     );
 }
 
-test "startup refuses an FX_PROVIDER_ORDER, FX_PROVIDER_STRICT or FX_REVIEW_MODEL value fx cannot use" {
+test "startup refuses an JUNKET_PROVIDER_ORDER, JUNKET_PROVIDER_STRICT or JUNKET_REVIEW_MODEL value fx cannot use" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
@@ -1387,10 +1387,10 @@ test "startup refuses an FX_PROVIDER_ORDER, FX_PROVIDER_STRICT or FX_REVIEW_MODE
 
     const cases = [_]struct { key: []const u8, value: []const u8, err: anyerror }{
         // One slug more than a settings file or --provider-order takes.
-        .{ .key = "FX_PROVIDER_ORDER", .value = "a,b,c,d,e,f,g,h,i", .err = error.InvalidProviderOrderOverride },
-        .{ .key = "FX_PROVIDER_ORDER", .value = "Bad Slug", .err = error.InvalidProviderOrderOverride },
-        .{ .key = "FX_PROVIDER_STRICT", .value = "maybe", .err = error.InvalidProviderStrictOverride },
-        .{ .key = "FX_REVIEW_MODEL", .value = "bad\x07model", .err = error.InvalidReviewModelOverride },
+        .{ .key = "JUNKET_PROVIDER_ORDER", .value = "a,b,c,d,e,f,g,h,i", .err = error.InvalidProviderOrderOverride },
+        .{ .key = "JUNKET_PROVIDER_ORDER", .value = "Bad Slug", .err = error.InvalidProviderOrderOverride },
+        .{ .key = "JUNKET_PROVIDER_STRICT", .value = "maybe", .err = error.InvalidProviderStrictOverride },
+        .{ .key = "JUNKET_REVIEW_MODEL", .value = "bad\x07model", .err = error.InvalidReviewModelOverride },
     };
     for (cases) |case| {
         try env.map.put(case.key, case.value);
@@ -1399,8 +1399,8 @@ test "startup refuses an FX_PROVIDER_ORDER, FX_PROVIDER_STRICT or FX_REVIEW_MODE
     }
 
     // The values each accepts still apply.
-    try env.map.put("FX_PROVIDER_ORDER", "azure,anthropic");
-    try env.map.put("FX_PROVIDER_STRICT", "yes");
+    try env.map.put("JUNKET_PROVIDER_ORDER", "azure,anthropic");
+    try env.map.put("JUNKET_PROVIDER_STRICT", "yes");
     var state = try loadStartupStateForWorkspace(alloc, workspace_root, "default/model", 25);
     defer state.deinit(alloc);
     try std.testing.expectEqual(@as(usize, 2), state.provider_order.len);
@@ -1449,7 +1449,7 @@ test "loadStartupState defaults fast mode off and requires bound explicit prefer
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "absent");
     try tmp.dir.createDirPath(io_mod.getIo(), "configured");
     try tmp.dir.createDirPath(io_mod.getIo(), "disabled");
@@ -1477,7 +1477,7 @@ test "loadStartupState defaults fast mode off and requires bound explicit prefer
         .{ configured_root, disabled_root, legacy_fast_root, bound_fast_root, codex_root },
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "HOME", .value = home_root }});
     defer env.deinit();
@@ -1524,7 +1524,7 @@ test "loadStartupState resolves slash menu categories default and explicit false
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -1540,7 +1540,7 @@ test "loadStartupState resolves slash menu categories default and explicit false
     defer initial.deinit(std.testing.allocator);
     try std.testing.expect(initial.slash_menu_categories);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"gateway\",\"slash_menu_categories\":false}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"provider\":\"gateway\",\"slash_menu_categories\":false}\n");
     var hidden = try loadStartupStateForWorkspace(std.testing.allocator, workspace_root, "default-model", 25);
     defer hidden.deinit(std.testing.allocator);
     try std.testing.expect(!hidden.slash_menu_categories);
@@ -1628,7 +1628,7 @@ test "loadStartupState falls back to auto for invalid first_call_tool_choice" {
 test "loadStartupState diagnoses the retired fuzzy skill setting" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
@@ -1636,7 +1636,7 @@ test "loadStartupState diagnoses the retired fuzzy skill setting" {
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
     defer std.testing.allocator.free(workspace_root);
 
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"provider\":\"gateway\",\"skill_match_fuzzy\":true}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"provider\":\"gateway\",\"skill_match_fuzzy\":true}");
 
     var env = try TestEnv.install(std.testing.allocator, &.{.{ .key = "HOME", .value = home_root }});
     defer env.deinit();
@@ -1649,8 +1649,8 @@ test "loadStartupState diagnoses the retired fuzzy skill setting" {
 
 test "credential onboarding can be skipped independently from Keychain" {
     var env = try TestEnv.install(std.testing.allocator, &.{
-        .{ .key = "FX_TEST_SKIP_ONBOARDING", .value = "1" },
-        .{ .key = "FX_DISABLE_KEYCHAIN", .value = "1" },
+        .{ .key = "JUNKET_TEST_SKIP_ONBOARDING", .value = "1" },
+        .{ .key = "JUNKET_DISABLE_KEYCHAIN", .value = "1" },
     });
     defer env.deinit();
 
@@ -1679,9 +1679,9 @@ test "interactive launch leaves a Keychain credential unresolved for the caller"
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"credential_source\":\"fx_login\"}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"credential_source\":\"fx_login\"}");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
@@ -1689,8 +1689,8 @@ test "interactive launch leaves a Keychain credential unresolved for the caller"
     // The real Keychain stays off; the fake store below reports it enabled.
     var env = try TestEnv.install(alloc, &.{
         .{ .key = "HOME", .value = home_root },
-        .{ .key = "FX_PROVIDER", .value = "" },
-        .{ .key = "FX_DISABLE_KEYCHAIN", .value = "1" },
+        .{ .key = "JUNKET_PROVIDER", .value = "" },
+        .{ .key = "JUNKET_DISABLE_KEYCHAIN", .value = "1" },
     });
     defer env.deinit();
 

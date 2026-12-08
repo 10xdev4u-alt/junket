@@ -15,7 +15,7 @@
 // It also runs every request of tests/fixtures/response-language/requests.json
 // once with a Korean reply, and reports how many of the English and of the
 // other-language requests fx guarded (replaced the Korean reply). --requests runs
-// only those and skips TLC, for comparing two binaries with FX_TLA_BIN.
+// only those and skips TLC, for comparing two binaries with JUNKET_TLA_BIN.
 //
 // A request cannot carry a lead byte that claims more bytes than remain: fx ask and
 // a pasted prompt refuse text that is not UTF-8. The Zig tests and the fuzz target
@@ -32,7 +32,7 @@
 //   bun tests/tla/drivers/agent_runtime/response_language.ts
 //   bun tests/tla/drivers/agent_runtime/response_language.ts --self-check
 //   bun tests/tla/drivers/agent_runtime/response_language.ts --depth 1 --random 200 --seed 7 --jobs 8
-//   FX_TLA_BIN=/path/to/fx bun tests/tla/drivers/agent_runtime/response_language.ts --requests
+//   JUNKET_TLA_BIN=/path/to/fx bun tests/tla/drivers/agent_runtime/response_language.ts --requests
 //
 // Exit codes: 0 every turn accepted (and the self-check rejected), 1 a turn the
 // model cannot produce, 2 a toolchain, build, or harness failure.
@@ -315,9 +315,9 @@ async function runTurn(helpers: any, id: string, prompt: Prompt, script: Kind[],
   const root = realpathSync(mkdtempSync(join(scratch, `${id}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}", { mode: 0o600 });
+  writeFileSync(join(home, ".junket", "settings.json"), "{}", { mode: 0o600 });
   writeFileSync(join(workspace, "notes.txt"), "fixture\n");
   try {
     const started = performance.now();
@@ -325,13 +325,13 @@ async function runTurn(helpers: any, id: string, prompt: Prompt, script: Kind[],
       cwd: workspace,
       env: testEnvironment({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "fake-response-language-driver-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       }),
       stdin: "ignore",
       stdout: "pipe",

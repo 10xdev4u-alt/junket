@@ -307,11 +307,11 @@ async function runOnce(binary: string, scenario: Scenario): Promise<Measurement>
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-stream-latency-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "ask",
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "ask",
+        JUNKET_SOUND: "0",
       },
     });
     await session.waitForComposer(COMPOSER_TIMEOUT_MS);

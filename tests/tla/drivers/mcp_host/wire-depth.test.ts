@@ -62,10 +62,10 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
         command: process.execPath,
         args: [SERVER],
         env: {
-          FX_MCP_LEGACY_VERSION: "2025-11-25",
-          FX_MCP_DEEP_SITE: c.site,
-          FX_MCP_DEEP_DEPTH: String(c.depth),
-          FX_MCP_PID_PATH: join(f.base, "mcp.pid"),
+          JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+          JUNKET_MCP_DEEP_SITE: c.site,
+          JUNKET_MCP_DEEP_DEPTH: String(c.depth),
+          JUNKET_MCP_PID_PATH: join(f.base, "mcp.pid"),
         },
       },
     });
@@ -80,12 +80,12 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
     const proc = Bun.spawn([binary, "ask", "--no-save", "Call the fixture's echo tool."], {
       cwd: f.workspace,
       env: fxEnv(f, {
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_TRACE_LOG: traceLog,
-        FX_TRACE_SCOPES: "mcp",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_TRACE_LOG: traceLog,
+        JUNKET_TRACE_SCOPES: "mcp",
       }),
       stdout: "pipe", stderr: "pipe", stdin: "ignore",
     });
@@ -129,8 +129,8 @@ let memo: Promise<TraceRecord[]> | undefined;
 function observe(): Promise<TraceRecord[]> {
   memo ??= (async () => {
     const records: TraceRecord[] = [];
-    // FX_WIRE_DEPTH_ONLY=<text> runs only the cases whose site holds it, to look at one.
-    const only = process.env.FX_WIRE_DEPTH_ONLY;
+    // JUNKET_WIRE_DEPTH_ONLY=<text> runs only the cases whose site holds it, to look at one.
+    const only = process.env.JUNKET_WIRE_DEPTH_ONLY;
     for (const [i, c] of cases.entries()) if (!only || c.site.includes(only)) records.push(await run(c, i));
     save(join(artifacts, "wire-depth-records.json"), records);
     console.log(`wire-depth verdicts:\n${records.map((r) => `  ${r.note}: ${String(r.data?.verdict)}`).join("\n")}`);

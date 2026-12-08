@@ -20,7 +20,7 @@
 //
 //   bun test ./tests/tla/drivers/acp_eof/headless_close.test.ts
 //
-// Needs Java with tla2tools.jar and a built fx (FX_TLA_BIN or zig-out/bin/fx).
+// Needs Java with tla2tools.jar and a built fx (JUNKET_TLA_BIN or zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -141,9 +141,9 @@ async function startRun(name: string): Promise<Run> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-acp-close-${name}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   const prompt = `ACP task held at ${name}.`;
   let count = 0;
   let heldNow = () => {};
@@ -163,10 +163,10 @@ async function startRun(name: string): Promise<Run> {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-acp-close-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
   };
   return { root, home, workspace, env, prompt, requests: () => count, held, stop: () => gateway.stop() };
@@ -282,9 +282,9 @@ test("a session/cancel after the close's save leaves the turn open, clean, and i
   const held = join(run.root, "closer-held");
   const release = join(run.root, "closer-release");
   const trace = join(run.root, "trace.log");
-  run.env.FX_TEST_CLOSER_FINISH_HELD = held;
-  run.env.FX_TEST_CLOSER_FINISH_RELEASE = release;
-  run.env.FX_TRACE_LOG = trace;
+  run.env.JUNKET_TEST_CLOSER_FINISH_HELD = held;
+  run.env.JUNKET_TEST_CLOSER_FINISH_RELEASE = release;
+  run.env.JUNKET_TRACE_LOG = trace;
   try {
     const saved = await targetModule("saved-sessions.ts");
     const acp = startAcp(run.workspace, run.env);
@@ -319,8 +319,8 @@ test("a session/cancel after the close's save leaves the turn open, clean, and i
     expect(end).toEqual({ code: null, signal: "SIGTERM" });
     expect({ rule: "NoFalseCrash", record: newestRecord(log) }).toEqual({ rule: "NoFalseCrash", record: { phase: 1, clean: true, deaths: 0 } });
     expect(acp.stderr()).not.toContain("panic");
-    delete run.env.FX_TEST_CLOSER_FINISH_HELD;
-    delete run.env.FX_TEST_CLOSER_FINISH_RELEASE;
+    delete run.env.JUNKET_TEST_CLOSER_FINISH_HELD;
+    delete run.env.JUNKET_TEST_CLOSER_FINISH_RELEASE;
     await continueSendsAgain(run, sessionId);
   } finally {
     run.stop();
@@ -334,9 +334,9 @@ test("an end of input while a SIGTERM close still runs waits, and fx ends by SIG
   const held = join(run.root, "closer-held");
   const release = join(run.root, "closer-release");
   const trace = join(run.root, "trace.log");
-  run.env.FX_TEST_CLOSER_FINISH_HELD = held;
-  run.env.FX_TEST_CLOSER_FINISH_RELEASE = release;
-  run.env.FX_TRACE_LOG = trace;
+  run.env.JUNKET_TEST_CLOSER_FINISH_HELD = held;
+  run.env.JUNKET_TEST_CLOSER_FINISH_RELEASE = release;
+  run.env.JUNKET_TRACE_LOG = trace;
   try {
     const acp = startAcp(run.workspace, run.env);
     acp.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
@@ -388,9 +388,9 @@ test("a resumed continuation whose commit fails after the close's mark stays ope
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-acp-close-failed-continuation-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   const prompt = "ACP continuation whose commit fails after the close.";
   let count = 0;
   let firstSeen = () => {};
@@ -415,10 +415,10 @@ test("a resumed continuation whose commit fails after the close's mark stays ope
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-acp-close-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
   };
   const held = join(root, "closer-held");
@@ -440,10 +440,10 @@ test("a resumed continuation whose commit fails after the close's mark stays ope
     // The next launch continues the turn, and its commit fails.
     const acp = startAcp(workspace, {
       ...env,
-      FX_TRACE_LOG: trace,
-      FX_TEST_CLOSER_FINISH_HELD: held,
-      FX_TEST_CLOSER_FINISH_RELEASE: release,
-      FX_TEST_ACP_COMMIT_FAIL: "1",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TEST_CLOSER_FINISH_HELD: held,
+      JUNKET_TEST_CLOSER_FINISH_RELEASE: release,
+      JUNKET_TEST_ACP_COMMIT_FAIL: "1",
     });
     acp.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
     await within(acp.response(1), "initialize");
@@ -522,9 +522,9 @@ test("an MCP request to a server on [::1] after the close's save opens no connec
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-acp-close-mcp-loopback-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
   const held = join(root, "closer-held");
   const release = join(root, "closer-release");
   const trace = join(root, "trace.log");
@@ -534,14 +534,14 @@ test("an MCP request to a server on [::1] after the close's save opens no connec
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-acp-close-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-      FX_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+      JUNKET_SOUND: "0",
       NO_COLOR: "1",
-      FX_TRACE_LOG: trace,
-      FX_TEST_CLOSER_FINISH_HELD: held,
-      FX_TEST_CLOSER_FINISH_RELEASE: release,
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TEST_CLOSER_FINISH_HELD: held,
+      JUNKET_TEST_CLOSER_FINISH_RELEASE: release,
     });
     acp.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
     await within(acp.response(1), "initialize");

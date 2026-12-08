@@ -1,4 +1,4 @@
-//! The locked write of `remote` into `~/.fx/sandbox/config.json` (spec U9).
+//! The locked write of `remote` into `~/.junket/sandbox/config.json` (spec U9).
 //! Setup hands over the destination it confirmed. The write takes
 //! `config.lock`, reads the file again, and writes only the `remote` key. It
 //! refuses to write when a key other than `remote` changed since this process

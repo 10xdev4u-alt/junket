@@ -215,7 +215,7 @@ fn traceNotSaved(step: []const u8, err: anyerror) void {
 /// Writes each listed source and its hooks, one hook to a line with its id first, as `/trust` and `fx hook trust`
 /// print them. The id is what `fx hook disable` names, so a renamed hook shows its new id here:
 ///
-///     .fx/hooks.json
+///     .junket/hooks.json
 ///       guard  PreToolUse shell: ./guard.sh
 ///
 /// Text from the files is made terminal-safe (R4.6).
@@ -265,12 +265,12 @@ test "a review lists each waiting source with its hooks, and apply records exact
     defer tmp.cleanup();
     const io = io_mod.getIo();
     try tmp.dir.createDirPath(io, "home");
-    try tmp.dir.createDirPath(io, "workspace/.fx");
+    try tmp.dir.createDirPath(io, "workspace/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const project = try std.Io.Dir.path.join(alloc, &.{ workspace, ".fx/hooks.json" });
+    const project = try std.Io.Dir.path.join(alloc, &.{ workspace, ".junket/hooks.json" });
     defer alloc.free(project);
     try io_mod.writeFileAtomic(alloc, project, "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"id\":\"guard\",\"command\":\"./guard.sh\"}]}]}}");
 
@@ -278,13 +278,13 @@ test "a review lists each waiting source with its hooks, and apply records exact
     defer first.deinit();
     try std.testing.expect(first.trust_folder);
     try std.testing.expectEqual(@as(usize, 1), first.files.len);
-    try std.testing.expectEqualStrings(".fx/hooks.json", first.files[0].shown);
+    try std.testing.expectEqualStrings(".junket/hooks.json", first.files[0].shown);
     try std.testing.expectEqualStrings("./guard.sh", first.files[0].hooks[0].command);
 
     var listing: std.Io.Writer.Allocating = .init(alloc);
     defer listing.deinit();
     try writeListing(&listing.writer, first.files);
-    try std.testing.expectEqualStrings("  .fx/hooks.json\n    guard  PreToolUse shell: ./guard.sh\n", listing.written());
+    try std.testing.expectEqualStrings("  .junket/hooks.json\n    guard  PreToolUse shell: ./guard.sh\n", listing.written());
 
     try std.testing.expect(try apply(alloc, home, &first));
 
@@ -305,12 +305,12 @@ test "apply refuses a listing whose file changed after the review, and records n
     defer tmp.cleanup();
     const io = io_mod.getIo();
     try tmp.dir.createDirPath(io, "home");
-    try tmp.dir.createDirPath(io, "workspace/.fx");
+    try tmp.dir.createDirPath(io, "workspace/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const project = try std.Io.Dir.path.join(alloc, &.{ workspace, ".fx/hooks.json" });
+    const project = try std.Io.Dir.path.join(alloc, &.{ workspace, ".junket/hooks.json" });
     defer alloc.free(project);
     try io_mod.writeFileAtomic(alloc, project, "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"a\"}]}]}}");
 

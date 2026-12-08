@@ -84,13 +84,13 @@ fn replyStallMs() u32 {
 
 /// How long a request whose check needs a person may wait for a turn of its
 /// agent: `mcp_call.turn_wait_ms`, or a shorter positive one that
-/// `FX_TEST_MCP_CALL_TURN_WAIT_MS` names, for a test.
+/// `JUNKET_TEST_MCP_CALL_TURN_WAIT_MS` names, for a test.
 fn turnWaitMs() u32 {
     if (builtin.is_test) {
         const ms = test_turn_wait_ms.load(.acquire);
         if (ms > 0) return ms;
     }
-    return parseTurnWaitMs(io_mod.getenv("FX_TEST_MCP_CALL_TURN_WAIT_MS"));
+    return parseTurnWaitMs(io_mod.getenv("JUNKET_TEST_MCP_CALL_TURN_WAIT_MS"));
 }
 
 fn parseTurnWaitMs(text: ?[]const u8) u32 {

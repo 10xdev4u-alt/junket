@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, connect as netConnect, type AddressInfo, type Socket } from "node:net";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, runFx } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   functionCallReply,
   isPermissionReviewRequest,
@@ -212,19 +212,19 @@ function createGeminiFixture(handler: FakeGeminiHandler, options: { modelList?: 
   const baseUrl = `http://127.0.0.1:${server.port}`;
   const env: Record<string, string | undefined> = {
     HOME: home,
-    FX_HOME: fxHome,
+    JUNKET_HOME: fxHome,
     GEMINI_API_KEY: TEST_API_KEY,
-    FX_TEST_GEMINI_BASE_URL: baseUrl,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_GEMINI_BASE_URL: baseUrl,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
     AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    FX_MODEL: undefined,
-    FX_PROVIDER: undefined,
-    FX_GATEWAY_BASE_URL: undefined,
-    FX_GATEWAY_CHAT_URL: undefined,
+    JUNKET_MODEL: undefined,
+    JUNKET_PROVIDER: undefined,
+    JUNKET_GATEWAY_BASE_URL: undefined,
+    JUNKET_GATEWAY_CHAT_URL: undefined,
   };
 
   return { root, home, fxHome, workspace, baseUrl, env, requests, titleRequests, allRequests, modelListRequests };
@@ -307,7 +307,7 @@ describe("Google provider (Gemini API key)", () => {
 
     const models = await runFx(
       ["models", "--json"],
-      { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "google" }, timeoutMs: TIMEOUT },
+      { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "google" }, timeoutMs: TIMEOUT },
     );
     expect(models.code).toBe(0);
     // Google lists Hydrogen first; fx shows Neon, Carbon, Hydrogen, then the rest in Google's order.
@@ -335,7 +335,7 @@ describe("Google provider (Gemini API key)", () => {
 
     const models = await runFx(
       ["models", "--json"],
-      { cwd: f.workspace, env: { ...f.env, FX_PROVIDER: "google" }, timeoutMs: TIMEOUT },
+      { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "google" }, timeoutMs: TIMEOUT },
     );
     expect(models.code).toBe(0);
     expect(f.modelListRequests.length).toBeGreaterThan(0);
@@ -668,7 +668,7 @@ describe("Google provider (Gemini API key)", () => {
             ...f.env,
             // No test base URL: fx targets the real Gemini host name, which
             // only this run's proxy reaches, because it answers for it.
-            FX_TEST_GEMINI_BASE_URL: undefined,
+            JUNKET_TEST_GEMINI_BASE_URL: undefined,
             // This run's proxy is the only one: another proxy name would win
             // over `HTTPS_PROXY`, and a bypass would reach the real host.
             https_proxy: undefined,
@@ -680,10 +680,10 @@ describe("Google provider (Gemini API key)", () => {
             no_proxy: undefined,
             HTTPS_PROXY: `http://proxyuser:${proxyPassword}@${proxy.url.slice("http://".length)}`,
             SSL_CERT_FILE: pki.caPath,
-            FX_DEBUG_REVIEW_RECORD: "1",
-            FX_TRACE: "1",
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_DEBUG_REVIEW_RECORD: "1",
+            JUNKET_TRACE: "1",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           },
           timeoutMs: TIMEOUT,
         },
@@ -718,12 +718,12 @@ describe("Google provider (Gemini API key)", () => {
     const f = createGeminiFixture(() => textTurnResponse("CARBON_OK"), { holdModelList: listHeld });
     const stderrPath = join(f.root, "model-query-stderr.log");
     writeFileSync(stderrPath, "");
-    // TmuxSession sets FX_TEST_INPUT_LOOP_NETWORK_GUARD=1, so a request on the
+    // TmuxSession sets JUNKET_TEST_INPUT_LOOP_NETWORK_GUARD=1, so a request on the
     // input loop ends fx with a panic.
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google" },
+      env: { ...f.env, JUNKET_PROVIDER: "google" },
       stderrPath,
       width: 120,
       height: 40,
@@ -756,9 +756,9 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-switch-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --instances 2`,
+      cmd: `${shellQuote(JUNKET_BIN)} --instances 2`,
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google" },
+      env: { ...f.env, JUNKET_PROVIDER: "google" },
       stderrPath,
       width: 120,
       height: 40,
@@ -814,7 +814,7 @@ describe("Google provider (Gemini API key)", () => {
     });
     servers.push(server);
     const baseUrl = `http://127.0.0.1:${server.port}`;
-    return { seen, env: { AI_GATEWAY_API_KEY: "vck_fake", FX_GATEWAY_BASE_URL: baseUrl, FX_GATEWAY_CHAT_URL: `${baseUrl}/v1/chat/completions` } };
+    return { seen, env: { AI_GATEWAY_API_KEY: "vck_fake", JUNKET_GATEWAY_BASE_URL: baseUrl, JUNKET_GATEWAY_CHAT_URL: `${baseUrl}/v1/chat/completions` } };
   }
 
   /** Pastes `text` and presses Enter, so no completion menu takes the keys. */
@@ -832,7 +832,7 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-provider-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
       env: { ...f.env, ...gateway.env },
       stderrPath,
@@ -873,9 +873,9 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-newer-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google" },
+      env: { ...f.env, JUNKET_PROVIDER: "google" },
       stderrPath,
       width: 120,
       height: 40,
@@ -905,22 +905,22 @@ describe("Google provider (Gemini API key)", () => {
     const f = createGeminiFixture(() => textTurnResponse("UNUSED"), { holdModelList: listHeld });
     const gate = join(f.workspace, "gate-open");
     writeFileSync(join(f.fxHome, "settings.json"), JSON.stringify({ experimental: { hooks: true, google: true } }));
-    mkdirSync(join(f.workspace, ".fx"), { recursive: true });
+    mkdirSync(join(f.workspace, ".junket"), { recursive: true });
     // The hook waits for the gate file, then refuses the change.
-    writeFileSync(join(f.workspace, ".fx", "hooks.json"), JSON.stringify({
+    writeFileSync(join(f.workspace, ".junket", "hooks.json"), JSON.stringify({
       hooks: { ConfigChange: [{ hooks: [{ type: "command", id: "hold-change", command: `while [ ! -f '${gate}' ]; do sleep 0.05; done; echo 'change refused' >&2; exit 2`, timeout: 30 }] }] },
     }));
     // The person trusts the folder, which turns on its one hook.
-    const trusted = await runFx(["hook", "trust", "--json"], { cwd: f.workspace, env: { HOME: f.home, FX_HOME: f.fxHome, AI_AGENT: undefined }, timeoutMs: TIMEOUT });
+    const trusted = await runFx(["hook", "trust", "--json"], { cwd: f.workspace, env: { HOME: f.home, JUNKET_HOME: f.fxHome, AI_AGENT: undefined }, timeoutMs: TIMEOUT });
     expect(trusted.code).toBe(0);
     expect(JSON.parse(trusted.stdout).trusted).toEqual(["hold-change"]);
     const stderrPath = join(f.root, "model-query-hook-stderr.log");
     const tracePath = join(f.root, "model-query-hook-trace.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --fast`,
+      cmd: `${shellQuote(JUNKET_BIN)} --fast`,
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google", FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "catalog" },
+      env: { ...f.env, JUNKET_PROVIDER: "google", JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "catalog" },
       stderrPath,
       width: 120,
       height: 40,
@@ -951,9 +951,9 @@ describe("Google provider (Gemini API key)", () => {
   test.skipIf(!tmuxAvailable())("TUI /model <name> still waiting for the list is dropped, with a notice, when /resume opens another chat", async () => {
     const saved = createGeminiFixture(() => textTurnResponse("SAVED_OK"));
     const first = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: saved.workspace,
-      env: { ...saved.env, FX_PROVIDER: "google" },
+      env: { ...saved.env, JUNKET_PROVIDER: "google" },
       width: 120,
       height: 40,
     });
@@ -975,9 +975,9 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-resume-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: saved.workspace,
-      env: { ...f.env, HOME: saved.home, FX_HOME: saved.fxHome, FX_PROVIDER: "google" },
+      env: { ...f.env, HOME: saved.home, JUNKET_HOME: saved.fxHome, JUNKET_PROVIDER: "google" },
       stderrPath,
       width: 120,
       height: 40,
@@ -1011,9 +1011,9 @@ describe("Google provider (Gemini API key)", () => {
     const tracePath = join(f.root, "model-query-quit-trace.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --instances 2`,
+      cmd: `${shellQuote(JUNKET_BIN)} --instances 2`,
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google", FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "catalog" },
+      env: { ...f.env, JUNKET_PROVIDER: "google", JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "catalog" },
       stderrPath,
       width: 120,
       height: 40,
@@ -1046,7 +1046,7 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-backoff-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
       env: { ...f.env, GEMINI_API_KEY: undefined, ...gateway.env },
       stderrPath,
@@ -1077,9 +1077,9 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-refused-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google" },
+      env: { ...f.env, JUNKET_PROVIDER: "google" },
       stderrPath,
       width: 120,
       height: 40,
@@ -1106,9 +1106,9 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "google-trace-stderr.log");
     writeFileSync(stderrPath, "");
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
-      env: { ...f.env, FX_PROVIDER: "google", TMPDIR: f.root },
+      env: { ...f.env, JUNKET_PROVIDER: "google", TMPDIR: f.root },
       stderrPath,
       width: 120,
       height: 40,
@@ -1147,8 +1147,8 @@ describe("with experimental.google off", () => {
     const cases: Array<(name: string) => Promise<{ code: number; stdout: string; stderr: string }>> = [
       (name) => run(["ask", "--provider", name, "--no-save", "hi"]),
       (name) => run(["ask", "--json", "--provider", name, "--no-save", "hi"]),
-      (name) => run(["ask", "--no-save", "hi"], { FX_PROVIDER: name }),
-      (name) => run(["models", "ls"], { FX_PROVIDER: name }),
+      (name) => run(["ask", "--no-save", "hi"], { JUNKET_PROVIDER: name }),
+      (name) => run(["models", "ls"], { JUNKET_PROVIDER: name }),
       (name) => run(["provider", name]),
       (name) => run(["login", name]),
       (name) => run(["login", name, "--api-key"]),

@@ -1474,7 +1474,7 @@ test "a search says why a server it names has no tools, and calls that end say h
         .name = "keyed",
         .transport = .http,
         .url = "https://example.invalid/mcp",
-        .bearer_token_env = @constCast("FX_MCP_HOST_TEST_UNSET"),
+        .bearer_token_env = @constCast("JUNKET_MCP_HOST_TEST_UNSET"),
     }};
     var r: Runtime = undefined;
     try r.start(testing.allocator, testing.io, &configs, &f.inherited, f.options());
@@ -1489,13 +1489,13 @@ test "a search says why a server it names has no tools, and calls that end say h
     const query = try lexical_relevance.prepare("issues");
     const keyed = try c.searchTools(a, .{ .query = &query, .kind = .mcp, .server = "keyed" }, .{}, .{}, .unrestricted, null);
     try testing.expectEqualStrings(
-        "{\"tools\":[],\"count\":0,\"authentication_required\":{\"server\":\"keyed\",\"interactive\":false,\"environment\":\"FX_MCP_HOST_TEST_UNSET\",\"message\":\"Set this environment variable before starting fx.\"}}",
+        "{\"tools\":[],\"count\":0,\"authentication_required\":{\"server\":\"keyed\",\"interactive\":false,\"environment\":\"JUNKET_MCP_HOST_TEST_UNSET\",\"message\":\"Set this environment variable before starting fx.\"}}",
         keyed.model_output,
     );
     // A search that names no server and finds nothing says why each server
     // has no tools, one held on a missing variable too.
     const open = try c.searchTools(a, .{ .query = &query, .kind = .mcp }, .{}, .{}, .unrestricted, null);
-    try testing.expect(std.mem.find(u8, open.model_output, "MCP server 'keyed' needs FX_MCP_HOST_TEST_UNSET set before fx starts.") != null);
+    try testing.expect(std.mem.find(u8, open.model_output, "MCP server 'keyed' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.") != null);
     const missing = try c.searchTools(a, .{ .query = &query, .kind = .mcp, .server = "nope" }, .{}, .{}, .unrestricted, null);
     try testing.expect(std.mem.find(u8, missing.model_output, "\"state\":\"server_not_found\"") != null);
 
@@ -1541,7 +1541,7 @@ fn openSearchNoMatchAllocationFailures(alloc: Allocator, c: *Catalog) !void {
         else => err,
     };
     defer result.deinit(alloc);
-    try testing.expect(std.mem.find(u8, result.model_output, "MCP server 'keyed' needs FX_MCP_HOST_TEST_UNSET set before fx starts.") != null);
+    try testing.expect(std.mem.find(u8, result.model_output, "MCP server 'keyed' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.") != null);
 }
 
 test "an open MCP search that matches nothing reports running out of memory and frees its result" {
@@ -1552,7 +1552,7 @@ test "an open MCP search that matches nothing reports running out of memory and 
         .name = "keyed",
         .transport = .http,
         .url = "https://example.invalid/mcp",
-        .bearer_token_env = @constCast("FX_MCP_HOST_TEST_UNSET"),
+        .bearer_token_env = @constCast("JUNKET_MCP_HOST_TEST_UNSET"),
     }};
     var r: Runtime = undefined;
     try r.start(testing.allocator, testing.io, &configs, &f.inherited, f.options());
@@ -1932,7 +1932,7 @@ test "a tool the rules or view of a caller with a limited view hide says nothing
         .name = "keyed",
         .transport = .http,
         .url = "https://example.invalid/mcp",
-        .bearer_token_env = @constCast("FX_MCP_HOST_TEST_UNSET"),
+        .bearer_token_env = @constCast("JUNKET_MCP_HOST_TEST_UNSET"),
     }};
     var r: Runtime = undefined;
     try r.start(testing.allocator, testing.io, &configs, &f.inherited, f.options());
@@ -1958,7 +1958,7 @@ test "a tool the rules or view of a caller with a limited view hide says nothing
     const denied: types.PermissionRuleSet = .{ .rules = deny[0..] };
 
     // A server held for a variable that is not set: the caller who may use the tool is told why it can't.
-    const held = "MCP server 'keyed' needs FX_MCP_HOST_TEST_UNSET set before fx starts.";
+    const held = "MCP server 'keyed' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.";
     try testing.expectEqualStrings(held, (try c.toolSchema(a, "mcp_keyed_list", .{}, .{}, .unrestricted, null)).?.rejected.model_output);
     try testing.expectEqualStrings(held, (try c.toolSchema(a, "mcp_keyed_list", .{}, .{}, in_view, null)).?.rejected.model_output);
     // The main agent's view is not limited: a rule that hides the tool does not hide why it can't be used.
@@ -1986,7 +1986,7 @@ test "a tool name is blamed on the server it is bound to, or the one server that
     defer f.deinit();
     // `linear` never loads: it is held for a variable that is not set. `linear_dev` loads, and its name has `linear`'s as a prefix.
     const configs = [_]mcp_contract.McpServerConfig{
-        .{ .name = "linear", .transport = .http, .url = "https://example.invalid/mcp", .bearer_token_env = @constCast("FX_MCP_HOST_TEST_UNSET") },
+        .{ .name = "linear", .transport = .http, .url = "https://example.invalid/mcp", .bearer_token_env = @constCast("JUNKET_MCP_HOST_TEST_UNSET") },
         .{ .name = "linear_dev", .command = f.server },
     };
     var r: Runtime = undefined;
@@ -2006,7 +2006,7 @@ test "a tool name is blamed on the server it is bound to, or the one server that
     // so it is blamed on neither, though `linear` has a reason.
     try testing.expect((try c.toolSchema(a, "mcp_linear_dev_gone", .{}, .{}, .unrestricted, null)) == null);
     // A name only `linear` could own still hears why it is held.
-    const held = "MCP server 'linear' needs FX_MCP_HOST_TEST_UNSET set before fx starts.";
+    const held = "MCP server 'linear' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.";
     try testing.expectEqualStrings(held, (try c.toolSchema(a, "mcp_linear_list", .{}, .{}, .unrestricted, null)).?.rejected.model_output);
 
     // A name the registry bound goes to its server alone, whichever server's name comes first. linear_dev listed `vanished`
@@ -2032,7 +2032,7 @@ test "a name no list ever held is blamed on the one server whose name could own 
     try f.init();
     defer f.deinit();
     // Three servers held for a variable that is not set, so none loads. `a_b` and `a` could each own `mcp_a_b_x`.
-    const unset = @constCast("FX_MCP_HOST_TEST_UNSET");
+    const unset = @constCast("JUNKET_MCP_HOST_TEST_UNSET");
     const configs = [_]mcp_contract.McpServerConfig{
         .{ .name = "solo", .transport = .http, .url = "https://example.invalid/mcp", .bearer_token_env = unset },
         .{ .name = "a", .transport = .http, .url = "https://example.invalid/mcp", .bearer_token_env = unset },
@@ -2050,9 +2050,9 @@ test "a name no list ever held is blamed on the one server whose name could own 
 
     // One candidate: the server that could own it is blamed, even for a name nothing lists.
     const solo = (try c.toolSchema(a, "mcp_solo_whatever", .{}, .{}, .unrestricted, null)).?;
-    try testing.expectEqualStrings("MCP server 'solo' needs FX_MCP_HOST_TEST_UNSET set before fx starts.", solo.rejected.model_output);
+    try testing.expectEqualStrings("MCP server 'solo' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.", solo.rejected.model_output);
     const only_a = (try c.toolSchema(a, "mcp_a_other", .{}, .{}, .unrestricted, null)).?;
-    try testing.expectEqualStrings("MCP server 'a' needs FX_MCP_HOST_TEST_UNSET set before fx starts.", only_a.rejected.model_output);
+    try testing.expectEqualStrings("MCP server 'a' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.", only_a.rejected.model_output);
     // Two candidates: `a` and `a_b` both fit, and the name says nothing of which, so neither is blamed.
     try testing.expect((try c.toolSchema(a, "mcp_a_b_x", .{}, .{}, .unrestricted, null)) == null);
     // No candidate.
@@ -2127,7 +2127,7 @@ test "a name the registry bound to a server a reload dropped belongs to no serve
     }
     {
         // The same with `linear` held for a variable that is not set: it has a reason, and the name is not blamed on it.
-        const unset = @constCast("FX_MCP_HOST_TEST_UNSET");
+        const unset = @constCast("JUNKET_MCP_HOST_TEST_UNSET");
         const linear: mcp_contract.McpServerConfig = .{ .name = "linear", .transport = .http, .url = "https://example.invalid/mcp", .bearer_token_env = unset };
         const linear_dev: mcp_contract.McpServerConfig = .{ .name = "linear_dev", .command = f.server };
         var r: Runtime = undefined;
@@ -2141,7 +2141,7 @@ test "a name the registry bound to a server a reload dropped belongs to no serve
         try testing.expect((try c.toolSchema(a, "mcp_linear_dev_echo", .{}, .{}, .unrestricted, null)) == null);
         // A name only `linear` could own still hears why it is held.
         const held = (try c.toolSchema(a, "mcp_linear_list", .{}, .{}, .unrestricted, null)).?;
-        try testing.expectEqualStrings("MCP server 'linear' needs FX_MCP_HOST_TEST_UNSET set before fx starts.", held.rejected.model_output);
+        try testing.expectEqualStrings("MCP server 'linear' needs JUNKET_MCP_HOST_TEST_UNSET set before fx starts.", held.rejected.model_output);
     }
 }
 

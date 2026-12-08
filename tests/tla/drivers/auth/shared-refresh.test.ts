@@ -1,5 +1,5 @@
 // SharedLoginRefresh: real fx processes (`fx ask` from zig-out/bin/fx, or
-// FX_TLA_BIN) share one saved fx login against the fakes in
+// JUNKET_TLA_BIN) share one saved fx login against the fakes in
 // tests/e2e/shared-login-fakes.ts: an issuer that rotates the refresh token
 // on every refresh, and a gateway that then takes only the newest access
 // token. Each scenario's ordered log, what the fakes saw and what the harness
@@ -8,7 +8,7 @@
 // ACCEPTED.
 //
 // The named scenarios are the cases tests/e2e/auth-refresh.test.ts asserts.
-// The random rounds (FX_TLA_AUTH_ROUNDS, seeded by FX_TLA_AUTH_SEED, printed)
+// The random rounds (JUNKET_TLA_AUTH_ROUNDS, seeded by JUNKET_TLA_AUTH_SEED, printed)
 // mix process counts, delays, an outside rotation, and an issuer failure.
 // Controls: a log with a planted redundant refresh, one with a resend that no
 // 401 called for, an impossible record, and an empty log must not be
@@ -169,8 +169,8 @@ const named: Scenario[] = [
 let issuerHold: (index: number) => Promise<void> = () => Promise.resolve();
 
 function randomRounds(): Scenario[] {
-  const rounds = Number(process.env.FX_TLA_AUTH_ROUNDS ?? "4");
-  const seed = Number(process.env.FX_TLA_AUTH_SEED ?? String(Date.now() % 2_147_483_647));
+  const rounds = Number(process.env.JUNKET_TLA_AUTH_ROUNDS ?? "4");
+  const seed = Number(process.env.JUNKET_TLA_AUTH_SEED ?? String(Date.now() % 2_147_483_647));
   console.log(`shared login driver: seed=${seed} rounds=${rounds}`);
   const random = seededRandom(seed);
   const scenarios: Scenario[] = [];

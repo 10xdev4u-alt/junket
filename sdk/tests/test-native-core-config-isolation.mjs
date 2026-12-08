@@ -18,8 +18,8 @@ const projectMcpMarker = join(runtimeWorkspace, "project-mcp-launched");
 const routing = { provider_order: ["azure"], provider_strict: true };
 await writeFile(join(processWorkspace, ".fx.json"), `${JSON.stringify({ context: false, ...routing })}\n`);
 await writeFile(join(runtimeWorkspace, ".fx.json"), `${JSON.stringify({ context: true, ...routing })}\n`);
-await mkdir(join(runtimeHome, ".fx"));
-await writeFile(join(runtimeHome, ".fx", "settings.json"), `${JSON.stringify({ ...routing, review_model: "openai/test-review-model" })}\n`);
+await mkdir(join(runtimeHome, ".junket"));
+await writeFile(join(runtimeHome, ".junket", "settings.json"), `${JSON.stringify({ ...routing, review_model: "openai/test-review-model" })}\n`);
 await writeFile(join(runtimeWorkspace, "AGENTS.md"), `# Context\n\n${workspaceMarker}\n`);
 await writeFile(join(runtimeWorkspace, ".mcp.json"), `${JSON.stringify({
   mcpServers: {
@@ -56,8 +56,8 @@ const server = createServer((request, response) => {
 });
 await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
 const { port } = server.address();
-const previousGatewayBase = process.env.FX_GATEWAY_BASE_URL;
-process.env.FX_GATEWAY_BASE_URL = `http://127.0.0.1:${port}`;
+const previousGatewayBase = process.env.JUNKET_GATEWAY_BASE_URL;
+process.env.JUNKET_GATEWAY_BASE_URL = `http://127.0.0.1:${port}`;
 const scriptDir = fileURLToPath(new URL(".", import.meta.url));
 const addon = resolve(process.argv[2] || resolve(scriptDir, "../../zig-out/lib/libfx.node"));
 
@@ -105,8 +105,8 @@ try {
   console.log("native config isolation passed: explicit instructions, no workspace scan, no settings routing, and no native billing lookup");
 } finally {
   await agent?.close();
-  if (previousGatewayBase === undefined) delete process.env.FX_GATEWAY_BASE_URL;
-  else process.env.FX_GATEWAY_BASE_URL = previousGatewayBase;
+  if (previousGatewayBase === undefined) delete process.env.JUNKET_GATEWAY_BASE_URL;
+  else process.env.JUNKET_GATEWAY_BASE_URL = previousGatewayBase;
   process.chdir(originalCwd);
   server.closeAllConnections();
   server.close();

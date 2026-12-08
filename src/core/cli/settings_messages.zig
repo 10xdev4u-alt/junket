@@ -16,7 +16,7 @@ pub fn closest(name: []const u8, known: []const []const u8) ?[]const u8 {
     return nearest.best;
 }
 
-/// `unknown setting status_line.contxt in ~/.fx/settings.json (did you mean
+/// `unknown setting status_line.contxt in ~/.junket/settings.json (did you mean
 /// status_line.context?)`, for a key found in a settings file. Caller owns the
 /// result.
 pub fn formatUnknownSetting(alloc: Allocator, key: settings_keys.UnknownKey, display_path: []const u8) ![]u8 {
@@ -31,7 +31,7 @@ pub fn formatUnknownSetting(alloc: Allocator, key: settings_keys.UnknownKey, dis
     return out.toOwnedSlice();
 }
 
-/// `permission_mode yolo in ~/.fx/settings.json is an older name for
+/// `permission_mode yolo in ~/.junket/settings.json is an older name for
 /// full-access; set permission_mode to full-access`. Caller owns the result.
 pub fn formatOldYolo(alloc: Allocator, workspace: ?[]const u8, display_path: []const u8) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(alloc);
@@ -76,13 +76,13 @@ test "unknown settings name the file, the workspace, and the closest key" {
     const cases = [_]struct { key: settings_keys.UnknownKey, file: []const u8, expected: []const u8 }{
         .{
             .key = .{ .name = "fast_mdoe", .known = &.{ "fast_mode", "model" } },
-            .file = "~/.fx/settings.json",
-            .expected = "unknown setting fast_mdoe in ~/.fx/settings.json (did you mean fast_mode?)",
+            .file = "~/.junket/settings.json",
+            .expected = "unknown setting fast_mdoe in ~/.junket/settings.json (did you mean fast_mode?)",
         },
         .{
             .key = .{ .name = "contxt", .parent = "status_line", .workspace = "/w", .known = &.{ "context", "session" } },
-            .file = "~/.fx/settings.json",
-            .expected = "unknown setting status_line.contxt in ~/.fx/settings.json for workspace /w (did you mean status_line.context?)",
+            .file = "~/.junket/settings.json",
+            .expected = "unknown setting status_line.contxt in ~/.junket/settings.json for workspace /w (did you mean status_line.context?)",
         },
         .{
             .key = .{ .name = "colour", .known = &.{ "model", "theme" } },
@@ -99,9 +99,9 @@ test "unknown settings name the file, the workspace, and the closest key" {
 
 test "a saved yolo names full-access as its current name, with no release" {
     const alloc = std.testing.allocator;
-    const yolo = try formatOldYolo(alloc, "/w", "~/.fx/settings.json");
+    const yolo = try formatOldYolo(alloc, "/w", "~/.junket/settings.json");
     defer alloc.free(yolo);
-    try std.testing.expectEqualStrings("permission_mode yolo in ~/.fx/settings.json for workspace /w is an older name for full-access; set permission_mode to full-access", yolo);
+    try std.testing.expectEqualStrings("permission_mode yolo in ~/.junket/settings.json for workspace /w is an older name for full-access; set permission_mode to full-access", yolo);
 }
 
 test "a mistyped key on the command line gets the closest known key" {

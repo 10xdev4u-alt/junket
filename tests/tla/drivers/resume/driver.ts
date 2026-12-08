@@ -301,10 +301,10 @@ class Run {
     const base = join(this.root, `walk-${index}`);
     this.home = join(base, "home");
     this.workspace = join(base, "workspace");
-    mkdirSync(join(this.home, ".fx"), { recursive: true });
+    mkdirSync(join(this.home, ".junket"), { recursive: true });
     mkdirSync(this.workspace, { recursive: true });
     writeFileSync(
-      join(this.home, ".fx", "settings.json"),
+      join(this.home, ".junket", "settings.json"),
       JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
     );
     this.gateway = helpers.startDynamicFakeGateway((body: string) => this.heldResponse(body));
@@ -355,7 +355,7 @@ class Run {
   }
 
   logPath(): string | null {
-    const store = join(this.home, ".fx", "sessions", "v2");
+    const store = join(this.home, ".junket", "sessions", "v2");
     if (!existsSync(store)) return null;
     const ids = readdirSync(store).filter((name) => !name.startsWith(".") && !name.startsWith("index"));
     if (ids.length === 0) return null;
@@ -422,11 +422,11 @@ class Run {
         HOME: this.home,
         AI_GATEWAY_API_KEY: "fake-resume-driver-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
+        JUNKET_SOUND: "0",
         NO_COLOR: "1",
-        FX_MODEL: this.helpers.FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+        JUNKET_MODEL: this.helpers.FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
       },
     });
     await this.session.waitForComposer(timeoutMs);

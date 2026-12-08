@@ -5812,13 +5812,13 @@ const TtySteeringCancelTest = struct {
             .{ .iterate = true, .follow_symlinks = false },
         ) };
         defer root.close();
-        var fx_dir = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".fx");
+        var fx_dir = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".junket");
         defer fx_dir.close();
         var sessions = try io_mod.openOrCreateVerifiedPrivateDir(&fx_dir, "sessions");
         defer sessions.close();
         var owner = try io_mod.openOrCreateVerifiedPrivateDir(&sessions, owner_session_id);
         defer owner.close();
-        const session_path = try std.Io.Dir.path.join(alloc, &.{ self.home, ".fx", "sessions", owner_session_id });
+        const session_path = try std.Io.Dir.path.join(alloc, &.{ self.home, ".junket", "sessions", owner_session_id });
         defer alloc.free(session_path);
         self.capability = try session_child_store.SessionChildCapability.initForTesting(
             alloc,
@@ -6504,7 +6504,7 @@ fn recordedShell(t: *TtySteeringCancelTest, session_id: []const u8) !RecordedShe
     const name = try t.alloc.print("record-{s}.json", .{session_id});
     defer t.alloc.free(name);
     const path = try std.Io.Dir.path.join(t.alloc, &.{
-        ".fx", "sessions", TtySteeringCancelTest.owner_session_id, "terminal", "state", name,
+        ".junket", "sessions", TtySteeringCancelTest.owner_session_id, "terminal", "state", name,
     });
     defer t.alloc.free(path);
     const bytes = try t.tmp.dir.readFileAlloc(std.testing.io, path, t.alloc, .limited(1024 * 1024));
@@ -7114,7 +7114,7 @@ test "captured shell run exports the chat and the agent of its call, not the ses
     const cwd = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(cwd);
 
-    const command = "printf 'ids=%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_AGENT-unset}\"";
+    const command = "printf 'ids=%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\"";
     const env = try commandEnvironment(alloc, .{ .allocator = alloc }, .clean);
     defer switch (env) {
         .clean => |path| alloc.free(path),

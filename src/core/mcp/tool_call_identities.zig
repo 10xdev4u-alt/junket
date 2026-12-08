@@ -216,11 +216,11 @@ test "a session record names the calls of the session fx has open, after a resum
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
-    // fx keeps `.fx` private, and resuming a session checks that.
-    const fx_dir = try std.Io.Dir.path.joinZ(alloc, &.{ home, ".fx" });
+    // fx keeps `.junket` private, and resuming a session checks that.
+    const fx_dir = try std.Io.Dir.path.joinZ(alloc, &.{ home, ".junket" });
     defer alloc.free(fx_dir);
     if (std.c.chmod(fx_dir.ptr, 0o700) != 0) return error.TestChmodFailed;
     var environ = std.process.Environ.Map.init(alloc);

@@ -1,6 +1,6 @@
 // Runs the built fx along tests/tla/subagent/QuietRelay.tla. The driver
 // plays main and every subagent through fx ask against a local gateway, with
-// FX_TEST_SHELL_QUIET_NOTICE_MS at 1.5 s. Each subagent runs a command that
+// JUNKET_TEST_SHELL_QUIET_NOTICE_MS at 1.5 s. Each subagent runs a command that
 // goes quiet once or twice and waits on it; main messages each subagent,
 // waits, and reads fx's notes, which start main's next turns. The driver
 // writes what it saw, each crossing, later notice, new output, close, and
@@ -10,9 +10,9 @@
 // quiet spells. Planted changes to an accepted walk must be rejected.
 //
 //   bun test ./tests/tla/drivers/subagent/quiet-relay.test.ts
-//   FX_TLA_QUIET_RACE=8     adds 8 walks where main closes a subagent at a random moment around its crossing
-//   FX_TLA_QUIET_STRESS=20  adds a walk where 20 subagents cross at once
-//   FX_TLA_BIN=<binary>     drives another build
+//   JUNKET_TLA_QUIET_RACE=8     adds 8 walks where main closes a subagent at a random moment around its crossing
+//   JUNKET_TLA_QUIET_STRESS=20  adds a walk where 20 subagents cross at once
+//   JUNKET_TLA_BIN=<binary>     drives another build
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -119,9 +119,9 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
   const root = mkdtempSync(join(dir, `${walk.name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const tracePath = join(root, "trace.log");
   const observations: Obs[] = [];
   const errors: string[] = [];
@@ -273,14 +273,14 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-quiet-relay-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: fakeModel,
-      FX_TEST_SHELL_QUIET_NOTICE_MS: String(QUIET_MS),
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "mailbox,shell",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: fakeModel,
+      JUNKET_TEST_SHELL_QUIET_NOTICE_MS: String(QUIET_MS),
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "mailbox,shell",
     }),
     stdin: "ignore",
     stdout: "pipe",
@@ -402,7 +402,7 @@ test("planted changes to an accepted walk are rejected", async () => {
   }
 }, 120_000);
 
-const races = Number(process.env.FX_TLA_QUIET_RACE ?? "0");
+const races = Number(process.env.JUNKET_TLA_QUIET_RACE ?? "0");
 test.skipIf(races === 0)(`${races} walks close a subagent around its crossing`, async () => {
   for (let round = 0; round < races; round += 1) {
     // The first message goes out at about 0 ms and the first 5 s wait ends
@@ -419,7 +419,7 @@ test.skipIf(races === 0)(`${races} walks close a subagent around its crossing`, 
   }
 }, 600_000);
 
-const stress = Number(process.env.FX_TLA_QUIET_STRESS ?? "0");
+const stress = Number(process.env.JUNKET_TLA_QUIET_STRESS ?? "0");
 test.skipIf(stress === 0)(`${stress} subagents cross at once and each gets one note`, async () => {
   const walk: Walk = {
     name: `stress-${stress}`,

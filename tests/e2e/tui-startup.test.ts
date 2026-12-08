@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
-  FX_BIN,
+  JUNKET_BIN,
   HAS_API_KEY,
   runFx,
 } from "../evals/eval-helpers";
@@ -118,8 +118,8 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
           },
           stderrPath,
           width: 100,
@@ -209,12 +209,12 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       const workspace = join(repository, "packages", "status-root");
       const headPath = join(repository, ".git", "HEAD");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(join(repository, ".git"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(headPath, "ref: refs/heads/initial-branch\n");
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         `${JSON.stringify({ status_line: { workspace: true }, fast_mode: false })}\n`,
       );
       writeFileSync(stderrPath, "");
@@ -226,11 +226,11 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
             // The narrow widths below leave room for this model's label, so
             // the test does not follow the built-in default's name.
-            FX_MODEL: "spacexai/grok-4.7",
+            JUNKET_MODEL: "spacexai/grok-4.7",
           },
           stderrPath,
           width: 100,
@@ -285,7 +285,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
 
-      const version = execFileSync(FX_BIN, ["--version"], { encoding: "utf8" }).trim();
+      const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
       const banner = `𝒇x v${version} · Run /help for commands`;
 
       try {
@@ -344,7 +344,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       const tapePath = join(root, "session.fxtape");
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
-      const version = execFileSync(FX_BIN, ["--version"], { encoding: "utf8" }).trim();
+      const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
       const banner = `𝒇x v${version} · Run /help for commands`;
 
       try {
@@ -352,9 +352,9 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_RECORD: tapePath,
-            FX_RECORD_INPUT: "1",
-            FX_DEBUG_RECORD_SILENT_BANNER: "1",
+            JUNKET_RECORD: tapePath,
+            JUNKET_RECORD_INPUT: "1",
+            JUNKET_DEBUG_RECORD_SILENT_BANNER: "1",
           },
           stderrPath,
           width: 80,
@@ -380,7 +380,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
         expect(priorNotice).not.toContain("Commands 1");
         expect(priorNotice).not.toContain("run /login ·");
         expect(await session.capturePane()).not.toContain("* allowlist:");
-        const replay = JSON.parse(execFileSync(FX_BIN, ["replay", tapePath, "--json"], { encoding: "utf8" }));
+        const replay = JSON.parse(execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], { encoding: "utf8" }));
         expect(replay.frame_count).toBeGreaterThan(0);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
@@ -403,7 +403,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
       const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("FIXTURE_REPLY_OK"));
-      const version = execFileSync(FX_BIN, ["--version"], { encoding: "utf8" }).trim();
+      const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
       const banner = `𝒇x v${version} · Run /help for commands`;
 
       try {
@@ -413,10 +413,10 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: "new-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
           width: 100,
@@ -461,16 +461,16 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
 
       try {
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} "fix the launch prompt fixture"`,
+          cmd: `${shellQuote(JUNKET_BIN)} "fix the launch prompt fixture"`,
           cwd: root,
           env: {
             HOME: home,
             AI_GATEWAY_API_KEY: "launch-prompt-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
           width: 100,
@@ -514,16 +514,16 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "continue-prompt-fixture-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       };
 
       try {
         writeFileSync(stderrPath, "");
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} "first launch fixture prompt"`,
+          cmd: `${shellQuote(JUNKET_BIN)} "first launch fixture prompt"`,
           cwd: root,
           env,
           stderrPath,
@@ -539,7 +539,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
         expect(readFileSync(stderrPath, "utf8")).toBe("");
 
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} -c "second launch fixture prompt"`,
+          cmd: `${shellQuote(JUNKET_BIN)} -c "second launch fixture prompt"`,
           cwd: root,
           env,
           stderrPath,
@@ -578,7 +578,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       const tapePath = join(root, "resize.fxtape");
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
-      const version = execFileSync(FX_BIN, ["--version"], { encoding: "utf8" }).trim();
+      const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
       const banner = `𝒇x v${version} · Run /help for commands`;
 
       try {
@@ -586,9 +586,9 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_RECORD: tapePath,
-            FX_RECORD_INPUT: "1",
-            FX_DEBUG_RECORD_SILENT_BANNER: "1",
+            JUNKET_RECORD: tapePath,
+            JUNKET_RECORD_INPUT: "1",
+            JUNKET_DEBUG_RECORD_SILENT_BANNER: "1",
           },
           stderrPath,
           width: 80,
@@ -631,7 +631,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
         await session.sendText("/allowlist");
         await session.waitForPane((pane) => pane.includes("* allowlist: effective persistent allow rules") && hasEmptyComposer(pane), 5_000);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
-        const replay = JSON.parse(execFileSync(FX_BIN, ["replay", tapePath, "--json"], { encoding: "utf8" }));
+        const replay = JSON.parse(execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], { encoding: "utf8" }));
         expect(replay.frame_count).toBeGreaterThan(0);
       } finally {
         if (session) {
@@ -657,7 +657,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       try {
         session = await TmuxSession.create({
           cwd: root,
-          env: { HOME: home, FX_TRACE_LOG: tracePath },
+          env: { HOME: home, JUNKET_TRACE_LOG: tracePath },
           stderrPath,
           width: 80,
           height: 18,
@@ -699,7 +699,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-startup-")));
       const home = join(root, "home");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
 
       let requests = 0;
       // The server never answers; its stop below also ends the replies it holds.
@@ -714,7 +714,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
         })(), "test ended"),
       });
       writeFileSync(
-        join(home, ".fx", "mcp.json"),
+        join(home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
             pending: {
@@ -762,12 +762,12 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-store-busy-")));
       const home = join(root, "home");
-      const store = join(home, ".fx", "mcp-credentials");
+      const store = join(home, ".junket", "mcp-credentials");
       mkdirSync(store, { recursive: true, mode: 0o700 });
       const lock = join(store, "credentials-v3.lock");
       writeFileSync(lock, "", { mode: 0o600 });
       writeFileSync(
-        join(home, ".fx", "mcp.json"),
+        join(home, ".junket", "mcp.json"),
         JSON.stringify({ mcp: { remote: { type: "http", url: "http://127.0.0.1:9/mcp", enabled: true } } }),
       );
       const tracePath = join(root, "trace.log");
@@ -782,7 +782,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
         expect(new TextDecoder().decode(value)).toBe("held\n");
         session = await TmuxSession.create({
           cwd: root,
-          env: { HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_TRACE_LOG: tracePath },
+          env: { HOME: home, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TRACE_LOG: tracePath },
         });
         await session.waitForComposer(10_000);
         let trace = "";
@@ -817,12 +817,12 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-menu-busy-")));
       const home = join(root, "home");
-      const store = join(home, ".fx", "mcp-credentials");
+      const store = join(home, ".junket", "mcp-credentials");
       mkdirSync(store, { recursive: true, mode: 0o700 });
       const lock = join(store, "credentials-v3.lock");
       writeFileSync(lock, "", { mode: 0o600 });
       writeFileSync(
-        join(home, ".fx", "mcp.json"),
+        join(home, ".junket", "mcp.json"),
         JSON.stringify({ mcp: { remote: { type: "http", url: "http://127.0.0.1:9/mcp", enabled: true } } }),
       );
       const tracePath = join(root, "trace.log");
@@ -837,7 +837,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
         expect(new TextDecoder().decode(value)).toBe("held\n");
         session = await TmuxSession.create({
           cwd: root,
-          env: { HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_TRACE_LOG: tracePath },
+          env: { HOME: home, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TRACE_LOG: tracePath },
         });
         await session.waitForComposer(10_000);
         expect(loaded()).toBe(false);
@@ -879,8 +879,8 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
             NO_COLOR: noColor,
           },
         });
@@ -905,7 +905,7 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
       // The session needs cursor movement, which a dumb terminal lacks.
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-dumb-term-")));
       session = await TmuxSession.create({
-        env: { HOME: home, FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", TERM: "dumb" },
+        env: { HOME: home, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", TERM: "dumb" },
         remainOnExit: true,
       });
       // The pane's wrapper records fx's exit status as fx exits; tmux can mark
@@ -930,20 +930,20 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
       const home = join(root, "home");
       const stderrPath = join(root, "stderr.log");
       const tracePath = join(root, "trace.log");
-      mkdirSync(join(home, ".fx", "sessions"), { recursive: true });
-      writeFileSync(join(home, ".fx", "sessions", "v2"), "not a folder\n");
+      mkdirSync(join(home, ".junket", "sessions"), { recursive: true });
+      writeFileSync(join(home, ".junket", "sessions", "v2"), "not a folder\n");
       writeFileSync(stderrPath, "");
-      const quotedFx = shellQuote(FX_BIN);
+      const quotedFx = shellQuote(JUNKET_BIN);
 
       try {
         session = await TmuxSession.create({
           cmd: `${quotedFx} --resume 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b`,
           env: {
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "core",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "core",
           },
           stderrPath,
           remainOnExit: true,
@@ -981,7 +981,7 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
       mkdirSync(home, { recursive: true });
       writeFileSync(
         limited,
-        `#!/bin/sh\ntrap '' XFSZ\nLLVM_PROFILE_FILE=${shellQuote(join(root, "limited-%p.profraw"))}\nexport LLVM_PROFILE_FILE\nulimit -f 0\nexec ${shellQuote(FX_BIN)}\n`,
+        `#!/bin/sh\ntrap '' XFSZ\nLLVM_PROFILE_FILE=${shellQuote(join(root, "limited-%p.profraw"))}\nexport LLVM_PROFILE_FILE\nulimit -f 0\nexec ${shellQuote(JUNKET_BIN)}\n`,
         { mode: 0o700 },
       );
 
@@ -991,9 +991,9 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_DEBUG_RECORD: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DEBUG_RECORD: "1",
           },
           remainOnExit: true,
         });
@@ -1031,10 +1031,10 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_DEBUG_RECORD: "1",
-            FX_RECORD: join(locked, "tape.fxtape"),
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DEBUG_RECORD: "1",
+            JUNKET_RECORD: join(locked, "tape.fxtape"),
           },
           stderrPath,
           remainOnExit: true,
@@ -1075,10 +1075,10 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           cwd: root,
           env: {
             HOME: home,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_DEBUG_RECORD: "1",
-            FX_RECORD: tape,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DEBUG_RECORD: "1",
+            JUNKET_RECORD: tape,
           },
           stderrPath,
           remainOnExit: true,
@@ -1112,11 +1112,11 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
         VERCEL_OIDC_TOKEN: undefined,
         GEMINI_API_KEY: "gemini-key-that-does-nothing",
         HOME: home,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "0",
       };
       try {
-        session = await TmuxSession.create({ env: { ...base, USER: "fx-e2e-google-off", FX_NO_OPEN_BROWSER: "1" } });
+        session = await TmuxSession.create({ env: { ...base, USER: "fx-e2e-google-off", JUNKET_NO_OPEN_BROWSER: "1" } });
         const initial = await session.waitForText("Welcome to fx", TIMEOUT);
         const choiceRows = initial
           .split("\n")
@@ -1152,15 +1152,15 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
     async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-direct-setup-")));
       // Google ships dark; this profile turns it on (`src/core/config/experiments.zig`).
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { google: true } }), { mode: 0o600 });
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { google: true } }), { mode: 0o600 });
       session = await TmuxSession.create({
         env: {
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
           HOME: home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "0",
         },
       });
 
@@ -1201,16 +1201,16 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
     async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-login-onboarding-")));
       // Google ships dark; this profile turns it on (`src/core/config/experiments.zig`).
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { google: true } }), { mode: 0o600 });
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { google: true } }), { mode: 0o600 });
       const env = {
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
         HOME: home,
         USER: "fx-e2e-login-onboarding",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_NO_OPEN_BROWSER: "1",
-        FX_TEST_SKIP_ONBOARDING: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_NO_OPEN_BROWSER: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "0",
       };
 
       session = await TmuxSession.create({ env });
@@ -1261,13 +1261,13 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
   ): Promise<{ pane: string; escapes: string; stderrPath: string }> {
     const home = join(root, "home");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx", "themes"), { recursive: true });
+    mkdirSync(join(home, ".junket", "themes"), { recursive: true });
     for (const [file, contents] of Object.entries(themeFiles)) {
-      writeFileSync(join(home, ".fx", "themes", file), JSON.stringify(contents));
+      writeFileSync(join(home, ".junket", "themes", file), JSON.stringify(contents));
     }
     if (options.settingsTheme) {
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ theme: options.settingsTheme }),
       );
     }
@@ -1279,9 +1279,9 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_THEME: options.fxTheme,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_THEME: options.fxTheme,
         COLORFGBG: options.colorFgBg,
         COLORTERM: undefined,
         TERM_PROGRAM: "Apple_Terminal",
@@ -1296,14 +1296,14 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
   }
 
   test(
-    "FX_THEME loads a VS Code theme file from ~/.fx/themes",
+    "JUNKET_THEME loads a VS Code theme file from ~/.junket/themes",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-")));
       const home = join(root, "home");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx", "themes"), { recursive: true });
+      mkdirSync(join(home, ".junket", "themes"), { recursive: true });
       writeFileSync(
-        join(home, ".fx", "themes", "e2e-accent.json"),
+        join(home, ".junket", "themes", "e2e-accent.json"),
         JSON.stringify({
           name: "E2E Accent",
           colors: { "editor.foreground": "#FF0000" },
@@ -1318,9 +1318,9 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_THEME: "e2e-accent",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_THEME: "e2e-accent",
             COLORFGBG: "15;0",
             COLORTERM: undefined,
             TERM_PROGRAM: "Apple_Terminal",
@@ -1437,7 +1437,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
   );
 
   test(
-    "settings.json theme applies without FX_THEME",
+    "settings.json theme applies without JUNKET_THEME",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-settings-")));
       try {
@@ -1446,7 +1446,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
           {
             "e2e-accent.json": { name: "E2E Accent", type: "dark", colors: { hint: "#FF0000" } },
           },
-          { settingsTheme: "e2e-accent", colorFgBg: "15;0" }, // dark terminal, no FX_THEME
+          { settingsTheme: "e2e-accent", colorFgBg: "15;0" }, // dark terminal, no JUNKET_THEME
         );
         expect(pane).toContain("Run /help for commands");
         // The configured theme's hint (#FF0000 -> xterm-256 196) applies.
@@ -1464,7 +1464,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
   );
 
   test(
-    "FX_THEME wins over the settings.json theme",
+    "JUNKET_THEME wins over the settings.json theme",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-precedence-")));
       try {
@@ -1518,17 +1518,17 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         "theme: settings.json names geist-from-a-newer-build, which this fx doesn't have, so fx uses its own colors · pick one with /theme, or run fx config set theme fx",
     },
     {
-      name: "an FX_THEME this fx does not have says so once and keeps fx's own colors",
+      name: "an JUNKET_THEME this fx does not have says so once and keeps fx's own colors",
       options: { fxTheme: "typo-theme", settingsTheme: "fx" },
       expected:
-        "theme: FX_THEME names typo-theme, which this fx doesn't have, so fx uses its own colors · unset FX_THEME, or set it to a theme /theme lists",
+        "theme: JUNKET_THEME names typo-theme, which this fx doesn't have, so fx uses its own colors · unset JUNKET_THEME, or set it to a theme /theme lists",
     },
     {
       name: "a settings.json theme whose file is broken names the file and why, and keeps fx's own colors",
       options: { settingsTheme: "mine" },
       brokenFile: "mine.json",
       expected:
-        "theme: settings.json names mine, but ~/.fx/themes/mine.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme",
+        "theme: settings.json names mine, but ~/.junket/themes/mine.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme",
     },
   ]) {
     test(
@@ -1537,8 +1537,8 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-fallback-")));
         try {
           if (scenario.brokenFile) {
-            mkdirSync(join(root, "home", ".fx", "themes"), { recursive: true });
-            writeFileSync(join(root, "home", ".fx", "themes", scenario.brokenFile), '{ "type": "dark", "colors": ');
+            mkdirSync(join(root, "home", ".junket", "themes"), { recursive: true });
+            writeFileSync(join(root, "home", ".junket", "themes", scenario.brokenFile), '{ "type": "dark", "colors": ');
           }
           await expectThemeFallbackNotice(root, scenario.options, scenario.expected);
         } finally {
@@ -1559,12 +1559,12 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-shown-")));
       const flat = (text: string) => text.replace(/\s+/g, "");
       try {
-        mkdirSync(join(root, "home", ".fx", "themes"), { recursive: true });
-        writeFileSync(join(root, "home", ".fx", "themes", "half.json"), '{ "type": "dark", "colors": ');
+        mkdirSync(join(root, "home", ".junket", "themes"), { recursive: true });
+        writeFileSync(join(root, "home", ".junket", "themes", "half.json"), '{ "type": "dark", "colors": ');
         const { stderrPath } = await startThemedSession(root, {}, { settingsTheme: "nope", colorFgBg: "15;0" });
         await session!.waitForPane((pane) => flat(pane).includes(flat("settings.json names nope, which this fx doesn't have")), 8_000);
         await session!.sendText("/theme half");
-        const refused = "~/.fx/themes/half.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme";
+        const refused = "~/.junket/themes/half.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme";
         const pane = await session!.waitForPane((current) => flat(current).includes(flat(refused)), 8_000);
         expect(flat(pane)).not.toContain(flat("fx keeps nope"));
         expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -1581,7 +1581,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
 
   for (const scenario of [
     { name: "theme off in settings.json starts in the terminal's own colors", options: { settingsTheme: "off" } },
-    { name: "FX_THEME=off wins over a settings.json theme", options: { fxTheme: "off", settingsTheme: "geist" } },
+    { name: "JUNKET_THEME=off wins over a settings.json theme", options: { fxTheme: "off", settingsTheme: "geist" } },
   ]) {
     test(
       scenario.name,
@@ -1611,16 +1611,16 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-live-")));
       const home = join(root, "home");
-      const settingsPath = join(home, ".fx", "settings.json");
-      const minePath = join(home, ".fx", "themes", "mine.json");
+      const settingsPath = join(home, ".junket", "settings.json");
+      const minePath = join(home, ".junket", "themes", "mine.json");
       // Wrapping can break a line after a slash, with no space to keep.
       const flat = (text: string) => text.replace(/\s+/g, "");
       const env = {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_THEME: undefined,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_THEME: undefined,
       };
       const waitForEscapes = async (check: (escapes: string) => boolean) => {
         const deadline = Date.now() + 8_000;
@@ -1670,7 +1670,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         // An edit that breaks it keeps its colors and says why.
         writeFileSync(minePath, '{ "type": "dark", "colors": ');
         await session!.waitForPane(
-          (pane) => flat(pane).includes(flat("~/.fx/themes/mine.json is not valid JSON, so fx keeps mine's colors · fix the file, or pick another with /theme")),
+          (pane) => flat(pane).includes(flat("~/.junket/themes/mine.json is not valid JSON, so fx keeps mine's colors · fix the file, or pick another with /theme")),
           8_000,
         );
         expect(await session!.capturePaneEscapes()).toContain("38;5;74");
@@ -1736,7 +1736,7 @@ describe.skipIf(SKIP_TMUX)("tui: theme notifications", () => {
       const home = join(root, "home");
       const stderrPath = join(root, "stderr.log");
       const capturePath = join(root, "pane-output.bin");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       writeFileSync(stderrPath, "");
       writeFileSync(capturePath, "");
       try {
@@ -1751,16 +1751,16 @@ describe.skipIf(SKIP_TMUX)("tui: theme notifications", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_THEME: undefined,
-            FX_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_THEME: undefined,
+            JUNKET_SOUND: "0",
             PS1: "THEME_SHELL> ",
           },
         });
         await session.waitForText("THEME_SHELL>", TIMEOUT);
         session.startPaneOutputCapture(capturePath);
-        await session.sendText(`${shellQuote(FX_BIN)} 2>${shellQuote(stderrPath)}`);
+        await session.sendText(`${shellQuote(JUNKET_BIN)} 2>${shellQuote(stderrPath)}`);
         await session.waitForComposer(10_000);
 
         // The suspend restore turns theme notifications off, so the terminal
@@ -1806,16 +1806,16 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const profilePidPath = join(repo, "profile-mcp.pid");
       const profileWireLogPath = join(repo, "profile-mcp-wire.jsonl");
       const projectPidPath = join(repo, "project-mcp.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      mkdirSync(join(repo, ".fx", "skills", "hello"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      mkdirSync(join(repo, ".junket", "skills", "hello"), { recursive: true });
       execFileSync("git", ["init"], { cwd: repo, stdio: "pipe" });
       writeFileSync(join(repo, "AGENTS.md"), "# Project instructions\n");
       writeFileSync(
-        join(repo, ".fx", "skills", "hello", "SKILL.md"),
+        join(repo, ".junket", "skills", "hello", "SKILL.md"),
         "---\nname: hello\ndescription: Says hello\n---\nSay hello.\n",
       );
       writeFileSync(
-        join(home, ".fx", "mcp.json"),
+        join(home, ".junket", "mcp.json"),
         `${JSON.stringify({
           mcp: {
             profile: {
@@ -1823,9 +1823,9 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
               command: [process.execPath, MODERN_FIXTURE],
               enabled: true,
               environment: {
-                FX_MCP_WIRE_LOG: profileWireLogPath,
-                FX_MCP_PID_PATH: profilePidPath,
-                FX_MCP_MODE: "normal",
+                JUNKET_MCP_WIRE_LOG: profileWireLogPath,
+                JUNKET_MCP_PID_PATH: profilePidPath,
+                JUNKET_MCP_MODE: "normal",
               },
             },
           },
@@ -1838,7 +1838,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
             project: {
               command: process.execPath,
               args: [MODERN_FIXTURE],
-              env: { FX_MCP_PID_PATH: projectPidPath, FX_MCP_MODE: "normal" },
+              env: { JUNKET_MCP_PID_PATH: projectPidPath, JUNKET_MCP_MODE: "normal" },
             },
           },
         })}\n`,
@@ -1846,7 +1846,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       writeFileSync(stderrPath, "");
       const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("NEW_FOLDER_OK"));
       gatewayToStop = gateway;
-      const quotedFx = shellQuote(FX_BIN);
+      const quotedFx = shellQuote(JUNKET_BIN);
 
       try {
         session = await TmuxSession.create({
@@ -1856,12 +1856,12 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
             HOME: home,
             AI_GATEWAY_API_KEY: "new-folder-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
           width: 100,
@@ -1910,8 +1910,8 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
           },
           stderrPath,
           width: 100,
@@ -1952,9 +1952,9 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
             command: process.execPath,
             args: [MODERN_FIXTURE],
             env: {
-              FX_MCP_PID_PATH: pidPath,
-              FX_MCP_WIRE_LOG: wireLogPath,
-              FX_MCP_MODE: "normal",
+              JUNKET_MCP_PID_PATH: pidPath,
+              JUNKET_MCP_WIRE_LOG: wireLogPath,
+              JUNKET_MCP_MODE: "normal",
             },
           },
         },
@@ -1969,8 +1969,8 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
       },
       stderrPath,
       width: 120,
@@ -2000,8 +2000,8 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const restartStderrPath = join(root, "restart-stderr.log");
       const pidPath = join(repo, "project-mcp.pid");
       const wireLogPath = join(repo, "project-mcp-wire.jsonl");
-      const settingsPath = join(home, ".fx", "settings.json");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      const settingsPath = join(home, ".junket", "settings.json");
+      mkdirSync(join(home, ".junket"), { recursive: true });
       writeTrustRepo(repo, pidPath, wireLogPath);
       const repoKey = realpathSync(repo);
       writeFileSync(stderrPath, "");
@@ -2054,7 +2054,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const home = realpathSync(createIsolatedTestHome());
       const repo = join(root, "repo");
       const stderrPath = join(root, "stderr.log");
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       mkdirSync(repo);
       execFileSync("git", ["init"], { cwd: repo, stdio: "pipe" });
       const repoKey = realpathSync(repo);
@@ -2095,8 +2095,8 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const stderrPath = join(root, "stderr.log");
       const pidPath = join(repo, "project-mcp.pid");
       const wireLogPath = join(repo, "project-mcp-wire.jsonl");
-      const settingsPath = join(home, ".fx", "settings.json");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      const settingsPath = join(home, ".junket", "settings.json");
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(repo);
       execFileSync("git", ["init"], { cwd: repo, stdio: "pipe" });
       const repoKey = realpathSync(repo);
@@ -2136,8 +2136,8 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const stderrPath = join(root, "stderr.log");
       const pidPath = join(repo, "project-mcp.pid");
       const wireLogPath = join(repo, "project-mcp-wire.jsonl");
-      const settingsPath = join(home, ".fx", "settings.json");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      const settingsPath = join(home, ".junket", "settings.json");
+      mkdirSync(join(home, ".junket"), { recursive: true });
       writeTrustRepo(repo, pidPath, wireLogPath);
       const repoKey = realpathSync(repo);
       writeFileSync(stderrPath, "");
@@ -2176,17 +2176,17 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const keepWireLogPath = join(repo, "keep-mcp-wire.jsonl");
       const nopePidPath = join(repo, "nope-mcp.pid");
       const nopeWireLogPath = join(repo, "nope-mcp-wire.jsonl");
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       const projectServer = (pidPath: string, wireLogPath: string) => ({
         command: process.execPath,
         args: [MODERN_FIXTURE],
         env: {
-          FX_MCP_PID_PATH: pidPath,
-          FX_MCP_WIRE_LOG: wireLogPath,
-          FX_MCP_MODE: "normal",
+          JUNKET_MCP_PID_PATH: pidPath,
+          JUNKET_MCP_WIRE_LOG: wireLogPath,
+          JUNKET_MCP_MODE: "normal",
         },
       });
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(repo);
       execFileSync("git", ["init"], { cwd: repo, stdio: "pipe" });
       writeFileSync(
@@ -2236,13 +2236,13 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-trust-special-")));
       const home = realpathSync(createIsolatedTestHome());
       const stderrPath = join(root, "stderr.log");
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
       const refusal = "fx doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       writeFileSync(stderrPath, "");
 
       try {
-        for (const folder of [realpathSync(dirname(home)), realpathSync(join(home, ".fx"))]) {
+        for (const folder of [realpathSync(dirname(home)), realpathSync(join(home, ".junket"))]) {
           session = await startTrustSession(folder, home, stderrPath);
           await session.waitForComposer(15_000);
           await session.sendText("/trust");
@@ -2274,7 +2274,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const home = realpathSync(createIsolatedTestHome());
       const repo = join(root, "repo");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       writeTrustRepo(repo, join(repo, "project-mcp.pid"), join(repo, "project-mcp-wire.jsonl"));
       writeFileSync(stderrPath, "");
 

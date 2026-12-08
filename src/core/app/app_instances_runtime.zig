@@ -106,7 +106,7 @@ pub const Seed = struct {
 
     /// What `/launch` shows an instance would start with besides its
     /// profile, as `launchWith` applies the seed: `--model`, `--provider`,
-    /// or `FX_MODEL` pins the model as `initializePersistence` does, and
+    /// or `JUNKET_MODEL` pins the model as `initializePersistence` does, and
     /// `--effort` wins over the profile's. Borrows the seed's slices.
     pub fn launchDefaults(self: *const Seed) app_profile_runtime.LaunchCompletion.Defaults {
         return .{
@@ -190,9 +190,9 @@ pub const State = struct {
 };
 
 /// How many instances the E2E test hook asks startup to open, or 1. The
-/// hook is `FX_TEST_INSTANCES`, like the other `FX_TEST_*` test overrides.
+/// hook is `JUNKET_TEST_INSTANCES`, like the other `JUNKET_TEST_*` test overrides.
 pub fn testHookCount() usize {
-    const raw = io_mod.getenv("FX_TEST_INSTANCES") orelse return 1;
+    const raw = io_mod.getenv("JUNKET_TEST_INSTANCES") orelse return 1;
     const count = std.fmt.parseUnsigned(usize, std.mem.trim(u8, raw, " \t\r\n"), 10) catch return 1;
     return @max(count, 1);
 }
@@ -209,14 +209,14 @@ fn failureText(err: anyerror) []const u8 {
         error.ThreadQuotaExceeded,
         error.LockedMemoryLimitExceeded,
         => "the system won't start another thread; close an instance and try again",
-        else => "something unexpected went wrong; run fx with FX_TRACE=1 to log why",
+        else => "something unexpected went wrong; run fx with JUNKET_TRACE=1 to log why",
     };
 }
 
 test "instance failures read as sentences, not error names" {
     try std.testing.expectEqualStrings("its saved session is gone", failureText(error.SessionNotFound));
     try std.testing.expect(std.mem.find(u8, failureText(error.SessionBusy), "another fx") != null);
-    try std.testing.expect(std.mem.find(u8, failureText(error.Unexpected), "FX_TRACE=1") != null);
+    try std.testing.expect(std.mem.find(u8, failureText(error.Unexpected), "JUNKET_TRACE=1") != null);
     try std.testing.expect(std.mem.find(u8, failureText(error.ThreadQuotaExceeded), "Thread") == null);
 }
 
@@ -299,7 +299,7 @@ pub fn Runtime(comptime App: type) type {
                 try SessionRuntime.beginInstanceSession(app, agent);
                 SessionRuntime.enableSessionStores(app, agent);
                 // A fresh session starts in its profile's model; `--model`,
-                // `--provider`, or `FX_MODEL` still wins for this run.
+                // `--provider`, or `JUNKET_MODEL` still wins for this run.
                 try SessionRuntime.applyProcessModelOverride(app, agent);
             }
             try AgentsRuntime.nameInstance(app, child, SessionRuntime.activeSessionId(agent));

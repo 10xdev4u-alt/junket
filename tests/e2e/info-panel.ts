@@ -1,6 +1,6 @@
 // What a read-only footer panel showed, `/status` or `/permissions`, read
 // back through fx's own virtual terminal. A test records the terminal with
-// `FX_RECORD` and `FX_RECORD_INPUT=1`; `fx replay --frames-dir` feeds that
+// `JUNKET_RECORD` and `JUNKET_RECORD_INPUT=1`; `fx replay --frames-dir` feeds that
 // tape to the vt_emulator engine (`src/core/terminal/engine.zig`) and writes
 // the grid after every frame. Each time the tape's input submitted the
 // command, it is matched to the panel fx painted before the next keystroke,
@@ -122,7 +122,7 @@ export function holdsKeystroke(input: string): boolean {
 export function replayGrids(fxBin: string, tapePath: string, framesRoot: string): Map<number, string[]> {
   execFileSync(fxBin, ["replay", tapePath, "--frames-dir", framesRoot], {
     stdio: "pipe",
-    env: fxChildEnv({ FX_SOUND: "0" }),
+    env: fxChildEnv({ JUNKET_SOUND: "0" }),
   });
   const grids = new Map<number, string[]>();
   for (const frame of frames(tapePath)) {

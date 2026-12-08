@@ -12,8 +12,8 @@
 // replays the walk through the model with one write at a time
 // (SessionWriteTrace.tla). Planted changes to a kept walk must be rejected.
 //
-//   FX_TLA_WRITE_STRESS  subagents in the stress walk (default 12)
-//   FX_TLA_REPEAT        how many times each walk runs (default 1)
+//   JUNKET_TLA_WRITE_STRESS  subagents in the stress walk (default 12)
+//   JUNKET_TLA_REPEAT        how many times each walk runs (default 1)
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -140,7 +140,7 @@ function withoutContextUpdates(text: string): string {
 }
 
 function mainLog(home: string): string {
-  const root = join(home, ".fx", "sessions", "v2");
+  const root = join(home, ".junket", "sessions", "v2");
   if (!existsSync(root)) return "";
   for (const id of readdirSync(root)) {
     const path = join(root, id, "log.jsonl");
@@ -163,9 +163,9 @@ async function runWalk(walk: Walk, dir: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-session-write-${walk.label}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(join(workspace, "notes.txt"), "WRITE_WALK_SENTINEL\n");
   const heldMarker = join(root, "write-held");
   const release = join(root, "write-release");
@@ -215,12 +215,12 @@ async function runWalk(walk: Walk, dir: string) {
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "synthetic-session-write",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: MODEL,
-      FX_TEST_SESSION_WRITE_HELD: heldMarker,
-      FX_TEST_SESSION_WRITE_RELEASE: release,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: MODEL,
+      JUNKET_TEST_SESSION_WRITE_HELD: heldMarker,
+      JUNKET_TEST_SESSION_WRITE_RELEASE: release,
     }),
     stdout: "pipe",
     stderr: "pipe",
@@ -300,7 +300,7 @@ async function runWalk(walk: Walk, dir: string) {
   }
 }
 
-const stressChildren = Number(process.env.FX_TLA_WRITE_STRESS ?? "12");
+const stressChildren = Number(process.env.JUNKET_TLA_WRITE_STRESS ?? "12");
 const walks: Walk[] = [
   { label: "before", children: 1, when: "before", order: "first" },
   { label: "compacting-two", children: 2, when: "compacting", order: "first" },

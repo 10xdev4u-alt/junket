@@ -1,6 +1,6 @@
 // Credentials: real `fx mcp list --json`, `fx mcp logout` and `fx mcp login`
-// runs against a scratch HOME (FX_DISABLE_KEYCHAIN=1, so the file backend),
-// each command's effect on ~/.fx/mcp-credentials read back, and the trace
+// runs against a scratch HOME (JUNKET_DISABLE_KEYCHAIN=1, so the file backend),
+// each command's effect on ~/.junket/mcp-credentials read back, and the trace
 // checked against Credentials.tla through CredentialsTrace.tla. No server is
 // contacted: list never connects, these logins have no revocation endpoint,
 // and a login on an unreadable store stops before it opens a listener.
@@ -12,7 +12,7 @@ import { fixture, fxEnv, observeStores, runFx, save, v1Entry, v1Path, storePath,
 import { checkTrace, type TraceRecord } from "./trace";
 
 const URL = "http://127.0.0.1:9/mcp";
-const UNREADABLE = "fx can't read the saved MCP sign-ins in ~/.fx/mcp-credentials/credentials-v3.json. A newer fx saved them, or they're damaged; fix or delete them, then try again.\n";
+const UNREADABLE = "fx can't read the saved MCP sign-ins in ~/.junket/mcp-credentials/credentials-v3.json. A newer fx saved them, or they're damaged; fix or delete them, then try again.\n";
 
 function setup(name: string) {
   const f = fixture(artifacts, name);
@@ -54,7 +54,7 @@ const CREDENTIAL = JSON.stringify({ access: "kept-by-newer-fx", refresh: "r", ex
 
 /** fx's MCP credential store holding web's login, as `version` (this fx reads 1 and 2, and writes 2). */
 function writeStore(f: Fixture, version = 1) {
-  mkdirSync(join(f.home, ".fx", "mcp-credentials"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(f.home, ".junket", "mcp-credentials"), { recursive: true, mode: 0o700 });
   writeFileSync(storePath(f), JSON.stringify({ version, servers: [{ name: "web", url: URL, credential: CREDENTIAL }] }), { mode: 0o600 });
 }
 

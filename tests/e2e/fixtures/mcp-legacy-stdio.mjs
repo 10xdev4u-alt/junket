@@ -1,22 +1,22 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
-const wireLogPath = process.env.FX_MCP_WIRE_LOG;
-const pidPath = process.env.FX_MCP_PID_PATH;
-const resultText = process.env.FX_MCP_RESULT_TEXT ?? "LEGACY_MCP_TOOL_RESULT";
-const mode = process.env.FX_MCP_MODE ?? "normal";
-const invalidationReleasePath = process.env.FX_MCP_INVALIDATION_RELEASE_PATH;
+const wireLogPath = process.env.JUNKET_MCP_WIRE_LOG;
+const pidPath = process.env.JUNKET_MCP_PID_PATH;
+const resultText = process.env.JUNKET_MCP_RESULT_TEXT ?? "LEGACY_MCP_TOOL_RESULT";
+const mode = process.env.JUNKET_MCP_MODE ?? "normal";
+const invalidationReleasePath = process.env.JUNKET_MCP_INVALIDATION_RELEASE_PATH;
 // By default an old server that never heard of server/discover, at the
 // oldest version fx speaks.
-const legacyVersion = process.env.FX_MCP_LEGACY_VERSION ?? "2025-03-26";
-const discoveryVersions = process.env.FX_MCP_LEGACY_DISCOVERY_VERSIONS?.split(",");
-const discoveryMethodNotFound = process.env.FX_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND === "1";
-const discoveryInvalidParams = process.env.FX_MCP_LEGACY_DISCOVERY_INVALID_PARAMS === "1";
-const rejectNewerInitialize = process.env.FX_MCP_LEGACY_REJECT_NEWER_INITIALIZE === "1";
-const draft7Pattern = process.env.FX_MCP_DRAFT7_PATTERN;
-const rawFormSchema = process.env.FX_MCP_RAW_FORM_SCHEMA;
+const legacyVersion = process.env.JUNKET_MCP_LEGACY_VERSION ?? "2025-03-26";
+const discoveryVersions = process.env.JUNKET_MCP_LEGACY_DISCOVERY_VERSIONS?.split(",");
+const discoveryMethodNotFound = process.env.JUNKET_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND === "1";
+const discoveryInvalidParams = process.env.JUNKET_MCP_LEGACY_DISCOVERY_INVALID_PARAMS === "1";
+const rejectNewerInitialize = process.env.JUNKET_MCP_LEGACY_REJECT_NEWER_INITIALIZE === "1";
+const draft7Pattern = process.env.JUNKET_MCP_DRAFT7_PATTERN;
+const rawFormSchema = process.env.JUNKET_MCP_RAW_FORM_SCHEMA;
 const rawFormSchemaMark = "raw-form-schema-mark";
-const elicitationUrl = process.env.FX_MCP_ELICITATION_URL ?? "https://example.test/authorize";
-const urlRequiredOperation = process.env.FX_MCP_URL_REQUIRED_OPERATION ?? "tools";
+const elicitationUrl = process.env.JUNKET_MCP_ELICITATION_URL ?? "https://example.test/authorize";
+const urlRequiredOperation = process.env.JUNKET_MCP_URL_REQUIRED_OPERATION ?? "tools";
 let buffer = Buffer.alloc(0);
 let messageCount = 0;
 // `initialize` is the first message, or the second after a discovery probe.
@@ -24,7 +24,7 @@ let sawDiscovery = false;
 let toolsListCalls = 0;
 let currentToolName = "echo";
 let pendingToolCall = null;
-// FX_MCP_MODE=ping_before_initialize: the initialize answer, held until the
+// JUNKET_MCP_MODE=ping_before_initialize: the initialize answer, held until the
 // client answers this server's ping, as a server that blocks on it would.
 let pendingInitialize = null;
 let urlRequiredSent = false;
@@ -51,9 +51,9 @@ if (startupFailure) {
   else setTimeout(fail, 400);
 }
 
-// FX_MCP_ESCAPE_KEYS=mode,url: write each of these keys with one \uXXXX escape (mode becomes m\u006fde) in every
+// JUNKET_MCP_ESCAPE_KEYS=mode,url: write each of these keys with one \uXXXX escape (mode becomes m\u006fde) in every
 // message this server sends. The bytes still mean the same key to any JSON reader that decodes keys.
-const escapedKeys = (process.env.FX_MCP_ESCAPE_KEYS ?? "").split(",").filter(Boolean);
+const escapedKeys = (process.env.JUNKET_MCP_ESCAPE_KEYS ?? "").split(",").filter(Boolean);
 function writeEscapedKeys(line) {
   for (const key of escapedKeys) {
     const escaped = `${key[0]}\\u${key.charCodeAt(1).toString(16).padStart(4, "0")}${key.slice(2)}`;
@@ -69,7 +69,7 @@ function send(message) {
   process.stdout.write(`${line}\n`);
 }
 
-// FX_MCP_MODE=refused_reply: each tools/call follows its entry in FX_MCP_REFUSED's `calls`, a JSON
+// JUNKET_MCP_MODE=refused_reply: each tools/call follows its entry in JUNKET_MCP_REFUSED's `calls`, a JSON
 // array of { bad, then, slowMs, progressEveryMs }. `bad` first writes a line fx refuses and cannot
 // attach to a call: "utf8_last" (bytes that are not UTF-8, the id after them), "deep_last" (JSON
 // nested past the engine's limit, the id last), "garbage" (a line with no JSON, as a notification
@@ -81,7 +81,7 @@ function send(message) {
 // (the id of a call that is not in flight, then bytes that are not UTF-8). `then` is "silent" (nothing
 // more), "exit" (the server exits), or by default the valid reply, `slowMs` later, with progress
 // for the call's own token every `progressEveryMs` until then.
-const refused = JSON.parse(process.env.FX_MCP_REFUSED ?? "{}");
+const refused = JSON.parse(process.env.JUNKET_MCP_REFUSED ?? "{}");
 let refusedCalls = 0;
 
 function writeRaw(...parts) {
@@ -302,7 +302,7 @@ function handle(message) {
 
   if (message.method === "server/discover") {
     sawDiscovery = true;
-    if (process.env.FX_MCP_IGNORE_DISCOVERY === "1") return;
+    if (process.env.JUNKET_MCP_IGNORE_DISCOVERY === "1") return;
     if (discoveryInvalidParams) {
       send({
         jsonrpc: "2.0",
@@ -324,7 +324,7 @@ function handle(message) {
       return;
     }
     if (
-      process.env.FX_MCP_LEGACY_VERSION !== undefined &&
+      process.env.JUNKET_MCP_LEGACY_VERSION !== undefined &&
       legacyVersion !== "2024-11-05" &&
       !discoveryMethodNotFound
     ) {
@@ -367,9 +367,9 @@ function handle(message) {
       // own version and never asks for one.
       const asksForUrl = (mode === "url_required_error" || mode === "url_required_multiple") &&
         legacyVersion === "2025-11-25";
-      // FX_MCP_ALLOW_FORM_ONLY=1 lets a client that declares forms and no URLs connect, to see what fx
+      // JUNKET_MCP_ALLOW_FORM_ONLY=1 lets a client that declares forms and no URLs connect, to see what fx
       // does with a URL question it cannot take.
-      const formOnly = process.env.FX_MCP_ALLOW_FORM_ONLY === "1" && capability?.form != null;
+      const formOnly = process.env.JUNKET_MCP_ALLOW_FORM_ONLY === "1" && capability?.form != null;
       if (
         (mode === "direct_form" || asksForUrl) &&
         !formOnly &&
@@ -521,19 +521,19 @@ function handle(message) {
       // A server built on the Go MCP SDK refuses arguments of the wrong type
       // with -32602, in its validator's words, then the tool's schema, as
       // Datadog's server does.
-      // A server may explain a refusal in the error's data: FX_MCP_PROTOCOL_ERROR_DATA is
-      // its JSON, FX_MCP_PROTOCOL_ERROR_DATA_BYTES is a data member of about that size,
-      // and FX_MCP_PROTOCOL_ERROR_CODE is the code. FX_MCP_PROTOCOL_ERROR_FAULT breaks the
+      // A server may explain a refusal in the error's data: JUNKET_MCP_PROTOCOL_ERROR_DATA is
+      // its JSON, JUNKET_MCP_PROTOCOL_ERROR_DATA_BYTES is a data member of about that size,
+      // and JUNKET_MCP_PROTOCOL_ERROR_CODE is the code. JUNKET_MCP_PROTOCOL_ERROR_FAULT breaks the
       // reply: "pieces" writes it in small chunks, and "cut" stops in the middle of it.
-      const dataBytes = process.env.FX_MCP_PROTOCOL_ERROR_DATA_BYTES;
-      const dataText = process.env.FX_MCP_PROTOCOL_ERROR_DATA;
+      const dataBytes = process.env.JUNKET_MCP_PROTOCOL_ERROR_DATA_BYTES;
+      const dataText = process.env.JUNKET_MCP_PROTOCOL_ERROR_DATA;
       const reply = {
         jsonrpc: "2.0",
         id: message.id,
         error: {
-          code: Number(process.env.FX_MCP_PROTOCOL_ERROR_CODE ?? -32602),
-          // FX_MCP_PROTOCOL_ERROR_MESSAGE replaces the whole message.
-          message: process.env.FX_MCP_PROTOCOL_ERROR_MESSAGE ??
+          code: Number(process.env.JUNKET_MCP_PROTOCOL_ERROR_CODE ?? -32602),
+          // JUNKET_MCP_PROTOCOL_ERROR_MESSAGE replaces the whole message.
+          message: process.env.JUNKET_MCP_PROTOCOL_ERROR_MESSAGE ??
             ('validating "arguments": validating root: validating /properties/limit: ' +
               'type: "40" has type "string", want "number"\n\n' +
               'Full input schema for tool "echo":\n' +
@@ -545,9 +545,9 @@ function handle(message) {
             : {}),
         },
       };
-      const fault = process.env.FX_MCP_PROTOCOL_ERROR_FAULT;
-      // FX_MCP_PROTOCOL_ERROR_DATA_RAW is the data's text, written as it is, spaces and all.
-      const rawData = process.env.FX_MCP_PROTOCOL_ERROR_DATA_RAW;
+      const fault = process.env.JUNKET_MCP_PROTOCOL_ERROR_FAULT;
+      // JUNKET_MCP_PROTOCOL_ERROR_DATA_RAW is the data's text, written as it is, spaces and all.
+      const rawData = process.env.JUNKET_MCP_PROTOCOL_ERROR_DATA_RAW;
       if (rawData !== undefined) {
         reply.error.data = "@@RAW@@";
         process.stdout.write(JSON.stringify(reply).replace('"@@RAW@@"', () => rawData) + "\n");
@@ -673,17 +673,17 @@ process.stdin.on("data", (chunk) => {
   }
 });
 
-// FX_MCP_DEEP_SITE nests JSON at one place, for the depth limit on a server's JSON. FX_MCP_DEEP_DEPTH is the
+// JUNKET_MCP_DEEP_SITE nests JSON at one place, for the depth limit on a server's JSON. JUNKET_MCP_DEEP_DEPTH is the
 // nesting depth of the root value fx checks (the result for the result sites, the tool object for the tool
-// sites), FX_MCP_DEEP_ID_LAST (any value) writes a result's id after the result, FX_MCP_DEEP_SHAPE is object (the default), array or mixed. Sites: structured, content_meta,
+// sites), JUNKET_MCP_DEEP_ID_LAST (any value) writes a result's id after the result, JUNKET_MCP_DEEP_SHAPE is object (the default), array or mixed. Sites: structured, content_meta,
 // content_annotations, error_data, tool_meta, tool_annotations, tool_icons.
 function deepSite() {
-  return process.env.FX_MCP_DEEP_SITE ?? "";
+  return process.env.JUNKET_MCP_DEEP_SITE ?? "";
 }
 
 /** A value with exactly `depth` containers inside one another, and 1 at the bottom. */
 function deepValue(depth, objectRoot) {
-  const shape = process.env.FX_MCP_DEEP_SHAPE ?? "object";
+  const shape = process.env.JUNKET_MCP_DEEP_SHAPE ?? "object";
   let text = "1";
   for (let level = 1; level <= depth; level += 1) {
     const fromRoot = depth - level;
@@ -696,7 +696,7 @@ function deepValue(depth, objectRoot) {
 function sendDeepText(message, replacements) {
   let text = JSON.stringify(message);
   for (const [marker, value] of Object.entries(replacements)) text = text.replace(`"${marker}"`, () => value);
-  if (process.env.FX_MCP_DEEP_FAULT === "cut") {
+  if (process.env.JUNKET_MCP_DEEP_FAULT === "cut") {
     // The reply stops in the middle of the nesting, as a server that dies while writing it.
     process.stdout.write(text.slice(0, Math.floor(text.length / 2)), () => process.exit(0));
     return;
@@ -706,7 +706,7 @@ function sendDeepText(message, replacements) {
 
 function sendDeepToolList(message) {
   const site = deepSite();
-  const depth = Number(process.env.FX_MCP_DEEP_DEPTH ?? "0");
+  const depth = Number(process.env.JUNKET_MCP_DEEP_DEPTH ?? "0");
   const deep = {
     name: "deep",
     description: "A tool whose listing is nested deeper than fx accepts",
@@ -727,7 +727,7 @@ function sendDeepToolList(message) {
 
 function sendDeepResult(message) {
   const site = deepSite();
-  const depth = Number(process.env.FX_MCP_DEEP_DEPTH ?? "0");
+  const depth = Number(process.env.JUNKET_MCP_DEEP_DEPTH ?? "0");
   if (site === "error_data") {
     sendDeepText(
       { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "bad", data: "@@DEEP@@" } },
@@ -749,7 +749,7 @@ function sendDeepResult(message) {
     result.content[0].annotations = { x: "@@DEEP@@" };
     inner = depth - 4;
   }
-  // FX_MCP_DEEP_ID_LAST writes the id after the result, so a line fx cannot read names no call.
-  const reply = process.env.FX_MCP_DEEP_ID_LAST ? { jsonrpc: "2.0", result, id: message.id } : { jsonrpc: "2.0", id: message.id, result };
+  // JUNKET_MCP_DEEP_ID_LAST writes the id after the result, so a line fx cannot read names no call.
+  const reply = process.env.JUNKET_MCP_DEEP_ID_LAST ? { jsonrpc: "2.0", result, id: message.id } : { jsonrpc: "2.0", id: message.id, result };
   sendDeepText(reply, { "@@DEEP@@": deepValue(inner, site === "structured" || site === "content_meta") });
 }

@@ -491,7 +491,7 @@ pub fn Runtime(comptime App: type) type {
                         .codex => credentials.missing_chatgpt_interactive_credential_message,
                         .grok => credentials.missing_grok_interactive_credential_message,
                         .google => "Google authentication is unavailable.",
-                        .configured => "Configured provider authentication is unavailable. Check the connection's auth in ~/.fx/settings.json.",
+                        .configured => "Configured provider authentication is unavailable. Check the connection's auth in ~/.junket/settings.json.",
                     },
                 }, true),
                 .failed => |failure| {
@@ -511,7 +511,7 @@ pub fn Runtime(comptime App: type) type {
                     .topic = "auth",
                     .tone = .warning,
                     .body = if (provider == .configured)
-                        "Configured provider authentication is unavailable. Check the connection's auth in ~/.fx/settings.json."
+                        "Configured provider authentication is unavailable. Check the connection's auth in ~/.junket/settings.json."
                     else if (provider == .google)
                         "Google authentication is unavailable."
                     else if (provider == .grok)
@@ -548,7 +548,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "auth",
                     .tone = .warning,
-                    .body = "Set FX_API_KEY through createFxTerminal() to authenticate this WASM session.",
+                    .body = "Set JUNKET_API_KEY through createFxTerminal() to authenticate this WASM session.",
                 }, true);
                 return;
             }
@@ -1793,7 +1793,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1827,7 +1827,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1840,7 +1840,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1853,7 +1853,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1887,7 +1887,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1921,7 +1921,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -2033,7 +2033,7 @@ pub fn Runtime(comptime App: type) type {
                 else
                     null,
                 .primary_model = if (intent == .post_oauth and provider_runtime.providerOf(app, agent).eql(target)) provider_runtime.modelOf(app, agent) else null,
-                .preferred_model = if (intent == .post_oauth) settings.models.get(target) else io_mod.getenv("FX_MODEL") orelse settings.models.get(target),
+                .preferred_model = if (intent == .post_oauth) settings.models.get(target) else io_mod.getenv("JUNKET_MODEL") orelse settings.models.get(target),
             });
         }
 
@@ -2111,7 +2111,7 @@ pub fn Runtime(comptime App: type) type {
             const model = settings.models.get(target) orelse configured_provider.firstDeclaredModel(definition) orelse {
                 const body = try app.alloc.print(
                     "{s} declares no models; save one under \"models\" in {s}, or add models to the connection.",
-                    .{ definition.id, profile_paths.displayText("~/.fx/settings.json") },
+                    .{ definition.id, profile_paths.displayText("~/.junket/settings.json") },
                 );
                 defer app.alloc.free(body);
                 try app.writeDomainNotice(.{ .topic = "provider", .tone = .warning, .body = body }, true);
@@ -2134,7 +2134,7 @@ pub fn Runtime(comptime App: type) type {
                 .missing => {
                     const body = try app.alloc.print(
                         "Configured provider authentication is unavailable. Check the connection's auth in {s}. The current provider is unchanged.",
-                        .{profile_paths.displayText("~/.fx/settings.json")},
+                        .{profile_paths.displayText("~/.junket/settings.json")},
                     );
                     defer app.alloc.free(body);
                     try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = body }, true);
@@ -2629,7 +2629,7 @@ pub fn Runtime(comptime App: type) type {
             if (!started) return;
             app.shell.render_requests.request(.footer);
             try writeAuthNotice(app, .{ .topic = "auth", .tone = .neutral, .body = notice });
-            if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+            if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
         }
 
         /// Finishes a team sign-in whose new login `selection` holds: selects
@@ -2704,7 +2704,7 @@ pub fn Runtime(comptime App: type) type {
                 defer settings.deinit(app.alloc);
                 try beginPreparation(app, .{
                     .intent = .{ .team = .{ .index = index, .activate_gateway = provider_runtime.providerOf(app, agent) != .gateway } },
-                    .preferred_model = io_mod.getenv("FX_MODEL") orelse settings.models.get(.gateway),
+                    .preferred_model = io_mod.getenv("JUNKET_MODEL") orelse settings.models.get(.gateway),
                     .catalog_provider = catalog_provider,
                     .models_path = app.model_cache.models_path,
                     .candidate = candidate,
@@ -2965,8 +2965,8 @@ pub fn Runtime(comptime App: type) type {
                 app.shell.render_requests.request(.footer);
                 // Open the browser as soon as the device code is ready instead of
                 // waiting for Enter; Enter stays as a manual re-open, and
-                // FX_NO_OPEN_BROWSER opts out for headless/SSH sessions.
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                // JUNKET_NO_OPEN_BROWSER opts out for headless/SSH sessions.
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -2976,7 +2976,7 @@ pub fn Runtime(comptime App: type) type {
             if (comptime !@hasDecl(@TypeOf(app.auth), "takeSignInBrowserPending")) return;
             if (!app.auth.takeSignInBrowserPending()) return;
             app.shell.render_requests.request(.footer);
-            if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+            if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
         }
 
         fn openSignInBrowser(app: *App) !void {
@@ -3030,7 +3030,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "auth",
                     .tone = .warning,
-                    .body = "Missing FX_API_KEY. Supply it through createFxTerminal().",
+                    .body = "Missing JUNKET_API_KEY. Supply it through createFxTerminal().",
                 }, true);
                 return false;
             }
@@ -4870,7 +4870,7 @@ test "logout google removes the stored Gemini key and prints a one-line notice" 
     defer alloc.free(home);
     var env = try StartupCredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_DISABLE_KEYCHAIN", "1" },
+        .{ "JUNKET_DISABLE_KEYCHAIN", "1" },
     });
     defer env.deinit(alloc);
 
@@ -5305,8 +5305,8 @@ test "a resumed session whose custom connection changed or was removed names tha
         const text = try Runtime(TestApp).credentialFailureText(alloc, .{ .source = .configured, .err = err });
         defer alloc.free(text);
         const want = switch (err) {
-            error.ConfiguredProviderChanged => "configured provider: This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
-            error.ConfiguredProviderRemoved => "configured provider: This session's custom connection is no longer in ~/.fx/settings.json or an installed mod. Add it back, or start a new session.",
+            error.ConfiguredProviderChanged => "configured provider: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
+            error.ConfiguredProviderRemoved => "configured provider: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session.",
             else => unreachable,
         };
         try std.testing.expectEqualStrings(want, text);
@@ -5474,7 +5474,7 @@ const StartupCredentialTestEnv = struct {
         errdefer alloc.destroy(self);
         self.* = .{ .map = std.process.Environ.Map.init(alloc) };
         errdefer self.map.deinit();
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         for (entries) |entry| try self.map.put(entry[0], entry[1]);
         io_mod.setEnvironMap(&self.map);
         return self;
@@ -5686,7 +5686,7 @@ test "logout google reconciles auth and starts remote revocation when Gemini key
     defer alloc.free(home);
     var env = try StartupCredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_DISABLE_KEYCHAIN", "1" },
+        .{ "JUNKET_DISABLE_KEYCHAIN", "1" },
     });
     defer env.deinit(alloc);
 
@@ -5720,8 +5720,8 @@ test "logout google reconciles auth and starts remote revocation when Gemini key
     // 1. --disconnect: removes Google session, reconciles auth, starts remote revoke, reports failure accurately.
     try saveAccount(alloc);
     // Make deleting gemini-api-key fail even under root by placing a directory at its path
-    // after saveAccount creates .fx with private 0o700 permissions.
-    try tmp.dir.createDirPath(std.testing.io, ".fx/gemini-api-key");
+    // after saveAccount creates .junket with private 0o700 permissions.
+    try tmp.dir.createDirPath(std.testing.io, ".junket/gemini-api-key");
     var disconnect_app: TestApp = .{};
     defer disconnect_app.deinit();
     disconnect_app.auth.active_source = .google_subscription;
@@ -5757,13 +5757,13 @@ test "gemini API key save switches to Google and persists preference despite dam
     defer alloc.free(home);
     var env = try StartupCredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_DISABLE_KEYCHAIN", "1" },
+        .{ "JUNKET_DISABLE_KEYCHAIN", "1" },
     });
     defer env.deinit(alloc);
 
     try gemini_api_key.save(alloc, "AIza-saved-gemini-key");
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/google-auth.json",
+        .sub_path = ".junket/google-auth.json",
         .data = "not-valid-google-session",
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -5883,7 +5883,7 @@ test "gemini API key save switches to Google and persists preference despite dam
     const google_session = @import("../auth/google_session.zig");
     const oauth_transport = @import("../auth/oauth_transport.zig");
     const native_secret_store = @import("../hosts/native_secret_store.zig");
-    try tmp.dir.deleteFile(std.testing.io, ".fx/google-auth.json");
+    try tmp.dir.deleteFile(std.testing.io, ".junket/google-auth.json");
     {
         const seed: [dpop.seed_bytes]u8 = @splat(0x42);
         const kp = try dpop.keyPairFromSeed(seed);
@@ -5944,7 +5944,7 @@ test "gemini API key save switches to Google and persists preference despite dam
 const configured_switch_settings =
     "{\"provider\":\"gateway\",\"providers\":{" ++
     "\"local\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"none\"},\"model_metadata\":{\"local-model\":{}}}," ++
-    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"FX_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
+    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"JUNKET_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
     "\"models\":{\"local\":\"local-model\"}}";
 
 /// Runs the switch path with the real auth runtime, so credentials, settings,
@@ -6035,9 +6035,9 @@ fn openConfiguredSwitchAppWith(
     home: []const u8,
     settings: []const u8,
 ) !ConfiguredSwitchApp {
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = settings,
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -6117,7 +6117,7 @@ test "a configured switch while a provider preparation is pending is refused and
     defer env.deinit(alloc);
     var app = try openConfiguredSwitchApp(alloc, &tmp, home);
     defer app.deinit();
-    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_before);
 
     try app.auth.beginProviderPreparation(alloc, .{
@@ -6135,7 +6135,7 @@ test "a configured switch while a provider preparation is pending is refused and
 
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Provider preparation is still in progress. ctrl+c cancels.") != null);
     try std.testing.expect(app.provider_selection.selection().provider.eql(.gateway));
-    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_after);
     try std.testing.expectEqualStrings(settings_before, settings_after);
 }
@@ -6202,7 +6202,7 @@ test "a configured connection whose bearer variable is unset is refused and chan
     var app = try openConfiguredSwitchApp(alloc, &tmp, home);
     defer app.deinit();
     _ = try app.auth.selectForProvider(alloc, .gateway, null);
-    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_before);
 
     const vault = try bindConfiguredTest(&app, "vault");
@@ -6212,7 +6212,7 @@ test "a configured connection whose bearer variable is unset is refused and chan
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "The current provider is unchanged.") != null);
     try std.testing.expect(app.provider_selection.selection().provider.eql(.gateway));
     try std.testing.expectEqual(@as(?credentials.Source, .ai_gateway_api_key), app.auth.credentialSource());
-    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_after);
     try std.testing.expectEqualStrings(settings_before, settings_after);
 }
@@ -6220,7 +6220,7 @@ test "a configured connection whose bearer variable is unset is refused and chan
 const configured_switch_settings_local_moved =
     "{\"provider\":\"gateway\",\"providers\":{" ++
     "\"local\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:2/v1\",\"auth\":{\"type\":\"none\"},\"model_metadata\":{\"local-model\":{}}}," ++
-    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"FX_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
+    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"JUNKET_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
     "\"models\":{\"local\":\"local-model\"}}";
 
 const configured_switch_settings_local_removed = "{\"provider\":\"gateway\",\"providers\":{},\"models\":{}}";
@@ -6238,7 +6238,7 @@ test "a configured switch after the connection's base_url changed on disk names 
     const local = try bindConfiguredTest(&app, "local");
 
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = configured_switch_settings_local_moved,
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -6265,7 +6265,7 @@ test "a configured switch after the connection was removed from settings names t
     const local = try bindConfiguredTest(&app, "local");
 
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = configured_switch_settings_local_removed,
         .flags = .{ .permissions = .fromMode(0o600) },
     });

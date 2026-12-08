@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { compactionRecordPath, endedLogLines, logLines, rebuildLog, sessionDir } from "./saved-sessions";
 import { createConfiguredProviderFixture, toolCompletion } from "./fixtures/chat-completions";
 
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { fakeGatewayFinalText, fakeGatewaySse, fakeGatewayToolCall, startDynamicFakeGateway } = await import("./tmux-helpers");
 const binary = resolve(import.meta.dir, "../../zig-out/bin/fx");
 const checkpointMarker = "fx-compactor-v1\n";
@@ -24,10 +24,10 @@ function finalTextWithoutUsage(text: string) {
 
 for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? "clips a user message too large for the room, whole in its saved turn" : "keeps user messages exact and clips only a reply too large for the room"}`, async () => {
   const root = mkdtempSync(join(tmpdir(), "fx-policy-")), home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   const model = "fixture/compaction";
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   // Tags in user text are the user's words, not structure.
   const originalUser = "Keep café and the original constraint unchanged.\n<context_handoff>literal user text</context_handoff>" +
     (userHeavy ? "\n" + "user_reference_abcdefghijklmnop ".repeat(10_000) + "USER_REFERENCE_END" : "");
@@ -45,10 +45,10 @@ for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? 
   }, { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: userHeavy ? 256000 : 128000, max_tokens: 8192 }] });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-compaction-policy", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_SOUND: "0", FX_MODEL: model,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    AI_GATEWAY_API_KEY: "synthetic-compaction-policy", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: model,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   async function ask(args: string[], label: string, prompt?: string) {
     const stdout = join(root, `${label}.stdout`), stderr = join(root, `${label}.stderr`);
@@ -145,10 +145,10 @@ type Script = (request: any, raw: string, phase: string) => Response;
 
 async function toolboxRun(model: string, label: string, phases: { phase: string; prompt: string; resume: boolean; env?: Record<string, string>; before?: (home: string) => void }[], script: Script, exitCode = 0) {
   const root = mkdtempSync(join(tmpdir(), "fx-toolbox-menu-")), home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   writeFileSync(join(cwd, "notes.txt"), "TOOLBOX_MENU_NOTES\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   const agentBodies: string[] = [];
   let phase = "";
   const gateway = startDynamicFakeGateway((raw: string) => {
@@ -159,10 +159,10 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
   }, { models: [{ id: model, type: "language", tags: ["tool-use", "reasoning"], context_window: 128000, max_tokens: 8192 }] });
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-toolbox-menu", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_SOUND: "0", FX_MODEL: model,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    AI_GATEWAY_API_KEY: "synthetic-toolbox-menu", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: model,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let sessionId = "";
   const outputs: string[] = [];
@@ -245,7 +245,7 @@ test("two automatic compactions in one session keep the toolbox menu the convers
 const TOOLBOX_CHANGE_NOTE = "The toolbox now holds something other than the toolbox menu above lists.";
 
 function writeProfileSkill(home: string, name: string) {
-  const dir = join(home, ".fx", "skills", name);
+  const dir = join(home, ".junket", "skills", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: The ${name} steps.\n---\n\n# ${name}\n`);
 }
@@ -446,8 +446,8 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
     env = {};
     for (const [key, value] of Object.entries(fixture.env)) if (typeof value === "string") env[key] = value;
     env.PATH = process.env.PATH ?? "/usr/bin:/bin";
-    env.FX_DISABLE_KEYCHAIN = "1";
-    env.FX_E2E_DISABLE_DOTENV = "1";
+    env.JUNKET_DISABLE_KEYCHAIN = "1";
+    env.JUNKET_E2E_DISABLE_DOTENV = "1";
     setWindow = (tokens) => {
       fixture.settings.providers.local.model_metadata["local-model"].context_window = tokens;
       fixture.save();
@@ -456,23 +456,23 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
   } else {
     const root = mkdtempSync(join(tmpdir(), "fx-follow-up-cancel-"));
     home = join(root, "home");
-    mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     const model = "fixture/compaction";
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
+    writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
     const gateway = startDynamicFakeGateway((body: string) => reply(body), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 200_000, max_tokens: 8192 }] });
     close = () => { gateway.stop(); rmSync(root, { recursive: true, force: true }); };
     env = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-follow-up-cancel", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_MODEL: model,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      AI_GATEWAY_API_KEY: "synthetic-follow-up-cancel", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: model,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
   }
   const cwd = join(home, "workspace");
   mkdirSync(cwd, { recursive: true });
   writeFileSync(join(cwd, "note.txt"), "a short note\n");
-  const ask = (percent: number, args: string[], prompt: string) => Bun.spawn([binary, "ask", "--json", "--auto", ...args, prompt], { cwd, env: { ...env, FX_AUTO_COMPACT_PERCENT: String(percent) }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const ask = (percent: number, args: string[], prompt: string) => Bun.spawn([binary, "ask", "--json", "--auto", ...args, prompt], { cwd, env: { ...env, JUNKET_AUTO_COMPACT_PERCENT: String(percent) }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   try {
     const seed = ask(80, [], "Read note.txt, then write the long reply.");
     const seedOut = await new Response(seed.stdout).text();
@@ -539,18 +539,18 @@ function turnNotes(headings: Heading[], work: string): string {
 // when the test failed.
 function followUpSession(label: string, reply: (request: any) => Response) {
   const root = mkdtempSync(join(tmpdir(), `fx-follow-up-${label}-`)), home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   writeFileSync(join(cwd, "note.txt"), "a short note\n");
   const model = "fixture/compaction";
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   const gateway = startDynamicFakeGateway((body: string) => reply(JSON.parse(body)), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-follow-up", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_SOUND: "0", FX_MODEL: model,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    AI_GATEWAY_API_KEY: "synthetic-follow-up", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: model,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let asks = 0;
   async function ask(args: string[], prompt: string): Promise<{ session_id: string; output: string }> {
@@ -669,10 +669,10 @@ test("a follow-up over its room keeps the ID and both ends of a long entry the f
 /// to `answers`.
 async function compactedRuleAfterAnswers(answers: string, quoted: string): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), "fx-policy-answers-")), home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   const model = "fixture/compaction";
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   let phase = "seed", seedCalls = 0, summaryCalls = 0;
   const gateway = startDynamicFakeGateway((body: string) => {
     const request = JSON.parse(body);
@@ -692,10 +692,10 @@ async function compactedRuleAfterAnswers(answers: string, quoted: string): Promi
   }, { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-compaction-policy", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_SOUND: "0", FX_MODEL: model,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    AI_GATEWAY_API_KEY: "synthetic-compaction-policy", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: model,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   async function ask(args: string[], label: string, prompt?: string) {
     const stdout = join(root, `${label}.stdout`), stderr = join(root, `${label}.stderr`);

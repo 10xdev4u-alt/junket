@@ -58,18 +58,18 @@ pub fn setTruecolorSupport(enabled: bool) void {
     truecolor_enabled = enabled;
 }
 
-/// A light|dark pin locks the variant. Startup records the pin that FX_THEME
+/// A light|dark pin locks the variant. Startup records the pin that JUNKET_THEME
 /// or the settings "theme" key chose, and `/theme` replaces it, so the record
-/// decides, not FX_THEME. Custom themes keep the live monitor so terminal
+/// decides, not JUNKET_THEME. Custom themes keep the live monitor so terminal
 /// mode flips re-resolve the theme pair without a restart.
 pub fn themeInputLocked() bool {
     return shared_theme.variantPinned();
 }
 
-test "a theme picked after an FX_THEME pin lets terminal mode updates in" {
+test "a theme picked after an JUNKET_THEME pin lets terminal mode updates in" {
     var env = std.process.Environ.Map.init(std.testing.allocator);
     defer env.deinit();
-    try env.put("FX_THEME", "dark");
+    try env.put("JUNKET_THEME", "dark");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
     defer shared_theme.setSource(null, .none);

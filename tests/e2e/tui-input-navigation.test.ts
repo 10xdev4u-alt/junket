@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, REPO_ROOT, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, REPO_ROOT, runFx } from "../evals/eval-helpers";
 import { closeStatusPanel, waitForStatusPanel } from "./info-panel";
 import {
   FAKE_GATEWAY_MODEL,
@@ -30,7 +30,7 @@ import {
 } from "./tui-render-assertions";
 
 const HAS_TMUX = tmuxAvailable();
-if (process.env.FX_REQUIRE_TMUX === "1" && !HAS_TMUX) {
+if (process.env.JUNKET_REQUIRE_TMUX === "1" && !HAS_TMUX) {
   throw new Error("tmux is required for tui-input-navigation.test.ts");
 }
 
@@ -70,9 +70,9 @@ async function startFx(
   testHome = mkdtempSync(join(tmpdir(), "fx-tui-input-"));
   stderrPath = join(testHome, "stderr.log");
   writeFileSync(stderrPath, "");
-  mkdirSync(join(testHome, ".fx"), { recursive: true });
+  mkdirSync(join(testHome, ".junket"), { recursive: true });
   writeFileSync(
-    join(testHome, ".fx", "settings.json"),
+    join(testHome, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none" }),
   );
   if (withGateway) {
@@ -85,25 +85,25 @@ async function startFx(
   }
   const active = await TmuxSession.create({
     cmd: withGateway
-      ? shellQuote(FX_BIN)
-      : `env -u AI_GATEWAY_API_KEY -u VERCEL_OIDC_TOKEN FX_DISABLE_KEYCHAIN=1 FX_TEST_SKIP_ONBOARDING=1 ${shellQuote(FX_BIN)}`,
+      ? shellQuote(JUNKET_BIN)
+      : `env -u AI_GATEWAY_API_KEY -u VERCEL_OIDC_TOKEN JUNKET_DISABLE_KEYCHAIN=1 JUNKET_TEST_SKIP_ONBOARDING=1 ${shellQuote(JUNKET_BIN)}`,
     env: {
       HOME: testHome,
       ...(gateway
         ? {
           AI_GATEWAY_API_KEY: "fake-input-navigation-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         }
         : {}),
       ...(recordRender
         ? {
-          FX_RECORD: join(testHome, "session.fxtape"),
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: join(testHome, "trace.log"),
-          FX_TRACE_SCOPES: RENDER_TRACE_SCOPES,
+          JUNKET_RECORD: join(testHome, "session.fxtape"),
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: join(testHome, "trace.log"),
+          JUNKET_TRACE_SCOPES: RENDER_TRACE_SCOPES,
         }
         : {}),
     },
@@ -1306,16 +1306,16 @@ tmuxTest(
     );
     gateway = localGateway;
     const active = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: workspace,
       env: {
         HOME: testHome,
         AI_GATEWAY_API_KEY: "fake-image-input-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
       height: 24,
@@ -1469,15 +1469,15 @@ tmuxTest(
     );
     gateway = localGateway;
     const active = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
         AI_GATEWAY_API_KEY: "fake-repeated-image-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
       height: 24,
@@ -1579,15 +1579,15 @@ tmuxTest(
     );
     gateway = localGateway;
     const active = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
         AI_GATEWAY_API_KEY: "fake-image-id-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 120,
       height: 36,
@@ -1670,15 +1670,15 @@ tmuxTest(
     );
     gateway = localGateway;
     const active = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
         AI_GATEWAY_API_KEY: "fake-image-yank-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
       height: 24,
@@ -1739,15 +1739,15 @@ tmuxTest(
     );
     gateway = localGateway;
     const active = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
         AI_GATEWAY_API_KEY: "fake-pending-image-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
       height: 24,
@@ -1852,21 +1852,21 @@ async function startRailSession(
   settings?: Record<string, unknown>,
 ): Promise<TmuxSession> {
   testHome = mkdtempSync(join(tmpdir(), `fx-tui-${label}-`));
-  mkdirSync(join(testHome, ".fx"), { recursive: true });
+  mkdirSync(join(testHome, ".junket"), { recursive: true });
   if (settings) {
-    writeFileSync(join(testHome, ".fx", "settings.json"), JSON.stringify(settings));
+    writeFileSync(join(testHome, ".junket", "settings.json"), JSON.stringify(settings));
   }
   const localGateway = startFakeGateway(replies.map((reply) => fakeGatewayFinalText(reply)));
   gateway = localGateway;
   const active = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     env: {
       HOME: testHome,
       AI_GATEWAY_API_KEY: `fake-${label}-key`,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     },
     width: 80,
     height: 24,
@@ -1877,7 +1877,7 @@ async function startRailSession(
 }
 
 function settingsValue(key: string): unknown {
-  return JSON.parse(readFileSync(join(testHome!, ".fx", "settings.json"), "utf8"))[key];
+  return JSON.parse(readFileSync(join(testHome!, ".junket", "settings.json"), "utf8"))[key];
 }
 
 async function changeMessageBackground(active: TmuxSession, key: "Left" | "Right"): Promise<void> {
@@ -1997,14 +1997,14 @@ tmuxTest(
       HOME: testHome!,
       AI_GATEWAY_API_KEY: "fake-message-background-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway!.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway!.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
     await active.sendText("/quit");
     session = null;
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} -c`,
+      cmd: `${shellQuote(JUNKET_BIN)} -c`,
       env,
       width: 80,
       height: 24,
@@ -2110,14 +2110,14 @@ for (const messageBackground of [false, true]) {
       await active.sendText("/quit");
       session = null;
       const resumed = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} -c`,
+        cmd: `${shellQuote(JUNKET_BIN)} -c`,
         env: {
           HOME: testHome!,
           AI_GATEWAY_API_KEY: "fake-wrap-space-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway!.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway!.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 80,
         height: 24,
@@ -2156,23 +2156,23 @@ tmuxTest(
   "with NO_COLOR the sent prompt has no fill even with message_background on",
   async () => {
     testHome = mkdtempSync(join(tmpdir(), "fx-tui-message-background-no-color-"));
-    mkdirSync(join(testHome, ".fx"), { recursive: true });
-    writeFileSync(join(testHome, ".fx", "settings.json"), JSON.stringify({ message_background: true }));
+    mkdirSync(join(testHome, ".junket"), { recursive: true });
+    writeFileSync(join(testHome, ".junket", "settings.json"), JSON.stringify({ message_background: true }));
     const localGateway = startFakeGateway([
       fakeGatewayFinalText("NO_COLOR_REPLY_1"),
       fakeGatewayFinalText("NO_COLOR_REPLY_2"),
     ]);
     gateway = localGateway;
     const active = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
         NO_COLOR: "1",
         AI_GATEWAY_API_KEY: "fake-no-color-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: localGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 80,
       height: 12,

@@ -2,7 +2,7 @@
 //
 // Runs TLC to dump the reachable state graph of design-b.cfg, drives real
 // `fx ask` and `fx acp` processes through the reachable scenarios using a fake
-// gateway and the FX_TEST_WEB_FETCH_DNS_* seam, and verifies that every state
+// gateway and the JUNKET_TEST_WEB_FETCH_DNS_* seam, and verifies that every state
 // tuple in TLC's graph is either observed by a run or explicitly listed in
 // UNREACHED_STATES with a concrete reason.
 import { describe, expect, test } from "bun:test";
@@ -117,10 +117,10 @@ function createWorkspace() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-wfd-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ permissions: { allow: ["web_fetch"] } }),
   );
   const ready = join(root, "dns.ready");
@@ -166,14 +166,14 @@ function makeGatewayEnv(
   return testEnvironment({
     HOME: ws.home,
     AI_GATEWAY_API_KEY: "fake-web-fetch-dns-driver",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_WEB_FETCH_DNS_READY: ws.ready,
-    FX_TEST_WEB_FETCH_DNS_RELEASE: ws.release,
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_WEB_FETCH_DNS_READY: ws.ready,
+    JUNKET_TEST_WEB_FETCH_DNS_RELEASE: ws.release,
   });
 }
 

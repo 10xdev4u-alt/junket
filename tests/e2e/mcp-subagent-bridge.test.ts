@@ -4,7 +4,7 @@
 // the call, and whether the tool's list was loaded when the command began does not.
 // tests/tla/drivers/mcp_host/subagent-access.test.ts runs the same scripts against the model.
 import { describe, expect, test } from "bun:test";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { LARGE_RESULT, LARGE_TOOL, LIST_CHANGE_RELEASE, NOT_SET_VARIABLE, OTHER_TOOL, SMALL_RESULT, SMALL_TOOL, runPaths, seen, shellStep, type PathsRun } from "./mcp-rules-paths";
 
 /** What `fx mcp call` and `fx mcp call help` both say when fx has no MCP tool by that name for this agent. */
@@ -28,7 +28,7 @@ function expectRan(text: string, result: string) {
 
 const bridge = (...tools: string[]) => tools.map((tool) => `bridge_call:${tool}`);
 const openSmall = `open_small:${SMALL_TOOL}`;
-const mcp = (rest: string) => `"${FX_BIN}" mcp call ${rest}`;
+const mcp = (rest: string) => `"${JUNKET_BIN}" mcp call ${rest}`;
 
 describe("a subagent's fx mcp call", () => {
   for (const loaded of [false, true]) {
@@ -36,7 +36,7 @@ describe("a subagent's fx mcp call", () => {
 
     test(`is refused, exit 5, for a server outside its profile: ${when}`, async () => {
       const run = await runPaths({
-        bin: FX_BIN, mode: "full", agent: "child", rules: {}, childServers: ["big"],
+        bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, childServers: ["big"],
         only: bridge(SMALL_TOOL, LARGE_TOOL), parentFirst: loaded ? [openSmall] : [],
         label: `outside-profile-${loaded}`,
       });
@@ -49,7 +49,7 @@ describe("a subagent's fx mcp call", () => {
 
     test(`is refused for every server when its profile lists none: ${when}`, async () => {
       const run = await runPaths({
-        bin: FX_BIN, mode: "full", agent: "child", rules: {}, childServers: [],
+        bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, childServers: [],
         only: bridge(SMALL_TOOL, LARGE_TOOL), parentFirst: loaded ? [openSmall] : [],
         label: `no-servers-${loaded}`,
       });
@@ -62,7 +62,7 @@ describe("a subagent's fx mcp call", () => {
 
   test("meets a deny rule that applies only in its own mode: the parent's call runs, the child's is refused", async () => {
     const run = await runPaths({
-      bin: FX_BIN, mode: "full", childMode: "auto", agent: "child", rules: { [SMALL_TOOL]: "deny" },
+      bin: JUNKET_BIN, mode: "full", childMode: "auto", agent: "child", rules: { [SMALL_TOOL]: "deny" },
       only: bridge(SMALL_TOOL, OTHER_TOOL), parentFirst: bridge(SMALL_TOOL),
       label: "deny-in-child-mode",
     });
@@ -75,7 +75,7 @@ describe("a subagent's fx mcp call", () => {
 
   test("says the same words in fx mcp call and fx mcp call help for a tool outside its view or denied in its mode", async () => {
     const run = await runPaths({
-      bin: FX_BIN, mode: "full", childMode: "auto", agent: "child", rules: { [SMALL_TOOL]: "deny" },
+      bin: JUNKET_BIN, mode: "full", childMode: "auto", agent: "child", rules: { [SMALL_TOOL]: "deny" },
       only: [`bridge_call:${SMALL_TOOL}`, `bridge_help:${SMALL_TOOL}`], label: "same-words-denied",
     });
     ok(run);
@@ -89,7 +89,7 @@ describe("a subagent's fx mcp call", () => {
   test("tells fx mcp call and help why a tool can't be used, in the words toolbox open uses for it", async () => {
     // The small server exits at once, so its tool exists but its server is unavailable.
     const run = await runPaths({
-      bin: FX_BIN, mode: "full", agent: "child", rules: {}, down: true,
+      bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, down: true,
       only: [`open_tool:${SMALL_TOOL}`, `bridge_call:${SMALL_TOOL}`, `bridge_help:${SMALL_TOOL}`], label: "server-down",
     });
     ok(run);
@@ -108,7 +108,7 @@ describe("a subagent's fx mcp call", () => {
   }, 240_000);
 
   test("runs the subagent's first call, with no open or search before it", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "full", agent: "child", rules: {}, only: bridge(SMALL_TOOL), label: "first-call" });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, only: bridge(SMALL_TOOL), label: "first-call" });
     ok(run);
     expectRan(call(run, SMALL_TOOL), SMALL_RESULT);
     expect(run.fixtureCalls).toEqual(["echo"]);
@@ -135,7 +135,7 @@ describe("a subagent's fx mcp call", () => {
         const denied = hidden === "denied by a rule";
         const view = ["fixture", "big", ...extra].filter((name) => denied || name !== server);
         const run = await runPaths({
-          bin: FX_BIN, mode: "full", childMode: "auto", agent: "child", only: [], label: `hidden-${state}-${denied ? "rule" : "view"}`,
+          bin: JUNKET_BIN, mode: "full", childMode: "auto", agent: "child", only: [], label: `hidden-${state}-${denied ? "rule" : "view"}`,
           rules: denied ? { [tool]: "deny" } : {}, childServers: view, extraServers: extra, down, extra: commands(tool),
         });
         ok(run);
@@ -157,7 +157,7 @@ describe("a subagent's fx mcp call", () => {
   test("blames no server for a name that two servers' names could own, and the one that could only be one's", async () => {
     const ghost = "mcp_linear_dev_ghost";
     const run = await runPaths({
-      bin: FX_BIN, mode: "full", agent: "main", only: [], label: "prefix-twins", rules: {}, extraServers: ["linear", "linear_dev"],
+      bin: JUNKET_BIN, mode: "full", agent: "main", only: [], label: "prefix-twins", rules: {}, extraServers: ["linear", "linear_dev"],
       extra: [
         shellStep("call", mcp(`${ghost} '{}'`)),
         shellStep("help", mcp(`help ${ghost}`)),
@@ -185,7 +185,7 @@ describe("a subagent's fx mcp call", () => {
   for (const { state, tool, extra, down, why } of SERVERS) {
     test(`tells the main agent why a ${state} server's tool can't be used, though a rule hides the tool, as toolbox open always has`, async () => {
       const run = await runPaths({
-        bin: FX_BIN, mode: "auto", agent: "main", only: [], label: `hidden-${state}-main`,
+        bin: JUNKET_BIN, mode: "auto", agent: "main", only: [], label: `hidden-${state}-main`,
         rules: { [tool]: "deny" }, extraServers: extra, down, extra: commands(tool),
       });
       ok(run);
@@ -200,7 +200,7 @@ describe("a subagent's fx mcp call", () => {
 
   test("runs a search and then a call in one shell command", async () => {
     const command = `{ ${mcp("search echo")} > search.txt 2>&1; ${mcp(`${SMALL_TOOL} '{"text":"hello"}'`)}; }`;
-    const run = await runPaths({ bin: FX_BIN, mode: "full", agent: "child", rules: {}, only: [], extra: [shellStep("search_then_call", command)], label: "search-then-call" });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, only: [], extra: [shellStep("search_then_call", command)], label: "search-then-call" });
     ok(run);
     expectRan(run.texts.search_then_call!, SMALL_RESULT);
     expect(run.fixtureCalls).toEqual(["echo"]);
@@ -215,7 +215,7 @@ describe("a subagent's fx mcp call", () => {
       `sleep 0.1; done; [ $n -lt ${POLLS} ]`,
     ].join(" ");
     const run = await runPaths({
-      bin: FX_BIN, mode: "full", agent: "child", rules: {}, only: [], listChange: { to: "added" },
+      bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, only: [], listChange: { to: "added" },
       extra: [
         shellStep("search_first", mcp("search echo")),
         shellStep("call_before", mcp(`${added} '{"text":"hello"}'`)),

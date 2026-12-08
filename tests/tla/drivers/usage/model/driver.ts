@@ -1,10 +1,10 @@
 // Replays UsageModel DriveSpec behaviors from TLC against the real fx binary.
 //
 // Two fx TUIs (p1, p2) run in tmux and share one HOME, so one
-// ~/.fx/usage-cache. Identities a and b are two AI Gateway API keys. Each
+// ~/.junket/usage-cache. Identities a and b are two AI Gateway API keys. Each
 // process has its own fake gateway that holds every /v1/report request until
 // the behavior says the fetch completes or fails. The usage clock seam
-// (FX_TEST_USAGE_CLOCK_FILE) is the wall clock: wall tick n is 23:40 UTC on
+// (JUNKET_TEST_USAGE_CLOCK_FILE) is the wall clock: wall tick n is 23:40 UTC on
 // Oct 20 2026 + 5n minutes, so the 60 s floor is one tick, the 15-minute timer
 // three, and UTC midnight falls between ticks 3 and 4.
 //
@@ -126,7 +126,7 @@ export const describe = (a: Action) =>
 
 function cachePath(home: string, ident: string): string {
   const hash = createHash("sha256").update(`fx-usage-cache-v1\0api_key\0${KEYS[ident]}\0`).digest("hex");
-  return join(home, ".fx", "usage-cache", `${hash}.json`);
+  return join(home, ".junket", "usage-cache", `${hash}.json`);
 }
 
 type CacheRec = { todayDay: number | null; todayAt: number | null; finDay: number | null; corrupt: boolean };
@@ -215,11 +215,11 @@ class Process {
         HOME: home,
         AI_GATEWAY_API_KEY: KEYS[this.ident],
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-        FX_SOUND: "0",
-        FX_DEBUG_RECORD: undefined,
-        FX_DEBUG_RECORD_SILENT_BANNER: undefined,
+        JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_SOUND: "0",
+        JUNKET_DEBUG_RECORD: undefined,
+        JUNKET_DEBUG_RECORD_SILENT_BANNER: undefined,
       },
     });
     await this.session.waitForComposer(TIMEOUT_MS * 2);

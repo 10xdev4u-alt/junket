@@ -671,7 +671,7 @@ export function writeFixture(root: string): { repo: string; home: string; tracke
   git(repo, "-c", "user.email=eval@example.com", "-c", "user.name=eval", "add", "-A");
   git(repo, "-c", "user.email=eval@example.com", "-c", "user.name=eval", "commit", "-q", "-m", "fixture");
 
-  const fx = join(home, ".fx");
+  const fx = join(home, ".junket");
   mkdirSync(join(fx, "skills", "release-notes"), { recursive: true, mode: 0o700 });
   writeFileSync(join(fx, "settings.json"), JSON.stringify({ permission_mode: "full-access" }) + "\n", { mode: 0o600 });
   writeFileSync(join(fx, "skills", "release-notes", "SKILL.md"), RELEASE_NOTES_SKILL);
@@ -1200,7 +1200,7 @@ export const TASKS: Task[] = [
     tool: "install_skill",
     prompt: () => "Install the skill in ./vendor/skills/poem-writer.",
     check: (c) => {
-      const found = spawnSync("sh", ["-c", `find "${c.home}/.fx" -path '*poem-writer*' -name SKILL.md | head -1`], { encoding: "utf8" }).stdout.trim();
+      const found = spawnSync("sh", ["-c", `find "${c.home}/.junket" -path '*poem-writer*' -name SKILL.md | head -1`], { encoding: "utf8" }).stdout.trim();
       return ok(found.length > 0 && used(c, "install_skill").some((s) => !s.error), "skill installed");
     },
   },
@@ -1325,13 +1325,13 @@ export async function runOne(arm: Arm, model: string, task: Task, trial: number,
     const env: Record<string, string | undefined> = fxChildEnv({
       HOME: home,
       NO_COLOR: "1",
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_MODEL: model,
-      FX_MAX_AGENT_STEPS: "30",
-      FX_GATEWAY_BASE_URL: proxy.url,
-      FX_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_MODEL: model,
+      JUNKET_MAX_AGENT_STEPS: "30",
+      JUNKET_GATEWAY_BASE_URL: proxy.url,
+      JUNKET_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
     }, { keepCredentials: true });
     const askArgs = ["ask", "--full-access", "--json", ...(noSave ? ["--no-save"] : []), "--timeout", String(timeoutSec), "--", prompt];
     child = spawn(arm.bin, askArgs, {

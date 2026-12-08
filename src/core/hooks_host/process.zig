@@ -521,10 +521,10 @@ test "hook environment adds AI_AGENT and the request entries win" {
     defer env.deinit();
 
     const result = try run(alloc, io, &env, live_groups.newOwner(), .{
-        .argv = &.{ "/bin/sh", "-c", "printf %s \"$FX_HOOK_EVENT:$AI_AGENT\"" },
+        .argv = &.{ "/bin/sh", "-c", "printf %s \"$JUNKET_HOOK_EVENT:$AI_AGENT\"" },
         .stdin = "",
         .cwd = "/tmp",
-        .env = &.{.{ .name = "FX_HOOK_EVENT", .value = "PreToolUse" }},
+        .env = &.{.{ .name = "JUNKET_HOOK_EVENT", .value = "PreToolUse" }},
         .timeout_ms = 5000,
         .stdout_limit = 1024 * 1024,
         .stderr_limit = 64 * 1024,
@@ -538,7 +538,7 @@ test "hook environment adds AI_AGENT and the request entries win" {
 test "a hook's outer chat comes from the environment it starts from" {
     const alloc = std.testing.allocator;
     const io = std.testing.io;
-    const print_parent = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${FX_PARENT_SESSION_ID-unset}\"" };
+    const print_parent = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${JUNKET_PARENT_SESSION_ID-unset}\"" };
     const cases = [_]struct { inherited: ?[]const u8, expected: []const u8 }{
         .{ .inherited = "outer-chat-9", .expected = "outer-chat-9" },
         // A value that is not a session id names no outer chat.
@@ -548,8 +548,8 @@ test "a hook's outer chat comes from the environment it starts from" {
     for (cases) |case| {
         var env = try testEnv(alloc);
         defer env.deinit();
-        try env.put("FX_PARENT_SESSION_ID", "stale-parent");
-        if (case.inherited) |id| try env.put("FX_SESSION_ID", id);
+        try env.put("JUNKET_PARENT_SESSION_ID", "stale-parent");
+        if (case.inherited) |id| try env.put("JUNKET_SESSION_ID", id);
         const result = try run(alloc, io, &env, live_groups.newOwner(), .{
             .argv = &print_parent,
             .stdin = "",
@@ -570,9 +570,9 @@ test "a hook sees the chat and the subagent its event names, never ones fx inher
     const io = std.testing.io;
     var env = try testEnv(alloc);
     defer env.deinit();
-    try env.put("FX_SESSION_ID", "outer-session");
-    try env.put("FX_AGENT", "outer-agent");
-    const print_ids = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${FX_SESSION_ID-unset}/${FX_AGENT-unset}\"" };
+    try env.put("JUNKET_SESSION_ID", "outer-session");
+    try env.put("JUNKET_AGENT", "outer-agent");
+    const print_ids = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${JUNKET_SESSION_ID-unset}/${JUNKET_AGENT-unset}\"" };
 
     const cases = [_]struct { session_id: ?[]const u8, agent: ?[]const u8, expected: []const u8 }{
         .{ .session_id = null, .agent = null, .expected = "unset/unset" },

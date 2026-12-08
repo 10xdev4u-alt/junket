@@ -202,8 +202,8 @@ fn failure(kind: answer.FailureKind, exit_code: ?u8, detail: []const u8) answer.
 /// and the subagent's names go in the request, and the host sets them.
 fn buildEnv(arena: std.mem.Allocator, ev: event.Event) std.mem.Allocator.Error![]const host.EnvVar {
     var list: std.ArrayList(host.EnvVar) = .empty;
-    try list.append(arena, .{ .name = "FX_PROJECT_DIR", .value = ev.scope.project_dir });
-    try list.append(arena, .{ .name = "FX_HOOK_EVENT", .value = ev.name.fileName() });
+    try list.append(arena, .{ .name = "JUNKET_PROJECT_DIR", .value = ev.scope.project_dir });
+    try list.append(arena, .{ .name = "JUNKET_HOOK_EVENT", .value = ev.name.fileName() });
     try list.append(arena, .{ .name = "CLAUDE_PROJECT_DIR", .value = ev.scope.project_dir });
     return try list.toOwnedSlice(arena);
 }
@@ -326,9 +326,9 @@ test "every hook gets the same input and environment" {
 
     const env = fake.calls.items[0].env;
     try std.testing.expectEqual(@as(usize, 3), env.len);
-    try std.testing.expectEqualStrings("FX_PROJECT_DIR", env[0].name);
+    try std.testing.expectEqualStrings("JUNKET_PROJECT_DIR", env[0].name);
     try std.testing.expectEqualStrings("/Users/example/p", env[0].value);
-    try std.testing.expectEqualStrings("FX_HOOK_EVENT", env[1].name);
+    try std.testing.expectEqualStrings("JUNKET_HOOK_EVENT", env[1].name);
     try std.testing.expectEqualStrings("PreToolUse", env[1].value);
     try std.testing.expectEqualStrings("CLAUDE_PROJECT_DIR", env[2].name);
     try std.testing.expectEqualStrings("/Users/example/p", env[2].value);

@@ -144,7 +144,7 @@ lifecycle.
 - **Hosts hold no session locks.** The four host copies of the save logic
   collapse into the adapter.
 - **Terminal state leaves the session folder (D13).** Hosted terminal state
-  moves to an fx-owned `~/.fx/terminal/{session-id}/`, like Unix
+  moves to an fx-owned `~/.junket/terminal/{session-id}/`, like Unix
   `/var/lib/{service}`. The terminal store keeps its own recovery protocol;
   only its base path changes.
 - **Diagnostics through the caller (D14).** The manager reports every repair
@@ -159,7 +159,7 @@ lifecycle.
 ### On-disk layout
 
 ```text
-~/.fx/sessions/v2/   inside v1's folder, which v1 skips (D19)
+~/.junket/sessions/v2/   inside v1's folder, which v1 skips (D19)
   index.jsonl        session list, one line per change, derived
   index.lock         flock held while appending to or rewriting the index
   .tmp/              staging for new, forked and imported sessions
@@ -351,7 +351,7 @@ manager:
   reaches the parent's model as `child_lost`, whose result says the
   message never ran and may be sent again (D33).
 - **Usage:** the profile's usage-recovery marker stays fx's. For v2
-  sessions it lives in `~/.fx/usage-recovery-v2/{id}`, apart from v1's
+  sessions it lives in `~/.junket/usage-recovery-v2/{id}`, apart from v1's
   folder. The adapter follows v1's rules around `set usage` (a durability
   point whose value carries a checkpoint time that only grows):
   - before a checkpoint that still owes the profile ledger, it writes the
@@ -398,8 +398,8 @@ reused as ideas; no v1 code is shared.
   - the event envelope from `session_event.zig::Envelope`;
   - the staged publish from `Root.startConversationSession`;
   - the bounded lock wait from `session_log.zig:27`;
-  - fx's kebab-case flags and `FX_*` environment variables (`FX_MODEL`,
-    `FX_PERMISSION_MODE`) for the switch (D26).
+  - fx's kebab-case flags and `FX_*` environment variables (`JUNKET_MODEL`,
+    `JUNKET_PERMISSION_MODE`) for the switch (D26).
 - **Reused unchanged:** the embedder `sessionStore` contract (`sdk/fx-sdk.js:922`).
 
 ### New Mechanism Justification
@@ -480,8 +480,8 @@ reused as ideas; no v1 code is shared.
   - A session converted earlier and then continued in an old fx binary is
     not re-imported, because its id already exists; the newer turns stay
     only in the v1 copy.
-  - v1 hosted terminal state moves to `~/.fx/terminal/{id}/` (D13, D56).
-  - It skips `~/.fx/sessions/v2` itself, the v2 root (D19).
+  - v1 hosted terminal state moves to `~/.junket/terminal/{id}/` (D13, D56).
+  - It skips `~/.junket/sessions/v2` itself, the v2 root (D19).
   - v1 event kinds map one to one: `user`, `assistant`, `tool_call`,
     `tool_result` and `steering` become `item` lines with that `type`;
     `turn_completed` becomes `turn_committed`, `interrupted` becomes
@@ -492,7 +492,7 @@ reused as ideas; no v1 code is shared.
   - Rebuild removes stale `.tmp` and `.trash` entries.
   - An unreferenced blob goes away with its session.
   - When fx deletes a session, the adapter also removes
-    `~/.fx/terminal/{session-id}/`, for its children too. Doctor removes any
+    `~/.junket/terminal/{session-id}/`, for its children too. Doctor removes any
     terminal folder whose session no longer exists (D13).
 
 ## Concurrency And Ordering
@@ -614,18 +614,18 @@ The figures are medians from 2026-09-27 on a Mac (APFS, SSD).
   - then side by side behind the switch;
   - then v2 by default, with the one-time conversion;
   - then v1 removed, keeping the converter and v1's read path (D65).
-- **Mixed state:** v1 and v2 use separate roots, `~/.fx/sessions/{id}` and
-  `~/.fx/sessions/v2/` (D19), and one process uses one backend.
+- **Mixed state:** v1 and v2 use separate roots, `~/.junket/sessions/{id}` and
+  `~/.junket/sessions/v2/` (D19), and one process uses one backend.
 - **Switch (D26):** `--sessions-v2` on `fx` and `fx ask`, or
-  `FX_SESSIONS_V2=1` for any host, including ACP launched by an editor and
+  `JUNKET_SESSIONS_V2=1` for any host, including ACP launched by an editor and
   the E2E suite. It was off by default. Subagents followed their parent's
   process, and the wasm build stayed on v1 until `storage_js` landed. D53
   removed the switch with v1.
 - **Side files while the switch exists (D27):** per-session side folders
   (tool results, images, command logs, artifacts, background and terminal
-  state) keep v1's layout under an fx-owned `~/.fx/session-files/{id}/`,
+  state) keep v1's layout under an fx-owned `~/.junket/session-files/{id}/`,
   removed with the session. The move to blobs (D6) and to
-  `~/.fx/terminal/{id}/` (D13) happens before the default flips.
+  `~/.junket/terminal/{id}/` (D13) happens before the default flips.
 - **Rollback:**
   - Before the default flips, switching back to v1 hides v2 sessions but
     loses nothing.
@@ -739,7 +739,7 @@ Settled in the 2026-09-27 scope lock:
 
 Settled in the second 2026-09-27 review:
 - **D13 Decision:** hosted terminal state lives in an fx-owned
-  `~/.fx/terminal/{session-id}/`, outside the manager. **Why:** it is mutable
+  `~/.junket/terminal/{session-id}/`, outside the manager. **Why:** it is mutable
   runtime state of live shells, not history. Unix keeps these apart
   (`/var/log` versus `/run` and `/var/lib/{service}`), and it keeps
   screen churn out of the log. **Alternative:** a manager-provided writable
@@ -779,8 +779,8 @@ Settled in the second 2026-09-27 review:
   lines 978 to 996 and 1098), and `list` reads the index only.
   **Alternative:** the adapter opens every listed
   session to read it (slow), or `fx sessions` drops the language.
-- **D19 Decision:** the v2 root is `~/.fx/sessions/v2/`, inside v1's
-  sessions folder, so every session stays under `~/.fx/sessions/`.
+- **D19 Decision:** the v2 root is `~/.junket/sessions/v2/`, inside v1's
+  sessions folder, so every session stays under `~/.junket/sessions/`.
   - v1 treats every folder there whose name is a valid id as a session
     (`src/core/session/session_store.zig` lines 385 to 387, and the doctor
     scan at lines 2549 to 2555). fx skips `v2` there, as it already skips
@@ -789,11 +789,11 @@ Settled in the second 2026-09-27 review:
     reports a harmless `session v2: canonical_state_invalid`. No v1 path was
     found that deletes or rewrites the folder: doctor cleanup never runs on
     it, and legacy migration works on one named session at a time.
-  - Removing `~/.fx/sessions` by hand removes v2 sessions too.
-  - The path is permanent; moving to plain `~/.fx/sessions/` after v1 is
+  - Removing `~/.junket/sessions` by hand removes v2 sessions too.
+  - The path is permanent; moving to plain `~/.junket/sessions/` after v1 is
     gone would be another migration.
   - The manager creates missing parent folders `0700`, like its own.
-  **Alternative:** `~/.fx/sessions-v2/`, which v1 never looks inside.
+  **Alternative:** `~/.junket/sessions-v2/`, which v1 never looks inside.
 
 Settled in the 2026-09-27 pre-wiring API check:
 - **D20 Decision:** `State` carries `created_ms` and `updated_ms`, the `ts`
@@ -835,16 +835,16 @@ Settled in the 2026-09-27 pre-wiring API check:
   them today. **Alternative:** index them for the list.
 
 Settled when wiring started (2026-09-27):
-- **D26 Decision:** the switch is `--sessions-v2` plus `FX_SESSIONS_V2=1`,
+- **D26 Decision:** the switch is `--sessions-v2` plus `JUNKET_SESSIONS_V2=1`,
   off by default, instead of a runtime-profile capability flag. **Why:** a flag
   opts one run in from the command line, and editors that launch ACP can only
   set the environment. **Alternative:** a flag only, which leaves ACP and
   the E2E suite out.
 - **D27 Decision:** until the default flips, v2 sessions keep side files in
-  v1's layout under `~/.fx/session-files/{id}/`, a temporary deviation from
+  v1's layout under `~/.junket/session-files/{id}/`, a temporary deviation from
   D6 and D13. **Why:** wiring and dogfooding can start without first
   rewriting four stores and the terminal store. **Alternative:** move to
-  blobs and `~/.fx/terminal/` before any wiring.
+  blobs and `~/.junket/terminal/` before any wiring.
 
 Settled after the first fault-injection runs (2026-09-27):
 - **D28 Decision:** a tool call is saved before it runs, as a
@@ -1032,7 +1032,7 @@ Settled while moving off the side folder (2026-10-01):
   keep today's handle names with an index from name to blob, which grows
   with every stored result.
 - **D45 Decision:** a v2 session's hosted terminal state lives in
-  `~/.fx/terminal/{id}/` (D13). Deleting the session removes it, `fx
+  `~/.junket/terminal/{id}/` (D13). Deleting the session removes it, `fx
   session recover` copies it as it copied side files, and doctor removes a
   terminal folder whose session is gone and that is more than a day old
   (as D36). **Why:** live shell state is not history, and it no longer
@@ -1060,7 +1060,7 @@ Settled while moving off the side folder (2026-10-01):
   handle resolves through one map. **Alternative:** read both layouts until
   v1 is removed, or treat old bodies as unavailable.
 - **D48 Decision:** with D44 to D47 a v2 session never creates
-  `~/.fx/session-files/{id}`; D27 is retired. Doctor still removes leftover
+  `~/.junket/session-files/{id}`; D27 is retired. Doctor still removes leftover
   side folders. `Fork.tla` gains `set` lines with blobs, and
   `MoveSideFiles.tla` models the move under crashes.
 - **D49 Decision:** a web-fetch download is a blob, and the model opens it
@@ -1134,7 +1134,7 @@ Settled after the second dogfood finding (2026-10-02):
 
 Settled for making v2 the only store (2026-10-02):
 - **D53 Decision:** v2 becomes the only session store, and the switch goes:
-  `--sessions-v2` and `FX_SESSIONS_V2` are removed, not kept as no-ops.
+  `--sessions-v2` and `JUNKET_SESSIONS_V2` are removed, not kept as no-ops.
   **Why:** a no-op flag is dead code, and every host keeps one path.
   **Alternative:** accept the flag silently for one release.
 - **D54 Decision:** v1's paused-response recovery is removed:
@@ -1166,7 +1166,7 @@ D59 replaces D55's import at start with conversion on open):
 - **D56 Decision:** besides the conversation and state, the converter
   carries what a user would otherwise lose: side files as blobs with old
   handles mapped as D47 maps them; ACP client prompts and tool identities
-  as D46's settings; hosted terminal state into `~/.fx/terminal/{id}`
+  as D46's settings; hosted terminal state into `~/.junket/terminal/{id}`
   (D45), whatever its folders' modes, as v1 made each private when it
   opened it, while an entry the copy can't take (a link, a FIFO, a file
   that does not open, or nesting deeper than 8 folders) is left out and
@@ -1284,8 +1284,8 @@ Settled for the converter (2026-10-06):
   no digest, so fx could not tell a change from what it saved. Every
   command gives the same reason: what others can write ("its folder" or
   the entry's name, written terminal-safe), for a subagent's folder its
-  id, and the fix `chmod -R go-w ~/.fx/sessions/{id}` (`"$FX_HOME"` in
-  place of `~/.fx` when that is set), which needs no quoting since an id
+  id, and the fix `chmod -R go-w ~/.junket/sessions/{id}` (`"$JUNKET_HOME"` in
+  place of `~/.junket` when that is set), which needs no quoting since an id
   holds only letters, digits, `.`, `-` and `_`. A name too long for the reason
   is left out, not cut. `fx session {id}` and `fx session recover` refuse
   it as unsafe storage (`DurablePathUnsafe`) with that reason; a
@@ -1375,7 +1375,7 @@ Settled for removing v1 (2026-10-16):
   sequence replaced by U+FFFD.
 
 Settled while removing v1 (2026-10-17):
-- **D67 Decision:** the v2 store checks `~/.fx`, `~/.fx/sessions` and
+- **D67 Decision:** the v2 store checks `~/.junket`, `~/.junket/sessions` and
   `v2` when it opens and refuses one that is not a real folder, such as
   a file or a symlink, with `SessionPathUnsafe` before any session is
   asked for: `fx ask` warns and runs without saving, as v1 did, and a
@@ -1487,7 +1487,7 @@ Settled while removing v1 (2026-10-17):
 - **D83 Decision:** tests of a prompt with many images, one of them
   damaged, run on a committed v1 fixture, `many-images`: one v0.0.14
   session with twenty images. The fixture generator takes
-  `FX_FIXTURE_KINDS` to rebuild only the kinds it names. **Why:** a test
+  `JUNKET_FIXTURE_KINDS` to rebuild only the kinds it names. **Why:** a test
   damages what a user can have, a v1 session's own files; damaging a v2
   log tests the checksum on every line (D4) instead. **Alternative:**
   write the damaged session by hand in each test.
@@ -2072,8 +2072,8 @@ as it was sent):
     trace records the skip. The same rule covers the session's own
     repository: a session whose folder lies in such a repository records
     its start and end as `unavailable` with reason `private_root` and takes
-    no tree. A captured tree never holds fx's own folder, `~/.fx` or
-    `$FX_HOME`, when the work tree holds it: its files are left out as
+    no tree. A captured tree never holds fx's own folder, `~/.junket` or
+    `$JUNKET_HOME`, when the work tree holds it: its files are left out as
     `sensitive`. The worktree root is found as the footer's
     branch is (`src/core/workspace/repo_root.zig`): a `.git` that is a
     symlink or not a directory or gitdir file means no repository.
@@ -2691,7 +2691,7 @@ not drop the cached prompt):
 - **Hard links.** Same filesystem only, which holds inside the sessions root;
   a copy is the fallback.
 - **Profile usage recovery.** The markers stay fx's. v2 sessions have their
-  own folder, `~/.fx/usage-recovery-v2/{id}`, read by the same recovery,
+  own folder, `~/.junket/usage-recovery-v2/{id}`, read by the same recovery,
   which compares the checkpoint's own time with the marker's instead of file
   times (D20). fx has since dropped these markers with its usage ledger.
 - **Side folder retired (D27, D48).** A v2 session no longer has side files;

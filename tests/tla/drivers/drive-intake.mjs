@@ -91,7 +91,7 @@ function heldInputs(durability) {
     const hold = heldImages.get(name);
     if (hold && !open) {
       heldImages.delete(name);
-      if (!(await hold.promise)) throw Object.assign(new Error("injected image write failure"), { code: "FX_TEST_FAULT" });
+      if (!(await hold.promise)) throw Object.assign(new Error("injected image write failure"), { code: "JUNKET_TEST_FAULT" });
     }
     const result = await write();
     images.set(name, Buffer.from(bytes).toString("base64"));
@@ -108,7 +108,7 @@ function heldInputs(durability) {
     if (key !== null && !open) {
       const lands = await new Promise((go) => held.set(key, { go }));
       held.delete(key);
-      if (!lands) throw Object.assign(new Error("injected log write failure"), { code: "FX_TEST_FAULT" });
+      if (!lands) throw Object.assign(new Error("injected log write failure"), { code: "JUNKET_TEST_FAULT" });
     }
     const result = await write();
     if (key !== null) landed.push(entry);

@@ -10,14 +10,14 @@
 // The scenarios cover one result per step, parallel calls, failed calls,
 // output full of escapes and non-ASCII text, unchanged output, file writes
 // and edits, a turn that compacts in the middle, and a long turn
-// (FX_TLA_STRESS_STEPS, default 200). Every saved result's stamp must fall
+// (JUNKET_TLA_STRESS_STEPS, default 200). Every saved result's stamp must fall
 // between when the fixture sent its call and when fx wrote its line.
-// Random walks fuzz the binary along the model: FX_TLA_WALKS turns (default
-// 3) of FX_TLA_WALK_STEPS steps (default 10) from FX_TLA_SEED (default 1),
+// Random walks fuzz the binary along the model: JUNKET_TLA_WALKS turns (default
+// 3) of JUNKET_TLA_WALK_STEPS steps (default 10) from JUNKET_TLA_SEED (default 1),
 // each step one to three calls of every kind above, and about one walk in
 // three with a window small enough to compact. Planted changes to a kept run
 // must be rejected, and a run without decisions is no evidence at all. With
-// FX_TLA_BASE_BIN set, the long turn and the compacting turn also run on that
+// JUNKET_TLA_BASE_BIN set, the long turn and the compacting turn also run on that
 // binary, untraced: the report compares the CPU time both spent, and the
 // compacting turn must leave the same log on both. A base binary from before
 // the log saved the steps a cut summarized (D87) writes the turn again after
@@ -32,10 +32,10 @@ import { checkTrace, decisions, diskObservation, diskTurn, sessionFolder, type O
 const TIMEOUT = 900_000;
 const DONE = "TURN_STREAM_COMPLETE";
 const MODEL = "openai/gpt-5.5";
-const STRESS_STEPS = Number(process.env.FX_TLA_STRESS_STEPS ?? "200");
-const WALKS = Number(process.env.FX_TLA_WALKS ?? "3");
-const WALK_STEPS = Number(process.env.FX_TLA_WALK_STEPS ?? "10");
-const SEED = Number(process.env.FX_TLA_SEED ?? "1");
+const STRESS_STEPS = Number(process.env.JUNKET_TLA_STRESS_STEPS ?? "200");
+const WALKS = Number(process.env.JUNKET_TLA_WALKS ?? "3");
+const WALK_STEPS = Number(process.env.JUNKET_TLA_WALK_STEPS ?? "10");
+const SEED = Number(process.env.JUNKET_TLA_SEED ?? "1");
 
 type Call = { name: string; input: Record<string, unknown>; fails?: boolean };
 
@@ -225,10 +225,10 @@ async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promis
   const root = mkdtempSync(join(artifacts, `${scenario.name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   // Titles off: a title request would take a fixture answer.
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ provider: "gateway", model: MODEL, max_agent_steps: 0, session_titles: false }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ provider: "gateway", model: MODEL, max_agent_steps: 0, session_titles: false }));
   scenario.prepare(workspace);
 
   const issued: Run["issued"] = [];
@@ -290,12 +290,12 @@ async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promis
   const env = testEnvironment({
     HOME: home,
     AI_GATEWAY_API_KEY: "fixture-key",
-    FX_GATEWAY_BASE_URL: base,
-    FX_TEST_GATEWAY_CHAT_URL: `${base}/chat`,
-    FX_TEST_GATEWAY_MODELS_URL: `${base}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
-    FX_MAX_AGENT_STEPS: "0",
-    ...(traced ? { FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" } : {}),
+    JUNKET_GATEWAY_BASE_URL: base,
+    JUNKET_TEST_GATEWAY_CHAT_URL: `${base}/chat`,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${base}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
+    JUNKET_MAX_AGENT_STEPS: "0",
+    ...(traced ? { JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" } : {}),
   });
   const started = performance.now();
   const proc = Bun.spawn([bin, "ask", "--json", "--yolo", "Read the files until the fixture finishes."], {
@@ -446,7 +446,7 @@ test(`a ${STRESS_STEPS}-step turn is a behavior of TurnStream, and no rebuild re
   const untraced = await runTurn(stress, binary, false);
   expectFinishedTurn(untraced);
   report.candidate = { binary, cpuMs: untraced.cpuMs, wallMs: untraced.wallMs };
-  const baseBin = process.env.FX_TLA_BASE_BIN;
+  const baseBin = process.env.JUNKET_TLA_BASE_BIN;
   if (baseBin) {
     const base = await runTurn(stress, baseBin, false);
     expectFinishedTurn(base);
@@ -462,7 +462,7 @@ test(`a ${STRESS_STEPS}-step turn is a behavior of TurnStream, and no rebuild re
 // of the session log (D87). fx's own trace must show that every stream still
 // stood across the cuts and nothing was reparsed, and the turn must end with
 // every result in order and no superseded marker. TLC replays it too. With
-// FX_TLA_BASE_BIN set, that binary must leave the same log, which a binary
+// JUNKET_TLA_BASE_BIN set, that binary must leave the same log, which a binary
 // from before D87 does not (see the top of this file).
 test("a turn that compacts mid-turn keeps every result in its log, supersedes nothing, and never reparses", async () => {
   const run = await runTurn(compaction, binary, true);
@@ -483,7 +483,7 @@ test("a turn that compacts mid-turn keeps every result in its log, supersedes no
   expect({ verdict: verdict.verdict, detail: verdict.detail }).toMatchObject({ verdict: "ACCEPTED" });
   writeJson(join(artifacts, "compaction.json"), { cuts, shape });
 
-  const baseBin = process.env.FX_TLA_BASE_BIN;
+  const baseBin = process.env.JUNKET_TLA_BASE_BIN;
   if (baseBin) {
     const base = await runTurn(compaction, baseBin, false);
     expect(base.code).toBe(0);

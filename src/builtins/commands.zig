@@ -109,9 +109,9 @@ const workspace_subcommands = [_]command_specs.SubcommandDoc{
 const config_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "list", .description = "List the values set in each settings file (default)", .options = &config_options },
     .{ .usage = "get <key>", .description = "Print the value fx uses for a setting", .options = &config_options },
-    .{ .usage = "set <key> <value>", .description = "Save a preference in ~/.fx/settings.json", .settable_key = true },
-    .{ .usage = "unset <key>", .description = "Remove a preference from ~/.fx/settings.json", .settable_key = true },
-    .{ .usage = "schema", .description = "Print the JSON Schema for ~/.fx/settings.json", .options = &config_schema_options },
+    .{ .usage = "set <key> <value>", .description = "Save a preference in ~/.junket/settings.json", .settable_key = true },
+    .{ .usage = "unset <key>", .description = "Remove a preference from ~/.junket/settings.json", .settable_key = true },
+    .{ .usage = "schema", .description = "Print the JSON Schema for ~/.junket/settings.json", .options = &config_schema_options },
 };
 
 const config_schema_options = [_]command_specs.OptionDoc{
@@ -235,10 +235,10 @@ const mcp_subcommands = [_]command_specs.SubcommandDoc{
 // The flags of the `fx mcp` and `/mcp` verbs, which `src/core/mcp_host/verbs.zig`
 // parses and completion offers.
 
-/// `--global` names ~/.fx/mcp.json, the default, and `--project` the
+/// `--global` names ~/.junket/mcp.json, the default, and `--project` the
 /// project's .mcp.json.
 const mcp_scope_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--global", .description = "Use mcp.json in the fx profile (~/.fx, or $FX_HOME), the default" },
+    .{ .flag = "--global", .description = "Use mcp.json in the fx profile (~/.fx, or $JUNKET_HOME), the default" },
     .{ .flag = "--profile", .description = "", .replacement = "use --global" },
     .{ .flag = "--project", .description = "Use the project's .mcp.json" },
 };
@@ -493,7 +493,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .options = &session_option_docs,
         .details = &.{
             "<id>/<agent> reads a subagent by the name its parent gave it, and <id>/<agent>/<agent> that subagent's own; fx sessions --live lists them.",
-            "current reads the session that FX_SESSION_ID names, and below it the subagent that FX_AGENT names. fx sets both for every command its agent runs.",
+            "current reads the session that JUNKET_SESSION_ID names, and below it the subagent that JUNKET_AGENT names. fx sets both for every command its agent runs.",
             "Reading takes no lock, so it works while another fx has the session open. --tail shows finished turns; the one in progress is not saved yet.",
         },
     },
@@ -540,7 +540,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .details = &.{
             "With AI Gateway, reads its usage reports: with fx login, your spend on the team and your budget; with an API key, that key's spend.",
             "With Codex, reads your ChatGPT plan's limits and activity; with Grok, your plan's allowance and credits.",
-            "Finished days are cached under ~/.fx and fetched at most once a day.",
+            "Finished days are cached under ~/.junket and fetched at most once a day.",
         },
     },
     .{
@@ -551,7 +551,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .hidden_from_top_level_help = true,
         .options = &replay_option_docs,
         .details = &.{
-            "Developer tool for reproducing terminal rendering bugs from FX_RECORD and FX_DEBUG_RECORD tapes. It is not listed in `fx help`.",
+            "Developer tool for reproducing terminal rendering bugs from JUNKET_RECORD and JUNKET_DEBUG_RECORD tapes. It is not listed in `fx help`.",
         },
     },
     .{
@@ -588,10 +588,10 @@ const top_level_specs_src = [_]TopLevelSpec{
         .subcommands = &config_subcommands,
         .options = &config_options,
         .details = &.{
-            "Values come from .fx.json, ~/.fx/settings.json, and this workspace's override in it. When a key repeats, the last line is the one fx uses.",
+            "Values come from .fx.json, ~/.junket/settings.json, and this workspace's override in it. When a key repeats, the last line is the one fx uses.",
             "Keys are dotted, such as status_line.context. A flag or an FX_* variable can override a value for one run; fx status shows what a run uses.",
             "set and unset change plain preferences for every workspace, such as fast_mode, effort, theme, and status_line.context. Switches take true or false. Permission, model, provider, and account settings keep their own commands.",
-            "schema prints a JSON Schema that editors use to complete and check ~/.fx/settings.json, and --project prints the one for .fx.json. A file whose \"$schema\" names https://fx.sh/schemas/settings.json or https://fx.sh/schemas/fx.json gets the same check.",
+            "schema prints a JSON Schema that editors use to complete and check ~/.junket/settings.json, and --project prints the one for .fx.json. A file whose \"$schema\" names https://fx.sh/schemas/settings.json or https://fx.sh/schemas/fx.json gets the same check.",
         },
     },
     command_specs.slack_install_spec,
@@ -736,7 +736,7 @@ const top_level_flags_src = [_]TopLevelFlag{
     },
     .{
         .usage = "--profile <name>",
-        .description = "Run an interactive session in an agent profile from ~/.fx/agents or the repository's .fx/agents",
+        .description = "Run an interactive session in an agent profile from ~/.junket/agents or the repository's .junket/agents",
     },
     .{
         .usage = "--instances <n>",

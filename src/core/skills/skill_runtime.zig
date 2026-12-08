@@ -186,7 +186,7 @@ pub fn writeDiagnosticSummary(alloc: Allocator, writer: *std.Io.Writer, diagnost
     if (debug_trace.activeLogPath()) |trace_path| {
         try writer.print("; see \"{f}\" for details", .{std.zig.fmtString(trace_path)});
     } else {
-        try writer.writeAll("; relaunch with FX_TRACE=1 to write a trace log");
+        try writer.writeAll("; relaunch with JUNKET_TRACE=1 to write a trace log");
     }
 }
 
@@ -815,7 +815,7 @@ fn canonicalPathHasReadAuthority(
 }
 
 /// Process-wide copy of the profile `skill_symlink_authorities` setting. Like
-/// FX_SKILL_SYMLINK_AUTHORITIES, it applies to every skill authority check in
+/// JUNKET_SKILL_SYMLINK_AUTHORITIES, it applies to every skill authority check in
 /// the process, so startup configures it once beside other process-scoped
 /// state instead of threading it through every discovery and refresh caller.
 /// Entries are owned by `std.heap.c_allocator` and guarded by the mutex because
@@ -825,7 +825,7 @@ var configured_symlink_authorities: [][]u8 = &.{};
 
 /// Replaces the configured symlink authorities with canonical copies of
 /// `paths`. Relative entries and entries containing `..` components are
-/// skipped, matching FX_SKILL_SYMLINK_AUTHORITIES. Entries that cannot be
+/// skipped, matching JUNKET_SKILL_SYMLINK_AUTHORITIES. Entries that cannot be
 /// canonicalized (for example a directory that does not exist yet) are kept
 /// verbatim so they start matching once the directory appears.
 pub fn setConfiguredSymlinkAuthorities(paths: []const []const u8) error{OutOfMemory}!void {
@@ -868,13 +868,13 @@ fn pathInsideConfiguredSymlinkAuthorities(canonical_path: []const u8) bool {
     return false;
 }
 
-/// Parses FX_SKILL_SYMLINK_AUTHORITIES (colon-separated absolute paths) into
+/// Parses JUNKET_SKILL_SYMLINK_AUTHORITIES (colon-separated absolute paths) into
 /// owned duplicates. Returns an empty slice when the variable is unset or
 /// contains no valid absolute paths. Relative entries and entries containing
 /// `..` components are silently skipped. The caller must free each entry and
 /// the slice itself via `freeExternalAuthorities`.
 fn externalSymlinkAuthorities(alloc: Allocator) ![][]const u8 {
-    const raw = io_mod.getenv("FX_SKILL_SYMLINK_AUTHORITIES") orelse return &.{};
+    const raw = io_mod.getenv("JUNKET_SKILL_SYMLINK_AUTHORITIES") orelse return &.{};
     if (raw.len == 0) return &.{};
 
     var authorities: std.ArrayList([]const u8) = .empty;
@@ -1361,14 +1361,14 @@ const skill_group_count: usize = 4;
 
 pub fn skillSourceLabel(source: SkillSource) []const u8 {
     return switch (source) {
-        .workspace_fx => "workspace .fx/skills",
+        .workspace_fx => "workspace .junket/skills",
         .workspace_shared => "workspace skills/",
         .workspace_opencode => "workspace .opencode/skills",
         .workspace_codex => "workspace .codex/skills",
         .workspace_claude => "workspace .claude/skills",
         .workspace_agents => "workspace .agents/skills",
         .workspace_claw => "workspace .claw/skills",
-        .global_fx => profile_paths.displayText("global ~/.fx/skills"),
+        .global_fx => profile_paths.displayText("global ~/.junket/skills"),
         .global_opencode => "global ~/.config/opencode/skills",
         .global_codex => "global ~/.codex/skills",
         .global_claude => "global ~/.claude/skills",
@@ -1380,14 +1380,14 @@ pub fn skillSourceLabel(source: SkillSource) []const u8 {
 
 pub fn skillSourceShortLabel(source: SkillSource) []const u8 {
     return switch (source) {
-        .workspace_fx => "workspace .fx",
+        .workspace_fx => "workspace .junket",
         .workspace_shared => "workspace skills/",
         .workspace_opencode => "workspace .opencode",
         .workspace_codex => "workspace .codex",
         .workspace_claude => "workspace .claude",
         .workspace_agents => "workspace .agents",
         .workspace_claw => "workspace .claw",
-        .global_fx => "global .fx",
+        .global_fx => "global .junket",
         .global_opencode => "global opencode",
         .global_codex => "global .codex",
         .global_claude => "global .claude",
@@ -1421,7 +1421,7 @@ pub fn modNameOfVersionPath(path: []const u8) ?[]const u8 {
 pub fn skillMenuFilterLabel(filter: SkillMenuSourceFilter) []const u8 {
     return switch (filter) {
         .all => "All",
-        .fx => "fx",
+        .junket => "fx",
         .workspace => "Workspace",
         .opencode => "OpenCode",
         .codex => "Codex",
@@ -4306,13 +4306,13 @@ test "skill refresh publishes one generation and coalesces one latest request" {
     defer tmp.cleanup();
     try writeTempFile(
         &tmp,
-        "home/.fx/skills/refreshable/SKILL.md",
+        "home/.junket/skills/refreshable/SKILL.md",
         "---\nname: refreshable\ndescription: refreshed off-thread\n---\nbody\n",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills/added");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills/added");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
-    const managed = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "skills" });
+    const managed = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "skills" });
     defer alloc.free(managed);
     var runtime = Runtime{ .dir = try alloc.dupe(u8, managed) };
     defer runtime.deinit(alloc);
@@ -4335,7 +4335,7 @@ test "skill refresh publishes one generation and coalesces one latest request" {
 
     try writeTempFile(
         &tmp,
-        "home/.fx/skills/refreshable/SKILL.md",
+        "home/.junket/skills/refreshable/SKILL.md",
         "---\nname: refreshable-v2\ndescription: one-file delta refresh with a new size\n---\nbody changed\n",
     );
     _ = try runtime.requestRefresh(alloc, home, home, policy);
@@ -4344,7 +4344,7 @@ test "skill refresh publishes one generation and coalesces one latest request" {
 
     try writeTempFile(
         &tmp,
-        "home/.fx/skills/added/SKILL.md",
+        "home/.junket/skills/added/SKILL.md",
         "---\nname: added\ndescription: root manifest changed\n---\nbody\n",
     );
     _ = try runtime.requestRefresh(alloc, home, home, policy);
@@ -4359,10 +4359,10 @@ test "a skill refresh takes over while turns still hold two older catalogs" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try writeTempFile(&tmp, "home/.fx/skills/one/SKILL.md", "---\nname: one\ndescription: first\n---\nbody\n");
+    try writeTempFile(&tmp, "home/.junket/skills/one/SKILL.md", "---\nname: one\ndescription: first\n---\nbody\n");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
-    const managed = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "skills" });
+    const managed = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "skills" });
     defer alloc.free(managed);
     var runtime = Runtime{ .dir = try alloc.dupe(u8, managed) };
     defer runtime.deinit(alloc);
@@ -4373,13 +4373,13 @@ test "a skill refresh takes over while turns still hold two older catalogs" {
     var first_turn = runtime.acquireCatalog();
     defer first_turn.deinit();
 
-    try writeTempFile(&tmp, "home/.fx/skills/two/SKILL.md", "---\nname: two\ndescription: second\n---\nbody\n");
+    try writeTempFile(&tmp, "home/.junket/skills/two/SKILL.md", "---\nname: two\ndescription: second\n---\nbody\n");
     _ = try runtime.requestRefresh(alloc, home, home, policy);
     try std.testing.expectEqual(RefreshCompletion.adopted, try waitForRefreshForTest(&runtime, alloc, home, policy));
     var second_turn = runtime.acquireCatalog();
     defer second_turn.deinit();
 
-    try writeTempFile(&tmp, "home/.fx/skills/three/SKILL.md", "---\nname: three\ndescription: third\n---\nbody\n");
+    try writeTempFile(&tmp, "home/.junket/skills/three/SKILL.md", "---\nname: three\ndescription: third\n---\nbody\n");
     const prompt_generation = try runtime.requestRefresh(alloc, home, home, policy);
     try std.testing.expectEqual(RefreshCompletion.adopted, try waitForRefreshForTest(&runtime, alloc, home, policy));
     try std.testing.expectEqual(Runtime.GenerationStatus.current, runtime.generationStatus(prompt_generation));
@@ -4396,7 +4396,7 @@ test "an empty launch catalog fills from a refresh before its startup notice is 
     defer tmp.cleanup();
     try writeTempFile(
         &tmp,
-        "home/.fx/skills/launch/SKILL.md",
+        "home/.junket/skills/launch/SKILL.md",
         "---\nname: launch\ndescription: discovered after the first frame\n---\nbody\n",
     );
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -4406,7 +4406,7 @@ test "an empty launch catalog fills from a refresh before its startup notice is 
     const policy: skill_contract.RootPolicy = .{ .managed_root_source = .global_fx };
 
     // The launch records only the managed directory, then refreshes into it.
-    try runtime.replaceLoaded(alloc, try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "skills" }), &.{}, &.{});
+    try runtime.replaceLoaded(alloc, try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "skills" }), &.{}, &.{});
     const generation = try runtime.requestRefresh(alloc, home, home, policy);
     try runtime.queueRefreshAction(alloc, generation, .startup_notice);
     try std.testing.expectEqual(@as(usize, 0), runtime.items.len);
@@ -5229,7 +5229,7 @@ test "listSkillsSummary with skills" {
         \\Visible skills (3):
         \\
         \\Managed installs (1):
-        \\  - managed: installed [global ~/.fx/skills]
+        \\  - managed: installed [global ~/.junket/skills]
         \\
         \\Workspace skills (1):
         \\  - local [workspace skills/]
@@ -5251,7 +5251,7 @@ test "listSkillsSummaryStyled dims only source labels" {
     });
     defer alloc.free(result);
 
-    try std.testing.expect(std.mem.find(u8, result, "  - managed: installed \x1b[38;5;245m[global ~/.fx/skills]\x1b[0m\n") != null);
+    try std.testing.expect(std.mem.find(u8, result, "  - managed: installed \x1b[38;5;245m[global ~/.junket/skills]\x1b[0m\n") != null);
     try std.testing.expect(std.mem.find(u8, result, "\x1b[38;5;245mmanaged") == null);
     try std.testing.expect(std.mem.find(u8, result, "\x1b[38;5;245minstalled") == null);
 }
@@ -5371,7 +5371,7 @@ test "skill catalog lists one entry for copies with the same name and descriptio
     const alloc = std.testing.allocator;
     const skills = [_]Skill{
         .{ .name = "review", .description = "Review a change.", .path = "/workspace/.agents/skills/review", .source = .workspace_agents },
-        .{ .name = "review", .description = "Review a change.", .path = "/home/.fx/skills/review", .source = .global_fx },
+        .{ .name = "review", .description = "Review a change.", .path = "/home/.junket/skills/review", .source = .global_fx },
         .{ .name = "review", .description = "Review a pull request as an exam.", .path = "/home/.agents/skills/review", .source = .global_agents },
     };
     var result = try buildSkillPrompt(alloc, &skills, &.{}, .{}, null, null);
@@ -5380,7 +5380,7 @@ test "skill catalog lists one entry for copies with the same name and descriptio
     // The identical copy from the later root is not listed, and its root
     // gets no index; the copy with its own description stays.
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, result.text, "\n- review: "));
-    try std.testing.expect(std.mem.find(u8, result.text, "/home/.fx/skills") == null);
+    try std.testing.expect(std.mem.find(u8, result.text, "/home/.junket/skills") == null);
     try std.testing.expect(std.mem.find(u8, result.text, "Review a pull request as an exam.") != null);
     try std.testing.expect(result.notice == null);
     const listed = try alloc.print("skill:{x:0>16}:0/review", .{result.locations.namespace});
@@ -5409,12 +5409,12 @@ test "skill catalog locations reject a changed identity mapping" {
 test "skill catalogs of two worktrees of one repository render the same text" {
     const alloc = std.testing.allocator;
     const first = [_]Skill{
-        .{ .name = "local", .description = "Local", .path = "/src/wt1/.fx/skills/local", .source = .workspace_fx },
-        .{ .name = "global", .description = "Global", .path = "/home/u/.fx/skills/global", .source = .global_fx },
+        .{ .name = "local", .description = "Local", .path = "/src/wt1/.junket/skills/local", .source = .workspace_fx },
+        .{ .name = "global", .description = "Global", .path = "/home/u/.junket/skills/global", .source = .global_fx },
     };
     const second = [_]Skill{
-        .{ .name = "local", .description = "Local", .path = "/src/wt2/.fx/skills/local", .source = .workspace_fx },
-        .{ .name = "global", .description = "Global", .path = "/home/u/.fx/skills/global", .source = .global_fx },
+        .{ .name = "local", .description = "Local", .path = "/src/wt2/.junket/skills/local", .source = .workspace_fx },
+        .{ .name = "global", .description = "Global", .path = "/home/u/.junket/skills/global", .source = .global_fx },
     };
     var a = try buildSkillPrompt(alloc, &first, &.{}, .{}, null, "/src/wt1");
     defer a.deinit(alloc);
@@ -5422,8 +5422,8 @@ test "skill catalogs of two worktrees of one repository render the same text" {
     defer b.deinit(alloc);
     try std.testing.expectEqualStrings(a.text, b.text);
     try std.testing.expectEqual(a.locations.namespace, b.locations.namespace);
-    try std.testing.expect(std.mem.find(u8, a.text, "Root 0: .fx/skills\n") != null);
-    try std.testing.expect(std.mem.find(u8, a.text, "Root 1: /home/u/.fx/skills\n") != null);
+    try std.testing.expect(std.mem.find(u8, a.text, "Root 0: .junket/skills\n") != null);
+    try std.testing.expect(std.mem.find(u8, a.text, "Root 1: /home/u/.junket/skills\n") != null);
 
     // One token resolves to each worktree's own skill.
     const location = try alloc.print("skill:{x:0>16}:0/local", .{a.locations.namespace});
@@ -5432,13 +5432,13 @@ test "skill catalogs of two worktrees of one repository render the same text" {
     defer alloc.free(in_first);
     const in_second = try b.locations.resolve(alloc, location);
     defer alloc.free(in_second);
-    try std.testing.expectEqualStrings("/src/wt1/.fx/skills/local", in_first);
-    try std.testing.expectEqualStrings("/src/wt2/.fx/skills/local", in_second);
+    try std.testing.expectEqualStrings("/src/wt1/.junket/skills/local", in_first);
+    try std.testing.expectEqualStrings("/src/wt2/.junket/skills/local", in_second);
 
     // Without a workspace root the catalog keeps absolute roots.
     var absolute = try buildSkillPrompt(alloc, &first, &.{}, .{}, null, null);
     defer absolute.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, absolute.text, "Root 0: /src/wt1/.fx/skills\n") != null);
+    try std.testing.expect(std.mem.find(u8, absolute.text, "Root 0: /src/wt1/.junket/skills\n") != null);
     try std.testing.expect(absolute.locations.namespace != a.locations.namespace);
 }
 
@@ -5656,13 +5656,13 @@ test "loadVisibleSkills scans only roots supplied by policy" {
 
     try writeTempFile(&tmp, "home/workspace/app/custom-skills/injected/SKILL.md", "---\nname: injected\ndescription: selected by policy\n---\nbody\n");
     try writeTempFile(&tmp, "home/workspace/app/skills/ignored/SKILL.md", "---\nname: ignored\ndescription: not selected\n---\nbody\n");
-    try writeTempFile(&tmp, "home/.fx/skills/ignored-managed/SKILL.md", "---\nname: ignored-managed\ndescription: not selected\n---\nbody\n");
+    try writeTempFile(&tmp, "home/.junket/skills/ignored-managed/SKILL.md", "---\nname: ignored-managed\ndescription: not selected\n---\nbody\n");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace/app");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     const workspace_roots = [_]skill_contract.RootSpec{
@@ -5694,13 +5694,13 @@ test "loadVisibleSkills outside HOME stops the ancestor walk at the repository r
     try writeTempFile(&tmp, "srv/repo/.git", "gitdir: /srv/main/.git/worktrees/repo\n");
     try writeTempFile(&tmp, "srv/repo/.agents/skills/shared/SKILL.md", "---\nname: shared\ndescription: repository root\n---\n\nbody\n");
     try writeTempFile(&tmp, "srv/repo/app/.agents/skills/local/SKILL.md", "---\nname: local\ndescription: workspace\n---\n\nbody\n");
-    try writeTempFile(&tmp, "home/.fx/skills/.keep", "");
+    try writeTempFile(&tmp, "home/.junket/skills/.keep", "");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "srv/repo/app");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -5718,14 +5718,14 @@ test "loadVisibleSkills outside HOME and any repository scans only the workspace
 
     try writeTempFile(&tmp, "top/.agents/skills/unrelated/SKILL.md", "---\nname: unrelated\ndescription: above the workspace\n---\n\nbody\n");
     try writeTempFile(&tmp, "top/home2/.agents/skills/local/SKILL.md", "---\nname: local\ndescription: workspace\n---\n\nbody\n");
-    try writeTempFile(&tmp, "top/home/.fx/skills/.keep", "");
+    try writeTempFile(&tmp, "top/home/.junket/skills/.keep", "");
 
     // HOME's path is a prefix of the workspace's, but HOME is not above it.
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "top/home2");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "top/home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "top/home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "top/home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -5743,13 +5743,13 @@ test "loadVisibleSkills inside HOME keeps loading ancestors above the repository
     try writeTempFile(&tmp, "home/projects/.agents/skills/team/SKILL.md", "---\nname: team\ndescription: shared by projects\n---\n\nbody\n");
     try writeTempFile(&tmp, "home/projects/repo/.git/HEAD", "ref: refs/heads/main\n");
     try writeTempFile(&tmp, "home/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: global agents\n---\n\nbody\n");
-    try writeTempFile(&tmp, "home/.fx/skills/.keep", "");
+    try writeTempFile(&tmp, "home/.junket/skills/.keep", "");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/projects/repo");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -5775,14 +5775,14 @@ test "loadVisibleSkills preserves root-distinct duplicate skill names" {
 
     try writeTempFile(&tmp, "home/workspace/app/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: closest\n---\n\nclosest body\n");
     try writeTempFile(&tmp, "home/workspace/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: ancestor\n---\n\nancestor body\n");
-    try writeTempFile(&tmp, "home/.fx/skills/review/SKILL.md", "---\nname: review\ndescription: managed\n---\n\nmanaged body\n");
+    try writeTempFile(&tmp, "home/.junket/skills/review/SKILL.md", "---\nname: review\ndescription: managed\n---\n\nmanaged body\n");
     try writeTempFile(&tmp, "home/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: global compatibility\n---\n\nglobal body\n");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace/app");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -5837,7 +5837,7 @@ test "loadVisibleSkills deduplicates symlinked workspace and global roots while 
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const unused_managed_root = try std.Io.Dir.path.join(alloc, &.{ home_root, ".fx/skills" });
+    const unused_managed_root = try std.Io.Dir.path.join(alloc, &.{ home_root, ".junket/skills" });
     defer alloc.free(unused_managed_root);
 
     const workspace_roots = [_]skill_contract.RootSpec{
@@ -5893,13 +5893,13 @@ test "loadVisibleSkills stops ancestor walking before home and keeps home agents
     try writeTempFile(&tmp, "home/skills/home-shared/SKILL.md", "---\nname: home-shared\ndescription: should not load\n---\n\nbody\n");
     try writeTempFile(&tmp, "home/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: global agents\n---\n\nbody\n");
     try tmp.dir.createDirPath(io_mod.getIo(), "home/workspace/app");
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace/app");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -5918,13 +5918,13 @@ test "loadVisibleSkills discovers workspace and global codex roots" {
 
     try writeTempFile(&tmp, "home/workspace/app/.codex/skills/local-codex/SKILL.md", "---\nname: local-codex\ndescription: workspace codex\n---\n\nbody\n");
     try writeTempFile(&tmp, "home/.codex/skills/global-codex/SKILL.md", "---\nname: global-codex\ndescription: global codex\n---\n\nbody\n");
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace/app");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -5951,13 +5951,13 @@ test "loadVisibleSkills discovers and reopens contained linked metadata" {
         "../../../skill-source/linked-leaf/SKILL.md",
         "home/workspace/.codex/skills/linked-leaf/SKILL.md",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const logical_path = try std.Io.Dir.path.join(alloc, &.{ workspace_root, ".codex/skills/linked-leaf" });
     defer alloc.free(logical_path);
@@ -6259,13 +6259,13 @@ test "loadVisibleSkills discovers and reopens a contained linked workspace candi
         "../../skill-source/linked-skill",
         "home/workspace/.codex/skills/linked-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const logical_path = try std.Io.Dir.path.join(alloc, &.{ workspace_root, ".codex/skills/linked-skill" });
     defer alloc.free(logical_path);
@@ -6317,13 +6317,13 @@ test "loadVisibleSkills diagnoses an unavailable linked workspace candidate" {
         "../../skill-source/missing-skill",
         "home/workspace/.codex/skills/missing-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const logical_path = try std.Io.Dir.path.join(alloc, &.{ workspace_root, ".codex/skills/missing-skill" });
     defer alloc.free(logical_path);
@@ -6360,13 +6360,13 @@ test "loadVisibleSkills discovers a contained linked workspace root" {
         "../skill-root",
         "home/workspace/.codex/skills",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -6393,13 +6393,13 @@ test "loadVisibleSkills diagnoses an escaping linked workspace candidate" {
         "../../../outside-skill",
         "home/workspace/.codex/skills/escaping-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const logical_path = try std.Io.Dir.path.join(alloc, &.{ workspace_root, ".codex/skills/escaping-skill" });
     defer alloc.free(logical_path);
@@ -6441,13 +6441,13 @@ test "loadVisibleSkills cleans contained-link authority allocation failures" {
         "../../skill-source/linked-skill",
         "home/workspace/.codex/skills/linked-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     try std.testing.checkAllAllocationFailures(
@@ -6572,7 +6572,7 @@ test "skill discovery rejects symlinked ancestors inside an automatic root" {
 
     try writeTempFile(&tmp, "outside/skills/external/SKILL.md", "---\nname: external\ndescription: must not load\n---\nbody\n");
     try tmp.dir.createDirPath(io_mod.getIo(), "home/workspace");
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
     if (comptime @import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     tmp.dir.symLink(std.testing.io, "../../outside", "home/workspace/.agents", .{ .is_directory = true }) catch |err| {
         if (err == error.AccessDenied or err == error.FileSystem) return error.SkipZigTest;
@@ -6583,7 +6583,7 @@ test "skill discovery rejects symlinked ancestors inside an automatic root" {
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -6601,7 +6601,7 @@ test "skill discovery reports a symlinked automatic root whose target lacks the 
 
     try tmp.dir.createDirPath(io_mod.getIo(), "outside");
     try tmp.dir.createDirPath(io_mod.getIo(), "home/workspace");
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
     if (comptime @import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     tmp.dir.symLink(std.testing.io, "../../outside", "home/workspace/.agents", .{ .is_directory = true }) catch |err| {
         if (err == error.AccessDenied or err == error.FileSystem) return error.SkipZigTest;
@@ -6612,7 +6612,7 @@ test "skill discovery reports a symlinked automatic root whose target lacks the 
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
@@ -6735,17 +6735,17 @@ test "loadVisibleSkills cleans every partial allocation failure" {
 
     try writeTempFile(
         &tmp,
-        "home/.fx/skills/review/SKILL.md",
+        "home/.junket/skills/review/SKILL.md",
         "---\nname: review\ndescription: >-\n  allocation\n  cleanup\n---\nbody\n",
     );
-    try writeTempFile(&tmp, "home/.fx/skills/bad/SKILL.md", "---\nname: first\nname: duplicate\n---\nbad body\n");
+    try writeTempFile(&tmp, "home/.junket/skills/bad/SKILL.md", "---\nname: first\nname: duplicate\n---\nbad body\n");
     try tmp.dir.createDirPath(io_mod.getIo(), "home/workspace");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     try std.testing.checkAllAllocationFailures(
@@ -6788,13 +6788,13 @@ test "linked metadata cleans every partial allocation failure" {
         "../../../source/SKILL.md",
         "home/workspace/.codex/skills/linked/SKILL.md",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
 
     const descriptor_count_before = try openFileDescriptorCount();
@@ -6845,7 +6845,7 @@ test "externalSymlinkAuthorities parses colon-separated absolute paths" {
 
     const env = try TestEnviron.install(alloc);
     defer env.deinit();
-    try env.put("FX_SKILL_SYMLINK_AUTHORITIES", "/nix/store:/opt/skills: relative :/bad/../path");
+    try env.put("JUNKET_SKILL_SYMLINK_AUTHORITIES", "/nix/store:/opt/skills: relative :/bad/../path");
 
     const authorities = try externalSymlinkAuthorities(alloc);
     defer freeExternalAuthorities(alloc, authorities);
@@ -6879,20 +6879,20 @@ test "loadVisibleSkills discovers linked metadata through external authority" {
         "../../../../../external-store/linked-leaf/SKILL.md",
         "home/workspace/.codex/skills/linked-leaf/SKILL.md",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const external_authority = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "external-store");
     defer alloc.free(external_authority);
 
     const env = try TestEnviron.install(alloc);
     defer env.deinit();
-    try env.put("FX_SKILL_SYMLINK_AUTHORITIES", external_authority);
+    try env.put("JUNKET_SKILL_SYMLINK_AUTHORITIES", external_authority);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
     defer discovery.deinit(alloc);
@@ -6924,20 +6924,20 @@ test "loadVisibleSkills discovers a linked candidate resolved via external symli
         "../../../../external-store/linked-skill",
         "home/workspace/.codex/skills/linked-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const external_authority = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "external-store");
     defer alloc.free(external_authority);
 
     const env = try TestEnviron.install(alloc);
     defer env.deinit();
-    try env.put("FX_SKILL_SYMLINK_AUTHORITIES", external_authority);
+    try env.put("JUNKET_SKILL_SYMLINK_AUTHORITIES", external_authority);
 
     var discovery = try loadVisibleSkills(alloc, workspace_root, home_root, managed_root, test_root_policy);
     defer discovery.deinit(alloc);
@@ -6968,13 +6968,13 @@ test "loadVisibleSkills discovers a linked candidate through configured symlink 
         "../../../../external-store/configured-skill",
         "home/workspace/.codex/skills/configured-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const external_authority = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "external-store");
     defer alloc.free(external_authority);
@@ -7033,13 +7033,13 @@ test "loadVisibleSkills still rejects external symlinks without an authority" {
         "../../../../external-store/escaping-skill",
         "home/workspace/.codex/skills/escaping-skill",
     );
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
 
     const workspace_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace");
     defer alloc.free(workspace_root);
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
     const logical_path = try std.Io.Dir.path.join(alloc, &.{ workspace_root, ".codex/skills/escaping-skill" });
     defer alloc.free(logical_path);
@@ -7064,9 +7064,9 @@ fn dirExistsForTest(path: []const u8) bool {
 }
 
 test "a mod name is read from its version folder path" {
-    try std.testing.expectEqualStrings("glm", modNameOfVersionPath("/h/.fx/mods/.store/glm-0123456789abcdef/skills/x/SKILL.md").?);
-    try std.testing.expect(modNameOfVersionPath("/h/.fx/skills/x/SKILL.md") == null);
-    try std.testing.expect(modNameOfVersionPath("/h/.fx/mods/.store/glm-short/x") == null);
+    try std.testing.expectEqualStrings("glm", modNameOfVersionPath("/h/.junket/mods/.store/glm-0123456789abcdef/skills/x/SKILL.md").?);
+    try std.testing.expect(modNameOfVersionPath("/h/.junket/skills/x/SKILL.md") == null);
+    try std.testing.expect(modNameOfVersionPath("/h/.junket/mods/.store/glm-short/x") == null);
 }
 
 test "mod skill roots follow the managed root and come before the compatibility roots" {
@@ -7074,14 +7074,14 @@ test "mod skill roots follow the managed root and come before the compatibility 
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try writeTempFile(&tmp, "home/.fx/skills/managed-one/SKILL.md", "---\nname: managed-one\ndescription: managed\n---\nbody\n");
-    try writeTempFile(&tmp, "home/.fx/mods/glm/skills/mod-one/SKILL.md", "---\nname: mod-one\ndescription: mod\n---\nbody\n");
+    try writeTempFile(&tmp, "home/.junket/skills/managed-one/SKILL.md", "---\nname: managed-one\ndescription: managed\n---\nbody\n");
+    try writeTempFile(&tmp, "home/.junket/mods/glm/skills/mod-one/SKILL.md", "---\nname: mod-one\ndescription: mod\n---\nbody\n");
     try writeTempFile(&tmp, "home/.claude/skills/claude-one/SKILL.md", "---\nname: claude-one\ndescription: claude\n---\nbody\n");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
-    const mod_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods/glm/skills");
+    const mod_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods/glm/skills");
     defer alloc.free(mod_root);
 
     const mod_roots = [_]ModSkillRoot{.{ .mod_name = "glm", .path = mod_root }};
@@ -7115,7 +7115,7 @@ test "a mod label survives the compact copy of a known catalog" {
     const source = [_]Skill{.{
         .name = "mod-one",
         .description = "",
-        .path = "/h/.fx/mods/.store/glm-0123456789abcdef/skills/mod-one",
+        .path = "/h/.junket/mods/.store/glm-0123456789abcdef/skills/mod-one",
         .source = .mod,
         .mod_label = "mod glm",
     }};
@@ -7132,17 +7132,17 @@ test "a lease on an old catalog keeps its mod version on disk until the lease en
     const alloc = std.heap.page_allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     try writeTempFile(&tmp, "src/v1/mod.json", "{\"name\":\"alpha\",\"version\":\"1.0.0\"}");
     try writeTempFile(&tmp, "src/v1/skills/alpha-skill/SKILL.md", "---\nname: alpha-skill\ndescription: one\n---\nbody\n");
     try writeTempFile(&tmp, "src/v2/mod.json", "{\"name\":\"alpha\",\"version\":\"2.0.0\"}");
     try writeTempFile(&tmp, "src/v2/skills/alpha-skill/SKILL.md", "---\nname: alpha-skill\ndescription: two\n---\nbody\n");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
     const v1 = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src/v1");
     defer alloc.free(v1);
@@ -7195,17 +7195,17 @@ test "a generation free on the owner thread takes no store lock, and the backgro
     const alloc = std.heap.page_allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/skills");
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/skills");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     try writeTempFile(&tmp, "src/v1/mod.json", "{\"name\":\"alpha\",\"version\":\"1.0.0\"}");
     try writeTempFile(&tmp, "src/v1/skills/alpha-skill/SKILL.md", "---\nname: alpha-skill\ndescription: one\n---\nbody\n");
     try writeTempFile(&tmp, "src/v2/mod.json", "{\"name\":\"alpha\",\"version\":\"2.0.0\"}");
     try writeTempFile(&tmp, "src/v2/skills/alpha-skill/SKILL.md", "---\nname: alpha-skill\ndescription: two\n---\nbody\n");
     const home_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_root);
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
-    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_root);
     const v1 = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src/v1");
     defer alloc.free(v1);

@@ -374,7 +374,7 @@ for (const wrapped of [false, true]) {
     persistence: {
       load: async () => ({}),
       append: async () => {
-        const fenced = Object.assign(new Error("fenced"), { code: "FX_FENCED" });
+        const fenced = Object.assign(new Error("fenced"), { code: "JUNKET_FENCED" });
         throw wrapped ? new Error("wrapped", { cause: fenced }) : fenced;
       },
     },

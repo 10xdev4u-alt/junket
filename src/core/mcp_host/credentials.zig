@@ -1,6 +1,6 @@
 //! Sign-in credentials the engine hands fx to keep (AUTH-21): one opaque blob per
 //! server name and URL, so a changed URL never gets an old token. They live in
-//! the macOS Keychain, or in a private file under `~/.fx/mcp-credentials/`.
+//! the macOS Keychain, or in a private file under `~/.junket/mcp-credentials/`.
 //! Either way the directory's advisory lock is held while the store is read
 //! and rewritten, so two fx processes don't overwrite each other's entries.
 //! A store this fx can't read, damaged or saved by a newer fx, is never
@@ -8,7 +8,7 @@
 //! refresh lock.
 //!
 //! Older stores are never read or taken over: v1's `credentials.json`, and
-//! `credentials-v2.json` (Keychain item `FX_MCP_OAUTH_CREDENTIALS_V2`). Builds
+//! `credentials-v2.json` (Keychain item `JUNKET_MCP_OAUTH_CREDENTIALS_V2`). Builds
 //! from before version 2 of the document read a version-2 store as empty and
 //! write it back, erasing every login in it, and fx processes still running
 //! those builds keep refreshing the logins they hold in memory. A login
@@ -521,10 +521,10 @@ test "one snapshot holds every server's credential" {
 test "a store that can't be written says where and why in words" {
     var buffer: [320]u8 = undefined;
     const file: Store = .{ .home = "/home/example", .backend = .file };
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy", file.writeFailure(&buffer, error.LockBusy));
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it", file.writeFailure(&buffer, error.AccessDenied));
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json couldn't be written: a newer fx saved it, or it's damaged", file.writeFailure(&buffer, error.StreamTooLong));
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json couldn't be written: the disk is full", file.writeFailure(&buffer, error.NoSpaceLeft));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy", file.writeFailure(&buffer, error.LockBusy));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it", file.writeFailure(&buffer, error.AccessDenied));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: a newer fx saved it, or it's damaged", file.writeFailure(&buffer, error.StreamTooLong));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: the disk is full", file.writeFailure(&buffer, error.NoSpaceLeft));
     const keychain: Store = .{ .home = "/home/example", .backend = .keychain };
     try testing.expectEqualStrings("the Keychain item " ++ native_keychain.mcp_host_credentials_service_name ++ " couldn't be written: the Keychain refused it or didn't answer", keychain.writeFailure(&buffer, error.KeychainWriteFailed));
 }
@@ -534,8 +534,8 @@ test "a store that can't be read says where and why in words" {
     const keychain: Store = .{ .home = "/home/example", .backend = .keychain };
     try testing.expectEqualStrings("the Keychain item " ++ native_keychain.mcp_host_credentials_service_name ++ " couldn't be read: the Keychain refused it or didn't answer", keychain.readFailure(&buffer, error.KeychainReadFailed));
     const file: Store = .{ .home = "/home/example", .backend = .file };
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json couldn't be read: a newer fx saved it, or it's damaged", file.readFailure(&buffer, error.CredentialStoreUnreadable));
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json couldn't be read: fx isn't allowed to read it", file.readFailure(&buffer, error.AccessDenied));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be read: a newer fx saved it, or it's damaged", file.readFailure(&buffer, error.CredentialStoreUnreadable));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be read: fx isn't allowed to read it", file.readFailure(&buffer, error.AccessDenied));
 }
 
 test "a credential is kept per server name and URL, replaced, and removed" {
@@ -648,8 +648,8 @@ test "credentials-v2.json's logins aren't taken over, and an older fx rewriting 
     defer testing.allocator.free(home);
     const store: Store = .{ .home = home, .backend = .file };
     const plain: Key = .{ .name = "plain", .url = "https://mcp.plain.com/mcp" };
-    const v2_path = ".fx/" ++ profile_paths.mcp_credentials_dir_name ++ "/credentials-v2.json";
-    try tmp.dir.createDirPath(testing.io, ".fx/" ++ profile_paths.mcp_credentials_dir_name);
+    const v2_path = ".junket/" ++ profile_paths.mcp_credentials_dir_name ++ "/credentials-v2.json";
+    try tmp.dir.createDirPath(testing.io, ".junket/" ++ profile_paths.mcp_credentials_dir_name);
     const v2 = "{\"version\":2,\"servers\":[{\"name\":\"plain\",\"url\":\"https://mcp.plain.com/mcp\",\"credential\":\"{\\\"access\\\":\\\"v2\\\"}\"}]}";
     try tmp.dir.writeFile(testing.io, .{ .sub_path = v2_path, .data = v2 });
 
@@ -675,9 +675,9 @@ test "credentials-v2.json's logins aren't taken over, and an older fx rewriting 
 test "the store is the one no older fx opens" {
     try testing.expectEqualStrings("credentials-v3.json", file_name);
     try testing.expectEqualStrings("credentials-v3.lock", lock_file_name);
-    try testing.expectEqualStrings("FX_MCP_OAUTH_CREDENTIALS_V3", native_keychain.mcp_host_credentials_service_name);
-    try testing.expectEqualStrings("the Keychain item FX_MCP_OAUTH_CREDENTIALS_V3", (Store{ .home = "/Users/example", .backend = .keychain }).place());
-    try testing.expectEqualStrings("~/.fx/mcp-credentials/credentials-v3.json", (Store{ .home = "/Users/example", .backend = .file }).place());
+    try testing.expectEqualStrings("JUNKET_MCP_OAUTH_CREDENTIALS_V3", native_keychain.mcp_host_credentials_service_name);
+    try testing.expectEqualStrings("the Keychain item JUNKET_MCP_OAUTH_CREDENTIALS_V3", (Store{ .home = "/Users/example", .backend = .keychain }).place());
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json", (Store{ .home = "/Users/example", .backend = .file }).place());
 }
 
 /// A document that parses is saved as version 2 and reads back the same, so
@@ -972,7 +972,7 @@ test "a refresh lock's waiter goes ahead 2 s after both the holder's step and th
     try testing.expect(!refreshWaitExpired(started + 90_000, null, started, started + step + hold_slack_ms - 1, step));
 }
 
-const test_path = ".fx/" ++ profile_paths.mcp_credentials_dir_name ++ "/" ++ file_name;
+const test_path = ".junket/" ++ profile_paths.mcp_credentials_dir_name ++ "/" ++ file_name;
 
 test "the credential file is private, and one this fx can't read is never written over" {
     var tmp = testing.tmpDir(.{});
@@ -1054,7 +1054,7 @@ test "mod credentials stay separate per mod_name, and old entries without mod_na
     const url = "https://mcp.linear.app/mcp";
 
     // Seed an older v2 entry without `mod_name`.
-    const dir_rel = ".fx/" ++ profile_paths.mcp_credentials_dir_name;
+    const dir_rel = ".junket/" ++ profile_paths.mcp_credentials_dir_name;
     try tmp.dir.createDirPath(testing.io, dir_rel);
     try tmp.dir.writeFile(testing.io, .{
         .sub_path = dir_rel ++ "/" ++ file_name,

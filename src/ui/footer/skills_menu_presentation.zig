@@ -121,7 +121,7 @@ const EmptyText = struct {
 };
 
 fn emptyText(projection: SkillsMenuProjection, buf: []u8) EmptyText {
-    if (projection.items.len == 0) return .{ .message = "no skills.", .hint = "add one to ~/.fx/skills." };
+    if (projection.items.len == 0) return .{ .message = "no skills.", .hint = "add one to ~/.junket/skills." };
     if (projection.query.len > 0) return .{ .message = "no matching skills." };
     if (projection.source_filter == .all) return .{ .message = "no skills." };
     const message = std.mem.print(buf, "no {s} skills.", .{
@@ -257,7 +257,7 @@ test "skills menu empty states name the reason and the next step" {
     const skills = [_]skill_runtime.Skill{testSkill("managed", .global_fx)};
 
     const cases = [_]struct { projection: SkillsMenuProjection, message: []const u8, hint: []const u8 }{
-        .{ .projection = .{ .active = true, .items = &.{} }, .message = "no skills.", .hint = "add one to ~/.fx/skills." },
+        .{ .projection = .{ .active = true, .items = &.{} }, .message = "no skills.", .hint = "add one to ~/.junket/skills." },
         .{ .projection = .{ .active = true, .items = &skills, .query = "missing" }, .message = "no matching skills.", .hint = "" },
         .{ .projection = .{ .active = true, .items = &skills, .source_filter = .codex }, .message = "no Codex skills.", .hint = "press tab to change the source." },
     };

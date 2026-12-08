@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { FX_BIN, REPO_ROOT, fxPaneEnvArgs } from "../../evals/eval-helpers";
+import { JUNKET_BIN, REPO_ROOT, fxPaneEnvArgs } from "../../evals/eval-helpers";
 import { endPending, untilStopped } from "../fixtures/held-replies";
 import {
   fakeGatewayTitleDefault,
@@ -246,7 +246,7 @@ async function runSameShellRelaunch(outRoot: string, runNumber: number): Promise
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-${runNumber}`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const manifest: RenderLabManifest = {
     version: 1,
     scenario: SCENARIO,
@@ -255,7 +255,7 @@ async function runSameShellRelaunch(outRoot: string, runNumber: number): Promise
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -400,7 +400,7 @@ async function runActiveToolPlacement(
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-${runNumber}`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const manifest: RenderLabManifest = {
     version: 1,
     scenario,
@@ -409,7 +409,7 @@ async function runActiveToolPlacement(
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -636,7 +636,7 @@ async function runUserCardResizeReplayScrollback(
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-${runNumber}`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const promptHead = `USER_CARD_HEAD_${markerSuffix}`;
   const promptTail = `USER_CARD_TAIL_${markerSuffix}`;
   const prompt = [
@@ -653,7 +653,7 @@ async function runUserCardResizeReplayScrollback(
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -773,7 +773,7 @@ async function runTuiObservabilityGauntlet(
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-${runNumber}`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const shellMarker = `OBSERVABILITY_SHELL_HISTORY_${markerSuffix}`;
   const promptHead = `OBSERVABILITY_PROMPT_HEAD_${markerSuffix}`;
   const promptTail = `OBSERVABILITY_PROMPT_TAIL_${markerSuffix}`;
@@ -790,7 +790,7 @@ async function runTuiObservabilityGauntlet(
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -1036,7 +1036,7 @@ async function runStartupOverflow(outRoot: string, runNumber: number): Promise<R
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-${runNumber}`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const promptHead = `OVERFLOW_PROMPT_HEAD_${markerSuffix}`;
   const promptTail = `OVERFLOW_PROMPT_TAIL_${markerSuffix}`;
   const manifest: RenderLabManifest = {
@@ -1047,7 +1047,7 @@ async function runStartupOverflow(outRoot: string, runNumber: number): Promise<R
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -1074,9 +1074,9 @@ async function runStartupOverflow(outRoot: string, runNumber: number): Promise<R
   writeReproScript(manifest);
 
   const fixture = createFixture(runId);
-  mkdirSync(join(fixture.home, ".fx"), { recursive: true });
+  mkdirSync(join(fixture.home, ".junket"), { recursive: true });
   writeFileSync(
-    join(fixture.home, ".fx", "settings.json"),
+    join(fixture.home, ".junket", "settings.json"),
     `${JSON.stringify({})}\n`,
   );
   const gateway = startLocalGatewayFixture(promptTail);
@@ -1265,7 +1265,7 @@ function runBufferSystemFrameBench(
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-bench`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const manifest: RenderLabManifest = {
     version: 1,
     scenario: BUFFER_SYSTEM_FRAME_BENCH,
@@ -1274,7 +1274,7 @@ function runBufferSystemFrameBench(
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -1620,14 +1620,14 @@ async function launchFx(
 ): Promise<void> {
   const environment = [
     options.gatewayApiKey ? `AI_GATEWAY_API_KEY=${shellQuote(options.gatewayApiKey)}` : null,
-    options.gatewayChatUrl ? `FX_TEST_GATEWAY_CHAT_URL=${shellQuote(options.gatewayChatUrl)}` : null,
-    options.gatewayModelsUrl ? `FX_TEST_GATEWAY_MODELS_URL=${shellQuote(options.gatewayModelsUrl)}` : null,
-    options.permissionMode ? `FX_PERMISSION_MODE=${shellQuote(options.permissionMode)}` : null,
+    options.gatewayChatUrl ? `JUNKET_TEST_GATEWAY_CHAT_URL=${shellQuote(options.gatewayChatUrl)}` : null,
+    options.gatewayModelsUrl ? `JUNKET_TEST_GATEWAY_MODELS_URL=${shellQuote(options.gatewayModelsUrl)}` : null,
+    options.permissionMode ? `JUNKET_PERMISSION_MODE=${shellQuote(options.permissionMode)}` : null,
   ].filter((entry): entry is string => entry !== null).join(" ");
   const environmentPrefix = environment.length > 0 ? `${environment} ` : "";
   const stderrRedirect = options.stderrPath ? ` 2>${shellQuote(options.stderrPath)}` : "";
   await session.sendText(
-    `${environmentPrefix}FX_RECORD=${shellQuote(context.manifest.tapePath)} FX_RECORD_INPUT=1 ${shellQuote(FX_BIN)}${stderrRedirect}`,
+    `${environmentPrefix}JUNKET_RECORD=${shellQuote(context.manifest.tapePath)} JUNKET_RECORD_INPUT=1 ${shellQuote(JUNKET_BIN)}${stderrRedirect}`,
   );
   await capture(context, session, `${label}-fx-launch-requested`);
   await session.waitForPane((pane) => pane.includes("Run /help for commands"), 25_000);
@@ -2071,7 +2071,7 @@ function writeFrame(manifest: RenderLabManifest, frame: RenderLabFrame): void {
 async function writeReplaySummary(manifest: RenderLabManifest): Promise<void> {
   try {
     const output = execFileSync(
-      FX_BIN,
+      JUNKET_BIN,
       ["replay", manifest.tapePath, "--json", "--golden", manifest.finalGridPath],
       { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
@@ -2097,7 +2097,7 @@ async function writeReplaySummary(manifest: RenderLabManifest): Promise<void> {
 export function renderLabPaneCommand(shell: string, assignments: Record<string, string>): string {
   // The pane takes its environment from the tmux server, which can run
   // already with the developer's values, so the command itself carries what
-  // every test's fx gets (`fxPaneEnvArgs`), FX_SOUND=0 among it.
+  // every test's fx gets (`fxPaneEnvArgs`), JUNKET_SOUND=0 among it.
   return [
     "env",
     ...fxPaneEnvArgs(assignments),
@@ -2134,14 +2134,14 @@ class RenderLabTmux {
     const name = `fx-render-lab-${process.pid}-${randomBytes(4).toString("hex")}`;
     const env = testEnv(opts.fixture, opts.manifest);
     const command = renderLabPaneCommand(zshPath(), {
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       HOME: opts.fixture.home,
       ZDOTDIR: opts.fixture.zdotdir,
       HISTFILE: opts.fixture.histfile,
       SHELL: zshPath(),
-      FX_TRACE_LOG: opts.manifest.traceLogPath,
-      FX_TRACE_SCOPES: TRACE_SCOPES,
+      JUNKET_TRACE_LOG: opts.manifest.traceLogPath,
+      JUNKET_TRACE_SCOPES: TRACE_SCOPES,
       SHELL_A_BEFORE_FIRST: opts.manifest.markers.shell[0] ?? "",
       SHELL_A_BETWEEN_LAUNCHES: opts.manifest.markers.shell[1] ?? "",
       SHELL_A_BEFORE_THIRD: opts.manifest.markers.shell[2] ?? "",
@@ -2205,7 +2205,7 @@ class RenderLabTmux {
       timestampMs: Date.now(),
       width: size.width,
       height: size.height,
-      binaryPath: FX_BIN,
+      binaryPath: JUNKET_BIN,
       binarySha256,
       grid: this.captureGrid(),
       escapes: this.captureEscapes(),
@@ -2309,26 +2309,26 @@ function preflight(): void {
 }
 
 function preflightBinaryOnly(): void {
-  if (!existsSync(FX_BIN)) {
-    throw new Error(`fx binary not found at ${FX_BIN}. Run zig build first.`);
+  if (!existsSync(JUNKET_BIN)) {
+    throw new Error(`fx binary not found at ${JUNKET_BIN}. Run zig build first.`);
   }
-  const stat = statSync(FX_BIN);
+  const stat = statSync(JUNKET_BIN);
   if (!stat.isFile() || (stat.mode & 0o111) === 0) {
-    throw new Error(`fx binary is not executable at ${FX_BIN}`);
+    throw new Error(`fx binary is not executable at ${JUNKET_BIN}`);
   }
 }
 
 function testEnv(fixture: Fixture, manifest: RenderLabManifest): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = fxChildEnv();
-  env.FX_DISABLE_KEYCHAIN = "1";
-  env.FX_TEST_SKIP_ONBOARDING = "1";
+  env.JUNKET_DISABLE_KEYCHAIN = "1";
+  env.JUNKET_TEST_SKIP_ONBOARDING = "1";
   env.HOME = fixture.home;
   env.ZDOTDIR = fixture.zdotdir;
   env.HISTFILE = fixture.histfile;
   env.SHELL = zshPath();
   env.TERM_PROGRAM = "tmux";
-  env.FX_TRACE_LOG = manifest.traceLogPath;
-  env.FX_TRACE_SCOPES = TRACE_SCOPES;
+  env.JUNKET_TRACE_LOG = manifest.traceLogPath;
+  env.JUNKET_TRACE_SCOPES = TRACE_SCOPES;
   env.SHELL_A_BEFORE_FIRST = manifest.markers.shell[0] ?? "";
   env.SHELL_A_BETWEEN_LAUNCHES = manifest.markers.shell[1] ?? "";
   env.SHELL_A_BEFORE_THIRD = manifest.markers.shell[2] ?? "";
@@ -2344,17 +2344,17 @@ function createFixture(runId: string): Fixture {
     work: join(root, "w"),
     histfile: join(root, "hist"),
   };
-  mkdirSync(join(fixture.home, ".fx"), { recursive: true });
+  mkdirSync(join(fixture.home, ".junket"), { recursive: true });
   mkdirSync(fixture.zdotdir, { recursive: true });
   mkdirSync(fixture.work, { recursive: true });
   writeFileSync(
-    join(fixture.home, ".fx", "settings.json"),
+    join(fixture.home, ".junket", "settings.json"),
     `${JSON.stringify({})}\n`,
   );
   writeFileSync(join(fixture.work, "run-id.txt"), `${runId}\n`);
   writeFileSync(
     join(fixture.zdotdir, ".zshrc"),
-    ["PROMPT='FX_RENDER_LAB%% '", "RPROMPT=''", "setopt NO_BEEP", ""].join("\n"),
+    ["PROMPT='JUNKET_RENDER_LAB%% '", "RPROMPT=''", "setopt NO_BEEP", ""].join("\n"),
   );
   return fixture;
 }

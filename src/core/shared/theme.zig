@@ -1254,7 +1254,7 @@ fn parseVsCode(alloc: std.mem.Allocator, root: std.json.ObjectMap, options: Pars
 
 /// A named theme compiled into fx, with a dark and a light variant, so it
 /// follows the terminal's mode the way fx's own theme does. It loads like a
-/// theme file otherwise, and a file with the same name under ~/.fx/themes
+/// theme file otherwise, and a file with the same name under ~/.junket/themes
 /// takes its place. WebAssembly hosts, which have no theme files, get these
 /// too.
 pub const NamedTheme = struct {

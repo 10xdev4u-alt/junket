@@ -55,12 +55,12 @@ test("TLC: ideal and non-ideal conditions hold and planted bugs are caught", asy
 }, 3_600_000);
 
 test("Bun replays ideal behaviors from TLC against the real binary", async () => {
-  const results = await replayAll("ideal", false, count("FX_USAGE_MODEL_IDEAL", 12), seed("FX_USAGE_MODEL_IDEAL_SEED", 777));
+  const results = await replayAll("ideal", false, count("JUNKET_USAGE_MODEL_IDEAL", 12), seed("JUNKET_USAGE_MODEL_IDEAL_SEED", 777));
   expect(results.filter((r) => r.status !== "pass").map((r) => `${r.trace}: ${r.message}`)).toEqual([]);
 }, 3_600_000);
 
 test("Bun replays non-ideal behaviors (failures, crashes, unreadable cache, clock correction) against the real binary", async () => {
-  const results = await replayAll("hostile", true, count("FX_USAGE_MODEL_HOSTILE", 24), seed("FX_USAGE_MODEL_HOSTILE_SEED", 4242));
+  const results = await replayAll("hostile", true, count("JUNKET_USAGE_MODEL_HOSTILE", 24), seed("JUNKET_USAGE_MODEL_HOSTILE_SEED", 4242));
   expect(results.filter((r) => r.status !== "pass").map((r) => `${r.trace}: ${r.message}`)).toEqual([]);
 }, 3_600_000);
 

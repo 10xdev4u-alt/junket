@@ -64,7 +64,7 @@ export function viewOf(result: any): View | null {
 
 /// The profile's saved permission mode, in the CLI's names.
 export function storedMode(home: string): string {
-  const path = join(home, ".fx", "settings.json");
+  const path = join(home, ".junket", "settings.json");
   if (!existsSync(path)) return "unset";
   let raw: unknown;
   try {
@@ -193,8 +193,8 @@ export async function loadHelpers(worktree: string): Promise<Helpers> {
 
 // Process overrides that would mask what the profile and ACP decide.
 const STRIPPED_ENV = [
-  "VERCEL_OIDC_TOKEN", "FX_PROVIDER", "FX_MODEL", "FX_FAST", "FX_ULTRAFAST",
-  "FX_PERMISSION_MODE", "FX_DEBUG_RECORD",
+  "VERCEL_OIDC_TOKEN", "JUNKET_PROVIDER", "JUNKET_MODEL", "JUNKET_FAST", "JUNKET_ULTRAFAST",
+  "JUNKET_PERMISSION_MODE", "JUNKET_DEBUG_RECORD",
 ];
 
 /// An isolated fx home, workspace and fake Gateway for one run. `profile` is
@@ -215,11 +215,11 @@ export class Fixture {
     this.root = realpathSync(mkdtempSync(join(tmpdir(), "fx-acp-modes-")));
     this.home = join(this.root, "home");
     this.workspace = join(this.root, "workspace");
-    mkdirSync(join(this.home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(this.home, ".junket"), { recursive: true, mode: 0o700 });
     mkdirSync(this.workspace, { recursive: true, mode: 0o700 });
     const settings: Record<string, unknown> = { session_titles: false };
     if (profile !== "unset") settings.permission_mode = profile;
-    writeFileSync(join(this.home, ".fx", "settings.json"), `${JSON.stringify(settings)}\n`, { mode: 0o600 });
+    writeFileSync(join(this.home, ".junket", "settings.json"), `${JSON.stringify(settings)}\n`, { mode: 0o600 });
 
     this.gateway = helpers.startDynamicFakeGateway((body: string) => {
       const probe = this.probe;
@@ -239,14 +239,14 @@ export class Fixture {
       NO_COLOR: "1",
       HOME: this.home,
       AI_GATEWAY_API_KEY: "acp-modes-fake-key",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_SOUND: "0",
-      FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      ...(this.traceLog ? { FX_TRACE_LOG: this.traceLog, FX_TRACE_SCOPES: "acp,permission,host_config" } : {}),
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      ...(this.traceLog ? { JUNKET_TRACE_LOG: this.traceLog, JUNKET_TRACE_SCOPES: "acp,permission,host_config" } : {}),
     }))) {
       if (value === undefined || STRIPPED_ENV.includes(key)) continue;
       env[key] = value;
@@ -325,7 +325,7 @@ export class Fixture {
   /// or another ACP process). Older fx saved full access as "yolo", which fx
   /// still reads.
   saveFromOtherProcess(mode: string) {
-    const path = join(this.home, ".fx", "settings.json");
+    const path = join(this.home, ".junket", "settings.json");
     const settings = JSON.parse(readFileSync(path, "utf8"));
     settings.permission_mode = mode === "full-access" ? "yolo" : mode;
     writeFileSync(path, `${JSON.stringify(settings)}\n`, { mode: 0o600 });

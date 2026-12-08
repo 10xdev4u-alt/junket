@@ -2339,7 +2339,7 @@ test "an open of a session that is gone fails with its reason and holds nothing"
 }
 
 /// Copies the first "plain" session of `tests/fixtures/v1-sessions` into the
-/// home's `~/.fx/sessions`, unconverted, with a symlink in its `terminal/`
+/// home's `~/.junket/sessions`, unconverted, with a symlink in its `terminal/`
 /// folder that a conversion leaves out and tells about. Caller owns the id.
 fn addV1SessionWithLeftOutFile(home: *OpenTestHome) ![]u8 {
     return addV1SessionLeavingOut(home, "badlink");
@@ -2360,7 +2360,7 @@ fn addV1SessionLeavingOut(home: *OpenTestHome, link_name: []const u8) ![]u8 {
 
     var source = try fixtures.openDir(io, try std.Io.Dir.path.join(a, &.{ "plain", "sessions", id }), .{ .iterate = true });
     defer source.close(io);
-    var fx_dir = try io_mod.openOrCreateVerifiedPrivateDirFromDir(home.tmp.dir, ".fx");
+    var fx_dir = try io_mod.openOrCreateVerifiedPrivateDirFromDir(home.tmp.dir, ".junket");
     defer fx_dir.close();
     var sessions = try io_mod.openOrCreateVerifiedPrivateDir(&fx_dir, "sessions");
     defer sessions.close();

@@ -116,7 +116,7 @@ const oauthSessionStore = {
     const currentRevision = storedRecord?.revision;
     if (currentRevision !== expectedRevision) {
       const error = new Error("OAuth session revision conflict");
-      error.code = "FX_OAUTH_SESSION_REVISION_CONFLICT";
+      error.code = "JUNKET_OAUTH_SESSION_REVISION_CONFLICT";
       throw error;
     }
     if (!(bytes instanceof Uint8Array)) throw new TypeError("OAuth session commit must receive opaque bytes");
@@ -130,7 +130,7 @@ const oauthSessionStore = {
     if (!storedRecord) return "missing";
     if (storedRecord.revision !== expectedRevision) {
       const error = new Error("OAuth session revision conflict");
-      error.code = "FX_OAUTH_SESSION_REVISION_CONFLICT";
+      error.code = "JUNKET_OAUTH_SESSION_REVISION_CONFLICT";
       throw error;
     }
     storedRecord = null;
@@ -181,7 +181,7 @@ async function start(env = {}) {
     backend: "wasm",
     wasm,
     terminal: capture.terminal,
-    env: { FX_THEME: "dark", FX_TRACE_STDERR: "1", FX_TRACE_SCOPES: "auth", ...env },
+    env: { JUNKET_THEME: "dark", JUNKET_TRACE_STDERR: "1", JUNKET_TRACE_SCOPES: "auth", ...env },
     fetch: stubFetch,
     openUrl(url) { openedUrls.push(url); return true; },
     oauthSessionStore,

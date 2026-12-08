@@ -11,10 +11,10 @@
 // killed partway leaves no lock held: the next scan lists nothing and every
 // session opens again.
 //
-//   FX_TLA_WALKS        random walks (default 2) of FX_TLA_STEPS steps
-//                       (default 14), from FX_TLA_SEED (default 1)
-//   FX_TLA_RACE_ROUNDS  resumes raced against scans (default 12)
-//   FX_TLA_KILLS        scans killed partway (default 12)
+//   JUNKET_TLA_WALKS        random walks (default 2) of JUNKET_TLA_STEPS steps
+//                       (default 14), from JUNKET_TLA_SEED (default 1)
+//   JUNKET_TLA_RACE_ROUNDS  resumes raced against scans (default 12)
+//   JUNKET_TLA_KILLS        scans killed partway (default 12)
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -167,15 +167,15 @@ class Profile {
     return testEnvironment({
       HOME: this.home,
       AI_GATEWAY_API_KEY: "live-driver-key",
-      FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     });
   }
 
   store(): string {
-    return join(this.home, ".fx", "sessions", "v2");
+    return join(this.home, ".junket", "sessions", "v2");
   }
 
   roots(): string[] {
@@ -433,9 +433,9 @@ test("the scripted walk is a behavior of LiveSessions, and a changed run is not"
 }, TIMEOUT);
 
 test("random walks are behaviors of LiveSessions", async () => {
-  const walks = Number(process.env.FX_TLA_WALKS ?? "2");
-  const steps = Number(process.env.FX_TLA_STEPS ?? "14");
-  const seed = Number(process.env.FX_TLA_SEED ?? "1");
+  const walks = Number(process.env.JUNKET_TLA_WALKS ?? "2");
+  const steps = Number(process.env.JUNKET_TLA_STEPS ?? "14");
+  const seed = Number(process.env.JUNKET_TLA_SEED ?? "1");
   for (let index = 0; index < walks; index += 1) {
     const random = rng(seed + index);
     const profile = new Profile();
@@ -458,7 +458,7 @@ test("random walks are behaviors of LiveSessions", async () => {
 }, TIMEOUT);
 
 test("scans in a tight loop never make an open of the same sessions fail", async () => {
-  const rounds = Number(process.env.FX_TLA_RACE_ROUNDS ?? "12");
+  const rounds = Number(process.env.JUNKET_TLA_RACE_ROUNDS ?? "12");
   const profile = new Profile();
   try {
     const ids: string[] = [];
@@ -504,7 +504,7 @@ test("scans in a tight loop never make an open of the same sessions fail", async
 }, TIMEOUT);
 
 test("a scan killed partway leaves no lock held", async () => {
-  const kills = Number(process.env.FX_TLA_KILLS ?? "12");
+  const kills = Number(process.env.JUNKET_TLA_KILLS ?? "12");
   const profile = new Profile();
   try {
     // Enough saved sessions that a scan takes a while to probe them all.
@@ -512,7 +512,7 @@ test("a scan killed partway leaves no lock held", async () => {
       const asks = Array.from({ length: 8 }, (_, index) => profile.ask([`A kill question ${batch}-${index}.`]));
       expect(await Promise.all(asks.map((one) => one.exited))).toEqual(Array(8).fill(0));
     }
-    const random = rng(Number(process.env.FX_TLA_SEED ?? "1"));
+    const random = rng(Number(process.env.JUNKET_TLA_SEED ?? "1"));
     let killed = 0;
     for (let round = 0; round < kills; round += 1) {
       const scan = Bun.spawn([binary, "sessions", "--live", "--all", "--json"], { cwd: profile.workspace, env: profile.env(), stdout: "ignore", stderr: "ignore" });

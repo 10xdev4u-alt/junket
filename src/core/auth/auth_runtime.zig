@@ -778,7 +778,7 @@ test "a cancel during an expired Codex login refresh stays a cancel through prep
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/" ++ profile_paths.chatgpt_auth_file_name,
+        .sub_path = ".junket/" ++ profile_paths.chatgpt_auth_file_name,
         .data = "{\"version\":1,\"access_token\":\"expired-access\",\"refresh_token\":\"saved-refresh\",\"expires_at_ms\":1,\"account_id\":\"acct_fixture\"}",
         .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
     });
@@ -2628,7 +2628,7 @@ pub const StatusSnapshot = struct {
             .gemini_api_key => "Gemini API key is unavailable. Set GEMINI_API_KEY; no other credential was selected.",
             .google_subscription => "Google AI Ultra plan is not signed in; no other credential was selected.",
             .host_managed => automatic_help,
-            .configured => "The configured provider credential is unavailable. Check the connection's auth in ~/.fx/settings.json; no other provider was selected.",
+            .configured => "The configured provider credential is unavailable. Check the connection's auth in ~/.junket/settings.json; no other provider was selected.",
         };
     }
 
@@ -5138,7 +5138,7 @@ test "auth runtime refuses google_subscription refresh when active Google accoun
     var env_map = std.process.Environ.Map.init(alloc);
     defer env_map.deinit();
     try env_map.put("HOME", home);
-    try env_map.put("FX_DISABLE_KEYCHAIN", "1");
+    try env_map.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env_map);
     defer io_mod.resetEnvironForTest();
 
@@ -6825,7 +6825,7 @@ test "api key entry never reallocates while the key is in memory" {
 }
 
 test "api key stage zeroes its allocation on every exit path" {
-    const sentinel = "FX_API_KEY_ZERO_SENTINEL";
+    const sentinel = "JUNKET_API_KEY_ZERO_SENTINEL";
 
     {
         var backing: [16384]u8 = @splat(0xa5);
@@ -7147,7 +7147,7 @@ test "fx exit during a sign-in keeps its granted tokens, and the next start revo
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DISABLE_KEYCHAIN", "1");
+    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
@@ -7277,7 +7277,7 @@ test "a refused revocation on a worker gives its lease back, so a retry while th
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DISABLE_KEYCHAIN", "1");
+    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
@@ -7317,7 +7317,7 @@ test "a revocation whose worker cannot start gives its lease back, so a retry wh
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DISABLE_KEYCHAIN", "1");
+    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
@@ -7384,7 +7384,7 @@ test "shutdown that gives up on a revocation the issuer then refuses for good re
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DISABLE_KEYCHAIN", "1");
+    try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
     // In fx, tracing can be turned on, so shutdown's trace line reads the

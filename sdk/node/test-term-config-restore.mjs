@@ -32,8 +32,8 @@ async function verifyStartup(label, configStore, expectedEvent, trigger, expecte
     terminal: xtermAdapter(terminal),
     env: {
       AI_GATEWAY_API_KEY: "config-restore-test-key",
-      FX_TRACE_STDERR: "1",
-      FX_TRACE_SCOPES: "host_config",
+      JUNKET_TRACE_STDERR: "1",
+      JUNKET_TRACE_SCOPES: "host_config",
     },
     configStore,
     stderr(chunk) { stderrText += stderrDecoder.decode(chunk, { stream: true }); },

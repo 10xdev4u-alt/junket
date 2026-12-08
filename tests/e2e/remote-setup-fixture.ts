@@ -7,7 +7,7 @@ import { runTeardownSync } from "../evals/eval-helpers";
 import { type FakeVercelApi, type FakeVercelUser, startFakeVercelApi } from "./fixtures/fake-vercel-api";
 
 // The built-in runner's login and in-chat setup, for the sandbox tests.
-// fx reads `fakeLoginToken` as VERCEL_TOKEN. While FX_TEST_VERCEL_API_URL is
+// fx reads `fakeLoginToken` as VERCEL_TOKEN. While JUNKET_TEST_VERCEL_API_URL is
 // honored, fx sends `fakeApiToken` instead of the login (spec AC-30), so the fake
 // answers the user check with 200, and any other token with 403.
 
@@ -64,7 +64,7 @@ export function repoKeyFor(userId: string, repoRoot: string): string {
   return createHash("sha256").update(`${userId}\n${canonical}`).digest("hex").slice(0, 16);
 }
 
-/** Writes `{home}/.fx/sandbox/state/{repoKey}/consent.json` for a repository and destination. */
+/** Writes `{home}/.junket/sandbox/state/{repoKey}/consent.json` for a repository and destination. */
 export function seedConsent(
   home: string,
   userId: string,
@@ -73,7 +73,7 @@ export function seedConsent(
   projectId: string,
 ): void {
   const key = repoKeyFor(userId, repoRoot);
-  const stateDir = join(realpathSync(home), ".fx", "sandbox", "state", key);
+  const stateDir = join(realpathSync(home), ".junket", "sandbox", "state", key);
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   writeFileSync(
     join(stateDir, "consent.json"),
@@ -135,7 +135,7 @@ export function startRemoteSetupFixture(
     });
     return {
       api: activeApi,
-      env: { VERCEL_TOKEN: fakeLoginToken, FX_TEST_VERCEL_API_URL: activeApi.url },
+      env: { VERCEL_TOKEN: fakeLoginToken, JUNKET_TEST_VERCEL_API_URL: activeApi.url },
       remoteFor,
       remote: remoteFor(teams[0]!, teams[0]!.projects[0]!),
       stop() {

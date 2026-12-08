@@ -56,14 +56,14 @@ async function withFixture(
   const repo = join(root, "repo");
   let gateway: Gateway | undefined;
   try {
-    mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
+    mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
     mkdirSync(repo);
     writeFileSync(join(repo, "a.txt"), "hello\n");
     git(repo, ["init", "-q"]);
     git(repo, ["add", "a.txt"]);
     git(repo, ["commit", "-q", "-m", "initial"]);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({
         experimental: { sandbox_execution: true },
         ...(options.configText === undefined && !options.config?.provider
@@ -76,7 +76,7 @@ async function withFixture(
       remote: remoteSetup.remote,
       ...options.config,
     };
-    writeFileSync(join(home, ".fx", "sandbox", "config.json"), options.configText ?? JSON.stringify(config));
+    writeFileSync(join(home, ".junket", "sandbox", "config.json"), options.configText ?? JSON.stringify(config));
     if (options.configText === undefined && !options.config?.provider) {
       seedConsent(home, fakeUser.id, repo, remoteSetup.remote.team_id!, remoteSetup.remote.project_id!);
     }
@@ -125,11 +125,11 @@ async function ask(fixture: Fixture, options: { save?: boolean; env?: Record<str
         VERCEL_OIDC_TOKEN: undefined,
         ...remoteSetup.env,
         AI_GATEWAY_API_KEY: "sandbox-provider-fake-key",
-        FX_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_SOUND: "0",
         SECRET: "s3cret",
         ...options.env,
       },
@@ -336,7 +336,7 @@ test(
           await ask(fixture);
           expect(toolTexts(fixture.gateway)).toContain("hi");
           expect(events(fixture).length).toBeGreaterThan(0);
-          const sandboxFolder = join(fixture.home, ".fx", "sandbox");
+          const sandboxFolder = join(fixture.home, ".junket", "sandbox");
           expect(existsSync(join(sandboxFolder, "providers"))).toBe(false);
           expect(readdirSync(sandboxFolder).filter((name) => /^vercel-.*\.sh$/.test(name))).toEqual([]);
         },

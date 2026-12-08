@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv } from "../evals/eval-helpers";
 import {
   fakeGatewayFinalText,
   isEmptyComposerLine,
@@ -102,8 +102,8 @@ function start(prefix: string, options: UsageFakeOptions, chat?: (body: string) 
     HOME: realpathSync(home),
     AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   return { home, clock, fake, env };
 }
@@ -178,7 +178,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
       };
       writeFxLogin(home, issuer.issuerUrl, "launch-token");
       session = await TmuxSession.create({
-        env: { ...env, FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, FX_OAUTH_CLIENT_ID: "test-client", FX_NO_OPEN_BROWSER: "1" },
+        env: { ...env, JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, JUNKET_OAUTH_CLIENT_ID: "test-client", JUNKET_NO_OPEN_BROWSER: "1" },
       });
       await session.waitForComposer(TIMEOUT);
       // Another fx renews the shared login after this one read it.
@@ -209,7 +209,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         },
       });
       writeChatGptLogin(home, "acct_e2e");
-      session = await TmuxSession.create({ env: { ...env, FX_PROVIDER: "codex", FX_MODEL: "gpt-5.6-sol" } });
+      session = await TmuxSession.create({ env: { ...env, JUNKET_PROVIDER: "codex", JUNKET_MODEL: "gpt-5.6-sol" } });
       await session.waitForComposer(TIMEOUT);
       await session.sendText("/usage");
       const pane = await session.waitForText("gpt-e2e-large", TIMEOUT);
@@ -234,7 +234,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         grok: { billing: grokBillingBody(), settings: grokSettingsBody() },
       });
       writeGrokLogin(home, "acct_grok_e2e");
-      session = await TmuxSession.create({ env: { ...env, FX_PROVIDER: "grok", FX_MODEL: "grok-4.20" } });
+      session = await TmuxSession.create({ env: { ...env, JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20" } });
       await session.waitForComposer(TIMEOUT);
       await session.sendText("/usage");
       const pane = await session.waitForText("SuperGrok Heavy", TIMEOUT);
@@ -342,7 +342,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         report: (from) => from === TODAY ? todayModels : from === "2026-10-01" ? monthModels : weekModels,
       });
       session = await TmuxSession.create({
-        env: { ...env, AI_GATEWAY_API_KEY: "e2e-usage-key", FX_THEME: "dark" },
+        env: { ...env, AI_GATEWAY_API_KEY: "e2e-usage-key", JUNKET_THEME: "dark" },
         width: 80,
         height: 34,
       });
@@ -445,7 +445,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "personal shortcut opening /usage preserves an existing composer draft across Esc",
     async () => {
       const { home, env } = start("fx-tui-usage-shortcut-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -487,7 +487,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
       const { home, env } = start("fx-tui-usage-browsed-esc-", { report: (from) => rows(from) }, () =>
         fakeGatewayFinalText("prior reply done"),
       );
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -537,7 +537,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         releaseFail();
         stopGateway?.();
       };
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -566,7 +566,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "FXC-1930: one Esc closes /usage with a typed query and gives back the draft it set aside",
     async () => {
       const { home, env } = start("fx-tui-usage-one-esc-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -621,7 +621,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     async () => {
       const { env } = start("fx-tui-usage-agents-", { report: (from) => rows(from) });
       session = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --instances 2`,
+        cmd: `"${JUNKET_BIN}" --instances 2`,
         env: { ...env, AI_GATEWAY_API_KEY: "e2e-usage-key" },
       });
       await session.waitForComposer(TIMEOUT);
@@ -680,7 +680,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "E4: bracketed-pasting $demo under /usage does not hijack Tab via skills menu",
     async () => {
       const { home, env } = start("fx-tui-usage-skill-", { report: (from) => rows(from) });
-      const skillDir = join(home, ".fx", "skills", "demo");
+      const skillDir = join(home, ".junket", "skills", "demo");
       mkdirSync(skillDir, { recursive: true });
       writeFileSync(join(skillDir, "SKILL.md"), "---\nname: demo\ndescription: demo skill\n---\nDemo\n");
       session = await TmuxSession.create({
@@ -704,7 +704,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "E5: Ctrl+C under /usage preserves stashed draft text and attached image without tracing draft cleared",
     async () => {
       const { home, env } = start("fx-tui-usage-img-ctrlc-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -723,8 +723,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         env: {
           ...env,
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input",
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -757,7 +757,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "Ctrl+C on an empty /usage closes it and gives the draft back without arming exit",
     async () => {
       const { home, env } = start("fx-tui-usage-ctrlc-close-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -768,8 +768,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         env: {
           ...env,
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input",
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -803,7 +803,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "Ctrl+C that closes /usage disarms an exit armed before a shortcut opened it",
     async () => {
       const { home, env } = start("fx-tui-usage-ctrlc-armed-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -814,8 +814,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         env: {
           ...env,
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input",
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -843,7 +843,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "a personal shortcut that opens /help ends an armed Ctrl+C exit, so Ctrl+C then closes /help and fx stays",
     async () => {
       const { home, env } = start("fx-tui-usage-chord-armed-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -854,8 +854,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         env: {
           ...env,
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input",
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -913,8 +913,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-tui-usage-restore-"));
       const home = join(root, "home");
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ session_titles: false }));
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ session_titles: false }));
       const clock = join(root, "clock");
       writeUsageClock(clock, USAGE_NOW_MS);
       const fake = usageFake({ report: (from) => rows(from) });
@@ -950,8 +950,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         HOME: realpathSync(home),
         AI_GATEWAY_API_KEY: "e2e-usage-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       };
 
       session = await TmuxSession.create({ env });
@@ -1020,12 +1020,12 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         VERCEL_OIDC_TOKEN: undefined,
       };
 
-      const seedProc = Bun.spawn([FX_BIN, "usage", "--period", "month"], {
+      const seedProc = Bun.spawn([JUNKET_BIN, "usage", "--period", "month"], {
         env: fxChildEnv({
           ...usageEnv(gateway.baseUrl, clock),
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
         }),
         stdout: "pipe",
         stderr: "pipe",
@@ -1308,7 +1308,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
     "FXC-2023 E2E: Ctrl+D on /usage closes it, restores the draft, and traces reason=ctrl_d",
     async () => {
       const { home, env } = start("fx-tui-usage-ctrld-close-", { report: (from) => rows(from) });
-      const fxDir = join(home, ".fx");
+      const fxDir = join(home, ".junket");
       mkdirSync(fxDir, { recursive: true });
       writeFileSync(
         join(fxDir, "settings.json"),
@@ -1319,8 +1319,8 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         env: {
           ...env,
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input",
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -1352,9 +1352,9 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
       const DAY2 = TODAY;
       const root = mkdtempSync(join(tmpdir(), "fx-tui-usage-unwritable-"));
       const home = join(root, "home");
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      // Block ~/.fx/usage-cache with a regular file so Day 2 lives only in memory.
-      writeFileSync(join(home, ".fx", "usage-cache"), "not-a-directory\n");
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      // Block ~/.junket/usage-cache with a regular file so Day 2 lives only in memory.
+      writeFileSync(join(home, ".junket", "usage-cache"), "not-a-directory\n");
       const clock = join(root, "clock");
       writeUsageClock(clock, USAGE_NOW_MS);
 
@@ -1438,7 +1438,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
       const DAY2 = TODAY;
       const root = mkdtempSync(join(tmpdir(), "fx-tui-usage-first-reopen-"));
       const home = join(root, "home");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       const clock1 = join(root, "clock-day1");
       const clock2 = join(root, "clock-day2");
       writeUsageClock(clock1, DAY1_MS);
@@ -1484,12 +1484,12 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
 
       // Another fx process writes Day 2's cache file while its clock is Day 2.
       allowDay2 = true;
-      const seedProc = Bun.spawn([FX_BIN, "usage", "--period", "month"], {
+      const seedProc = Bun.spawn([JUNKET_BIN, "usage", "--period", "month"], {
         env: fxChildEnv({
           ...usageEnv(gateway.baseUrl, clock2),
           HOME: realpathSync(home),
           AI_GATEWAY_API_KEY: "e2e-usage-key",
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
         }),
         stdout: "pipe",
         stderr: "pipe",
@@ -1527,9 +1527,9 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
       const DAY2 = TODAY;
       const root = mkdtempSync(join(tmpdir(), "fx-tui-usage-today500-"));
       const home = join(root, "home");
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      // Block ~/.fx/usage-cache with a regular file so Day 2 lives only in memory.
-      writeFileSync(join(home, ".fx", "usage-cache"), "not-a-directory\n");
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      // Block ~/.junket/usage-cache with a regular file so Day 2 lives only in memory.
+      writeFileSync(join(home, ".junket", "usage-cache"), "not-a-directory\n");
       const clock = join(root, "clock");
       writeUsageClock(clock, USAGE_NOW_MS);
 

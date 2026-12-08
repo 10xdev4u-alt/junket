@@ -8,7 +8,7 @@
 // open turn saved for resume) matches the model.
 //
 //   bun test ./tests/tla/drivers/terminal_hangup/
-//   FX_TLA_BIN=/path/to/fx bun test ./tests/tla/drivers/terminal_hangup/
+//   JUNKET_TLA_BIN=/path/to/fx bun test ./tests/tla/drivers/terminal_hangup/
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -135,7 +135,7 @@ function collectExitCases(graph: Graph): Map<string, ExitCase> {
 }
 
 function hasOpenTurnRecovery(home: string): boolean {
-  const store = join(home, ".fx", "sessions", "v2");
+  const store = join(home, ".junket", "sessions", "v2");
   if (!existsSync(store)) return false;
   const ids = readdirSync(store).filter((name) => !name.startsWith(".") && !name.startsWith("index"));
   if (ids.length === 0) return false;
@@ -190,23 +190,23 @@ async function runPtyScenario(
   const stderrPath = join(caseDir, "stderr.log");
   const readyPath = join(caseDir, "ready.flag");
   rmSync(caseDir, { recursive: true, force: true });
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
   const env = testEnvironment({
     HOME: home,
     TERM: "xterm-256color",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_THEME: "dark",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_THEME: "dark",
     ...(options.gateway
       ? {
           AI_GATEWAY_API_KEY: "fake-terminal-hangup-key",
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_GATEWAY_BASE_URL: options.gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: options.gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: options.gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${options.gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: options.gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: options.gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: options.gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${options.gateway.baseUrl}/coding-agent/v1/models`,
         }
       : {}),
   });
@@ -372,7 +372,7 @@ print(json.dumps({"exitCode": rc, "signal": sig}))
   const lastLine = stdout.trim().split("\n").pop()!;
   const parsed = JSON.parse(lastLine) as { exitCode: number; signal: number | null };
   const stderr = existsSync(stderrPath) ? readFileSync(stderrPath, "utf8") : "";
-  const crashReport = existsSync(join(home, ".fx", "diagnostics", "last-crash.jsonl"));
+  const crashReport = existsSync(join(home, ".junket", "diagnostics", "last-crash.jsonl"));
   const turnSaved = hasOpenTurnRecovery(home);
   return {
     exitCode: parsed.exitCode,
@@ -389,7 +389,7 @@ print(json.dumps({"exitCode": rc, "signal": sig}))
 // the goneFromEvidence tests in src/core/shared/terminal_hangup.zig.
 const READABLE_REVOKED_REASON = "macOS 15 readable-only revoke cannot be forced on a Linux PTY; covered by the macOS e2e test and goneFromEvidence unit tests";
 
-// Explicit reason for model states that require an unimplemented FX_TEST_*
+// Explicit reason for model states that require an unimplemented JUNKET_TEST_*
 // fault hook or a kernel-internal scheduling race that cannot be forced from
 // outside the process on a standard PTY.
 const OUT_OF_REACH: Record<string, string> = {

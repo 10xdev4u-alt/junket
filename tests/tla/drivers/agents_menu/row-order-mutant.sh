@@ -32,4 +32,4 @@ for edit in plan["edits"]:
     open(path, "w").write(text.replace(edit["find"], edit["replace"]))
 PY
 (CDPATH='' cd -- "$work" && zig build -Doptimize=ReleaseSafe)
-FX_WORKTREE="$work" bun "$work/tests/tla/drivers/agents_menu/row-order.ts" --runs "${RUNS:-3}"
+JUNKET_WORKTREE="$work" bun "$work/tests/tla/drivers/agents_menu/row-order.ts" --runs "${RUNS:-3}"

@@ -158,18 +158,18 @@ def count_profile(sessions_root: Path) -> tuple[int, int]:
 def fx_env(home: Path) -> dict[str, str]:
     env = dict(os.environ)
     env["HOME"] = str(home)
-    env["FX_SOUND"] = "0"
+    env["JUNKET_SOUND"] = "0"
     env["AI_GATEWAY_API_KEY"] = NO_MODEL_API_KEY
-    env["FX_GATEWAY_BASE_URL"] = NO_MODEL_GATEWAY_URL
-    env.pop("FX_HOME", None)
+    env["JUNKET_GATEWAY_BASE_URL"] = NO_MODEL_GATEWAY_URL
+    env.pop("JUNKET_HOME", None)
     return env
 
 
 def build_profile(first_binary: str, work: Path, home: Path, env: dict[str, str],
                   v1_count: int, v2_count: int) -> None:
-    sessions_root = home / ".fx" / "sessions"
+    sessions_root = home / ".junket" / "sessions"
     home.mkdir()
-    make_private_dir(home / ".fx")
+    make_private_dir(home / ".junket")
     make_private_dir(sessions_root)
     for index in range(v2_count):
         write_session(sessions_root, index)
@@ -258,7 +258,7 @@ def cpu_seconds(sample: dict) -> float:
 
 def run_benchmark(args: argparse.Namespace, binaries: list[str], work: Path) -> list[dict]:
     home = work / "home"
-    sessions_root = home / ".fx" / "sessions"
+    sessions_root = home / ".junket" / "sessions"
     env = fx_env(home)
     build_profile(binaries[0], work, home, env, args.v1, args.v2)
     samples = []

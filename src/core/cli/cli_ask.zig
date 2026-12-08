@@ -1775,7 +1775,7 @@ fn runWithParsedOptions(
             return code;
         }
         if (err == error.UnknownConfiguredProvider) {
-            // Named by --provider, it's a bad argument; from FX_PROVIDER or a
+            // Named by --provider, it's a bad argument; from JUNKET_PROVIDER or a
             // settings file, it's a failure to run.
             const from_flag = options.agent.provider != null;
             const code: u8 = if (from_flag) output_contracts.usage_exit_code else 1;
@@ -2029,7 +2029,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
     // provider the run starts on, as the terminal does: a resumed session can
     // still be on AI Gateway. Warm one connection in the background only when
     // the run starts there.
-    if (io_mod.getenv("FX_BENCH") == null) {
+    if (io_mod.getenv("JUNKET_BENCH") == null) {
         if (alloc.create(http_pool.HttpPool)) |pool| {
             pool.* = http_pool.HttpPool.init(alloc);
             scope.gateway_pool = pool;
@@ -2135,7 +2135,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
         try ctx.checkCancellation();
         try options.deps.initialize_session_stores(&ctx);
         try ctx.checkCancellation();
-        // A --provider flag or FX_PROVIDER pins the provider over a resumed
+        // A --provider flag or JUNKET_PROVIDER pins the provider over a resumed
         // session's, with the model startup resolved for that provider.
         if (options.provider_override != null or config_runtime.providerEnvOverride() != null) {
             ctx.provider = startup.provider;
@@ -2434,7 +2434,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
         .max_tool_result_bytes = ctx.turn_settings.max_tool_result_bytes,
         .auto_compact_percent = ctx.turn_settings.auto_compact_percent,
         .cancel_flag = ctx.cancelFlag(),
-        .recovery_retry_budget_ms = recovery_policy.retryBudgetFromValue(io_mod.getenv("FX_TEST_RECOVERY_RETRY_BUDGET_MS")),
+        .recovery_retry_budget_ms = recovery_policy.retryBudgetFromValue(io_mod.getenv("JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS")),
         .recovery_retry_budget_exhausted = &ctx.retry_budget_exhausted,
         .fast_mode = ctx.turn_settings.fast_mode,
         .ultrafast_mode = ctx.turn_settings.ultrafast_mode,
@@ -5444,13 +5444,13 @@ fn takeCorePermissionRules(_: Allocator, startup: *startup_state.StartupState) !
     return startup.takePermissionRules();
 }
 
-/// Theme selection mirrors the interactive bootstrap: FX_THEME wins over the
+/// Theme selection mirrors the interactive bootstrap: JUNKET_THEME wins over the
 /// settings "theme" key. light/dark pin the builtin variant immediately; a
 /// named theme records its source so the presentation layer can resolve it
 /// once terminal detection picks the variant.
 fn applyAskThemeChoice(settings_theme: ?[]const u8) void {
     var configured: ?[]const u8 = settings_theme;
-    if (io_mod.getenv("FX_THEME")) |value| {
+    if (io_mod.getenv("JUNKET_THEME")) |value| {
         if (value.len > 0) configured = value;
     }
     const value = if (configured) |text| themes.parseValue(text) orelse return else return;
@@ -5464,7 +5464,7 @@ fn applyAskThemeChoice(settings_theme: ?[]const u8) void {
             ui_render.applyTheme(shared_theme.off(false), null);
         },
         .named => |name| shared_theme.setSource(name, .none),
-        .fx => {},
+        .junket => {},
     }
 }
 
@@ -9305,7 +9305,7 @@ test "saved ask classifies unsafe store failure by request mode" {
     defer tmp.cleanup();
     try tmp.dir.createDirPath(io_mod.getIo(), "home");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    var blocker = try tmp.dir.createFile(io_mod.getIo(), "home/.fx", .{});
+    var blocker = try tmp.dir.createFile(io_mod.getIo(), "home/.junket", .{});
     blocker.close(io_mod.getIo());
 
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -12789,7 +12789,7 @@ test "a cancel during an ask mid-turn Codex login refresh ends the refresh as a 
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/" ++ profile_paths.chatgpt_auth_file_name,
+        .sub_path = ".junket/" ++ profile_paths.chatgpt_auth_file_name,
         .data = "{\"version\":1,\"access_token\":\"expired-access\",\"refresh_token\":\"saved-refresh\",\"expires_at_ms\":1,\"account_id\":\"acct_fixture\"}",
         .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
     });

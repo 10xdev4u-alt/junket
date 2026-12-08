@@ -653,7 +653,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Gives an instance launched after the first, at launch and after each
         /// `/new`, the model the launch chose with `--model`, `--provider`, or
-        /// `FX_MODEL`, which the first instance takes through the app's
+        /// `JUNKET_MODEL`, which the first instance takes through the app's
         /// selection at startup. An instance's
         /// model is its own session preference, and its fresh session still
         /// saves the one it started with, its profile's or the configured one,
@@ -714,7 +714,7 @@ pub fn Runtime(comptime App: type) type {
             if (comptime !runtime_profile.allows(App, .durable_sessions)) return;
             if (comptime !@hasDecl(App, "writeDomainNotice")) return;
             const err = agent.session_persistence.open_failure orelse return;
-            // With no HOME and no FX_HOME there is no folder to name, so the
+            // With no HOME and no JUNKET_HOME there is no folder to name, so the
             // notice says why in words.
             const body = if (err == error.HomeNotSet)
                 try app.alloc.dupe(u8, "Sessions are not saved: HOME is not set, so fx has no folder to keep them in. This chat cannot be resumed.")
@@ -832,7 +832,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Starts the session an instance opens with. In a profile, it starts
         /// with and saves the profile's model and effort, so resuming it
-        /// brings them back; `--model`, `--effort`, and `FX_MODEL` shape only
+        /// brings them back; `--model`, `--effort`, and `JUNKET_MODEL` shape only
         /// the run that passed them. A session `/new` starts later begins
         /// with what the one it replaces had saved (`installFreshLiveSession`).
         pub fn beginInstanceSession(app: *App, agent: *AppAgent) !void {
@@ -1203,7 +1203,7 @@ pub fn Runtime(comptime App: type) type {
             try beginFresh(app, agent, .later, carried);
             enableSessionStores(app, agent);
             // An instance launched after the first runs its session's model,
-            // so the --model or FX_MODEL it ran is laid over it again; the
+            // so the --model or JUNKET_MODEL it ran is laid over it again; the
             // first keeps the app's selection across sessions.
             if (keeps_process_model) try applyProcessModelOverride(app, agent);
             try finishLiveSessionTransition(app);
@@ -1265,7 +1265,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Whether `agent`, an instance launched after the first, runs the
-        /// model `--model` or `FX_MODEL` chose, not one picked since with
+        /// model `--model` or `JUNKET_MODEL` chose, not one picked since with
         /// `/model`.
         fn runsProcessModel(app: *App, agent: *AppAgent) bool {
             if (comptime !agents.hasAgentField(App, "role")) return false;
@@ -3706,7 +3706,7 @@ pub fn Runtime(comptime App: type) type {
                 if (result.session_error != null) return result;
                 const preferences = agent.session_persistence.session_preferences orelse return result;
                 // An instance launched after the first runs the --model or
-                // FX_MODEL model in its preferences; the session keeps its own
+                // JUNKET_MODEL model in its preferences; the session keeps its own
                 // unless this change picked one.
                 var without_run_model: ?session_codec.DurableSessionPreferences = null;
                 defer if (without_run_model) |*value| value.deinit(app.alloc);
@@ -8593,12 +8593,12 @@ test "session runtime owns temporary interactive image snapshot capture" {
 }
 
 fn testPaths(alloc: Allocator, tmp: *std.testing.TmpDir) !struct { home: []u8, workspace: []u8 } {
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     errdefer alloc.free(home);
-    // fx keeps `.fx` private, and resuming a session verifies that.
-    const fx_dir = try std.Io.Dir.path.joinZ(alloc, &.{ home, ".fx" });
+    // fx keeps `.junket` private, and resuming a session verifies that.
+    const fx_dir = try std.Io.Dir.path.joinZ(alloc, &.{ home, ".junket" });
     defer alloc.free(fx_dir);
     if (std.c.chmod(fx_dir.ptr, 0o700) != 0) return error.TestChmodFailed;
     return .{ .home = home, .workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace") };
@@ -12672,7 +12672,7 @@ test "the app commits each finished prompt with the capture token it carries, ev
 
     // A's captures were dropped when C began, so A's commit writes none;
     // B and C each write their own, never the next turn's.
-    const log_path = try std.Io.Dir.path.join(alloc, &.{ v2.store.home, ".fx", "sessions", "v2", v2.id(), "log.jsonl" });
+    const log_path = try std.Io.Dir.path.join(alloc, &.{ v2.store.home, ".junket", "sessions", "v2", v2.id(), "log.jsonl" });
     defer alloc.free(log_path);
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, log_path, alloc, .limited(1 << 20));
     defer alloc.free(bytes);
@@ -13097,7 +13097,7 @@ test "session picker current mode filters workspace and all mode includes every 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace-a");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace-b");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -14873,7 +14873,7 @@ test "eb03-b4a2: restore with matching image file attaches image and token to co
     Runtime(Eb03SwitchApp).closeWritableSession(&writer, writer.agent());
 
     // Record never holds image bytes (raw or base64).
-    const log_path = try std.Io.Dir.path.join(alloc, &.{ paths.home, ".fx", "sessions", "v2", sid, "log.jsonl" });
+    const log_path = try std.Io.Dir.path.join(alloc, &.{ paths.home, ".junket", "sessions", "v2", sid, "log.jsonl" });
     defer alloc.free(log_path);
     var log_file = try std.Io.Dir.openFileAbsolute(io_mod.getIo(), log_path, .{});
     defer log_file.close(io_mod.getIo());
@@ -15503,7 +15503,7 @@ test "eb03: restore skips pending record with deleted blob, restores others, wit
     Runtime(TestApp).closeWritableSession(&writer, (&writer).agent());
 
     // Delete the blob for the large prompt.
-    const blobs_rel = try std.Io.Dir.path.join(alloc, &.{ "home", ".fx", "sessions", "v2", sid, "blobs" });
+    const blobs_rel = try std.Io.Dir.path.join(alloc, &.{ "home", ".junket", "sessions", "v2", sid, "blobs" });
     defer alloc.free(blobs_rel);
     var blobs_dir = try tmp.dir.openDir(io_mod.getIo(), blobs_rel, .{ .iterate = true });
     defer blobs_dir.close(io_mod.getIo());
@@ -15567,7 +15567,7 @@ test "eb03: failed pending input restore scan shows error notice and keeps recor
     try Runtime(TestApp).installResumedV2Session(&app, (&app).agent(), reopened, .session);
 
     // Corrupt log.jsonl in place so the open handle fails to scan, keeping the original bytes for retry.
-    const log_rel = try std.Io.Dir.path.join(alloc, &.{ "home", ".fx", "sessions", "v2", sid, "log.jsonl" });
+    const log_rel = try std.Io.Dir.path.join(alloc, &.{ "home", ".junket", "sessions", "v2", sid, "log.jsonl" });
     defer alloc.free(log_rel);
     const saved_log = try tmp.dir.readFileAlloc(io_mod.getIo(), log_rel, alloc, .limited(1 << 20));
     defer alloc.free(saved_log);
@@ -15916,15 +15916,15 @@ test "the Rex rule takes its state folder from the first open instance once the 
             }
         } = .{},
     };
-    var second: Child = .{ .agent = .{ .session_persistence = .{ .v2 = .{ .store = .{ .home = "/Users/example/.fx" } } } } };
+    var second: Child = .{ .agent = .{ .session_persistence = .{ .v2 = .{ .store = .{ .home = "/Users/example/.junket" } } } } };
     var app: FakeApp = .{ .instances = .{ .first_open = false } };
     defer app.child_agents.deinit(alloc);
     defer if (app.rex_rule.state_dir) |dir| alloc.free(dir);
     try app.child_agents.append(alloc, &second);
 
-    Runtime(FakeApp).startRexRule(&app, "/Users/example/.fx/sessions/second-session");
+    Runtime(FakeApp).startRexRule(&app, "/Users/example/.junket/sessions/second-session");
 
-    const expected = try profile_paths.rootPath(alloc, "/Users/example/.fx", &.{Runtime(FakeApp).rex_state_dir_name});
+    const expected = try profile_paths.rootPath(alloc, "/Users/example/.junket", &.{Runtime(FakeApp).rex_state_dir_name});
     defer alloc.free(expected);
     try std.testing.expect(app.rex_rule.state_dir != null);
     try std.testing.expectEqualStrings(expected, app.rex_rule.state_dir.?);
@@ -16078,7 +16078,7 @@ test "the Rex rule start is traced and starts nothing when no instance is open" 
         } = .{},
     };
     var app: FakeApp = .{
-        .main_agent = .{ .session_persistence = .{ .v2 = .{ .store = .{ .home = "/Users/example/.fx" } } } },
+        .main_agent = .{ .session_persistence = .{ .v2 = .{ .store = .{ .home = "/Users/example/.junket" } } } },
         .instances = .{ .first_open = false },
     };
     defer app.child_agents.deinit(alloc);
@@ -16087,7 +16087,7 @@ test "the Rex rule start is traced and starts nothing when no instance is open" 
     var capture = try TraceCapture.start(alloc, "rex_rule");
     defer capture.deinit(alloc);
     defer debug_trace.resetForTest();
-    Runtime(FakeApp).startRexRule(&app, "/Users/example/.fx/sessions/second-session");
+    Runtime(FakeApp).startRexRule(&app, "/Users/example/.junket/sessions/second-session");
     const trace = try capture.finish(alloc);
     defer alloc.free(trace);
 

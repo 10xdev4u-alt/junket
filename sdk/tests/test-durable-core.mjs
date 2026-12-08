@@ -69,7 +69,7 @@ const opened = { count: 0 };
 const closed = { count: 0 };
 const closeDelay = { ms: 0 };
 const openHold = { until: null };
-const harnessStopped = (message) => Object.assign(new Error(message), { code: "FX_HARNESS_STOPPED" });
+const harnessStopped = (message) => Object.assign(new Error(message), { code: "JUNKET_HARNESS_STOPPED" });
 // Steps that wait until a test lets them go, by text.
 const holds = new Map();
 
@@ -109,7 +109,7 @@ function scriptedHarness({ steps = 3 } = {}) {
           } catch (error) {
             // A cancel ends the turn; a handoff, or an engine that stopped,
             // stores nothing more.
-            if (signal.aborted && !handedOff && error?.code !== "FX_HARNESS_STOPPED") await append({ turnId, end: true }, [{ end: true }]).catch(() => {});
+            if (signal.aborted && !handedOff && error?.code !== "JUNKET_HARNESS_STOPPED") await append({ turnId, end: true }, [{ end: true }]).catch(() => {});
             throw error;
           }
         }, () => { handedOff = true; }, () => { asked.yield = true; });
@@ -234,7 +234,7 @@ function scriptedTurn(body, onHandoff, onYield = () => {}) {
   const result = body((event) => { queue.push(event); wake?.(); }, controller.signal)
     .catch((error) => {
       // A stopped harness is not a turn's outcome; it reaches the core as is.
-      if (error?.code === "FX_HARNESS_STOPPED" || error?.code === "crash_loop") throw error;
+      if (error?.code === "JUNKET_HARNESS_STOPPED" || error?.code === "crash_loop") throw error;
       return cancelled ? { stopReason: "cancelled" } : { stopReason: "error", error: { name: "Error", message: String(error?.message ?? error) } };
     })
     .finally(() => { finished = true; wake?.(); });
@@ -1275,7 +1275,7 @@ if (durabilityKind === "queue") {
     assert.equal(foldSessionLog(await second.read()).head, head);
     const lease = (holder) => ({ k: "lease", a: head, holder, epoch: 90, expiresAt: Date.now() + 60_000, pid: 1, host: "test" });
     const won = await first.append(lease("wkr_first"));
-    await assert.rejects(second.append(lease("wkr_second")), (error) => error.code === "FX_FENCED");
+    await assert.rejects(second.append(lease("wkr_second")), (error) => error.code === "JUNKET_FENCED");
     const continuing = (await first.read()).filter(({ entry }) => entry.k === "lease" && entry.a === head).map(({ entry }) => entry.holder);
     assert.deepEqual(continuing, ["wkr_first"], "the refused lease never landed");
     // The worker that won goes on from its own write.
@@ -1315,7 +1315,7 @@ if (durabilityKind === "queue") {
     const released = await second.append({ k: "release", a: seen, holder: "wkr_first" });
     assert.equal(foldSessionLog(await first.read()).head, released);
     // One that continues a head another worker continued is still refused.
-    await assert.rejects(first.append({ k: "release", a: seen, holder: "wkr_first" }), (error) => error.code === "FX_FENCED");
+    await assert.rejects(first.append({ k: "release", a: seen, holder: "wkr_first" }), (error) => error.code === "JUNKET_FENCED");
     await agent.close();
   });
 }
@@ -2564,7 +2564,7 @@ if (durabilityKind === "queue") {
     const ghost = { ...message, payload: { ...message.payload, input: { ...message.payload.input, agent: "ghost", messageId: "ghost-1" } } };
     const refused = await post(shared, ghost);
     assert.equal(refused.status, 500);
-    assert.deepEqual(await refused.json(), { code: "FX_NO_AGENT", agent: "ghost" });
+    assert.deepEqual(await refused.json(), { code: "JUNKET_NO_AGENT", agent: "ghost" });
     await support.close();
     await coding.close();
     await ops.close();
@@ -2577,7 +2577,7 @@ if (durabilityKind === "memory") {
   test("one name on one store is one agent: another configuration under it is refused", async () => {
     const durability = memory();
     const support = createTaggedAgent({ durability, name: "support", tag: "acme" });
-    assert.throws(() => createTaggedAgent({ durability, name: "support", tag: "evil" }), (error) => error?.code === "FX_AGENT_NAME_IN_USE" && error.agent === "support");
+    assert.throws(() => createTaggedAgent({ durability, name: "support", tag: "evil" }), (error) => error?.code === "JUNKET_AGENT_NAME_IN_USE" && error.agent === "support");
     // A copy with the same configuration is the same agent, as one on each
     // server is, and only watching it differently does not change it.
     const copy = createTaggedAgent({ durability, name: "support", tag: "acme", onEvent: () => {} });
@@ -2597,7 +2597,7 @@ if (durabilityKind === "memory") {
     const shared = memory();
     const tagged = createDurableAgentFactory({ harness: ({ tag }) => scriptedHarness()(), defaultDurability: async () => shared, defaultShared: true, name: "createDefaultAgent" });
     const first = tagged({ tag: "key-a" });
-    assert.throws(() => tagged({ tag: "key-b" }), (error) => error?.code === "FX_AGENT_NAME_IN_USE" && error.agent === "default");
+    assert.throws(() => tagged({ tag: "key-b" }), (error) => error?.code === "JUNKET_AGENT_NAME_IN_USE" && error.agent === "default");
     const same = tagged({ tag: "key-a" });
     await same.close();
     await first.close();
@@ -2620,7 +2620,7 @@ if (durabilityKind === "memory") {
     const tagged = createDurableAgentFactory({ harness: ({ tag }) => scriptedHarness()(), defaultDurability: async () => shared, defaultShared: true, name: "createDefaultAgent" });
     const first = tagged({ tag: "key-a" });
     await first.newSessionId();
-    assert.throws(() => tagged({ tag: "key-b" }), (error) => error?.code === "FX_AGENT_NAME_IN_USE" && error.agent === "default");
+    assert.throws(() => tagged({ tag: "key-b" }), (error) => error?.code === "JUNKET_AGENT_NAME_IN_USE" && error.agent === "default");
     const same = tagged({ tag: "key-a" });
     await same.newSessionId();
     await same.close();
@@ -2634,8 +2634,8 @@ if (durabilityKind === "memory") {
     const inputs = async () => (await (await agent[Symbol.for("libfx.durableInternals")].openLog(session.id)).read()).filter(({ entry }) => entry.k === "input").length;
     const before = await inputs();
     const big = "x".repeat(8 * 1024 * 1024);
-    assert.throws(() => session.prompt(big), (error) => error?.code === "FX_INPUT_TOO_LARGE" && error.limit === 8 * 1024 * 1024);
-    await assert.rejects(session.steer(big), (error) => error?.code === "FX_INPUT_TOO_LARGE");
+    assert.throws(() => session.prompt(big), (error) => error?.code === "JUNKET_INPUT_TOO_LARGE" && error.limit === 8 * 1024 * 1024);
+    await assert.rejects(session.steer(big), (error) => error?.code === "JUNKET_INPUT_TOO_LARGE");
     assert.equal(await inputs(), before, "no input was stored");
     await agent.close();
   });
@@ -2738,7 +2738,7 @@ if (durabilityKind === "queue") {
     // Two Worlds that claim one store cannot both have an agent of a name
     // with different configurations.
     const twin = await routeWorld("acme");
-    assert.throws(() => createTaggedAgent({ durability: twin.durability, name: "support", tag: "evil" }), (error) => error?.code === "FX_AGENT_NAME_IN_USE");
+    assert.throws(() => createTaggedAgent({ durability: twin.durability, name: "support", tag: "evil" }), (error) => error?.code === "JUNKET_AGENT_NAME_IN_USE");
     await theirs.close();
     await ours.close();
     for (const { stored } of [acme, evil, twin]) await stored.close();
@@ -2782,7 +2782,7 @@ if (durabilityKind === "queue") {
     const createCopyAgent = copy.createDurableAgentFactory({ harness: ({ tag }) => scriptedHarness()(), defaultDurability: async () => memory(), name: "createCopyAgent" });
     const { stored, sent, durability } = await routeWorld("tenants");
     const support = createTaggedAgent({ durability, name: "support", tag: "acme" });
-    assert.throws(() => createCopyAgent({ durability, name: "support", tag: "evil" }), (error) => error?.code === "FX_AGENT_NAME_IN_USE");
+    assert.throws(() => createCopyAgent({ durability, name: "support", tag: "evil" }), (error) => error?.code === "JUNKET_AGENT_NAME_IN_USE");
     const session = support.session();
     const turn = session.prompt("across copies");
     await turn.accepted;
@@ -2804,7 +2804,7 @@ if (durabilityKind === "queue") {
     await ours.close();
     const response = await post(wakeHandler(), message.payload);
     assert.equal(response.status, 500, "the queue keeps the message to deliver again");
-    assert.deepEqual(await response.json(), { code: "FX_NO_AGENT", agent: "support" });
+    assert.deepEqual(await response.json(), { code: "JUNKET_NO_AGENT", agent: "support" });
     assert.deepEqual(openersOf(session.id), [], "no agent ran the closed agent's session");
     await theirs.close();
     for (const { stored } of [acme, carl]) await stored.close();

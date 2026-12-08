@@ -1288,19 +1288,19 @@ fn liveLibcEnviron() ?RawEnviron {
 pub const no_home_dir_reason = "HOME is not set to an absolute path";
 
 /// The home directory fx keeps its own files under: `HOME` when it is an
-/// absolute path, otherwise `FX_HOME`'s parent, or null when `FX_HOME` is
+/// absolute path, otherwise `JUNKET_HOME`'s parent, or null when `JUNKET_HOME` is
 /// unset too. An empty or relative `HOME` counts as unset, so fx never builds
 /// profile paths relative to the current folder. Child processes still
 /// inherit `HOME` unchanged.
 pub fn homeDir() ?[]const u8 {
-    // With HOME unset, FX_HOME alone names fx's files, so its parent serves.
+    // With HOME unset, JUNKET_HOME alone names fx's files, so its parent serves.
     const home = getenv("HOME") orelse return profile_paths.fxHomeParent();
     if (!std.Io.Dir.path.isAbsolute(home)) return profile_paths.fxHomeParent();
     return home;
 }
 
 pub fn e2eFailIfDurableMutationAttempted() void {
-    const enabled = getenv("FX_TEST_FAIL_ON_DURABLE_MUTATION") orelse return;
+    const enabled = getenv("JUNKET_TEST_FAIL_ON_DURABLE_MUTATION") orelse return;
     if (!std.mem.eql(u8, enabled, "1")) return;
     std.process.exit(86);
 }
@@ -2338,7 +2338,7 @@ test "getenv returns null before setEnvironMap" {
     global_environ = null;
     defer global_environ = previous;
 
-    try std.testing.expect(getenv("FX_IO_TEST") == null);
+    try std.testing.expect(getenv("JUNKET_IO_TEST") == null);
 }
 
 test "getenv returns set value after setEnvironMap" {
@@ -2348,10 +2348,10 @@ test "getenv returns set value after setEnvironMap" {
 
     var environ = std.process.Environ.Map.init(std.testing.allocator);
     defer environ.deinit();
-    try environ.put("FX_IO_TEST", "present");
+    try environ.put("JUNKET_IO_TEST", "present");
 
     setEnvironMap(&environ);
-    try std.testing.expectEqualStrings("present", getenv("FX_IO_TEST").?);
+    try std.testing.expectEqualStrings("present", getenv("JUNKET_IO_TEST").?);
     global_environ = null;
 }
 
@@ -2382,11 +2382,11 @@ test "environMap returns borrowed process environment map" {
 
     var environ = std.process.Environ.Map.init(std.testing.allocator);
     defer environ.deinit();
-    try environ.put("FX_CORE2_IO_TEST", "present");
+    try environ.put("JUNKET_CORE2_IO_TEST", "present");
 
     setEnvironMap(&environ);
     const borrowed = environMap().?;
-    try std.testing.expectEqualStrings("present", borrowed.get("FX_CORE2_IO_TEST").?);
+    try std.testing.expectEqualStrings("present", borrowed.get("JUNKET_CORE2_IO_TEST").?);
     global_environ = null;
 }
 
@@ -2528,18 +2528,18 @@ test "libc environment lookups follow a host that grows the environment" {
     };
     // Enough new names that libc moves its array, as a host's writes do.
     while (set < count) : (set += 1) {
-        const written = try std.mem.print(names[set][0..31], "FX_IO_LIVE_ENV_{d}", .{set});
+        const written = try std.mem.print(names[set][0..31], "JUNKET_IO_LIVE_ENV_{d}", .{set});
         names[set][written.len] = 0;
         try std.testing.expectEqual(@as(c_int, 0), libc.setenv(&names[set], "live", 1));
     }
 
-    try std.testing.expectEqualStrings("live", getenv("FX_IO_LIVE_ENV_0").?);
-    try std.testing.expectEqualStrings("live", getenv("FX_IO_LIVE_ENV_199").?);
-    try std.testing.expect(getenv("FX_IO_LIVE_ENV_MISSING") == null);
+    try std.testing.expectEqualStrings("live", getenv("JUNKET_IO_LIVE_ENV_0").?);
+    try std.testing.expectEqualStrings("live", getenv("JUNKET_IO_LIVE_ENV_199").?);
+    try std.testing.expect(getenv("JUNKET_IO_LIVE_ENV_MISSING") == null);
 
     var cloned = try cloneEnvironMap(std.testing.allocator);
     defer cloned.deinit();
-    try std.testing.expectEqualStrings("live", cloned.get("FX_IO_LIVE_ENV_150").?);
+    try std.testing.expectEqualStrings("live", cloned.get("JUNKET_IO_LIVE_ENV_150").?);
 }
 
 test "only an absolute path counts as a path from the environment" {

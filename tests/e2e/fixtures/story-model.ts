@@ -185,9 +185,9 @@ export function createStoryRoot(settings: Record<string, unknown> = {}): StoryRo
   try {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(join(workspace, "desktop", "src"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", ...settings }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", ...settings }));
     writeFileSync(join(workspace, "desktop", "src", "main.ts"), MAIN_TS);
     writeFileSync(join(workspace, "desktop", "src", "window.ts"), WINDOW_TS);
     for (const [name, body] of Object.entries({

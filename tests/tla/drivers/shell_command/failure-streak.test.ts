@@ -7,7 +7,7 @@
 // a result file the driver writes before fx runs the step, and may write a new
 // file, try an edit that cannot apply, or read a file. The calls come in a
 // random order within the step. The named turns cover the edge cases; the rest
-// come from a seeded generator (FX_TLA_SEED, logged).
+// come from a seeded generator (JUNKET_TLA_SEED, logged).
 //
 // 1. The binary must conform to the fixed design and not to the design fx had
 //    before (GuardLimit 2, no restart on a file change).
@@ -92,7 +92,7 @@ function stepCalls(turn: number, index: number, planned: PlannedStep): Call[] {
 async function runTurn(turn: number, name: string, plan: PlannedStep[]): Promise<ObservedTurn> {
   const root = mkdtempSync(join(artifacts, `turn-${turn}-`));
   const home = join(root, "home"), cwd = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd);
   for (const cmd of ["a", "b"]) writeFileSync(join(cwd, `${cmd}.sh`), `test "$(cat ${cmd}.result)" = pass\n`);
   const sent: Call[][] = [];
@@ -113,9 +113,9 @@ async function runTurn(turn: number, name: string, plan: PlannedStep[]): Promise
       cwd,
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
       env: testEnvironment({
-        HOME: home, TMPDIR: root, AI_GATEWAY_API_KEY: "synthetic-failure-streak", FX_TEST_SKIP_ONBOARDING: "1",
-        FX_MODEL: helpers.FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        HOME: home, TMPDIR: root, AI_GATEWAY_API_KEY: "synthetic-failure-streak", JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       }),
     });
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
@@ -185,7 +185,7 @@ async function replay(turns: ObservedTurn[], design: Design, label: string): Pro
   return "REJECTED";
 }
 
-const seed = Number(process.env.FX_TLA_SEED ?? "20261103");
+const seed = Number(process.env.JUNKET_TLA_SEED ?? "20261103");
 let observed: Promise<ObservedTurn[]> | undefined;
 function observations(): Promise<ObservedTurn[]> {
   observed ??= (async () => {

@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -57,7 +57,7 @@ const RAPID_SKILL_COUNT = 4;
 const RAPID_SKILL_TIMEOUT = 600_000;
 const MINIMUM_RESIZE_HISTORY_LINES = 2_000;
 const KEEP_LARGE_SKILL_ARTIFACTS =
-  process.env.FX_TUI_RESIZE_KEEP_ARTIFACTS === "1";
+  process.env.JUNKET_TUI_RESIZE_KEEP_ARTIFACTS === "1";
 
 let session: TmuxSession | null = null;
 const tempDirs: string[] = [];
@@ -77,8 +77,8 @@ async function createResizeSession(
     env.HOME = home;
   }
 
-  const settingsPath = join(home, ".fx", "settings.json");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  const settingsPath = join(home, ".junket", "settings.json");
+  mkdirSync(join(home, ".junket"), { recursive: true });
   const settings = existsSync(settingsPath)
     ? JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>
     : {};
@@ -129,21 +129,21 @@ async function launchRecordedSurfaceSession(
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(join(workspace, "AGENTS.md"), "# Test workspace\n");
   writeFileSync(stderrPath, "");
   tempDirs.push(root);
 
   const active = await createResizeSession({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: workspace,
     env: {
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_RECORD: join(root, "session.fxtape"),
-      FX_RECORD_INPUT: "1",
+      JUNKET_RECORD: join(root, "session.fxtape"),
+      JUNKET_RECORD_INPUT: "1",
       NO_COLOR: "1",
       ...extraEnv,
     },
@@ -707,7 +707,7 @@ function createSkillFixture(
   );
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const skillsRoot = join(home, ".fx", "skills");
+  const skillsRoot = join(home, ".junket", "skills");
   mkdirSync(skillsRoot, { recursive: true });
   mkdirSync(workspace, { recursive: true });
   if (!KEEP_LARGE_SKILL_ARTIFACTS) tempDirs.push(root);
@@ -1001,10 +1001,10 @@ function createFileApprovalRoot() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-resize-file-approval-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
   );
   tempDirs.push(root);
@@ -1125,7 +1125,7 @@ async function runLargeSkillResizeAttempt(attempt: number): Promise<string> {
     [
       `cwd=${fixture.workspace}`,
       `HOME=${fixture.home}`,
-      `binary=${FX_BIN}`,
+      `binary=${JUNKET_BIN}`,
       "tmux_size=120x34",
       "tmux_remain_on_exit=on",
       `minimum_history_lines=${MINIMUM_RESIZE_HISTORY_LINES}`,
@@ -1141,16 +1141,16 @@ async function runLargeSkillResizeAttempt(attempt: number): Promise<string> {
   let s: TmuxSession | null = null;
   try {
     s = await createResizeSession({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: fixture.workspace,
       env: {
         HOME: fixture.home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_RECORD: tapePath,
-        FX_RECORD_INPUT: "1",
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES:
+        JUNKET_RECORD: tapePath,
+        JUNKET_RECORD_INPUT: "1",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES:
           "frame_schedule,frame_plan,frame_diff,frame_commit,scroll,resize,input",
         NO_COLOR: "1",
       },
@@ -1326,7 +1326,7 @@ async function runRapidSkillResizeAttempt(
     [
       `cwd=${fixture.workspace}`,
       `HOME=${fixture.home}`,
-      `binary=${FX_BIN}`,
+      `binary=${JUNKET_BIN}`,
       `inter_resize_delay_ms=${delayMs}`,
       "tmux_size=120x34",
       "1. /skills list",
@@ -1341,16 +1341,16 @@ async function runRapidSkillResizeAttempt(
   let s: TmuxSession | null = null;
   try {
     s = await createResizeSession({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: fixture.workspace,
       env: {
         HOME: fixture.home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_RECORD: tapePath,
-        FX_RECORD_INPUT: "1",
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES:
+        JUNKET_RECORD: tapePath,
+        JUNKET_RECORD_INPUT: "1",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES:
           "frame_schedule,frame_plan,frame_diff,frame_commit,scroll,resize,input",
         NO_COLOR: "1",
       },
@@ -1511,8 +1511,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
               HOME: join(root, "home"),
               AI_GATEWAY_API_KEY: undefined,
               VERCEL_OIDC_TOKEN: undefined,
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
               NO_COLOR: "1",
             },
           });
@@ -1700,7 +1700,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const stderrPath = join(root, "stderr.log");
       const tracePath = join(root, "trace.log");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(stderrPath, "");
 
@@ -1718,18 +1718,18 @@ describe.skipIf(SKIP)("tui: resize", () => {
       gateways.push(gateway);
       session = await createResizeSession({
         cmd: `sh -c ${shellQuote(
-          `printf 'PRE_FX_MARKER_long_resize\\n'; exec ${shellQuote(FX_BIN)}`,
+          `printf 'PRE_FX_MARKER_long_resize\\n'; exec ${shellQuote(JUNKET_BIN)}`,
         )}`,
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-long-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
           NO_COLOR: "1",
         },
         width: 120,
@@ -1779,10 +1779,10 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const preFxMarker = "PRE_FX_RESIZE_STREAM_MARKER";
       const finalResponse = "RESIZE_STREAM_FINAL_RESPONSE";
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
       );
       writeFileSync(stderrPath, "");
@@ -1796,21 +1796,21 @@ describe.skipIf(SKIP)("tui: resize", () => {
       gateways.push(gateway);
       session = await createResizeSession({
         cmd: `sh -c ${shellQuote(
-          `printf '${preFxMarker}\\n'; exec ${shellQuote(FX_BIN)}`,
+          `printf '${preFxMarker}\\n'; exec ${shellQuote(JUNKET_BIN)}`,
         )}`,
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-resize-command-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
           NO_COLOR: "1",
         },
         width: 110,
@@ -1860,9 +1860,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const workspace = join(root, "workspace");
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ collapse_tool_calls: true }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ collapse_tool_calls: true }));
       const children = ["collapsed-child-one.txt", "collapsed-child-two.txt", "collapsed-child-three.txt"];
       for (const path of children) writeFileSync(join(workspace, path), "retained tool fixture\n");
       const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
@@ -1907,16 +1907,16 @@ describe.skipIf(SKIP)("tui: resize", () => {
         : `RETAIN_OLD_${String(id).padStart(4, "0")} immutable sentinel\n\n`;
       const tail = (id: number) => inertRow(`RETAIN_TAIL_${String(id).padStart(4, "0")}`);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN), cwd: workspace, width: 168, height: 75,
+        cmd: shellQuote(JUNKET_BIN), cwd: workspace, width: 168, height: 75,
         isolated: true, remainOnExit: true, minimumHistoryLines: 10_000, stderrPath,
         env: {
           HOME: home, AI_GATEWAY_API_KEY: "synthetic-retention-key",
-          VERCEL_OIDC_TOKEN: undefined, FX_DISABLE_KEYCHAIN: "1",
-          FX_E2E_DISABLE_DOTENV: "1", FX_SOUND: "0",          FX_TEST_SKIP_ONBOARDING: "1", FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TRACE_SCOPES: "transcript_retention,scroll", FX_TRACE_LOG: tracePath,
-          FX_RECORD: join(root, "terminal.fxtape"),
+          VERCEL_OIDC_TOKEN: undefined, JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_SOUND: "0",          JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TRACE_SCOPES: "transcript_retention,scroll", JUNKET_TRACE_LOG: tracePath,
+          JUNKET_RECORD: join(root, "terminal.fxtape"),
         },
       });
       const waitStream = async (count: number) => {
@@ -2005,9 +2005,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
         const stderrPath = join(root, "stderr.log");
         const tapePath = join(root, "terminal.fxtape");
         const releasePath = join(workspace, "release");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(workspace);
-        writeFileSync(join(home, ".fx", "settings.json"), "{}");
+        writeFileSync(join(home, ".junket", "settings.json"), "{}");
         writeFileSync(stderrPath, "");
         // Keep geometry and logical rows identical; only the old retained payload differs.
         writeFileSync(join(workspace, "old.txt"), "S".repeat(large ? 1_040_000 : 8_000) + "\n");
@@ -2066,16 +2066,16 @@ describe.skipIf(SKIP)("tui: resize", () => {
         const env = {
           PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home,
           AI_GATEWAY_API_KEY: "synthetic-command-retention", VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-          FX_MODEL: FAKE_GATEWAY_MODEL, FX_MAX_AGENT_STEPS: "4",
-          FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1",
-          FX_PERMISSION_MODE: "full-access",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_TRACE_SCOPES: "transcript_retention,command_output,scroll,frame_plan,frame_commit,tool,ui_activity" +
+          JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_MAX_AGENT_STEPS: "4",
+          JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_PERMISSION_MODE: "full-access",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TRACE_SCOPES: "transcript_retention,command_output,scroll,frame_plan,frame_commit,tool,ui_activity" +
             (viewerCols ? ",full_transcript,full_transcript_cache,resize" : ""),
-          FX_TRACE_LOG: tracePath, FX_RECORD: tapePath, FX_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath, JUNKET_RECORD: tapePath, JUNKET_RECORD_INPUT: "1",
         };
         const failures: Error[] = [];
         const checks: Record<string, string> = {};
@@ -2117,7 +2117,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         let passed = false;
         try {
           session = await createResizeSession({
-            cmd: shellQuote(FX_BIN), cwd: workspace, env,
+            cmd: shellQuote(JUNKET_BIN), cwd: workspace, env,
             isolated: true, remainOnExit: true, width: 80, height: 32,
             minimumHistoryLines: 20_000, stderrPath,
           });
@@ -2224,8 +2224,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
             expect(responses).toEqual([oldResponse, laterResponse]);
           });
           check("recording replay", () => {
-            const replay = Bun.spawnSync([FX_BIN, "replay", tapePath, "--json"], {
-              cwd: workspace, env: { ...env, FX_RECORD: undefined, FX_TRACE_LOG: undefined },
+            const replay = Bun.spawnSync([JUNKET_BIN, "replay", tapePath, "--json"], {
+              cwd: workspace, env: { ...env, JUNKET_RECORD: undefined, JUNKET_TRACE_LOG: undefined },
             });
             writeFileSync(join(root, "replay.json"), replay.stdout);
             writeFileSync(join(root, "replay.stderr"), replay.stderr);
@@ -2260,10 +2260,10 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }),
       );
       writeFileSync(stderrPath, "");
@@ -2329,17 +2329,17 @@ describe.skipIf(SKIP)("tui: resize", () => {
       gateways.push(gateway);
 
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-retention-scrollback-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_MAX_AGENT_STEPS: "4",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_MAX_AGENT_STEPS: "4",
           NO_COLOR: "1",
         },
         width: 120,
@@ -2398,17 +2398,17 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const approvalQuestion = "Would you like to run the following command?";
       const stableCommitTrace = "transcript_transition_commit state=stable";
       if (!KEEP_LARGE_SKILL_ARTIFACTS) tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ sandbox: "none", permission_mode: "ask", permission: {} }),
       );
       writeFileSync(stderrPath, "");
       writeFileSync(
         join(root, "commands.txt"),
         [
-          `binary=${FX_BIN}`,
+          `binary=${JUNKET_BIN}`,
           "tmux_size=120x36",
           "1. submit seed prompt",
           "2. submit effectful command prompt",
@@ -2427,19 +2427,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       const active = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-approval-cancel-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "frame_schedule,frame_plan,frame_diff,frame_commit,scroll,resize,input,permission,interrupt,render",
           NO_COLOR: "1",
         },
@@ -2547,7 +2547,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       expect(gateway.requests).toHaveLength(2);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
       const replay = JSON.parse(
-        execFileSync(FX_BIN, ["replay", tapePath, "--json"], { encoding: "utf8" }),
+        execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], { encoding: "utf8" }),
       ) as { resize_count: number };
       expect(replay.resize_count).toBe(1);
       expect(active.paneStatus()).toEqual({ dead: false, status: null });
@@ -2574,7 +2574,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(stderrPath, "");
 
@@ -2590,9 +2590,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-thematic-rule-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: "1",
         },
         width: 120,
@@ -2660,7 +2660,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tracePath = join(root, "trace.log");
       const tapePath = join(root, "session.fxtape");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(stderrPath, "");
 
@@ -2706,20 +2706,20 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-list-paragraph-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_SOUND: "0",
-          FX_RECORD: tapePath,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "resize,frame_schedule,scroll",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_SOUND: "0",
+          JUNKET_RECORD: tapePath,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "resize,frame_schedule,scroll",
           NO_COLOR: "1",
         },
         width: 167,
@@ -2802,9 +2802,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
       expect(active.paneStatus()).toEqual({ dead: true, status: 0 });
       expectEmptyStderr(stderrPath);
 
-      const replay = Bun.spawnSync([FX_BIN, "replay", tapePath, "--json"], {
+      const replay = Bun.spawnSync([JUNKET_BIN, "replay", tapePath, "--json"], {
         cwd: workspace,
-        env: fxChildEnv({ HOME: home, FX_SOUND: "0" }),
+        env: fxChildEnv({ HOME: home, JUNKET_SOUND: "0" }),
       });
       expect(replay.exitCode).toBe(0);
       expect(replay.stderr.toString()).toBe("");
@@ -2824,7 +2824,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const stderrPath = join(root, "stderr.log");
       const tracePath = join(root, "trace.log");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(stderrPath, "");
 
@@ -2842,11 +2842,11 @@ describe.skipIf(SKIP)("tui: resize", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-nested-blockquote-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "resize,frame_schedule,scroll",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "resize,frame_schedule,scroll",
           NO_COLOR: "1",
         },
         width: 120,
@@ -2946,9 +2946,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const tapePath = join(root, "session.fxtape");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(stderrPath, "");
       if (!KEEP_LARGE_SKILL_ARTIFACTS) tempDirs.push(root);
 
@@ -2969,7 +2969,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         [
           `cwd=${workspace}`,
           `HOME=${home}`,
-          `binary=${FX_BIN}`,
+          `binary=${JUNKET_BIN}`,
           "tmux_size=120x34",
           "1. submit gated assistant request",
           "2. wait for active stream",
@@ -2981,20 +2981,20 @@ describe.skipIf(SKIP)("tui: resize", () => {
       );
 
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-gated-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "frame_schedule,frame_diff,frame_commit,scroll,resize,worker",
           NO_COLOR: "1",
         },
@@ -3088,9 +3088,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const tapePath = join(root, "session.fxtape");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(stderrPath, "");
       if (!KEEP_LARGE_SKILL_ARTIFACTS) tempDirs.push(root);
       writeFileSync(
@@ -3098,7 +3098,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         [
           `cwd=${workspace}`,
           `HOME=${home}`,
-          `binary=${FX_BIN}`,
+          `binary=${JUNKET_BIN}`,
           "tmux_size=120x34",
           "1. /permissions auto",
           "2. type / and assert /help selected",
@@ -3110,16 +3110,16 @@ describe.skipIf(SKIP)("tui: resize", () => {
       );
 
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "frame_schedule,frame_diff,frame_commit,scroll,resize,input",
           // The selected slash row is found by its color, so this session keeps it.
           NO_COLOR: undefined,
@@ -3235,13 +3235,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(stderrPath, "");
       tempDirs.push(root);
 
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
@@ -3403,7 +3403,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
           surfaceCase.height,
           gateway
             ? {
-                FX_TEST_GATEWAY_MODELS_URL:
+                JUNKET_TEST_GATEWAY_MODELS_URL:
                   `${gateway.baseUrl}/coding-agent/v1/models`,
               }
             : {},
@@ -3510,7 +3510,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         [
           `cwd=${workspace}`,
           `HOME=${home}`,
-          `binary=${FX_BIN}`,
+          `binary=${JUNKET_BIN}`,
           "tmux_size=80x24",
           "resize=40x18",
           "prompt=34 ASCII cells + U+754C + U+1F642",
@@ -3526,19 +3526,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-wide-user-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "render,resize,transcript,input,worker",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "render,resize,transcript,input,worker",
           TMUX: undefined,
         },
         width: 80,
@@ -3654,8 +3654,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
     "active hard-newline input survives tiny valid resize",
     async () => {
       const stderrPath = createStderrPath("active-hard");
-      const first = "FX_HARD_ROW_ALPHA";
-      const second = "FX_HARD_ROW_BETA";
+      const first = "JUNKET_HARD_ROW_ALPHA";
+      const second = "JUNKET_HARD_ROW_BETA";
       session = await launchAt(80, 24, { stderrPath });
       await enterHardNewlineInput(session, first, second);
 
@@ -3673,8 +3673,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
     "active soft-wrapped input survives tiny valid resize",
     async () => {
       const stderrPath = createStderrPath("active-soft");
-      const first = "FX_SOFT_START";
-      const second = "FX_SOFT_END";
+      const first = "JUNKET_SOFT_START";
+      const second = "JUNKET_SOFT_END";
       const input = `${first} ${"filler ".repeat(16)}${second}`;
       session = await launchAt(80, 24, { stderrPath });
       await session.sendLiteral(input);
@@ -3694,8 +3694,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
     "active hard-newline input follows height-four recovery",
     async () => {
       const stderrPath = createStderrPath("active-height-four");
-      const first = "FX_HARD_4_ROW_ALPHA";
-      const second = "FX_HARD_4_ROW_BETA";
+      const first = "JUNKET_HARD_4_ROW_ALPHA";
+      const second = "JUNKET_HARD_4_ROW_BETA";
       session = await launchAt(80, 24, { stderrPath });
       await enterHardNewlineInput(session, first, second);
 
@@ -3713,8 +3713,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
     "active hard-newline input renders normally at height nine",
     async () => {
       const stderrPath = createStderrPath("active-height-nine");
-      const first = "FX_HARD_9_ROW_ALPHA";
-      const second = "FX_HARD_9_ROW_BETA";
+      const first = "JUNKET_HARD_9_ROW_ALPHA";
+      const second = "JUNKET_HARD_9_ROW_BETA";
       session = await launchAt(80, 24, { stderrPath });
       await enterHardNewlineInput(session, first, second);
 
@@ -3739,16 +3739,16 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tapePath = join(root.root, "active-file-approval.fxtape");
       writeFileSync(stderrPath, "");
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
           AI_GATEWAY_API_KEY: "fake-resize-file-approval-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
           NO_COLOR: "1",
         },
         stderrPath,
@@ -3879,15 +3879,15 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const stderrPath = join(root.root, "resize-gated-stderr.txt");
       writeFileSync(stderrPath, "");
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
           AI_GATEWAY_API_KEY: "fake-resize-gate-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: "1",
         },
         stderrPath,
@@ -3964,17 +3964,17 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tracePath = join(root.root, "resize-after-approval-trace.log");
       writeFileSync(stderrPath, "");
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
           AI_GATEWAY_API_KEY: "fake-post-approval-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "frame_schedule",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "frame_schedule",
           NO_COLOR: "1",
         },
         stderrPath,
@@ -4025,12 +4025,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
         40,
         {
           AI_GATEWAY_API_KEY: "fake-resize-activity-key",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_TEST_GATEWAY_CREDITS_URL: undefined,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
       );
       session = launched.active;
@@ -4193,8 +4193,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const firstMarker = "RESIZE_PREPAINT_TURN_A_COMPLETE";
       const secondMarker = "RESIZE_PREPAINT_TURN_B_COMPLETE";
       const launchCommand =
-        `printf ${shellQuote(`${preFxMarker}\n`)}; exec ${shellQuote(FX_BIN)}`;
-      mkdirSync(join(home, ".fx"), { recursive: true });
+        `printf ${shellQuote(`${preFxMarker}\n`)}; exec ${shellQuote(JUNKET_BIN)}`;
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       tempDirs.push(root);
       const gateway = startFakeGateway([
@@ -4217,11 +4217,11 @@ describe.skipIf(SKIP)("tui: resize", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES:
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES:
             "frame_schedule,frame_plan,frame_diff,frame_commit,scroll,resize,input,worker",
           NO_COLOR: "1",
         },
@@ -4313,7 +4313,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       expect(resizeFrameIndex).toBeGreaterThanOrEqual(0);
       expect(inputFrameIndex).toBeGreaterThanOrEqual(0);
 
-      execFileSync(FX_BIN, ["replay", tapePath, "--frames-dir", replayDir], {
+      execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames-dir", replayDir], {
         cwd: workspace,
         stdio: "pipe",
       });
@@ -4381,11 +4381,11 @@ describe.skipIf(SKIP)("tui: resize", () => {
         env: {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,worker,resize",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,worker,resize",
         },
       });
       await session.waitForComposer(10_000);
@@ -4451,11 +4451,11 @@ describe.skipIf(SKIP)("tui: resize", () => {
         env: {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,worker,resize",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,worker,resize",
         },
       });
       await session.waitForComposer(10_000);
@@ -4535,9 +4535,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
         env: {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,worker,resize",
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,worker,resize",
           TMUX: undefined,
         },
       });
@@ -4646,9 +4646,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
         env: {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,worker,resize",
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,worker,resize",
           TMUX: undefined,
         },
       });
@@ -4684,13 +4684,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
       const shellRows = ["SHELL_ROW_ONE_4410", "SHELL_ROW_TWO_4410", "SHELL_ROW_THREE_4410"];
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ startup_scrollback: true }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ startup_scrollback: true }));
       writeFileSync(stderrPath, "");
       tempDirs.push(root);
       session = await createResizeSession({
-        cmd: `sh -c ${shellQuote(`printf '${shellRows.join("\\n")}\\n'; exec ${shellQuote(FX_BIN)}`)}`,
+        cmd: `sh -c ${shellQuote(`printf '${shellRows.join("\\n")}\\n'; exec ${shellQuote(JUNKET_BIN)}`)}`,
         cwd: workspace,
         env: { HOME: home },
         stderrPath,
@@ -4724,12 +4724,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const marker = "PRE_FX_MARKER_6179";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
       tempDirs.push(root);
       session = await createResizeSession({
-        cmd: `sh -c ${shellQuote(`printf '${marker}\\n'; exec ${shellQuote(FX_BIN)}`)}`,
+        cmd: `sh -c ${shellQuote(`printf '${marker}\\n'; exec ${shellQuote(JUNKET_BIN)}`)}`,
         cwd: workspace,
         env: { HOME: home },
         width: 120,
@@ -4773,9 +4773,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const stderrPath = join(root, "stderr.log");
       const tapePath = join(root, "theme-reset.fxtape");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(stderrPath, "");
 
       const inlineMarker = "THEME_RESET_INLINE_CODE";
@@ -4788,18 +4788,18 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-theme-reset-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_RECORD: tapePath,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "theme,frame_schedule,frame_commit,resize",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "theme,frame_schedule,frame_commit,resize",
         },
         stderrPath,
         width: 120,
@@ -4938,13 +4938,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         env: {
           AI_GATEWAY_API_KEY: "fake-table-right-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 80,
         height: 40,
@@ -4988,13 +4988,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         env: {
           AI_GATEWAY_API_KEY: "fake-span-space-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 40,
         height: 40,
@@ -5023,19 +5023,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const stderrPath = join(root, "stderr.log");
       const tapePath = join(root, "custom-theme-flip.fxtape");
       tempDirs.push(root);
-      mkdirSync(join(home, ".fx", "themes"), { recursive: true });
+      mkdirSync(join(home, ".junket", "themes"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       // A theme pair named like the files editors ship: fx follows the
       // terminal from one variant to its sibling.
       writeFileSync(
-        join(home, ".fx", "themes", "probe-dark.json"),
+        join(home, ".junket", "themes", "probe-dark.json"),
         JSON.stringify({ type: "dark", name: "probe-dark", colors: { inline_code: "#88C0D0", link: "#81A1C1" } }),
       );
       writeFileSync(
-        join(home, ".fx", "themes", "probe-light.json"),
+        join(home, ".junket", "themes", "probe-light.json"),
         JSON.stringify({ type: "light", name: "probe-light", colors: { inline_code: "#176C74", link: "#0064B0" } }),
       );
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ theme: "probe-dark" }));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ theme: "probe-dark" }));
       writeFileSync(stderrPath, "");
       const dark = { code: "\x1b[38;2;136;192;208m", link: "\x1b[38;2;129;161;193m" };
       const light = { code: "\x1b[38;2;23;108;116m", link: "\x1b[38;2;0;100;176m" };
@@ -5051,19 +5051,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-custom-theme-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           COLORTERM: "truecolor",
-          FX_RECORD: tapePath,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "theme",
+          JUNKET_RECORD: tapePath,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "theme",
         },
         stderrPath,
         width: 120,

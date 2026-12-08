@@ -1278,7 +1278,7 @@ const LiveTerminalFixture = struct {
             .{ .iterate = true, .follow_symlinks = false },
         ) };
         defer root.close();
-        var fx_dir = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".fx");
+        var fx_dir = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".junket");
         defer fx_dir.close();
         var sessions = try io_mod.openOrCreateVerifiedPrivateDir(&fx_dir, "sessions");
         defer sessions.close();
@@ -1370,7 +1370,7 @@ const LiveTerminalFixture = struct {
         fixture: *LiveTerminalFixture,
         timeout_ms: i64,
     ) ![]u8 {
-        const state_path = ".fx/sessions/" ++ owner_session_id ++ "/terminal/state";
+        const state_path = ".junket/sessions/" ++ owner_session_id ++ "/terminal/state";
         const deadline = io_mod.milliTimestamp() + timeout_ms;
         while (io_mod.milliTimestamp() < deadline) : (io_mod.sleep(10 * std.time.ns_per_ms)) {
             var dir = fixture.tmp.dir.openDir(
@@ -1481,7 +1481,7 @@ const LiveTerminalFixture = struct {
         const name = try alloc.print("record-{s}.json", .{session_id});
         defer alloc.free(name);
         const path = try std.Io.Dir.path.join(alloc, &.{
-            ".fx", "sessions", owner_session_id, "terminal", "state", name,
+            ".junket", "sessions", owner_session_id, "terminal", "state", name,
         });
         defer alloc.free(path);
         const bytes = try fixture.tmp.dir.readFileAlloc(
@@ -1508,7 +1508,7 @@ const LiveTerminalFixture = struct {
         const name = try alloc.print("record-{s}.json", .{session_id});
         defer alloc.free(name);
         const path = try std.Io.Dir.path.join(alloc, &.{
-            ".fx", "sessions", owner_session_id, "terminal", "state", name,
+            ".junket", "sessions", owner_session_id, "terminal", "state", name,
         });
         defer alloc.free(path);
         const bytes = try fixture.tmp.dir.readFileAlloc(

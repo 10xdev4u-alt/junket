@@ -90,9 +90,9 @@ test.skipIf(!tmuxAvailable())(
       silent = await startSilentServer();
       home = createIsolatedTestHome();
       const workspace = join(home, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
       const servers: Record<string, unknown> = {};
       for (let i = 1; i <= SERVERS; i++) {
         servers[`silent${i}`] = {
@@ -101,7 +101,7 @@ test.skipIf(!tmuxAvailable())(
           startup_timeout_ms: 60_000,
         };
       }
-      writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp: servers }));
+      writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp: servers }));
       gateway = startFakeGateway([]);
       const stderrPath = join(home, "stderr.log");
       tui = await TmuxSession.create({
@@ -114,9 +114,9 @@ test.skipIf(!tmuxAvailable())(
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-many-servers-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         },
       });
       const stderr = () => readFileSync(stderrPath, "utf8");

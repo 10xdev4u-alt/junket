@@ -1,9 +1,9 @@
 // Runs one part of an E2E file. tests/e2e/ci-run-files.sh sets
-// FX_E2E_PART=<part>/<parts> for a file that a shard weight manifest splits
+// JUNKET_E2E_PART=<part>/<parts> for a file that a shard weight manifest splits
 // with "parts", and the file imports describe, expect, and test from here
 // instead of bun:test. A hash of each test's name picks its part, so the split
 // is the same on every run and each test runs in exactly one part. Without
-// FX_E2E_PART every test runs.
+// JUNKET_E2E_PART every test runs.
 import { appendFileSync } from "node:fs";
 import { test as bunTest } from "bun:test";
 
@@ -27,21 +27,21 @@ export function parsePart(raw: string | undefined): { part: number; parts: numbe
   const parts = match ? Number(match[2]) : NaN;
   // Past Number.MAX_SAFE_INTEGER, digits read as another number or as Infinity.
   if (!Number.isSafeInteger(part) || !Number.isSafeInteger(parts) || part > parts) {
-    throw new Error(`FX_E2E_PART must be <part>/<parts>, such as 1/2: ${raw}`);
+    throw new Error(`JUNKET_E2E_PART must be <part>/<parts>, such as 1/2: ${raw}`);
   }
   return { part, parts };
 }
 
-const selected = parsePart(process.env.FX_E2E_PART);
+const selected = parsePart(process.env.JUNKET_E2E_PART);
 
-// With FX_E2E_PART_LIST set to a file, each test of the part is appended to it
+// With JUNKET_E2E_PART_LIST set to a file, each test of the part is appended to it
 // as a JSON string on its own line and skipped rather than run, so that
 // tests/e2e/ci-shards.test.ts can check that the parts split the tests exactly.
-const listPath = process.env.FX_E2E_PART_LIST || undefined;
+const listPath = process.env.JUNKET_E2E_PART_LIST || undefined;
 
 // Neither name reaches fx, whose environment tests build from process.env.
-delete process.env.FX_E2E_PART;
-delete process.env.FX_E2E_PART_LIST;
+delete process.env.JUNKET_E2E_PART;
+delete process.env.JUNKET_E2E_PART_LIST;
 
 function onlyInPart(register: Register): Register {
   return (name, ...rest) => {

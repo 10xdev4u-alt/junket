@@ -7,7 +7,7 @@
 // connect, a canceled connect ends canceled, and a stray signal only ends a
 // wait.
 //
-// The events are the FX_TRACE "net" lines of fx's connect
+// The events are the JUNKET_TRACE "net" lines of fx's connect
 // (src/core/shared/net_connect.zig), on macOS and Linux alike:
 //   <ms> [net] connect fd=<n> event=start|intr|done [result=ok|refused|canceled|other]
 // `start` is written for each call of the kernel's connect(2). fx calls it once per socket, so a socket
@@ -19,7 +19,7 @@
 // SO_ERROR, Linux may report it from connect itself, and the model allows
 // the kernel's answer at any point after start.
 //
-// FX_TLA_BIN is the binary under test. FX_TLA_BIN_RELEASE, when set, is a ReleaseSafe
+// JUNKET_TLA_BIN is the binary under test. JUNKET_TLA_BIN_RELEASE, when set, is a ReleaseSafe
 // binary that runs the same checks.
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, existsSync, writeFileSync, realpathSync, mkdtempSync } from "node:fs";
@@ -76,16 +76,16 @@ function eventsOf(trace: string): TraceRecord[][] {
 async function runOnce(bin: string, servers: number, deadPorts = 0): Promise<Seen> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-connect-")));
   const home = join(root, "home"), workspace = join(root, "workspace"), traceLog = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const many = startManyMcpHttpServers({ servers, toolsPerServer: 4 });
-  writeManyMcpConfig(join(home, ".fx", "mcp.json"), many, servers);
+  writeManyMcpConfig(join(home, ".junket", "mcp.json"), many, servers);
   if (deadPorts > 0) {
     // Servers nobody listens on, next to the healthy ones: their connects are refused.
-    const config = JSON.parse(readFileSync(join(home, ".fx", "mcp.json"), "utf8")) as { mcp: Record<string, unknown> };
+    const config = JSON.parse(readFileSync(join(home, ".junket", "mcp.json"), "utf8")) as { mcp: Record<string, unknown> };
     for (let i = 0; i < deadPorts; i++) config.mcp[`dead${i}`] = { type: "http", url: `http://127.0.0.1:${closedPort()}/mcp`, startup_timeout_ms: 5000 };
-    writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify(config));
+    writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify(config));
   }
   let answer = "";
   const gateway = startDynamicFakeGateway(
@@ -102,8 +102,8 @@ async function runOnce(bin: string, servers: number, deadPorts = 0): Promise<See
     const proc = Bun.spawn([bin, "ask", "--json", "--auto", "--no-save", "Search every MCP server."], {
       cwd: workspace, stdout: "pipe", stderr: "pipe",
       env: testEnvironment({
-        HOME: home, AI_GATEWAY_API_KEY: "fake-connect-key", FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: MODEL, FX_TRACE_LOG: traceLog, FX_TRACE_SCOPES: "net",
+        HOME: home, AI_GATEWAY_API_KEY: "fake-connect-key", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL, JUNKET_TRACE_LOG: traceLog, JUNKET_TRACE_SCOPES: "net",
       }),
     });
     const [, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
@@ -125,7 +125,7 @@ async function runOnce(bin: string, servers: number, deadPorts = 0): Promise<See
 }
 
 const binaries: Array<[string, string]> = [["", binary]];
-if (process.env.FX_TLA_BIN_RELEASE) binaries.push([" (release build)", process.env.FX_TLA_BIN_RELEASE]);
+if (process.env.JUNKET_TLA_BIN_RELEASE) binaries.push([" (release build)", process.env.JUNKET_TLA_BIN_RELEASE]);
 
 for (const [suffix, bin] of binaries) {
   for (const servers of [10, 25, 50]) {
@@ -205,11 +205,11 @@ for (const args of [["help"], ["--version"]]) {
   test(`fx ${args.join(" ")} writes no net connect trace line`, async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-connect-startup-")));
     const home = join(root, "home"), traceLog = join(root, "trace.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    mkdirSync(join(home, ".junket"), { recursive: true });
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     const proc = Bun.spawn([binary, ...args], {
       cwd: root, stdout: "pipe", stderr: "pipe",
-      env: testEnvironment({ HOME: home, FX_TRACE_LOG: traceLog, FX_TRACE_SCOPES: "net" }),
+      env: testEnvironment({ HOME: home, JUNKET_TRACE_LOG: traceLog, JUNKET_TRACE_SCOPES: "net" }),
     });
     const [out, , code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     expect(code).toBe(0);

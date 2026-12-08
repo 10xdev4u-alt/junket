@@ -1203,11 +1203,11 @@ test "context formatting preserves section order and separators" {
     defer out.deinit();
 
     try appendSection(&out, "project-instructions-guidance", "apply local rules");
-    try appendSectionFrom(&out, "global-rules", "/home/fx/.fx/AGENTS.md", "global instructions");
+    try appendSectionFrom(&out, "global-rules", "/home/fx/.junket/AGENTS.md", "global instructions");
     try appendSectionFrom(&out, "project-rules", "/work/AGENTS.md", "project instructions");
 
     try std.testing.expectEqualStrings(
-        "<project-instructions-guidance>\napply local rules\n</project-instructions-guidance>\n\n<global-rules from=\"/home/fx/.fx/AGENTS.md\">\nglobal instructions\n</global-rules>\n\n<project-rules from=\"/work/AGENTS.md\">\nproject instructions\n</project-rules>",
+        "<project-instructions-guidance>\napply local rules\n</project-instructions-guidance>\n\n<global-rules from=\"/home/fx/.junket/AGENTS.md\">\nglobal instructions\n</global-rules>\n\n<project-rules from=\"/work/AGENTS.md\">\nproject instructions\n</project-rules>",
         out.written(),
     );
 }
@@ -1223,9 +1223,9 @@ test "context formatting omits missing sections without extra blank lines" {
 
     var global_only: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer global_only.deinit();
-    try appendSectionFrom(&global_only, "global-rules", "/home/fx/.fx/AGENTS.md", "global instructions");
+    try appendSectionFrom(&global_only, "global-rules", "/home/fx/.junket/AGENTS.md", "global instructions");
     try std.testing.expectEqualStrings(
-        "<global-rules from=\"/home/fx/.fx/AGENTS.md\">\nglobal instructions\n</global-rules>",
+        "<global-rules from=\"/home/fx/.junket/AGENTS.md\">\nglobal instructions\n</global-rules>",
         global_only.written(),
     );
 
@@ -1240,7 +1240,7 @@ test "context formatting omits missing sections without extra blank lines" {
     var empty: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer empty.deinit();
     try appendSection(&empty, "project-instructions-guidance", "");
-    try appendSectionFrom(&empty, "global-rules", "/home/fx/.fx/AGENTS.md", "");
+    try appendSectionFrom(&empty, "global-rules", "/home/fx/.junket/AGENTS.md", "");
     try appendSectionFrom(&empty, "project-rules", "/work/AGENTS.md", "");
     try std.testing.expectEqual(@as(usize, 0), empty.written().len);
 }
@@ -1261,7 +1261,7 @@ test "project instruction file cap keeps a line-safe prefix and reports source f
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try writeTestFile(tmp.dir, "home/.fx/AGENTS.md", "GLOBAL-ONE\nGLOBAL-TWO\n");
+    try writeTestFile(tmp.dir, "home/.junket/AGENTS.md", "GLOBAL-ONE\nGLOBAL-TWO\n");
     try writeTestFile(tmp.dir, "home/work/AGENTS.md", "PROJECT-ONE\nPROJECT-TWO\n");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -1524,14 +1524,14 @@ test "initial gather loads a global AGENTS symlink that resolves elsewhere in ho
     defer alloc.free(shared);
     const project_target = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/dotfiles/project.md");
     defer alloc.free(project_target);
-    try createSymlinkOrSkip(tmp.dir, shared, "home/.fx/AGENTS.md");
+    try createSymlinkOrSkip(tmp.dir, shared, "home/.junket/AGENTS.md");
     try createSymlinkOrSkip(tmp.dir, project_target, "home/work/AGENTS.md");
 
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/work");
     defer alloc.free(workspace);
-    const global_source = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "AGENTS.md" });
+    const global_source = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "AGENTS.md" });
     defer alloc.free(global_source);
     const global_section = try alloc.print("<global-rules from=\"{s}\">\nSHARED_GLOBAL_RULE\n</global-rules>", .{global_source});
     defer alloc.free(global_section);
@@ -1557,7 +1557,7 @@ test "initial gather omits a global AGENTS symlink that leaves home" {
     try tmp.dir.createDirPath(io_mod.getIo(), "home/work");
     const outside = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "outside/instructions.md");
     defer alloc.free(outside);
-    try createSymlinkOrSkip(tmp.dir, outside, "home/.fx/AGENTS.md");
+    try createSymlinkOrSkip(tmp.dir, outside, "home/.junket/AGENTS.md");
 
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -1579,7 +1579,7 @@ test "initial gather orders global ancestors and workspace scopes and names no t
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try writeTestFile(tmp.dir, "home/.fx/AGENTS.md", "RULE_GLOBAL");
+    try writeTestFile(tmp.dir, "home/.junket/AGENTS.md", "RULE_GLOBAL");
     try writeTestFile(tmp.dir, "home/projects/AGENTS.md", "RULE_PARENT");
     try writeTestFile(tmp.dir, "home/projects/work/AGENTS.md", "RULE_WORKSPACE");
     try writeTestFile(tmp.dir, "home/projects/work/.github/AGENTS.md", "RULE_HIDDEN");
@@ -1655,10 +1655,10 @@ test "initial gather renders an identical global and workspace source once" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try writeTestFile(tmp.dir, "home/.fx/AGENTS.md", "RULE_SHARED_GLOBAL_AND_WORKSPACE");
+    try writeTestFile(tmp.dir, "home/.junket/AGENTS.md", "RULE_SHARED_GLOBAL_AND_WORKSPACE");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
-    const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx");
+    const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket");
     defer alloc.free(workspace);
 
     var context = try gatherProjectContextWithHome(alloc, .{
@@ -2084,7 +2084,7 @@ const FakeInstructionHost = struct {
 test "host instruction files deliver global and project rules from host paths" {
     const alloc = std.testing.allocator;
     FakeInstructionHost.reset(&.{
-        .{ .path = "/home/visitor/.fx/AGENTS.md", .content = "GLOBAL_HOST_RULE\n" },
+        .{ .path = "/home/visitor/.junket/AGENTS.md", .content = "GLOBAL_HOST_RULE\n" },
         .{ .path = "/workspace/AGENTS.md", .content = "PROJECT_HOST_RULE\n" },
     });
     defer FakeInstructionHost.reset(&.{});
@@ -2097,11 +2097,11 @@ test "host instruction files deliver global and project rules from host paths" {
 
     const visible = context.modelVisibleBytes();
     try std.testing.expect(std.mem.startsWith(u8, visible, "<project-instructions-guidance>\n"));
-    try std.testing.expect(std.mem.find(u8, visible, "<global-rules from=\"/home/visitor/.fx/AGENTS.md\">\nGLOBAL_HOST_RULE\n</global-rules>") != null);
+    try std.testing.expect(std.mem.find(u8, visible, "<global-rules from=\"/home/visitor/.junket/AGENTS.md\">\nGLOBAL_HOST_RULE\n</global-rules>") != null);
     try std.testing.expect(std.mem.find(u8, visible, "<project-rules from=\"AGENTS.md\">\nPROJECT_HOST_RULE\n</project-rules>") != null);
     try std.testing.expect(std.mem.find(u8, visible, "home unavailable") == null);
     try std.testing.expectEqual(@as(usize, 2), context.delivered_sources.len);
-    try std.testing.expectEqualStrings("/home/visitor/.fx/AGENTS.md", context.delivered_sources[0]);
+    try std.testing.expectEqualStrings("/home/visitor/.junket/AGENTS.md", context.delivered_sources[0]);
     try std.testing.expectEqualStrings("/workspace/AGENTS.md", context.delivered_sources[1]);
     try std.testing.expectEqual(@as(usize, 0), context.notices.len);
     try std.testing.expectEqual(ruleReadLength((context_limits.Values{}).project_instruction_file_bytes), FakeInstructionHost.last_max_bytes);
@@ -2144,7 +2144,7 @@ const RecordingInstructionFilter = struct {
 test "an instruction filter leaves a denied file out" {
     const alloc = std.testing.allocator;
     FakeInstructionHost.reset(&.{
-        .{ .path = "/home/visitor/.fx/AGENTS.md", .content = "PROFILE_RULE\n" },
+        .{ .path = "/home/visitor/.junket/AGENTS.md", .content = "PROFILE_RULE\n" },
         .{ .path = "/workspace/AGENTS.md", .content = "PROJECT_RULE\n" },
     });
     defer FakeInstructionHost.reset(&.{});
@@ -2162,13 +2162,13 @@ test "an instruction filter leaves a denied file out" {
     try std.testing.expect(std.mem.find(u8, visible, "PROJECT_RULE") == null);
     try std.testing.expect(std.mem.find(u8, visible, "<project-rules-omitted from=\"AGENTS.md\" reason=\"a hook left it out\" />") != null);
     try std.testing.expectEqual(@as(usize, 1), context.delivered_sources.len);
-    try std.testing.expectEqualStrings("/home/visitor/.fx/AGENTS.md", context.delivered_sources[0]);
+    try std.testing.expectEqualStrings("/home/visitor/.junket/AGENTS.md", context.delivered_sources[0]);
 }
 
 test "an instruction filter gets the load reason" {
     const alloc = std.testing.allocator;
     FakeInstructionHost.reset(&.{
-        .{ .path = "/home/visitor/.fx/AGENTS.md", .content = "PROFILE_RULE\n" },
+        .{ .path = "/home/visitor/.junket/AGENTS.md", .content = "PROFILE_RULE\n" },
         .{ .path = "/workspace/AGENTS.md", .content = "PROJECT_RULE\n" },
         .{ .path = "/workspace/sub/AGENTS.md", .content = "FOLDER_RULE\n" },
     });
@@ -2182,7 +2182,7 @@ test "an instruction filter gets the load reason" {
     });
     defer initial.deinit(alloc);
     try std.testing.expectEqual(@as(usize, 2), recorder.count);
-    try std.testing.expectEqualStrings("/home/visitor/.fx/AGENTS.md", recorder.calls[0].pathText());
+    try std.testing.expectEqualStrings("/home/visitor/.junket/AGENTS.md", recorder.calls[0].pathText());
     try std.testing.expectEqual(context_contract.InstructionLoadReason.session_start, recorder.calls[0].reason);
     try std.testing.expectEqualStrings("/workspace/AGENTS.md", recorder.calls[1].pathText());
     try std.testing.expectEqual(context_contract.InstructionLoadReason.session_start, recorder.calls[1].reason);

@@ -725,7 +725,7 @@ if (durabilityKind === "memory") {
     const agent = createFxAgent(agentOptions(queueOutlivesProcess(await durabilityFor())));
     const session = agent.session();
     assert.equal((await session.prompt("hello there", { messageId: "m-dup" }).result).stopReason, "end_turn");
-    await assert.rejects(session.steer("again", { messageId: "m-dup" }), (error) => error?.code === "FX_MESSAGE_ID_IN_USE");
+    await assert.rejects(session.steer("again", { messageId: "m-dup" }), (error) => error?.code === "JUNKET_MESSAGE_ID_IN_USE");
     const lines = await readLines(session.stream(0), 64);
     assert.equal(lines.filter((line) => line.type === "turn_start").length, 1, "the steer ran no turn");
     await agent.close();
@@ -1188,7 +1188,7 @@ test("a steer's messageId makes a retry add nothing, and names no prompt", async
   const agent = createFxAgent(agentOptions(await durabilityFor()));
   const session = agent.session();
   assert.equal((await session.prompt("hello there", { messageId: "m-hello" }).result).stopReason, "end_turn");
-  await assert.rejects(session.steer("again", { messageId: "m-hello" }), (error) => error?.code === "FX_MESSAGE_ID_IN_USE");
+  await assert.rejects(session.steer("again", { messageId: "m-hello" }), (error) => error?.code === "JUNKET_MESSAGE_ID_IN_USE");
   await assert.rejects(session.steer("bad", { messageId: "no spaces" }), TypeError);
   await session.steer("guide me", { messageId: "m-guide" });
   await session.steer("guide me", { messageId: "m-guide" });
@@ -2142,11 +2142,11 @@ test("the fx harness tells a refused turn from one whose core exited under it", 
     const session = await fxHarness({ createEngine: async () => engine })({}).open({ sessionId: "s", store: {}, context: null });
     return session.prompt("x").result.catch((error) => error);
   };
-  assert.equal((await failure(engineWith({ error: new Error("write to a closed core"), exits: true }))).code, "FX_HARNESS_STOPPED");
-  assert.notEqual((await failure(engineWith({ error: new Error("a request failed"), exits: false }))).code, "FX_HARNESS_STOPPED", "a live core ended the turn");
+  assert.equal((await failure(engineWith({ error: new Error("write to a closed core"), exits: true }))).code, "JUNKET_HARNESS_STOPPED");
+  assert.notEqual((await failure(engineWith({ error: new Error("a request failed"), exits: false }))).code, "JUNKET_HARNESS_STOPPED", "a live core ended the turn");
   const answered = await failure(engineWith({ error: Object.assign(new Error("Empty prompt"), { [coreAnswered]: true }), exits: true }));
   assert.equal(answered.message, "Empty prompt");
-  assert.notEqual(answered.code, "FX_HARNESS_STOPPED", "the core answered, so it refused the turn");
+  assert.notEqual(answered.code, "JUNKET_HARNESS_STOPPED", "the core answered, so it refused the turn");
 });
 
 test("each factory names itself in its option errors", async () => {

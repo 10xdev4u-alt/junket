@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -45,7 +45,7 @@ function createIsolatedRoot(prefix: string) {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   mkdirSync(home, { recursive: true });
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   return { root, home, workspace };
 }
@@ -80,10 +80,10 @@ function permissionEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "permission-error-fake-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
   };
 }
@@ -116,7 +116,7 @@ async function runTtyPromptPermissionsCase(
   const marker = join(root.workspace, `${decision}-marker.txt`);
   const stdoutPath = join(root.root, `${decision}.stdout`);
   writeFileSync(
-    join(root.home, ".fx", "settings.json"),
+    join(root.home, ".junket", "settings.json"),
     JSON.stringify({ permission_mode: "ask", sandbox: "none" }),
   );
   writeFileSync(stdoutPath, "");
@@ -129,7 +129,7 @@ async function runTtyPromptPermissionsCase(
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({
-      cmd: `${JSON.stringify(FX_BIN)} ask --${outputMode} --prompt-permissions --no-save "Run the exact ${outputMode} fixture." > ${JSON.stringify(stdoutPath)}`,
+      cmd: `${JSON.stringify(JUNKET_BIN)} ask --${outputMode} --prompt-permissions --no-save "Run the exact ${outputMode} fixture." > ${JSON.stringify(stdoutPath)}`,
       cwd: root.workspace,
       env: permissionEnv(root.home, gateway),
       remainOnExit: true,
@@ -181,7 +181,7 @@ describe("generic permission typed errors", () => {
       try {
         // The rule takes the shell tool out of the tools fx sends; a call of
         // it, by name or through toolbox, must be refused all the same.
-        writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ permission: { shell: "deny" } }));
+        writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission: { shell: "deny" } }));
         const result = await runFx(["ask", "--json", "--no-save", "--auto", "Run both commands."], {
           cwd: root.workspace,
           env: permissionEnv(root.home, gateway),
@@ -221,7 +221,7 @@ describe("generic permission typed errors", () => {
       ]);
       try {
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({
             workspaces: {
               [root.workspace]: {
@@ -241,10 +241,10 @@ describe("generic permission typed errors", () => {
             HOME: root.home,
             AI_GATEWAY_API_KEY: "permission-error-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           timeoutMs: TIMEOUT,
         });
@@ -288,7 +288,7 @@ describe("generic permission typed errors", () => {
       ]);
       try {
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({
             workspaces: {
               [root.workspace]: {
@@ -308,10 +308,10 @@ describe("generic permission typed errors", () => {
             HOME: root.home,
             AI_GATEWAY_API_KEY: "permission-error-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           timeoutMs: TIMEOUT,
         });
@@ -366,7 +366,7 @@ describe("generic permission typed errors", () => {
       );
       const stdoutPath = join(root.root, "auto.stdout");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "auto", sandbox: "none" }),
       );
       writeFileSync(stdoutPath, "");
@@ -392,7 +392,7 @@ describe("generic permission typed errors", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: `${JSON.stringify(FX_BIN)} ask --auto --json --prompt-permissions --no-save "Run the advisory caution fixture." > ${JSON.stringify(stdoutPath)}`,
+          cmd: `${JSON.stringify(JUNKET_BIN)} ask --auto --json --prompt-permissions --no-save "Run the advisory caution fixture." > ${JSON.stringify(stdoutPath)}`,
           cwd: root.workspace,
           env: permissionEnv(root.home, gateway),
           remainOnExit: true,
@@ -446,7 +446,7 @@ describe("generic permission typed errors", () => {
         );
         const marker = join(root.workspace, "must-not-run.txt");
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({ permission_mode: "ask", sandbox: "none" }),
         );
         const gateway = startFakeGateway([
@@ -619,9 +619,9 @@ describe("generic permission typed errors", () => {
         spec.name,
         async () => {
           const root = createIsolatedRoot("fx-b2262-subagent-shell-");
-          mkdirSync(join(root.home, ".fx", "agents", "runner"), { recursive: true });
+          mkdirSync(join(root.home, ".junket", "agents", "runner"), { recursive: true });
           writeFileSync(
-            join(root.home, ".fx", "settings.json"),
+            join(root.home, ".junket", "settings.json"),
             JSON.stringify({
               sandbox: "none",
               permission_mode: spec.mode,
@@ -629,7 +629,7 @@ describe("generic permission typed errors", () => {
             }),
           );
           writeFileSync(
-            join(root.home, ".fx", "agents", "runner", "profile.json"),
+            join(root.home, ".junket", "agents", "runner", "profile.json"),
             JSON.stringify({ description: "Runs shell commands", tools: ["shell"] }),
           );
 
@@ -684,7 +684,7 @@ describe("generic permission typed errors", () => {
                 cwd: root.workspace,
                 env: {
                   ...permissionEnv(root.home, gateway),
-                  FX_PERMISSION_MODE: spec.mode,
+                  JUNKET_PERMISSION_MODE: spec.mode,
                 },
                 timeoutMs: TIMEOUT,
               },

@@ -143,7 +143,7 @@ async function destroyChild(addonPath, home, workspace) {
 }
 
 function child(args, label) {
-  const proc = spawn(process.execPath, [scriptPath, ...args], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, FX_SOUND: "0" } });
+  const proc = spawn(process.execPath, [scriptPath, ...args], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, JUNKET_SOUND: "0" } });
   const lines = [];
   const waiters = new Set();
   let buffered = "";
@@ -184,13 +184,13 @@ async function parent(addonPath) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "libfx-cancel-mark-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   try {
     const first = child(["--cancel", addonPath, home, workspace], "the cancelling core");
     const { sessionId } = await first.line((message) => message.sessionId);
     await first.line((message) => message.cancelled);
-    const logPath = join(home, ".fx", "sessions", "v2", sessionId, "log.jsonl");
+    const logPath = join(home, ".junket", "sessions", "v2", sessionId, "log.jsonl");
     const read = () => (existsSync(logPath) ? readFileSync(logPath, "utf8") : "");
     // Killed as soon as the mark is in the log.
     const deadline = Date.now() + STEP_MS;

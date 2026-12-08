@@ -14,7 +14,7 @@
 // ~/Library/Keychains and a throwaway USER, so no real account is read or
 // written; the logouts write only that account's item.
 //
-// FX_TLA_REPEAT repeats the turns schedule with fresh seeds.
+// JUNKET_TLA_REPEAT repeats the turns schedule with fresh seeds.
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { randomUUID } from "node:crypto";
@@ -26,7 +26,7 @@ import { artifacts, binary, repetitions } from "../lib/context";
 import { fixture, save, writeProfile, type Fixture } from "./driver";
 import { checkTrace, type TraceRecord, type Verdict } from "./trace";
 
-const SERVICE = "FX_MCP_OAUTH_CREDENTIALS_V3";
+const SERVICE = "JUNKET_MCP_OAUTH_CREDENTIALS_V3";
 const ACCOUNT_PREFIX = "fx-tla-mcp-lock-";
 /** credentials.zig hold_budget_ms and hold_slack_ms. */
 const BUDGET = 10_000;
@@ -69,7 +69,7 @@ function scene(name: string): Scene {
   mkdirSync(join(f.home, "Library"), { recursive: true });
   symlinkSync(join(homedir(), "Library", "Keychains"), join(f.home, "Library", "Keychains"), "dir");
   const account = `${ACCOUNT_PREFIX}${process.pid}-${randomUUID()}`;
-  return { f, account, lock: join(f.home, ".fx", "mcp-credentials", "credentials-v3.lock"), t0: awakeMs(), records: [], procs: [], paused: new Set(), timers: [] };
+  return { f, account, lock: join(f.home, ".junket", "mcp-credentials", "credentials-v3.lock"), t0: awakeMs(), records: [], procs: [], paused: new Set(), timers: [] };
 }
 
 function note(s: Scene, event: string, data: Record<string, string | number>) {
@@ -81,8 +81,8 @@ function start(s: Scene, label: string, args = ["mcp", "list", "--json"]): Proc 
   const trace = join(s.f.base, `${label}.trace`);
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: s.f.home, USER: s.account, TMPDIR: process.env.TMPDIR ?? "/tmp",
-    FX_NO_OPEN_BROWSER: "1", FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mcp,keychain", AI_GATEWAY_API_KEY: "fake-store-lock-key",
+    JUNKET_NO_OPEN_BROWSER: "1", JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mcp,keychain", AI_GATEWAY_API_KEY: "fake-store-lock-key",
   };
   const started = awakeMs();
   const child = Bun.spawn([binary, ...args], { cwd: s.f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -293,7 +293,7 @@ const webSaved = (s: Scene) => keychainItem(s, "load").includes('"name":"web"');
 
 /** Holds the lock from another process with no stamp, as an older fx does, for `seconds`. */
 async function holdWithoutStamp(s: Scene, seconds: number) {
-  mkdirSync(join(s.f.home, ".fx", "mcp-credentials"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(s.f.home, ".junket", "mcp-credentials"), { recursive: true, mode: 0o700 });
   const holder = Bun.spawn(["perl", "-e", 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\\n"; sleep $ARGV[1];', s.lock, String(seconds)], { stdout: "pipe" });
   const { value } = await holder.stdout.getReader().read();
   expect(new TextDecoder().decode(value)).toBe("held\n");
@@ -531,7 +531,7 @@ test.skipIf(!darwin)("an older fx holds the lock with no stamp: waiters give up 
 test.skipIf(!darwin)("garbage in the lock file counts as no stamp", async () => {
   const s = scene("slb-garbage");
   try {
-    mkdirSync(join(s.f.home, ".fx", "mcp-credentials"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(s.f.home, ".junket", "mcp-credentials"), { recursive: true, mode: 0o700 });
     // Read as a stamp, these bytes lie far in the future.
     writeFileSync(s.lock, "garbage!", { mode: 0o600 });
     note(s, "scribble", { p: "harness" });

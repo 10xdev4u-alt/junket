@@ -698,7 +698,7 @@ pub const ThemeNotice = struct {
     len: usize = 0,
 
     fn write(self: *ThemeNotice, name: []const u8, resolved: *const themes.Resolved) void {
-        const env_theme = io_mod.getenv("FX_THEME");
+        const env_theme = io_mod.getenv("JUNKET_THEME");
         const origin: themes.Origin = if (env_theme != null and env_theme.?.len > 0) .env else .settings;
         var writer: std.Io.Writer = .fixed(&self.buf);
         const wrote = themes.writeFallbackNotice(&writer, origin, name, resolved, null) catch |err| {

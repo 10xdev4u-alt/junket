@@ -12,7 +12,7 @@ import unittest
 from scripts.pgso import linux, macos, unit_tests
 from scripts.pgso.model import PgsoError
 from scripts.pgso.pipeline import (
-    FX_CODEGEN_FLAGS,
+    JUNKET_CODEGEN_FLAGS,
     PROFILE_PREPARATION_PASSES,
     ArtifactSpec,
     PipelinePaths,
@@ -82,7 +82,7 @@ class TransformedUnitTestsTests(unittest.TestCase):
                 str(self.root / "llc"),
                 "-filetype=obj",
                 "-O=2",
-                *FX_CODEGEN_FLAGS,
+                *JUNKET_CODEGEN_FLAGS,
                 *linux.candidate_object_flags(PipelinePaths.create(self.root / "fx")),
                 "-relocation-model=pic",
                 str(self.paths.profile_use_bitcode),

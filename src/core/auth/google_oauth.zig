@@ -58,11 +58,11 @@ const fx_desktop_client_secret = build_options.google_oauth_client_secret;
 pub const client_id = if (builtin.is_test) placeholder_client_id else fx_desktop_client_id;
 pub const client_secret = if (builtin.is_test) placeholder_client_secret else fx_desktop_client_secret;
 
-const e2e_auth_url_env = "FX_TEST_GOOGLE_AUTH_URL";
-const e2e_token_url_env = "FX_TEST_GOOGLE_TOKEN_URL";
-const e2e_revoke_url_env = "FX_TEST_GOOGLE_REVOKE_URL";
-const e2e_client_id_env = "FX_TEST_GOOGLE_CLIENT_ID";
-const e2e_client_secret_env = "FX_TEST_GOOGLE_CLIENT_SECRET";
+const e2e_auth_url_env = "JUNKET_TEST_GOOGLE_AUTH_URL";
+const e2e_token_url_env = "JUNKET_TEST_GOOGLE_TOKEN_URL";
+const e2e_revoke_url_env = "JUNKET_TEST_GOOGLE_REVOKE_URL";
+const e2e_client_id_env = "JUNKET_TEST_GOOGLE_CLIENT_ID";
+const e2e_client_secret_env = "JUNKET_TEST_GOOGLE_CLIENT_SECRET";
 
 pub const SignInOptions = struct {
     force_consent: bool = false,
@@ -608,7 +608,7 @@ pub fn runLoginWithOptions(
     try writeStdout("\n\nWaiting for browser authorization...\n");
     try writeStdout("Paste the full callback URL and press enter if the browser cannot reach 127.0.0.1.\n");
     if (terminal_hangup.terminalHungUp(std.posix.STDIN_FILENO)) return error.TerminalHungUp;
-    if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) {
+    if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) {
         _ = url_opener.open(alloc, authorization_url) catch false;
     }
 
@@ -1710,7 +1710,7 @@ const TestEnv = struct {
             .map = std.process.Environ.Map.init(alloc),
         };
         errdefer self.map.deinit();
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         for (entries) |entry| {
             try self.map.put(entry[0], entry[1]);
         }
@@ -2311,7 +2311,7 @@ test "Google refresh retries once on use_dpop_nonce, saves rotated nonce, clears
 
     // Damaged google-auth.json during refresh returns InvalidGoogleSession cleanly.
     {
-        var tmp_fx = try home.tmp.dir.openDir(testing.io, ".fx", .{});
+        var tmp_fx = try home.tmp.dir.openDir(testing.io, ".junket", .{});
         defer tmp_fx.close(testing.io);
         try tmp_fx.writeFile(testing.io, .{
             .sub_path = google_session.auth_file_name,
@@ -2689,7 +2689,7 @@ test "Google signOutOnDevice removes local login without revoking, and failed di
 
     // A kept entry without a live lease (such as from an earlier exited process)
     // is retried by retryKeptSignOuts and cleared once /revoke succeeds.
-    var fx_dir = try home.tmp.dir.openDir(io_mod.getIo(), ".fx", .{});
+    var fx_dir = try home.tmp.dir.openDir(io_mod.getIo(), ".junket", .{});
     defer fx_dir.close(io_mod.getIo());
     const record_json = try alloc.print(
         "{{\"version\":1,\"entries\":[{{\"saved_at_ms\":{d},\"refresh_token\":\"1//retry-refresh\"}}]}}\n",
@@ -2951,7 +2951,7 @@ test "Google revoke treats HTTP 400 invalid_token as revoked and forgets kept si
     try testing.expect(!disconnect_res.retry_kept);
     try pending_revocation.expectKept(pending_revocation.Place.of(.google), &.{});
 
-    var fx_dir = try home.tmp.dir.openDir(io_mod.getIo(), ".fx", .{});
+    var fx_dir = try home.tmp.dir.openDir(io_mod.getIo(), ".junket", .{});
     defer fx_dir.close(io_mod.getIo());
     const record_json = try alloc.print(
         "{{\"version\":1,\"entries\":[{{\"saved_at_ms\":{d},\"refresh_token\":\"1//stale-refresh\"}}]}}\n",

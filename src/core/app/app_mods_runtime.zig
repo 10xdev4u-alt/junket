@@ -187,7 +187,7 @@ test "app_mods_runtime keeps the cancel set for a job that outlives the exit wai
 test "app_mods_runtime records skills refresh only on a successful mod change" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "src");
     try tmp.dir.writeFile(io_mod.getIo(), .{
         .sub_path = "src/mod.json",

@@ -21,7 +21,7 @@ const Allocator = std.mem.Allocator;
 const endpoint = "https://cli-chat-proxy.grok.com/v1/responses";
 // The proxy gates this as Grok wire compatibility; fx identifies itself separately below.
 const versions = @import("../core/gateway/provider_versions.zig");
-const e2e_endpoint_env = "FX_TEST_XAI_GROK_RESPONSES_URL";
+const e2e_endpoint_env = "JUNKET_TEST_XAI_GROK_RESPONSES_URL";
 const max_error_body_bytes: usize = 256 * 1024;
 const max_sse_line_bytes: usize = 1024 * 1024;
 const max_sse_aggregate_bytes: usize = 64 * 1024 * 1024;

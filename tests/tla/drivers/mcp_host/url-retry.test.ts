@@ -31,12 +31,12 @@ async function start(name: string, mode: string, url: string) {
         command: process.execPath,
         args: [SERVER],
         env: {
-          FX_MCP_WIRE_LOG: wire,
-          FX_MCP_MODE: mode,
-          FX_MCP_LEGACY_VERSION: "2025-11-25",
-          FX_MCP_ELICITATION_URL: url,
-          FX_MCP_INVALIDATION_RELEASE_PATH: release,
-          FX_MCP_PID_PATH: join(f.base, "mcp.pid"),
+          JUNKET_MCP_WIRE_LOG: wire,
+          JUNKET_MCP_MODE: mode,
+          JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+          JUNKET_MCP_ELICITATION_URL: url,
+          JUNKET_MCP_INVALIDATION_RELEASE_PATH: release,
+          JUNKET_MCP_PID_PATH: join(f.base, "mcp.pid"),
         },
       },
     });
@@ -54,10 +54,10 @@ async function start(name: string, mode: string, url: string) {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const env = fxEnv(f, {
       PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: MODEL,
-      FX_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
     });
     const activeTui = await TmuxSession.create({
       cmd: `${shellQuote(binary)} ask --no-save ${shellQuote("Call the fixture's echo tool.")}`,

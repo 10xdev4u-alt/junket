@@ -588,7 +588,7 @@ const Retries = struct {
 
     fn init(status: ?WaitStatus) Retries {
         return .{
-            .plan = .{ .budget_ms = review_retry.budgetFromValue(io_mod.getenv("FX_TEST_REVIEW_RETRY_BUDGET_MS")) },
+            .plan = .{ .budget_ms = review_retry.budgetFromValue(io_mod.getenv("JUNKET_TEST_REVIEW_RETRY_BUDGET_MS")) },
             .status = status,
         };
     }
@@ -687,7 +687,7 @@ pub const ProviderInput = struct {
     tenant: ?[]const u8 = null,
     endpoint: []const u8 = "",
     /// Resolved review-model override (`review_model` setting or
-    /// FX_REVIEW_MODEL). Empty means the provider's compiled default.
+    /// JUNKET_REVIEW_MODEL). Empty means the provider's compiled default.
     reviewer_model: []const u8 = "",
     /// The session's AI Gateway routing; a gateway review sends what
     /// `GatewayRouting.apply` gives a side request.

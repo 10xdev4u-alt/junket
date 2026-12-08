@@ -26,8 +26,8 @@ fx  ask      "fix the login bug"  --model <id>
 | Subcommand | One job on the group's thing | One run | `fx session resume`, `fx mcp add` |
 | Argument | What the job works on | One run | `<id>`, `<name>`, `<path>` |
 | Flag | How this run works: scope, amount, filter, or format | One run | `--all`, `--limit 20`, `--json` |
-| Setting | A choice fx remembers | Until changed | `fast_mode` in `~/.fx/settings.json` |
-| Env var | Context from CI, a wrapper, the terminal, debugging, or tests | The process | `FX_TRACE=1` |
+| Setting | A choice fx remembers | Until changed | `fast_mode` in `~/.junket/settings.json` |
+| Env var | Context from CI, a wrapper, the terminal, debugging, or tests | The process | `JUNKET_TRACE=1` |
 | Slash command | The same jobs and settings inside a session | The session | `/model`, `/workspace add` |
 
 ## Ways into fx
@@ -58,7 +58,7 @@ Ask in order, and stop at the first yes:
 4. Does it change how one run works? Make it a flag.
 5. Should fx remember it? Make it a setting, plus a flag with the same name for one run.
 6. Should a team share it, and is it safe when an untrusted repo sets it? It may also go in `.fx.json`, with a maintainer's approval.
-7. Does it come from CI, a wrapper, the terminal, debugging, or tests? Make it an env var. An env var for a setting uses the setting's name, as `FX_MODEL` pins the model for a whole CI job.
+7. Does it come from CI, a wrapper, the terminal, debugging, or tests? Make it an env var. An env var for a setting uses the setting's name, as `JUNKET_MODEL` pins the model for a whole CI job.
 8. Is it unfinished? Make it an `experimental.<name>` setting.
 
 ### Subcommand or flag
@@ -104,10 +104,10 @@ A thing with 1 job is a plain command with flags. First check whether a flag on 
 |---|---|---|
 | Setting key and JSON field | snake_case | `permission_mode` |
 | Flag | kebab-case | `--permission-mode` |
-| Env var | `FX_` plus upper snake case | `FX_PERMISSION_MODE` |
+| Env var | `FX_` plus upper snake case | `JUNKET_PERMISSION_MODE` |
 | Slash command | `/` plus the setting or group name | `/permissions` |
 
-A flag or env var for a setting takes the setting's name: `session_titles` gets `--session-titles`, `--no-session-titles`, and `FX_SESSION_TITLES`, never `--no-titles`. Read [references/decided-names.md](references/decided-names.md) before you name anything, and reuse what is there.
+A flag or env var for a setting takes the setting's name: `session_titles` gets `--session-titles`, `--no-session-titles`, and `JUNKET_SESSION_TITLES`, never `--no-titles`. Read [references/decided-names.md](references/decided-names.md) before you name anything, and reuse what is there.
 
 ## Rules agents get wrong
 

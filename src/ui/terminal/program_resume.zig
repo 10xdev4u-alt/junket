@@ -537,8 +537,8 @@ const test_process = Reporter.Process{
 
 const test_session_one = "session-one-0123456789";
 const test_session_two = "session-two-0123456789";
-const test_folder_one = "/Users/example/.fx/sessions/v2/session-one-0123456789";
-const test_folder_two = "/Users/example/.fx/sessions/v2/session-two-0123456789";
+const test_folder_one = "/Users/example/.junket/sessions/v2/session-one-0123456789";
+const test_folder_two = "/Users/example/.junket/sessions/v2/session-two-0123456789";
 
 test "reporter reports the first session" {
     var reporter: Reporter = .{};

@@ -6,7 +6,7 @@
 // `tests/tla/drivers/session/` use it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, runTeardown, runTeardownSync } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runTeardown, runTeardownSync } from "../evals/eval-helpers";
 import { infoPanel, panelReports, showsPanel, type InfoPanel, type PanelReport, type PanelTitle } from "./info-panel";
 import { parseCompleteJsonlLines } from "./saved-sessions";
 import { FAKE_GATEWAY_MODEL, fakeGatewayFinalText, heldFakeGatewayFinalText, shellQuote, startDynamicFakeGateway, TmuxSession } from "./tmux-helpers";
@@ -34,14 +34,14 @@ export class Profile {
   private readonly shells: Shell[] = [];
   private blocked = false;
 
-  constructor(label: string, readonly bin: string = FX_BIN) {
+  constructor(label: string, readonly bin: string = JUNKET_BIN) {
     this.root = realpathSync(createIsolatedTestHome());
     let gateway: ReturnType<typeof startDynamicFakeGateway> | undefined;
     try {
       this.home = join(this.root, "home");
       this.workspace = join(this.root, `workspace-${label}`);
       this.wiring = join(this.root, "wiring.log");
-      mkdirSync(join(this.home, ".fx"), { recursive: true, mode: 0o700 });
+      mkdirSync(join(this.home, ".junket"), { recursive: true, mode: 0o700 });
       mkdirSync(this.workspace);
       gateway = startDynamicFakeGateway((body) => {
         const prompt = [...this.answers.keys(), ...this.held.keys(), ...this.scripted.keys()]
@@ -66,7 +66,7 @@ export class Profile {
     }
   }
 
-  /// Puts a file where `~/.fx/sessions` belongs, so no process started until
+  /// Puts a file where `~/.junket/sessions` belongs, so no process started until
   /// `unblockStore` can create or open a session. Saved sessions wait aside
   /// and come back unchanged.
   blockStore() {
@@ -84,7 +84,7 @@ export class Profile {
   }
 
   private get sessions(): string {
-    return join(this.home, ".fx", "sessions");
+    return join(this.home, ".junket", "sessions");
   }
 
   private get aside(): string {
@@ -101,9 +101,9 @@ export class Profile {
     this.scripted.set(prompt, [...replies]);
   }
 
-  /// Writes the profile's `~/.fx/settings.json`.
+  /// Writes the profile's `~/.junket/settings.json`.
   settings(value: object) {
-    writeFileSync(join(this.home, ".fx", "settings.json"), JSON.stringify(value));
+    writeFileSync(join(this.home, ".junket", "settings.json"), JSON.stringify(value));
   }
 
   /// `prompt`'s reply waits until `release` sends `text`.
@@ -135,17 +135,17 @@ export class Profile {
       HOME: this.home,
       AI_GATEWAY_API_KEY: "status-session-fixture",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_PERMISSION_MODE: "full-access",
-      FX_SOUND: "0",
-      FX_RECORD: tape,
-      FX_RECORD_INPUT: "1",
-      FX_TRACE_LOG: this.wiring,
-      FX_TRACE_SCOPES: "wiring",
+      JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_SOUND: "0",
+      JUNKET_RECORD: tape,
+      JUNKET_RECORD_INPUT: "1",
+      JUNKET_TRACE_LOG: this.wiring,
+      JUNKET_TRACE_SCOPES: "wiring",
     };
   }
 
@@ -177,7 +177,7 @@ export class Profile {
   async resumable(id: string): Promise<boolean> {
     const result = Bun.spawnSync([this.bin, "session", "--id", id, "--json"], {
       cwd: this.workspace,
-      env: { PATH: process.env.PATH ?? "", HOME: this.home, FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1" },
+      env: { PATH: process.env.PATH ?? "", HOME: this.home, JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1" },
       stdout: "pipe",
       stderr: "pipe",
       timeout: TIMEOUT,

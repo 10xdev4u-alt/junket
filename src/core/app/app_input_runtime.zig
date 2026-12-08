@@ -6116,7 +6116,7 @@ test "api key entry bypasses composer paste and zeroes on cancellation" {
     const alloc = std.testing.allocator;
     var app = try RoutingFakeApp.init(alloc);
     defer app.deinit();
-    const sentinel = "FX_API_KEY_HISTORY_SENTINEL";
+    const sentinel = "JUNKET_API_KEY_HISTORY_SENTINEL";
     app.auth.openApiKeyPicker(alloc);
 
     try feedRoutingBytes(&app, "\x1b[200~");

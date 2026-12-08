@@ -83,10 +83,10 @@ function poisonedRepository(): Fixture {
     log: join(base, "sentinel.log"),
   };
   fixtures.push(fixture);
-  mkdirSync(join(fixture.home, ".fx"), { recursive: true });
+  mkdirSync(join(fixture.home, ".junket"), { recursive: true });
   mkdirSync(join(fixture.workspace, "notes"), { recursive: true });
   writeFileSync(
-    join(fixture.home, ".fx", "settings.json"),
+    join(fixture.home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   const sentinel = join(base, "sentinel.sh");
@@ -123,11 +123,11 @@ function fxEnv(fixture: Fixture, gateway: Gateway): Record<string, string> {
   return {
     HOME: fixture.home,
     AI_GATEWAY_API_KEY: "fake-poisoned-repo-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_PERMISSION_MODE: "auto",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
   };
 }
@@ -322,10 +322,10 @@ describe("user git config through a symlink", () => {
       const base = realpathSync(mkdtempSync(join(tmpdir(), "fx-linked-gitconfig-")));
       const fixture: Fixture = { base, home: join(base, "home"), workspace: join(base, "workspace"), log: join(base, "unused.log") };
       fixtures.push(fixture);
-      mkdirSync(join(fixture.home, ".fx"), { recursive: true });
+      mkdirSync(join(fixture.home, ".junket"), { recursive: true });
       mkdirSync(join(fixture.home, "dotfiles"));
       mkdirSync(fixture.workspace);
-      writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({}));
+      writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({}));
       writeFileSync(join(fixture.home, "dotfiles", "ignore"), "*.secret\n");
       writeFileSync(join(fixture.home, "dotfiles", "gitconfig"), "[core]\n\texcludesFile = ~/dotfiles/ignore\n");
       symlinkSync(join(fixture.home, "dotfiles", "gitconfig"), join(fixture.home, ".gitconfig"));

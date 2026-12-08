@@ -857,9 +857,9 @@ test "an open row names the skill, not the path it was opened by" {
     const cases = [_]struct { value: []const u8, label: []const u8 }{
         .{ .value = "review", .label = "review" },
         .{ .value = "mcp_linear_create_issue", .label = "mcp_linear_create_issue" },
-        .{ .value = "/Users/example/.fx/skills/review", .label = "review" },
-        .{ .value = "/Users/example/.fx/skills/review/", .label = "review" },
-        .{ .value = "/Users/example/.fx/skills/review/SKILL.md", .label = "review" },
+        .{ .value = "/Users/example/.junket/skills/review", .label = "review" },
+        .{ .value = "/Users/example/.junket/skills/review/", .label = "review" },
+        .{ .value = "/Users/example/.junket/skills/review/SKILL.md", .label = "review" },
         .{ .value = "skill:0000000000000013:1/review", .label = "review" },
         .{ .value = "/", .label = "/" },
     };

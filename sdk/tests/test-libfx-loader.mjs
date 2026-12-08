@@ -128,12 +128,12 @@ await assert.rejects(
   createFxEngine({
     nativeAddon: nativeUrl,
     apiKey: "loader-key",
-    env: { FX_MODEL: "legacy/model" },
+    env: { JUNKET_MODEL: "legacy/model" },
   }),
   (error) => error instanceof TypeError && error.message.includes("apiKey") && error.message.includes("model"),
 );
 await assert.rejects(
-  browser.createFxEngine({ apiKey: "loader-key", env: { FX_MODEL: "legacy/model" } }),
+  browser.createFxEngine({ apiKey: "loader-key", env: { JUNKET_MODEL: "legacy/model" } }),
   (error) => error instanceof TypeError && error.message.includes("apiKey") && error.message.includes("model"),
 );
 await assert.rejects(
@@ -156,10 +156,10 @@ for (const [options, errorType, message] of [
   );
 }
 
-const terminal = await createFxTerminal({ nativeAddon: nativeUrl, env: { FX_THEME: "dark" }, marker: 2 });
+const terminal = await createFxTerminal({ nativeAddon: nativeUrl, env: { JUNKET_THEME: "dark" }, marker: 2 });
 assert.equal(terminal.backend, "native-terminal");
 assert.equal(terminal.options.marker, 2);
-assert.deepEqual(terminal.options.env, { FX_THEME: "dark" });
+assert.deepEqual(terminal.options.env, { JUNKET_THEME: "dark" });
 
 const savedSuspending = WebAssembly.Suspending;
 const savedPromising = WebAssembly.promising;

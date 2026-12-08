@@ -313,11 +313,11 @@ export function writeFixtureRepo(repo: string): void {
 }
 
 function writeProfile(home: string): void {
-  mkdirSync(join(home, ".fx", "skills", "pineapple-note"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ permission_mode: "auto" }) + "\n", { mode: 0o600 });
+  mkdirSync(join(home, ".junket", "skills", "pineapple-note"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ permission_mode: "auto" }) + "\n", { mode: 0o600 });
   // Every scenario has the same profile from turn 1, so only the event differs.
   writeFileSync(
-    join(home, ".fx", "skills", "pineapple-note", "SKILL.md"),
+    join(home, ".junket", "skills", "pineapple-note", "SKILL.md"),
     "---\nname: pineapple-note\ndescription: Demo skill with a visible effect. Use when asked for a pineapple note.\n---\n\n" +
       "# Pineapple note\n\nWhen this skill is active, end every reply with the word PINEAPPLE.\n",
   );
@@ -368,11 +368,11 @@ export async function runScenario(
   const env: Record<string, string | undefined> = fxChildEnv({
     HOME: home,
     NO_COLOR: "1",
-    FX_SOUND: "0",
-    FX_MODEL: opts.model,
-    FX_MAX_AGENT_STEPS: "40",
-    FX_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
-    FX_GATEWAY_BASE_URL: proxy.url,
+    JUNKET_SOUND: "0",
+    JUNKET_MODEL: opts.model,
+    JUNKET_MAX_AGENT_STEPS: "40",
+    JUNKET_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
+    JUNKET_GATEWAY_BASE_URL: proxy.url,
   }, { keepCredentials: true });
   const turn = async (prompt: string, resume: boolean, fullAccess: boolean) => {
     const args = ["ask", ...(fullAccess ? ["--full-access"] : []), "--json", ...(resume ? ["--resume", "last"] : []), "--", prompt];
@@ -433,21 +433,21 @@ export interface CacheAbConfig {
 }
 
 export function loadCacheAbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): CacheAbConfig {
-  const models = (env.FX_CACHE_AB_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-  if (models.length === 0) throw new Error("FX_CACHE_AB_MODELS must name at least one model");
-  const wanted = (env.FX_CACHE_AB_SCENARIOS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const models = (env.JUNKET_CACHE_AB_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+  if (models.length === 0) throw new Error("JUNKET_CACHE_AB_MODELS must name at least one model");
+  const wanted = (env.JUNKET_CACHE_AB_SCENARIOS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const scenarios = wanted.length === 0 ? SCENARIOS : wanted.map((name) => {
     const scenario = SCENARIOS.find((s) => s.name === name);
     if (!scenario) throw new Error(`unknown scenario ${name}`);
     return scenario;
   });
   return {
-    baselineBin: requireAbsoluteExecutableBinary(env.FX_CACHE_AB_BASELINE_BIN ?? "", "baseline"),
-    candidateBin: requireAbsoluteExecutableBinary(env.FX_CACHE_AB_CANDIDATE_BIN ?? "", "candidate"),
+    baselineBin: requireAbsoluteExecutableBinary(env.JUNKET_CACHE_AB_BASELINE_BIN ?? "", "baseline"),
+    candidateBin: requireAbsoluteExecutableBinary(env.JUNKET_CACHE_AB_CANDIDATE_BIN ?? "", "candidate"),
     models,
     scenarios,
-    outputDir: env.FX_CACHE_AB_OUTPUT_DIR ?? mkdtempSync(join(tmpdir(), `fx-cache-ab-${Date.now()}-`)),
-    timeoutMs: Number(env.FX_CACHE_AB_TIMEOUT_MS ?? "1800000"),
+    outputDir: env.JUNKET_CACHE_AB_OUTPUT_DIR ?? mkdtempSync(join(tmpdir(), `fx-cache-ab-${Date.now()}-`)),
+    timeoutMs: Number(env.JUNKET_CACHE_AB_TIMEOUT_MS ?? "1800000"),
   };
 }
 

@@ -11,7 +11,7 @@
 // an accepted walk must be rejected.
 //
 //   bun test ./tests/tla/drivers/subagent/question-route.test.ts
-//   FX_TLA_BIN=<binary>   drives another build; fx before the change fails every walk
+//   JUNKET_TLA_BIN=<binary>   drives another build; fx before the change fails every walk
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -204,9 +204,9 @@ function workspaceFor(walk: Walk, dir: string) {
   const root = mkdtempSync(join(dir, `${walk.name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
   return { home, workspace };
 }
 
@@ -223,12 +223,12 @@ async function runWalk(walk: Walk, dir: string): Promise<{ recorder: Recorder; e
   const env = {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-question-route-driver-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: fakeModel,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: fakeModel,
+    JUNKET_SOUND: "0",
   };
   try {
     if (walk.surface === "ask") {
@@ -247,7 +247,7 @@ async function runWalk(walk: Walk, dir: string): Promise<{ recorder: Recorder; e
     const session = await helpers.TmuxSession.create({
       cmd: binary,
       cwd: workspace,
-      env: { ...env, FX_PERMISSION_MODE: "full-access", VERCEL_OIDC_TOKEN: undefined },
+      env: { ...env, JUNKET_PERMISSION_MODE: "full-access", VERCEL_OIDC_TOKEN: undefined },
       width: 120,
       height: 40,
     });

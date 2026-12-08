@@ -109,9 +109,9 @@ async function runCase(helpers: any, scratch: string, c: Case): Promise<Run> {
   const root = realpathSync(mkdtempSync(join(scratch, `${c.id}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
   const marker = join(workspace, "ran.log");
   const command = `printf 'ran\\n' >> ${JSON.stringify(marker)}`;
   const call = (index: number) => helpers.fakeGatewayToolCall(`try_${index}`, "shell", {
@@ -136,18 +136,18 @@ async function runCase(helpers: any, scratch: string, c: Case): Promise<Run> {
       cwd: workspace,
       env: testEnvironment({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         NO_COLOR: "1",
         AI_GATEWAY_API_KEY: "fake-review-wait-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: "openai/gpt-5",
-        FX_PERMISSION_MODE: "auto",
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "permission",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: "openai/gpt-5",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "permission",
         // A 502 waits about a second; the next two-second wait would pass
         // this budget, so one review sends at most twice.
-        FX_TEST_REVIEW_RETRY_BUDGET_MS: "1500",
+        JUNKET_TEST_REVIEW_RETRY_BUDGET_MS: "1500",
       }),
       stdin: "ignore",
       stdout: "pipe",
@@ -211,7 +211,7 @@ async function check(run: Run, design: string, parent: string): Promise<Verdict>
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.error(`missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.error(`missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const fuzz = flag("--fuzz");

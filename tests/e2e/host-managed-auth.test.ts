@@ -138,17 +138,17 @@ describe("host-managed authentication", () => {
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_AUTH_MODE: "host-managed",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_SOUND: "0",
-      FX_TEST_GATEWAY_MODELS_URL: `${baseUrl}/gateway/models`,
-      FX_TEST_GATEWAY_CHAT_URL: `${baseUrl}/gateway/responses`,
-      FX_TEST_OPENAI_CODEX_MODELS_URL: `${baseUrl}/codex/models`,
-      FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${baseUrl}/codex/responses`,
-      FX_TEST_XAI_GROK_MODELS_URL: `${baseUrl}/grok/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${baseUrl}/grok/modalities`,
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${baseUrl}/grok/responses`,
+      JUNKET_AUTH_MODE: "host-managed",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${baseUrl}/gateway/models`,
+      JUNKET_TEST_GATEWAY_CHAT_URL: `${baseUrl}/gateway/responses`,
+      JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${baseUrl}/codex/models`,
+      JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${baseUrl}/codex/responses`,
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${baseUrl}/grok/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${baseUrl}/grok/modalities`,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${baseUrl}/grok/responses`,
     };
   }
 
@@ -170,7 +170,7 @@ describe("host-managed authentication", () => {
     expect(setup.code).toBe(2);
     expect(setup.stdout).toBe("");
     expect(setup.stderr).toBe("fx: fx setup was removed; use fx login vercel --api-key\n");
-    expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+    expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
 
     for (const [provider, marker] of [
       ["gateway", "GATEWAY_HOST_MANAGED_OK"],
@@ -194,7 +194,7 @@ describe("host-managed authentication", () => {
       expect(models.stderr).toBe("");
       if (provider === "grok") {
         expect(JSON.parse(models.stdout).ids).toEqual(["grok-subscription-only", "grok-4.20"]);
-        const settings = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        const settings = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(settings.provider).toBe("grok");
         expect(settings.models.grok).toBe("grok-subscription-only");
       }
@@ -219,18 +219,18 @@ describe("host-managed authentication", () => {
       expect(request.headers.get("x-grok-user-id"), request.path).toBeNull();
       expect(request.headers.get("x-userid"), request.path).toBeNull();
     }
-    expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+    expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
   }, TIMEOUT);
 
   test("rejects malformed auth mode before provider I/O", async () => {
     const before = requests.length;
     const result = await runFx(["ask", "--json", "--no-save", "Do nothing."], {
       cwd: workspace,
-      env: { ...env(), FX_AUTH_MODE: "host_managed" },
+      env: { ...env(), JUNKET_AUTH_MODE: "host_managed" },
       timeoutMs: TIMEOUT,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("FX_AUTH_MODE must be local or host-managed");
+    expect(result.stderr).toContain("JUNKET_AUTH_MODE must be local or host-managed");
     expect(requests.length).toBe(before);
   }, TIMEOUT);
 
@@ -253,7 +253,7 @@ describe("host-managed authentication", () => {
     expect(asked.code).toBe(1);
     const after = requests.filter((request) => request.path === "/codex/responses").length;
     expect(after - before).toBe(1);
-    expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+    expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
   }, TIMEOUT);
 
   test("an empty reply cut short gets a note with fx's limit through Grok and at low effort through Codex", async () => {
@@ -318,8 +318,8 @@ describe("host-managed authentication", () => {
       cwd: workspace,
       env: {
         ...childEnv,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "auth,session,worker,gateway",
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "auth,session,worker,gateway",
       },
       stderrPath,
       isolated: true,

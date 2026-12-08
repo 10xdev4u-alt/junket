@@ -1,5 +1,5 @@
 //! Every theme fx can show, in the order `/theme` lists them: `off` and `fx`,
-//! the themes fx ships, the files in `~/.fx/themes`, then enabled mods'
+//! the themes fx ships, the files in `~/.junket/themes`, then enabled mods'
 //! themes. A file that does not load is listed with why. A scan reads only
 //! the files that changed since the scan it starts from.
 
@@ -737,8 +737,8 @@ test "the live catalog scans once at the start, and again each time /theme is ty
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const io = io_mod.getIo();
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/mine.json", .data = "{\"type\":\"dark\"}" });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/mine.json", .data = "{\"type\":\"dark\"}" });
     const home = try io_mod.dirRealpathAlloc(gpa, tmp.dir, ".");
     defer gpa.free(home);
     var env = std.process.Environ.Map.init(gpa);
@@ -767,7 +767,7 @@ test "the live catalog scans once at the start, and again each time /theme is ty
     try std.testing.expectEqualStrings("/theme mine", live.completions()[builtin_rows].full);
 
     // A file added later shows after /theme is typed, not before.
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/later.json", .data = "{\"type\":\"light\"}" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/later.json", .data = "{\"type\":\"light\"}" });
     _ = live.collect(gpa, "/the", "fx");
     try std.testing.expect(live.task == null);
     _ = live.collect(gpa, "/theme ", "fx");

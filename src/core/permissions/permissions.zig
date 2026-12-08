@@ -1117,7 +1117,7 @@ test "the hooks trust file is refused as a file-mutation target, and a file besi
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
@@ -1125,14 +1125,14 @@ test "the hooks trust file is refused as a file-mutation target, and a file besi
     defer io_mod.resetEnvironForTest();
 
     // The workspace is the home folder, so the trust file is inside it and resolves like any target.
-    switch (try prepareFileMutationTargets(alloc, home, testWriteMutationInput(".fx/hooks-trust.json"))) {
+    switch (try prepareFileMutationTargets(alloc, home, testWriteMutationInput(".junket/hooks-trust.json"))) {
         .target_resolution_failure => |failure| try std.testing.expectEqual(
             file_mutation_contract.FileTargetResolutionFailure.hooks_trust_file,
             failure,
         ),
         .prepared => return error.TestExpectedRefusal,
     }
-    var beside = switch (try prepareFileMutationTargets(alloc, home, testWriteMutationInput(".fx/hooks.json"))) {
+    var beside = switch (try prepareFileMutationTargets(alloc, home, testWriteMutationInput(".junket/hooks.json"))) {
         .target_resolution_failure => return error.TestUnexpectedResult,
         .prepared => |value| value,
     };

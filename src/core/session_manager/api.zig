@@ -82,7 +82,7 @@ const RebuildError = error{ Busy, OutOfMemory } || storage.IoFault;
 const Backend = enum { posix };
 
 const InitOptions = struct {
-    /// The sessions root, `~/.fx/sessions/v2` in fx (D19); created on first
+    /// The sessions root, `~/.junket/sessions/v2` in fx (D19); created on first
     /// use, with any missing parent folders, all `0700`.
     root: []const u8,
     backend: Backend = .posix,
