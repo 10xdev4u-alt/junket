@@ -44,8 +44,16 @@ jobs:
             exit 1
           fi
 
+      # The runner's CPU is not the reader's. Zig's default target is native,
+      # and on a CI runner that emits AVX-512: the first v0.1.0 binary died
+      # with SIGILL on a Ryzen that has no AVX-512. Build for baseline x86_64
+      # and the oldest glibc Zig supports, so the artifact runs on any x86_64
+      # Linux rather than on the machine that produced it.
       - name: Build
-        run: zig build -Doptimize=ReleaseSafe
+        run: zig build -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-gnu.2.17 -Dcpu=baseline
+
+      - name: Smoke-test the artifact
+        run: ./zig-out/bin/junket --version
 
       - name: Package
         env:
