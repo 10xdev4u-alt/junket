@@ -500,10 +500,10 @@ test "browser callback page templates inflate byte for byte with pinned SHA-256"
     var page_digest: [Sha256.digest_length]u8 = undefined;
     Sha256.hash(tmpl, &page_digest, .{});
     const expected_page = [Sha256.digest_length]u8{
-        0xbf, 0x99, 0xb2, 0x8b, 0xb8, 0xdc, 0x72, 0x32,
-        0xa0, 0x00, 0xd5, 0x56, 0x11, 0x70, 0xfc, 0xe7,
-        0x23, 0xe1, 0x9e, 0xf6, 0x98, 0x0a, 0x18, 0xe5,
-        0x79, 0x2d, 0xbf, 0x77, 0x0f, 0xc9, 0x33, 0x40,
+        0xe1, 0xa0, 0x77, 0xcd, 0xed, 0x7c, 0x4a, 0x6d,
+        0xa5, 0x28, 0x39, 0x03, 0xa9, 0xe3, 0x4e, 0xb8,
+        0x51, 0x08, 0xd0, 0x05, 0x95, 0x09, 0xd1, 0xc9,
+        0xe4, 0x44, 0x88, 0x57, 0xc0, 0x35, 0x1a, 0x01,
     };
     try std.testing.expectEqualSlices(u8, &expected_page, &page_digest);
 
@@ -518,7 +518,7 @@ test "browser callback page templates inflate byte for byte with pinned SHA-256"
     const markers_len = "@@ICON@@".len + "@@LOGO@@".len + "@@TITLE@@".len + "@@DETAIL@@".len;
     try std.testing.expectEqual(tmpl.len - markers_len + icon.len + logo.len + title.len + detail.len, out.written().len);
     try std.testing.expect(std.mem.startsWith(u8, out.written(), "<!doctype html><html lang=\"en\">"));
-    try std.testing.expect(std.mem.endsWith(u8, out.written(), "Vercel Labs</a></footer></body></html>"));
+    try std.testing.expect(std.mem.endsWith(u8, out.written(), "Junket</a></footer></body></html>"));
 }
 
 fn bindTestListener() !std.Io.net.Server {
@@ -909,7 +909,7 @@ test "browser callback permits the xAI CORS private-network preflight" {
     try std.testing.expect(std.mem.find(u8, callback, "<link rel=\"icon\" href=\"data:image/svg+xml;base64,") != null);
     try std.testing.expect(std.mem.find(u8, callback, "<svg class=\"brand\"") != null);
     try std.testing.expect(std.mem.find(u8, callback, "</p></main><footer>") != null);
-    try std.testing.expect(std.mem.endsWith(u8, callback, "<a href=\"https://vercel.com/labs\">Vercel Labs</a></footer></body></html>"));
+    try std.testing.expect(std.mem.endsWith(u8, callback, "<a href=\"https://github.com/10xdev4u-alt/junket\">Junket</a></footer></body></html>"));
 }
 
 test "a callback request gives its target back without the authorization code" {

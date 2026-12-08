@@ -530,7 +530,7 @@ pub fn Handlers(comptime App: type) type {
             try app.writeDomainNotice(.{
                 .topic = "",
                 .tone = .@"error",
-                .body = "Could not open https://github.com/10xdev4u-alt/junket Open it manually.",
+                .body = "Could not open https://github.com/10xdev4u-alt/junket. Open it manually.",
             }, true);
         }
 
