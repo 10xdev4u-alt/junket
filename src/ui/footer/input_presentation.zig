@@ -482,12 +482,6 @@ fn authPickerInteractionHint(view: auth_runtime.PickerView, width: u16) ?[]const
         "enter use  esc back",
         "enter esc",
     };
-    const team_variants = [_][]const u8{
-        "type to search     ↑↓ navigate     enter use     esc back",
-        "type  ↑↓ move  enter  esc",
-        "↑↓ move  enter  esc",
-        "enter esc",
-    };
     const codex_sign_in_variants = [_][]const u8{
         "enter reopens browser · esc cancels",
         "enter reopens  esc cancels",
@@ -522,7 +516,6 @@ fn authPickerInteractionHint(view: auth_runtime.PickerView, width: u16) ?[]const
         .root => root_variants,
         .connections => connections_variants,
         .provider, .switch_credential => selection_variants,
-        .change_team => team_variants,
         .sign_in => switch (view.sign_in_source) {
             .chatgpt_subscription => codex_sign_in_variants,
             .grok_subscription => if (view.sign_in_code_visible)

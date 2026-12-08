@@ -11,8 +11,6 @@ const grok_oauth = @import("grok_oauth.zig");
 const host = @import("../hosts/host.zig");
 const host_target = @import("../hosts/target.zig");
 const login_flow = @import("login_flow.zig");
-const sign_in_trace = @import("sign_in_trace.zig");
-const team_readiness = @import("../team_readiness/team_readiness.zig");
 const pending_revocation = @import("pending_revocation.zig");
 const mcp_kept_sign_outs = @import("../mcp_host/kept_sign_outs.zig");
 const oauth_session = @import("oauth_session.zig");
@@ -26,7 +24,6 @@ const stored_login_testing = @import("stored_login_testing.zig");
 const secret = @import("secret.zig");
 const debug_trace = @import("../shared/debug_trace.zig");
 const config_runtime = @import("../config/config_runtime.zig");
-const fuzzy_match = @import("../shared/fuzzy_match.zig");
 const io_mod = @import("../shared/io.zig");
 const text_utils = @import("../shared/text_utils.zig");
 const types = @import("../shared/types.zig");
@@ -70,7 +67,6 @@ const StoredKeyStoreFn = *const fn (?*anyopaque, Allocator, []const u8) anyerror
 pub const max_api_key_entry_bytes: usize = 8 * 1024;
 const max_api_key_mask_glyphs = provider_picker_catalog.max_key_mask_glyphs;
 const max_manual_code_mask_glyphs: usize = 32;
-const max_team_query_bytes: usize = 256;
 
 fn sourceLabelOrMissing(source: ?credentials.Source) []const u8 {
     return credentials.sourceLabel(source orelse return "missing");
@@ -848,13 +844,11 @@ pub const ApiKeyTarget = enum {
 
 pub const AcquisitionAction = enum {
     connections,
-    login,
     chatgpt_login,
     grok_login,
     google_login,
     gemini_api_key,
     setup,
-    change_team,
     switch_credential,
     switch_provider,
     /// Clears a remembered choice so resolution returns to plain precedence.
@@ -868,7 +862,6 @@ pub const PickerStage = enum {
     provider,
     sign_in,
     api_key,
-    change_team,
     switch_credential,
 };
 
@@ -1616,10 +1609,6 @@ pub const ProviderPreparationIntent = union(enum) {
         origin: auth_transition.ProviderSwitchIntent,
         fallback: ?model_provider.ProviderId = null,
     },
-    team: struct {
-        index: usize,
-        activate_gateway: bool,
-    },
 };
 
 pub const ProviderPreparationInput = struct {
@@ -1634,7 +1623,6 @@ pub const ProviderPreparationInput = struct {
     pub fn target(self: ProviderPreparationInput) model_provider.ProviderId {
         return switch (self.intent) {
             .provider => |request| request.target,
-            .team => .gateway,
         };
     }
 };
@@ -2039,183 +2027,6 @@ const InventoryRefreshTask = struct {
     }
 };
 
-/// What a team list was loaded for, so its result resumes the screen that
-/// asked for it.
-const TeamListPurpose = enum { change_team, provider_picker };
-
-/// Asks AI Gateway for one team's model list, the request that tells junket
-/// whether it can use the team (`login_flow.checkTeams`).
-pub const GatewayTeamCheck = struct {
-    catalog_provider: model_catalog.Provider,
-    models_path: []const u8,
-
-    pub fn checker(self: *const GatewayTeamCheck) login_flow.TeamChecker {
-        return .{ .context = @constCast(self), .check_fn = check };
-    }
-
-    fn check(
-        raw: ?*anyopaque,
-        alloc: Allocator,
-        credential: credentials.Credential,
-        cancel_flag: *std.atomic.Value(bool),
-    ) Allocator.Error!team_readiness.Answer {
-        const self: *const GatewayTeamCheck = @ptrCast(@alignCast(raw.?));
-        const access = credentials.catalogAccessForCredentialAndAccount(credential.source, credential.token, credential.gatewayTeam(), null);
-        var result = try self.catalog_provider.fetch(alloc, .{
-            .access = access,
-            .endpoint = self.models_path,
-            .cancel_flag = cancel_flag,
-            .view = .picker,
-        });
-        switch (result) {
-            .catalog => |*catalog| {
-                const count = catalog.items.len;
-                model_catalog.freeModelCatalog(alloc, catalog);
-                return .{ .models = count };
-            },
-            .failure => |failure| return answerOfCatalogFailure(failure),
-        }
-    }
-};
-
-/// A team sign-in in progress: the team it is for, and the old login's
-/// teams with what junket knew about them, so junket can name the teams the new
-/// login loses (`team_readiness.lostWithNewLogin`).
-pub const TeamSignInRequest = struct {
-    target: login_flow.Team,
-    old_teams: std.ArrayList(login_flow.Team) = .empty,
-
-    /// Copies `target` and `old_teams` from a loaded team list.
-    pub fn init(alloc: Allocator, target: login_flow.Team, old_teams: []const login_flow.Team) Allocator.Error!TeamSignInRequest {
-        var request: TeamSignInRequest = .{ .target = try target.clone(alloc) };
-        errdefer request.deinit(alloc);
-        try request.old_teams.ensureTotalCapacityPrecise(alloc, old_teams.len);
-        for (old_teams) |team| request.old_teams.appendAssumeCapacity(try team.clone(alloc));
-        return request;
-    }
-
-    pub fn deinit(self: *TeamSignInRequest, alloc: Allocator) void {
-        self.target.deinit(alloc);
-        for (self.old_teams.items) |*team| team.deinit(alloc);
-        self.old_teams.deinit(alloc);
-        self.* = undefined;
-    }
-};
-
-/// A `GatewayTeamCheck` on the heap with its own `models_path`, for a
-/// team sign-in's worker; `login_flow` frees it when the sign-in ends.
-fn boxTeamCheck(alloc: Allocator, check: GatewayTeamCheck) Allocator.Error!*GatewayTeamCheck {
-    const box = try alloc.create(GatewayTeamCheck);
-    errdefer alloc.destroy(box);
-    box.* = .{ .catalog_provider = check.catalog_provider, .models_path = try alloc.dupe(u8, check.models_path) };
-    return box;
-}
-
-fn freeBoxedTeamCheck(raw: ?*anyopaque, alloc: Allocator) void {
-    const box: *GatewayTeamCheck = @ptrCast(@alignCast(raw orelse return));
-    alloc.free(box.models_path);
-    alloc.destroy(box);
-}
-
-/// The answer a failed model list request gives a team check. Only a
-/// status AI Gateway sent as its answer counts: a reply cut off or not
-/// readable, even after a 200, is no answer, so it never refuses a team
-/// (`tests/tla/team_readiness/TeamPick.tla` PassingNeverRefused).
-pub fn answerOfCatalogFailure(failure: model_catalog.Failure) team_readiness.Answer {
-    switch (failure.category) {
-        .transport, .cancellation, .malformed_response, .runtime => return .no_answer,
-        .authentication, .rate_limited, .gateway_unavailable, .resource_exhausted, .http_status => {},
-    }
-    if (failure.http_status) |status| {
-        const code: u16 = @backingInt(status);
-        if (code >= 200 and code < 300) return .no_answer;
-        return .{ .http_status = code };
-    }
-    return switch (failure.category) {
-        .authentication => .{ .http_status = 401 },
-        .rate_limited => .{ .http_status = 429 },
-        .gateway_unavailable => .{ .http_status = 503 },
-        .resource_exhausted, .http_status, .transport, .cancellation, .malformed_response, .runtime => .no_answer,
-    };
-}
-
-test "only a status AI Gateway answered with refuses a team; a reply junket could not read is no answer" {
-    const Case = struct { failure: model_catalog.Failure, want: team_readiness.Answer };
-    const cases = [_]Case{
-        // A 200 whose body is not JSON, or is cut off after the headers.
-        .{ .failure = .{ .category = .malformed_response, .http_status = @fromBackingInt(@intCast(200)) }, .want = .no_answer },
-        .{ .failure = .{ .category = .transport, .http_status = @fromBackingInt(@intCast(200)) }, .want = .no_answer },
-        .{ .failure = .{ .category = .malformed_response }, .want = .no_answer },
-        .{ .failure = .{ .category = .transport }, .want = .no_answer },
-        .{ .failure = .{ .category = .cancellation }, .want = .no_answer },
-        .{ .failure = .{ .category = .runtime, .http_status = @fromBackingInt(@intCast(500)) }, .want = .no_answer },
-        .{ .failure = .{ .category = .http_status, .http_status = @fromBackingInt(@intCast(204)) }, .want = .no_answer },
-        // Answers AI Gateway sent keep their status.
-        .{ .failure = .{ .category = .authentication, .http_status = @fromBackingInt(@intCast(403)) }, .want = .{ .http_status = 403 } },
-        .{ .failure = .{ .category = .authentication }, .want = .{ .http_status = 401 } },
-        .{ .failure = .{ .category = .rate_limited, .http_status = @fromBackingInt(@intCast(429)) }, .want = .{ .http_status = 429 } },
-        .{ .failure = .{ .category = .gateway_unavailable }, .want = .{ .http_status = 503 } },
-        .{ .failure = .{ .category = .http_status, .http_status = @fromBackingInt(@intCast(402)) }, .want = .{ .http_status = 402 } },
-    };
-    for (cases) |case| try std.testing.expectEqualDeep(case.want, answerOfCatalogFailure(case.failure));
-    // The pick path refuses none of the unreadable answers.
-    for (cases[0..7]) |case| {
-        const next = team_readiness.afterAnswer(team_readiness.max_tries_per_team - 1, answerOfCatalogFailure(case.failure));
-        try std.testing.expectEqualDeep(team_readiness.Next{ .settled = .{ .busy = .{ .http_status = 0 } } }, next);
-    }
-}
-
-/// Lists the junket login's Vercel teams off the input loop, then checks each
-/// team with AI Gateway. Listing can renew the session first, and every
-/// step talks to the network.
-const TeamListTask = struct {
-    alloc: Allocator,
-    transport: oauth_transport.Provider,
-    purpose: TeamListPurpose,
-    /// Owns `models_path`; null skips the team checks.
-    check: ?GatewayTeamCheck,
-    future: std.Io.Future(void) = undefined,
-    done: std.atomic.Value(bool) = .init(false),
-    cancel: std.atomic.Value(bool) = .init(false),
-    selection: anyerror!login_flow.TeamSelection = error.TeamListPending,
-
-    fn start(
-        alloc: Allocator,
-        transport: oauth_transport.Provider,
-        purpose: TeamListPurpose,
-        check: ?GatewayTeamCheck,
-    ) !*TeamListTask {
-        const task = try alloc.create(TeamListTask);
-        errdefer alloc.destroy(task);
-        var owned_check = check;
-        if (owned_check) |*value| value.models_path = try alloc.dupe(u8, value.models_path);
-        errdefer if (owned_check) |value| alloc.free(value.models_path);
-        task.* = .{ .alloc = alloc, .transport = transport, .purpose = purpose, .check = owned_check };
-        task.future = try io_mod.getIo().concurrent(workerMain, .{task});
-        return task;
-    }
-
-    fn workerMain(self: *TeamListTask) void {
-        defer self.done.store(true, .release);
-        var transport: oauth_transport.Cancellable = .{ .inner = self.transport, .cancel_flag = &self.cancel };
-        self.selection = login_flow.loadTeamSelection(self.alloc, transport.provider());
-        const check = if (self.check) |*value| value else return;
-        const selection = if (self.selection) |*value| value else |_| return;
-        login_flow.checkTeams(self.alloc, selection, check.checker(), &self.cancel) catch |err| {
-            debug_trace.logf("auth", "team checks stopped err={s}", .{@errorName(err)});
-        };
-    }
-
-    /// Cancels the requests, awaits the task, and frees a list nobody took.
-    fn deinit(self: *TeamListTask) void {
-        self.cancel.store(true, .seq_cst);
-        self.future.await(io_mod.getIo());
-        if (self.selection) |*selection| selection.deinit(self.alloc) else |_| {}
-        if (self.check) |value| self.alloc.free(value.models_path);
-        self.alloc.destroy(self);
-    }
-};
-
 const ApiKeyExitReason = enum {
     cancel,
     saved,
@@ -2234,33 +2045,24 @@ pub const Choice = union(enum) {
     provider: model_provider.ProviderId,
     source: credentials.Source,
     action: AcquisitionAction,
-    team: usize,
 
     pub fn eql(self: Choice, other: Choice) bool {
         return switch (self) {
             .provider => |provider| switch (other) {
                 .provider => |other_provider| provider.eql(other_provider),
-                .source, .action, .team => false,
+                .source, .action => false,
             },
             .source => |source| switch (other) {
                 .source => |other_source| source == other_source,
-                .provider, .action, .team => false,
+                .provider, .action => false,
             },
             .action => |action| switch (other) {
-                .provider, .source, .team => false,
+                .provider, .source => false,
                 .action => |other_action| action == other_action,
-            },
-            .team => |team| switch (other) {
-                .provider, .source, .action => false,
-                .team => |other_team| team == other_team,
             },
         };
     }
 };
-
-/// What a picker row or column says while the team list loads in the
-/// background.
-pub const team_list_loading_label = "loading teams...";
 
 pub const google_plan_linked_details = [_][]const u8{
     "Sign out on this device: /logout google",
@@ -2278,11 +2080,6 @@ pub const PickerView = struct {
     include_skip: bool,
     stage: PickerStage = .root,
     fx_login_session_available: bool = false,
-    /// A team list is loading in the background for a picker.
-    team_list_loading: bool = false,
-    teams: []const login_flow.Team = &.{},
-    current_team: ?[]const u8 = null,
-    team_query: []const u8 = &.{},
     sign_in: login_flow.SignInSnapshot = .{},
     sign_in_source: credentials.Source = .fx_login,
     sign_in_code_visible: bool = false,
@@ -2342,13 +2139,12 @@ pub const PickerView = struct {
             .root => if (self.include_skip)
                 connectionChoiceCount()
             else if (comptime host_target.is_wasm)
-                3
+                2
             else
-                4,
+                3,
             .connections => connectionChoiceCount(),
             .provider => provider_picker_catalog.offeredProviders().len,
             .sign_in, .api_key => 0,
-            .change_team => teamFilter(self.teams, self.team_query).count(),
             .switch_credential => gatewaySourceCount(self.available_sources) + 1,
         };
     }
@@ -2358,15 +2154,13 @@ pub const PickerView = struct {
             .root => if (self.include_skip) connectionChoiceAt(index) else if (comptime host_target.is_wasm)
                 switch (index) {
                     0 => .{ .action = .connections },
-                    1 => .{ .action = .change_team },
-                    2 => .{ .action = .switch_credential },
+                    1 => .{ .action = .switch_credential },
                     else => null,
                 }
             else switch (index) {
                 0 => .{ .action = .connections },
                 1 => .{ .action = .switch_provider },
-                2 => .{ .action = .change_team },
-                3 => .{ .action = .switch_credential },
+                2 => .{ .action = .switch_credential },
                 else => null,
             },
             .connections => connectionChoiceAt(index),
@@ -2375,7 +2169,6 @@ pub const PickerView = struct {
             else
                 null,
             .sign_in, .api_key => null,
-            .change_team => if (teamFilter(self.teams, self.team_query).at(index)) |team_index| .{ .team = team_index } else null,
             .switch_credential => if (index < gatewaySourceCount(self.available_sources))
                 .{ .source = gatewaySourceAtIndex(self.available_sources, index).? }
             else if (index == gatewaySourceCount(self.available_sources))
@@ -2405,18 +2198,15 @@ pub const PickerView = struct {
             .source => |source| credentials.sourceLabel(source),
             .action => |action| switch (action) {
                 .connections => "Connections",
-                .login => "Sign in with Vercel",
                 .chatgpt_login => "Sign in with Codex",
                 .grok_login => "Sign in with Grok",
                 .google_login => self.googlePlanLabel(),
                 .gemini_api_key => "Gemini API key",
                 .setup => if (self.include_skip) "Add an API key" else "API key",
-                .change_team => "Change team",
                 .switch_credential => "Switch credential",
                 .switch_provider => "Switch provider",
                 .automatic => "Automatic",
             },
-            .team => |index| if (index < self.teams.len) self.teams[index].name else "",
         };
     }
 
@@ -2426,47 +2216,24 @@ pub const PickerView = struct {
             .source => |source| if (self.active_source == source) "current" else "available",
             .action => |action| switch (action) {
                 .connections => "",
-                .login => if (self.fx_login_session_available) "connected" else "",
                 .chatgpt_login => if (self.available_sources.contains(.chatgpt_subscription)) "connected" else "",
                 .grok_login => if (self.available_sources.contains(.grok_subscription)) "connected" else "",
                 .google_login => if (self.available_sources.contains(.google_subscription)) "connected" else "",
                 .gemini_api_key => if (self.available_sources.contains(.gemini_api_key)) "connected" else "",
                 .setup, .switch_credential, .switch_provider => "",
                 .automatic => "use the first available source",
-                .change_team => if (self.team_list_loading)
-                    team_list_loading_label
-                else if (self.fx_login_session_available)
-                    "choose a team"
-                else
-                    "sign in first",
-            },
-            .team => |index| teamDetail: {
-                // Why junket cannot use a team says more than "current".
-                if (index < self.teams.len) {
-                    const mark = team_readiness.rowMark(self.teams[index].state);
-                    if (mark.len > 0) break :teamDetail mark;
-                }
-                break :teamDetail if (self.teamIsCurrent(index)) "current" else "";
             },
         };
     }
 
-    pub fn choiceEnabled(self: PickerView, choice: Choice) bool {
+    pub fn choiceEnabled(_: PickerView, choice: Choice) bool {
         return switch (choice) {
-            .action => |action| (action != .change_team or self.fx_login_session_available) and
-                (action != .chatgpt_login or !host_target.is_wasm) and
+            .action => |action| (action != .chatgpt_login or !host_target.is_wasm) and
                 (action != .grok_login or !host_target.is_wasm) and
                 (action != .google_login or !host_target.is_wasm) and
                 (action != .gemini_api_key or !host_target.is_wasm),
-            .provider, .source, .team => true,
+            .provider, .source => true,
         };
-    }
-
-    fn teamIsCurrent(self: PickerView, index: usize) bool {
-        if (index >= self.teams.len) return false;
-        const current = self.current_team orelse return false;
-        const team = self.teams[index];
-        return std.mem.eql(u8, current, team.id) or std.mem.eql(u8, current, team.slug);
     }
 };
 
@@ -2474,9 +2241,9 @@ pub const PickerView = struct {
 /// The WASM terminal signs in only to Vercel, through its host's device
 /// login, so its other providers add none.
 fn connectionActions(id: model_provider.ProviderId) []const AcquisitionAction {
-    if (comptime host_target.is_wasm) return if (id == .gateway) &.{.login} else &.{};
+    if (comptime host_target.is_wasm) return &.{};
     return switch (id) {
-        .gateway => &.{.login},
+        .gateway => &.{},
         .google => &.{ .google_login, .gemini_api_key },
         .codex => &.{.chatgpt_login},
         .grok => &.{.grok_login},
@@ -2510,22 +2277,6 @@ fn connectionChoiceCount() usize {
 fn connectionChoiceAt(index: usize) ?Choice {
     const actions = offeredConnectionActions();
     return if (index < actions.len) .{ .action = actions[index] } else null;
-}
-
-/// Teams match by name or slug, and keep their order, as every junket menu
-/// filters (`fuzzy_match.Filter`).
-const TeamMatches = struct {
-    teams: []const login_flow.Team,
-    query: []const u8,
-
-    pub fn matchAt(self: TeamMatches, position: usize) ?fuzzy_match.Match {
-        const team = self.teams[position];
-        return fuzzy_match.match(self.query, &.{ .{ .text = team.name }, .{ .text = team.slug } });
-    }
-};
-
-fn teamFilter(teams: []const login_flow.Team, query: []const u8) fuzzy_match.Filter(TeamMatches) {
-    return .init(.{ .teams = teams, .query = query }, teams.len);
 }
 
 pub const GatewayTeamStatus = enum {
@@ -2842,8 +2593,6 @@ pub const Runtime = struct {
     picker_stage: PickerStage = .root,
     provider_picker_active: model_provider.ProviderId = .gateway,
     fx_login_session_available: bool = false,
-    team_selection: ?login_flow.TeamSelection = null,
-    team_query: std.ArrayList(u8) = .empty,
     sign_in_flow: login_flow.SignInRuntime = .{},
     sign_in_source: credentials.Source = .fx_login,
     sign_in_returns_to_root: bool = false,
@@ -2872,10 +2621,6 @@ pub const Runtime = struct {
     remote_revocation_tasks: std.ArrayList(*RemoteRevocationTask) = .empty,
     /// The launch's retry of kept sign-outs (`beginKeptSignOutRetry`).
     kept_sign_out_retry_task: ?*KeptSignOutRetryTask = null,
-    team_list_task: ?*TeamListTask = null,
-    /// The team the running sign-in is for, when it is a team sign-in
-    /// (`openTeamSignIn`).
-    team_sign_in: ?TeamSignInRequest = null,
     provider_preparation: ?*ProviderPreparation = null,
     startup_credential_task: ?*StartupCredentialTask = null,
     /// The launch source inventory waits for the first frame.
@@ -2926,7 +2671,7 @@ pub const Runtime = struct {
         auth_mode: credentials.AuthMode,
     ) void {
         comptime {
-            if (@typeInfo(Self).@"struct".field_names.len != 45) {
+            if (@typeInfo(Self).@"struct".field_names.len != 41) {
                 @compileError("update Runtime.initInto for the changed field set");
             }
         }
@@ -2949,8 +2694,6 @@ pub const Runtime = struct {
         storage.picker_stage = .root;
         storage.provider_picker_active = .gateway;
         storage.fx_login_session_available = false;
-        storage.team_selection = null;
-        storage.team_query = .empty;
         storage.sign_in_flow = .{};
         storage.sign_in_source = .fx_login;
         storage.sign_in_returns_to_root = false;
@@ -2967,8 +2710,6 @@ pub const Runtime = struct {
         storage.cancelled_provider_preparations = .empty;
         storage.remote_revocation_tasks = .empty;
         storage.kept_sign_out_retry_task = null;
-        storage.team_list_task = null;
-        storage.team_sign_in = null;
         storage.provider_preparation = null;
         storage.startup_credential_task = null;
         storage.startup_inventory_deferred = false;
@@ -2991,11 +2732,6 @@ pub const Runtime = struct {
         for (self.abandoned_prompt_refreshes.items) |task| task.deinit();
         self.abandoned_prompt_refreshes.deinit(std.heap.c_allocator);
         self.abandoned_prompt_refreshes = .empty;
-        if (self.team_list_task) |task| {
-            if (!task.done.load(.acquire)) debug_trace.logf("auth", "team list dropped reason=shutdown", .{});
-            task.deinit();
-        }
-        self.team_list_task = null;
         // The user asked to end these sessions at their issuer, so shutdown
         // gives revocations in flight a short grace period. A stalled issuer
         // must not hold exit, so whatever is left after it is cancelled.
@@ -3025,12 +2761,8 @@ pub const Runtime = struct {
         _ = self.sign_in_flow.cancel(alloc);
         self.revokeDiscardedSignIn(alloc, .keep_only);
         self.sign_in_flow.deinit(alloc);
-        if (self.team_sign_in) |*request| request.deinit(alloc);
-        self.team_sign_in = null;
         self.clearSignInCodeInput(alloc, .runtime_deinit);
         self.exitApiKeyStage(alloc, .runtime_deinit);
-        self.clearTeamSelection(alloc);
-        self.team_query.deinit(alloc);
         if (self.selected_credential) |*credential| credential.deinit(alloc);
         self.* = .{};
     }
@@ -3401,30 +3133,6 @@ pub const Runtime = struct {
         return .{ .ready = task.action };
     }
 
-    /// Starts listing the junket login's teams in a `std.Io` task, unless one is
-    /// loading; `takeTeamList` returns the result once to the screen that
-    /// asked for it.
-    pub fn beginTeamList(self: *Self, alloc: Allocator, purpose: TeamListPurpose, check: ?GatewayTeamCheck) !void {
-        if (self.team_list_task != null) return;
-        self.team_list_task = try TeamListTask.start(alloc, self.oauth_transport, purpose, check);
-    }
-
-    pub fn teamListLoading(self: *const Self) bool {
-        return self.team_list_task != null;
-    }
-
-    /// Returns the finished list loaded for `purpose`, and null while it
-    /// loads or when none was asked for. The caller owns a returned list.
-    pub fn takeTeamList(self: *Self, purpose: TeamListPurpose) ?anyerror!login_flow.TeamSelection {
-        const task = self.team_list_task orelse return null;
-        if (task.purpose != purpose or !task.done.load(.acquire)) return null;
-        self.team_list_task = null;
-        const selection = task.selection;
-        task.selection = error.TeamListTaken;
-        task.deinit();
-        return selection;
-    }
-
     pub fn sourceInventoryRefreshActive(self: *const Self) bool {
         return self.inventory_refresh_task != null;
     }
@@ -3529,7 +3237,6 @@ pub const Runtime = struct {
     fn openPickerWithSkip(self: *Self, alloc: Allocator, include_skip: bool) void {
         self.exitSignInStage(alloc);
         self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
         self.activatePicker();
         self.picker_include_skip = include_skip;
         self.picker_stage = .root;
@@ -3547,15 +3254,6 @@ pub const Runtime = struct {
             .include_skip = self.picker_include_skip,
             .stage = self.picker_stage,
             .fx_login_session_available = self.fx_login_session_available,
-            .team_list_loading = self.team_list_task != null,
-            .teams = if (self.team_selection) |*selection| selection.teams.items else &.{},
-            .current_team = if (self.team_selection) |*selection|
-                selection.currentTeam()
-            else if (self.selected_credential) |credential|
-                credential.gatewayTeam()
-            else
-                null,
-            .team_query = self.team_query.items,
             .sign_in = self.sign_in_flow.snapshot(),
             .sign_in_source = self.sign_in_source,
             .sign_in_code_visible = self.sign_in_code_visible,
@@ -3591,82 +3289,6 @@ pub const Runtime = struct {
             return true;
         }
         return false;
-    }
-
-    /// Frees a team list adopted for the inline `/provider` picker. The staged
-    /// picker owns its list through its stages, so an active staged picker is
-    /// left alone.
-    pub fn releaseLoadedTeamSelection(self: *Self, alloc: Allocator) void {
-        if (self.picker_active) return;
-        self.clearTeamSelection(alloc);
-    }
-
-    /// Takes ownership of a loaded team list without opening the staged picker
-    /// band, so the inline `/provider` picker can render the teams as a column.
-    pub fn adoptTeamSelection(self: *Self, alloc: Allocator, selection: *login_flow.TeamSelection) void {
-        self.clearTeamSelection(alloc);
-        self.team_selection = selection.take();
-    }
-
-    pub fn openTeamPicker(self: *Self, alloc: Allocator, selection: *login_flow.TeamSelection) void {
-        self.exitSignInStage(alloc);
-        self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
-        self.team_selection = selection.take();
-        self.picker_include_skip = false;
-        self.picker_stage = .change_team;
-        self.picker_selection = self.defaultTeamChoice() orelse self.pickerView().choiceAt(0);
-    }
-
-    fn openConnectionPicker(self: *Self, alloc: Allocator) void {
-        self.exitSignInStage(alloc);
-        self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
-        self.activatePicker();
-        self.picker_stage = .connections;
-        self.picker_selection = self.pickerView().choiceAt(0);
-    }
-
-    pub fn openProviderPicker(
-        self: *Self,
-        alloc: Allocator,
-        active_provider: model_provider.ProviderId,
-    ) void {
-        self.exitSignInStage(alloc);
-        self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
-        self.activatePicker();
-        self.picker_include_skip = false;
-        self.picker_stage = .provider;
-        self.provider_picker_active = active_provider;
-        self.picker_selection = .{ .provider = active_provider };
-    }
-
-    pub fn teamPickerActive(self: *const Self) bool {
-        return self.picker_active and self.picker_stage == .change_team;
-    }
-
-    pub fn appendTeamQueryByte(self: *Self, alloc: Allocator, byte: u8) !bool {
-        if (!self.teamPickerActive()) return false;
-        if (byte < 0x20 or byte == 0x7f) return false;
-        if (self.team_query.items.len < max_team_query_bytes) {
-            try self.team_query.append(alloc, byte);
-            self.resetTeamPickerSelection();
-        }
-        return true;
-    }
-
-    pub fn deleteTeamQueryByte(self: *Self) bool {
-        if (!self.teamPickerActive()) return false;
-        if (self.team_query.items.len > 0) {
-            const end = text_utils.utf8BackwardBoundary(
-                self.team_query.items,
-                self.team_query.items.len - 1,
-            );
-            self.team_query.shrinkRetainingCapacity(end);
-            self.resetTeamPickerSelection();
-        }
-        return true;
     }
 
     pub fn openSwitchCredentialPicker(self: *Self, alloc: Allocator) void {
@@ -3719,7 +3341,6 @@ pub const Runtime = struct {
     ) void {
         self.exitSignInStage(alloc);
         self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
         self.activatePicker();
         self.picker_stage = .api_key;
         self.picker_selection = null;
@@ -3798,7 +3419,6 @@ pub const Runtime = struct {
         };
         if (!started) return false;
         self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
         self.activatePicker();
         self.picker_stage = .sign_in;
         self.picker_selection = null;
@@ -3806,61 +3426,6 @@ pub const Runtime = struct {
         self.sign_in_returns_to_root = returns_to_root;
         self.sign_in_code_visible = false;
         return true;
-    }
-
-    /// Starts Vercel's sign-in for one team of the junket login, such as a team
-    /// with SAML single sign-on, on the sign-in screen
-    /// (`login_flow.SignInRuntime.startTeamSignIn`). Takes `request`, also
-    /// when the sign-in does not start. `check` checks the teams with the
-    /// new login.
-    pub fn openTeamSignIn(
-        self: *Self,
-        alloc: Allocator,
-        request: *TeamSignInRequest,
-        check: ?GatewayTeamCheck,
-    ) !bool {
-        var owned = request.*;
-        request.* = undefined;
-        var request_kept = false;
-        defer if (!request_kept) owned.deinit(alloc);
-
-        self.exitSignInStage(alloc);
-        const box = if (check) |value| try boxTeamCheck(alloc, value) else null;
-        const started = try self.sign_in_flow.startTeamSignIn(alloc, self.oauth_transport, .{
-            .team_id = owned.target.id,
-            .checker = if (box) |value| value.checker() else null,
-            .checker_deinit = if (box != null) freeBoxedTeamCheck else null,
-        });
-        if (!started) return false;
-        self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
-        self.activatePicker();
-        self.picker_stage = .sign_in;
-        self.picker_selection = null;
-        self.sign_in_source = .fx_login;
-        self.sign_in_returns_to_root = false;
-        self.sign_in_code_visible = false;
-        self.team_sign_in = owned;
-        request_kept = true;
-        sign_in_trace.record(.team_sso, false, "outcome=opened", .{});
-        return true;
-    }
-
-    /// The team sign-in that just finished, once. The caller owns it.
-    pub fn takeTeamSignIn(self: *Self) ?TeamSignInRequest {
-        const request = self.team_sign_in orelse return null;
-        self.team_sign_in = null;
-        return request;
-    }
-
-    /// Ends a team sign-in that the person cancelled or another screen
-    /// replaced. `cancelled` says whether it was still waiting for the
-    /// browser.
-    fn dropTeamSignIn(self: *Self, alloc: Allocator, cancelled: bool) void {
-        var request = self.team_sign_in orelse return;
-        self.team_sign_in = null;
-        if (cancelled) sign_in_trace.record(.team_sso, false, "outcome=cancelled", .{});
-        request.deinit(alloc);
     }
 
     pub fn signInEntryActive(self: *const Self) bool {
@@ -4072,7 +3637,7 @@ pub const Runtime = struct {
 
         if (stage == .sign_in) {
             const returns_to_root = self.sign_in_returns_to_root;
-            self.dropTeamSignIn(alloc, self.cancelSignIn(alloc));
+            _ = self.cancelSignIn(alloc);
             self.clearSignInCodeInput(alloc, .cancel);
             self.sign_in_returns_to_root = false;
             if (!returns_to_root) {
@@ -4082,13 +3647,12 @@ pub const Runtime = struct {
                 return true;
             }
             if (!self.picker_include_skip) {
-                self.clearTeamSelection(alloc);
                 self.picker_stage = .connections;
                 self.picker_selection = .{ .action = switch (self.sign_in_source) {
                     .chatgpt_subscription => .chatgpt_login,
                     .grok_subscription => .grok_login,
                     .google_subscription => .google_login,
-                    else => .login,
+                    else => unreachable,
                 } };
                 return true;
             }
@@ -4106,18 +3670,15 @@ pub const Runtime = struct {
                 return true;
             }
             if (!self.picker_include_skip) {
-                self.clearTeamSelection(alloc);
                 self.picker_stage = .connections;
                 self.picker_selection = .{ .action = action };
                 return true;
             }
-            self.clearTeamSelection(alloc);
             self.picker_stage = .root;
             self.picker_selection = .{ .action = action };
             return true;
         }
 
-        self.clearTeamSelection(alloc);
         self.picker_stage = .root;
         self.picker_selection = .{ .action = switch (stage) {
             .root => unreachable,
@@ -4130,9 +3691,8 @@ pub const Runtime = struct {
             else if (self.sign_in_source == .google_subscription)
                 .google_login
             else
-                .login,
+                unreachable,
             .api_key => unreachable,
-            .change_team => .change_team,
             .switch_credential => .switch_credential,
         } };
         return true;
@@ -4141,7 +3701,6 @@ pub const Runtime = struct {
     pub fn closePicker(self: *Self, alloc: Allocator) void {
         self.exitSignInStage(alloc);
         self.exitApiKeyStage(alloc, .screen_replacement);
-        self.clearTeamSelection(alloc);
         self.picker_active = false;
         self.picker_stage = .root;
     }
@@ -4157,20 +3716,19 @@ pub const Runtime = struct {
             .sign_in, .api_key => unreachable,
             .connections => switch (selected) {
                 .action => |action| switch (action) {
-                    .login, .chatgpt_login, .grok_login, .google_login => self.closePicker(alloc),
+                    .chatgpt_login, .grok_login, .google_login => self.closePicker(alloc),
                     .gemini_api_key, .setup => {},
                     .connections,
-                    .change_team,
                     .switch_credential,
                     .switch_provider,
                     .automatic,
                     => unreachable,
                 },
-                .provider, .source, .team => unreachable,
+                .provider, .source => unreachable,
             },
             .provider => switch (selected) {
                 .provider => self.closePicker(alloc),
-                .source, .action, .team => unreachable,
+                .source, .action => unreachable,
             },
             .root => switch (selected) {
                 .provider => unreachable,
@@ -4180,7 +3738,6 @@ pub const Runtime = struct {
                         self.openConnectionPicker(alloc);
                         return null;
                     },
-                    .change_team => {},
                     .switch_provider => {},
                     .switch_credential => {
                         self.openSwitchCredentialPicker(alloc);
@@ -4189,20 +3746,15 @@ pub const Runtime = struct {
                     .gemini_api_key, .setup => {},
                     // Only reachable from the switch screen, never the root.
                     .automatic => unreachable,
-                    .login, .chatgpt_login, .grok_login, .google_login => self.closePicker(alloc),
+                    .chatgpt_login, .grok_login, .google_login => self.closePicker(alloc),
                 },
-                .team => unreachable,
-            },
-            .change_team => switch (selected) {
-                .team => {},
-                .provider, .source, .action => unreachable,
             },
             .switch_credential => switch (selected) {
                 .source => self.closePicker(alloc),
                 // Automatic is the only action this stage offers; the app
                 // handler clears the stored choice and closes the picker.
                 .action => |action| std.debug.assert(action == .automatic),
-                .provider, .team => unreachable,
+                .provider => unreachable,
             },
         }
         return choice;
@@ -4249,7 +3801,7 @@ pub const Runtime = struct {
 
     fn exitSignInStage(self: *Self, alloc: Allocator) void {
         if (self.picker_stage != .sign_in) return;
-        self.dropTeamSignIn(alloc, self.cancelSignIn(alloc));
+        _ = self.cancelSignIn(alloc);
         self.clearSignInCodeInput(alloc, .screen_replacement);
         self.sign_in_returns_to_root = false;
     }
@@ -4268,13 +3820,6 @@ pub const Runtime = struct {
                 .{ @tagName(reason), byte_count },
             );
         }
-    }
-
-    /// The loaded team list regardless of which picker is presenting it: the
-    /// staged picker only shows it during its team stage, while the inline
-    /// `/provider` picker renders it as a column without opening a stage.
-    pub fn loadedTeamSelection(self: *Self) ?*login_flow.TeamSelection {
-        return if (self.team_selection) |*selection| selection else null;
     }
 
     /// Moves the credential into this session and returns whether any observed
@@ -4655,39 +4200,6 @@ pub const Runtime = struct {
         return true;
     }
 
-    fn currentTeamChoice(self: *const Self) ?Choice {
-        const picker = self.pickerView();
-        for (picker.teams, 0..) |_, index| {
-            if (picker.teamIsCurrent(index)) return .{ .team = index };
-        }
-        return null;
-    }
-
-    /// The row the team list offers first: the saved team when junket can use
-    /// it, else the first team it can use (`team_readiness.defaultIndex`).
-    fn defaultTeamChoice(self: *const Self) ?Choice {
-        const teams = self.pickerView().teams;
-        if (teams.len == 0) return null;
-        const saved: ?usize = if (self.currentTeamChoice()) |choice| choice.team else null;
-        return .{ .team = team_readiness.defaultIndex(teams, saved) };
-    }
-
-    fn clearTeamSelection(self: *Self, alloc: Allocator) void {
-        if (self.provider_preparation) |task| {
-            if (task.input.intent == .team) task.requestCancel();
-        }
-        if (self.team_selection) |*selection| selection.deinit(alloc);
-        self.team_selection = null;
-        self.team_query.clearRetainingCapacity();
-    }
-
-    fn resetTeamPickerSelection(self: *Self) void {
-        self.picker_selection = if (self.team_query.items.len == 0)
-            self.defaultTeamChoice() orelse self.pickerView().choiceAt(0)
-        else
-            self.pickerView().choiceAt(0);
-    }
-
     fn exitApiKeyStage(self: *Self, alloc: Allocator, reason: ApiKeyExitReason) void {
         self.api_key_inline = false;
         const byte_count = self.api_key_input.items.len;
@@ -4726,8 +4238,6 @@ test "auth in-place initialization preserves empty runtime state" {
     try std.testing.expect(runtime.picker_selection == null);
     try std.testing.expect(runtime.picker_stage == .root);
     try std.testing.expect(runtime.provider_picker_active == .gateway);
-    try std.testing.expect(runtime.team_selection == null);
-    try std.testing.expect(runtime.team_query.items.len == 0);
     try std.testing.expect(runtime.sign_in_code_input.items.len == 0);
     try std.testing.expect(runtime.api_key_input.items.len == 0);
 }
@@ -5009,22 +4519,6 @@ const ApiKeySaveFixture = struct {
 fn enterTestApiKey(runtime: *Runtime, alloc: Allocator, value: []const u8) !void {
     runtime.openApiKeyPicker(alloc);
     for (value) |byte| try std.testing.expect(try runtime.appendApiKeyByte(alloc, byte));
-}
-
-fn appendTestTeam(
-    selection: *login_flow.TeamSelection,
-    alloc: Allocator,
-    id_value: []const u8,
-    slug_value: []const u8,
-    name_value: []const u8,
-) !void {
-    const id = try alloc.dupe(u8, id_value);
-    errdefer alloc.free(id);
-    const slug = try alloc.dupe(u8, slug_value);
-    errdefer alloc.free(slug);
-    const name = try alloc.dupe(u8, name_value);
-    errdefer alloc.free(name);
-    try selection.teams.append(alloc, .{ .id = id, .slug = slug, .name = name });
 }
 
 fn expectApiKeyAllocationCleared(
@@ -6297,7 +5791,7 @@ test "logout reconciliation adopts a newer concurrent junket login" {
     try std.testing.expect(runtime.source_inventory.contains(.fx_login));
 }
 
-test "auth picker root exposes four setup sections" {
+test "auth picker root exposes three setup sections" {
     const alloc = std.testing.allocator;
     var runtime: Runtime = .{};
     defer runtime.deinit(alloc);
@@ -6312,7 +5806,7 @@ test "auth picker root exposes four setup sections" {
     const picker = runtime.pickerView();
     try std.testing.expect(picker.active);
     try std.testing.expect((Choice{ .action = .connections }).eql(picker.selected_choice.?));
-    try std.testing.expectEqual(@as(usize, 4), picker.choiceCount());
+    try std.testing.expectEqual(@as(usize, 3), picker.choiceCount());
 }
 
 test "credential switcher excludes provider-routed subscription sessions" {
@@ -6333,7 +5827,7 @@ test "credential switcher excludes provider-routed subscription sessions" {
     );
 }
 
-test "auth picker navigation wraps across the four setup sections" {
+test "auth picker navigation wraps across the three setup sections" {
     const alloc = std.testing.allocator;
     var runtime: Runtime = .{};
     runtime.source_inventory = SourceSet.initMany(&.{ .ai_gateway_api_key, .fx_login });
@@ -6342,8 +5836,6 @@ test "auth picker navigation wraps across the four setup sections" {
 
     try std.testing.expect(runtime.movePicker(1));
     try std.testing.expectEqualStrings("Switch provider", runtime.pickerView().choiceLabel(runtime.pickerView().selected_choice.?));
-    try std.testing.expect(runtime.movePicker(1));
-    try std.testing.expect((Choice{ .action = .change_team }).eql(runtime.pickerView().selected_choice.?));
     try std.testing.expect(runtime.movePicker(1));
     try std.testing.expect((Choice{ .action = .switch_credential }).eql(runtime.pickerView().selected_choice.?));
     try std.testing.expect(runtime.movePicker(1));
@@ -6374,20 +5866,6 @@ test "auth picker navigation skips disabled hub actions" {
     ));
 }
 
-test "provider picker projects the active Vercel team" {
-    const alloc = std.testing.allocator;
-    var runtime: Runtime = .{};
-    defer runtime.deinit(alloc);
-    var credential = try makeTestCredential(alloc, "token", .fx_login, "team_1", null);
-    defer credential.deinit(alloc);
-    _ = runtime.adoptCredential(alloc, &credential);
-    runtime.openPicker(alloc);
-
-    const current_team = runtime.pickerView().current_team;
-    try std.testing.expect(current_team != null);
-    try std.testing.expectEqualStrings("team_1", current_team.?);
-}
-
 test "adopting junket login publishes Vercel session availability to setup" {
     const alloc = std.testing.allocator;
     var runtime: Runtime = .{};
@@ -6399,7 +5877,6 @@ test "adopting junket login publishes Vercel session availability to setup" {
 
     const picker = runtime.pickerView();
     try std.testing.expect(picker.fx_login_session_available);
-    try std.testing.expect(picker.choiceEnabled(.{ .action = .change_team }));
 }
 
 test "connections picker closes before returning its typed choice" {
@@ -6425,8 +5902,7 @@ test "auth picker without credentials exposes acquisition actions" {
     try std.testing.expect(picker.active_source == null);
     try std.testing.expect((Choice{ .action = .connections }).eql(picker.selected_choice.?));
     try std.testing.expectEqual(@as(usize, 0), picker.available_sources.count());
-    try std.testing.expectEqual(@as(usize, 4), picker.choiceCount());
-    try std.testing.expect(!picker.choiceEnabled(.{ .action = .change_team }));
+    try std.testing.expectEqual(@as(usize, 3), picker.choiceCount());
     try std.testing.expectEqualStrings("missing", picker.activeSourceLabel());
 }
 
@@ -6543,107 +6019,6 @@ test "provider stage pops to its setup root action" {
     try std.testing.expect(root_view.active);
     try std.testing.expectEqual(PickerStage.root, root_view.stage);
     try std.testing.expectEqualStrings("Switch provider", root_view.choiceLabel(root_view.selected_choice.?));
-}
-
-test "change team stage owns fetched rows and releases them when popped" {
-    const alloc = std.testing.allocator;
-    var runtime: Runtime = .{};
-    defer runtime.deinit(alloc);
-    runtime.openPicker(alloc);
-
-    var selection: login_flow.TeamSelection = .{};
-    defer selection.deinit(alloc);
-    try appendTestTeam(&selection, alloc, "team_123", "vercel-labs", "Vercel Labs");
-
-    runtime.openTeamPicker(alloc, &selection);
-    const team_view = runtime.pickerView();
-    try std.testing.expectEqual(PickerStage.change_team, team_view.stage);
-    try std.testing.expectEqual(@as(usize, 1), team_view.choiceCount());
-    try std.testing.expectEqualStrings("Vercel Labs", team_view.choiceLabel(.{ .team = 0 }));
-
-    try std.testing.expect(runtime.popPickerStage(alloc));
-    try std.testing.expectEqual(PickerStage.root, runtime.pickerView().stage);
-    try std.testing.expectEqual(@as(usize, 0), runtime.pickerView().teams.len);
-}
-
-test "team selection reached from onboarding returns to the setup hub" {
-    const alloc = std.testing.allocator;
-    var runtime: Runtime = .{};
-    defer runtime.deinit(alloc);
-    runtime.fx_login_session_available = true;
-    runtime.openOnboardingPicker(alloc);
-
-    var selection: login_flow.TeamSelection = .{};
-    defer selection.deinit(alloc);
-    try appendTestTeam(&selection, alloc, "team_123", "vercel-labs", "Vercel Labs");
-    runtime.openTeamPicker(alloc, &selection);
-
-    try std.testing.expect(runtime.popPickerStage(alloc));
-    const root = runtime.pickerView();
-    try std.testing.expectEqual(PickerStage.root, root.stage);
-    try std.testing.expect(!root.include_skip);
-    try std.testing.expect((Choice{ .action = .change_team }).eql(root.selected_choice.?));
-    try std.testing.expect(root.choiceEnabled(root.selected_choice.?));
-}
-
-test "change team search filters by name and slug without losing original indexes" {
-    const alloc = std.testing.allocator;
-    var runtime: Runtime = .{};
-    defer runtime.deinit(alloc);
-    runtime.openPicker(alloc);
-
-    var selection: login_flow.TeamSelection = .{};
-    defer selection.deinit(alloc);
-    try appendTestTeam(&selection, alloc, "team_456", "other-team", "Other Team");
-    try appendTestTeam(
-        &selection,
-        alloc,
-        "team_123",
-        "example-internal-team",
-        "Example Internal Team",
-    );
-    try appendTestTeam(&selection, alloc, "team_789", "zero-conf", "Zero Conf");
-
-    runtime.openTeamPicker(alloc, &selection);
-    for ("EXAMPLE") |byte| try std.testing.expect(try runtime.appendTeamQueryByte(alloc, byte));
-
-    const name_match = runtime.pickerView();
-    try std.testing.expectEqualStrings("EXAMPLE", name_match.team_query);
-    try std.testing.expectEqual(@as(usize, 1), name_match.choiceCount());
-    try std.testing.expect((Choice{ .team = 1 }).eql(name_match.choiceAt(0).?));
-    try std.testing.expectEqualStrings("Example Internal Team", name_match.choiceLabel(name_match.choiceAt(0).?));
-
-    for (0..7) |_| try std.testing.expect(runtime.deleteTeamQueryByte());
-    for ("zero-conf") |byte| try std.testing.expect(try runtime.appendTeamQueryByte(alloc, byte));
-    const slug_match = runtime.pickerView();
-    try std.testing.expectEqual(@as(usize, 1), slug_match.choiceCount());
-    try std.testing.expect((Choice{ .team = 2 }).eql(slug_match.selected_choice.?));
-
-    try std.testing.expect(runtime.popPickerStage(alloc));
-    try std.testing.expectEqualStrings("", runtime.pickerView().team_query);
-}
-
-test "change team view marks the session team as current" {
-    var team_id = [_]u8{ 't', 'e', 'a', 'm', '_', '1' };
-    var team_slug = [_]u8{ 'v', 'e', 'r', 'c', 'e', 'l' };
-    var team_name = [_]u8{ 'V', 'e', 'r', 'c', 'e', 'l' };
-    const teams = [_]login_flow.Team{.{
-        .id = &team_id,
-        .slug = &team_slug,
-        .name = &team_name,
-    }};
-    const view = PickerView{
-        .active = true,
-        .available_sources = .empty,
-        .selected_choice = .{ .team = 0 },
-        .active_source = .stored_key,
-        .include_skip = false,
-        .stage = .change_team,
-        .teams = &teams,
-        .current_team = "team_1",
-    };
-
-    try std.testing.expectEqualStrings("current", view.choiceDescription(.{ .team = 0 }));
 }
 
 test "auth picker cancellation preserves the active credential source" {

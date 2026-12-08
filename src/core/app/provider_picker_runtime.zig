@@ -1,17 +1,16 @@
 //! Behavior for the columnar `/provider` picker.
 //!
 //! The picker walks left to right: provider, then the sign-in method for the
-//! gateway (`oauth`/`api-key`), then either the Vercel team (oauth with a live
-//! session), the which-key column (`env`/`saved`/`new`), or the masked key
-//! entry field. Each list column writes its choice into the composer, so the
-//! next column anchors under its own argument the way `/model` does.
+//! gateway (`oauth`/`api-key`), then the which-key column (`env`/`saved`/`new`),
+//! or the masked key entry field. Each list column writes its choice into the
+//! composer, so the next column anchors under its own argument the way `/model`
+//! does.
 //!
 //! Terminal actions are not reimplemented here. Every commit is expressed as an
 //! `auth_runtime.Choice` and handed to the auth runtime, which already owns
-//! provider switching, OAuth, API key entry, and team selection.
+//! provider switching, OAuth, and API key entry.
 
 const std = @import("std");
-const team_readiness = @import("../team_readiness/team_readiness.zig");
 const agents = @import("../agents/agents.zig");
 const auth_runtime = @import("../auth/auth_runtime.zig");
 const configured_provider = @import("../config/configured_provider.zig");
@@ -40,8 +39,7 @@ const ProviderRow = union(enum) {
 };
 
 /// Scratch for one column: stack-local in key handlers, container-retained in
-/// the render path. Team labels borrow from the auth runtime's team list, so
-/// no slice may be kept past the frame or key press that filled the buffer.
+/// the render path.
 pub const ColumnBuffer = struct {
     labels: [max_options][]const u8 = undefined,
     annotations: [max_options][]const u8 = undefined,
@@ -69,16 +67,14 @@ pub fn supported(comptime App: type) bool {
 }
 
 /// The line a column shows in place of its options while the credentials are
-/// checked or the team list loads. It is not a row: no key acts on it, and
+/// checked. It is not a row: no key acts on it, and
 /// `ColumnBuffer.provider_rows` holds nothing for it.
 const ColumnStatus = enum {
     checking_credentials,
-    loading_teams,
 
     fn label(self: ColumnStatus) []const u8 {
         return switch (self) {
             .checking_credentials => "checking credentials...",
-            .loading_teams => auth_runtime.team_list_loading_label,
         };
     }
 };
@@ -92,9 +88,6 @@ pub fn Runtime(comptime App: type) type {
         /// rule, so a key never acts on a status line.
         fn columnStatus(app: *App) ?ColumnStatus {
             if (app.auth.sourceInventoryRefreshActive()) return .checking_credentials;
-            if (comptime @hasDecl(@TypeOf(app.auth), "teamListLoading")) {
-                if (app.auth.teamListLoading()) return .loading_teams;
-            }
             return null;
         }
         /// Fills one column with its options and their `current` annotations,
@@ -188,29 +181,6 @@ pub fn Runtime(comptime App: type) type {
                     column.count = 1;
                     return 1;
                 },
-                .team => {
-                    const selection = app.auth.loadedTeamSelection() orelse return 0;
-                    // `current` always means "used for inference right now".
-                    // The login session remembers a team even while a
-                    // subscription provider or an API key is doing the actual
-                    // inference; that remembered team earns no marker then.
-                    const oauth_inference_active = active_provider == .gateway and
-                        app.auth.credentialSource() == .fx_login;
-                    const current = if (oauth_inference_active) selection.currentTeam() else null;
-                    for (selection.teams.items) |team| {
-                        if (count >= provider_picker_catalog.max_team_options) break;
-                        column.labels[count] = team.slug;
-                        const is_current = if (current) |slug|
-                            std.mem.eql(u8, slug, team.slug) or std.mem.eql(u8, slug, team.id)
-                        else
-                            false;
-                        // A team junket cannot use as it is shows why; that
-                        // mark wins over `current`.
-                        const mark = team_readiness.rowMark(team.state);
-                        column.annotations[count] = if (mark.len > 0) mark else if (is_current) "current" else "";
-                        count += 1;
-                    }
-                },
             }
             column.count = if (query.stage == .provider)
                 picker_state.filterAnnotatedLabelRows(
@@ -265,7 +235,6 @@ pub fn Runtime(comptime App: type) type {
             switch (query.stage) {
                 .provider => list_window.advanceSelectionWithin(&picker.provider_column_index, &picker.provider_column_window_start, count, delta, rows),
                 .method => list_window.advanceSelectionWithin(&picker.method_column_index, &picker.method_column_window_start, count, delta, rows),
-                .team => list_window.advanceSelectionWithin(&picker.team_column_index, &picker.team_column_window_start, count, delta, rows),
                 .key_source => list_window.advanceSelectionWithin(&picker.key_source_column_index, &picker.key_source_column_window_start, count, delta, rows),
                 .api_key => {},
             }
@@ -313,7 +282,7 @@ pub fn Runtime(comptime App: type) type {
                     try setComposerText(app, "{s}{s} {s}", .{ prefix, provider_slug, selected });
                     try picker.beginProviderPickerFlow(app.alloc, provider_slug, "", .method);
                 },
-                .team, .key_source => {
+                .key_source => {
                     try setComposerText(app, "{s}{s} {s} {s}", .{ prefix, provider_slug, method_slug, selected });
                     try picker.beginProviderPickerFlow(app.alloc, provider_slug, method_slug, stage);
                 },
@@ -353,7 +322,7 @@ pub fn Runtime(comptime App: type) type {
                 .method => {
                     if (provider_picker_catalog.parseMethod(column.labels[index]) != .api_key) return .types;
                 },
-                .team, .key_source, .api_key => return .types,
+                .key_source, .api_key => return .types,
             }
             return .submits;
         }
@@ -391,7 +360,7 @@ pub fn Runtime(comptime App: type) type {
                             return true;
                         }
                         // Nothing is applied yet: the provider is only a heading
-                        // until the method, and then the team, are chosen too.
+                        // until the method is chosen too.
                         const slug = provider_catalog.find(provider).slug;
                         try setComposerText(app, "{s}{s} ", .{ query.prefix, slug });
                         try app.input_runtime.picker.beginProviderPickerFlow(app.alloc, slug, "", .method);
@@ -438,15 +407,16 @@ pub fn Runtime(comptime App: type) type {
                         try openKeyStage(app, query.prefix, .api_key);
                         return true;
                     }
-                    // A first sign-in picks the team as part of the OAuth flow,
-                    // so the team column only earns a place once a session
-                    // exists to list teams for. Listing talks to the network,
-                    // so it may finish in `collectProviderPickerTeams`.
-                    const teams = (try app_auth_runtime.Runtime(App).beginTeamsForProviderPicker(app)) orelse {
-                        app.shell.render_requests.request(.footer);
+                    // An ambient OIDC token satisfies oauth without a browser
+                    // round trip; switch to it instead of opening a sign-in.
+                    if (ambientOauthSource(app)) |source| {
+                        try commitSource(app, agents.screenAgentOf(app), source, provider);
                         return true;
-                    };
-                    try continueOauthChoice(app, query.prefix, provider, teams);
+                    }
+                    app.input_runtime.picker.clearProviderPickerFlow();
+                    app.input_runtime.inputResetState().clearCurrent(app.alloc);
+                    try app_auth_runtime.Runtime(App).beginSignInForProviderPicker(app, agents.screenAgentOf(app));
+                    app.shell.render_requests.request(.footer);
                     return true;
                 },
                 .key_source => {
@@ -464,14 +434,6 @@ pub fn Runtime(comptime App: type) type {
                 // Enter is consumed by the key field itself, which the auth
                 // runtime routes before the composer ever sees the byte.
                 .api_key => return false,
-                .team => {
-                    const index = teamIndex(app, selected) orelse return false;
-                    const provider = provider_catalog.parse(
-                        app.input_runtime.picker.provider_picker_pending_provider.items,
-                    ) orelse return false;
-                    try commitTeam(app, agents.screenAgentOf(app), index, provider);
-                    return true;
-                },
             }
         }
 
@@ -542,7 +504,7 @@ pub fn Runtime(comptime App: type) type {
                     picker.clearProviderPickerFlow();
                     syncProviderSelection(app, provider_slug);
                 },
-                .team, .key_source => {
+                .key_source => {
                     const method_slug = try app.alloc.dupe(u8, picker.provider_picker_pending_method.items);
                     defer app.alloc.free(method_slug);
                     try setComposerText(app, "{s}{s} ", .{ prefix, provider_slug });
@@ -556,7 +518,6 @@ pub fn Runtime(comptime App: type) type {
 
         pub fn abandon(app: *App) void {
             if (comptime !supported(App)) return;
-            app.auth.releaseLoadedTeamSelection(app.alloc);
             if (app.input_runtime.picker.provider_picker_stage == .provider) return;
             app.auth.cancelInlineApiKeyEntry(app.alloc);
             app.input_runtime.picker.clearProviderPickerFlow();
@@ -602,84 +563,6 @@ pub fn Runtime(comptime App: type) type {
             app.shell.render_requests.request(.footer);
         }
 
-        /// An ambient OIDC token satisfies the oauth method without a browser
-        /// round trip. It is the only source worth switching to here: a stored
-        /// junket login session that reached this point was already judged dead by
-        /// the team load, so offering it back would switch to a corpse.
-        /// Resumes the Vercel account choice once its team list loads, if the
-        /// picker still shows that provider's methods.
-        pub fn collectProviderPickerTeams(app: *App) !void {
-            if (comptime !supported(App)) return;
-            if (comptime !@hasDecl(@TypeOf(app.auth), "takeTeamList")) return;
-            const loaded = app.auth.takeTeamList(.provider_picker) orelse return;
-            const active = app.input_runtime.picker.activeProviderPickerQuery(&app.input_runtime.edit_state);
-            const query = if (active) |value| if (value.stage == .method) value else null else null;
-            if (query == null) {
-                debug_trace.logf("provider", "team list dropped reason=picker_moved", .{});
-                var dropped = loaded;
-                if (dropped) |*selection| selection.deinit(app.alloc) else |_| {}
-                // An open picker still shows the loading line until a redraw;
-                // the list is gone now, so draw its rows without another key.
-                if (active != null) app.shell.render_requests.request(.footer);
-                return;
-            }
-            const provider = provider_catalog.parse(
-                app.input_runtime.picker.provider_picker_pending_provider.items,
-            ) orelse {
-                debug_trace.logf("provider", "team list dropped reason=unknown_pending_provider", .{});
-                var dropped = loaded;
-                if (dropped) |*selection| selection.deinit(app.alloc) else |_| {}
-                return;
-            };
-            const teams = try app_auth_runtime.Runtime(App).finishTeamsForProviderPicker(app, loaded);
-            try continueOauthChoice(app, query.?.prefix, provider, teams);
-        }
-
-        /// Finishes choosing a Vercel account once the team column is known.
-        fn continueOauthChoice(
-            app: *App,
-            query_prefix: []const u8,
-            provider: model_provider.ProviderId,
-            teams: app_auth_runtime.Runtime(App).TeamColumn,
-        ) !void {
-            // Rewriting the composer replaces the text these borrow.
-            const prefix = try app.alloc.dupe(u8, query_prefix);
-            defer app.alloc.free(prefix);
-            const provider_slug = try app.alloc.dupe(u8, app.input_runtime.picker.provider_picker_pending_provider.items);
-            defer app.alloc.free(provider_slug);
-
-            switch (teams) {
-                .ready => {},
-                .needs_sign_in, .blocked => {
-                    // An ambient OIDC token satisfies oauth without a browser
-                    // round trip; switch to it instead of forcing a sign-in it
-                    // does not need.
-                    if (ambientOauthSource(app)) |source| {
-                        try commitSource(app, agents.screenAgentOf(app), source, provider);
-                        return;
-                    }
-                    if (teams == .blocked) return;
-                    app.input_runtime.picker.clearProviderPickerFlow();
-                    app.input_runtime.inputResetState().clearCurrent(app.alloc);
-                    try app_auth_runtime.Runtime(App).beginSignInForProviderPicker(app, agents.screenAgentOf(app));
-                    app.shell.render_requests.request(.footer);
-                    return;
-                },
-                // Teams refine the account rather than gate it, so this is the
-                // last column the choice has: the login is still the
-                // credential the user asked for, teams or not.
-                .unavailable => {
-                    try commitSource(app, agents.screenAgentOf(app), .fx_login, provider);
-                    return;
-                },
-            }
-            const method_slug = provider_picker_catalog.methodSlug(.oauth);
-            try setComposerText(app, "{s}{s} {s} ", .{ prefix, provider_slug, method_slug });
-            try app.input_runtime.picker.beginProviderPickerFlow(app.alloc, provider_slug, method_slug, .team);
-            selectCurrentTeam(app);
-            app.shell.render_requests.request(.footer);
-        }
-
         fn ambientOauthSource(app: *App) ?credentials.Source {
             const view = app.auth.pickerView();
             if (!view.available_sources.contains(.vercel_oidc_token)) return null;
@@ -713,24 +596,6 @@ pub fn Runtime(comptime App: type) type {
             // switching after a failed selection would strand the provider
             // without the credential the user just asked it to use.
             if (try auth_rt.applySourceChoice(app, agent, source)) {
-                if (!provider_runtime.providerOf(app, agent).eql(provider)) {
-                    try auth_rt.applyPickerChoice(app, agent, .{ .provider = provider });
-                }
-            }
-            app.shell.render_requests.request(.footer);
-        }
-
-        /// The team is the last column, so this is where the whole path
-        /// (provider, method, team) finally takes effect.
-        fn commitTeam(app: *App, agent: *AppAgent, index: usize, provider: model_provider.ProviderId) !void {
-            const auth_rt = app_auth_runtime.Runtime(App);
-            // A refusal keeps the list open, so the person can pick another
-            // team; every other pick leaves the list.
-            if (auth_rt.teamPickPlan(app, index) != .show_refusal) {
-                app.input_runtime.picker.clearProviderPickerFlow();
-                app.input_runtime.inputResetState().clearCurrent(app.alloc);
-            }
-            if (try auth_rt.chooseTeam(app, agent, index) == .switched) {
                 if (!provider_runtime.providerOf(app, agent).eql(provider)) {
                     try auth_rt.applyPickerChoice(app, agent, .{ .provider = provider });
                 }
@@ -794,49 +659,9 @@ pub fn Runtime(comptime App: type) type {
             return switch (stage) {
                 .provider => picker.provider_column_index,
                 .method => picker.method_column_index,
-                .team => picker.team_column_index,
                 .key_source => picker.key_source_column_index,
                 .api_key => 0,
             };
-        }
-
-        fn teamIndex(app: *App, slug: []const u8) ?usize {
-            const selection = app.auth.loadedTeamSelection() orelse return null;
-            for (selection.teams.items, 0..) |team, index| {
-                if (std.mem.eql(u8, team.slug, slug)) return index;
-            }
-            return null;
-        }
-
-        fn selectCurrentTeam(app: *App) void {
-            const picker = &app.input_runtime.picker;
-            picker.team_column_index = 0;
-            picker.team_column_window_start = 0;
-
-            const selection = app.auth.loadedTeamSelection() orelse return;
-            // Only the rows the column shows can be the default, so the
-            // cursor never wraps past the column (`columnOptions`).
-            const shown = selection.teams.items[0..@min(selection.teams.items.len, provider_picker_catalog.max_team_options)];
-            const saved = if (savedTeamIndex(selection)) |found| (if (found < shown.len) found else null) else null;
-            // The saved team when junket can use it, else the first team it can
-            // use (`tests/tla/team_readiness/TeamPick.tla` NeverDefaultKnownRefused).
-            const index = team_readiness.defaultIndex(shown, saved);
-            if (index >= shown.len) return;
-            picker.team_column_index = index;
-            picker.team_column_window_start = list_window.updateEdgeStart(
-                0,
-                shown.len,
-                index,
-                list_window.default_max_picker_rows,
-            );
-        }
-
-        fn savedTeamIndex(selection: anytype) ?usize {
-            const current = selection.currentTeam() orelse return null;
-            for (selection.teams.items, 0..) |team, index| {
-                if (std.mem.eql(u8, current, team.slug) or std.mem.eql(u8, current, team.id)) return index;
-            }
-            return null;
         }
 
         fn syncMethodSelection(app: *App, provider_slug: []const u8, method_slug: []const u8) void {
@@ -976,17 +801,12 @@ const ColumnTestApp = struct {
         mask_count: usize = 0,
         save_in_flight: bool = false,
         inventory_refresh_active: bool = false,
-        team_list_loading: bool = false,
         available: auth_runtime.SourceSet = .empty,
         google_plan_label: []const u8 = "",
         google_plan_current_label: []const u8 = "",
 
         fn sourceInventoryRefreshActive(self: *const TestAuth) bool {
             return self.inventory_refresh_active;
-        }
-
-        pub fn teamListLoading(self: *const TestAuth) bool {
-            return self.team_list_loading;
         }
 
         fn credentialSource(self: *const TestAuth) ?credentials.Source {
@@ -1015,10 +835,6 @@ const ColumnTestApp = struct {
 
         fn apiKeySaveInFlight(self: *const TestAuth) bool {
             return self.save_in_flight;
-        }
-
-        fn loadedTeamSelection(_: *TestAuth) ?*@import("../auth/login_flow.zig").TeamSelection {
-            return null;
         }
     };
 
@@ -1449,31 +1265,20 @@ test "Tab and the arrows act on no row while the column shows a loading status" 
     defer app.deinit();
     const rt = Runtime(ColumnTestApp);
 
-    // The team list loads, then the credentials are checked: both show one
-    // status line in place of the options. With both flags set, the credential
-    // check owns the line.
-    const Case = struct { teams_loading: bool, inventory_refresh: bool, label: []const u8 };
-    const cases = [_]Case{
-        .{ .teams_loading = true, .inventory_refresh = false, .label = auth_runtime.team_list_loading_label },
-        .{ .teams_loading = false, .inventory_refresh = true, .label = "checking credentials..." },
-        .{ .teams_loading = true, .inventory_refresh = true, .label = "checking credentials..." },
-    };
-    for (cases) |case| {
-        app.auth.team_list_loading = case.teams_loading;
-        app.auth.inventory_refresh_active = case.inventory_refresh;
-        try app.input_runtime.textReplacementState().replace(alloc, "/provider ");
-        app.input_runtime.picker.provider_column_index = 0;
+    // A credential check shows one status line in place of the options.
+    app.auth.inventory_refresh_active = true;
+    try app.input_runtime.textReplacementState().replace(alloc, "/provider ");
+    app.input_runtime.picker.provider_column_index = 0;
 
-        var column: ColumnBuffer = .{};
-        fillColumn(&app, .provider, "", &column);
-        try std.testing.expectEqual(@as(usize, 1), column.count);
-        try std.testing.expectEqualStrings(case.label, column.labels[0]);
+    var column: ColumnBuffer = .{};
+    fillColumn(&app, .provider, "", &column);
+    try std.testing.expectEqual(@as(usize, 1), column.count);
+    try std.testing.expectEqualStrings("checking credentials...", column.labels[0]);
 
-        try rt.autocomplete(&app);
-        try std.testing.expectEqualStrings("/provider ", app.input_runtime.edit_state.input.items);
-        rt.navigate(&app, 1, list_window.default_max_picker_rows);
-        try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
-    }
+    try rt.autocomplete(&app);
+    try std.testing.expectEqualStrings("/provider ", app.input_runtime.edit_state.input.items);
+    rt.navigate(&app, 1, list_window.default_max_picker_rows);
+    try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
 }
 
 test "Space on a highlighted connection named vercel is consumed and keeps the text and the highlight" {

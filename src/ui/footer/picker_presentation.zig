@@ -6,7 +6,6 @@ const picker_state = @import("../../core/input/picker_state.zig");
 const command_specs = @import("../../core/slash_commands/command_specs.zig");
 const display_width = @import("../../core/shared/display_width.zig");
 const list_window = @import("../../core/shared/list_window.zig");
-const text_utils = @import("../../core/shared/text_utils.zig");
 const skill_runtime = @import("../../core/skills/skill_runtime.zig");
 const file_index = @import("../../core/workspace/file_index.zig");
 const ui_render = @import("../render.zig");
@@ -17,44 +16,6 @@ const vt_emulator = @import("../../core/terminal/engine.zig");
 
 const Allocator = std.mem.Allocator;
 pub const inline_picker_column_gap_width: usize = 4;
-const team_query_prefix = "Vercel team · Search: ";
-const compact_team_query_prefix = "Search: ";
-
-const TeamQueryProjection = struct {
-    prefix: []const u8,
-    query: []const u8,
-
-    fn cursorColumn(self: TeamQueryProjection, width: u16) u16 {
-        const content_end = display_width.visibleWidth(self.prefix) +
-            display_width.visibleWidth(self.query) + 1;
-        return @intCast(@min(content_end, width));
-    }
-};
-
-pub fn authPickerQueryCursorColumn(view: auth_runtime.PickerView, width: u16) ?u16 {
-    if (view.stage != .change_team or width == 0) return null;
-    return teamQueryProjection(view.team_query, width).cursorColumn(width);
-}
-
-fn teamQueryProjection(query: []const u8, width: u16) TeamQueryProjection {
-    const available: usize = width;
-    if (query.len == 0) return .{
-        .prefix = display_width.prefixByWidth(team_query_prefix, available),
-        .query = "",
-    };
-
-    const prefix = if (display_width.visibleWidth(team_query_prefix) < available)
-        team_query_prefix
-    else if (display_width.visibleWidth(compact_team_query_prefix) < available)
-        compact_team_query_prefix
-    else
-        "";
-    const query_width = available - display_width.visibleWidth(prefix);
-    return .{
-        .prefix = prefix,
-        .query = display_width.suffixByWidth(query, query_width),
-    };
-}
 
 pub fn authPickerRowCount(view: auth_runtime.PickerView) u16 {
     if (view.stage == .sign_in) {
@@ -75,7 +36,7 @@ pub fn authPickerRowCount(view: auth_runtime.PickerView) u16 {
 
 fn isSetupListStage(stage: auth_runtime.PickerStage) bool {
     return switch (stage) {
-        .root, .connections, .provider, .change_team, .switch_credential => true,
+        .root, .connections, .provider, .switch_credential => true,
         .sign_in, .api_key => false,
     };
 }
@@ -86,25 +47,23 @@ fn setupChoiceLabel(view: auth_runtime.PickerView, choice: auth_runtime.Choice) 
             .action => |action| switch (action) {
                 .connections => "Connections",
                 .switch_provider => "Model provider",
-                .change_team => "Vercel team",
                 .switch_credential => "Credential source",
-                .login, .chatgpt_login, .grok_login, .google_login, .gemini_api_key, .setup, .automatic => "",
+                .chatgpt_login, .grok_login, .google_login, .gemini_api_key, .setup, .automatic => "",
             },
-            .provider, .source, .team => "",
+            .provider, .source => "",
         },
         .connections => switch (choice) {
             .action => |action| switch (action) {
-                .login => "Vercel account",
                 .chatgpt_login => "Codex subscription",
                 .grok_login => "Grok subscription",
                 .google_login => view.googlePlanLabel(),
                 .gemini_api_key => "Gemini API key",
                 .setup => "AI Gateway API key",
-                .connections, .change_team, .switch_credential, .switch_provider, .automatic => "",
+                .connections, .switch_credential, .switch_provider, .automatic => "",
             },
-            .provider, .source, .team => "",
+            .provider, .source => "",
         },
-        .provider, .change_team, .switch_credential => view.choiceLabel(choice),
+        .provider, .switch_credential => view.choiceLabel(choice),
         .sign_in, .api_key => "",
     };
 }
@@ -115,18 +74,16 @@ fn setupChoiceValue(view: auth_runtime.PickerView, choice: auth_runtime.Choice) 
             .action => |action| switch (action) {
                 .connections => if (view.available_sources.count() > 0) "connected" else "not connected",
                 .switch_provider => view.choiceLabel(.{ .provider = view.active_provider }),
-                .change_team => changeTeamSetupValue(view),
                 .switch_credential => if (view.active_source != null)
                     view.activeSourceLabel()
                 else
                     "not connected",
-                .login, .chatgpt_login, .grok_login, .google_login, .gemini_api_key, .setup, .automatic => "",
+                .chatgpt_login, .grok_login, .google_login, .gemini_api_key, .setup, .automatic => "",
             },
-            .provider, .source, .team => "",
+            .provider, .source => "",
         },
         .connections => switch (choice) {
             .action => |action| switch (action) {
-                .login => if (view.fx_login_session_available) "connected" else "not connected",
                 .chatgpt_login => if (view.available_sources.contains(.chatgpt_subscription)) "connected" else "not connected",
                 .grok_login => if (view.available_sources.contains(.grok_subscription)) "connected" else "not connected",
                 .google_login => if (view.available_sources.contains(.google_subscription)) "connected" else "not connected",
@@ -137,19 +94,13 @@ fn setupChoiceValue(view: auth_runtime.PickerView, choice: auth_runtime.Choice) 
                     "environment"
                 else
                     "not configured",
-                .connections, .change_team, .switch_credential, .switch_provider, .automatic => "",
+                .connections, .switch_credential, .switch_provider, .automatic => "",
             },
-            .provider, .source, .team => "",
+            .provider, .source => "",
         },
-        .provider, .change_team, .switch_credential => view.choiceDescription(choice),
+        .provider, .switch_credential => view.choiceDescription(choice),
         .sign_in, .api_key => "",
     };
-}
-
-fn changeTeamSetupValue(view: auth_runtime.PickerView) []const u8 {
-    if (view.team_list_loading) return auth_runtime.team_list_loading_label;
-    if (!view.fx_login_session_available) return "sign in to manage";
-    return if (view.current_team != null) "selected" else "choose a team";
 }
 
 fn detailValueColumn(width: u16) usize {
@@ -206,21 +157,14 @@ fn composeSetupHeaderRow(
     var row: std.ArrayList(u8) = .empty;
     errdefer row.deinit(alloc);
     try row.appendSlice(alloc, ui_render.dim_style);
-    if (view.stage == .change_team) {
-        const projection = teamQueryProjection(view.team_query, width);
-        try row_text.appendClipped(alloc, &row, projection.prefix, width);
-        const remaining: u16 = width -| @as(u16, @intCast(display_width.visibleWidth(projection.prefix)));
-        try row_text.appendClipped(alloc, &row, projection.query, remaining);
-    } else {
-        const heading = switch (view.stage) {
-            .root => "Setup",
-            .connections => "Connections",
-            .provider => "Model provider",
-            .switch_credential => "Credential source",
-            .sign_in, .api_key, .change_team => unreachable,
-        };
-        try row_text.appendClipped(alloc, &row, heading, width);
-    }
+    const heading = switch (view.stage) {
+        .root => "Setup",
+        .connections => "Connections",
+        .provider => "Model provider",
+        .switch_credential => "Credential source",
+        .sign_in, .api_key => unreachable,
+    };
+    try row_text.appendClipped(alloc, &row, heading, width);
     try row.appendSlice(alloc, ui_render.reset_style);
     return row;
 }
@@ -235,10 +179,6 @@ fn composeSetupEmptyRow(
     try row.appendSlice(alloc, ui_render.dim_style);
     try row_text.appendClipped(alloc, &row, switch (view.stage) {
         .provider => "  No providers available",
-        .change_team => if (view.team_query.len == 0)
-            "  No Vercel teams available"
-        else
-            "  No matching Vercel teams",
         .switch_credential => "  No credentials available",
         .root, .connections, .sign_in, .api_key => "",
     }, width);
@@ -255,7 +195,6 @@ fn composeSetupPickerRow(
 ) !std.ArrayList(u8) {
     if (width == 0 or row_index >= row_count) return .empty;
     if (row_count == 1) {
-        if (view.stage == .change_team) return composeSetupHeaderRow(alloc, view, width);
         const selected = view.selected_choice orelse return composeSetupEmptyRow(alloc, view, width);
         return composeSetupChoiceRow(alloc, view, selected, width);
     }
@@ -463,18 +402,6 @@ fn composeOnboardingPickerRow(
     return row;
 }
 
-/// The device page as a link, the way Codex and Grok open theirs; null when
-/// the address can't be a link target or the row is too narrow for it.
-fn vercelOpenLabel(buf: []u8, url: []const u8, width: u16) ?[]const u8 {
-    if (!text_utils.isLinkTarget(url)) return null;
-    const label = std.mem.print(
-        buf,
-        "   Open   \x1b]8;id=fx-vercel-auth;{s}\x1b\\\x1b[4mAuthorize with Vercel\x1b[24m\x1b]8;;\x1b\\",
-        .{url},
-    ) catch return null;
-    return if (display_width.visibleWidthIgnoringAnsi(label) <= width) label else null;
-}
-
 fn composeSignInPickerRow(
     alloc: Allocator,
     snapshot: login_flow.SignInSnapshot,
@@ -634,9 +561,9 @@ fn composeSignInPickerRow(
         else if (source == .google_subscription)
             "   Sign in with Google (AI Ultra)"
         else
-            "   Sign in with Vercel",
+            "   Sign in",
         1, 4 => "",
-        2 => if (snapshot.preparing) "" else vercelOpenLabel(&label_buf, snapshot.verification_uri, width) orelse std.mem.print(
+        2 => if (snapshot.preparing) "" else std.mem.print(
             &label_buf,
             "   Open   {s}",
             .{snapshot.verification_uri},
@@ -647,7 +574,7 @@ fn composeSignInPickerRow(
         else if (source == .google_subscription)
             "   Open the Google authorization page"
         else
-            "   Open the Vercel device authorization page",
+            "   Open the authorization page",
         3 => if (snapshot.user_code.len == 0)
             ""
         else
@@ -1062,7 +989,6 @@ pub fn composePickerStatusRowWithProvider(
         .provider_stage => switch (provider_stage) {
             .provider => "no matching providers",
             .method => "no matching sign-in methods",
-            .team => if (loading) auth_runtime.team_list_loading_label else if (failed) "unable to load teams" else "no matching teams",
             .key_source => "no matching key sources",
             .api_key => "",
         },
@@ -2422,7 +2348,7 @@ test "setup root shows prerequisites and active routing values" {
         .include_skip = false,
     };
     const row_count = authPickerRowCount(view);
-    try std.testing.expectEqual(@as(u16, 6), row_count);
+    try std.testing.expectEqual(@as(u16, 5), row_count);
 
     var header = try composeAuthPickerRow(alloc, view, 0, row_count, 80);
     defer header.deinit(alloc);
@@ -2433,12 +2359,7 @@ test "setup root shows prerequisites and active routing values" {
     try std.testing.expect(std.mem.find(u8, provider.items, "Model provider") != null);
     try std.testing.expect(std.mem.find(u8, provider.items, "Vercel AI Gateway") != null);
 
-    var team = try composeAuthPickerRow(alloc, view, 4, row_count, 80);
-    defer team.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, team.items, "Vercel team") != null);
-    try std.testing.expect(std.mem.find(u8, team.items, "sign in to manage") != null);
-
-    var credential = try composeAuthPickerRow(alloc, view, 5, row_count, 80);
+    var credential = try composeAuthPickerRow(alloc, view, 4, row_count, 80);
     defer credential.deinit(alloc);
     try std.testing.expect(std.mem.find(u8, credential.items, "Credential source") != null);
     try std.testing.expect(std.mem.find(u8, credential.items, "AI_GATEWAY_API_KEY") != null);
@@ -2455,7 +2376,7 @@ test "setup root fits the inline picker with status and controls" {
         .include_skip = false,
     };
     const row_count = authPickerRowCount(view);
-    try std.testing.expectEqual(@as(u16, 6), row_count);
+    try std.testing.expectEqual(@as(u16, 5), row_count);
 
     var screen: std.ArrayList(u8) = .empty;
     defer screen.deinit(alloc);
@@ -2468,7 +2389,6 @@ test "setup root fits the inline picker with status and controls" {
 
     try std.testing.expect(std.mem.find(u8, screen.items, "Connections") != null);
     try std.testing.expect(std.mem.find(u8, screen.items, "Model provider") != null);
-    try std.testing.expect(std.mem.find(u8, screen.items, "Vercel team") != null);
     try std.testing.expect(std.mem.find(u8, screen.items, "Credential source") != null);
     try std.testing.expect(std.mem.find(u8, screen.items, "enter open") == null);
     try std.testing.expect(std.mem.find(u8, screen.items, "esc close") == null);
@@ -2544,7 +2464,7 @@ test "setup connections shows linked Google plan email, sign-out actions, and ma
     try std.testing.expect(std.mem.find(u8, screen.items, "Manage access: https://myaccount.google.com/connections") != null);
 }
 
-test "auth picker renders the staged switch and disabled team screens" {
+test "auth picker renders the staged switch screen" {
     const alloc = std.testing.allocator;
 
     const provider_view = auth_runtime.PickerView{
@@ -2609,47 +2529,6 @@ test "auth picker renders the staged switch and disabled team screens" {
     defer switch_source.deinit(alloc);
     try std.testing.expect(std.mem.find(u8, switch_source.items, credentials.sourceLabel(.stored_key)) != null);
     try std.testing.expect(std.mem.find(u8, switch_source.items, "current") != null);
-
-    const team_view = auth_runtime.PickerView{
-        .active = true,
-        .available_sources = .empty,
-        .selected_choice = null,
-        .active_source = .stored_key,
-        .include_skip = false,
-        .stage = .change_team,
-    };
-    const team_rows = authPickerRowCount(team_view);
-    try std.testing.expectEqual(@as(u16, 3), team_rows);
-    var team_header = try composeAuthPickerRow(alloc, team_view, 0, team_rows, 80);
-    defer team_header.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, team_header.items, "Vercel team · Search:") != null);
-
-    var team_gap = try composeAuthPickerRow(alloc, team_view, 1, team_rows, 80);
-    defer team_gap.deinit(alloc);
-    try std.testing.expectEqual(@as(usize, 0), team_gap.items.len);
-
-    var no_teams = try composeAuthPickerRow(alloc, team_view, 2, team_rows, 80);
-    defer no_teams.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, no_teams.items, "No Vercel teams available") != null);
-
-    var search_view = team_view;
-    search_view.team_query = "play";
-    var search_header = try composeAuthPickerRow(alloc, search_view, 0, team_rows, 80);
-    defer search_header.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, search_header.items, "Search: play") != null);
-
-    search_view.team_query = "example-internal-team";
-    var narrow_search_header = try composeAuthPickerRow(alloc, search_view, 0, team_rows, 20);
-    defer narrow_search_header.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, narrow_search_header.items, "nternal-team") != null);
-    try std.testing.expectEqual(
-        @as(u16, 20),
-        authPickerQueryCursorColumn(search_view, 20).?,
-    );
-
-    var no_matches = try composeAuthPickerRow(alloc, search_view, 2, team_rows, 80);
-    defer no_matches.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, no_matches.items, "No matching Vercel teams") != null);
 }
 
 test "api key stage renders only a bounded mask and the configured backend label" {
@@ -2719,77 +2598,6 @@ test "api key field reads as a text field rather than a selectable row" {
     defer typed.deinit(alloc);
     try std.testing.expect(std.mem.find(u8, typed.items, "┃") != null);
     try std.testing.expect(std.mem.find(u8, typed.items, ui_render.dim_style) == null);
-}
-
-test "sign-in stage renders the complete device authorization screen" {
-    const alloc = std.testing.allocator;
-    const view = auth_runtime.PickerView{
-        .active = true,
-        .available_sources = .empty,
-        .selected_choice = null,
-        .active_source = null,
-        .include_skip = false,
-        .stage = .sign_in,
-        .sign_in = .{
-            .state = .polling,
-            .verification_uri = "https://vercel.test/verify",
-            .user_code = "TEST-CODE",
-        },
-    };
-
-    try std.testing.expectEqual(@as(u16, 7), authPickerRowCount(view));
-    var screen: std.ArrayList(u8) = .empty;
-    defer screen.deinit(alloc);
-    for (0..authPickerRowCount(view)) |row_index| {
-        var row = try composeAuthPickerRow(alloc, view, @intCast(row_index), 7, 100);
-        defer row.deinit(alloc);
-        try screen.appendSlice(alloc, row.items);
-        try screen.append(alloc, '\n');
-    }
-    for ([_][]const u8{
-        "Sign in with Vercel",
-        // The device page is a link, not its address printed out.
-        "Open   \x1b]8;id=fx-vercel-auth;https://vercel.test/verify\x1b\\\x1b[4mAuthorize with Vercel\x1b[24m\x1b]8;;\x1b\\",
-        "Code   TEST-CODE",
-        "Waiting for authorization",
-        "enter reopens browser · esc cancels",
-    }) |expected| {
-        try std.testing.expect(std.mem.find(u8, screen.items, expected) != null);
-    }
-    try std.testing.expect(std.mem.find(u8, screen.items, "Open   https://") == null);
-
-    // Too narrow for the link: the address, clipped, and no link left open.
-    var narrow = try composeAuthPickerRow(alloc, view, 2, 7, 24);
-    defer narrow.deinit(alloc);
-    try std.testing.expect(std.mem.find(u8, narrow.items, "Open   https://") != null);
-    try std.testing.expect(std.mem.find(u8, narrow.items, "\x1b]8;") == null);
-}
-
-test "sign-in stage shows a preparing flow without an empty device link" {
-    const alloc = std.testing.allocator;
-    const view = auth_runtime.PickerView{
-        .active = true,
-        .available_sources = .empty,
-        .selected_choice = null,
-        .active_source = null,
-        .include_skip = false,
-        .stage = .sign_in,
-        .sign_in = .{ .state = .polling, .preparing = true },
-    };
-
-    var screen: std.ArrayList(u8) = .empty;
-    defer screen.deinit(alloc);
-    for (0..authPickerRowCount(view)) |row_index| {
-        var row = try composeAuthPickerRow(alloc, view, @intCast(row_index), 7, 100);
-        defer row.deinit(alloc);
-        try screen.appendSlice(alloc, row.items);
-        try screen.append(alloc, '\n');
-    }
-    try std.testing.expect(std.mem.find(u8, screen.items, "Sign in with Vercel") != null);
-    try std.testing.expect(std.mem.find(u8, screen.items, "Preparing sign-in…") != null);
-    try std.testing.expect(std.mem.find(u8, screen.items, "Waiting for authorization") == null);
-    try std.testing.expect(std.mem.find(u8, screen.items, "Open") == null);
-    try std.testing.expect(std.mem.find(u8, screen.items, "Code") == null);
 }
 
 test "Codex sign-in stage renders a bounded clickable authorization action" {

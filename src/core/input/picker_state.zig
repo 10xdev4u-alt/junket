@@ -19,7 +19,6 @@ pub const ModelPickerStage = enum {
 pub const ProviderPickerStage = enum {
     provider,
     method,
-    team,
     /// Which detected key to use, or `new` to paste one.
     key_source,
     /// Not a list: the column is the masked API key field.
@@ -178,8 +177,6 @@ pub const State = struct {
     provider_column_window_start: usize = 0,
     method_column_index: usize = 0,
     method_column_window_start: usize = 0,
-    team_column_index: usize = 0,
-    team_column_window_start: usize = 0,
     key_source_column_index: usize = 0,
     key_source_column_window_start: usize = 0,
     file_completion: file_completion_state.State = .{},
@@ -425,7 +422,7 @@ pub const State = struct {
         };
 
         const method: ?[]const u8 = switch (stage) {
-            .team, .key_source, .api_key => self.provider_picker_pending_method.items,
+            .key_source, .api_key => self.provider_picker_pending_method.items,
             .provider, .method => null,
         };
         const token_start = providerPickerTokenStart(
@@ -464,10 +461,6 @@ pub const State = struct {
             .method => {
                 self.method_column_index = 0;
                 self.method_column_window_start = 0;
-            },
-            .team => {
-                self.team_column_index = 0;
-                self.team_column_window_start = 0;
             },
             .key_source => {
                 self.key_source_column_index = 0;
@@ -512,8 +505,6 @@ pub const State = struct {
         self.provider_column_window_start = 0;
         self.method_column_index = 0;
         self.method_column_window_start = 0;
-        self.team_column_index = 0;
-        self.team_column_window_start = 0;
         self.key_source_column_index = 0;
         self.key_source_column_window_start = 0;
     }
@@ -1188,16 +1179,16 @@ test "provider picker columns anchor under the argument they belong to" {
     try std.testing.expectEqual("/provider vercel ".len, method.token_start);
     try std.testing.expectEqualStrings("", method.query);
 
-    try state.beginProviderPickerFlow(alloc, "vercel", "account", .team);
-    try editor.setText(alloc, "/provider vercel account acme");
-    const team = state.activeProviderPickerQuery(&editor).?;
-    try std.testing.expectEqual(ProviderPickerStage.team, team.stage);
-    try std.testing.expectEqual("/provider vercel account ".len, team.token_start);
-    try std.testing.expectEqualStrings("acme", team.query);
+    try state.beginProviderPickerFlow(alloc, "vercel", "api-key", .key_source);
+    try editor.setText(alloc, "/provider vercel api-key saved");
+    const key_column = state.activeProviderPickerQuery(&editor).?;
+    try std.testing.expectEqual(ProviderPickerStage.key_source, key_column.stage);
+    try std.testing.expectEqual("/provider vercel api-key ".len, key_column.token_start);
+    try std.testing.expectEqualStrings("saved", key_column.query);
 
     // Editing away the committed token retires the column instead of anchoring
     // the list under text that no longer names the choice.
-    try editor.setText(alloc, "/provider codex account acme");
+    try editor.setText(alloc, "/provider codex api-key saved");
     try std.testing.expect(state.activeProviderPickerQuery(&editor) == null);
 }
 
@@ -1221,13 +1212,13 @@ test "clearing the provider picker flow returns the picker to the provider colum
     var state: State = .{};
     defer state.deinit(alloc);
 
-    try state.beginProviderPickerFlow(alloc, "vercel", "account", .team);
-    state.team_column_index = 3;
+    try state.beginProviderPickerFlow(alloc, "vercel", "api-key", .key_source);
+    state.key_source_column_index = 3;
     try std.testing.expect(state.provider_picker_pending_provider.items.len > 0);
 
     state.clearProviderPickerFlow();
     try std.testing.expectEqual(ProviderPickerStage.provider, state.provider_picker_stage);
-    try std.testing.expectEqual(@as(usize, 0), state.team_column_index);
+    try std.testing.expectEqual(@as(usize, 0), state.key_source_column_index);
     try std.testing.expect(state.provider_picker_pending_provider.items.len == 0);
 }
 

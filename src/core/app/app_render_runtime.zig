@@ -854,10 +854,6 @@ pub fn Runtime(comptime App: type) type {
                         provider_picker_index = app.input_runtime.picker.method_column_index;
                         provider_picker_window_start = app.input_runtime.picker.method_column_window_start;
                     },
-                    .team => {
-                        provider_picker_index = app.input_runtime.picker.team_column_index;
-                        provider_picker_window_start = app.input_runtime.picker.team_column_window_start;
-                    },
                     .key_source => {
                         provider_picker_index = app.input_runtime.picker.key_source_column_index;
                         provider_picker_window_start = app.input_runtime.picker.key_source_column_window_start;

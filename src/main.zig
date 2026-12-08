@@ -3678,7 +3678,6 @@ const App = struct {
         if (comptime host_profile.native_auth) {
             try AuthAppRuntime.collectApiKeySaveFacts(self, self.screenAgent());
             try AuthAppRuntime.collectRemoteRevocationFacts(self);
-            try AuthAppRuntime.collectTeamListFacts(self);
         }
         try self.processNextCooperativePrompt(self.screenAgent());
 
@@ -13136,8 +13135,7 @@ test "an auth picker that opens on its own leaves every menu it closes clean, an
     const Menu = enum { settings, model, ctrl_p, ctrl_p_stage, card_model, mcp, command_skills, session_picker };
     // The pickers a background step opens from closed: onboarding once the
     // launch credential settles, the picker an inventory refresh opens, and
-    // a provider switch's key field. A team list opens only inside an open
-    // picker (`collectTeamListFacts`).
+    // a provider switch's key field.
     const Opener = enum { onboarding, inventory, provider_key };
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
