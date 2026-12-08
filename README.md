@@ -9,6 +9,23 @@ Zig agent harness with tools, subagents, MCP, ACP, and an embeddable core — an
 replaces the name, the profile, and the provider model. [NOTICE](NOTICE) records
 the fork point and the upstream copyright.
 
+## Install
+
+The release carries a Linux x86_64 binary and one checksum file:
+
+```sh
+gh release download v0.1.0 --repo 10xdev4u-alt/junket -p 'junket-*'
+sha256sum -c junket-0.1.0-x86_64-linux.sha256
+chmod +x junket
+./junket --version
+```
+
+`junket` is the binary; the tarball carries it with `LICENSE`, `NOTICE`, and
+`CHANGELOG.md`. Both files are covered by the checksum. The binary targets
+baseline x86_64 and glibc 2.17, so it runs on any x86_64 Linux.
+
+To build from source instead:
+
 ```
 zig build            # Zig 0.17.1
 ./zig-out/bin/junket
