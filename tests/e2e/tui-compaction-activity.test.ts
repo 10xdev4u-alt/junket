@@ -17,7 +17,7 @@ const {
 } = await import("./tmux-helpers");
 const { HAS_API_KEY } = await import("../evals/eval-helpers");
 
-const binary = resolve(import.meta.dir, "../../zig-out/bin/fx");
+const binary = resolve(import.meta.dir, "../../zig-out/bin/junket");
 const HEAD = "HISTORY_HEAD_29b7";
 const TAIL = "HISTORY_TAIL_16d3";
 // A fact entry, which the compacted conversation keeps whatever the turn

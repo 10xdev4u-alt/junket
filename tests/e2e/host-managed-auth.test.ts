@@ -169,7 +169,7 @@ describe("host-managed authentication", () => {
     const setup = await runFx(["setup"], { cwd: workspace, env: childEnv });
     expect(setup.code).toBe(2);
     expect(setup.stdout).toBe("");
-    expect(setup.stderr).toBe("junket: junket setup was removed; use junket login vercel --api-key\n");
+    expect(setup.stderr).toBe("junket: junket setup was removed; use junket login google --api-key\n");
     expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
 
     for (const [provider, marker] of [

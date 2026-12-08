@@ -1973,37 +1973,6 @@ async function pasteEventIntoFreeformAnswer(
 }
 
 test(
-  "kitty paste event answers a freeform question over the /login key field and leaves the field open",
-  async () => {
-    const question = "QUESTION_OVER_KEY pick one";
-    const held = heldSubagentQuestion(question);
-    await startFxOnPty(held.answer);
-    await runMainTurnWithHeldQuestion();
-
-    let since = ptyOutput.length;
-    writeToFx("/login\r");
-    await waitForOutput(() => {
-      const screen = visibleText(ptyOutput.slice(since));
-      return screen.includes("vercel") && screen.includes("codex");
-    }, "the /login providers");
-    since = ptyOutput.length;
-    writeToFx("\r");
-    await waitForScreenText("api-key", since, "the vercel sign-in methods");
-    since = ptyOutput.length;
-    writeToFx("\x1b[B\r");
-    await waitForScreenText("paste a key", since, "the api key list");
-    since = ptyOutput.length;
-    writeToFx("\x1b[B\r");
-    await waitForScreenText("Paste or type a key", since, "the api key field");
-
-    const beforeSubmit = await pasteEventIntoFreeformAnswer(held, question, "pasted-answer-over-key");
-    await waitForScreenText("Paste or type a key", beforeSubmit, "the api key field after the answer");
-    expect(ptyFx!.exitCode).toBeNull();
-  },
-  TIMEOUT,
-);
-
-test(
   "kitty paste event answers a freeform question over an open /fork list and leaves the list open",
   async () => {
     const question = "QUESTION_OVER_FORK pick one";

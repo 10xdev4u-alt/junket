@@ -1,3 +1,6 @@
+// Out of scope for #40 (the gateway removal): the remote runner's Vercel
+// REST API is tracked in #3.
+//
 // A fake Vercel REST API for junket's built-in remote runner and its in-chat
 // setup (src/core/runner/): the account, team and
 // project reads and the project create that setup makes, persistent and

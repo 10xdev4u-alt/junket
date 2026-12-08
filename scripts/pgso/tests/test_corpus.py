@@ -51,7 +51,6 @@ TRAINING_E2E_TESTS = (
     "tui-interrupt-recovery.test.ts",
     "tui-terminal-tool.test.ts",
     "tui-native-clear-recovery.test.ts",
-    "tui-gateway-stream-lifecycle.test.ts",
     "tui-tool-story.test.ts",
 )
 

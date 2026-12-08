@@ -429,7 +429,7 @@ export type SharedAsk = {
 /**
  * Starts `junket ask --json --no-save` as process `label`, with the environment
  * `fxChildEnv` gives a test's junket, and keeps the handle so a test can kill it.
- * `bin` defaults to this checkout's zig-out/bin/fx.
+ * `bin` defaults to this checkout's zig-out/bin/junket.
  */
 export function spawnSharedAsk(
   world: SharedLoginWorld,

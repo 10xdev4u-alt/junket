@@ -447,13 +447,13 @@ describe("configured providers", () => {
       expect(selection.code).toBe(2);
       expect(selection.stdout).toBe("");
       expect(selection.stderr).toBe(
-        'junket provider: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
+        'junket provider: unknown provider remte; expected google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
       );
       // junket ask --provider names it the same way.
       const ask = await runFx(["ask", "--provider", "remte", "hi"], { cwd: f.workspace, env: f.env });
       expect(ask.code).toBe(2);
       expect(ask.stderr).toBe(
-        'junket ask: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
+        'junket ask: unknown provider remte; expected google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
       );
       expect(readFileSync(f.settingsPath, "utf8")).toBe(before);
       expect(f.requests).toHaveLength(0);

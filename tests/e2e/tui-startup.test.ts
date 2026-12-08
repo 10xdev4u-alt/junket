@@ -1106,7 +1106,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
     "onboarding, /provider, and /login leave Google out while experimental.google is off",
     async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-google-off-")));
-      const providerRows = (pane: string) => [...pane.matchAll(/^\s*[›>]?\s*(vercel|google|codex|grok)\b/gm)].map((match) => match[1]);
+      const providerRows = (pane: string) => [...pane.matchAll(/^\s*[›>]?\s*(google|codex|grok)\b/gm)].map((match) => match[1]);
       const base = {
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
@@ -1123,7 +1123,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
           .map((line) => line.replace(/^\s*›?\s*/, "").trimEnd())
           .filter((line) => /^(Sign in with|Gemini API key|Add an API key)/.test(line))
           .map((line) => line.replace(/\s{2,}.*$/, ""));
-        expect(choiceRows).toEqual(["Sign in with Vercel", "Sign in with Codex", "Sign in with Grok", "Add an API key"]);
+        expect(choiceRows).toEqual(["Sign in with Codex", "Sign in with Grok", "Add an API key"]);
         await session.kill();
 
         session = await TmuxSession.create({ env: base });
@@ -1131,7 +1131,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
         for (const command of ["/provider", "/login"]) {
           await session.sendText(command);
           const picker = await session.waitForPane((pane) => providerRows(pane).includes("grok"), TIMEOUT);
-          expect(providerRows(picker)).toEqual(["vercel", "codex", "grok"]);
+          expect(providerRows(picker)).toEqual(["codex", "grok"]);
           await session.sendKeys("Escape");
           await session.sendKeys("C-u");
           await session.waitForComposer(TIMEOUT);
@@ -1169,18 +1169,18 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
       const picker = await session.waitForPane(
         (pane) =>
           pane.includes("/provider") &&
-          pane.includes("vercel") &&
+          pane.includes("google") &&
           pane.includes("codex") &&
           pane.includes("grok"),
         TIMEOUT,
       );
       expect(picker).not.toContain("Connections");
       expect(picker).not.toContain("Credential source");
-      const providerRows = [...picker.matchAll(/^\s*[›>]?\s*(vercel|google|codex|grok)\b/gm)].map((match) => match[1]);
-      expect(providerRows).toEqual(["vercel", "google", "codex", "grok"]);
+      const providerRows = [...picker.matchAll(/^\s*[›>]?\s*(google|codex|grok)\b/gm)].map((match) => match[1]);
+      expect(providerRows).toEqual(["google", "codex", "grok"]);
       await session.sendKeys("Enter");
       await session.waitForPane(
-        (pane) => pane.includes("oauth") && pane.includes("api-key"),
+        (pane) => pane.includes("plan") && pane.includes("api-key"),
         TIMEOUT,
       );
 
@@ -1216,7 +1216,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
       session = await TmuxSession.create({ env });
 
       const initial = await session.waitForText("Welcome to junket", TIMEOUT);
-      expect(initial).toContain("Sign in with Vercel");
+      expect(initial).toContain("Sign in with Google (AI Ultra)");
       expect(initial).toContain("Add an API key");
       expect(initial).toContain("esc to set up later");
       const choiceRows = initial
@@ -1225,7 +1225,6 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
         .filter((line) => /^(Sign in with|Gemini API key|Add an API key)/.test(line))
         .map((line) => line.replace(/\s{2,}.*$/, ""));
       expect(choiceRows).toEqual([
-        "Sign in with Vercel",
         "Sign in with Google (AI Ultra)",
         "Gemini API key",
         "Sign in with Codex",
@@ -1238,7 +1237,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
 
       await session.sendKeys("Escape");
       const skipped = await session.waitForPane(
-        (pane) => !pane.includes("Welcome to junket") && !pane.includes("Sign in with Vercel"),
+        (pane) => !pane.includes("Welcome to junket") && !pane.includes("Sign in with Google"),
         TIMEOUT,
       );
       expect(skipped).not.toContain("Add an API key");
@@ -1246,7 +1245,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
       await session.kill();
       session = await TmuxSession.create({ env });
       const restarted = await session.waitForText("Welcome to junket", TIMEOUT);
-      expect(restarted).toContain("Sign in with Vercel");
+      expect(restarted).toContain("Sign in with Google (AI Ultra)");
       expect(restarted).toContain("Add an API key");
     },
     60_000,
