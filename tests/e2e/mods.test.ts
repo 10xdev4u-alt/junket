@@ -7,7 +7,7 @@ import { loadsPreloadedLibraries } from "./preloaded-libraries";
 import { completion, createConfiguredProviderFixture, toolCompletion } from "./fixtures/chat-completions";
 import { collectFiles, runGit, waitForCondition } from "./fixtures/shared-helpers";
 import { PtySession } from "./pty-session";
-import { shellQuote, startFakeGateway, TmuxSession, tmuxAvailable } from "./tmux-helpers";
+import { shellQuote, TmuxSession, tmuxAvailable } from "./tmux-helpers";
 
 const TIMEOUT_MS = 30_000;
 const MODEL = "glm-model";
@@ -2705,7 +2705,7 @@ describe("mod connections in junket models and junket provider", () => {
     }, 60000);
   }
 
-  test.skipIf(!tmuxAvailable())("/provider vercel then Down picks the vercel connection, not the built-in Vercel methods", async () => {
+  test.skipIf(!tmuxAvailable())("/provider vercel then Down picks the vercel connection", async () => {
     const f = connectionsFixture((body) => completion(body.model, "CONNECTION_REPLY"));
     let session: TmuxSession | null = null;
     try {
@@ -2754,7 +2754,7 @@ describe("mod connections in junket models and junket provider", () => {
     }
   }, 60000);
 
-  test.skipIf(!tmuxAvailable())("/provider vercel, Down, Space, Enter switches to the vercel connection and does not open the Vercel methods", async () => {
+  test.skipIf(!tmuxAvailable())("/provider vercel, Down, Space, Enter switches to the vercel connection", async () => {
     const f = fixture((body) => completion(body.model, "CONNECTION_REPLY"));
     let session: TmuxSession | null = null;
     try {
@@ -2913,58 +2913,6 @@ describe("mod connections in junket models and junket provider", () => {
       f.close();
     }
   }, 60000);
-
-  test.skipIf(!tmuxAvailable())("/provider refuses a configured switch while a built-in provider preparation is pending, and changes nothing", async () => {
-    let catalogArrived!: () => void;
-    const catalogRequested = new Promise<void>((resolve) => { catalogArrived = resolve; });
-    let releaseCatalog!: () => void;
-    const catalogReleased = new Promise<void>((resolve) => { releaseCatalog = resolve; });
-    // The gateway switch's preparation asks for the catalog; the fake holds that
-    // answer until the test releases it, so the preparation stays pending.
-    const gateway = startFakeGateway([], {
-      models: async () => {
-        catalogArrived();
-        await catalogReleased;
-        return [{ id: "openai/gpt-5-mini", type: "language" }];
-      },
-    });
-    const f = connectionsFixture(() => completion("local-model", "unused"));
-    let session: TmuxSession | null = null;
-    try {
-      const env = {
-        ...f.env,
-        AI_GATEWAY_API_KEY: "gateway-test-key",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      };
-      session = await TmuxSession.create({ cwd: f.workspace, env, width: 120, height: 40 });
-      await session.waitForComposer(TIMEOUT_MS);
-
-      await session.sendLiteral("/provider vercel ");
-      await waitForPane(session, (text) => text.includes("api-key"), 10_000);
-      await session.sendLiteral("api-key ");
-      await waitForPane(session, (text) => text.includes("env"), 10_000);
-      await session.sendLiteral("env");
-      await session.sendKeys("Enter");
-      await catalogRequested;
-
-      await session.sendLiteral("/provider ");
-      await waitForPane(session, (text) => text.includes("remote") && text.includes("settings"), 10_000);
-      for (let i = 0; i < 5; i += 1) await session.sendKeys("Down");
-      await session.sendKeys("Enter");
-      await session.waitForText("Provider preparation is still in progress. ctrl+c cancels.", TIMEOUT_MS);
-
-      expect(await session.capturePane()).not.toContain("Switched to remote with remote-model.");
-      const saved = JSON.parse(readFileSync(f.settingsPath, "utf8"));
-      expect(saved.provider).toBe("local");
-    } finally {
-      releaseCatalog();
-      if (session) await session.kill();
-      gateway.stop();
-      f.close();
-    }
-  }, 90000);
 });
 
 /** The pids whose parent is `pid`. */

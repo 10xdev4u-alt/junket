@@ -844,8 +844,7 @@ describe("Google provider (Gemini API key)", () => {
       await session.sendText("/model sonnet");
       await session.waitForText("Loading the model list to find sonnet.", 5_000);
       await session.sendText("/provider");
-      await session.waitForPane((pane) => pane.includes("vercel") && pane.includes("google"), 5_000);
-      await session.sendKeys("Down");
+      await session.waitForPane((pane) => pane.includes("google") && pane.includes("codex"), 5_000);
       await session.sendKeys("Right");
       await session.waitForPane((pane) => pane.includes("api-key"), 5_000);
       await session.sendKeys("Down");
