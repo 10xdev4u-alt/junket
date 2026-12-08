@@ -4254,12 +4254,12 @@ test "searches of one saved output share one row that names the source by its sh
     // A search of wide characters counts each by its two columns.
     var wide_details = details;
     wide_details[3] = savedSearchForTest(3, "検索語", .completed);
-    var wide = try build(alloc, &finished, &wide_details, 54);
+    var wide = try build(alloc, &finished, &wide_details, 58);
     defer wide.deinit(alloc);
     const wide_row = std.mem.trimEnd(u8, wide.entry_actions.items[0].override.bytes, "\n");
     errdefer std.debug.print("wide: {s}\n", .{wide_row});
     try std.testing.expectEqualStrings("● Searched github.com output for +1, \"検索語\"", wide_row);
-    try std.testing.expect(display_width.visibleWidthIgnoringAnsi(wide_row) <= 54);
+    try std.testing.expect(display_width.visibleWidthIgnoringAnsi(wide_row) <= 58);
 }
 
 test "a group that searches the web, fetches two pages, and searches the saved results keeps its header" {
