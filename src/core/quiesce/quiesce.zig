@@ -1,8 +1,8 @@
 //! When a running turn stops for its host.
 //!
-//! fx reports each save of a running turn between steps through `step`, and
+//! junket reports each save of a running turn between steps through `step`, and
 //! `step` answers `.proceed` or `.yield`. The turn then sends its model
-//! request or stops there. The module decides and fx acts.
+//! request or stops there. The module decides and junket acts.
 //!
 //! A turn yields only at the save right before a model request, and only after
 //! the prompt has sent its first request, so every prompt makes progress
@@ -30,7 +30,7 @@ pub const State = struct {
     sent: bool = false,
 };
 
-/// What fx reports.
+/// What junket reports.
 pub const Event = union(enum) {
     /// A prompt starts.
     start: Start,
@@ -43,7 +43,7 @@ pub const Start = struct {
 };
 
 pub const Boundary = struct {
-    /// The wall clock now, in milliseconds since the epoch. fx reads it;
+    /// The wall clock now, in milliseconds since the epoch. junket reads it;
     /// the module never does.
     now_ms: i64,
     /// The host asked the turn to stop at its next boundary

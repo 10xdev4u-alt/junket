@@ -1,4 +1,4 @@
-//! The `/trace` report: a private diagnostic snapshot of one fx session,
+//! The `/trace` report: a private diagnostic snapshot of one junket session,
 //! written as JSON Lines so that a program can read it.
 //!
 //! ## Format
@@ -35,7 +35,7 @@
 //!   `update_channel` (`stable` or `dev`, the build's update channel),
 //!   `written_at`, and `notice`, the privacy warning.
 //! - `fatal_error`: only in a crash report, right after the header: `error`,
-//!   the error's name, `message`, the same plain words fx shows, and `at`, the
+//!   the error's name, `message`, the same plain words junket shows, and `at`, the
 //!   time the error ended the session.
 //! - `crash_report_truncated`: only in a crash report that was cut to fit
 //!   `last_crash_max_bytes`, right before `end`: `limit_bytes`,
@@ -208,19 +208,19 @@
 //!   `event`, `failed`, `detail`, and `truncated`, whether the detail was cut
 //!   when recorded. Then a `failed_sign_in_event` per kept failure, oldest
 //!   first, with the same fields and `sequence`. `event` is `lock_wait`, a
-//!   wait for the fx login's `auth.lock` that every fx process sharing the
+//!   wait for the junket login's `auth.lock` that every junket process sharing the
 //!   login takes (`outcome` `taken`, `given_up`, or the name of another lock
 //!   error, `waited_ms`, and for a failure `limit_ms`);
-//!   `refresh`, one refresh of the saved fx login (`mode`, then `outcome`
+//!   `refresh`, one refresh of the saved junket login (`mode`, then `outcome`
 //!   `rotated` or `saved_login_used` with `saved_expired` and `ms`,
 //!   `failed` with the `step` and `err` where it stopped and `ms`, or
 //!   `no_saved_login` with only the `step`, `lock` or `load`, that found no
 //!   login); `issuer`, its request to the issuer (`outcome` `rotated` with
 //!   `ms`, or `failed` with the `step` and `err` where it stopped, `ms`, and
-//!   `login_deleted`, whether fx deleted the saved login after the request
+//!   `login_deleted`, whether junket deleted the saved login after the request
 //!   failed); `team_list`, a loaded team list (`outcome` `loaded`, `teams`,
 //!   `pages`, and `limited`, the teams it marks limited); `team_check`, a
-//!   team fx cannot use as it is (`team`, its row in the list counted from 1,
+//!   team junket cannot use as it is (`team`, its row in the list counted from 1,
 //!   then `outcome` `refused`, `busy`, `needs_sso`, or `needs_sign_in`, with
 //!   `reason`, `http_status`, and `tries`; or `outcome` `time_limit` with
 //!   `limit_ms` and `unchecked`, the teams still unanswered when the checks
@@ -231,7 +231,7 @@
 //!   credential or went on after a sign-in (`outcome`, then `screen` `main` or `subagent`:
 //!   `credential_failed` with `source`, `reason`, `retryable`, `err`, and
 //!   `notice` `shown` or `not_shown`, but no `turn_id`; `waits_for_sign_in`
-//!   with `turn_id`, when fx holds the prompt for a sign-in after a failed
+//!   with `turn_id`, when junket holds the prompt for a sign-in after a failed
 //!   credential or a failed or cancelled provider or team preparation; or
 //!   `resumed` with `turn_id` and `trigger`: `auth_completion` after a
 //!   sign-in, `submit` when Enter found the credential current, or `retry`
@@ -278,9 +278,9 @@
 //!   `status` (`unavailable`) and `reason` (`lock_busy`) in place of `grants`,
 //!   and no `permission_grant`.
 //! - `auto_reviews`: the auto-mode safety reviews this session. `reviews`
-//!   counts the reviews fx made or tried, `outcomes` {`clear`, `caution`,
+//!   counts the reviews junket made or tried, `outcomes` {`clear`, `caution`,
 //!   `unavailable`, `held`, `error`} splits them, and `reused` counts the
-//!   holds fx reused from an earlier review in the same turn without a new
+//!   holds junket reused from an earlier review in the same turn without a new
 //!   one; `held_retained`, `held_complete`, `recent_retained`,
 //!   `recent_complete`. Then a `held_auto_review` for each of the newest 32
 //!   reviews that did not clear, which cleared reviews never push out, and an
@@ -298,7 +298,7 @@
 //!   recorded even when `JUNKET_TRACE` is off.
 //! - `git`: the workspace's git state, read through safe git within 3
 //!   seconds in all. A crash report writes only {`status`: `skipped`, `reason`:
-//!   `crash_report`} and runs no git. `refused`, why fx won't run git here; or `error`:
+//!   `crash_report`} and runs no git. `refused`, why junket won't run git here; or `error`:
 //!   `timeout` when the 3 seconds passed (with `timeout_ms`), `signal` when
 //!   a signal ended a git command (with `signal`, its number), or why git
 //!   could not run. With `timeout` or `signal`, `unfinished` maps each field
@@ -312,17 +312,17 @@
 //!   lines), `commits` (the last 5, one line each), `staged` and `unstaged`
 //!   (`git diff --stat`, at most 30 lines each). A list that was cut has
 //!   `<name>_lines_omitted`.
-//! - `settings`: what the settings files and `FX_*` variables set, as
-//!   `fx config list --show-origin` prints it. `set`, `omitted` past the
-//!   first 200, `unknown_keys`; or `unreadable`, the file fx could not parse,
+//! - `settings`: what the settings files and `JUNKET_*` variables set, as
+//!   `junket config list --show-origin` prints it. `set`, `omitted` past the
+//!   first 200, `unknown_keys`; or `unreadable`, the file junket could not parse,
 //!   with `reason`; or `error`. Then a `setting` per setting, lowest
-//!   precedence first: `key`, `value` (masked, as `fx config list` prints
+//!   precedence first: `key`, `value` (masked, as `junket config list` prints
 //!   it), `origin` (`global`, `workspace`, `project`, `env`, or `default`),
 //!   `file` or `variable`, and `workspace` for a workspace override. Then an
-//!   `unknown_setting` per key fx does not know: `key`, `file`.
+//!   `unknown_setting` per key junket does not know: `key`, `file`.
 //! - `skills`: `found`, `omitted` past the first 400, `load_problems`. Then
-//!   a `skill` per skill fx found: `name` (masked), `source`; then a
-//!   `skill_problem` per skill or skills folder fx could not load: `scope`
+//!   a `skill` per skill junket found: `name` (masked), `source`; then a
+//!   `skill_problem` per skill or skills folder junket could not load: `scope`
 //!   (`candidate` or `root`), `path` (masked), `source`, `cause`
 //!   (`invalid_metadata`, `linked_candidate_unavailable`, `unreadable`, or
 //!   `oversized`), and for invalid metadata `metadata`, what is wrong with it.
@@ -331,7 +331,7 @@
 //! - `runtime_context`: `term`, `term_program`, `lang` (each left out when
 //!   unset), `tmux`, `cmux`, `mcp_servers`; then an `mcp_server` per server:
 //!   `name`, `state`, `transport`, `tools`, `signed_in`, `needs_login`,
-//!   `error` (masked). A crash report does not wait for fx to read the saved
+//!   `error` (masked). A crash report does not wait for junket to read the saved
 //!   MCP logins, so before it has, `signed_in` is false for every server; the
 //!   `mcp_server` problems read the statuses the same way.
 //! - `mcp_sign_ins`: `retained`, `dropped`, and `capacity`: how MCP sign-ins
@@ -343,14 +343,14 @@
 //!   `login_refused`, `refresh_refused`, `more_scopes`), why a sign-in ended
 //!   without a token (`discovery`, `registration`, `response`, `mismatch`,
 //!   `redemption`, `cancelled`, `refused`, `insecure_endpoint`,
-//!   `internal_endpoint`, or `metadata_not_json`), or what fx itself did
+//!   `internal_endpoint`, or `metadata_not_json`), or what junket itself did
 //!   (`browser_timeout`, `signed_out`, `config_changed`, `store_unreadable`,
 //!   or `store_write_failed`). These are recorded even when `JUNKET_TRACE` is
 //!   off, and hold no text a server sent.
-//! - `shell`: how fx starts the agent's shell commands in the user's own
+//! - `shell`: how junket starts the agent's shell commands in the user's own
 //!   environment, and what the user's startup files change in them.
 //!   `login_shell`, the configured login shell, left out when unknown;
-//!   `runs`, the shell fx runs them with, which differs when fx does not
+//!   `runs`, the shell junket runs them with, which differs when junket does not
 //!   support the login shell; `start`, how a command starts: `snapshot_replay`
 //!   (restored from the snapshot of the startup files' aliases and
 //!   functions), `recapture` (the next command captures the startup files
@@ -371,7 +371,7 @@
 //!   `text` (masked, with the pieces of a secret that a wrap splits also
 //!   masked; all `[redacted]` past 1024 distinct secrets, and from the first
 //!   row that finds the piece compare budget spent onward)}; `shadow_grid` is
-//!   left out when fx has none.
+//!   left out when junket has none.
 //! - `renderer_events`: `retained`, `capacity`, `overwritten_before`; then a
 //!   `renderer_event` per event: `at`, `sequence`, `kind`, `detail` (masked),
 //!   `truncated`. These are internal rendering decisions, not what the
@@ -381,9 +381,9 @@
 //!   `assistant`, `assistant_table`, `assistant_code_block`,
 //!   `assistant_thematic_rule`, or `semantic_notice`), and `text` (masked),
 //!   with ANSI escapes, blank lines, and banner lines removed. A command output
-//!   entry's rows are masked with the values of the output lines that fx keeps
+//!   entry's rows are masked with the values of the output lines that junket keeps
 //!   for it, so a piece of a secret that a wrap split is masked. They read
-//!   `[redacted]` when fx no longer keeps the line, when it holds more than 1024
+//!   `[redacted]` when junket no longer keeps the line, when it holds more than 1024
 //!   distinct secrets, or when the piece compare budget is spent while they are
 //!   masked.
 //! - `trace_log`, only when a debug trace log is set and not empty: `path`
@@ -979,7 +979,7 @@ fn writeHeader(r: *Records, fx_version: []const u8, now_ms: i64) !void {
 }
 
 /// The `fatal_error` record: the name of the error that ended the session and
-/// the same plain words fx shows for it.
+/// the same plain words junket shows for it.
 fn writeFatalError(r: *Records, err: anyerror) !void {
     var words: [128]u8 = undefined;
     try r.writeRecord("fatal_error", .{
@@ -2072,7 +2072,7 @@ fn subagentIdSeenBefore(calls: []const diagnostics.ToolCallMetric, subagent_id: 
 }
 
 noinline fn writeNetworkCallFields(r: *Records, call: *const diagnostics.NetworkCall) !void {
-    // Gateway text comes from outside fx, so it is masked like tool output.
+    // Gateway text comes from outside junket, so it is masked like tool output.
     try r.writeFields(.{
         .at = timeMs(call.started_at_ms),
         .model = call.model(),
@@ -2913,7 +2913,7 @@ fn writeSettingsFrom(r: *Records, paths: config_runtime.Paths, workspace_root: [
     try writeSettingRecords(r, loaded.entries.items, loaded.unknown, workspace_root);
 }
 
-/// The settings in `fx config list --show-origin` order, each value as that
+/// The settings in `junket config list --show-origin` order, each value as that
 /// command prints it.
 fn writeSettingRecords(
     r: *Records,
@@ -3042,7 +3042,7 @@ fn writeMcpSignIns(r: *Records, app: anytype) !void {
 /// How a `user` profile shell command starts, by the snapshot's state.
 const ShellStart = enum { snapshot_replay, recapture, full_startup, capturing, not_started };
 
-/// The `shell` record: how fx starts the agent's shell commands and what the
+/// The `shell` record: how junket starts the agent's shell commands and what the
 /// user's startup files change in them, so a report can tell a shell setup
 /// from a bug.
 fn writeShell(r: *Records, view: *const shell_snapshot.TraceView, configured: ?[]const u8) !void {
@@ -3270,12 +3270,12 @@ const PieceMasking = struct {
     }
 };
 
-/// The command output lines of each entry id, in the order fx shows them. See
+/// The command output lines of each entry id, in the order junket shows them. See
 /// `commandLines`.
 const CommandLines = std.array_hash_map.Auto(u32, std.ArrayList([]const u8));
 
 /// The command output lines of the shown and folded blocks, by entry id. A
-/// command output entry holds only the rows fx wrapped its line into, so a
+/// command output entry holds only the rows junket wrapped its line into, so a
 /// secret that a wrap split is whole only in its line, and masking reads the
 /// lines from here. An entry can show more than one line.
 fn commandLines(arena: std.mem.Allocator, notebook: anytype) !CommandLines {
@@ -3415,11 +3415,11 @@ fn entryText(arena: std.mem.Allocator, entry: anytype) ![]const u8 {
     };
 }
 
-/// The body of a command output entry, whose `rows` are the lines fx wrapped
+/// The body of a command output entry, whose `rows` are the lines junket wrapped
 /// its output line into. The entry's own lines give the values that mask its
 /// rows, because a wrap can split a secret across rows and a line is the one
 /// place it is whole. Those lines also go into `secrets`, since the visible rows
-/// need every value. The entry reads `[redacted]` when fx no longer keeps its
+/// need every value. The entry reads `[redacted]` when junket no longer keeps its
 /// line, when the line holds more than `max_values` distinct secrets, or when
 /// the compare budget runs out while its rows are masked: its rows could hold a
 /// piece that no mask recognizes.
@@ -3670,7 +3670,7 @@ pub const SavedCrashReport = struct {
 };
 
 /// Saves the crash report to `~/.junket/diagnostics/last-crash.jsonl`. The file holds
-/// the same private data as a `/trace` report, and fx overwrites it on each crash.
+/// the same private data as a `/trace` report, and junket overwrites it on each crash.
 /// A failed write is logged to the debug trace and returned as its error, so the
 /// caller can tell the person. A report too long for `/trace` to read is cut
 /// first, by `capCrashReportBytes`.
@@ -5060,7 +5060,7 @@ test "trace command output entry keeps its rows and masks the pieces of a wrappe
     const token = "ghp_" ++ text_utils.repeat("A", 40);
     var command_lines: CommandLines = .empty;
     try putCommandLine(arena_state.allocator(), &command_lines, 5, token);
-    // The entry holds only the rows that fx wrapped the line into.
+    // The entry holds only the rows that junket wrapped the line into.
     var entries = [_]TestTranscriptEntry{.{ .raw_bytes = .{
         .id = 5,
         .created_at_ms = 1_700_000_000_000,
@@ -5105,7 +5105,7 @@ test "trace command output entry with empty bytes writes no record and collects 
     const token = "ghp_" ++ text_utils.repeat("A", 40);
     var command_lines: CommandLines = .empty;
     try putCommandLine(arena_state.allocator(), &command_lines, 10, token);
-    // fx shows nothing for this entry, so its line is not output and not read.
+    // junket shows nothing for this entry, so its line is not output and not read.
     var entries = [_]TestTranscriptEntry{.{ .raw_bytes = .{
         .id = 10,
         .created_at_ms = 1_700_000_000_000,
@@ -7521,7 +7521,7 @@ test "trace last shutdown reads a report or says why it cannot" {
         .{ .contents = "[1,2]", .status = "unreadable" },
         .{ .contents = "\"text\"", .status = "unreadable" },
         .{ .contents = "{\"total_ms\":\"slow\",\"recorded_at_ms\":null,\"stages\":{\"name\":1}}", .status = "recorded" },
-        // A time past year 9999 is left out instead of stopping fx.
+        // A time past year 9999 is left out instead of stopping junket.
         .{ .contents = "{\"recorded_at_ms\":9000000000000000000}", .status = "recorded" },
         .{ .contents = "{\"recorded_at_ms\":-9000000000000000000}", .status = "recorded" },
     };

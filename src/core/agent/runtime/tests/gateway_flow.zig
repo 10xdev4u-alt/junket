@@ -3731,7 +3731,7 @@ test "a GPT-6 request sent again without its effort updates that fails again is 
     try expectRefusalEndedTurn(&hooks);
 }
 
-test "a GPT-6 session saved with bound turns kept after fx's summary writes a new summary first, then runs at the asked effort with no summarized update (D106)" {
+test "a GPT-6 session saved with bound turns kept after junket's summary writes a new summary first, then runs at the asked effort with no summarized update (D106)" {
     const alloc = std.testing.allocator;
     const model = "openai/gpt-6.1-sol";
     const effort = types.ReasoningEffort.literal;
@@ -3743,7 +3743,7 @@ test "a GPT-6 session saved with bound turns kept after fx's summary writes a ne
     defer hooks.deinit();
     hooks.available_capability_overrides = &overrides;
     hooks.capability_overrides = &overrides;
-    // What an older fx saved: its own summary, then two raw turns it kept
+    // What an older junket saved: its own summary, then two raw turns it kept
     // whose reasoning GPT-6 binds. The first started the session at high;
     // the second asked for xhigh with an update.
     const replay: types.ProviderReplay = .{ .source = .{ .provider = .gateway, .model = model }, .parts_json = "[]" };
@@ -3771,7 +3771,7 @@ test "a GPT-6 session saved with bound turns kept after fx's summary writes a ne
 
     try runFakePrompt(&gateway, &hooks, config, job);
 
-    // The kept turns hold no tool step, so fx's new summary of them is their
+    // The kept turns hold no tool step, so junket's new summary of them is their
     // exact text and needs no model call. The one request starts with it and
     // sends no kept turn raw.
     try std.testing.expectEqual(@as(usize, 1), gateway.request_bodies.items.len);
@@ -3787,7 +3787,7 @@ test "a GPT-6 session saved with bound turns kept after fx's summary writes a ne
     try expectSavedEffort(&hooks, "low", null);
 }
 
-test "steering while the hooks before a refold run keeps the refold, so the steered request starts with fx's new summary" {
+test "steering while the hooks before a refold run keeps the refold, so the steered request starts with junket's new summary" {
     const alloc = std.testing.allocator;
     const model = "openai/gpt-6.1-sol";
     const overrides = [_]ModelCapabilityOverride{.{ .model = model, .capabilities = .{ .context_window = 400_000, .reasoning_efforts = .fromSlice(&gpt6_efforts) } }};
@@ -3810,7 +3810,7 @@ test "steering while the hooks before a refold run keeps the refold, so the stee
     var fixture = PromptFixture{};
     hooks.immediate_steering_messages = &steering;
     hooks.immediate_steering_cancel_flag = &fixture.cancel_flag;
-    // An older fx's summary, then a raw turn it kept whose reasoning GPT-6
+    // An older junket's summary, then a raw turn it kept whose reasoning GPT-6
     // binds, so the turn writes a new summary before its first request.
     const replay: types.ProviderReplay = .{ .source = .{ .provider = .gateway, .model = model }, .parts_json = "[]" };
     var history = [_]HistoryTurn{
@@ -4224,7 +4224,7 @@ test "a GPT-6 turn whose first request compacts decides its effort again against
     try runFakePrompt(&gateway, &hooks, config, job);
 
     try std.testing.expectEqual(@as(usize, 2), gateway.request_bodies.items.len);
-    // fx's summary took both turns and starts a new prefix, so the turn's
+    // junket's summary took both turns and starts a new prefix, so the turn's
     // own effort is the anchor and it sends no update. Deciding before the
     // compaction gave the anchor high and an update to medium.
     try expectBodyContains(&gateway, 1, "recent answer");
@@ -4762,7 +4762,7 @@ test "a turn's compaction renews a rejected login once and the turn sends the re
         modes: []const runtime_deps.CredentialRefreshMode,
     };
     const cases = [_]Case{
-        // Another fx process renewed the login: the stored one is sent.
+        // Another junket process renewed the login: the stored one is sent.
         .{ .tokens = &.{ "token-before", "token-after" }, .modes = &.{ .if_needed, .reload } },
         // The store still holds the rejected token: one forced refresh.
         .{ .tokens = &.{ "token-before", "token-before", "token-after" }, .modes = &.{ .if_needed, .reload, .force } },
@@ -5149,7 +5149,7 @@ test "a cancel during the compaction's follow-up keeps the compaction and the ca
     job.prompt = @constCast("FOLLOW_UP_CANCELLED_PROMPT");
     job.model = @constCast(model);
     job.history = &history;
-    // The first notes skip turn 1, so fx asks a follow-up for it, and the
+    // The first notes skip turn 1, so junket asks a follow-up for it, and the
     // person cancels while that request waits.
     const completions = [_]FakeCompletion{
         .{ .content = "Facts:\nF1 (T1): the build ran" },
@@ -5173,7 +5173,7 @@ test "a cancel during the compaction's follow-up keeps the compaction and the ca
 }
 
 /// A turn whose first request compacts a history with one tool call, so the
-/// notes cover work and fx asks one follow-up, which the person cancels.
+/// notes cover work and junket asks one follow-up, which the person cancels.
 const FollowUpCancel = struct {
     output: []const u8 = "FOLLOW_UP_BUILD_OUTPUT\n" ++ text_utils.repeat("b", 150_000),
     calls: [1]ToolCall = .{toolCall("build-1", "shell", "{\"command\":\"make\"}")},
@@ -5616,7 +5616,7 @@ test "a cancel that a resend's build sees keeps the reply text an attempt wrote 
     }
 }
 
-/// The request a previous fx left unfinished, after it wrote `assistant` and
+/// The request a previous junket left unfinished, after it wrote `assistant` and
 /// with the tool evidence `tool_state`.
 fn resumedCheckpoint(job: QueuedPrompt, assistant: []const u8, tool_state: session_codec.RecoveryToolState) session_codec.RecoveryCheckpoint {
     return .{
@@ -5657,7 +5657,7 @@ test "a resumed request that asks before it resends saves the text its earlier r
 
     try runFakePrompt(&gateway, &hooks, fixture.config(), job);
 
-    // fx saves the turn with the question before it asks, so a crash while
+    // junket saves the turn with the question before it asks, so a crash while
     // the question waits resumes from that save, which keeps the text.
     try std.testing.expectEqual(@as(usize, 0), gateway.request_bodies.items.len);
     try std.testing.expect(hooks.recovery_checkpoints.items.len > 0);
@@ -6091,7 +6091,7 @@ fn expectSteeredAfterEarlierText(hooks: *const FakeAgentRuntimeDeps, gateway: *c
     try std.testing.expectEqualStrings("STEERED_DONE", hooks.finish_assistant_text.?);
 }
 
-/// The record a request leaves while its first try is on the wire, as fx
+/// The record a request leaves while its first try is on the wire, as junket
 /// dies, so a resume sends it as its second try.
 fn recordOnTheWire() recovery.Record {
     var state: recovery.State = .{};
@@ -6747,7 +6747,7 @@ test "a turn whose step a compaction summarized hands the session its whole turn
         try runFakePrompt(&gateway, &hooks, config, job);
         errdefer std.debug.print("ending {s}\n", .{ending.name});
         const turn = hooks.history_turns.items[hooks.history_turns.items.len - 1].assistant;
-        // fx's history goes on from the cut; the log gets the step it summarized.
+        // junket's history goes on from the cut; the log gets the step it summarized.
         try std.testing.expectEqual(@as(usize, 0), turn.execution.tool_steps.len);
         const whole = turn.saved_execution orelse return error.TestExpectedSavedExecution;
         try std.testing.expectEqual(@as(usize, 1), whole.tool_steps.len);
@@ -6896,7 +6896,7 @@ test "a named skill's text stays in the turn once after an in-turn compaction cu
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, gateway.request_bodies.items[0], "REQUESTED_SKILL_CONTENT"));
     try expectBodyContains(&gateway, 1, "\"toolChoice\":{\"type\":\"none\"}");
     try expectBodyContains(&gateway, 2, "compacted_conversation");
-    // The cut covered the note, so fx adds it again where the kept messages
+    // The cut covered the note, so junket adds it again where the kept messages
     // start: the turn's message carries the skill's text once more.
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, gateway.request_bodies.items[2], "REQUESTED_SKILL_CONTENT"));
     try expectBodyContains(&gateway, 2, "Use $requested-workflow.\\n\\nExplicitly invoked skill content for this query:");
@@ -7369,7 +7369,7 @@ test "processQueuedPrompt keeps an effort drop quiet when the Gateway catalog is
     const completions = [_]FakeCompletion{.{ .content = "Done" }};
     var gateway = FakeGateway.init(alloc, &completions);
     defer gateway.deinit();
-    // A slow first catalog load: the request went out with fx's own limits
+    // A slow first catalog load: the request went out with junket's own limits
     // after the bounded wait, and the catalog has not said what it lists.
     const overrides = [_]ModelCapabilityOverride{.{
         .model = "provider/no-live-controls",
@@ -8026,7 +8026,7 @@ test "processQueuedPrompt final summary counts submitted input once across Gatew
 }
 
 test "processQueuedPrompt enables Gateway automatic caching across model families and tool steps" {
-    // Anthropic models and OpenAI GPT-5.6 and later also get fx's two stable
+    // Anthropic models and OpenAI GPT-5.6 and later also get junket's two stable
     // markers, each in its provider's syntax, on the last repo-independent
     // instruction and on the last stable instruction
     // (tests/tla/prompt_context/PromptCache.tla). The turn context after
@@ -8438,7 +8438,7 @@ fn savedModelCalls(hooks: *const FakeAgentRuntimeDeps) []const types.ModelCallRe
     };
 }
 
-/// A resume shows each call as fx showed it live: the same records, each
+/// A resume shows each call as junket showed it live: the same records, each
 /// failed one with the same next try, and the same try that recovered.
 fn expectReplayMatchesLive(hooks: *const FakeAgentRuntimeDeps) !void {
     const live = hooks.model_calls.items;
@@ -8507,7 +8507,7 @@ test "processQueuedPrompt keeps the block junket stops resending as an error, an
     defer hooks.deinit();
     var fixture = PromptFixture{};
     var continue_flag: std.atomic.Value(bool) = .init(false);
-    // Esc when fx asks the user to rephrase.
+    // Esc when junket asks the user to rephrase.
     hooks.cancel_on_need_user = &fixture.cancel_flag;
     var config = fixture.config();
     config.recovery_continue_flag = &continue_flag;
@@ -8527,7 +8527,7 @@ test "processQueuedPrompt keeps the block junket stops resending as an error, an
 test "processQueuedPrompt counts a resumed request's tries from the try that was cut off" {
     const alloc = std.testing.allocator;
     // The record a request leaves while its first try is on the wire, as
-    // fx dies.
+    // junket dies.
     var first: recovery.State = .{};
     const on_the_wire = recovery.step(&first, .{ .start = .{} }, 1_000).save.?;
     var gateway = FakeGateway.init(alloc, &.{
@@ -8573,7 +8573,7 @@ test "processQueuedPrompt keeps the retry of a failed call whose resend is cance
     try expectReplayMatchesLive(&hooks);
 }
 
-test "processQueuedPrompt saves fx's own retry in the write before it goes out, and shows the failed call after that write" {
+test "processQueuedPrompt saves junket's own retry in the write before it goes out, and shows the failed call after that write" {
     const alloc = std.testing.allocator;
     var gateway = FakeGateway.init(alloc, &.{
         .{ .status = .service_unavailable, .retry_after_seconds = 1 },
@@ -8613,7 +8613,7 @@ test "processQueuedPrompt shows a compaction asked for during a retry's wait aft
     defer alloc.free(result_dir);
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // A /compact arrives while fx waits to send the request again.
+    // A /compact arrives while junket waits to send the request again.
     hooks.compact_on_retrying = true;
     var fixture = PromptFixture{};
     var config = fixture.config();
@@ -8649,7 +8649,7 @@ test "processQueuedPrompt shows a failed call as an error when Esc ends the comp
     defer alloc.free(result_dir);
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // A /compact arrives while fx waits to send the request again.
+    // A /compact arrives while junket waits to send the request again.
     hooks.compact_on_retrying = true;
     var fixture = PromptFixture{};
     var config = fixture.config();
@@ -8704,7 +8704,7 @@ test "processQueuedPrompt shows a blocked reply that kept its text under that te
     defer hooks.deinit();
     var fixture = PromptFixture{};
     var continue_flag: std.atomic.Value(bool) = .init(false);
-    // Esc when fx asks the user to rephrase.
+    // Esc when junket asks the user to rephrase.
     hooks.cancel_on_need_user = &fixture.cancel_flag;
     var config = fixture.config();
     config.recovery_continue_flag = &continue_flag;
@@ -8743,7 +8743,7 @@ test "processQueuedPrompt shows a failed call as an error when Esc ends the wait
 
     try runFakePrompt(&gateway, &hooks, fixture.config(), fixture.job());
 
-    // fx never sent try 2, so the row names no try, live and after a resume.
+    // junket never sent try 2, so the row names no try, live and after a resume.
     try std.testing.expectEqual(@as(usize, 1), gateway.request_models.items.len);
     const live = hooks.model_calls.items;
     try std.testing.expectEqual(@as(usize, 1), live.len);
@@ -8766,7 +8766,7 @@ test "processQueuedPrompt shows a failure junket compacts and sends again inside
     turns.init();
     var job = fixture.job();
     job.history = &turns.history;
-    // fx retries the 503 as try 2; try 2 is too long, so fx compacts, in
+    // junket retries the 503 as try 2; try 2 is too long, so junket compacts, in
     // two notes requests, and sends it again inside try 2, which answers.
     var gateway = FakeGateway.init(alloc, &.{
         .{ .status = .service_unavailable, .retry_after_seconds = 1 },
@@ -9585,7 +9585,7 @@ test "processQueuedPrompt runs the resend's tool call after a provider error lef
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
 }
 
-/// A provider-run tool that does not only read, so fx cannot tell whether
+/// A provider-run tool that does not only read, so junket cannot tell whether
 /// a failed attempt that started it ran it.
 const provider_publish_tool = blk: {
     var spec = builtin_tools.web_search;
@@ -9604,7 +9604,7 @@ fn expectNoModuleWait(hooks: *const FakeAgentRuntimeDeps) !void {
     }
 }
 
-/// Some text fx showed contains `needle`.
+/// Some text junket showed contains `needle`.
 fn expectShownText(hooks: *const FakeAgentRuntimeDeps, needle: []const u8) !void {
     for (hooks.texts.items) |text| {
         if (std.mem.find(u8, text, needle) != null) return;
@@ -10589,7 +10589,7 @@ test "processQueuedPrompt recovers without Fast before an unexplained error fini
 
     try runFastPrompt(&gateway, &hooks);
 
-    // Three sends with Fast fail; the module drops Fast, so fx does not stop
+    // Three sends with Fast fail; the module drops Fast, so junket does not stop
     // the request, and the fourth send succeeds without Fast.
     try std.testing.expectEqual(@as(usize, 4), gateway.request_models.items.len);
     for (0..3) |index| try expectBodyContains(&gateway, index, fast_body);
@@ -11725,7 +11725,7 @@ test "processQueuedPrompt replaces scheduled retry after provider pre-admission 
         runFakePrompt(&gateway, &hooks, config, fixture.job()),
     );
 
-    // fx's terminal status replaces the module's retrying line.
+    // junket's terminal status replaces the module's retrying line.
     try std.testing.expectEqual(@as(usize, 1), gateway.admitted_requests);
     try std.testing.expectEqual(@as(usize, 2), gateway.request_models.items.len);
     try std.testing.expectEqual(@as(usize, 3), hooks.route_recovery_statuses.items.len);
@@ -12522,7 +12522,7 @@ fn httpErrorCount(hooks: *const FakeAgentRuntimeDeps) usize {
     return count;
 }
 
-/// The provider's reason, shown once in the transcript while fx waited, and
+/// The provider's reason, shown once in the transcript while junket waited, and
 /// never as the HTTP error that ends a turn.
 fn expectWaitingReason(hooks: *const FakeAgentRuntimeDeps, reason: []const u8) !void {
     try std.testing.expectEqual(@as(usize, 1), hooks.system_notices.items.len);
@@ -12713,7 +12713,7 @@ test "processQueuedPrompt saves the turn a retry left open as failed when the ac
 }
 
 /// Runs one prompt on a host whose session log takes the turn as it goes,
-/// as the TUI and fx ask do, and that can ask the user when
+/// as the TUI and junket ask do, and that can ask the user when
 /// `can_ask` is set.
 fn runSavedTurnFailure(hooks: *FakeAgentRuntimeDeps, completions: []const FakeCompletion, can_ask: bool) !void {
     var gateway = FakeGateway.init(hooks.alloc, completions);
@@ -12812,7 +12812,7 @@ test "processQueuedPrompt saves no failed turn for an image turn on a host witho
     defer hooks.deinit();
     // An ACP or libfx host keeps no session log turns, so the orchestrator saves
     // no failed turn when the turn ends before any request. A host that opened
-    // a turn for the image ends it itself, as native fx acp does.
+    // a turn for the image ends it itself, as native junket acp does.
     hooks.enable_session_log = false;
     hooks.enable_prompt_image_save = true;
     hooks.default_model_capabilities.image_input_support = .unknown;
@@ -12856,7 +12856,7 @@ test "processQueuedPrompt does not save a failed turn again when a session write
     var fixture = PromptFixture{};
 
     // The prompt is on disk before the checkpoint write fails, so the turn
-    // is saved. The write error is a session write failure, so fx must not
+    // is saved. The write error is a session write failure, so junket must not
     // try a second write to end the turn as failed.
     try std.testing.expectError(
         error.SessionPersistenceUncertain,
@@ -12974,7 +12974,7 @@ const ClosingPrompt = struct {
     gateway: *FakeGateway,
     hooks: *FakeAgentRuntimeDeps,
     fixture: PromptFixture = .{},
-    /// Signs in with fx login, whose refused token a refresh replaces.
+    /// Signs in with junket login, whose refused token a refresh replaces.
     fx_login: bool = false,
     done: std.atomic.Value(bool) = .init(false),
     failure: ?anyerror = null,
@@ -13113,7 +13113,7 @@ test "a closed window holds the request a refreshed sign-in sends again, which n
     defer hooks.deinit();
     hooks.enable_session_log = true;
     hooks.enable_recovery_record = true;
-    // Another fx process stored a new token, so the request is sent again
+    // Another junket process stored a new token, so the request is sent again
     // with it.
     hooks.credential_refresh_tokens = &.{ "read-before-401", "stored-by-other-fx", "must-not-use" };
     var prompt = ClosingPrompt{ .gateway = &gateway, .hooks = &hooks, .fx_login = true };
@@ -13208,7 +13208,7 @@ test "processQueuedPrompt waits for a sign-in after an expired login and resends
     try std.testing.expectEqualStrings("token-before", rejected[2].?);
     try std.testing.expectEqualStrings("token-before", gateway.request_api_keys.items[0]);
     try std.testing.expectEqualStrings("token-after", gateway.request_api_keys.items[1]);
-    // The gateway's reason shows once while fx waits for the sign-in.
+    // The gateway's reason shows once while junket waits for the sign-in.
     try std.testing.expectEqual(@as(usize, 1), hooks.system_notices.items.len);
     try std.testing.expect(std.mem.find(u8, hooks.system_notices.items[0], "token expired") != null);
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
@@ -13237,7 +13237,7 @@ test "processQueuedPrompt resends a login the gateway refuses after a refresh th
     defer gateway.deinit();
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // Each 401's reload finds the refused token still stored, so fx forces
+    // Each 401's reload finds the refused token still stored, so junket forces
     // a refresh, and the refresh works.
     hooks.credential_refresh_tokens = &.{ "token-before", "token-before", "token-after", "token-after", "token-after", "token-after", "token-after" };
     var fixture = PromptFixture{};
@@ -13280,7 +13280,7 @@ test "processQueuedPrompt sends a refused request again with the team a reload r
     defer gateway.deinit();
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // The 401's reload finds the refused token still stored, so fx forces a
+    // The 401's reload finds the refused token still stored, so junket forces a
     // refresh, which keeps the team.
     hooks.credential_refresh_tokens = &.{ "token-before", "token-before", "token-after", "token-team-b" };
     hooks.credential_refresh_teams = &.{ null, null, "team_a", "team_b" };
@@ -13304,7 +13304,7 @@ test "processQueuedPrompt sends a refused request again with the team a reload r
     try std.testing.expectEqualStrings("team_a", gateway.request_teams.items[1].?);
     try std.testing.expectEqualStrings("team_b", gateway.request_teams.items[2].?);
     try std.testing.expectEqualStrings("token-team-b", gateway.request_api_keys.items[2]);
-    // With the reason, the wait named the team fx sent and how to change it.
+    // With the reason, the wait named the team junket sent and how to change it.
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expect(std.mem.find(u8, hooks.system_notices.items[0], "not allowed for this team") != null);
     try std.testing.expectEqualStrings(
@@ -13437,7 +13437,7 @@ test "processQueuedPrompt sends each of many refused resends with the team its r
     const rounds = 100;
     const refused = "{\"error\":{\"message\":\"not allowed for this team\"}}";
     // Each round is a send and its replay, both refused. The 401's reload
-    // finds the refused token still stored, so fx forces a refresh, which
+    // finds the refused token still stored, so junket forces a refresh, which
     // keeps the team. Every reload before a resend returns one of three
     // teams, or none, so the team changes on most resends and stays on some.
     var completions: [2 * rounds + 1]FakeCompletion = undefined;
@@ -13497,7 +13497,7 @@ test "processQueuedPrompt replays a 401 with the team its forced refresh returns
     defer gateway.deinit();
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // The 401's reload finds the refused token still stored, so fx forces a
+    // The 401's reload finds the refused token still stored, so junket forces a
     // refresh, which returns the login on another team.
     hooks.credential_refresh_tokens = &.{ "token-before", "token-before", "token-team-b" };
     hooks.credential_refresh_teams = &.{ null, null, "team_b" };
@@ -13530,7 +13530,7 @@ test "processQueuedPrompt waiting for a sign-in resends with the login another j
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
     // The refused token is stored and its refresh is refused. Nobody signs in
-    // here; another fx process has saved a new login.
+    // here; another junket process has saved a new login.
     hooks.credential_refresh_tokens = &.{ "token-before", "token-before", "token-after" };
     hooks.credential_refresh_fail_force = true;
     hooks.credential_stored_token = "token-after";
@@ -13611,7 +13611,7 @@ test "processQueuedPrompt waits for a sign-in on a subscription 401 after a refr
 
         try runFakePrompt(&gateway, &hooks, config, job);
 
-        // Only an fx login on AI Gateway retries a refused login; a
+        // Only a junket login on AI Gateway retries a refused login; a
         // subscription signs in again, as before, and shows no provider
         // error while it waits.
         try std.testing.expectEqual(@as(usize, 3), gateway.request_models.items.len);
@@ -13911,7 +13911,7 @@ test "processQueuedPrompt waits for the user when a request is still too long af
 
     try runFakePrompt(&gateway, &hooks, config, job);
 
-    // fx compacts once on its own and sends no extra request before asking.
+    // junket compacts once on its own and sends no extra request before asking.
     try std.testing.expectEqual(@as(usize, 3), gateway.request_bodies.items.len);
     try std.testing.expectEqualStrings(
         "Still too long after compacting · press Esc and shorten your message",
@@ -14547,7 +14547,7 @@ test "the next turn extends the request that carried review mode's message" {
     try expectNextTurnExtendsBoundaryRequest(.{ .review = true }, &completions, 1, review_prompt);
 }
 
-test "review mode's message is saved as fx's own steering, not dropped and not the user's words" {
+test "review mode's message is saved as junket's own steering, not dropped and not the user's words" {
     const alloc = std.testing.allocator;
     const calls = [_]ToolCall{toolCall("call_1", "write_file", "{\"path\":\"a\",\"content\":\"x\"}")};
     const completions = [_]FakeCompletion{
@@ -14807,7 +14807,7 @@ test "prose before a question ends its line as it does before any other tool" {
             if (std.mem.eql(u8, text, "\n")) count.* += 1;
         }
     }
-    // `fx ask` shows no question, so this break is what ends the prose there.
+    // `junket ask` shows no question, so this break is what ends the prose there.
     try std.testing.expect(line_breaks[2] > 0);
     try std.testing.expectEqual(line_breaks[2], line_breaks[0]);
     try std.testing.expectEqual(line_breaks[2], line_breaks[1]);
@@ -14908,7 +14908,7 @@ test "processQueuedPrompt asks the model to act after replies cut before any tex
 
     // Each empty cut reply gets a note alone, never the summary prompt after
     // silent tool steps, and the provider's default limit that ran out gives
-    // way to fx's own.
+    // way to junket's own.
     try std.testing.expectEqual(@as(usize, 5), gateway.request_bodies.items.len);
     try expectBodyNotContains(&gateway, 2, "\"maxOutputTokens\"");
     try expectBodyContains(&gateway, 3, "\"maxOutputTokens\":32768");
@@ -15046,7 +15046,7 @@ test "processQueuedPrompt replays a junket login 401 with the token another proc
     var gateway = FakeGateway.init(alloc, &completions);
     defer gateway.deinit();
     var hooks = FakeAgentRuntimeDeps.init(alloc);
-    // Another fx process refreshed the shared login after this one read it.
+    // Another junket process refreshed the shared login after this one read it.
     hooks.credential_refresh_tokens = &.{ "read-before-401", "stored-by-other-fx", "must-not-use" };
     defer hooks.deinit();
     var fixture = PromptFixture{};
@@ -15397,8 +15397,8 @@ test "processQueuedPrompt runs a cut reply's complete calls and tells the model 
         "junket ran its 2 complete tool calls, and the results are above. The call to edit_file after them was cut off, and junket did not run it.",
     });
     try expectBodyNotContains(&gateway, 1, "call_cut");
-    // fx sent no limit, so the provider's default ran out: the rest of the
-    // turn asks for fx's own.
+    // junket sent no limit, so the provider's default ran out: the rest of the
+    // turn asks for junket's own.
     try expectBodyNotContains(&gateway, 0, "\"maxOutputTokens\"");
     try expectBodyContains(&gateway, 1, "\"maxOutputTokens\":32768");
     try expectShownText(&hooks, "junket ran its 2 complete tool calls and asked the model to continue in smaller steps.");
@@ -15483,7 +15483,7 @@ test "processQueuedPrompt starts the cut count again after a step that was not c
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
 }
 
-test "processQueuedPrompt raises fx's own full-window bound once after a cut reply and keeps a model's own limit" {
+test "processQueuedPrompt raises junket's own full-window bound once after a cut reply and keeps a model's own limit" {
     const alloc = std.testing.allocator;
     const cases = [_]struct { window: u32, limit: u32, first: []const u8, later: []const u8 }{
         .{ .window = 1_048_576, .limit = 1_048_576, .first = "\"maxOutputTokens\":32768", .later = "\"maxOutputTokens\":65536" },
@@ -15541,7 +15541,7 @@ test "processQueuedPrompt joins an answer cut at its output limit with the reply
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
     try std.testing.expectEqual(@as(usize, 1), hooks.finalization_count);
     try std.testing.expectEqualStrings("Partial answer and the rest.", hooks.finish_assistant_text.?);
-    // The saved turn holds the answer once: the part and fx's note leave it.
+    // The saved turn holds the answer once: the part and junket's note leave it.
     try std.testing.expectEqual(@as(usize, 1), hooks.history_turns.items.len);
     try std.testing.expectEqual(@as(usize, 0), hooks.history_turns.items[0].assistant.execution.steering.len);
     try std.testing.expect(

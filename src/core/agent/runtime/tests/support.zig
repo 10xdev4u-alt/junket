@@ -767,7 +767,7 @@ pub const FakeAgentRuntimeDeps = struct {
     credential_refresh_error: ?anyerror = null,
     /// A forced refresh finds nothing, as when the refresh token is rejected.
     credential_refresh_fail_force: bool = false,
-    /// The login a `.stored` read finds, as another fx process saves one;
+    /// The login a `.stored` read finds, as another junket process saves one;
     /// those reads are counted here and nowhere else.
     credential_stored_token: ?[]const u8 = null,
     credential_stored_reads: usize = 0,
@@ -841,7 +841,7 @@ pub const FakeAgentRuntimeDeps = struct {
     /// How many texts the turn had shown when it last took steering.
     texts_at_steering_take: ?usize = null,
     /// Set as the turn next reads its runtime context, as a cancel that
-    /// comes while fx inspects the workspace does.
+    /// comes while junket inspects the workspace does.
     cancel_on_runtime_context: ?*std.atomic.Value(bool) = null,
     immediate_steering_messages: []const []const u8 = &.{},
     /// The steering that a second cancel brings, as a person who steers

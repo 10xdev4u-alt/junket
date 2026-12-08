@@ -1,17 +1,17 @@
-//! What fx does after a reply that stopped at its output limit.
+//! What junket does after a reply that stopped at its output limit.
 //!
-//! A tool call the provider finished before the cut is whole, so fx runs it;
+//! A tool call the provider finished before the cut is whole, so junket runs it;
 //! a call cut off mid-arguments never runs. A reply cut before any tool call
 //! keeps its text, and the model goes on from where it stopped; a reply cut
 //! before any text spent its limit thinking, and the model is asked to take a
-//! smaller step. Either way fx tells the model in the same turn what was cut,
+//! smaller step. Either way junket tells the model in the same turn what was cut,
 //! so it can go on without a person. The third cut reply in a row ends the
 //! turn as failed. Pure: no I/O, no clock, no allocation
 //! (`tests/tla/agent_runtime/OutputLimit.tla`).
 
 const std = @import("std");
 
-/// Notes fx sends after cut replies in a row. The next cut reply ends the turn
+/// Notes junket sends after cut replies in a row. The next cut reply ends the turn
 /// (`tests/tla/agent_runtime/OutputLimit.tla` EndsAfterThird).
 pub const max_notes_in_a_row: usize = 2;
 
@@ -19,7 +19,7 @@ pub const Reply = struct {
     /// Cut replies in a row before this one. A step that ends without a cut
     /// starts the count again.
     earlier_cuts: usize,
-    /// Tool calls the provider finished before the cut, with arguments fx can
+    /// Tool calls the provider finished before the cut, with arguments junket can
     /// read.
     complete_calls: usize,
     /// The complete calls pass the identity checks every finished reply's
@@ -30,9 +30,9 @@ pub const Reply = struct {
     /// The reply showed text before the cut.
     text: bool,
     /// A tool the provider runs itself, such as a web search, came back in the
-    /// reply, so fx cannot tell the model what did and did not run.
+    /// reply, so junket cannot tell the model what did and did not run.
     provider_executed: bool,
-    /// The step limit lets fx start another step.
+    /// The step limit lets junket start another step.
     step_left: bool,
 };
 

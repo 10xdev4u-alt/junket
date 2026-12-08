@@ -59,7 +59,7 @@ pub const ModelCaller = struct {
 
     /// The model's replies keep their reasoning only after the exact prefix
     /// they were written after, and its provider writes compaction blocks.
-    /// fx's own summary keeps no turn after it for such a model.
+    /// junket's own summary keeps no turn after it for such a model.
     pub fn bindsReasoning(self: ModelCaller) bool {
         return self.provider_compaction != null;
     }

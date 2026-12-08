@@ -1,5 +1,5 @@
-//! Puts each instance in its profile: the first in its launch profile, `fx
-//! --profile <name>` or fx's own `main`, and every later one in its own.
+//! Puts each instance in its profile: the first in its launch profile, `junket
+//! --profile <name>` or junket's own `main`, and every later one in its own.
 
 const std = @import("std");
 const profiles = @import("../profiles/profiles.zig");
@@ -242,9 +242,9 @@ test "a launch row shows the model and effort the instance would start with" {
     }
 
     try std.testing.expectEqualStrings("opus 4-7  high    custom", (try LaunchCompletion.alignedRow(arena, reviewer_row, widths)).?);
-    // A profile that sets nothing shows fx's model and effort.
+    // A profile that sets nothing shows junket's model and effort.
     try std.testing.expectEqualStrings("gpt-5     medium  all tools", (try LaunchCompletion.alignedRow(arena, main_row, widths)).?);
-    // An effort fx leaves at its default says so, as `/effort` does.
+    // An effort junket leaves at its default says so, as `/effort` does.
     const plain = try LaunchCompletion.rowOf(arena, main_entry, .{ .model = "openai/gpt-5" });
     try std.testing.expectEqualStrings("default", plain[1]);
 }
@@ -417,7 +417,7 @@ pub fn Runtime(comptime App: type) type {
                     @tagName(ignored.reason),
                 });
             }
-            // `tools=*` means every tool fx has; otherwise the names main kept.
+            // `tools=*` means every tool junket has; otherwise the names main kept.
             var names: std.ArrayList(u8) = .empty;
             defer names.deinit(app.alloc);
             if (agent.profile_tools) |set| {

@@ -866,7 +866,7 @@ pub fn activityKind(registry: tool_dispatch.Registry, tool_name: []const u8) typ
 }
 
 /// What a call does, as its rows show it. A toolbox run of a built-in tool
-/// does what the call fx runs for it does (`toolbox.shownBuiltinRun`), so a
+/// does what the call junket runs for it does (`toolbox.shownBuiltinRun`), so a
 /// question asked through toolbox is a question, as a direct one is.
 pub fn activityKindForCall(
     registry: tool_dispatch.Registry,
@@ -2064,7 +2064,7 @@ test "a check tells the transcript it found its command ended and keeps its own 
         );
         const terminal = capture.events.items[0].terminal;
         try std.testing.expectEqual(case.ended, terminal.check_found_command_ended);
-        // The status line Ctrl+O, ACP, and `fx ask` show is the same either way.
+        // The status line Ctrl+O, ACP, and `junket ask` show is the same either way.
         try std.testing.expectEqual(types.ToolOutcomeKind.completed, terminal.outcome.kind);
         try std.testing.expectEqualStrings("started shell", terminal.outcome.summary);
     }
@@ -2374,7 +2374,7 @@ test "a committed file change tells the transcript the file core resolved" {
     }, "/w/tsec/x.tse", &.{});
     const terminal = capture.events.items[0].terminal;
     try std.testing.expectEqualStrings("/w/tsec/x.tse", terminal.resolved_path.?);
-    // What Ctrl+O, ACP, and `fx ask` show of the call does not change.
+    // What Ctrl+O, ACP, and `junket ask` show of the call does not change.
     try std.testing.expect(terminal.result == null);
     try std.testing.expect(std.mem.startsWith(u8, terminal.outcome.summary, "started edit_file"));
 }
@@ -2891,7 +2891,7 @@ test "provisional toolbox labels read as what the call opens, runs, or searches"
         .{ .arguments_json = "{\"run\":\"read_file\",\"arguments\":{\"path\":\"notes.txt\",\"off", .label = "Reading", .value = "notes.txt", .tool_name = "read_file" },
         .{ .arguments_json = "{\"run\":\"read_file\",\"arguments\":{}}", .label = "Reading", .hidden = true },
         .{ .arguments_json = "{\"run\":\"mcp_fixture_echo\",\"arguments\":{\"te", .label = tooling_presentation.mcp_running_label, .value = "mcp_fixture_echo" },
-        // A name fx doesn't hold keeps toolbox's own row, which names it.
+        // A name junket doesn't hold keeps toolbox's own row, which names it.
         .{ .arguments_json = "{\"run\":\"no_such_tool\",\"argu", .label = "Running", .value = "no_such_tool" },
         .{ .arguments_json = "{\"search\":\"list files\"", .label = "Searching toolbox", .value = "list files" },
         .{ .arguments_json = "{\"open\":\"fixture\",\"res", .label = "Opening", .value = "fixture" },

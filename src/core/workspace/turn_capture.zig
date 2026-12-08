@@ -19,7 +19,7 @@
 //!
 //! A repository whose worktree root is `/`, the home folder, or an
 //! ancestor of it is never captured, so a home folder kept as a dotfiles
-//! repository never enters fx's store: a tool that reaches one captures
+//! repository never enters junket's store: a tool that reaches one captures
 //! nothing, and a session whose folder lies in one records its start and end
 //! as unavailable with reason `private_root`. The trace records each skip
 //! (`isPrivateRoot`).
@@ -45,7 +45,7 @@
 //!
 //! The host's cancel flag (`Context.cancel`) ends a capture early, recorded
 //! as unavailable with reason `cancelled`. It is set only by a cancel that
-//! stops the turn, such as Ctrl+C, an ACP cancel, an `fx ask` interrupt, or
+//! stops the turn, such as Ctrl+C, an ACP cancel, an `junket ask` interrupt, or
 //! a subagent run's cancel, never by a steer or a subagent's report that
 //! interrupts the model, so a follow-up sent during a capture leaves it
 //! running. Each capture runs as a `std.Io` task that the turn's thread
@@ -101,7 +101,7 @@ const cancel_poll_ms: i64 = 10;
 
 pub const Context = struct {
     session: *Session,
-    /// The home the session store uses; captures go under fx's folder in it,
+    /// The home the session store uses; captures go under junket's folder in it,
     /// `~/.junket` or `$JUNKET_HOME` (`profile_paths.rootDir`).
     home: []const u8,
     /// The folder the session works in; its repository is captured.
@@ -538,7 +538,7 @@ fn buildForkPlan(arena: Allocator, home: []const u8, source_id: []const u8, fork
 /// while the fork's log refers to them (D98): the source session's under the
 /// fork's id, and each copied subagent's under its copy's id. A failure is
 /// traced and the fork stands without those captures. Runs as a `std.Io`
-/// task, so a fork never waits on git or on a store lock another fx holds: each copy
+/// task, so a fork never waits on git or on a store lock another junket holds: each copy
 /// may take up to `deadline_ms`. The owner keeps it until `done`, or until
 /// its own teardown, then calls `finish`, which skips the copies not begun
 /// and waits for the one running. Only the plan is read on the caller's
@@ -883,7 +883,7 @@ var process_maintenance: Maintenance = .{};
 
 /// Ends the process's maintenance, if one runs: it has `exit_grace_ms` to
 /// finish, then is cancelled. Hosts call it once their turns have stopped,
-/// as the process ends: `fx ask`, the app, and the ACP server.
+/// as the process ends: `junket ask`, the app, and the ACP server.
 pub fn finishMaintenance() void {
     if (comptime !supported) return;
     process_maintenance.finish(exit_grace_ms);
@@ -2257,7 +2257,7 @@ test "a capture begun after the turn's cancel saves cancelled without capturing"
     const saved = t.session.captures.items[0].data;
     try std.testing.expect(std.mem.find(u8, saved, "\"reason\":\"cancelled\"") != null);
     try std.testing.expect(std.mem.find(u8, saved, "\"status\":\"unavailable\"") != null);
-    // Nothing reached fx's store.
+    // Nothing reached junket's store.
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

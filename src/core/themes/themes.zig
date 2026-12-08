@@ -1,4 +1,4 @@
-//! The themes fx can show and the one way to load them. Outside code
+//! The themes junket can show and the one way to load them. Outside code
 //! imports only this file.
 
 const std = @import("std");
@@ -32,13 +32,13 @@ pub fn scanIn(gpa: std.mem.Allocator, dirs: Dirs) !Catalog {
     return catalog.scan(gpa, dirs, null, null);
 }
 
-/// The themes that need no file: `off`, `fx`, and the ones fx ships.
+/// The themes that need no file: `off`, `fx`, and the ones junket ships.
 pub fn builtinCatalog(gpa: std.mem.Allocator) !Catalog {
     return catalog.scan(gpa, .{}, null, null);
 }
 
 /// Lists the profile's themes now. For commands that may wait on the disk,
-/// such as `fx config` and `fx doctor`; a running TUI reads `Live`.
+/// such as `junket config` and `junket doctor`; a running TUI reads `Live`.
 pub fn scanProfile(gpa: std.mem.Allocator) !Catalog {
     var dirs_arena = std.heap.ArenaAllocator.init(gpa);
     defer dirs_arena.deinit();
@@ -48,7 +48,7 @@ pub fn scanProfile(gpa: std.mem.Allocator) !Catalog {
 /// Most names a list of choices spells out before it counts the rest.
 const max_listed_choices = 24;
 
-/// Writes the values a theme setting takes, as "off, fx, light, dark,
+/// Writes the values a theme setting takes, as "off, junket, light, dark,
 /// geist, ..., or beige": the reserved words, then every theme in `list`
 /// that loads.
 pub fn writeChoices(writer: *std.Io.Writer, list: *const Catalog) std.Io.Writer.Error!void {
@@ -75,19 +75,19 @@ pub fn writeChoices(writer: *std.Io.Writer, list: *const Catalog) std.Io.Writer.
     if (more > 0) try fmt_rt.print(writer, ", or one of {d} more that /theme lists", .{more});
 }
 
-/// A `theme` value, as `settings.json`, `JUNKET_THEME`, `fx config set theme`,
+/// A `theme` value, as `settings.json`, `JUNKET_THEME`, `junket config set theme`,
 /// and `/theme` take it.
 pub const Value = union(enum) {
     /// The terminal's own colors.
     off,
-    /// fx's own colors, which follow the terminal's light or dark mode. The
+    /// junket's own colors, which follow the terminal's light or dark mode. The
     /// default.
     fx,
     light,
     dark,
     named: []const u8,
 
-    /// The value as fx saves it: a reserved word in lower case, or the name.
+    /// The value as junket saves it: a reserved word in lower case, or the name.
     pub fn text(self: Value) []const u8 {
         return switch (self) {
             .named => |name| name,
@@ -130,8 +130,8 @@ pub fn markedValue() []const u8 {
     return activeValue();
 }
 
-/// The theme value whose colors show, for a notice that says what fx keeps:
-/// `activeValue()`, or null when the active name does not load and fx shows
+/// The theme value whose colors show, for a notice that says what junket keeps:
+/// `activeValue()`, or null when the active name does not load and junket shows
 /// its own colors in its place.
 pub fn shownValue(gpa: std.mem.Allocator, terminal_light: bool) error{OutOfMemory}!?[]const u8 {
     const name = shared_theme.sourceName() orelse return activeValue();
@@ -144,10 +144,10 @@ pub fn shownValue(gpa: std.mem.Allocator, terminal_light: bool) error{OutOfMemor
 /// Where a configured theme name came from.
 pub const Origin = enum { settings, env };
 
-/// Writes why fx does not show the theme `origin` names, with how to fix
-/// it: at startup fx shows its own colors, and a running fx keeps the theme
+/// Writes why junket does not show the theme `origin` names, with how to fix
+/// it: at startup junket shows its own colors, and a running junket keeps the theme
 /// `kept` names. Writes nothing and returns false when `resolved` is a theme
-/// fx shows, or one for the other light/dark mode, which fx stands in for
+/// junket shows, or one for the other light/dark mode, which junket stands in for
 /// with its own colors by design.
 pub fn writeFallbackNotice(writer: *std.Io.Writer, origin: Origin, name: []const u8, resolved: *const Resolved, kept: ?[]const u8) std.Io.Writer.Error!bool {
     const origin_text = switch (origin) {
@@ -293,7 +293,7 @@ test "the theme that shows is the active one, or none when the active name does 
     try std.testing.expectEqualStrings("off", (try shownValue(alloc, false)).?);
     shared_theme.setSource("geist", .none);
     try std.testing.expectEqualStrings("geist", (try shownValue(alloc, false)).?);
-    // A name no source has, and a file that does not load, show fx's colors.
+    // A name no source has, and a file that does not load, show junket's colors.
     shared_theme.setSource("nope", .none);
     try std.testing.expect(try shownValue(alloc, false) == null);
     shared_theme.setSource("half", .none);
@@ -306,7 +306,7 @@ test "the /theme list marks a named theme current only while it shows" {
     try std.testing.expectEqualStrings("fx", markedValue());
     shared_theme.setSource(null, .off);
     try std.testing.expectEqualStrings("off", markedValue());
-    // A named theme fx could not load for this terminal marks no row.
+    // A named theme junket could not load for this terminal marks no row.
     shared_theme.setSource("pair-dark", .none);
     try std.testing.expectEqualStrings("", markedValue());
     shared_theme.noteSourceShown(true);

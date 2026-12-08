@@ -147,7 +147,7 @@ pub const HostResolver = struct {
     /// tool call. Without it, or when it returns null, a child keeps the mode
     /// its work was sent under.
     parent_permission_mode_fn: ?*const fn (?*anyopaque, Allocator, []const u8) ?types.PermissionMode = null,
-    /// fx's own tools, MCP integrations, and MCP view for root `root_id`,
+    /// junket's own tools, MCP integrations, and MCP view for root `root_id`,
     /// before any profile: what a profile that sets tools or MCP servers
     /// chooses from, even past its parent's. Without it, such a profile
     /// narrows its parent's instead.
@@ -233,11 +233,11 @@ pub const Snapshot = struct {
 /// running child keeps it whatever is saved later. A child saved with what its
 /// profile set (`started_with`) takes that, whatever the profile files say now;
 /// only the profile's prompt is read again, by name. A child saved with only a
-/// name loads it the first time its authority is resolved, from the fx home
-/// and the session's workspace root, as `fx --profile` does in the directory
+/// name loads it the first time its authority is resolved, from the junket home
+/// and the session's workspace root, as `junket --profile` does in the directory
 /// it runs in.
 pub const ProfileCache = struct {
-    /// Where profiles load from: the fx home, and the workspace root of the
+    /// Where profiles load from: the junket home, and the workspace root of the
     /// session whose children these are, which the child registry holds
     /// (`child_state.V2Children.workspace`). Both borrowed.
     pub const LoadRoots = struct { home: ?[]const u8, workspace_root: ?[]const u8 };
@@ -285,7 +285,7 @@ pub const ProfileCache = struct {
 
     /// Builds into `held` the profile `saved` describes for `name`. Its prompt
     /// is not saved: it is read again by name from the folder of the saved
-    /// source alone, the fx home for a profile of the user's own and the
+    /// source alone, the junket home for a profile of the user's own and the
     /// session's workspace root for a repository's, so a profile of the same
     /// name in the other can neither take the prompt away nor supply its own.
     /// Without the file there, or for a built-in profile, the child has no
@@ -425,7 +425,7 @@ pub const Resolver = struct {
     /// no cache gets no authority.
     profiles: ?*ProfileCache = null,
 
-    /// Whether these children may start subagents of their own. fx nests
+    /// Whether these children may start subagents of their own. junket nests
     /// two levels, an agent's subagents and theirs, so a subagent's own
     /// host clears it and its children are never given `subagent`.
     children_nest: bool = true,
@@ -570,7 +570,7 @@ pub const Resolver = struct {
             };
         };
 
-        // A profile that sets tools or MCP servers decides them from fx's
+        // A profile that sets tools or MCP servers decides them from junket's
         // own, even past what the parent has; what it leaves unset is the
         // parent's.
         const sets_tools = if (current.profile) |profile| profiles.setsTools(profile) else false;
@@ -1382,7 +1382,7 @@ test "a subagent's profile narrows its tools, integrations, MCP view, and mode, 
     try std.testing.expectError(error.HostAuthorityUnavailable, resolver.resolve(alloc, "profiled-child"));
 }
 
-test "a profile that sets tools or MCP servers decides them from fx's own, and one that sets neither copies its parent" {
+test "a profile that sets tools or MCP servers decides them from junket's own, and one that sets neither copies its parent" {
     const Views = struct {
         fn capture(alloc: Allocator, root_id: []const u8, tools: []const []const u8, server_names: []const []const u8) HostResolveError!HostAuthority {
             var servers: [2]mcp_access.ServerIdentity = undefined;
@@ -1405,7 +1405,7 @@ test "a profile that sets tools or MCP servers decides them from fx's own, and o
         fn parent(_: ?*anyopaque, alloc: Allocator, root_id: []const u8) HostResolveError!HostAuthority {
             return capture(alloc, root_id, &.{"read_file"}, &.{"github"});
         }
-        // fx has more tools and both servers.
+        // junket has more tools and both servers.
         fn base(_: ?*anyopaque, alloc: Allocator, root_id: []const u8) HostResolveError!HostAuthority {
             return capture(alloc, root_id, &.{ "read_file", "write_file", "shell", "subagent" }, &.{ "github", "slack" });
         }
@@ -1471,7 +1471,7 @@ test "a profile that sets tools or MCP servers decides them from fx's own, and o
     try std.testing.expectEqualStrings("github", quiet.integrations[0]);
     try std.testing.expectEqualStrings("github", quiet.mcp_view.?.servers[0].name);
 
-    // Without fx's own set to choose from, a profile narrows its parent's.
+    // Without junket's own set to choose from, a profile narrows its parent's.
     resolver.host.base_fn = null;
     var narrowed = try resolver.resolve(alloc, "builder-child");
     defer narrowed.deinit(alloc);
@@ -1765,7 +1765,7 @@ test "a child keeps what its profile set when the session is resumed in another 
     defer registry.deinit(alloc);
     var work = child_state.ActiveWork{ .id = try alloc.dupe(u8, "work-1"), .message = try alloc.dupe(u8, "review"), .permission_mode = .ask, .created_at_ms = 1 };
     defer work.deinit(alloc);
-    // `saved` started in A and kept what it set. `named` is as an earlier fx
+    // `saved` started in A and kept what it set. `named` is as an earlier junket
     // saved it, with only the profile's name.
     try registry.appendOneOff(alloc, "saved", work);
     try registry.setProfile(alloc, "saved", "reviewer");
@@ -1835,7 +1835,7 @@ test "what a profile left unset follows the parent live, and a mode chosen on th
     defer work.deinit(alloc);
     const home_set: started_with_mod.StartedWith = .{ .source = .home, .permission_mode = .yolo, .tools = &.{"read_file"} };
     // `loose` set a mode and tools. `tools_only` set tools. `servers_only`
-    // set MCP servers. `nothing` is fx's own `agent`.
+    // set MCP servers. `nothing` is junket's own `agent`.
     try registry.appendOneOff(alloc, "loose", work);
     try registry.setProfile(alloc, "loose", "loose");
     try registry.setStartedWith(alloc, "loose", home_set);
@@ -1901,7 +1901,7 @@ test "what a profile left unset follows the parent live, and a mode chosen on th
     try std.testing.expectEqual(@as(usize, 1), servers_back.integrations.len);
     try std.testing.expectEqualStrings("github_issue", servers_back.integrations[0]);
 
-    // A profile of fx's own sets nothing, so the child is a copy of its parent.
+    // A profile of junket's own sets nothing, so the child is a copy of its parent.
     var nothing = try resolver.resolve(alloc, "nothing");
     defer nothing.deinit(alloc);
     try std.testing.expectEqual(@as(usize, 4), nothing.tools.len);
@@ -1932,7 +1932,7 @@ test "a saved profile reads its prompt from the folder of the source it started 
     // `reviewer` is in both folders, with a prompt in each. `shadowed` is the
     // repository's, and the user's has the name but does not parse. `home-only`
     // is the user's, and the repository's does not parse. The repository's
-    // `agent` replaces fx's own, with a prompt.
+    // `agent` replaces junket's own, with a prompt.
     try profiles.writeTestFile(tmp.dir, "home/.junket/agents/reviewer/profile.json", "{\"description\": \"Mine\"}");
     try profiles.writeTestFile(tmp.dir, "home/.junket/agents/reviewer/prompt.md", "Mine.");
     try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/reviewer/profile.json", "{\"description\": \"Theirs\"}");
@@ -1960,7 +1960,7 @@ test "a saved profile reads its prompt from the folder of the source it started 
     // A profile of the other source that does not parse takes nothing away.
     try std.testing.expectEqualStrings("Theirs shadowed.", (try cache.get("shadowed", "shadowed", .{ .source = .project })).prompt);
     try std.testing.expectEqualStrings("Mine only.", (try cache.get("home-only", "home-only", .{ .source = .home })).prompt);
-    // fx's own `agent` has no prompt, whatever a repository saves under its name.
+    // junket's own `agent` has no prompt, whatever a repository saves under its name.
     const builtin_agent = try cache.get("builtin", "agent", .{ .source = .builtin });
     try std.testing.expectEqualStrings("", builtin_agent.prompt);
     try std.testing.expect(!profiles.setsTools(builtin_agent) and !profiles.setsMcpServers(builtin_agent));
@@ -1973,7 +1973,7 @@ test "a saved profile reads its prompt from the folder of the source it started 
     var elsewhere: ProfileCache = .{ .alloc = alloc, .roots = .{ .home = fx_home, .workspace_root = empty } };
     defer elsewhere.deinit();
     try std.testing.expectEqualStrings("", (try elsewhere.get("replaced", "agent", .{ .source = .project, .tools = &.{"read_file"} })).prompt);
-    // And the user's profile is read in whatever repository fx runs in.
+    // And the user's profile is read in whatever repository junket runs in.
     try std.testing.expectEqualStrings("Mine.", (try elsewhere.get("mine", "reviewer", .{ .source = .home })).prompt);
 }
 

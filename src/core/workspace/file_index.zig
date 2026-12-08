@@ -864,7 +864,7 @@ fn loadGeneration(
     return .ready;
 }
 
-/// `<fx folder>/file-index/<sha256>.idx`, where the fx folder is `$JUNKET_HOME`
+/// `<junket folder>/file-index/<sha256>.idx`, where the junket folder is `$JUNKET_HOME`
 /// when set and `<home>/.junket` otherwise, or null without an absolute home
 /// directory. The digest covers the roots and every variable that locates git
 /// config, so a listing built under one config is never reused under another.

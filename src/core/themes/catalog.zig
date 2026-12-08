@@ -1,5 +1,5 @@
-//! Every theme fx can show, in the order `/theme` lists them: `off` and `fx`,
-//! the themes fx ships, the files in `~/.junket/themes`, then enabled mods'
+//! Every theme junket can show, in the order `/theme` lists them: `off` and `fx`,
+//! the themes junket ships, the files in `~/.junket/themes`, then enabled mods'
 //! themes. A file that does not load is listed with why. A scan reads only
 //! the files that changed since the scan it starts from.
 
@@ -225,8 +225,8 @@ const FolderScanner = struct {
     }
 
     /// Appends each enabled mod's themes that no earlier source has. A name
-    /// two mods have loads from neither: it is listed with why unless fx
-    /// ships a theme of that name, and recorded in `clashes` for `fx doctor`.
+    /// two mods have loads from neither: it is listed with why unless junket
+    /// ships a theme of that name, and recorded in `clashes` for `junket doctor`.
     fn scanMods(self: *FolderScanner, entries: *std.ArrayList(Entry), clashes: *std.ArrayList(Clash), mods_dir: []const u8) !void {
         const Ctx = struct { scanner: *FolderScanner, entries: *std.ArrayList(Entry), clashes: *std.ArrayList(Clash) };
         const Body = struct {
@@ -250,7 +250,7 @@ const FolderScanner = struct {
                     for (found.items) |other| {
                         if (std.mem.eql(u8, other.name, entry.name)) try owners.append(scanner.arena, other.mod.?);
                     }
-                    // A name fx keeps for its own values, or one it cannot
+                    // A name junket keeps for its own values, or one it cannot
                     // take, never loads from a mod, so mods that have it do
                     // not clash: it is listed once, at its first mod, with why.
                     if (entry.problem == .reserved_name or entry.problem == .bad_name) {
@@ -261,12 +261,12 @@ const FolderScanner = struct {
                         if (earlier.kind == .shipped and std.mem.eql(u8, earlier.name, entry.name)) break index;
                     } else null;
                     if (owners.items.len == 1) {
-                        // One mod's theme stands in for the one fx ships.
+                        // One mod's theme stands in for the one junket ships.
                         if (shipped_index) |index| ctx.entries.items[index] = entry else try ctx.entries.append(scanner.arena, entry);
                         continue;
                     }
                     // A clash is listed once, at its first mod. The loader
-                    // falls back to the theme fx ships by that name.
+                    // falls back to the theme junket ships by that name.
                     if (!std.mem.eql(u8, owners.items[0], entry.mod.?)) continue;
                     try ctx.clashes.append(scanner.arena, .{ .name = entry.name, .mods = try owners.toOwnedSlice(scanner.arena) });
                     if (shipped_index == null) {
@@ -289,7 +289,7 @@ fn findEntry(entries: []const Entry, name: []const u8) ?*const Entry {
     return null;
 }
 
-/// Whether one of `entries` is the person's own file named `name`. Fx's
+/// Whether one of `entries` is the person's own file named `name`. Junket's
 /// own `off` and `fx` come first in the list, so the first entry of a name
 /// need not be the file.
 fn hasFileEntry(entries: []const Entry, name: []const u8) bool {
@@ -318,7 +318,7 @@ pub fn describe(alloc: Allocator, entry: *const Entry) ![]const u8 {
     return fmt_rt.allocPrint(alloc, "{s}{s}", .{ owner, mode });
 }
 
-/// The catalog a running fx shows. It starts with the themes that need no
+/// The catalog a running junket shows. It starts with the themes that need no
 /// file, scans the folders as an Io task when asked, and takes a finished
 /// scan in `poll`, so no scan runs on the input path (R2.1).
 pub const Live = struct {
@@ -508,7 +508,7 @@ const ScanTask = struct {
         return result;
     }
 
-    /// Stops the scan between files and frees it, as fx exits.
+    /// Stops the scan between files and frees it, as junket exits.
     fn finish(self: *ScanTask, gpa: Allocator) void {
         self.cancel.store(true, .release);
         var result = self.take(gpa);
@@ -545,7 +545,7 @@ test "the catalog lists off, junket, the shipped themes, the person's files, and
         .{ .name = "geist", .kind = .shipped },
         .{ .name = "breadbin", .kind = .shipped },
         .{ .name = "dotmatrix", .kind = .shipped },
-        // beige.json replaces the beige fx ships.
+        // beige.json replaces the beige junket ships.
         .{ .name = "\\x1b]0;x", .kind = .file, .problem = .bad_name },
         .{ .name = "beige", .kind = .file, .light = false },
         .{ .name = "cursor-dark", .kind = .file, .light = false },
@@ -594,7 +594,7 @@ test "only a theme that loads is marked current" {
             const description = row.description orelse continue;
             if (std.mem.endsWith(u8, description, " · current")) marked += 1;
         }
-        // fx's own row is the one theme that shows for "fx"; a broken file
+        // junket's own row is the one theme that shows for "fx"; a broken file
         // never shows.
         try std.testing.expectEqual(@as(usize, if (std.mem.eql(u8, current, "fx")) 1 else 0), marked);
     }
@@ -655,7 +655,7 @@ test "mod themes follow the person's files, and a name two mods have is listed w
         }
     }
     try tmp.dir.writeFile(io, .{ .sub_path = "src-alpha/themes/ocean.json", .data = dark });
-    // One mod's dotmatrix stands in for the one fx ships, as the loader picks it.
+    // One mod's dotmatrix stands in for the one junket ships, as the loader picks it.
     try tmp.dir.writeFile(io, .{ .sub_path = "src-beta/themes/dotmatrix.json", .data = dark });
     const mods_dir = try io_mod.dirRealpathAlloc(arena, tmp.dir, "mods");
     for ([_][]const u8{ "alpha", "beta" }) |mod| {
@@ -669,7 +669,7 @@ test "mod themes follow the person's files, and a name two mods have is listed w
     try std.testing.expectEqual(Kind.file, snapshot.find("shared").?.kind);
     try std.testing.expectEqualStrings("alpha", snapshot.find("ocean").?.mod.?);
     try std.testing.expectEqual(source.Problem.in_two_mods, snapshot.find("clash").?.problem.?);
-    // fx ships geist, so the clash leaves the shipped one in the list.
+    // junket ships geist, so the clash leaves the shipped one in the list.
     try std.testing.expectEqual(Kind.shipped, snapshot.find("geist").?.kind);
     try std.testing.expectEqualStrings("beta", snapshot.find("dotmatrix").?.mod.?);
     try std.testing.expectEqual(@as(usize, 2), snapshot.clashes.len);

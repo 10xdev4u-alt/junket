@@ -646,7 +646,7 @@ test "identical failure escalation counts exact repeats within one turn" {
     // Successes never escalate and never reset an existing count.
     try std.testing.expectEqual(@as(u32, 0), try state.observe(alloc, edit_call, false));
     try std.testing.expectEqual(@as(u32, 4), try state.observe(alloc, edit_call, true));
-    // Provider-supplied results are not fx-executed and never count.
+    // Provider-supplied results are not junket-executed and never count.
     const provider_call: ToolCall = .{
         .id = "edit-4",
         .name = "edit_file",

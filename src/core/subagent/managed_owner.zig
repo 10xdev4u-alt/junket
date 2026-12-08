@@ -191,7 +191,7 @@ pub const WorkEnd = struct {
 
     /// The name of the error that kept the work from beginning, for one whose
     /// turn never began: its slot could not start, or the child's worker
-    /// refused its turn, as it does while fx waits to restart. Its failure
+    /// refused its turn, as it does while junket waits to restart. Its failure
     /// says so (`start_failed_code`), and the finish saves the failure, so a
     /// report posted after a restart names the same cause. Borrows `self`.
     pub fn startFailure(self: *const WorkEnd) ?[]const u8 {
@@ -262,7 +262,7 @@ pub const Owner = struct {
     /// one, and a teardown ends them cancelled. A quit leaves it false, so its
     /// reports stay owed.
     tree_closed: bool = false,
-    /// Set when fx starts to quit, so a work its quit cancels says so in
+    /// Set when junket starts to quit, so a work its quit cancels says so in
     /// its report.
     quitting: std.atomic.Value(bool) = .init(false),
     /// Told each time a work ends, set by the host.
@@ -688,7 +688,7 @@ pub const Owner = struct {
         started_by: reports.StartedBy,
         stopped_by: StoppedBy,
     ) TurnWorkEnd {
-        // Only the user, the parent, or fx's quit cancels a turn the user
+        // Only the user, the parent, or junket's quit cancels a turn the user
         // started, so one with no stop recorded is the user's.
         const cause: ?child_state.Cause = if (stopped_by == .parent) null else self.cancelCause(outcome, stopped_by == .user) orelse
             if (outcome == .cancelled and started_by == .user) .user_stop else null;
@@ -721,7 +721,7 @@ pub const Owner = struct {
     /// the work could not be ended, and the trace names the stage and the
     /// work. At `state_load`, `work_id`, `state_finish` and `state_save` the
     /// registry could not be read or nothing was written, so the child stays
-    /// marked running: it refuses messages until fx restarts
+    /// marked running: it refuses messages until junket restarts
     /// (`recoverInterrupted`), and a close of it cannot be saved either, as a
     /// close is written only for an idle child. At `child_missing`,
     /// `no_active_work` and `other_active_work` there is no such work to end:
@@ -789,12 +789,12 @@ pub const Owner = struct {
         }
     }
 
-    /// fx is quitting: the works its quit cancels say so in their reports.
+    /// junket is quitting: the works its quit cancels say so in their reports.
     pub fn noteQuitting(self: *Owner) void {
         self.quitting.store(true, .seq_cst);
     }
 
-    /// Why a work that ended with `outcome` was cancelled, when fx knows.
+    /// Why a work that ended with `outcome` was cancelled, when junket knows.
     /// The user's stop wins over a quit that came after it.
     fn cancelCause(self: *const Owner, outcome: child_state.Outcome, stopped_by_user: bool) ?child_state.Cause {
         if (outcome != .cancelled) return null;
@@ -1296,7 +1296,7 @@ test "closing the owner frees no slot that another slot's thread can still reach
     try std.testing.expectEqual(@as(usize, 0), fixture.listed_freed.load(.seq_cst));
 }
 
-test "a cancelled work's cause is the user's stop, else fx's quit, else unknown" {
+test "a cancelled work's cause is the user's stop, else junket's quit, else unknown" {
     var owner = Owner{ .alloc = std.testing.allocator, .children = undefined, .state_store = undefined, .services = undefined, .authority_resolver = undefined, .approvals = undefined };
     const none: ?child_state.Cause = null;
     try std.testing.expectEqual(none, owner.cancelCause(.cancelled, false));
@@ -1700,7 +1700,7 @@ fn runOneSnapshot(slot: *Slot, snapshot: *const RunSnapshot, work_id: []u8) OneO
     };
 
     // In the interactive app the child's own agent holds its session and
-    // saves its turns, as main does; only fx ask and ACP open it for a
+    // saves its turns, as main does; only junket ask and ACP open it for a
     // run.
     const hosted = owner.hostsTurns();
     var child: ?OpenChild = if (hosted) null else OpenChild.open(owner, slot.child_id, snapshot.instructions) catch |err|
@@ -1726,7 +1726,7 @@ fn runOneSnapshot(slot: *Slot, snapshot: *const RunSnapshot, work_id: []u8) OneO
     turn.begin_fn = hostedTurnBegins;
     turn.taken_fn = hostedTurnTaken;
     // A run main started is noted, whether this host runs the turn in a session
-    // of its own (fx ask, ACP) or on the child's agent (the app). A turn the
+    // of its own (junket ask, ACP) or on the child's agent (the app). A turn the
     // person typed on the child's screen is not: its approval stays with the
     // person (`tests/tla/subagent/TuiParentApproval.tla` TypedStaysWithPerson).
     if (snapshot.active.started_by == .parent) {

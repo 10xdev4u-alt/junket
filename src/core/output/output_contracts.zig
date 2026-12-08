@@ -497,7 +497,7 @@ pub const usage_exit_code: u8 = 2;
 /// `runs`, `waits for trust`, `changed`, and `disabled`.
 pub const HookStatus = enum { trusted, waiting, changed, disabled };
 
-/// One hook as `fx hook list` and `fx hook show` report it.
+/// One hook as `junket hook list` and `junket hook show` report it.
 pub const HookRow = struct {
     id: []const u8,
     event: []const u8,
@@ -506,26 +506,26 @@ pub const HookRow = struct {
     /// The shell text, or the argv items joined by spaces.
     command: []const u8,
     layer: []const u8,
-    /// The file the hook came from, as fx read it.
+    /// The file the hook came from, as junket read it.
     file: []const u8,
     status: HookStatus,
 };
 
-/// A problem fx found while it read a hook file.
+/// A problem junket found while it read a hook file.
 pub const HookProblem = struct {
     file: []const u8,
     where: []const u8,
     message: []const u8,
 };
 
-/// `fx hook list`, as text or JSON. Both formats come from this one snapshot.
+/// `junket hook list`, as text or JSON. Both formats come from this one snapshot.
 pub const HookListSnapshot = struct {
     enabled: bool,
     workspace: []const u8,
     trust_refused: bool,
     hooks: []const HookRow = &.{},
     problems: []const HookProblem = &.{},
-    /// The hook files fx reads. Text lists them when there are no hooks; JSON leaves them out.
+    /// The hook files junket reads. Text lists them when there are no hooks; JSON leaves them out.
     checked_files: []const []const u8 = &.{},
 
     pub fn render(self: HookListSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
@@ -611,10 +611,10 @@ pub const HookListSnapshot = struct {
     }
 };
 
-/// `fx hook show ID`, as text or JSON.
+/// `junket hook show ID`, as text or JSON.
 pub const HookShowSnapshot = struct {
     hook: HookRow,
-    /// The only hook type fx runs today.
+    /// The only hook type junket runs today.
     hook_type: []const u8 = "command",
     timeout_ms: u32,
     on_failure: []const u8,
@@ -668,7 +668,7 @@ pub const HookShowSnapshot = struct {
     }
 };
 
-/// One hook run, as `fx hook log` reads it from the run log.
+/// One hook run, as `junket hook log` reads it from the run log.
 pub const HookLogEntry = struct {
     time_ms: i64,
     event: []const u8,
@@ -682,9 +682,9 @@ pub const HookLogEntry = struct {
     notices: usize,
 };
 
-/// `fx hook log`: the most recent hook runs, oldest first. Text and JSON come from this one snapshot.
+/// `junket hook log`: the most recent hook runs, oldest first. Text and JSON come from this one snapshot.
 pub const HookLogSnapshot = struct {
-    /// The current run log, as fx reads it.
+    /// The current run log, as junket reads it.
     file: []const u8,
     entries: []const HookLogEntry = &.{},
     /// Lines in the shown range that did not parse. They are counted, not shown.
@@ -735,7 +735,7 @@ pub const HookLogSnapshot = struct {
     }
 };
 
-/// The table `fx hook log` prints: TIME, EVENT, MATCH, RAN, DECISION, BY. A reason goes on the line after its row.
+/// The table `junket hook log` prints: TIME, EVENT, MATCH, RAN, DECISION, BY. A reason goes on the line after its row.
 fn writeHookLogTable(arena: Allocator, w: *std.Io.Writer, entries: []const HookLogEntry) !void {
     const header = [_][]const u8{ "TIME", "EVENT", "MATCH", "RAN", "DECISION", "BY" };
     const cells = try arena.alloc([6][]const u8, entries.len + 1);
@@ -781,21 +781,21 @@ fn formatLogTime(buf: *[19]u8, ms: i64) []const u8 {
     }) catch "unknown";
 }
 
-/// One notice a hook left during `fx hook test`.
+/// One notice a hook left during `junket hook test`.
 pub const HookNoticeRow = struct {
     kind: []const u8,
     hook_id: []const u8,
     text: []const u8,
 };
 
-/// `fx hook test EVENT`: the answer the matching hooks gave, merged the way fx merges it. Text and JSON come from this one snapshot.
+/// `junket hook test EVENT`: the answer the matching hooks gave, merged the way junket merges it. Text and JSON come from this one snapshot.
 pub const HookTestSnapshot = struct {
     event: []const u8,
     /// The value the hooks matched on, when the person gave one.
     match: ?[]const u8 = null,
     ran: usize,
     trust_refused: bool,
-    /// Matching hooks that waited for trust and did not run, because fx's own agent runs only trusted hooks.
+    /// Matching hooks that waited for trust and did not run, because junket's own agent runs only trusted hooks.
     skipped_waiting: usize = 0,
     decision: []const u8,
     reason: ?[]const u8 = null,
@@ -905,7 +905,7 @@ pub const HookTestSnapshot = struct {
     }
 };
 
-/// Says how many matching hooks fx's own agent skipped because they wait for trust. Writes nothing for zero.
+/// Says how many matching hooks junket's own agent skipped because they wait for trust. Writes nothing for zero.
 noinline fn writeSkippedWaiting(writer: *std.Io.Writer, count: usize) !void {
     if (count == 0) return;
     try writer.writeAll("Skipped ");
@@ -913,11 +913,11 @@ noinline fn writeSkippedWaiting(writer: *std.Io.Writer, count: usize) !void {
     try writer.writeAll(if (count == 1) " waiting hook: fx's own agent runs only trusted hooks.\n" else " waiting hooks: fx's own agent runs only trusted hooks.\n");
 }
 
-/// `fx hook trust`: the folder, each hook file this call turned on with its hooks, whether it trusted the folder's MCP
+/// `junket hook trust`: the folder, each hook file this call turned on with its hooks, whether it trusted the folder's MCP
 /// servers too, and the trust file. Text lists them; JSON carries the same, with the ids of the hooks it turned on.
 pub const HookTrustSnapshot = struct {
     trusted: []const []const u8,
-    /// The trust file, as fx reads and writes it.
+    /// The trust file, as junket reads and writes it.
     file: []const u8,
     folder: []const u8,
     files: []const folder_trust.ListedFile = &.{},
@@ -988,13 +988,13 @@ pub const HookTrustSnapshot = struct {
     }
 };
 
-/// `fx hook untrust`: whether this call took back the folder's trust, and the trust file.
+/// `junket hook untrust`: whether this call took back the folder's trust, and the trust file.
 pub const HookUntrustSnapshot = struct {
     folder: []const u8,
     removed: bool,
     /// Whether the step also took back the trust of every server in the folder's .mcp.json.
     mcp: bool = false,
-    /// The trust file, as fx reads and writes it.
+    /// The trust file, as junket reads and writes it.
     file: []const u8,
 
     pub fn render(self: HookUntrustSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
@@ -1045,11 +1045,11 @@ pub const HookUntrustSnapshot = struct {
     }
 };
 
-/// `fx hook enable` and `fx hook disable`: the state one hook now has in this workspace.
+/// `junket hook enable` and `junket hook disable`: the state one hook now has in this workspace.
 pub const HookStateSnapshot = struct {
     id: []const u8,
     disabled: bool,
-    /// The trust file, as fx reads and writes it.
+    /// The trust file, as junket reads and writes it.
     file: []const u8,
 
     pub fn render(self: HookStateSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
@@ -1108,7 +1108,7 @@ fn hookStatusText(hook: HookRow) []const u8 {
     };
 }
 
-/// The table `fx hook list` prints: ID, EVENT, MATCHER, STATUS, FILE. The last column is not padded.
+/// The table `junket hook list` prints: ID, EVENT, MATCHER, STATUS, FILE. The last column is not padded.
 fn writeHookTable(arena: Allocator, w: *std.Io.Writer, hooks: []const HookRow) !void {
     const header = [_][]const u8{ "ID", "EVENT", "MATCHER", "STATUS", "FILE" };
     const cells = try arena.alloc([5][]const u8, hooks.len + 1);
@@ -1607,17 +1607,17 @@ pub const ConfigUnknownSetting = struct {
     suggestion: ?[]const u8 = null,
 };
 
-/// `fx config list` and `fx config get` in git's format: one `key=value`
+/// `junket config list` and `junket config get` in git's format: one `key=value`
 /// per line, lowest precedence first, with the origin first and a tab when
 /// asked.
 pub const ConfigSnapshot = struct {
     entries: []const settings_entries.Entry,
-    /// Keys fx doesn't know. The JSON form lists them; the text form leaves
+    /// Keys junket doesn't know. The JSON form lists them; the text form leaves
     /// them to the warnings on stderr.
     unknown: []const ConfigUnknownSetting = &.{},
     workspace_root: []const u8,
     show_origin: bool = false,
-    /// `fx config get` of one plain key prints the value alone.
+    /// `junket config get` of one plain key prints the value alone.
     value_only: bool = false,
 
     pub fn render(self: ConfigSnapshot, alloc: Allocator, format: OutputFormat) ![]u8 {
@@ -1701,7 +1701,7 @@ pub const ConfigSnapshot = struct {
     }
 };
 
-/// What `fx config set` or `fx config unset` did to the profile settings, as
+/// What `junket config set` or `junket config unset` did to the profile settings, as
 /// one line naming the key, the value, and the file, like other setters.
 pub const ConfigChangeSnapshot = struct {
     unset: bool,
@@ -1740,7 +1740,7 @@ pub const ConfigChangeSnapshot = struct {
     }
 };
 
-/// A settings value as `fx config` prints it: text and numbers as they are,
+/// A settings value as `junket config` prints it: text and numbers as they are,
 /// lists and objects as compact JSON.
 fn writeConfigValue(writer: *std.Io.Writer, alloc: Allocator, value: std.json.Value) !void {
     switch (value) {
@@ -1946,7 +1946,7 @@ fn writeConnectedProvidersText(writer: *std.Io.Writer, auth: auth_runtime.Status
     if (!wrote_provider) try writer.writeAll("none");
 }
 
-/// What `fx doctor` found when it checked one configured MCP server.
+/// What `junket doctor` found when it checked one configured MCP server.
 pub const McpServerResult = struct {
     /// The server's name, as the runtime knows it.
     name: []const u8,
@@ -1964,7 +1964,7 @@ pub const McpLocalSnapshot = struct {
     /// `checked` once doctor has asked each server for its tools.
     connection_check: enum { not_checked, checked } = .not_checked,
     /// What doctor found for each server it checked. A server with no entry
-    /// reads `not_checked`, as every server does for `fx status`.
+    /// reads `not_checked`, as every server does for `junket status`.
     results: []const McpServerResult = &.{},
 
     fn resultFor(self: McpLocalSnapshot, name: []const u8) McpServerResult {
@@ -2052,8 +2052,8 @@ pub const McpLocalSnapshot = struct {
     }
 };
 
-/// What `fx status` says about the hooks in this workspace: the counts of the same load `fx hook list`
-/// makes. The other fields are counts; `problems` lists each problem, for `fx doctor`.
+/// What `junket status` says about the hooks in this workspace: the counts of the same load `junket hook list`
+/// makes. The other fields are counts; `problems` lists each problem, for `junket doctor`.
 pub const HooksSummary = struct {
     enabled: bool,
     count: usize,
@@ -2613,19 +2613,19 @@ pub const StatusSnapshot = struct {
     commands: []const SessionCommand = &.{},
     workspace_root: []const u8,
     /// The interactive shell's session, which only the `/status` panel
-    /// shows. `fx status` runs outside any session and leaves it null.
+    /// shows. `junket status` runs outside any session and leaves it null.
     session: ?ShellSession = null,
     /// Why the profile settings could not be read, for the `/status` panel.
     /// The credential they select is then unknown, so no auth row is shown.
     settings_error: ?[]const u8 = null,
-    /// fx's folder: `$JUNKET_HOME`, or `~/.junket` expanded. Shown when set.
+    /// junket's folder: `$JUNKET_HOME`, or `~/.junket` expanded. Shown when set.
     fx_home: ?[]const u8 = null,
     history_turns: usize,
     session_permission_grants: usize,
     agent_step_limit: usize,
     /// Requested Ultrafast mode. The serving provider may still fall back.
     ultrafast_requested: bool = false,
-    /// The hooks in this workspace. `fx status` fills it; the `/status` panel leaves it `.not_checked`.
+    /// The hooks in this workspace. `junket status` fills it; the `/status` panel leaves it `.not_checked`.
     hooks: HooksStatus = .not_checked,
 
     pub const SessionModes = struct {
@@ -2656,7 +2656,7 @@ pub const StatusSnapshot = struct {
         unavailable,
         open: struct {
             id: []const u8,
-            /// `fx --resume <id>` opens it now: its log is on disk (D90).
+            /// `junket --resume <id>` opens it now: its log is on disk (D90).
             saved: bool,
         },
     };
@@ -2914,7 +2914,7 @@ pub const PermissionsSnapshot = struct {
     rules: types.PermissionRuleSet = .{},
     runtime_grants_available: bool = true,
     /// The open saved session's remembered rules, which only the
-    /// `/permissions` panel shows. `fx permissions` leaves it null.
+    /// `/permissions` panel shows. `junket permissions` leaves it null.
     saved_rules: ?[]const SavedRule = null,
 
     pub const SavedRule = struct {
@@ -3022,7 +3022,7 @@ pub const PermissionsSnapshot = struct {
     }
 };
 
-/// What fx offers for one listed model: the same efforts and speed lanes a session on that model
+/// What junket offers for one listed model: the same efforts and speed lanes a session on that model
 /// exposes. `efforts` excludes `auto`, which every model accepts.
 pub const ModelDetail = struct {
     name: ?[]const u8 = null,
@@ -3031,7 +3031,7 @@ pub const ModelDetail = struct {
     ultrafast: bool = false,
 };
 
-/// Another connection and the models it declares. fx sends no request to it.
+/// Another connection and the models it declares. junket sends no request to it.
 pub const ConnectionModels = struct {
     name: []const u8,
     /// The mod that declared the connection; null for settings.json.
@@ -3241,7 +3241,7 @@ pub const ModelListSnapshot = struct {
     }
 };
 
-/// How `fx sessions` and `fx sessions --live` print their text: color and
+/// How `junket sessions` and `junket sessions --live` print their text: color and
 /// width for a terminal, and the clock and home folder rows read from.
 pub const ListStyle = session_list_text.Style;
 
@@ -3536,7 +3536,7 @@ test "session detail text shows saved control bytes as escapes and keeps lines a
     }
 }
 
-/// `fx sessions --live`: each session an fx process has open now, with its
+/// `junket sessions --live`: each session a junket process has open now, with its
 /// subagents, nested under the subagent that started them.
 pub const LiveSessionListSnapshot = struct {
     sessions: []const session_store.LiveSession,
@@ -3761,7 +3761,7 @@ pub const SessionForkSnapshot = struct {
     }
 };
 
-/// What `fx sessions convert` did (D61): counts, then one line per session
+/// What `junket sessions convert` did (D61): counts, then one line per session
 /// it skipped.
 pub const SessionConvertSnapshot = struct {
     converted: usize,
@@ -3771,8 +3771,8 @@ pub const SessionConvertSnapshot = struct {
     /// Each file a converted session was converted without, which its
     /// earlier folder keeps.
     left_out: []const LeftOut = &.{},
-    /// Each subagent an older fx saved that no conversion takes, kept as it
-    /// is, with why no fx opens it.
+    /// Each subagent an older junket saved that no conversion takes, kept as it
+    /// is, with why no junket opens it.
     kept: []const Kept = &.{},
 
     pub const Kept = struct {
@@ -3966,7 +3966,7 @@ test "junket sessions convert names each subagent it keeps as it is, in text and
 }
 
 pub const DoctorSnapshot = struct {
-    /// The fx version that ran the checks.
+    /// The junket version that ran the checks.
     version: []const u8 = "",
     workspace_root: []const u8,
     model: []const u8,
@@ -4334,7 +4334,7 @@ fn countDoctorChecks(checks: []const doctor_runtime.Check) DoctorCheckCounts {
     return counts;
 }
 
-/// The groups `fx doctor` shows its checks under, in this order.
+/// The groups `junket doctor` shows its checks under, in this order.
 const DoctorGroup = enum {
     install,
     config,
@@ -6967,7 +6967,7 @@ test "hook test with no matching hook says so, and says why when trust is refuse
     );
 }
 
-test "hook test says how many waiting hooks fx's own agent skipped, in text and in JSON" {
+test "hook test says how many waiting hooks junket's own agent skipped, in text and in JSON" {
     const alloc = std.testing.allocator;
     const skipped: HookTestSnapshot = .{ .event = "PreToolUse", .match = "shell", .ran = 0, .trust_refused = false, .decision = "proceed", .skipped_waiting = 2 };
     const text = try skipped.render(alloc, .text);

@@ -89,7 +89,7 @@ pub const Config = struct {
     hooks_trust_required: bool = true,
     /// Set by a libfx host that adds provider credentials at its fetch edge
     /// (`provider_auth_mode == .host_managed`): a child on a route the host
-    /// manages sends no credential of fx's, as the main agent does.
+    /// manages sends no credential of junket's, as the main agent does.
     host_manages_provider_routes: bool = false,
 };
 
@@ -104,9 +104,9 @@ const Context = struct {
     turn_outcome: ?types.TurnPresentationOutcome = null,
     refreshed_credential: ?credentials.Credential = null,
     /// Guards the sign-in in `config.tool_context`, which a refresh on the
-    /// run's thread replaces while a command's `fx mcp call` reads it.
+    /// run's thread replaces while a command's `junket mcp call` reads it.
     credential_mutex: std.Io.Mutex = .init,
-    /// This run as the agent its commands' `fx mcp call` acts for, or 0
+    /// This run as the agent its commands' `junket mcp call` acts for, or 0
     /// where no bridge exists (`McpCallRun`).
     mcp_call: McpCallRun = .{},
 
@@ -167,7 +167,7 @@ const Context = struct {
 };
 
 /// A subagent's run outside the terminal app, as the agent its commands'
-/// `fx mcp call` acts for. The child is checked by its parent only inside a
+/// `junket mcp call` acts for. The child is checked by its parent only inside a
 /// run, whose context lives as long as the run, so each run is an agent of
 /// its own: during it, a command's call is checked as the child's own direct
 /// call then, and asks the parent as such a call does; when it ends, the
@@ -334,7 +334,7 @@ pub fn run(
         .cancel = cancel,
         .subagent_id = trace_context.subagent_id,
     };
-    // The parent's runtime outlives this frame, as the one `fx acp` holds does, so a command this run
+    // The parent's runtime outlives this frame, as the one `junket acp` holds does, so a command this run
     // yielded must not call back into `context` after return.
     defer if (context.refreshed_credential) |*credential| credential.deinit(turn.alloc);
     // Declared after the deinit above, so it runs first: no field of `context` changes before it is detached.
@@ -872,7 +872,7 @@ fn refreshGatewayCredential(
 
     const worker_token = try alloc.dupe(u8, refreshed.token);
     errdefer secret.zeroAndFree(alloc, worker_token);
-    // A command's `fx mcp call` copies the sign-in under this lock.
+    // A command's `junket mcp call` copies the sign-in under this lock.
     context.credential_mutex.lockUncancelable(io_mod.getIo());
     defer context.credential_mutex.unlock(io_mod.getIo());
     if (context.refreshed_credential) |*current| current.deinit(context.turn.alloc);
@@ -1457,7 +1457,7 @@ test "a yielded command that prints after its subagent's run returns never reach
         .permission_mode = .yolo,
     });
     defer admission.deinit(alloc);
-    // The parent's runtime outlives this run, as the one `fx acp` holds does.
+    // The parent's runtime outlives this run, as the one `junket acp` holds does.
     var managed = managed_execution.Runtime.init(alloc);
     defer managed.deinit();
 

@@ -162,7 +162,7 @@ pub fn appendPermissionFeedback(
 
 /// Holds a notice a tool handed the model, such as Vision's when it could not
 /// read an image, until every result of the step is in. It joins the turn as
-/// fx's own message, `recovery_prompt`, so the saved turn keeps it. A saved turn
+/// junket's own message, `recovery_prompt`, so the saved turn keeps it. A saved turn
 /// counts steering only at a step's boundary, after the step's results and
 /// their permission feedback, so the notice waits for that boundary. Appended
 /// right after its own result it would sit between two results, the save would
@@ -642,7 +642,7 @@ pub fn appendOrdinaryExecutedResult(
 }
 
 /// After a step that wrote files, asks the model to look over its changes. It
-/// is fx's own message, `recovery_prompt`, so a save of the turn keeps it where
+/// is junket's own message, `recovery_prompt`, so a save of the turn keeps it where
 /// the request carried it and the next request starts with this one.
 pub fn appendReviewContinuationSuffix(
     review_enabled: bool,
@@ -709,7 +709,7 @@ test "a tool's notice waits for every result of its step and follows the permiss
     try std.testing.expectEqualStrings("second result", suffix.items[2].content.?);
     try std.testing.expect(suffix.items[3].permission_feedback and !suffix.items[3].recovery_prompt);
     try std.testing.expectEqualStrings("feedback for the second call", suffix.items[3].content.?);
-    // fx's own message, whose text the tool no longer owns.
+    // junket's own message, whose text the tool no longer owns.
     try std.testing.expectEqual(types.ChatRole.user, suffix.items[4].role);
     try std.testing.expect(suffix.items[4].recovery_prompt and !suffix.items[4].permission_feedback);
     try std.testing.expectEqualStrings("notice from the first call", suffix.items[4].content.?);

@@ -55,8 +55,8 @@ pub const Phase = enum { idle, running, awaiting_approval, interrupted, finished
 /// v2 parent's reopen repair records it (D33).
 pub const Outcome = enum { completed, failed, cancelled, interrupted, lost };
 
-/// Why a work ended cancelled, when fx knows: the user stopped its turn,
-/// fx quit while it ran, or the user closed the child from the agent list.
+/// Why a work ended cancelled, when junket knows: the user stopped its turn,
+/// junket quit while it ran, or the user closed the child from the agent list.
 /// A work that completed, and that the user closed while it ran or just
 /// after it returned, also has `user_close`.
 pub const Cause = enum { user_stop, fx_quit, user_close };
@@ -204,7 +204,7 @@ pub const Child = struct {
     /// When the child reports back on its own. Set by its parent's
     /// messages, and recorded on each spawn line.
     report_rule: reports.Rule = .final,
-    /// The agent profile the child started in, or null for fx's `agent`.
+    /// The agent profile the child started in, or null for junket's `agent`.
     /// Fixed when the child is created. Owned.
     profile: ?[]u8 = null,
     /// What that profile set when the child started: its tools, MCP servers,
@@ -875,42 +875,42 @@ pub const TestParent = struct {
     }
 };
 
-/// fx's data on a `child_spawned` line: who the child is and which request
+/// junket's data on a `child_spawned` line: who the child is and which request
 /// started the work. Every spawn repeats it, since the fold keeps the newest.
 /// A name, a tag, an id or the hex digest reads only from a JSON string
-/// (`json_decode.Text`), as `foldedName` and `spawnStartedBy` read them: fx
+/// (`json_decode.Text`), as `foldedName` and `spawnStartedBy` read them: junket
 /// checks each before it writes it, so it is always a string there, and an
-/// array of numbers makes the line one this fx can't read, as a number would.
+/// array of numbers makes the line one this junket can't read, as a number would.
 /// Free text (`purpose` and the user's words and context) reads from a string
 /// or from an array of numbers, since `std.json` writes text that is not
-/// UTF-8 that way, and a line fx wrote must read back.
+/// UTF-8 that way, and a line junket wrote must read back.
 const SpawnData = struct {
     /// A named child's name; null for a one-off.
     agent: ?json_decode.Text = null,
     fingerprint: json_decode.Text,
-    /// The agent profile the child started in. fx writes `main` when the
-    /// parent named none; older fx wrote null there.
+    /// The agent profile the child started in. junket writes `main` when the
+    /// parent named none; older junket wrote null there.
     profile: ?json_decode.Text = null,
-    /// Its report rule. This fx writes it on every spawn, which also marks
+    /// Its report rule. This junket writes it on every spawn, which also marks
     /// the work as one whose end owes its parent a report, so a crash that
     /// repair closes as interrupted still reports (`spawnNamesRule`). Older
-    /// fx and converted v1 sessions never write it; a name this fx does not
+    /// junket and converted v1 sessions never write it; a name this junket does not
     /// know reads as `final`.
     report: ?json_decode.Text = null,
     /// Who started a work its parent didn't: `user` or `child`. Crash
-    /// repair's finish carries no fx data, so its report reads this.
+    /// repair's finish carries no junket data, so its report reads this.
     by: ?json_decode.Text = null,
-    /// What the child is for (`Child.purpose`). Older fx never writes it
-    /// and skips it. Any text: fx's writer saves one that is not UTF-8 as
-    /// an array of numbers, and `savedPurpose` keeps only one fx would write.
+    /// What the child is for (`Child.purpose`). Older junket never writes it
+    /// and skips it. Any text: junket's writer saves one that is not UTF-8 as
+    /// an array of numbers, and `savedPurpose` keeps only one junket would write.
     purpose: ?[]const u8 = null,
     /// The work this one continues (`ActiveWork.replaces`). Absent on a
     /// work that continues none, and on every line before continuations.
     replaces: ?json_decode.Text = null,
     /// The admission the work ran under (`ActiveWork`). Absent on a line from
     /// before it was saved; a continuation then has no admission to copy.
-    /// A string, so a mode a later fx wrote still parses: `savedAdmission`
-    /// converts it and gives none for a mode this fx does not know.
+    /// A string, so a mode a later junket wrote still parses: `savedAdmission`
+    /// converts it and gives none for a mode this junket does not know.
     permission_mode: ?json_decode.Text = null,
     /// The user's words and their context, as the work's admission had them.
     /// Any text, as `purpose` is.
@@ -1040,7 +1040,7 @@ fn purposeControl(byte: u8) bool {
     return byte < 0x20 or byte == 0x7f;
 }
 
-/// Pure: whether `text`, read back from a log, is a purpose fx writes: one
+/// Pure: whether `text`, read back from a log, is a purpose junket writes: one
 /// that `purposeCut` keeps exactly, so it is one short line of whole
 /// characters with no control character. A cut purpose's ellipsis keeps it.
 fn savedPurpose(text: []const u8) bool {
@@ -1139,7 +1139,7 @@ const ChildDataBuffer = [child_data_parse_bytes]u8;
 const TextFrom = enum { string, string_or_bytes };
 
 /// Pure: `bytes`, one saved child line's data, parsed as `Wire` in `buf`,
-/// skipping the fields `Wire` does not name. Null for data fx would not
+/// skipping the fields `Wire` does not name. Null for data junket would not
 /// write: longer than the session keeps, or not JSON of `Wire`'s shape. Each
 /// decoder of a child line's data reads through here, so each refuses the
 /// same lines, and data that fits never runs out of `buf`.
@@ -1164,14 +1164,14 @@ fn parseChildData(comptime Wire: type, comptime text: TextFrom, buf: *ChildDataB
 }
 
 /// Pure: whether `bytes` fit what the session keeps of a child line's data.
-/// fx never saves longer data (`max_child_data_bytes`), so longer data in a
-/// log is not fx's.
+/// junket never saves longer data (`max_child_data_bytes`), so longer data in a
+/// log is not junket's.
 fn childDataFits(bytes: []const u8) bool {
     return bytes.len <= session_adapter.max_child_data_bytes;
 }
 
 /// Pure: who started the work a `child_spawned` line's `data` opens. A
-/// line without `by`, or one this fx can't read, is the parent's.
+/// line without `by`, or one this junket can't read, is the parent's.
 pub fn spawnStartedBy(data: ?[]const u8) reports.StartedBy {
     const bytes = data orelse return .parent;
     var buf: ChildDataBuffer = undefined;
@@ -1181,7 +1181,7 @@ pub fn spawnStartedBy(data: ?[]const u8) reports.StartedBy {
 }
 
 /// Whether a `child_spawned` line's data names a report rule: the work was
-/// started by fx that owes reports. Unreadable data names none.
+/// started by junket that owes reports. Unreadable data names none.
 pub fn spawnNamesRule(data: ?[]const u8) bool {
     const bytes = data orelse return false;
     var buf: ChildDataBuffer = undefined;
@@ -1204,7 +1204,7 @@ pub fn spawnReplaces(data: ?[]const u8, work_id: []const u8) bool {
 
 /// A `child_finished` line's `report` flag: true when its work owes a
 /// report, false when the line says it owes none, and null when the line
-/// carries no fx data, as a finish the manager's crash repair writes.
+/// carries no junket data, as a finish the manager's crash repair writes.
 pub fn finishOwesFlag(data: ?[]const u8) ?bool {
     const bytes = data orelse return null;
     var buf: ChildDataBuffer = undefined;
@@ -1217,12 +1217,12 @@ pub fn finishOwesFlag(data: ?[]const u8) ?bool {
 /// who started the work and why it ended. The parent's reports
 /// (`reports.PendingFold`) and the child loaded from the log
 /// (`childFromFolded`) both read it here, so they agree. A finish owes a
-/// report when its data says so. One with no fx data, which crash repair
+/// report when its data says so. One with no junket data, which crash repair
 /// writes, owes one when repair closed as interrupted or lost a work whose
 /// spawn named a report rule: `started_by` is who started that work, as the
 /// spawn says, and null for a spawn that named none. `Repair` always reports.
-/// fx itself writes data on every interrupted or lost finish
-/// (`finishLineData`), so only repair, or an fx older than that, leaves it
+/// junket itself writes data on every interrupted or lost finish
+/// (`finishLineData`), so only repair, or a junket older than that, leaves it
 /// out there.
 pub const FinishOwed = struct {
     owed: bool,
@@ -1232,7 +1232,7 @@ pub const FinishOwed = struct {
 pub fn finishOwed(data: ?[]const u8, outcome: session_adapter.ChildOutcome, started_by: ?reports.StartedBy) FinishOwed {
     const repaired = outcome == .interrupted or outcome == .lost;
     var end = finishEndFacts(data);
-    // Repair writes no fx data, so who started the work is read from its
+    // Repair writes no junket data, so who started the work is read from its
     // spawn, and the report still names the user's turn.
     if (data == null) if (started_by) |by| {
         end.started_by = by;
@@ -1240,7 +1240,7 @@ pub fn finishOwed(data: ?[]const u8, outcome: session_adapter.ChildOutcome, star
     return .{ .owed = finishOwesFlag(data) orelse (started_by != null and repaired), .end = end };
 }
 
-/// fx's data on a `child_finished` line. Older fx skips `report`, and a
+/// junket's data on a `child_finished` line. Older junket skips `report`, and a
 /// line without it owes nothing, so an upgrade wakes no parent. `by` names
 /// who started a work the parent didn't, and `cause` why it was cancelled
 /// or that the user closed a completed work; a line that owes no report has
@@ -1252,14 +1252,14 @@ const FinishData = struct {
     report: ?bool = null,
     by: ?json_decode.Text = null,
     cause: ?json_decode.Text = null,
-    /// `EndFacts.unrun_messages`. Older fx ignores it.
+    /// `EndFacts.unrun_messages`. Older junket ignores it.
     unrun: ?usize = null,
-    /// The child is closed for good (`closeLines`). Older fx ignores it.
+    /// The child is closed for good (`closeLines`). Older junket ignores it.
     closed: ?bool = null,
 };
 
 /// Pure: whether folded child `entry`'s newest line closed it for good.
-/// Data this fx can't read closes nothing.
+/// Data this junket can't read closes nothing.
 pub fn foldedClosed(entry: session_adapter.Child) bool {
     if (entry.open) return false;
     const bytes = entry.finish_data orelse return false;
@@ -1271,7 +1271,7 @@ pub fn foldedClosed(entry: session_adapter.Child) bool {
 
 /// Pure: the name folded child `entry` goes by, from its newest spawn's
 /// data, or null for a one-off, a name that is not an agent name, or data
-/// this fx can't read. The name is copied into `arena`.
+/// this junket can't read. The name is copied into `arena`.
 pub fn foldedName(arena: Allocator, entry: session_adapter.Child) Allocator.Error!?[]const u8 {
     const bytes = entry.spawn_data orelse return null;
     var buf: ChildDataBuffer = undefined;
@@ -1300,7 +1300,7 @@ test "a folded child's name is its spawn's agent, when it is an agent name" {
     try std.testing.expectEqual(@as(?[]const u8, null), try foldedName(arena, entry));
     entry.spawn_data = @constCast("{\"agent\":\"reviewer\",\"fingerprint\":\"ab\"}");
     try std.testing.expectEqualStrings("reviewer", (try foldedName(arena, entry)).?);
-    // A one-off, a name fx never gives, and data it can't read have none.
+    // A one-off, a name junket never gives, and data it can't read have none.
     // "reviewer" as an array of numbers is not text either.
     for ([_][]const u8{ "{\"fingerprint\":\"ab\"}", "{\"agent\":\"Bad Name\"}", "{\"agent\":\"a\\u001b[31m\"}", "not json", "{\"agent\":7}", "{\"agent\":[114,101,118,105,101,119,101,114]}" }) |data| {
         entry.spawn_data = @constCast(data);
@@ -1350,7 +1350,7 @@ test "FXC-2206: foldedName returns OutOfMemory when its copy of the name runs ou
 
 /// Pure: the batch that closes idle child `child` for good in its parent's
 /// log, under work id `work_id`. Its spawn reads as an ordinary one, with
-/// no report rule, so it starts no report and an older fx lists the child
+/// no report rule, so it starts no report and an older junket lists the child
 /// idle; its finish says it closed. The lines borrow `child` and `arena`.
 fn closeLines(arena: Allocator, child: Child, work_id: []const u8) ![2]session_adapter.ChildLine {
     const fingerprint = try arena.dupe(u8, &std.fmt.bytesToHex(@as([32]u8, @splat(0)), .lower));
@@ -1364,7 +1364,7 @@ fn closeLines(arena: Allocator, child: Child, work_id: []const u8) ![2]session_a
     };
 }
 
-/// Pure: the facts a finish line's `by` and `cause` name. A value this fx
+/// Pure: the facts a finish line's `by` and `cause` name. A value this junket
 /// doesn't know reads as the default.
 fn textOf(value: ?json_decode.Text) ?[]const u8 {
     return if (value) |text| text.text else null;
@@ -1391,7 +1391,7 @@ pub fn finishEndFacts(data: ?[]const u8) EndFacts {
 
 /// Pure: the failure a `child_finished` line's `data` saved for its work,
 /// so a report posted after a restart says why the work failed, as the one
-/// posted when it ended does. Null for none, or for data this fx can't read.
+/// posted when it ended does. Null for none, or for data this junket can't read.
 /// The failure is any text. A fork's copy keeps the failure it reads.
 pub fn finishFailure(data: ?[]const u8) ?types.ModelFailureDiagnostic {
     const bytes = data orelse return null;
@@ -1413,7 +1413,7 @@ pub fn copyableAtFork(entry: session_adapter.Child) bool {
 /// finished work item under its newest work id and spawn data. Work still
 /// open at the fork point reads as cancelled, as the copy's log ends it.
 /// The data says the copy owes no report, so the fork never wakes for work
-/// its source ran, even for an interrupted work, which a finish without fx
+/// its source ran, even for an interrupted work, which a finish without junket
 /// data would owe (`reports.PendingFold`). Borrows `entry`; the finish data
 /// is in `arena`.
 pub fn forkCopy(arena: Allocator, entry: session_adapter.Child) !session_adapter.Session.ChildCopy {
@@ -1474,13 +1474,13 @@ test "a finish whose work never began saves its failure and how many messages ne
     try std.testing.expectEqualStrings("start_failed: ReceiverRestarting", finishFailure(data).?.view());
     // A continuation carries none, and says so.
     try std.testing.expectEqual(@as(?usize, 0), finishEndFacts((try finishData(arena, null, true, .{ .unrun_messages = 0 })).?).unrun_messages);
-    // A finish that owes no report saves no count; an older fx's line has
+    // A finish that owes no report saves no count; an older junket's line has
     // none, and a line with no failure gives none.
     try std.testing.expectEqual(@as(?usize, null), finishEndFacts((try finishData(arena, "boom", false, end)).?).unrun_messages);
     try std.testing.expectEqual(@as(?usize, null), finishEndFacts("{\"report\":true}").unrun_messages);
     try std.testing.expect(finishFailure("{\"report\":true}") == null);
     try std.testing.expect(finishFailure(null) == null);
-    // The longest failure fx saves, all of it escaped, still reads back.
+    // The longest failure junket saves, all of it escaped, still reads back.
     const longest: [types.ModelFailureDiagnostic.max_bytes]u8 = @splat(0x01);
     const escaped = (try finishData(arena, &longest, true, .{})).?;
     try std.testing.expectEqual(longest.len, finishFailure(escaped).?.view().len);
@@ -1491,7 +1491,7 @@ test "a finish whose work never began saves its failure and how many messages ne
 const fuzz_child_data_bytes = session_adapter.max_child_data_bytes;
 
 /// Every decoder of a child line's saved data in this file, on fuzzed input:
-/// first on raw bytes (`fuzzChildBytes`), then on facts fx writes
+/// first on raw bytes (`fuzzChildBytes`), then on facts junket writes
 /// (`fuzzChildFacts`). A new decoder of saved child bytes belongs in both
 /// (R3.2).
 fn fuzzChildData(_: void, smith: *std.testing.Smith) anyerror!void {
@@ -1503,7 +1503,7 @@ fn fuzzChildData(_: void, smith: *std.testing.Smith) anyerror!void {
 
 /// Each decoder on fuzzed bytes: a `child_finished` line's data, then a
 /// `child_spawned` line's, a work id, and how the folded child stands. Each
-/// reads without a crash or a leak, and what it reads, fx writes back so
+/// reads without a crash or a leak, and what it reads, junket writes back so
 /// that it reads the same.
 fn fuzzChildBytes(arena: Allocator, smith: *std.testing.Smith) !void {
     var finish_buffer: [fuzz_child_data_bytes]u8 = undefined;
@@ -1516,7 +1516,7 @@ fn fuzzChildBytes(arena: Allocator, smith: *std.testing.Smith) !void {
     const outcomes = std.enums.values(session_adapter.ChildOutcome);
     const outcome_index = smith.index(outcomes.len + 1);
 
-    // A finish line's data, saved again as fx saves it for a report that is
+    // A finish line's data, saved again as junket saves it for a report that is
     // still owed, or for one that is not, reads the same.
     const end = finishEndFacts(finish);
     const failure = finishFailure(finish);
@@ -1533,7 +1533,7 @@ fn fuzzChildBytes(arena: Allocator, smith: *std.testing.Smith) !void {
         try std.testing.expectEqualStrings(text, finishFailure(not_owed).?.view());
     } else try std.testing.expect(finishFailure(owed) == null);
 
-    // A spawn line's data, written again as fx writes a spawn, reads the same.
+    // A spawn line's data, written again as junket writes a spawn, reads the same.
     const entry: session_adapter.Child = .{
         .id = @constCast("c"),
         .work_id = work_id,
@@ -1545,7 +1545,7 @@ fn fuzzChildBytes(arena: Allocator, smith: *std.testing.Smith) !void {
     };
     const started_by = spawnStartedBy(entry.spawn_data);
     const names_rule = spawnNamesRule(entry.spawn_data);
-    // fx never writes an empty work id, nor a spawn that replaces one.
+    // junket never writes an empty work id, nor a spawn that replaces one.
     const replaces = work_id.len > 0 and spawnReplaces(entry.spawn_data, work_id);
     const name = try foldedName(arena, entry);
     if (name) |text| try std.testing.expect(domain.validAgentName(text));
@@ -1605,13 +1605,13 @@ fn fuzzChildBytes(arena: Allocator, smith: *std.testing.Smith) !void {
     }
 }
 
-/// Each decoder on facts from fuzzed values, as fx's own writers write them
+/// Each decoder on facts from fuzzed values, as junket's own writers write them
 /// (`spawnData`, `finishData`, `closeLines`): each reads back exactly the
-/// facts fx wrote. The round trip in `fuzzChildBytes` can't see a decoder
-/// that drops a fact or always gives one answer, since fx then writes that
+/// facts junket wrote. The round trip in `fuzzChildBytes` can't see a decoder
+/// that drops a fact or always gives one answer, since junket then writes that
 /// answer back.
 fn fuzzChildFacts(arena: Allocator, smith: *std.testing.Smith) !void {
-    // fx gives a child an agent name, or none for a one-off.
+    // junket gives a child an agent name, or none for a one-off.
     var name_buffer: [domain.max_agent_name_bytes]u8 = undefined;
     const name_bytes = name_buffer[0..smith.slice(&name_buffer)];
     const name: ?[]u8 = if (domain.validAgentName(name_bytes)) name_bytes else null;
@@ -1620,7 +1620,7 @@ fn fuzzChildFacts(arena: Allocator, smith: *std.testing.Smith) !void {
     const rule: ?reports.Rule = if (rule_index < rules.len) rules[rule_index] else null;
     const starters = std.enums.values(reports.StartedBy);
     const started_by = starters[smith.index(starters.len)];
-    // A work id is text, and fx never writes an empty one.
+    // A work id is text, and junket never writes an empty one.
     var replaces_buffer: [64]u8 = undefined;
     const replaces_bytes = replaces_buffer[0..smith.slice(&replaces_buffer)];
     const replaces: ?[]u8 = if (replaces_bytes.len > 0 and std.unicode.utf8ValidateSlice(replaces_bytes)) replaces_bytes else null;
@@ -1635,10 +1635,10 @@ fn fuzzChildFacts(arena: Allocator, smith: *std.testing.Smith) !void {
     const outcomes = std.enums.values(session_adapter.ChildOutcome);
     const outcome_index = smith.index(outcomes.len + 1);
     const outcome: ?session_adapter.ChildOutcome = if (outcome_index < outcomes.len) outcomes[outcome_index] else null;
-    // fx saves a failure only for a work that failed.
+    // junket saves a failure only for a work that failed.
     const failure: ?[]const u8 = if (outcome == .failed and failure_bytes.len > 0) failure_bytes else null;
 
-    // The child's spawn and finish, as fx writes them.
+    // The child's spawn and finish, as junket writes them.
     const fingerprint: [64]u8 = @splat('0');
     const work: ActiveWork = .{ .id = @constCast("w"), .message = @constCast(""), .created_at_ms = 0, .replaces = replaces };
     const spawn = try spawnData(arena, name, &fingerprint, null, rule, started_by, null, null, work);
@@ -1683,7 +1683,7 @@ fn fuzzChildFacts(arena: Allocator, smith: *std.testing.Smith) !void {
     }
 
     // The same work as crash repair closes it: interrupted or lost, with no
-    // fx data. It owes the report when its spawn named a rule, and who
+    // junket data. It owes the report when its spawn named a rule, and who
     // started it comes from that spawn.
     if (outcome == .interrupted or outcome == .lost) {
         var repaired = entry;
@@ -1695,7 +1695,7 @@ fn fuzzChildFacts(arena: Allocator, smith: *std.testing.Smith) !void {
         try std.testing.expectEqual(if (rule != null) EndFacts{ .started_by = started_by } else EndFacts{}, child.last_end);
     }
 
-    // The same child closed for good, as fx closes it.
+    // The same child closed for good, as junket closes it.
     const kind: Kind = if (name) |text| .{ .persistent = .{ .agent = text, .instructions = &.{} } } else .one_off;
     const lines = try closeLines(arena, .{ .id = @constCast("c"), .kind = kind, .phase = .idle }, "w2");
     const closed: session_adapter.Child = .{
@@ -1729,7 +1729,7 @@ fn expectSameFailure(expected: ?[]const u8, found: ?types.ModelFailureDiagnostic
     if (expected) |text| try @import("fuzz_seed").expectEqualEscaped(text, found.?.view());
 }
 
-/// A spawn line as fx writes it for a named child that owes final reports,
+/// A spawn line as junket writes it for a named child that owes final reports,
 /// started by the user, continuing work `w1` under a mode it ran in.
 const fuzz_spawn_line = "{\"agent\":\"reviewer\",\"fingerprint\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"profile\":\"main\",\"report\":\"final\",\"by\":\"user\",\"purpose\":\"Review the diff\",\"replaces\":\"w1\",\"permission_mode\":\"auto\"}";
 
@@ -1868,7 +1868,7 @@ test "a failure saved as the most byte values that fit reads whole for the child
 }
 
 test "a work that crash repair closed owes its report for the child as for the parent's reports" {
-    // The child once read a finish with no fx data as owing nothing, while
+    // The child once read a finish with no junket data as owing nothing, while
     // the parent's reports owed the report that repair always gives.
     const lines = [_]struct { outcome: session_adapter.ChildOutcome, spawn: []const u8, owed: bool }{
         .{ .outcome = .interrupted, .spawn = fuzz_spawn_line, .owed = true },
@@ -1911,7 +1911,7 @@ test "every reader of a child line refuses data longer than the session keeps" {
     try std.testing.expect(!spawnReplaces(spawn, "w1"));
     const closed = try padChildData(arena, "{\"closed\":true}", .escaped_key, too_long);
     try std.testing.expect(!foldedClosed(.{ .id = @constCast("c"), .work_id = @constCast("w2"), .open = false, .outcome = .ok, .spawn_data = null, .finish_data = closed, .seq = 1 }));
-    // The child loads from neither line, as from any other fx did not write.
+    // The child loads from neither line, as from any other junket did not write.
     const fits = "{\"failure\":\"boom\",\"report\":true}";
     var entry: session_adapter.Child = .{ .id = @constCast("c"), .work_id = @constCast("w2"), .open = false, .outcome = .failed, .spawn_data = spawn, .finish_data = @constCast(fits), .seq = 1 };
     try std.testing.expectEqual(@as(?[]const u8, null), try foldedName(arena, entry));
@@ -1932,7 +1932,7 @@ test "a finish that owes a report saves who started its work and why it was canc
     try std.testing.expectEqual(EndFacts{}, finishEndFacts((try finishData(arena, "boom", false, end)).?));
     // The parent's own work writes no `by`.
     try std.testing.expect(std.mem.find(u8, (try finishData(arena, null, true, .{})).?, "by") == null);
-    // An older fx's line, a value this fx doesn't know, and no data read as unknown.
+    // An older junket's line, a value this junket doesn't know, and no data read as unknown.
     try std.testing.expectEqual(EndFacts{}, finishEndFacts("{\"report\":true}"));
     try std.testing.expectEqual(EndFacts{}, finishEndFacts("{\"report\":true,\"by\":\"robot\",\"cause\":\"meteor\"}"));
     try std.testing.expectEqual(EndFacts{}, finishEndFacts(null));
@@ -1977,7 +1977,7 @@ test "a fork's copy of a child owes no report, keeps a failure, and ends open wo
     try std.testing.expectEqualStrings("{\"failure\":\"model refused\",\"report\":false}", copy.finish_data.?);
 
     // An interrupted work owes nothing in the fork either, though a finish
-    // with no fx data would read as crash repair, which owes a report.
+    // with no junket data would read as crash repair, which owes a report.
     entry.outcome = .interrupted;
     entry.finish_data = null;
     copy = try forkCopy(arena, entry);
@@ -2077,7 +2077,7 @@ test "a spawn saves who started a work its parent didn't" {
     }
     // The parent's own work names no one in `by`.
     try std.testing.expect(std.mem.find(u8, try spawnData(arena, "reviewer", "ab", null, .final, .parent, null, null, null), "\"by\":\"") == null);
-    // An older fx's line, a value this fx doesn't know, and no data read as the parent's.
+    // An older junket's line, a value this junket doesn't know, and no data read as the parent's.
     try std.testing.expectEqual(reports.StartedBy.parent, spawnStartedBy("{\"fingerprint\":\"ab\",\"report\":\"final\"}"));
     try std.testing.expectEqual(reports.StartedBy.parent, spawnStartedBy("{\"by\":\"robot\"}"));
     try std.testing.expectEqual(reports.StartedBy.parent, spawnStartedBy(null));
@@ -2345,7 +2345,7 @@ test "a work without the admission fields writes its spawn line as before" {
 
 /// What the profile of folded child `entry` set when it started, from its
 /// newest spawn line, in `alloc`. Null when the line has none, which is a
-/// child from before it was saved or one whose profile did not fit. A block fx
+/// child from before it was saved or one whose profile did not fit. A block junket
 /// would not have written, or one with no profile named beside it, is not
 /// believed: the child has none, reads its profile by name again, and a trace
 /// line says so. `scratch` holds only the parse.
@@ -2367,8 +2367,8 @@ fn savedStartedWith(alloc: Allocator, scratch: Allocator, entry: session_adapter
     }
 }
 
-/// A child its parent's log lists whose saved lines this fx can't read: they
-/// are not what fx writes, so another program or a broken disk changed them.
+/// A child its parent's log lists whose saved lines this junket can't read: they
+/// are not what junket writes, so another program or a broken disk changed them.
 /// The registry leaves it out alone, so the parent keeps every other child,
 /// and its own log stays on disk.
 pub const Unread = struct {
@@ -2390,7 +2390,7 @@ pub fn freeUnread(alloc: Allocator, unread: []const Unread) void {
 /// Pure: the registry a v2 parent's folded children describe. The
 /// manager's reopen repair has finished every open item, so an open one
 /// here means another writer and is refused. A child whose saved lines
-/// this fx can't read is left out and added to `unread`, which `alloc`
+/// this junket can't read is left out and added to `unread`, which `alloc`
 /// owns. Instructions live in each child's own `prefs` (D34), read when
 /// its work runs.
 fn registryFromChildren(alloc: Allocator, parent_id: []const u8, folded: []const session_adapter.Child, unread: *std.ArrayList(Unread)) !Registry {
@@ -2460,7 +2460,7 @@ fn childFromFolded(alloc: Allocator, entry: session_adapter.Child) !Child {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidState,
     };
-    // This parse only refuses a finish that is not fx's. Its facts read
+    // This parse only refuses a finish that is not junket's. Its facts read
     // through their own decoders below, as the parent's reports read them
     // (`reports.PendingFold`), so the child and its reports agree.
     var finish_buf: ChildDataBuffer = undefined;
@@ -2490,9 +2490,9 @@ fn childFromFolded(alloc: Allocator, entry: session_adapter.Child) !Child {
     if (textOf(spawn.profile)) |name| if (!profiles.validName(name)) return error.InvalidState;
     const profile = if (textOf(spawn.profile)) |name| try alloc.dupe(u8, name) else null;
     errdefer if (profile) |name| alloc.free(name);
-    // A purpose is one line that `purposeCut` keeps as it is; one fx would
+    // A purpose is one line that `purposeCut` keeps as it is; one junket would
     // not have written, such as a long one or one with a line break or an
-    // escape, is not fx's, and the child keeps none.
+    // escape, is not junket's, and the child keeps none.
     const purpose = if (spawn.purpose) |text| if (savedPurpose(text)) try alloc.dupe(u8, text) else null else null;
     errdefer if (purpose) |text| alloc.free(text);
     const started_with = try savedStartedWith(alloc, sa, entry, profile);
@@ -2526,10 +2526,10 @@ fn childFromFolded(alloc: Allocator, entry: session_adapter.Child) !Child {
 
 /// The admission a spawn line saved for its work, copied into `alloc` (see
 /// `Child.last_admission`). Null when the line names no permission mode, or
-/// one this fx does not know: a later fx wrote it, and a continuation never
+/// one this junket does not know: a later junket wrote it, and a continuation never
 /// runs under a guessed mode. Null too when it lists more root requests than
-/// fx admits, which no line that fits `max_child_data_bytes` holds: the child
-/// still loads, and a continuation never runs on evidence fx did not read
+/// junket admits, which no line that fits `max_child_data_bytes` holds: the child
+/// still loads, and a continuation never runs on evidence junket did not read
 /// whole.
 fn savedAdmission(alloc: Allocator, child_id: []const u8, spawn: SpawnData) !?Admission {
     const mode_name = textOf(spawn.permission_mode) orelse return null;
@@ -3304,7 +3304,7 @@ test "a finish that owes a report says so on its line, and the fold reads it bac
         advance(alloc, &old, next);
     }
 
-    // The fold reads the flag back; a line older fx wrote owes nothing.
+    // The fold reads the flag back; a line older junket wrote owes nothing.
     const fingerprint = text_utils.repeat("ab", 32);
     const spawn = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\"}";
     const folds = [_]struct { outcome: session_adapter.ChildOutcome, data: ?[]const u8, owed: bool }{
@@ -3422,7 +3422,7 @@ const fuzz_finish_bytes = 512;
 /// A spawn line as `spawnData` writes it with every part it can hold: a
 /// profile with a name of its own, a report rule that is not the default, a
 /// purpose, an admission and what the profile set. `fuzzFoldedChild` lists
-/// its child fx wrote from it, so each run reads them back (`savedAdmission`,
+/// its child junket wrote from it, so each run reads them back (`savedAdmission`,
 /// `savedStartedWith`).
 fn fuzzFullSpawn(comptime agent: []const u8) []const u8 {
     return "{\"agent\":\"" ++ agent ++ "\",\"fingerprint\":\"" ++ text_utils.repeat("ab", 32) ++ "\",\"profile\":\"" ++ agent ++ "-profile\",\"report\":\"every_turn\",\"by\":null,\"purpose\":\"Review src/stats.js.\",\"permission_mode\":\"ask\",\"root_user_intent_context\":\"The user wants a review.\",\"root_user_messages\":[\"Review the parser.\"],\"root_user_evidence_complete\":true,\"started_with\":{\"v\":1,\"from\":\"home\",\"permission_mode\":\"auto\",\"tools\":[\"read_file\",\"!shell\"],\"mcp_servers\":[\"github\"]}}";
@@ -3439,8 +3439,8 @@ const fuzz_outcomes = std.enums.EnumArray(session_adapter.ChildOutcome, Outcome)
 });
 
 /// A parent's load of a child whose spawn and finish lines are fuzzed bytes,
-/// beside a child fx wrote. The child fx wrote stays. The other is closed and
-/// gone, left out alone and named, or listed with what a line fx writes holds.
+/// beside a child junket wrote. The child junket wrote stays. The other is closed and
+/// gone, left out alone and named, or listed with what a line junket writes holds.
 fn fuzzFoldedChild(_: void, smith: *std.testing.Smith) !void {
     const alloc = std.testing.allocator;
     var spawn_buffer: [fuzz_spawn_bytes]u8 = undefined;
@@ -3523,26 +3523,26 @@ test "a parent's load of a child with fuzzed saved lines keeps the other child, 
     // the outcome.
     const seeds = [_][]const u8{
         "",
-        // A spawn line as fx writes it, ended well.
+        // A spawn line as junket writes it, ended well.
         fuzz_seed.encode(&.{ .{ .bytes = spawn }, no, Seed.outcome(.ok) }),
-        // One with every part fx writes, which the child keeps.
+        // One with every part junket writes, which the child keeps.
         fuzz_seed.encode(&.{ .{ .bytes = fuzzFullSpawn("reviewer") }, no, Seed.outcome(.ok) }),
-        // The user's words saved as bytes, which fx reads, and a failure.
+        // The user's words saved as bytes, which junket reads, and a failure.
         fuzz_seed.encode(&.{ .{ .bytes = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"root_user_messages\":[[70,105,255]],\"root_user_intent_context\":[99,97,102,195]}" }, yes, .{ .bytes = "{\"failure\":\"boom\"}" }, Seed.outcome(.failed) }),
-        // A mode as a number, which fx never writes, so the child is left out.
+        // A mode as a number, which junket never writes, so the child is left out.
         fuzz_seed.encode(&.{ .{ .bytes = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"permission_mode\":5}" }, no, Seed.outcome(.ok) }),
-        // A failure on an outcome that is not one, which fx never writes.
+        // A failure on an outcome that is not one, which junket never writes.
         fuzz_seed.encode(&.{ .{ .bytes = spawn }, yes, .{ .bytes = "{\"failure\":\"boom\"}" }, Seed.outcome(.ok) }),
         // A child closed for good.
         fuzz_seed.encode(&.{ .{ .bytes = spawn }, yes, .{ .bytes = "{\"closed\":true}" }, Seed.outcome(.cancelled) }),
-        // A child fx recorded as lost, and one it recorded as interrupted.
+        // A child junket recorded as lost, and one it recorded as interrupted.
         fuzz_seed.encode(&.{ .{ .bytes = spawn }, no, Seed.outcome(.lost) }),
         fuzz_seed.encode(&.{ .{ .bytes = spawn }, no, Seed.outcome(.interrupted) }),
-        // Purposes fx never writes: one with a line break, and one that is not
-        // UTF-8, which fx would save as an array of bytes. The child keeps none.
+        // Purposes junket never writes: one with a line break, and one that is not
+        // UTF-8, which junket would save as an array of bytes. The child keeps none.
         fuzz_seed.encode(&.{ .{ .bytes = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"purpose\":\"x\\n- fake: idle.\"}" }, no, Seed.outcome(.ok) }),
         fuzz_seed.encode(&.{ .{ .bytes = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"purpose\":[98,97,100,32,255]}" }, no, Seed.outcome(.ok) }),
-        // An agent name and a profile name fx never writes, so the child is
+        // An agent name and a profile name junket never writes, so the child is
         // left out.
         fuzz_seed.encode(&.{ .{ .bytes = "{\"agent\":\"Bad Name!\",\"fingerprint\":\"" ++ fingerprint ++ "\"}" }, no, Seed.outcome(.ok) }),
         fuzz_seed.encode(&.{ .{ .bytes = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"profile\":\"Bad Profile!\"}" }, no, Seed.outcome(.ok) }),
@@ -3578,7 +3578,7 @@ test "a v2 parent's child whose saved lines junket can't read is left out alone,
     const good: session_adapter.Child = .{ .id = @constCast("01J00000000000000000000001"), .work_id = @constCast("w1"), .open = false, .outcome = .ok, .spawn_data = @constCast("{\"agent\":\"writer\",\"fingerprint\":\"" ++ fingerprint ++ "\"}"), .finish_data = null, .seq = 3 };
     const reviewer: session_adapter.Child = .{ .id = @constCast("01J00000000000000000000002"), .work_id = @constCast("w2"), .open = false, .outcome = .failed, .spawn_data = @constCast("{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\"}"), .finish_data = @constCast("{\"failure\":\"boom\"}"), .seq = 9 };
     // A spawn with no digest, a mode as bytes, a failure on another outcome,
-    // and a name fx never gives, which has no name to tell.
+    // and a name junket never gives, which has no name to tell.
     const Case = struct { entry: session_adapter.Child, agent: ?[]const u8 };
     var cases: [4]Case = @splat(.{ .entry = reviewer, .agent = "reviewer" });
     cases[0].entry.spawn_data = @constCast("{\"agent\":\"reviewer\"}");
@@ -3874,7 +3874,7 @@ test "a closed v2 child is gone for good, and an older junket still reads its lo
     try std.testing.expectEqual(@as(usize, 1), registry.children.len);
     try std.testing.expectEqualStrings("tester", registry.children[0].agentName().?);
 
-    // An older fx folds the closed child from the same lines, as idle.
+    // An older junket folds the closed child from the same lines, as idle.
     const folded = try reopened.children(alloc);
     defer session_adapter.freeChildren(alloc, folded);
     try std.testing.expectEqual(@as(usize, 2), folded.len);
@@ -3907,7 +3907,7 @@ test "a spawn line's digest, names, tags and ids read only from JSON strings, an
         .seq = 1,
     };
     {
-        // As fx writes it.
+        // As junket writes it.
         var child = try childFromFolded(alloc, entry);
         defer child.deinit(alloc);
         try std.testing.expectEqualStrings("main", child.profile.?);
@@ -3919,8 +3919,8 @@ test "a spawn line's digest, names, tags and ids read only from JSON strings, an
     }
     try std.testing.expect(spawnNamesRule(saved));
     try std.testing.expect(spawnReplaces(saved, "work-1"));
-    // Each as an array of numbers, which fx never writes: the line is one
-    // this fx can't read, and a mode such as "yolo" never reads as one.
+    // Each as an array of numbers, which junket never writes: the line is one
+    // this junket can't read, and a mode such as "yolo" never reads as one.
     for ([_][2][]const u8{
         .{ "\"" ++ zeros ++ "\"", "[" ++ text_utils.repeat("48,", 63) ++ "48]" },
         .{ "\"main\"", "[109,97,105,110]" },
@@ -3964,7 +3964,7 @@ test "a folded child reads its spawn's agent and by, and its finish's by and cau
         .seq = 1,
     };
     {
-        // As fx writes them.
+        // As junket writes them.
         var child = try childFromFolded(alloc, entry);
         defer child.deinit(alloc);
         try std.testing.expectEqualStrings("reviewer", child.kind.persistent.agent);
@@ -3972,8 +3972,8 @@ test "a folded child reads its spawn's agent and by, and its finish's by and cau
         try std.testing.expectEqual(reports.StartedBy.user, child.last_end.started_by);
         try std.testing.expectEqual(@as(?Cause, .fx_quit), child.last_end.cause);
     }
-    // Each as an array of numbers, which fx never writes: "reviewer", "user"
-    // and "fx_quit" as bytes. The line reads as one this fx cannot read.
+    // Each as an array of numbers, which junket never writes: "reviewer", "user"
+    // and "fx_quit" as bytes. The line reads as one this junket cannot read.
     const spawn = entry.spawn_data;
     for ([_][]const u8{
         "{\"agent\":[114,101,118,105,101,119,101,114],\"fingerprint\":\"" ++ fingerprint ++ "\"}",
@@ -4057,7 +4057,7 @@ test "a child left out as unreadable does not count toward the registry's limit"
     const arena = arena_state.allocator();
     const spawn = try spawnData(arena, "reviewer", &std.fmt.bytesToHex(@as([32]u8, @splat(0)), .lower), null, null, .parent, null, null, null);
     // The limit's open children, and one whose spawn line has a mode as a
-    // number, which fx never writes: as after a child was left out and
+    // number, which junket never writes: as after a child was left out and
     // another took its place.
     const folded = try arena.alloc(session_adapter.Child, max_children + 1);
     for (folded, 0..) |*entry, i| entry.* = .{
@@ -4079,11 +4079,11 @@ test "a child left out as unreadable does not count toward the registry's limit"
     try std.testing.expectEqual(max_children, registry.children.len);
     try std.testing.expectEqual(@as(usize, 1), unread.items.len);
     try std.testing.expectEqualStrings("1786460757753-0000", unread.items[0].id);
-    // One more child that fx can read is past the limit.
+    // One more child that junket can read is past the limit.
     folded[0].spawn_data = try arena.dupe(u8, spawn);
     try std.testing.expectError(error.StateTooLarge, testRegistry(alloc, "1786460757753-parent", folded));
 
-    // A child fx can't read after the limit's children is left out too, and
+    // A child junket can't read after the limit's children is left out too, and
     // they stay listed.
     const unreadable = try arena.dupe(u8, "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ text_utils.repeat("ab", 32) ++ "\",\"permission_mode\":5}");
     folded[max_children].spawn_data = unreadable;
@@ -4099,7 +4099,7 @@ test "a child left out as unreadable does not count toward the registry's limit"
         try std.testing.expectEqual(@as(usize, 1), trailing.items.len);
         try std.testing.expectEqualStrings("1786460757753-0256", trailing.items[0].id);
     }
-    // More children than the limit, none of which fx can read, leave none
+    // More children than the limit, none of which junket can read, leave none
     // listed.
     for (folded) |*entry| entry.spawn_data = unreadable;
     {
@@ -4113,7 +4113,7 @@ test "a child left out as unreadable does not count toward the registry's limit"
         try std.testing.expectEqual(@as(usize, 0), none.children.len);
         try std.testing.expectEqual(max_children + 1, all.items.len);
     }
-    // One child past the limit that fx can read is refused, also beside one
+    // One child past the limit that junket can read is refused, also beside one
     // it can't.
     const more = try arena.alloc(session_adapter.Child, max_children + 2);
     for (more, 0..) |*entry, i| entry.* = .{
@@ -4159,12 +4159,12 @@ test "a spawn line saves what the profile set only when there is something to sa
         .{ .spawn = saved, .kept = started },
         // From before blocks, and a child that started in no profile.
         .{ .spawn = plain, .kept = null },
-        // Not what fx writes: a version it does not know, a repository's
+        // Not what junket writes: a version it does not know, a repository's
         // profile with a mode, and a block with no profile named beside it.
         .{ .spawn = "{\"agent\":\"r\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"profile\":\"r\",\"started_with\":{\"v\":2,\"from\":\"home\"}}", .kept = null },
         .{ .spawn = "{\"agent\":\"r\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"profile\":\"r\",\"started_with\":{\"v\":1,\"from\":\"project\",\"permission_mode\":\"yolo\"}}", .kept = null },
         .{ .spawn = "{\"agent\":\"r\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"started_with\":{\"v\":1,\"from\":\"home\"}}", .kept = null },
-        // A repeated key, in the block or in a field fx does not read, is data
+        // A repeated key, in the block or in a field junket does not read, is data
         // that does not parse: the child loads, and its block is not believed.
         .{ .spawn = "{\"agent\":\"r\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"profile\":\"r\",\"started_with\":{\"v\":1,\"from\":\"home\",\"from\":\"home\"}}", .kept = null },
         .{ .spawn = "{\"agent\":\"r\",\"fingerprint\":\"" ++ fingerprint ++ "\",\"profile\":\"r\",\"extra\":1,\"extra\":2,\"started_with\":{\"v\":1,\"from\":\"home\"}}", .kept = null },
@@ -4186,7 +4186,7 @@ test "a spawn line saves what the profile set only when there is something to sa
         } else try std.testing.expect(child.started_with == null);
     }
 
-    // A repeated key in a field fx reads fails the child's load, as it did
+    // A repeated key in a field junket reads fails the child's load, as it did
     // before blocks, so the fallback to the profile's name does not cover it.
     const repeated: session_adapter.Child = .{
         .id = try arena.dupe(u8, "1786460757753-0002"),
@@ -4447,7 +4447,7 @@ test "a closed child's name reads as the name it goes by, beside a field this ju
     defer tp.deinit();
     const fingerprint = "\"fingerprint\":\"1111111111111111111111111111111111111111111111111111111111111111\"";
     // The name it goes by, beside a fingerprint and a root request that are
-    // not what this fx reads; and a name that is no agent name, which a
+    // not what this junket reads; and a name that is no agent name, which a
     // report would show raw.
     const cases = [_]struct { id: []const u8, spawn: []const u8, name: ?[]const u8 }{
         .{ .id = "1786460757753-kid1", .spawn = "{\"agent\":\"reviewer\",\"fingerprint\":7}", .name = "reviewer" },

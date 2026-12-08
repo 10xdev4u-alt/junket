@@ -1,4 +1,4 @@
-//! Asks the terminal for the clipboard image when fx cannot read the
+//! Asks the terminal for the clipboard image when junket cannot read the
 //! clipboard itself, such as over SSH, and attaches the image once the reply
 //! is complete. `src/ui/terminal/clipboard_protocol.zig` owns the protocol;
 //! the App's terminal input runtime owns the reader.
@@ -852,7 +852,7 @@ test "terminal clipboard paste event into the key field answers no card that sho
         app.writtenBytes(),
     );
 
-    // A card shows after fx asked for the text and before the text came.
+    // A card shows after junket asked for the text and before the text came.
     app.main_agent.wait_card_prompt.active = true;
     deliverTestClipboardPacket(&app, "type=read:status=OK");
     try deliverTestDataChunk(&app, "dGV4dC9wbGFpbg==", "sk-1\r");
@@ -875,7 +875,7 @@ test "terminal clipboard paste event into the key field is refused whole when ke
     app.auth.picker_active = true;
     app.auth.picker_stage = .api_key;
 
-    // The field is empty when fx asks for the text.
+    // The field is empty when junket asks for the text.
     try deliverTestListing(&app, ":pw=c2VjcmV0MTIz", "text/plain");
     try Runtime(ClipboardTestFakeApp).collectFacts(&app);
     // The person types a key while the terminal reads the clipboard, so

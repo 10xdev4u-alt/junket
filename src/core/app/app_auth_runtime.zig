@@ -92,7 +92,7 @@ const TeamCatalogValidation = union(enum) {
     rejected: team_readiness.State,
     accepted: struct {
         model: ?[]u8 = null,
-        /// AI Gateway did not answer: fx switches and warns. The HTTP
+        /// AI Gateway did not answer: junket switches and warns. The HTTP
         /// status, or 0 when there was no connection
         /// (`tests/tla/team_readiness/TeamPick.tla` PassingNeverRefused).
         unanswered_status: ?u16 = null,
@@ -151,7 +151,7 @@ test "a provider switch that stops at the model list says why, with the HTTP sta
         .{ .target = .codex, .post_oauth = true, .failure = .{ .category = .malformed_response, .http_status = @fromBackingInt(@intCast(200)) }, .want = "Subscription sign-in completed, but Codex subscription sent a model list junket could not read (HTTP 200). Try again in a moment. The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .http_status, .http_status = @fromBackingInt(@intCast(404)) }, .want = "Vercel AI Gateway refused the model list request (HTTP 404). The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .gateway_unavailable }, .want = "Vercel AI Gateway did not answer, so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
-        // These two keep the texts fx already shows.
+        // These two keep the texts junket already shows.
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .transport }, .want = "junket couldn't connect to AI Gateway to load the target provider catalog. Check your network connection or firewall. The current provider is unchanged." },
         .{ .target = .codex, .post_oauth = false, .failure = .{ .category = .cancellation }, .want = "Provider switching was cancelled. The current provider is unchanged." },
         .{ .target = .grok, .post_oauth = false, .failure = .{ .category = .resource_exhausted }, .want = "junket ran out of memory while it loaded the Grok subscription model list. The current provider is unchanged." },
@@ -796,7 +796,7 @@ pub fn Runtime(comptime App: type) type {
             try startRemoteRevocation(app, &revocation, local.kept);
         }
 
-        /// Signs out of fx login locally, then revokes the session at the
+        /// Signs out of junket login locally, then revokes the session at the
         /// issuer in the background.
         fn logoutFxLogin(app: *App) !void {
             const local = login_flow.logoutLocally(std.heap.c_allocator) catch |err| switch (err) {
@@ -819,7 +819,7 @@ pub fn Runtime(comptime App: type) type {
         /// issuer can take seconds, so it runs off the input loop, and a
         /// failure is reported when `collectRemoteRevocationFacts` sees it.
         /// Takes `pending`, leaving null so the caller's release skips it.
-        /// `kept` is this fx's lease on its tokens, kept to revoke later, or
+        /// `kept` is this junket's lease on its tokens, kept to revoke later, or
         /// null when they are not kept.
         fn startRemoteRevocation(app: *App, pending: *?auth_runtime.RemoteRevocation, kept: ?pending_revocation.Lease) !void {
             var revocation = pending.* orelse return;
@@ -835,7 +835,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Frees a revocation that /logout prepared but could not start
-        /// because a later step failed, and gives back `kept`, this fx's
+        /// because a later step failed, and gives back `kept`, this junket's
         /// lease on its kept tokens, so a retry sends them while the TUI
         /// stays open.
         fn releaseRemoteRevocation(revocation: auth_runtime.RemoteRevocation, kept: ?pending_revocation.Lease) void {
@@ -846,7 +846,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Reports a remote revocation that finished with a failure, or confirms
         /// Google Account disconnection. Also warns once about kept sign-outs
-        /// that the start retry found dropped before fx could revoke them.
+        /// that the start retry found dropped before junket could revoke them.
         pub fn collectRemoteRevocationFacts(app: *App) !void {
             while (app.auth.takeRemoteRevocation()) |outcome| {
                 // A cancelled sign-in's revocation; the trace has it.
@@ -872,7 +872,7 @@ pub fn Runtime(comptime App: type) type {
             try writeAuthNotice(app, .{ .topic = "auth", .tone = .warning, .body = body });
         }
 
-        /// `retry_kept` says whether the tokens are kept, so fx revokes them
+        /// `retry_kept` says whether the tokens are kept, so junket revokes them
         /// later (`pending_revocation`).
         fn writeRemoteRevocationWarning(app: *App, source: credentials.Source, retry_kept: bool) !void {
             const grok = "The local Grok session was removed, but remote revocation could not be confirmed.";
@@ -959,7 +959,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Reports blocked provider interaction without changing the composer.
         pub fn reject_provider_picker_if_busy(app: *App, agent: *AppAgent) !bool {
-            // A request waiting for the sign-in fx opened has nothing in
+            // A request waiting for the sign-in junket opened has nothing in
             // flight; it reads the new credential when it continues.
             const turn_busy = agent.stream.active and !requestWaitsForSignIn(app, agent);
             if (!auth_transition.provider_work_busy(turn_busy, agent.worker.queuedPromptCount())) return false;
@@ -1148,7 +1148,7 @@ pub fn Runtime(comptime App: type) type {
         fn applyLogoutResult(app: *App, result: login_flow.LogoutResult) !void {
             // Logging out is an explicit rejection of that credential, so a
             // remembered pointer to it would silently reactivate on next login.
-            // A remembered source always wins resolution, so an active fx login
+            // A remembered source always wins resolution, so an active junket login
             // is the only way one can be remembered; clearing otherwise is a
             // no-op against a store that holds nothing.
             if (app.auth.credentialSource() == .fx_login) forgetCredentialSource(app);
@@ -2142,7 +2142,7 @@ pub fn Runtime(comptime App: type) type {
                 },
                 .failed => |failure| {
                     debug_trace.logf("auth", "configured switch credential unavailable source={t} err={s}", .{ failure.source, @errorName(failure.err) });
-                    // A connection edited or removed after fx loaded the settings is named as such,
+                    // A connection edited or removed after junket loaded the settings is named as such,
                     // in this switch's words, not a resumed session's.
                     const reason = if (config_runtime.switchConnectionNotice(failure.err)) |notice|
                         try app.alloc.print("{s}: {s}", .{ target.label(), notice })
@@ -2569,18 +2569,18 @@ pub fn Runtime(comptime App: type) type {
         }
 
         pub const TeamPickOutcome = enum {
-            /// fx uses the team now.
+            /// junket uses the team now.
             switched,
-            /// fx did not switch, and said why, or the switch finishes later.
+            /// junket did not switch, and said why, or the switch finishes later.
             not_switched,
-            /// fx said why it cannot use the team; the list stays open.
+            /// junket said why it cannot use the team; the list stays open.
             refusal_shown,
-            /// fx started the team's own sign-in (`beginTeamSignIn`).
+            /// junket started the team's own sign-in (`beginTeamSignIn`).
             sign_in_started,
         };
 
         /// Carries out a pick of row `index` of the loaded team list. A team
-        /// fx knows it cannot use is never sent to, and a team that needs
+        /// junket knows it cannot use is never sent to, and a team that needs
         /// its own sign-in starts it (`tests/tla/team_readiness/TeamPick.tla`
         /// RefusedNeverCommitted, SsoPickStartsSignIn).
         pub fn chooseTeam(app: *App, agent: *AppAgent, index: usize) !TeamPickOutcome {
@@ -2603,7 +2603,7 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
-        /// Starts Vercel's sign-in for row `index`, a team the fx login must
+        /// Starts Vercel's sign-in for row `index`, a team the junket login must
         /// sign in to first, such as one with SAML single sign-on. The old
         /// login stays until the new one can use the team.
         fn beginTeamSignIn(app: *App, agent: *AppAgent, index: usize) !void {
@@ -2766,7 +2766,7 @@ pub fn Runtime(comptime App: type) type {
                 return false;
             }
             // A switch to AI Gateway needs its model list, so without an
-            // answer fx keeps the team and the provider. Checked before the
+            // answer junket keeps the team and the provider. Checked before the
             // team is saved, so the saved team and the notice agree.
             if (activate_gateway) if (validation.accepted.unanswered_status) |status| {
                 cancelPromptRetryAfterAuth(app, agent);
@@ -2864,7 +2864,7 @@ pub fn Runtime(comptime App: type) type {
             return true;
         }
 
-        /// Whether fx already sends with an fx login on this team, so choosing
+        /// Whether junket already sends with a junket login on this team, so choosing
         /// it again changes nothing the user should hear about.
         fn teamInUse(app: *App, team: anytype) bool {
             if (comptime !@hasField(@TypeOf(app.auth), "selected_credential")) return false;
@@ -3130,7 +3130,7 @@ pub fn Runtime(comptime App: type) type {
             if (comptime @hasDecl(@TypeOf(app.auth), "credentialFailure")) {
                 if (app.auth.credentialFailure()) |failure| {
                     // Neither case reaches the network: a sign-in failure opens
-                    // the repair, and a source fx cannot refresh only rereads
+                    // the repair, and a source junket cannot refresh only rereads
                     // what it holds. Every other source refreshes on the
                     // background task below, which reports its own failure.
                     if (!failure.retryable() and
@@ -3256,8 +3256,8 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
-        /// The request that waits for a sign-in took a login another fx
-        /// process saved: the sign-in fx opened for it here, still waiting
+        /// The request that waits for a sign-in took a login another junket
+        /// process saved: the sign-in junket opened for it here, still waiting
         /// for its code, is no longer needed.
         pub fn closeRecoverySignInForStoredLogin(app: *App, source: credentials.Source) !void {
             if (!app.auth.signInEntryActive()) return;
@@ -4205,7 +4205,7 @@ fn parseLogoutCommandArgs(alloc: std.mem.Allocator, raw: []const u8) !LogoutComm
         parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
     }
     // A provider is required: with none named there is no default left to
-    // sign out of, matching `fx logout`.
+    // sign out of, matching `junket logout`.
     if (parsed.provider == null) return error.InvalidLogoutArgs;
     if (parsed.disconnect and parsed.provider.? != .google) {
         return error.DisconnectNeedsGoogle;
@@ -5113,7 +5113,7 @@ test "a logout that fails before its revocation starts gives the lease back, so 
     defer home.deinit();
     try home.store("access-secret", "team-id", stored_login_testing.far_future_ms);
 
-    // `/logout` keeps the fx login, leased to this fx, then fails before it
+    // `/logout` keeps the junket login, leased to this junket, then fails before it
     // starts the revocation.
     var app: TestApp = .{};
     defer app.deinit();
@@ -5122,7 +5122,7 @@ test "a logout that fails before its revocation starts gives the lease back, so 
     try std.testing.expectEqual(@as(usize, 0), app.auth.remote_revocation_count);
     try pending_revocation.expectKept(pending_revocation.Place.of(.fx_login), &.{"refresh"});
 
-    // The TUI stays open. A retry, as another fx's `fx login` runs, finds no
+    // The TUI stays open. A retry, as another junket's `junket login` runs, finds no
     // live lease on it and sends it.
     const Issuer = struct {
         revocations: usize = 0,

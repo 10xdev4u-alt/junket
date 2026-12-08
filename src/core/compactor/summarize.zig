@@ -47,7 +47,7 @@ pub const ToolResult = struct {
     call_id: []const u8,
     name: []const u8,
     output: []const u8,
-    /// The handle of the tool's whole output when fx saved it separately and
+    /// The handle of the tool's whole output when junket saved it separately and
     /// `output` does not name it, as when the output was clipped.
     saved_output: []const u8 = "",
     /// The tool reported a failure.
@@ -66,7 +66,7 @@ pub const Item = union(enum) {
     /// A message the user added while the turn ran.
     user: []const u8,
     assistant: []const u8,
-    /// Text fx itself added, such as permission feedback. Never a user
+    /// Text junket itself added, such as permission feedback. Never a user
     /// message.
     note: []const u8,
     tool_call: ToolCall,
@@ -118,7 +118,7 @@ pub const Request = struct {
     /// the previous compaction is not folded away. The provider's own block
     /// stands for the turns; this text is what any other model reads.
     notes: bool = true,
-    /// The name of a call to fx's toolbox tool, or null where there is none
+    /// The name of a call to junket's toolbox tool, or null where there is none
     /// (`compactor.Request.toolbox_name`).
     toolbox_name: ?[]const u8 = null,
 };
@@ -1916,7 +1916,7 @@ test "a cancel during the follow-up keeps the notes the first reply wrote" {
     var result = try compact(testing.allocator, .{ .model = "m", .turns = &turns }, model.model(), null);
     defer result.deinit();
 
-    // Turn 1 was left out, so fx asked once more, and that request was
+    // Turn 1 was left out, so junket asked once more, and that request was
     // cancelled. The first reply's notes stand, as when the follow-up fails.
     try testing.expectEqual(@as(usize, 2), model.calls);
     try testing.expectEqualStrings("", result.compacted.turns[0].work);

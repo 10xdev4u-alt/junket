@@ -408,7 +408,7 @@ pub const Registry = struct {
     }
 
     /// Marks the request's note as posted: only a noted request may be
-    /// refused by fx ask's fallback (`tests/tla/subagent/ParentApproval.tla`
+    /// refused by junket ask's fallback (`tests/tla/subagent/ParentApproval.tla`
     /// `Note`). A missing id does nothing, since a note can outlive its
     /// request.
     pub fn markNoted(self: *Registry, request_id: []const u8) void {

@@ -38,7 +38,7 @@ const failure_backoff_base_ms: i64 = 5_000;
 const failure_backoff_cap_ms: i64 = 5 * std.time.ms_per_min;
 
 /// How long a request waits for a catalog fetch in flight, the first load or
-/// a failed catalog's retry, before it goes out with fx's own limits for the
+/// a failed catalog's retry, before it goes out with junket's own limits for the
 /// model. A slow link can take far longer to load the catalog than a turn
 /// should wait for its first request.
 const catalog_fetch_wait_ms: i64 = 2_000;
@@ -171,7 +171,7 @@ const OwnedSignIn = struct {
 };
 
 /// Gives the model list's fetch the stored token of its shared sign-in, which
-/// another fx process may have refreshed since the app read it. It never
+/// another junket process may have refreshed since the app read it. It never
 /// refreshes the sign-in, and it owns every token it hands to the fetch until
 /// the fetch returns.
 const CatalogSignIn = struct {
@@ -1762,7 +1762,7 @@ test "a slow first catalog load holds a request only for the bound, then the cat
     var cancelled = std.atomic.Value(bool).init(true);
     try std.testing.expectError(error.Cancelled, runtime.resolveForRequest("first", &cancelled));
     // On a slow link the first load can take longer than the turn should
-    // wait; the request goes with fx's own limits after the bound.
+    // wait; the request goes with junket's own limits after the bound.
     var live = std.atomic.Value(bool).init(false);
     const started_ms = model_catalog.clockMs();
     const unresolved = try runtime.resolveForRequest("first", &live);
@@ -1954,7 +1954,7 @@ test "open model menu keeps its provider tab and selection when a revalidated ca
 
 /// Lists `private/model` only for `accepted`, and `public/model` without a
 /// token. When `rotate_to` is set, the first authenticated fetch finds the
-/// login renewed by another fx process: the store gets that token, and the
+/// login renewed by another junket process: the store gets that token, and the
 /// provider rejects the one sent.
 const SharedLoginCatalog = struct {
     home: *stored_login_testing.StoredLoginHome,
@@ -1994,7 +1994,7 @@ test "model cache fetches with the stored token of a shared sign-in and never re
     const access = credentials.catalogAccessForCredential(.fx_login, "launch-token", "team-a");
     const sign_in: auth_runtime.SharedSignIn = .{ .source = .fx_login, .team = "team-a" };
 
-    // Another fx process refreshed the login after this one read it.
+    // Another junket process refreshed the login after this one read it.
     {
         try home.store("other-fx-token", "team-a", stored_login_testing.far_future_ms);
         var runtime = Runtime.init(alloc, "/v1/models");

@@ -776,7 +776,7 @@ pub fn Bindings(comptime App: type) type {
             try app_worker_runtime.Runtime(App).pushToolLifecycle(appOf(agent), agent, event);
         }
 
-        /// Keeps the row of a call made through `fx mcp call` in the
+        /// Keeps the row of a call made through `junket mcp call` in the
         /// agent's session, so a resume shows it again
         /// (`tool_runtime.ToolLifecyclePublisher`).
         pub fn saveNestedBridgeCall(ctx: *anyopaque, record: types.BridgeCallRecord) !void {

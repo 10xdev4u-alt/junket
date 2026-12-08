@@ -841,7 +841,7 @@ pub const Call = struct {
 };
 
 /// `earlier` with the skills and MCP tools that `calls` used added, each
-/// counted, in the order first used. `toolbox_name` names a call to fx's
+/// counted, in the order first used. `toolbox_name` names a call to junket's
 /// toolbox tool, or is null where there is none. `arena` owns the result.
 pub fn addUsed(arena: Allocator, earlier: []const checkpoint.Used, calls: []const Call, toolbox_name: ?[]const u8) Allocator.Error![]const checkpoint.Used {
     var list: std.ArrayList(checkpoint.Used) = .empty;
@@ -868,7 +868,7 @@ const Found = struct { kind: checkpoint.Used.Kind, name: []const u8 };
 
 /// The skill or MCP tool a call used: a `skill` call's location (and
 /// resource), an MCP tool by its name, an `mcp_features` call by its server
-/// and action, or what a call to fx's toolbox tool, named `toolbox_name`,
+/// and action, or what a call to junket's toolbox tool, named `toolbox_name`,
 /// opened or ran.
 fn usedBy(arena: Allocator, call: Call, toolbox_name: ?[]const u8) Allocator.Error!?Found {
     if (toolbox_name != null and std.mem.eql(u8, call.name, toolbox_name.?)) {
@@ -936,7 +936,7 @@ test "where junket has no toolbox, a host's own tool named toolbox opens and run
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     // A libfx host's tool may be named toolbox and take the same arguments;
-    // its calls are that tool's, not a skill or an MCP tool of fx's.
+    // its calls are that tool's, not a skill or an MCP tool of junket's.
     const calls = [_]Call{
         .{ .number = 1, .name = "toolbox", .arguments = "{\"open\":\"my-host-item\"}" },
         .{ .number = 2, .name = "toolbox", .arguments = "{\"run\":\"mcp_host_echo\",\"arguments\":{}}" },

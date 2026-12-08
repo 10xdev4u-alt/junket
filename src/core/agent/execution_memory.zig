@@ -670,7 +670,7 @@ const ArgumentRedactionPolicy = struct {
 /// Client-facing display projection of tool-call arguments: a call's start
 /// for every host, and ACP replay. Persisted history keeps arguments
 /// verbatim; only display surfaces mask. Each string is masked on its own,
-/// so valid JSON stays valid. Text deeper than any JSON fx writes
+/// so valid JSON stays valid. Text deeper than any JSON junket writes
 /// (`json_depth.stringify_max_depth`) is masked as text, so the walk stays
 /// shallow.
 pub fn redactToolArgumentsJson(
@@ -1162,7 +1162,7 @@ test "redactToolArgumentsJson masks arguments deeper than junket writes as text,
     defer alloc.free(want);
     try std.testing.expectEqualStrings(want, redacted);
     try std.testing.expect(std.mem.find(u8, redacted, "FAKEVALUE55555") == null);
-    // One level less is a value fx can write, so its strings are masked one
+    // One level less is a value junket can write, so its strings are masked one
     // by one and its spaces go.
     const shallow = text_utils.repeat("[ ", depth - 1) ++ "\"API_KEY=FAKEVALUE55555\"" ++ text_utils.repeat(" ]", depth - 1);
     const walked = try redactToolArgumentsJson(alloc, "shell", shallow);
@@ -1171,7 +1171,7 @@ test "redactToolArgumentsJson masks arguments deeper than junket writes as text,
 }
 
 /// Fuzzed bytes as a call's arguments: no error but running out of the fixed
-/// buffer, and valid JSON that fx can write stays valid once masked, so a
+/// buffer, and valid JSON that junket can write stays valid once masked, so a
 /// host can read the call's start.
 fn fuzzRedactToolArguments(_: void, smith: *std.testing.Smith) !void {
     var input_buf: [1024]u8 = undefined;

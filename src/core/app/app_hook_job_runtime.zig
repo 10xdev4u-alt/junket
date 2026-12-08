@@ -30,7 +30,7 @@ pub const Output = struct {
 const Job = struct {
     cancelable: bool,
     hooks_enabled: bool,
-    /// Whether the job starts inside fx's own agent, which may not trust, untrust, enable, or disable. Read on the UI
+    /// Whether the job starts inside junket's own agent, which may not trust, untrust, enable, or disable. Read on the UI
     /// thread.
     agent_is_fx: bool,
     home: ?[]u8,
@@ -150,7 +150,7 @@ pub const State = struct {
     pub fn start(self: *State, home: ?[]const u8, workspace_root: []const u8, hooks_enabled: bool, words: []const [:0]const u8) !void {
         if (comptime builtin.single_threaded) return error.ThreadsUnsupported;
         if (self.job != null) return error.HookJobBusy;
-        // Read here, on the UI thread, so the job carries the answer the process gives: AI_AGENT=fx means fx's own agent.
+        // Read here, on the UI thread, so the job carries the answer the process gives: AI_AGENT=junket means junket's own agent.
         const agent_is_fx = hooks_host.trust.refusedForAgent(io_mod.getenv("AI_AGENT"));
         const job = try Job.create(std.heap.c_allocator, home, workspace_root, hooks_enabled, agent_is_fx, words);
         errdefer job.destroy();
@@ -353,7 +353,7 @@ test "Esc does not cancel a /hook test that already finished, so its result keep
     state.finish();
 }
 
-test "a /hook job inside fx's own agent refuses trust, enable, and disable, and all three run outside it" {
+test "a /hook job inside junket's own agent refuses trust, enable, and disable, and all three run outside it" {
     const alloc = testing.allocator;
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -363,7 +363,7 @@ test "a /hook job inside fx's own agent refuses trust, enable, and disable, and 
     const disable_words = [_][:0]const u8{ "disable", "guard" };
     const enable_words = [_][:0]const u8{ "enable", "guard" };
 
-    // The environment of fx's own agent: AI_AGENT=fx. The job reads it when it is created.
+    // The environment of junket's own agent: AI_AGENT=junket. The job reads it when it is created.
     var agent_env = std.process.Environ.Map.init(alloc);
     defer agent_env.deinit();
     try agent_env.put("AI_AGENT", "junket");
@@ -386,7 +386,7 @@ test "a /hook job inside fx's own agent refuses trust, enable, and disable, and 
         state.finish();
     }
 
-    // Outside fx's own agent the same words run, and the refusal is absent.
+    // Outside junket's own agent the same words run, and the refusal is absent.
     var person_env = std.process.Environ.Map.init(alloc);
     defer person_env.deinit();
     io_mod.setEnvironMap(&person_env);

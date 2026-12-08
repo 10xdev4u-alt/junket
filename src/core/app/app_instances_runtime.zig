@@ -1,4 +1,4 @@
-//! The host's instances. Every top-level fx instance the host
+//! The host's instances. Every top-level junket instance the host
 //! runs is launched the same way, with its own session, worker, transcript,
 //! and profile, from the settings the host started with. The first instance
 //! is only the first one launched. Subagents are not instances: an instance
@@ -24,7 +24,7 @@ const Allocator = std.mem.Allocator;
 
 /// What every instance starts from: the per-agent settings the first one
 /// started with, including the launch profile and the process's flags, as a
-/// second fx started the same way would read them. Owned.
+/// second junket started the same way would read them. Owned.
 pub const Seed = struct {
     captured: bool = false,
     provider: model_provider.ProviderId = .gateway,
@@ -306,7 +306,7 @@ pub fn Runtime(comptime App: type) type {
             child.session_attached = true;
             try app_process_runtime.Runtime(App).startAgentWorkerThread(app, agent);
             // A resumed instance sends again the request its session left
-            // unfinished, as `fx --resume` does for the first one.
+            // unfinished, as `junket --resume` does for the first one.
             if (resume_id != null) SessionRuntime.startPendingResume(app, agent);
             app.instances.launched += 1;
             debug_trace.eventf("host", "instance_launched", .{}, "agent={s} profile={s} instances={d} resumed={s}", .{
@@ -559,7 +559,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Writes `prefix`, then why it failed: what a profile that won't
-        /// load says, as `fx --profile` does, or `failureText`'s sentence.
+        /// load says, as `junket --profile` does, or `failureText`'s sentence.
         fn writeFailure(app: *App, tone: types.NoticeTone, prefix: []const u8, profile_name: ?[]const u8, err: anyerror) void {
             const reason = if (profile_name) |name| app_profile_runtime.failureReason(app.alloc, name) catch null else null;
             defer if (reason) |text| app.alloc.free(text);

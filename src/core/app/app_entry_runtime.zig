@@ -376,7 +376,7 @@ fn runInteractiveWithDeps(comptime App: type, comptime cooperative: bool, app: *
             debug_trace.logf("core", "interactive run ended: the terminal hung up during a frame write", .{});
         }
         // Before the terminal is released, which puts back SIGHUP's default
-        // action: a closed window with a turn running ends fx here.
+        // action: a closed window with a turn running ends junket here.
         if (comptime !cooperative and @hasDecl(App, "closeOnHangup")) {
             if (hung_up) app.closeOnHangup();
         }
@@ -554,7 +554,7 @@ fn formatResumeHandoff(buffer: []u8, session_id: []const u8) ![]const u8 {
 }
 
 /// An error that ended the interactive session, in plain words
-/// (`types.plainErrorText`) unless fx has a message of its own for it.
+/// (`types.plainErrorText`) unless junket has a message of its own for it.
 fn formatUnexpectedError(buffer: []u8, err: anyerror) ![]const u8 {
     const alloc = std.heap.c_allocator;
     if (config_runtime.configuredProviderMessage(alloc, err) catch null) |message| {
@@ -569,7 +569,7 @@ fn formatUnexpectedError(buffer: []u8, err: anyerror) ![]const u8 {
     return std.mem.print(buffer, "junket: {s}\n", .{message});
 }
 
-/// A frame write that ended fx, in one sentence; null for any other error.
+/// A frame write that ended junket, in one sentence; null for any other error.
 fn terminalWriteMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
         // `terminal_diff.recoverPartialFrame`: a busy terminal took only part
@@ -655,7 +655,7 @@ fn reportCrashReport(deps: RunDeps, outcome: CrashReportOutcome) void {
     }
 }
 
-/// The line that says why a crash report was not saved: the next step when fx
+/// The line that says why a crash report was not saved: the next step when junket
 /// knows one, else the error's name. Error names are short, so the name always
 /// fits `buffer`; the fallback is the same line without the name.
 fn crashReportNotSavedText(buffer: []u8, err: anyerror) []const u8 {
@@ -712,7 +712,7 @@ const output_reader_gone_exit_code: u8 = 141;
 
 /// How a command that ended on `err` exits. One whose output reader went
 /// away, as `head` does, ends quietly with SIGPIPE's status, as the commands
-/// that finish before fx's I/O starts do when SIGPIPE ends them. A command whose
+/// that finish before junket's I/O starts do when SIGPIPE ends them. A command whose
 /// terminal hung up ends quietly with SIGHUP's status (`tests/tla/cli_hangup/CliHangup.tla`).
 fn commandFailure(deps: RunDeps, err: anyerror) BeforeInteractiveResult {
     if (isTerminalHangUp(err)) {
@@ -727,7 +727,7 @@ fn commandFailure(deps: RunDeps, err: anyerror) BeforeInteractiveResult {
     return .{ .exit = 1 };
 }
 
-/// Reports an error that ended a command, such as `fx ask`, in plain words
+/// Reports an error that ended a command, such as `junket ask`, in plain words
 /// (`types.plainErrorText`). The raw name goes only to the trace.
 fn tryWriteErrorMessage(deps: RunDeps, err: anyerror) void {
     debug_trace.logf("core", "command error err={t}", .{err});

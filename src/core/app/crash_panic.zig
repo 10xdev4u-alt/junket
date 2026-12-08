@@ -1,4 +1,4 @@
-//! Saves a crash record when fx panics or takes a segfault, so `/trace` can show it as `last_crash`.
+//! Saves a crash record when junket panics or takes a segfault, so `/trace` can show it as `last_crash`.
 //!
 //! When a panic or a segfault starts, the handler writes two JSON lines to
 //! `~/.junket/diagnostics/last-crash.jsonl.<pid>.tmp`, syncs it to disk, and renames
@@ -11,13 +11,13 @@
 //!
 //! The handler can run on any thread and in any state, so it does not allocate
 //! or take a lock. `prepare` computes the paths at startup. The handler creates
-//! the fx folder and the `diagnostics` folder when they are missing, both private
+//! the junket folder and the `diagnostics` folder when they are missing, both private
 //! to the user, and writes only through folders it opened without following links.
 //! A call that fails is ignored, except that a failed save, a refused folder, and
 //! the saved path are written to stderr.
 //! The renderer event ring is not saved, because reading it needs a blocking
-//! lock that the handler does not take. fx's `main` attaches Zig's segfault
-//! handler first, because fx exports its own C `main` and Zig's start code does
+//! lock that the handler does not take. junket's `main` attaches Zig's segfault
+//! handler first, because junket exports its own C `main` and Zig's start code does
 //! not attach it. That handler calls `root.debug.handleSegfault`, which
 //! `main.zig` sets to `handleSegfault` here. It covers SIGSEGV, SIGBUS, SIGILL,
 //! and SIGFPE, and ends in `std.debug.defaultHandleSegfault`, which prints the
@@ -45,7 +45,7 @@ const record_buf_bytes = 8192;
 const path_max_bytes = 1024;
 const not_utf8_note = "panic message is not valid UTF-8";
 
-/// The fx folder's path (`~/.junket` by default), with a zero after it. `prepare` sets it.
+/// The junket folder's path (`~/.junket` by default), with a zero after it. `prepare` sets it.
 var fx_dir_buf: [path_max_bytes:0]u8 = undefined;
 /// The diagnostics folder's path, with a zero after it. `prepare` sets it.
 var dir_buf: [path_max_bytes:0]u8 = undefined;
@@ -53,7 +53,7 @@ var dir_buf: [path_max_bytes:0]u8 = undefined;
 var path_buf: [path_max_bytes:0]u8 = undefined;
 /// The temporary file's path, with a zero after it. The handler writes the
 /// record there, then renames it over the crash file. The name ends in the
-/// process ID, so two fx processes that panic at once never share it.
+/// process ID, so two junket processes that panic at once never share it.
 /// `prepare` sets it.
 var tmp_path_buf: [path_max_bytes:0]u8 = undefined;
 /// Where the temporary file's name starts in `tmp_path_buf`, after the folder.
@@ -65,7 +65,7 @@ var handling: std.atomic.Value(bool) = .init(false);
 /// Storage for the record, so the handler needs no stack space for it.
 var record_buf: [record_buf_bytes]u8 = undefined;
 
-/// Computes the fx folder, the diagnostics folder, the crash file's path, and the
+/// Computes the junket folder, the diagnostics folder, the crash file's path, and the
 /// temporary file's path under `home`, in the folder that `trace_report.zig` reads
 /// `last-crash.jsonl` from. It allocates nothing, does no file I/O, and creates
 /// no folder. A path that does not fit leaves no path set, so the handler writes
@@ -208,7 +208,7 @@ fn computeElfImageRange() ?ImageRange {
 }
 
 /// Async-signal-safe load address and executable extent of the main executable
-/// image, so crash PCs inside fx can be saved as ASLR-independent offsets
+/// image, so crash PCs inside junket can be saved as ASLR-independent offsets
 /// (`pc - base`) and PCs in external libraries return null.
 fn imageRange() ?ImageRange {
     if (comptime builtin.output_mode != .Exe) return null;
@@ -433,7 +433,7 @@ const segfault_msg_bytes = 128;
 var segfault_msg_buf: [segfault_msg_bytes]u8 = undefined;
 
 /// Writes the record to the temporary file, then renames it over the crash file.
-/// Creates the fx folder and the diagnostics folder when they are missing. Every
+/// Creates the junket folder and the diagnostics folder when they are missing. Every
 /// error is ignored, because the panic or segfault must still reach Zig's default
 /// handler, except that a failed save, a folder it refuses, and the saved path are
 /// written to stderr.
@@ -443,7 +443,7 @@ fn saveRecord(error_name: []const u8, msg: []const u8) void {
 
 fn saveRecordWithPcOffset(error_name: []const u8, msg: []const u8, pc_offset: ?usize) void {
     if (path_len == 0) return;
-    // Creates the fx folder, then the diagnostics folder, both private to the user,
+    // Creates the junket folder, then the diagnostics folder, both private to the user,
     // when they are missing. The results are not checked: "already exists" is
     // expected, and any other failure shows up in the open below. Each folder is
     // then opened without following a link, and the rest of the save goes through
@@ -856,7 +856,7 @@ test "crash panic saves a private file over a leftover file of another mode" {
     defer path_len = 0;
 
     prepare(home);
-    // A file that fx did not create, at the temporary path.
+    // A file that junket did not create, at the temporary path.
     const leftover = try std.testing.allocator.print(".junket/diagnostics/last-crash.jsonl.{d}.tmp", .{std.c.getpid()});
     defer std.testing.allocator.free(leftover);
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = leftover, .data = "stale\n" });

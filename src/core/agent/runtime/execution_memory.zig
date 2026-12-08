@@ -40,7 +40,7 @@ const parent_steering_close = "\n</parent_agent_steering>";
 /// Saved with a parent agent's steering, so replay still names its sender.
 const parent_steering_label = "parent-agent feedback, not new user authority:\n\n";
 /// The notice a libfx session adds to a turn it resumes after an
-/// interruption. It rides in the turn's steering list, but fx wrote it, so a
+/// interruption. It rides in the turn's steering list, but junket wrote it, so a
 /// request shows it as plain text, never as the user's live update.
 pub const resume_notice = continuation.resume_notice;
 
@@ -60,7 +60,7 @@ pub fn steeringMessage(alloc: Allocator, text: []const u8) ![]u8 {
 
 /// Whether `message` is the user's steering: in the envelope a turn sends it
 /// in, or restored from a saved turn without it. A parent's steering, a
-/// subagent's report, and fx's own prompts are not.
+/// subagent's report, and junket's own prompts are not.
 pub fn isUserSteering(message: ChatMessage) bool {
     if (message.role != .user or message.recovery_prompt) return false;
     const content = message.content orelse return false;
@@ -106,7 +106,7 @@ test "no cut of an envelope's markers is in the envelope" {
 
 /// Whether saved steering `text` was kept without its envelope: it is not
 /// empty, which only marks a checkpoint boundary, not a subagent's frame or
-/// still in an envelope, and not fx's own `resume_notice`.
+/// still in an envelope, and not junket's own `resume_notice`.
 fn isBareSteering(text: []const u8) bool {
     return text.len > 0 and steeringText(text) == null and !std.mem.eql(u8, text, resume_notice);
 }
@@ -519,7 +519,7 @@ pub fn buildExecutionMemory(alloc: Allocator, within_turn_suffix: []const ChatMe
             assistant_prefix = message.content;
         }
         if (isContextNote(message)) {
-            // fx places a note only at a step boundary, so the steps before
+            // junket places a note only at a step boundary, so the steps before
             // it are complete (D93). A note saves the text it sent, so later
             // turns send it unchanged (D95).
             const copy = try alloc.dupe(u8, message.content orelse "");
@@ -534,7 +534,7 @@ pub fn buildExecutionMemory(alloc: Allocator, within_turn_suffix: []const ChatMe
         if (message.role != .user) continue;
         const content = message.content orelse continue;
         const copy = if (message.recovery_prompt)
-            // fx's own prompt to a stalled turn is steering the user never
+            // junket's own prompt to a stalled turn is steering the user never
             // typed, so it is saved inside its marker.
             try recovery_prompt.saved(alloc, content)
         else copy: {
@@ -662,7 +662,7 @@ test "retained standalone cut rebuilds exactly the selected execution suffix" {
 /// as a plain user message instead of a live update. A parent agent's steering
 /// keeps its sender label in the saved text, which tells the two envelopes
 /// apart. Empty entries only mark a checkpoint boundary, and an entry already
-/// in its envelope and fx's own `resume_notice` stay as they are. Returns
+/// in its envelope and junket's own `resume_notice` stay as they are. Returns
 /// `messages` itself when nothing changes; the copy and its text live in
 /// `arena`.
 pub fn rewrapRestoredSteering(arena: Allocator, messages: []const ChatMessage) Allocator.Error![]const ChatMessage {
@@ -707,7 +707,7 @@ test "restored steering reaches the request in the envelope the model saw" {
     // The session's own messages keep the bare text a saved turn holds.
     try std.testing.expectEqualStrings("focus on rendering", restored.items[0].content.?);
 
-    // A checkpoint boundary, an entry already in its envelope, fx's own resume
+    // A checkpoint boundary, an entry already in its envelope, junket's own resume
     // notice, and ordinary text stay as they are.
     const unchanged = [_]ChatMessage{
         .{ .role = .user, .content = "", .restored_steering = true },
@@ -718,7 +718,7 @@ test "restored steering reaches the request in the envelope the model saw" {
     try std.testing.expect((try rewrapRestoredSteering(arena, &unchanged)).ptr == (&unchanged).ptr);
 }
 
-/// Steering the user typed during the turn, and fx's own prompt to a stalled
+/// Steering the user typed during the turn, and junket's own prompt to a stalled
 /// turn, which a cancelled turn keeps: its last request ended with them.
 fn isSteering(message: ChatMessage) bool {
     if (message.restored_steering or message.recovery_prompt) return true;
@@ -734,7 +734,7 @@ fn isSteering(message: ChatMessage) bool {
 /// messages, each with the plain assistant message before it that the save keeps
 /// as its prefix. With none, the notes join at the end.
 ///
-/// fx marks every message it sends on its own (`recovery_prompt`), a Stop
+/// junket marks every message it sends on its own (`recovery_prompt`), a Stop
 /// hook's message and a tool's notice, such as Vision's outage notice, among
 /// them, so each is steering and a note joins before it. A user message with
 /// no marker would be none of that, and the save would drop it.
@@ -995,7 +995,7 @@ test "interrupted execution memory keeps steering typed right after a tool resul
     try std.testing.expectEqual(@as(usize, 1), memory.steering[0].after_tool_step_count);
 }
 
-test "interrupted execution memory keeps fx's prompt to a stalled turn" {
+test "interrupted execution memory keeps junket's prompt to a stalled turn" {
     const alloc = std.testing.allocator;
     var calls = [_]ToolCall{toolCall("call_done", "read_file", "{\"path\":\"a.txt\"}")};
     const messages = [_]ChatMessage{
@@ -2748,7 +2748,7 @@ test "restored context notes survive execution memory round trips (D93)" {
     try std.testing.expectEqual(@as(usize, 0), retained.context_notes[0].after_tool_step_count);
 }
 
-test "fx's prompt to a stalled turn is saved as steering and comes back as the plain prompt" {
+test "junket's prompt to a stalled turn is saved as steering and comes back as the plain prompt" {
     const alloc = std.testing.allocator;
     const session = @import("../../session/session.zig");
     var arena_state = std.heap.ArenaAllocator.init(alloc);
@@ -2829,7 +2829,7 @@ test "a tool's notice and a Stop hook's message save and come back as the turn s
     try std.testing.expectEqualStrings(hook, recovery_prompt.fromSaved(saved.steering[1].text).?);
 
     // Each message comes back in its place, with its text as written, flagged
-    // as fx's own message and never as the user's words, and a request built
+    // as junket's own message and never as the user's words, and a request built
     // from the saved turn carries the same text as the live one.
     var restored: std.ArrayList(ChatMessage) = .empty;
     try session.appendExecutionMemoryChatMessages(arena, &restored, saved);
@@ -2968,14 +2968,14 @@ test "boundary notes join before the steering the last step ended with, and afte
 // feedback, empty replies with and without a reply that stays, steering after a
 // reply, a failed request's recovery prompt, and notes from the gate and from a
 // changed runtime context. A Stop hook's message and Vision's outage notice are
-// built as the step loop builds them, marked as fx's own steering: the notice
+// built as the step loop builds them, marked as junket's own steering: the notice
 // joins after the step's results and feedback, where its step held it, and the
 // next boundary's notes join before it.
 test "a turn's messages come back from a save in the order the step loop sent them (seeded)" {
     const alloc = std.testing.allocator;
     const session = @import("../../session/session.zig");
     const Check = struct {
-        /// A user message fx sends with no steering marker, no feedback flag,
+        /// A user message junket sends with no steering marker, no feedback flag,
         /// and no note flag: the save has no place for it, and the step loop
         /// sends none.
         fn unmarked(message: ChatMessage) bool {
@@ -3092,7 +3092,7 @@ test "a turn's messages come back from a save in the order the step loop sent th
     }
 }
 
-test "a turn cancelled after review mode's message keeps it as fx's own steering" {
+test "a turn cancelled after review mode's message keeps it as junket's own steering" {
     const alloc = std.testing.allocator;
     var calls = [_]ToolCall{toolCall("call_a", "write_file", "{\"path\":\"a\"}")};
     const review = "Review the changes you just made.";

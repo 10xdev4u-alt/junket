@@ -1,4 +1,4 @@
-//! The host record: which sessions ran together in one fx
+//! The host record: which sessions ran together in one junket
 //! process, so resuming one of them brings the others back. One JSON file
 //! per host in `~/.junket/hosts/`, named by the host's group id, listing the
 //! open instances' session ids in launch order, each with the agent profile
@@ -152,7 +152,7 @@ pub fn encode(alloc: Allocator, record: Record) ![]u8 {
 /// Rejects another version, a malformed file, any unsafe id or profile name,
 /// and a profile list that doesn't match the sessions. `encode` writes each
 /// id and name as a JSON string, so one saved as an array of numbers is not
-/// fx's.
+/// junket's.
 pub fn decode(arena: Allocator, group_id: []const u8, bytes: []const u8) !Record {
     if (!isValidId(group_id)) return error.InvalidHostRecord;
     const wire = json_decode.text_only.parseFromSliceLeaky(Wire, arena, bytes, .{ .ignore_unknown_fields = true }) catch
@@ -461,7 +461,7 @@ test "a host record file decodes or is refused on fuzzed bytes" {
             "{\"version\":2}",
             "[]",
             "\xff\x00{",
-            // A session id as an array of its bytes, which fx never writes.
+            // A session id as an array of its bytes, which junket never writes.
             "{\"version\":1,\"updated_ms\":5,\"sessions\":[[97,98,99]]}",
         }) ++ @import("fuzz_corpus").host_record_decode.*),
     });
@@ -478,7 +478,7 @@ fn fuzzDecode(_: void, smith: *std.testing.Smith) anyerror!void {
     var buffer: [4096]u8 = undefined;
     const bytes = buffer[0..@intCast(smith.slice(&buffer))];
     const record = decode(arena, "0123456789abcdef", bytes) catch return;
-    // What decodes is a record fx would write, and it writes back the same.
+    // What decodes is a record junket would write, and it writes back the same.
     for (record.sessions) |id| try std.testing.expect(isValidId(id));
     try std.testing.expect(record.profiles.len == 0 or record.profiles.len == record.sessions.len);
     const encoded = try encode(arena, record);

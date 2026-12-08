@@ -20,11 +20,11 @@
 
 const std = @import("std");
 
-/// The highest count of notes the row takes before fx saves them, since 100%
-/// shows only while fx saves the summary. The limit is defined here alone:
+/// The highest count of notes the row takes before junket saves them, since 100%
+/// shows only while junket saves the summary. The limit is defined here alone:
 /// the compactor reports the plain share of the notes, up to 100.
 pub const all_notes: u8 = 99;
-/// Where the row's number stops before fx saves, in hundredths of a percent.
+/// Where the row's number stops before junket saves, in hundredths of a percent.
 const top_hundredths: u64 = @as(u64, all_notes) * 100;
 /// A wait's share of the room left, in ten-thousandths, approaches this.
 const wait_share: u64 = 5_000;
@@ -173,7 +173,7 @@ test "the notes fill what the wait left, and the wait stops earning once they ar
     try std.testing.expectEqual(@as(u8, 66), progress.shown());
     try std.testing.expect(progress.written(99, 250_000));
     try std.testing.expectEqual(@as(u8, 99), progress.shown());
-    // The count stops at 99 until fx has saved the summary.
+    // The count stops at 99 until junket has saved the summary.
     try std.testing.expect(!progress.written(100, 251_000));
     progress.observed(900_000);
     try std.testing.expectEqual(@as(u8, 99), progress.shown());

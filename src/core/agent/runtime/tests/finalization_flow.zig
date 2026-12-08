@@ -364,7 +364,7 @@ test "processQueuedPrompt stops repeated malformed calls before another provider
     try std.testing.expectEqual(@as(usize, 1), hooks.finalization_count);
     try std.testing.expectEqual(@as(usize, 1), hooks.finish_event_count);
     try std.testing.expectEqual(types.TurnPresentationOutcome.failed, hooks.finalized_outcome.?);
-    // fx saved this failed turn, so the host hears that it kept it
+    // junket saved this failed turn, so the host hears that it kept it
     // (`tests/tla/acp/AcpStopReasons.tla` RefusalLeavesTurnOut).
     try std.testing.expectEqual(@as(?types.ProviderCompletionDisposition, .kept_failure), hooks.finalized_disposition);
     try std.testing.expectEqualStrings(notice, hooks.history_assistant_text.?);
@@ -766,12 +766,12 @@ test "partial stream failure persists failed terminal reason" {
 }
 
 // Every way a turn can end as failed or paused: a finished prompt is attached
-// exactly where fx saves the turn in the history, and the host hears
+// exactly where junket saves the turn in the history, and the host hears
 // `kept_failure` for a failed turn it saved. An explicit disposition stays.
 // The next request is built from the saved history, so a saved turn is a turn
 // the next request holds (`tests/tla/acp/AcpStopReasons.tla`
 // RefusalLeavesTurnOut, DroppedTurnRefuses).
-/// A provider-run tool that does not only read, so fx cannot tell whether
+/// A provider-run tool that does not only read, so junket cannot tell whether
 /// a failed attempt that started it ran it. The same tool gateway_flow uses.
 const provider_publish_tool = blk: {
     var spec = builtin_tools.web_search;
@@ -1037,7 +1037,7 @@ test "processQueuedPrompt step limit writes active debug trace" {
 
 test "common Stop sees a cut answer joined with the reply that finished it" {
     const alloc = std.testing.allocator;
-    // A reply cut at its output limit never reaches Stop: fx asks the model
+    // A reply cut at its output limit never reaches Stop: junket asks the model
     // to go on, and Stop sees the whole answer.
     var gateway = FakeGateway.init(alloc, &.{
         .{
@@ -1299,7 +1299,7 @@ const UserStopFixture = struct {
         return runtime;
     }
 
-    /// Approves the fixture's hook files, as `fx hook trust` does, so the runtime runs their hooks.
+    /// Approves the fixture's hook files, as `junket hook trust` does, so the runtime runs their hooks.
     fn trustHooks(self: *const UserStopFixture, alloc: std.mem.Allocator) !void {
         var listed = try hooks_host.folder_trust.review(alloc, .{ .home = self.home, .workspace_root = self.workspace });
         defer listed.deinit();
@@ -3036,7 +3036,7 @@ test "a turn a compaction cut keeps its summarized step in the session log, and 
     try std.testing.expectEqualStrings(kept_call.id, shown.ids.items[1]);
 
     // The model gets the same next request either way: the summary, then the
-    // turn from the cut, as fx's history keeps it once the host saved it.
+    // turn from the cut, as junket's history keeps it once the host saved it.
     var restored = try resumed.restore(alloc);
     defer restored.deinit(alloc);
     try std.testing.expectEqual(@as(usize, 2), restored.history.len);
@@ -3227,7 +3227,7 @@ test "common Stop failure excludes a later call without a result" {
         deps.history_turns.items,
     );
     // The hook's message sat between the candidate and the next step in the
-    // request, so the saved turn keeps it there, as fx's own message.
+    // request, so the saved turn keeps it there, as junket's own message.
     try std.testing.expectEqual(@as(usize, 5), replay.items.len);
     try std.testing.expectEqualStrings("candidate", replay.items[1].content.?);
     try std.testing.expectEqualStrings("Continue the turn. junket hook context:\nverify", replay.items[2].content.?);
@@ -3858,7 +3858,7 @@ const ClosingHookedPrompt = struct {
 
     fn run(self: *ClosingHookedPrompt) void {
         var job = self.fixture.job();
-        // Signs in with fx login, whose refused token a refresh replaces.
+        // Signs in with junket login, whose refused token a refresh replaces.
         job.credential_source = .fx_login;
         runFakePromptWithLifecycle(self.gateway, self.deps, self.fixture.config(), job, self.lifecycle) catch |err| {
             self.failure = err;
@@ -3908,7 +3908,7 @@ test "a closed window runs no PreModelRequest hook for the request a refreshed s
     defer deps.deinit();
     deps.enable_session_log = true;
     deps.enable_recovery_record = true;
-    // Another fx process stored a new token, so the request is sent again
+    // Another junket process stored a new token, so the request is sent again
     // with it.
     deps.credential_refresh_tokens = &.{ "read-before-401", "stored-by-other-fx", "must-not-use" };
     var lifecycle = testLifecycleContext(lifecycle_hooks.RuntimeView.empty(), alloc, user_fixture.workspace);
@@ -3999,7 +3999,7 @@ test "TurnFinalizationGuard fills kept_failure only for a failed finish with a f
     const cases = [_]Case{
         // The rule: failed, no disposition, a finished prompt.
         .{ .outcome = .failed, .disposition = null, .finished = true, .expected = .kept_failure },
-        // A turn fx did not save has no finished prompt.
+        // A turn junket did not save has no finished prompt.
         .{ .outcome = .failed, .disposition = null, .finished = false, .expected = null },
         // An explicit disposition always wins.
         .{ .outcome = .failed, .disposition = .step_limited, .finished = true, .expected = .step_limited },

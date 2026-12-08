@@ -16,7 +16,7 @@ const Allocator = std.mem.Allocator;
 
 /// The first effort a turn of `history` saved. A provider block's saved
 /// anchor takes its place, since the turns before the block are gone from the
-/// history. fx's own summary, or a block without an anchor, clears it: the
+/// history. junket's own summary, or a block without an anchor, clears it: the
 /// request after it starts a new prefix. Null when none applies, so the
 /// current turn's effort is the anchor. Reads summaries into `arena`.
 pub fn sessionAnchor(arena: Allocator, history: []const types.HistoryTurn) Allocator.Error!?types.ReasoningEffort {
@@ -158,7 +158,7 @@ test "a provider block keeps the anchor its compaction was sent with, over the e
     try expectAnchor("xhigh", &.{summaryTurn(block_with_anchor)});
 }
 
-test "fx's own summary, or a block without a readable anchor, starts the anchor again" {
+test "junket's own summary, or a block without a readable anchor, starts the anchor again" {
     try expectAnchor("low", &.{ turnAt(effort("high")), summaryTurn("Turn 1\nIn between: none"), turnAt(effort("low")), turnAt(effort("high")) });
     try expectAnchor(null, &.{ turnAt(effort("high")), summaryTurn("Turn 1\nIn between: none") });
     try expectAnchor("low", &.{ turnAt(effort("high")), summaryTurn(block_without_anchor), turnAt(effort("low")) });
@@ -201,10 +201,10 @@ test "(c) a new turn after a block that asks for the anchor sends none" {
     try expectDecision("high", null, &.{ turnSent(effort("high"), null), turnSent(effort("low"), effort("low")), summaryTurn(block_anchor_high) }, effort("high"));
 }
 
-test "(d) after an older block without an anchor, or fx's own summary, the anchor starts again from the turns after it" {
+test "(d) after an older block without an anchor, or junket's own summary, the anchor starts again from the turns after it" {
     try expectDecision("low", "xhigh", &.{ summaryTurn(block_without_anchor), turnSent(effort("low"), null) }, effort("xhigh"));
     try expectDecision("low", null, &.{ turnSent(effort("high"), null), turnSent(effort("low"), effort("low")), summaryTurn("Turn 1\nIn between: none"), turnSent(effort("low"), null) }, effort("low"));
-    // Only updates after fx's summary count, and the turn that follows it alone is the anchor.
+    // Only updates after junket's summary count, and the turn that follows it alone is the anchor.
     try expectDecision("medium", null, &.{ turnSent(effort("high"), null), turnSent(effort("low"), effort("low")), summaryTurn("Turn 1\nIn between: none") }, effort("medium"));
 }
 
@@ -218,7 +218,7 @@ test "the saved effort state is the named anchor and the updates after the newes
     // A session that ran only at the default saved nothing to send.
     try std.testing.expect(try savedState(arena, &.{ turnSent(.auto, null), turnSent(.auto, null) }) == null);
     try std.testing.expect(try savedState(arena, &.{}) == null);
-    // Updates before fx's summary are gone with the turns it replaced.
+    // Updates before junket's summary are gone with the turns it replaced.
     const after_summary = (try savedState(arena, &.{ turnSent(.auto, null), turnSent(effort("low"), effort("low")), summaryTurn("Turn 1\nIn between: none"), turnSent(.auto, effort("medium")) })).?;
     try std.testing.expect(after_summary.anchor == null);
     try std.testing.expectEqual(@as(usize, 1), after_summary.updates);

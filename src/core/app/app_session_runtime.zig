@@ -542,7 +542,7 @@ pub const PreferenceCommitResult = struct {
 };
 
 /// Whether a saved result's file change shows after a resume as it did live,
-/// with its counts and its diff: a change that `call`, the call fx ran, made
+/// with its counts and its diff: a change that `call`, the call junket ran, made
 /// with edit_file or write_file. A toolbox run of one saves its result under
 /// toolbox's name, so the result's own tool name does not say.
 fn showsCommittedFilePresentation(call: types.ToolCall, result: types.PersistedToolResult) bool {
@@ -1443,8 +1443,8 @@ pub fn Runtime(comptime App: type) type {
             return resumeRequestedSessionWithNotice(app, agent, .session);
         }
 
-        /// Plain `fx` points at a turn the session `fx -c` opens left
-        /// unfinished, whether or not `fx -c` would send it again on its own.
+        /// Plain `junket` points at a turn the session `junket -c` opens left
+        /// unfinished, whether or not `junket -c` would send it again on its own.
         /// The check reads the session index, so it waits for the first frame
         /// (`collectInterruptedTurnHint`).
         pub fn queueInterruptedTurnHint(app: *App) void {
@@ -2528,7 +2528,7 @@ pub fn Runtime(comptime App: type) type {
         /// Sends the noted request again: the turn a previous process stopped
         /// goes on as the same turn (`continueStoppedTurn`). After a yield the
         /// model reads nothing new; after a crash or a closed window it reads
-        /// fx's resume notice once. If the turn cannot go on, a notice says so
+        /// junket's resume notice once. If the turn cannot go on, a notice says so
         /// and the turn's work stays in the session. The recovery module
         /// decides how the first request goes.
         pub fn startPendingResume(app: *App, agent: *AppAgent) void {
@@ -2562,7 +2562,7 @@ pub fn Runtime(comptime App: type) type {
         /// Continues the turn a previous process stopped, which the resume left
         /// as the history's newest turn: takes it out of the history and queues
         /// a turn that goes on from its pieces as the same turn. A yield's turn
-        /// reads no new note; an interrupted turn reads fx's resume notice once,
+        /// reads no new note; an interrupted turn reads junket's resume notice once,
         /// after its finished steps. A CLI session's log holds the turn's own
         /// pieces, so the continued turn's base is the turn as the log holds it,
         /// and the next turn says it continues the stopped one, so a later replay
@@ -2599,7 +2599,7 @@ pub fn Runtime(comptime App: type) type {
             types.freeHistoryTurn(app.alloc, taken.turn);
         }
 
-        /// Saves the row of a call a command made through `fx mcp call` in
+        /// Saves the row of a call a command made through `junket mcp call` in
         /// the open turn, so a resume shows it in its shell call's group
         /// (D99). A session that is not saved keeps nothing.
         pub fn saveBridgeCall(agent: *AppAgent, record: types.BridgeCallRecord) !void {
@@ -3750,7 +3750,7 @@ pub fn Runtime(comptime App: type) type {
             return null;
         }
 
-        /// The id of `agent`'s session once it is on disk, so `fx --resume`
+        /// The id of `agent`'s session once it is on disk, so `junket --resume`
         /// finds it; null for one that holds no turn yet (D2).
         pub fn savedSessionId(agent: *AppAgent) ?[]const u8 {
             const v2 = agent.session_persistence.v2 orelse return null;
@@ -3760,7 +3760,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Writes an OSC 7577 resume report after each main loop pass, and only
         /// when the main chat's saved session changes. It runs only when the
-        /// terminal gave fx a token. The main chat, not a subagent on screen, is
+        /// terminal gave junket a token. The main chat, not a subagent on screen, is
         /// what a restart brings back.
         /// A resume report that names the session folder also starts the Rex
         /// resume rule, once per process.
@@ -3819,7 +3819,7 @@ pub fn Runtime(comptime App: type) type {
         /// keeps ownership of `folder`.
         fn programResumeBytes(app: *App, token: []const u8, session_id: []const u8, folder: ?[]const u8) ?ProgramResumeReport {
             const Reporter = @TypeOf(app.program_resume);
-            // pathForPeerReexec allocates two copies of the path, so twice the path size fits any path fx can hold.
+            // pathForPeerReexec allocates two copies of the path, so twice the path size fits any path junket can hold.
             var path_buffer: [2 * std.Io.Dir.max_path_bytes]u8 = undefined;
             const executable: []const u8 = App.programResumeExecutable(&path_buffer) orelse "junket";
             const process = Reporter.Process{
@@ -3875,7 +3875,7 @@ pub fn Runtime(comptime App: type) type {
             });
         }
 
-        /// fx's own absolute path for the Rex rule. The Linux fallback is
+        /// junket's own absolute path for the Rex rule. The Linux fallback is
         /// `/proc/<pid>/exe`, which names one process, so a rule written with it
         /// would never match again; that path counts as unknown.
         fn ownExePath(alloc: Allocator) ?[]const u8 {
@@ -3903,7 +3903,7 @@ pub fn Runtime(comptime App: type) type {
             return io_mod.realpathAlloc(alloc, folder);
         }
 
-        /// Writes the report that removes this terminal's resume record, when fx
+        /// Writes the report that removes this terminal's resume record, when junket
         /// has reported one. Called when the person quits.
         pub fn clearProgramResume(app: *App) void {
             if (comptime (!@hasField(App, "program_resume") or !@hasDecl(App, "programResumeToken"))) return;
@@ -5381,7 +5381,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// A turn that resumed an interrupted request replays as the line it
-        /// showed live, not as fx's note to the model.
+        /// showed live, not as junket's note to the model.
         fn appendHistoryUserTurn(sink: anytype, user: types.UserTurn, has_prior_turns: bool) !void {
             if (std.mem.eql(u8, user.text, session_runtime.resumed_request_prompt)) {
                 return sink.appendNotice(session_runtime.resumed_request_notice);
@@ -5505,7 +5505,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// The call a saved call shows as: for a toolbox run of a built-in
-        /// tool, the call fx ran for it, so its rows read after a resume as
+        /// tool, the call junket ran for it, so its rows read after a resume as
         /// they did live. Any other call as it is.
         fn shownHistoricalCall(app: *App, agent: *AppAgent, arena: std.mem.Allocator, call: types.ToolCall) !types.ToolCall {
             return try toolbox.shownBuiltinRun(arena, app.toolAdvertisementSet(agent).registry, call) orelse call;
@@ -5765,7 +5765,7 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
-        /// Whether a saved steering entry is fx's own prompt to a stalled turn,
+        /// Whether a saved steering entry is junket's own prompt to a stalled turn,
         /// which was never on screen, so a replay leaves it out.
         fn isRecoveryPrompt(text: []const u8) bool {
             if (recovery_prompt.fromSaved(text) == null) return false;
@@ -5787,9 +5787,9 @@ pub fn Runtime(comptime App: type) type {
             return .{ .text = text, .author = .user };
         }
 
-        /// A saved steering entry as it was shown live: fx's resume notice as the
+        /// A saved steering entry as it was shown live: junket's resume notice as the
         /// notice a resumed request shows, and any other text as the user's own
-        /// message (RULES.md R4.4: fx's own text is never the user's words).
+        /// message (RULES.md R4.4: junket's own text is never the user's words).
         fn writeSavedSteering(sink: anytype, text: []u8) !void {
             if (std.mem.eql(u8, text, continuation.resume_notice)) {
                 return sink.appendNotice(session_runtime.resumed_request_notice);
@@ -5862,7 +5862,7 @@ pub fn Runtime(comptime App: type) type {
                 model_call,
                 result,
             );
-            // A toolbox run of a built-in tool shows as the call fx ran for
+            // A toolbox run of a built-in tool shows as the call junket ran for
             // it, as its rows did live.
             var shown_arena = std.heap.ArenaAllocator.init(app.alloc);
             defer shown_arena.deinit();
@@ -6350,7 +6350,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Writes the row of each call that the command of shell call
-        /// `call_id` made through `fx mcp call`, as its live row ended, right
+        /// `call_id` made through `junket mcp call`, as its live row ended, right
         /// after the shell call's row, so the two share a group again (D99).
         fn writeBridgeCallRows(
             app: *App,
@@ -6499,7 +6499,7 @@ pub fn Runtime(comptime App: type) type {
         fn endHookedSession(app: *App, agent: *AppAgent) void {
             if (comptime !host_target.is_wasm and @hasField(App, "user_hooks")) {
                 if (agent.session_persistence.v2) |v2| {
-                    // A close while fx exits reports exit; any other close reports other.
+                    // A close while junket exits reports exit; any other close reports other.
                     const exiting = if (comptime @hasField(App, "should_exit")) app.should_exit else false;
                     if (app.user_hooks) |*rt| rt.endSession(v2.id(), if (exiting) "exit" else "other");
                 }
@@ -6589,7 +6589,7 @@ pub fn Runtime(comptime App: type) type {
                 const host = agent.session_persistence.subagent_host.?;
                 host.report_sink = .{ .context = app, .post_fn = App.postSubagentReport, .mail_waiting_fn = App.subagentMailWaiting };
                 // A subagent's own host can message the subagent's parent,
-                // and its children are as deep as fx nests.
+                // and its children are as deep as junket nests.
                 host.owner_has_parent = agent.role == .subagent;
                 host.authority_resolver.children_nest = agent.role != .subagent;
                 // Saves the continuations before the reports below, so
@@ -6634,7 +6634,7 @@ pub fn Runtime(comptime App: type) type {
             return app_permission_runtime.Runtime(App).modeOf(app, instance);
         }
 
-        /// fx's own tools, MCP integrations, and MCP view, before any
+        /// junket's own tools, MCP integrations, and MCP view, before any
         /// profile, for a subagent whose profile decides them. Configured
         /// denies still remove tools here, as they do for every agent.
         fn resolveSubagentBase(
@@ -6857,7 +6857,7 @@ pub fn Runtime(comptime App: type) type {
 
         /// Saves the turn so far as the recovery checkpoint before each model
         /// request, so a reload during the turn can send that request again.
-        /// It saves fx's view, without the steps a compaction inside the turn
+        /// It saves junket's view, without the steps a compaction inside the turn
         /// summarized: a reload rebuilds the request from it as it stands.
         /// Does nothing without a JavaScript host session.
         pub fn saveJsHostTurnPiece(app: *App, agent: *AppAgent, progress: agent_runtime.TurnProgress) void {
@@ -7062,7 +7062,7 @@ pub fn Runtime(comptime App: type) type {
                 std.heap.c_allocator,
                 provider_runtime.modelOf(app, agent),
             );
-            // Launch flags (fx --effort/--fast) win over the resumed session's
+            // Launch flags (junket --effort/--fast) win over the resumed session's
             // stored preferences for this launch, without rewriting them.
             const effective_effort = agent.session_persistence.process_effort_override orelse preferences.effort;
             const effective_fast_mode = agent.session_persistence.process_fast_override orelse preferences.fast_mode;
@@ -7516,7 +7516,7 @@ const TestApp = struct {
     cancelled_command_replayed_output: bool = false,
     cancelled_call_detail_count: usize = 0,
     denied_action_targets: std.ArrayList([]u8) = .empty,
-    /// Describes a refused or cancelled call by its label alone, as fx does
+    /// Describes a refused or cancelled call by its label alone, as junket does
     /// for a call that names nothing.
     bare_denied_action: bool = false,
     command_stdout: std.ArrayList(u8) = .empty,
@@ -8597,7 +8597,7 @@ fn testPaths(alloc: Allocator, tmp: *std.testing.TmpDir) !struct { home: []u8, w
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     errdefer alloc.free(home);
-    // fx keeps `.junket` private, and resuming a session verifies that.
+    // junket keeps `.junket` private, and resuming a session verifies that.
     const fx_dir = try std.Io.Dir.path.joinZ(alloc, &.{ home, ".junket" });
     defer alloc.free(fx_dir);
     if (std.c.chmod(fx_dir.ptr, 0o700) != 0) return error.TestChmodFailed;
@@ -8658,7 +8658,7 @@ fn commitSessionFixture(app: *TestApp, turn: types.HistoryTurn) ![]u8 {
     return id;
 }
 
-/// Closes the app's session and restores what it saved, as a later fx
+/// Closes the app's session and restores what it saved, as a later junket
 /// would. The caller deinits the result.
 fn reopenSaved(app: anytype) !session_adapter.Restored {
     const id = try app.alloc.dupe(u8, app.agent().session_persistence.v2.?.id());
@@ -9126,7 +9126,7 @@ test "execution replay keeps an inline command preview when its stored output is
     try std.testing.expectEqual(@as(usize, 1), app.command_output_flush_count);
 }
 
-/// A step whose command made three calls through `fx mcp call`, two that
+/// A step whose command made three calls through `junket mcp call`, two that
 /// worked and one that failed, then read a file, as a resume reads it.
 const BridgeReplayFixture = struct {
     calls: [2]types.ToolCall = .{
@@ -9396,7 +9396,7 @@ test "a resumed junket mcp call row joins its shell call's group with no argumen
     try std.testing.expect(std.mem.find(u8, text.items, "Couldn't use Fixture to echo") != null);
 }
 
-test "execution replay shows the user's steering and not fx's own recovery prompt" {
+test "execution replay shows the user's steering and not junket's own recovery prompt" {
     const alloc = std.testing.allocator;
     var app = try TestApp.init(alloc, "/workspace");
     defer app.deinit();
@@ -9420,7 +9420,7 @@ test "execution replay shows the user's steering and not fx's own recovery promp
     try std.testing.expectEqualStrings("later update", app.cards.items[1].text);
 }
 
-test "a replayed resume notice shows as fx's notice, not as the user's words" {
+test "a replayed resume notice shows as junket's notice, not as the user's words" {
     const alloc = std.testing.allocator;
     var app = try TestApp.init(alloc, "/workspace");
     defer app.deinit();
@@ -12051,7 +12051,7 @@ test "a cancelled call that is no command keeps its row on replay, in place of t
         /// Whether the turn's own "Cancelled" notice follows.
         notice: bool = false,
         target: ?[]const u8 = null,
-        /// Whether fx describes the call by its label alone.
+        /// Whether junket describes the call by its label alone.
         bare: bool = false,
     };
     const read: types.ToolCall = .{ .id = "read", .name = "read_file", .arguments_json = "{\"path\":\"notes.md\"}" };
@@ -12070,7 +12070,7 @@ test "a cancelled call that is no command keeps its row on replay, in place of t
         // A question shows its prompt live, never a row, and a call that names
         // nothing after "Cancelled" gets none either; the turn's notice stays.
         .{ .name = "question", .turn = .{ .user = .{ .text = @constCast("ask") }, .tool_call = question }, .row = false, .notice = true },
-        // A toolbox run reads as the call fx ran for it.
+        // A toolbox run reads as the call junket ran for it.
         .{ .name = "question through toolbox", .turn = .{ .user = .{ .text = @constCast("ask") }, .tool_call = toolbox_question }, .row = false, .notice = true },
         .{ .name = "command through toolbox", .turn = .{ .user = .{ .text = @constCast("run") }, .tool_call = toolbox_command }, .row = false, .notice = true },
         .{ .name = "names nothing", .turn = .{ .user = .{ .text = @constCast("read") }, .tool_call = read }, .row = false, .notice = true, .bare = true },
@@ -12817,7 +12817,7 @@ test "session picker reopen keeps the loaded page visible while refreshing" {
     );
 
     Runtime(TestApp).cancelSessionPicker(&app, (&app).agent());
-    // Another fx saves a session.
+    // Another junket saves a session.
     var other = try TestApp.init(alloc, paths.workspace);
     defer other.deinit();
     try configureTestPreferences(&other);
@@ -12825,7 +12825,7 @@ test "session picker reopen keeps the loaded page visible while refreshing" {
     const external_session_id = try writeSessionFixture(&other, &history);
     defer alloc.free(external_session_id);
     {
-        // Another fx renames the session.
+        // Another junket renames the session.
         const renamed = try session_adapter.Session.resumeSession(alloc, app.agent().session_persistence.v2_store.?, .{ .id = cached_session_id }, paths.workspace, .app);
         defer renamed.close();
         try renamed.rename("renamed externally");
@@ -12848,7 +12848,7 @@ test "session picker reopen keeps the loaded page visible while refreshing" {
 
     Runtime(TestApp).cancelSessionPicker(&app, (&app).agent());
     {
-        // Another fx deletes the session.
+        // Another junket deletes the session.
         try app.agent().session_persistence.v2_store.?.manager.delete(external_session_id);
     }
     app.agent().session_persistence.session_picker_cache.loaded_at_ns = 0;
@@ -16584,7 +16584,7 @@ test "a save failure that finishes while a session switch waits shows once after
 
 test "a TUI prompt image whose save fails stays inline, and the turn goes on" {
     // D89: an image the store does not save keeps its bytes inline, as
-    // `fx ask` and ACP keep it. The TUI used to return the error, which
+    // `junket ask` and ACP keep it. The TUI used to return the error, which
     // failed the turn before its first request.
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});

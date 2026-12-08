@@ -60,7 +60,7 @@ pub const ScreenSlot = struct {
     pacer: AssistantPacer = .{},
     draft: composer_stash.State = .{},
     /// The agent's fast mode while it is out of context: `App.fast_mode`
-    /// always holds the one of the agent in context, as in a second fx.
+    /// always holds the one of the agent in context, as in a second junket.
     fast_mode: bool = false,
 
     pub fn deinit(self: *ScreenSlot, alloc: Allocator) void {
@@ -128,7 +128,7 @@ pub const ChildAgent = struct {
     /// Backs `footerLabel`.
     label_buf: [160]u8 = undefined,
 
-    /// How fx names the agent to the user: its name, or its id without one.
+    /// How junket names the agent to the user: its name, or its id without one.
     pub fn displayName(self: *const ChildAgent) []const u8 {
         return if (self.name.len > 0) self.name else self.id;
     }
@@ -172,12 +172,12 @@ const LastEnd = enum {
     /// Its last turn failed, as the report to its parent says.
     failed,
     /// Its last turn was stopped or cancelled, by the user, by its parent,
-    /// or by fx quitting: the report says it was cancelled or interrupted.
+    /// or by junket quitting: the report says it was cancelled or interrupted.
     stopped,
 
     /// What the host's record of a finished work leaves here. The record
     /// is what a restart keeps. A work that never reached the subagent,
-    /// which its parent's report says fx stopped, reads as stopped.
+    /// which its parent's report says junket stopped, reads as stopped.
     fn of(outcome: ?subagent_child_state.Outcome) LastEnd {
         return switch (outcome orelse return .done) {
             .completed => .done,
@@ -340,7 +340,7 @@ const InstanceState = enum {
     }
 };
 
-/// How soon an agent needs the user, which orders a fx's subagents in the
+/// How soon an agent needs the user, which orders a junket's subagents in the
 /// agent list: one waiting for the user first, then one working, then the rest.
 const Urgency = enum(u2) {
     attention,
@@ -495,9 +495,9 @@ test "a subagent's last work reads as done, failed, or stopped, as its parent's 
     try std.testing.expectEqual(LastEnd.done, LastEnd.of(null));
     try std.testing.expectEqual(LastEnd.done, LastEnd.of(Outcome.completed));
     try std.testing.expectEqual(LastEnd.failed, LastEnd.of(Outcome.failed));
-    // Stopped by the user, stopped by its parent, or cut short by fx quitting
-    // are cancelled; fx stopping mid-turn is interrupted; fx stopping before
-    // the message arrived is lost. Its parent's report says fx or the user
+    // Stopped by the user, stopped by its parent, or cut short by junket quitting
+    // are cancelled; junket stopping mid-turn is interrupted; junket stopping before
+    // the message arrived is lost. Its parent's report says junket or the user
     // stopped it each time.
     for ([_]Outcome{ .cancelled, .interrupted, .lost }) |outcome| {
         try std.testing.expectEqual(LastEnd.stopped, LastEnd.of(outcome));
@@ -1340,7 +1340,7 @@ pub fn Runtime(comptime App: type) type {
         /// its prompt as shown while main's screen holds it. A
         /// `/permissions remember` prompt isn't the worker's, so it doesn't
         /// count.
-        /// Whether a command's `fx mcp call` of `agent` waits for the app to
+        /// Whether a command's `junket mcp call` of `agent` waits for the app to
         /// build its context, which a visit does (`serviceMcpCallBuilds`). A
         /// hidden agent whose turns have ended has no other work, and the call
         /// comes whether or not one runs.
@@ -2101,7 +2101,7 @@ pub fn Runtime(comptime App: type) type {
         /// several, or else the finished note, or empty. It waits on an approval, a question, or a
         /// request only the user can continue, such as one out of credits.
         /// The footer follows it with the agent indicator, which names the
-        /// key that opens the agent list. fx never switches on its own.
+        /// key that opens the agent list. junket never switches on its own.
         /// `buf` backs the returned text.
         pub fn waitingNote(app: *App, buf: []u8) []const u8 {
             // The first waiting agent the note names, null for the first
@@ -2202,7 +2202,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// Whether any agent's worker runs a turn now: main's, another
-        /// instance's, or a subagent's. A closed window then ends fx by SIGHUP
+        /// instance's, or a subagent's. A closed window then ends junket by SIGHUP
         /// with every running request saved clean, so the next launch resumes
         /// main's and each instance's turn; a subagent's work ends interrupted,
         /// and its report goes to main. It leaves out events the main loop has
@@ -2356,7 +2356,7 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
-        /// The terminal dropped every record, as when fx suspends, so each
+        /// The terminal dropped every record, as when junket suspends, so each
         /// subagent's record is reported again.
         pub fn invalidateSubagentStatus(app: *App) void {
             for (app.child_agents.items) |child| child.status_record.invalidate();
@@ -2752,7 +2752,7 @@ pub fn Runtime(comptime App: type) type {
         /// Delete in the agent list: the first press on a row arms its close,
         /// and the second closes it: a subagent for good (`closeSubagent`), an
         /// instance as `/close` does (`closeInstanceFromMenu`). The last open
-        /// instance stays, since closing it would end fx. A press of `key`
+        /// instance stays, since closing it would end junket. A press of `key`
         /// while its run is editing the search does nothing.
         pub fn pressCloseKey(app: *App, key: CloseKey) !bool {
             if (!menuActive(app)) return false;
@@ -3153,7 +3153,7 @@ pub fn Runtime(comptime App: type) type {
         /// (`tests/tla/subagent/TuiParentApproval.tla` NoPersonPromptForParentRouted).
         fn parentRoutedApproval(child: *const ChildAgent) bool {
             const run = if (child.agent.child_run) |*value| value else return false;
-            // A command's `fx mcp call` asks the person on the subagent's
+            // A command's `junket mcp call` asks the person on the subagent's
             // own worker, turn or not, and never main.
             if (child.agent.approval_prompt.any_time) return false;
             return run.turn != null and run.startedByParent();
@@ -3191,7 +3191,7 @@ pub fn Runtime(comptime App: type) type {
                 if (!child.view_built) buildSavedView(app, agents.screenAgentOf(app), child);
             }
             debug_trace.eventf("host", "agent_switched", .{}, "agent={s} from={s}", .{ nameOf(target), nameOf(from) });
-            // The tab names the agent on screen, as a second fx's would.
+            // The tab names the agent on screen, as a second junket's would.
             app_session_runtime.Runtime(App).syncTerminalTitle(app, agents.screenAgentOf(app));
             try app.shell.requestTerminalReset(&app.metrics);
             app.shell.render_requests.request(.footer);
@@ -3203,8 +3203,8 @@ pub fn Runtime(comptime App: type) type {
 
         /// Builds the view of a subagent shown before it has run in this
         /// process from its saved conversation. Runs with it on screen.
-        /// The first view of the subagent in context, as a second fx would
-        /// open it: its saved conversation, as on resume, or fx's welcome when
+        /// The first view of the subagent in context, as a second junket would
+        /// open it: its saved conversation, as on resume, or junket's welcome when
         /// it has none yet, as on a fresh start.
         fn buildView(app: *App, agent: *AppAgent, history: []const types.HistoryTurn) !void {
             if (history.len > 0) return app_session_runtime.Runtime(App).rebuildChildView(app, agent, history);
@@ -3785,7 +3785,7 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
-        /// Tells every subagent host that fx is quitting, before any child
+        /// Tells every subagent host that junket is quitting, before any child
         /// stops, so the works the quit cancels say so in their reports.
         fn noteQuitting(app: *App) void {
             if (app_session_runtime.Runtime(App).subagentHost(app)) |host| host.noteQuitting();
@@ -4023,7 +4023,7 @@ pub fn Runtime(comptime App: type) type {
             forgetAgent(app, first);
         }
 
-        /// An instance closed while fx keeps running is not the one to resume:
+        /// An instance closed while junket keeps running is not the one to resume:
         /// a handoff it held would make the exit reopen the closed
         /// conversation and leave out the instances still open.
         fn dropResumeHandoffOnClose(agent: *AppAgent, name: []const u8) void {
@@ -4422,7 +4422,7 @@ pub fn Runtime(comptime App: type) type {
                         .name = started.tool_name,
                         .arguments_json = started.arguments_json orelse "{}",
                     };
-                    // The plain label, as fx ask names the call; the screen's
+                    // The plain label, as junket ask names the call; the screen's
                     // own rows are styled.
                     const label = if (comptime @hasDecl(App, "toolRegistry") and @hasDecl(App, "resolveToolActionDisplayTarget")) label: {
                         const target = app.resolveToolActionDisplayTarget(agent, arena, call) catch null;
@@ -4519,7 +4519,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// `child`'s names below the instance at the top of its tree, joined
-        /// by `/` as `fx session <id>/<names>` takes them: `reviewer/helper`
+        /// by `/` as `junket session <id>/<names>` takes them: `reviewer/helper`
         /// for the subagent that `reviewer` started. Null when one of them
         /// has no name. The caller owns the result.
         fn agentPath(app: *App, child: *const ChildAgent) Allocator.Error!?[]u8 {
@@ -4571,7 +4571,7 @@ pub fn Runtime(comptime App: type) type {
             if (agent.worker_thread) |thread| thread.join();
             agent.worker_thread = null;
             // Only the agent's own worker arms the warmer, and it is joined, so
-            // no ping goes out for a closed agent, nor after fx frees the
+            // no ping goes out for a closed agent, nor after junket frees the
             // providers its pings use. A slot thread that has not let go reads
             // the worker, never the warmer.
             agent.session.closeCacheWarmer();
@@ -4854,8 +4854,8 @@ fn randomEntries(random: std.Random, buf: []OrderEntry) []OrderEntry {
 }
 
 test "the switch order lists instances in launch order, each with its own subagents" {
-    // In start order: A (the first's), fx 2, B (fx 2's), C (the first's),
-    // fx 3, D (fx 3's).
+    // In start order: A (the first's), junket 2, B (junket 2's), C (the first's),
+    // junket 3, D (junket 3's).
     const entries = [_]OrderEntry{
         .{ .role = .subagent, .root = 0 },
         .{ .role = .instance },
@@ -4866,7 +4866,7 @@ test "the switch order lists instances in launch order, each with its own subage
     };
     var order: [entries.len + 1]usize = undefined;
     switchOrder(&entries, &order);
-    // The first, A, C, fx 2, B, fx 3, D.
+    // The first, A, C, junket 2, B, junket 3, D.
     try std.testing.expectEqualSlices(usize, &.{ 0, 1, 4, 2, 3, 5, 6 }, &order);
     try expectSwitchOrder(&entries, &order);
 }
@@ -4913,7 +4913,7 @@ test "an instance's subagents waiting for the user come first, then the working 
     };
     var order: [entries.len + 1]usize = undefined;
     switchOrder(&entries, &order);
-    // Start order: main, its three subagents, fx 2, its subagent.
+    // Start order: main, its three subagents, junket 2, its subagent.
     try std.testing.expectEqualSlices(usize, &.{ 0, 1, 4, 5, 2, 3 }, &order);
     sortSubagentGroups(&entries, &order);
     try std.testing.expectEqualSlices(usize, &.{ 0, 5, 4, 1, 2, 3 }, &order);
@@ -4945,7 +4945,7 @@ test "an instance's other subagents sort by latest reply, ties keep their order,
         .{ .role = .subagent, .urgency = .working, .reply_at_ms = 900 },
         .{ .role = .subagent, .reply_at_ms = 300 },
         .{ .role = .subagent },
-        // fx 2 replied last of all and stays below main's subagents.
+        // junket 2 replied last of all and stays below main's subagents.
         .{ .role = .instance, .reply_at_ms = 999 },
         .{ .role = .subagent, .root = 1, .reply_at_ms = 50 },
         .{ .role = .subagent, .root = 1, .urgency = .working },

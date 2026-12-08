@@ -3377,7 +3377,7 @@ fn countInstruction(instructions: []const []const u8, text: []const u8) usize {
     return count;
 }
 
-test "fx's own summary in a turn that sent an earlier turn's runtime context captures the current one for the rest of the session (D94)" {
+test "junket's own summary in a turn that sent an earlier turn's runtime context captures the current one for the rest of the session (D94)" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -3404,7 +3404,7 @@ test "fx's own summary in a turn that sent an earlier turn's runtime context cap
     try std.testing.expectEqualStrings(before, first_hooks.history_turns.items[0].assistant.execution.runtime_context.?[0]);
 
     // The second turn runs on model B. It sends the first turn's copy, then a
-    // large tool result makes fx write its own summary in the turn.
+    // large tool result makes junket write its own summary in the turn.
     var second_gateway = FakeGateway.init(alloc, &.{
         .{ .tool_calls = &.{toolCall("large-read", "read_file", "{\"path\":\"large.txt\"}")} },
         .{ .content = "Turn in progress\nIn between: The read completed." },
@@ -3465,7 +3465,7 @@ test "fx's own summary in a turn that sent an earlier turn's runtime context cap
     try std.testing.expect(third_hooks.history_turns.items[0].assistant.execution.runtime_context == null);
 }
 
-test "a GPT-6 turn that fx's own summary cuts decides its effort again and captures the current turn context (D94, D106)" {
+test "a GPT-6 turn that junket's own summary cuts decides its effort again and captures the current turn context (D94, D106)" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -3495,7 +3495,7 @@ test "a GPT-6 turn that fx's own summary cuts decides its effort again and captu
 
     // The second turn asks for low on another GPT-6 model. It sends the first
     // turn's copy, then a large tool result fills the window. The provider
-    // answers the compaction request without a block, so fx writes its own
+    // answers the compaction request without a block, so junket writes its own
     // summary, which takes the first turn and the turn's own step.
     var second_gateway = FakeGateway.init(alloc, &.{
         .{ .tool_calls = &.{toolCall("large-read", "read_file", "{\"path\":\"large.txt\"}")} },
@@ -3666,7 +3666,7 @@ test "a named skill's text rides on its turn's message and the turn saves it as 
     try std.testing.expectEqual(@as(usize, 1), recovered_saved.context_notes.len);
     try std.testing.expectEqualStrings(saved.context_notes[0].text, recovered_saved.context_notes[0].text);
 
-    // A checkpoint an older fx saved holds a short note in the text's
+    // A checkpoint an older junket saved holds a short note in the text's
     // place; the recovered turn sends the full text there again and saves
     // it as sent.
     var older = try checkpoint.dupe(alloc);
@@ -4392,7 +4392,7 @@ test "modern mixed batch materializes unsupported terminal before admission" {
     try std.testing.expectEqual(@as(usize, 1), hooks.executed_names.items.len);
     try std.testing.expectEqualStrings("read_file", hooks.executed_names.items[0]);
     // Hosts finish their own record of a refused call (ACP's final update,
-    // the `fx ask --json` tool_calls entry) through the rejection hook.
+    // the `junket ask --json` tool_calls entry) through the rejection hook.
     try std.testing.expectEqual(@as(usize, 1), hooks.rejected_names.items.len);
     try std.testing.expectEqualStrings("missing_tool", hooks.rejected_names.items[0]);
     try expectLifecycleCallIds(
@@ -6667,7 +6667,7 @@ test "processQueuedPrompt stops repeated distinct terminal corrections after the
     // The turn fails with the notice as its text, as the other loop stops
     // do, so a parent agent's report says why it ended.
     try std.testing.expectEqual(types.TurnPresentationOutcome.failed, deps.finalized_outcome.?);
-    // fx saved the failed turn, so the host hears that it kept it.
+    // junket saved the failed turn, so the host hears that it kept it.
     try std.testing.expectEqual(@as(?types.ProviderCompletionDisposition, .kept_failure), deps.finalized_disposition);
     try std.testing.expectEqual(@as(usize, 1), deps.finish_event_count);
     try std.testing.expect(textContains(&deps, "no shell effect"));
@@ -7985,7 +7985,7 @@ test "a question's result is the user's answer, also when toolbox ran it" {
     var batch = runtime_tool_batch.StepBatchState{};
     var suffix: std.ArrayList(ChatMessage) = .empty;
     var completed_tool_names: std.ArrayList([]u8) = .empty;
-    // The question tool's own results: the user's answer, or fx's note when
+    // The question tool's own results: the user's answer, or junket's note when
     // the user cancelled, when no one can answer, or when the call is invalid.
     const User = struct {
         answer: ?[]const u8,
@@ -8008,7 +8008,7 @@ test "a question's result is the user's answer, also when toolbox ran it" {
     try std.testing.expect(std.mem.startsWith(u8, invalid, "(ask_user_question: invalid arguments"));
 
     const direct: ToolCall = .{ .id = "direct", .name = "ask_user_question", .arguments_json = "{}" };
-    // The call fx runs for a toolbox run, whose result goes back as toolbox's.
+    // The call junket runs for a toolbox run, whose result goes back as toolbox's.
     const carried: ToolCall = .{ .id = "carried", .name = "ask_user_question", .arguments_json = "{}", .carried_by = "toolbox" };
     const cases = [_]struct { call: ToolCall, output: ?[]const u8 = null, failed: bool = false, user_answer: bool }{
         .{ .call = direct, .user_answer = true },
@@ -8051,7 +8051,7 @@ test "a question's answers stored behind a preview are marked for the review onl
         .stored_output_bytes = result_store.large_result_threshold_bytes + 128,
         .truncated = true,
     };
-    // Fx keeps a short result whole but still saves it with a handle.
+    // Junket keeps a short result whole but still saves it with a handle.
     const kept_whole: types.ToolResultMemory = .{
         .output_handle = "answers-2",
         .output_bytes = answered.len,
@@ -11501,7 +11501,7 @@ test "FXC-2576: a parallel batch's prepared validation failure shows plain text 
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
     try std.testing.expectEqual(@as(usize, 2), runtime_parallel_execution.parallelReadOnlyPrefixLen(hooks.tool_registry, &calls));
-    // Preparation classifies the calls only with context on, as fx runs.
+    // Preparation classifies the calls only with context on, as junket runs.
     hooks.context_enabled = true;
     hooks.context_registry = EmptyApplicableContext.registry;
     hooks.validate_tool_call_texts_override = fxc2576Validate;
@@ -11537,7 +11537,7 @@ test "FXC-2576: a batch cancelled after preparation shows a prepared failure pla
     defer gateway.deinit();
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // Preparation classifies the calls only with context on, as fx runs.
+    // Preparation classifies the calls only with context on, as junket runs.
     hooks.context_enabled = true;
     hooks.context_registry = EmptyApplicableContext.registry;
     hooks.validate_tool_call_texts_override = fxc2576Validate;
@@ -11627,7 +11627,7 @@ test "FXC-2576: a prepared sequential validation failure sends plain text to the
     defer gateway.deinit();
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
-    // Preparation classifies the calls only with context on, as fx runs.
+    // Preparation classifies the calls only with context on, as junket runs.
     hooks.context_enabled = true;
     hooks.context_registry = EmptyApplicableContext.registry;
     hooks.validate_tool_call_texts_override = fxc2576Validate;
@@ -11747,7 +11747,7 @@ test "FXC-2598: a parallel batch's live failure update is cut to max_tool_result
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
     try std.testing.expectEqual(@as(usize, 2), runtime_parallel_execution.parallelReadOnlyPrefixLen(hooks.tool_registry, &calls));
-    // Preparation classifies the calls only with context on, as fx runs.
+    // Preparation classifies the calls only with context on, as junket runs.
     hooks.context_enabled = true;
     hooks.context_registry = EmptyApplicableContext.registry;
     hooks.validate_tool_call_texts_override = fxc2598LongValidate;
@@ -11787,7 +11787,7 @@ test "FXC-2598: a parallel batch's live failure update replaces a NUL byte with 
     var hooks = FakeAgentRuntimeDeps.init(alloc);
     defer hooks.deinit();
     try std.testing.expectEqual(@as(usize, 2), runtime_parallel_execution.parallelReadOnlyPrefixLen(hooks.tool_registry, &calls));
-    // Preparation classifies the calls only with context on, as fx runs.
+    // Preparation classifies the calls only with context on, as junket runs.
     hooks.context_enabled = true;
     hooks.context_registry = EmptyApplicableContext.registry;
     hooks.validate_tool_call_texts_override = fxc2598NulValidate;

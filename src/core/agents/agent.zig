@@ -23,7 +23,7 @@ const tool_set = @import("../tooling/tool_set.zig");
 /// How many history turns an agent's session keeps in memory.
 pub const max_history_turns: usize = 8;
 
-/// What an agent is to its host: a top-level fx instance, or a subagent an
+/// What an agent is to its host: a top-level junket instance, or a subagent an
 /// instance or another subagent started.
 pub const Role = enum { instance, subagent };
 
@@ -66,7 +66,7 @@ pub const Agent = struct {
     managed_executions: managed_execution.Runtime = managed_execution.Runtime.init(std.heap.c_allocator),
     /// Commands this agent started as monitors; they run in `managed_executions`.
     monitors: monitor.Registry = .{},
-    /// What its commands' `fx mcp call` asks of this agent, which the app builds
+    /// What its commands' `junket mcp call` asks of this agent, which the app builds
     /// on its own thread. Ended before `managed_executions` stops.
     mcp_call: mcp_call_agent.McpCallAgent = .{},
     change_tracker: change_tracker.ChangeTracker = .{},
@@ -106,6 +106,6 @@ pub const Agent = struct {
     child_run: ?child_run_mod.ChildRun = null,
     /// The profile this agent runs in, `main` until one is loaded.
     profile: profiles.Held = .{},
-    /// fx's tools narrowed to `profile`, in its arena, or null for all of them.
+    /// junket's tools narrowed to `profile`, in its arena, or null for all of them.
     profile_tools: ?tool_set.ToolSet = null,
 };

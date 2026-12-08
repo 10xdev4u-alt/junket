@@ -39,7 +39,7 @@ pub const Event = union(enum) {
     /// An answer attempt starts. It waits for earlier text to show, so the
     /// host knows where the attempt's output begins.
     attempt_start,
-    /// The text before it is a line fx wrote between steps, such as the
+    /// The text before it is a line junket wrote between steps, such as the
     /// empty-reply nudge, not the model's. It waits for that text to show,
     /// so the host can mark the entry that holds it.
     operational_text_shown,
@@ -1413,7 +1413,7 @@ test "model control sequences render as visible text while markdown keeps its ow
     );
 
     // A control byte inside a link target becomes text before the link is
-    // parsed, so the OSC 8 hyperlink fx writes carries no raw control byte.
+    // parsed, so the OSC 8 hyperlink junket writes carries no raw control byte.
     out.clearRetainingCapacity();
     try processor.push(alloc, "![alt](https://example.com/\x1bdiagram.png)\n", &out);
     try std.testing.expect(std.mem.find(u8, out.items, "https://example.com/\\x1bdiagram.png") != null);
@@ -6152,7 +6152,7 @@ test "an open table header with escape sequences previews them escaped" {
     try std.testing.expectEqual(@as(usize, 1), countTag(tail.items, .table));
     for (tail.items) |event| {
         if (event != .table) continue;
-        // Cells may hold fx's own styles and links, but never the model's escapes.
+        // Cells may hold junket's own styles and links, but never the model's escapes.
         for (event.table.rows) |row| for (row.cells) |cell| {
             try std.testing.expect(std.mem.findScalar(u8, cell, 0x07) == null);
             try std.testing.expect(std.mem.find(u8, cell, "\x1b]0;") == null);

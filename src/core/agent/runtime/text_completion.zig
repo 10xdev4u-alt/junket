@@ -351,7 +351,7 @@ pub const CompactorCaller = struct {
     }
 
     /// Every route's stream says which replies bind their reasoning, for any
-    /// model whose replies a session on it may hold: fx's own summary over it
+    /// model whose replies a session on it may hold: junket's own summary over it
     /// keeps none of them raw.
     fn bindsReasoning(context: *anyopaque, model: []const u8) bool {
         const self: *CompactorCaller = @ptrCast(@alignCast(context));
@@ -388,7 +388,7 @@ pub const CompactorCaller = struct {
         }
         conversation.provider_options.compaction = kind;
         conversation.provider_options.ultrafast = false;
-        // Another fx process may have renewed the sign-in since the compaction
+        // Another junket process may have renewed the sign-in since the compaction
         // read it: one more send with the renewed credential, as `send` does.
         var attempt = try self.providerCompactionAttempt(alloc, call, conversation);
         if (attempt == .unauthorized and try self.renewCredential(call.trace_ctx, attempt.unauthorized.renews_credential_on_replay)) {
@@ -398,7 +398,7 @@ pub const CompactorCaller = struct {
         // request on to a fallback, and one that takes no effort update
         // messages refuses it. One more send without them, with the same
         // `reasoning`, so the block saves the effort its request named and
-        // the kept turns follow it unchanged (D106). If that fails too, fx
+        // the kept turns follow it unchanged (D106). If that fails too, junket
         // writes its own summary, as for any failed block.
         if (attempt == .updates_refused) {
             var labels_buffer: [256]u8 = undefined;
@@ -617,7 +617,7 @@ pub const CompactorCaller = struct {
         options.ultrafast = false;
         var usage: types.Usage = .{};
         var outcome = try self.completeCall(alloc, call, conversation, options, &usage);
-        // Another fx process may have renewed the sign-in since the compaction
+        // Another junket process may have renewed the sign-in since the compaction
         // read it: one more send with the renewed credential.
         if (outcome == .failed and outcome.failed.unauthorized and try self.renewCredential(call.trace_ctx, outcome.failed.renews_credential_on_replay)) {
             alloc.free(outcome.failed.detail);
@@ -915,7 +915,7 @@ test "a compaction request rejected with 401 is sent once more with the sign-in 
         kept: ?[]const u8 = null,
     };
     const cases = [_]Case{
-        // Another fx renewed the sign-in: its stored token, and no refresh.
+        // Another junket renewed the sign-in: its stored token, and no refresh.
         .{ .tokens = &.{"stored-key"}, .modes = &.{.reload}, .sends = 2, .renewed = "stored-key" },
         // The store still holds the rejected token: one forced refresh.
         .{ .tokens = &.{ "launch-key", "forced-key" }, .modes = &.{ .reload, .force }, .sends = 2, .renewed = "forced-key" },
@@ -1039,9 +1039,9 @@ test "a provider compaction request rejected with 401 is sent once more with the
     };
     const Case = struct { tokens: []const []const u8, sends: usize, block: bool };
     const cases = [_]Case{
-        // Another fx renewed the sign-in: the block comes back on its token.
+        // Another junket renewed the sign-in: the block comes back on its token.
         .{ .tokens = &.{"stored-key"}, .sends = 2, .block = true },
-        // Nothing to renew to: the 401 stands, and fx writes its own summary.
+        // Nothing to renew to: the 401 stands, and junket writes its own summary.
         .{ .tokens = &.{}, .sends = 1, .block = false },
     };
     const instructions = [_]types.ChatMessage{.{ .role = .system, .content = "the agent's instructions" }};
@@ -1146,7 +1146,7 @@ test "a provider compaction request whose effort updates a fallback refuses goes
     const cases = [_]Case{
         // The request carried an update: once more without it, and the block.
         .{ .options = anchored, .refuses_all = false, .sends = 2, .block = true },
-        // The request carried none: no second send, fx writes its own summary.
+        // The request carried none: no second send, junket writes its own summary.
         .{ .options = .{ .reasoning = effort("high") }, .refuses_all = true, .sends = 1, .block = false },
         // The send without updates fails too: no third send.
         .{ .options = anchored, .refuses_all = true, .sends = 2, .block = false },

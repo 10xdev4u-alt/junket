@@ -57,7 +57,7 @@ pub const OutputLimitRecord = output_limit_metrics.Record;
 pub const OutputLimitAction = output_limit_metrics.Action;
 pub const output_limit_stop_capacity = output_limit_metrics.ring_capacity;
 
-/// Records a reply cut off at its output limit, and what fx did next, so
+/// Records a reply cut off at its output limit, and what junket did next, so
 /// `/trace` lists it as a problem without JUNKET_TRACE.
 pub fn recordOutputLimitStop(stop: OutputLimitRecord) void {
     output_limit_metrics.record(stop);
