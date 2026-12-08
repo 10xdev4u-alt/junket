@@ -7202,8 +7202,8 @@ pub fn oneOffHeaderMessageStyled(alloc: Allocator, color: bool) ![]u8 {
         build_options.app_version,
         build_options.git_commit,
     );
-    if (!color) return alloc.print("𝒇x {s}\n", .{build_label});
-    return alloc.print("\x1b[1m𝒇x\x1b[0m {s}\n", .{build_label});
+    if (!color) return alloc.print("Junket {s}\n", .{build_label});
+    return alloc.print("\x1b[1mJunket\x1b[0m {s}\n", .{build_label});
 }
 
 test "writePlainBuildLabel keeps dev builds free of embedded dim escapes" {
@@ -7226,14 +7226,14 @@ test "oneOffHeaderMessageStyled uses adaptive bold brand without help hint" {
 
     const styled = try oneOffHeaderMessageStyled(alloc, true);
     defer alloc.free(styled);
-    const expected_styled = try alloc.print("\x1b[1m𝒇x\x1b[0m {s}\n", .{build_label});
+    const expected_styled = try alloc.print("\x1b[1mJunket\x1b[0m {s}\n", .{build_label});
     defer alloc.free(expected_styled);
     try std.testing.expectEqualStrings(expected_styled, styled);
     try std.testing.expect(std.mem.find(u8, styled, "Run /help for commands") == null);
 
     const plain = try oneOffHeaderMessageStyled(alloc, false);
     defer alloc.free(plain);
-    const expected_plain = try alloc.print("𝒇x {s}\n", .{build_label});
+    const expected_plain = try alloc.print("Junket {s}\n", .{build_label});
     defer alloc.free(expected_plain);
     try std.testing.expectEqualStrings(expected_plain, plain);
     try std.testing.expect(std.mem.findScalar(u8, plain, '\x1b') == null);
