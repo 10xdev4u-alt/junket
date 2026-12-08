@@ -4258,7 +4258,7 @@ test "searches of one saved output share one row that names the source by its sh
     defer wide.deinit(alloc);
     const wide_row = std.mem.trimEnd(u8, wide.entry_actions.items[0].override.bytes, "\n");
     errdefer std.debug.print("wide: {s}\n", .{wide_row});
-    try std.testing.expectEqualStrings("● Searched github.com output for +1, \"検索語\"", wide_row);
+    try std.testing.expectEqualStrings("● Searched github.com output for +1, \" junket\", \"検索語\"", wide_row);
     try std.testing.expect(display_width.visibleWidthIgnoringAnsi(wide_row) <= 58);
 }
 
