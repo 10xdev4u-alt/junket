@@ -1,0 +1,75 @@
+name: Release
+
+# A tag is the trigger. `main` already builds green, so the tag job only has to
+# package the commit the tag names and attach it to the release; it does not
+# re-run the unit suite. The tag must name the version in `build.zig.zon`, and
+# the release notes come from `CHANGELOG.md` so the announcement and the code
+# change are the same text.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Require the tag to name the version the tree builds
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          zon=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon | head -1)
+          if [ -z "$zon" ]; then
+            echo "build.zig.zon has no .version line" >&2
+            exit 1
+          fi
+          if [ "$version" != "$zon" ]; then
+            echo "tag $TAG names $version, but build.zig.zon builds $zon" >&2
+            exit 1
+          fi
+
+      - name: Build
+        run: zig build -Doptimize=ReleaseSafe
+
+      - name: Package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          name="junket-${version}-x86_64-linux"
+          mkdir -p "dist/$name"
+          cp zig-out/bin/junket "dist/$name/"
+          cp CHANGELOG.md LICENSE NOTICE "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes=$(python3 scripts/release_notes.py "$TAG")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.tar.gz dist/*.sha256 --clobber
+          else
+            gh release create "$TAG" dist/*.tar.gz dist/*.sha256 \
+              --verify-tag --title "Junket $TAG" --notes "$notes"
+          fi
