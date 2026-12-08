@@ -392,8 +392,9 @@ Its step runs `sh scripts/commit_messages.sh`
 
 Branch protection on `main`, which lives in GitHub rather than in this
 repository, requires `Build and test` and `Commit messages`, signed
-commits, and linear history. It requires no approving review, because
-this repository has one GitHub account.
+commits, and a merge commit: squash merging and rebase merging are
+disabled in the repository settings. It requires no approving review,
+because this repository has one GitHub account.
 
 The third workflow, `.github/workflows/tla-configured-provider.yml`, is
 path-filtered on pull requests, plus manual dispatch
