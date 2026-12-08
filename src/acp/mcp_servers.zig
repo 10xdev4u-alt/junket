@@ -175,7 +175,7 @@ pub fn prepare(
     // Servers shared with other fx sessions live under the profile's folder;
     // when it can't be named, each server stays in this process.
     const fx_home: ?[]u8 = profile_paths.rootDir(alloc, home) catch |err| blk: {
-        debug_trace.logf("mcp", "MCP servers run in this session reason=no fx home err={s}", .{@errorName(err)});
+        debug_trace.logf("mcp", "MCP servers run in this session reason=no junket home err={s}", .{@errorName(err)});
         if (err == error.OutOfMemory) return error.OutOfMemory;
         break :blk null;
     };
@@ -745,7 +745,7 @@ test "reloadHost gives a running host its new servers where it stands" {
     try std.testing.expectEqualStrings("three", names[1]);
 }
 
-test "reloadHost gives the host the notes for the servers fx skipped, and a reload without notes clears them" {
+test "reloadHost gives the host the notes for the servers junket skipped, and a reload without notes clears them" {
     const alloc = std.testing.allocator;
     var before = try parse(alloc,
         \\{"mcpServers":[{"name":"one","command":"/bin/one","args":[],"env":[]}]}
@@ -756,8 +756,8 @@ test "reloadHost gives the host the notes for the servers fx skipped, and a relo
     );
     defer after.deinit(alloc);
     const notes = try alloc.alloc([]const u8, 2);
-    notes[0] = try alloc.dupe(u8, "~/.fx/mcp.json server 'bad' was skipped: its \"type\" isn't valid.");
-    notes[1] = try alloc.dupe(u8, "~/.fx/mcp.json server 'needs' field environment requires environment variable 'K'.");
+    notes[0] = try alloc.dupe(u8, "~/.junket/mcp.json server 'bad' was skipped: its \"type\" isn't valid.");
+    notes[1] = try alloc.dupe(u8, "~/.junket/mcp.json server 'needs' field environment requires environment variable 'K'.");
     after.setNotes(alloc, notes);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

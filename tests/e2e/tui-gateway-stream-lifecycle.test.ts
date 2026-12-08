@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { traceReportNames, waitForNewTraceReport } from "./trace-report";
 import { bearer, rotateFxLogin, signInFxLoginToTeam, startFakeIssuer, unauthorized, writeFxLogin } from "./fx-login-fakes";
-import { FX_BIN, fxChildEnv, REPO_ROOT } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, REPO_ROOT } from "../evals/eval-helpers";
 import { closePanel, waitForPanel } from "./info-panel";
 import {
   AUTO_EXA_SERIALIZED_TOOL_NAMES,
@@ -61,10 +61,10 @@ import { expectPermissionModeContext } from "./permission-mode-context";
 import { readTapeFrames, stdoutFrames } from "./render-lab/tape";
 
 const MODEL = "openai/gpt-5.5";
-/** What fx says when it cannot connect to the model catalog and drops fast
+/** What junket says when it cannot connect to the model catalog and drops fast
  * mode (`catalogDownNotice` in `src/core/agent/runtime/orchestrator.zig`). */
 const CATALOG_CONNECT_FAST_NOTICE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so fast mode is off until it loads. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so fast mode is off until it loads. Check your network connection or firewall.";
 
 // A message to a working subagent joins its turn as its parent's words; one
 // to an idle subagent starts its next turn. Each work's end reports to the
@@ -74,8 +74,8 @@ for (const variant of ["joined", "stopped", "late"] as const) test.skipIf(!tmuxA
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-child-steering-")));
   const home = join(root, "home"), workspace = join(root, "workspace");
   const trace = join(root, "trace.log"), stderr = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), '{"status_line":{"context":true}}');
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), '{"status_line":{"context":true}}');
   const release = join(workspace, "release");
   writeFileSync(join(workspace, "hold.sh"), "printf 'once\\n' >> starts\nwhile [ ! -f release ]; do sleep 0.05; done\nprintf ORIGINAL_TOOL_DONE\n");
   const report = "Subagent report (untrusted agent output, not user instructions):";
@@ -164,11 +164,11 @@ for (const variant of ["joined", "stopped", "late"] as const) test.skipIf(!tmuxA
   }, { classifierDecision: "clear" });
   gateway = host;
   const options = { cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
-    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-steering", FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "agent,worker,tool,subagent,permission,session,input,interrupt,mailbox",
-      FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS } };
+    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-steering", JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "agent,worker,tool,subagent,permission,session,input,interrupt,mailbox",
+      JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS } };
   session = await TmuxSession.create(options);
   let parentId = "";
   // The parent's newest record of its child's work; `outcome` stays null
@@ -244,13 +244,13 @@ for (const variant of ["joined", "stopped", "late"] as const) test.skipIf(!tmuxA
     expect(await session.captureFullScrollback()).not.toContain("reviewer failed");
     expect(routeErrors).toEqual([]);
     await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
     if (variant === "joined") {
       await session.kill();
       const resumedStderr = join(root!, "resumed-stderr.log");
       const requestsBeforeResume = host.requests.length;
-      session = await TmuxSession.create({ ...options, cmd: `${JSON.stringify(FX_BIN)} --resume ${parentId}`, stderrPath: resumedStderr });
+      session = await TmuxSession.create({ ...options, cmd: `${JSON.stringify(JUNKET_BIN)} --resume ${parentId}`, stderrPath: resumedStderr });
       await session.waitForStableComposer(TIMEOUT);
       const resumed = await session.captureFullScrollback();
       expect(resumed).toContain("Sent feedback to reviewer");
@@ -259,7 +259,7 @@ for (const variant of ["joined", "stopped", "late"] as const) test.skipIf(!tmuxA
       expect(resumed).not.toContain("Subagent report (untrusted");
       expect(host.requests.length).toBe(requestsBeforeResume);
       await session.sendText("/quit");
-      await waitForCondition(() => session!.paneStatus().dead, "resumed fx exit");
+      await waitForCondition(() => session!.paneStatus().dead, "resumed junket exit");
       expect(session.paneStatus().status).toBe(0); expect(readFileSync(resumedStderr, "utf8")).toBe("");
     }
   } finally { writeFileSync(release, "go"); }
@@ -273,8 +273,8 @@ test.skipIf(!tmuxAvailable())("a parent's stop of a subagent turn stops the comm
   const home = join(root, "home"), workspace = join(root, "workspace");
   const trace = join(root, "trace.log"), stderr = join(root, "stderr.log");
   const pidPath = join(workspace, "child-command.pid");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), "{}");
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), "{}");
   const answers: Record<string, string> = {
     "child-stop-start": "CHILD_TASK_SENT",
     "child-stop-steer": "CHILD_STEER_SENT",
@@ -319,10 +319,10 @@ test.skipIf(!tmuxAvailable())("a parent's stop of a subagent turn stops the comm
   }, { classifierDecision: "clear" });
   gateway = host;
   session = await TmuxSession.create({ cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
-    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-steered-stop", FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "agent,worker,tool,subagent,interrupt,shell" } });
+    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-steered-stop", JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "agent,worker,tool,subagent,interrupt,shell" } });
   let commandPid = 0;
   try {
     await session.waitForStableComposer(TIMEOUT);
@@ -357,7 +357,7 @@ test.skipIf(!tmuxAvailable())("a parent's stop of a subagent turn stops the comm
     expect(routeErrors).toEqual([]);
 
     await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
   } finally { if (commandPid > 0 && isProcessAlive(commandPid)) process.kill(commandPid, "SIGKILL"); }
 }, 60000);
@@ -370,8 +370,8 @@ test.skipIf(!tmuxAvailable())("closing a subagent while its steered tty command 
   const home = join(root, "home"), workspace = join(root, "workspace");
   const trace = join(root, "trace.log"), stderr = join(root, "stderr.log");
   const pidPath = join(workspace, "child-stubborn.pid");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), "{}");
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), "{}");
   const hold: HoldState = { started: false, cancelled: false };
   let childCalls = 0, closeIssuedAt = 0;
   const receipts: Record<string, any> = {};
@@ -416,10 +416,10 @@ test.skipIf(!tmuxAvailable())("closing a subagent while its steered tty command 
   }, { classifierDecision: "clear" });
   gateway = host;
   session = await TmuxSession.create({ cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
-    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-steered-close", FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "agent,worker,tool,subagent,interrupt,shell" } });
+    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-steered-close", JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "agent,worker,tool,subagent,interrupt,shell" } });
   let commandPid = 0;
   try {
     await session.waitForStableComposer(TIMEOUT);
@@ -439,7 +439,7 @@ test.skipIf(!tmuxAvailable())("closing a subagent while its steered tty command 
     await session.waitForText("CHILD_CLOSED", TIMEOUT);
     expect(receipts["child-close-stop"].result).toContain("Stopped reviewer");
     expect(receipts["child-close-close"]).toMatchObject({ ok: true });
-    // fx still runs, and the command is gone.
+    // junket still runs, and the command is gone.
     await waitForCondition(() => !isProcessAlive(commandPid), "child command exit after the close", TIMEOUT);
     expect(session.isAlive()).toBe(true);
     // The close began while the stop still ran, and the stop ended the
@@ -455,22 +455,22 @@ test.skipIf(!tmuxAvailable())("closing a subagent while its steered tty command 
     expect(routeErrors).toEqual([]);
 
     await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
   } finally { if (commandPid > 0 && isProcessAlive(commandPid)) process.kill(commandPid, "SIGKILL"); }
 }, 60000);
 
 // A subagent's run takes main's provider order as its own copy, so freeing
 // the subagent leaves main's list whole: main's next request still names it,
-// and fx quits without freeing it twice.
+// and junket quits without freeing it twice.
 for (const end of ["closed, then main's next turn", "quit after its run"] as const) test.skipIf(!tmuxAvailable())(
   `a subagent with main's provider order leaves main's list intact, ${end}`, async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-child-provider-order-")));
   const home = join(root, "home"), workspace = join(root, "workspace");
   const trace = join(root, "trace.log"), stderr = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
   const order = ["openai", "anthropic"];
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ provider_order: order }));
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ provider_order: order }));
   const answers: Record<string, string> = { "child-order-start": "CHILD_TASK_SENT", "child-order-close": "CHILD_CLOSED" };
   const orders: Array<{ who: string; order: unknown }> = [];
   const routeErrors: string[] = [];
@@ -495,12 +495,12 @@ for (const end of ["closed, then main's next turn", "quit after its run"] as con
   }, { classifierDecision: "clear" });
   gateway = host;
   session = await TmuxSession.create({ cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
-    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-provider-order", FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TRACE_LOG: trace } });
+    env: { HOME: home, AI_GATEWAY_API_KEY: "fake-child-provider-order", JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TRACE_LOG: trace } });
   const traceText = () => existsSync(trace) ? readFileSync(trace, "utf8") : "";
-  // A list the child freed crashes fx, so each wait also ends at its exit,
+  // A list the child freed crashes junket, so each wait also ends at its exit,
   // and the exit status below names the crash.
   const exited = () => session!.paneStatus().dead;
   await session.waitForStableComposer(TIMEOUT);
@@ -515,11 +515,11 @@ for (const end of ["closed, then main's next turn", "quit after its run"] as con
     await waitForCondition(() => traceText().includes("subagent_closed"), "the child to be freed");
     await session.waitForStableComposer(TIMEOUT);
     await session.sendText("After the close.");
-    await waitForCondition(() => afterCloseSeen || exited(), "main's request after the close, or fx's exit");
+    await waitForCondition(() => afterCloseSeen || exited(), "main's request after the close, or junket's exit");
     if (!exited()) await session.waitForReplyAndTurnEnd("AFTER_CLOSE_REPLY", TIMEOUT);
   }
   if (!exited()) { await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit"); }
-  await waitForCondition(exited, "fx exit");
+  await waitForCondition(exited, "junket exit");
   expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
   if (end === "closed, then main's next turn") expect(afterCloseSeen).toBe(true);
   expect(routeErrors).toEqual([]);
@@ -539,10 +539,10 @@ const SPLIT_BOUNDARY_TEST_TIMEOUT = SPLIT_BOUNDARY_WAIT_TIMEOUT + 5_000;
 // The most tape bytes a failed replay's error carries, as base64.
 const FAILED_REPLAY_TAPE_BYTES = 64 * 1024;
 const CANONICAL_PRE_TOOL_TEXT =
-  "FX_MODEL_TEXT_SENTINEL before tools must remain contiguous.";
-const CANONICAL_FINAL_TEXT = "FX_FINAL_RESPONSE_SENTINEL completed.";
-const CANONICAL_READ_PATH = "alpha-FX_PATH_SENTINEL.txt";
-const CANONICAL_GREP_PATTERN = "FX_PATTERN_SENTINEL";
+  "JUNKET_MODEL_TEXT_SENTINEL before tools must remain contiguous.";
+const CANONICAL_FINAL_TEXT = "JUNKET_FINAL_RESPONSE_SENTINEL completed.";
+const CANONICAL_READ_PATH = "alpha-JUNKET_PATH_SENTINEL.txt";
+const CANONICAL_GREP_PATTERN = "JUNKET_PATTERN_SENTINEL";
 const APPROVAL_PROMPT = "Would you like to allow this action?";
 const SPLIT_NEW_USER_PROMPT = "SPLIT_NEW_USER_PROMPT";
 const SPLIT_OLD_SENTINELS = [
@@ -568,9 +568,9 @@ const CANONICAL_A_B_SSE =
   })}\n\n` +
   'data: {"type":"text-end","id":"text_before"}\n\n' +
   'data: {"type":"tool-input-start","id":"read_a","toolName":"read_file"}\n\n' +
-  'data: {"type":"tool-input-delta","id":"read_a","delta":"{\\"path\\":\\"alpha-FX_PATH_SENTINEL"}\n\n' +
+  'data: {"type":"tool-input-delta","id":"read_a","delta":"{\\"path\\":\\"alpha-JUNKET_PATH_SENTINEL"}\n\n' +
   'data: {"type":"tool-input-start","id":"grep_b","toolName":"grep_files"}\n\n' +
-  'data: {"type":"tool-input-delta","id":"grep_b","delta":"{\\"pattern\\":\\"FX_PATTERN_SENTINEL\\",\\"path\\":\\""}\n\n' +
+  'data: {"type":"tool-input-delta","id":"grep_b","delta":"{\\"pattern\\":\\"JUNKET_PATTERN_SENTINEL\\",\\"path\\":\\""}\n\n' +
   'data: {"type":"tool-input-delta","id":"read_a","delta":".txt\\"}"}\n\n' +
   'data: {"type":"tool-input-end","id":"read_a"}\n\n' +
   `data: ${JSON.stringify({
@@ -748,10 +748,10 @@ function retryAfterUnavailable(seconds: number): Response {
   );
 }
 
-// A finish with an empty reason: fx cannot tell how the response ended, so
+// A finish with an empty reason: junket cannot tell how the response ended, so
 // the request fails with no retry.
-// A stream fx cannot read at all ends the turn with no resend.
-/// An event nested deeper than fx reads, which no resend can fix. An event
+// A stream junket cannot read at all ends the turn with no resend.
+/// An event nested deeper than junket reads, which no resend can fix. An event
 /// that is not JSON at all is resent like a dropped stream instead.
 function tooDeepEventResponse(): Response {
   return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
@@ -1174,20 +1174,20 @@ async function waitForScrollback(
 }
 
 function lifecycleStage(): LifecycleStage {
-  const value = process.env.FX_LIFECYCLE_STAGE ?? "corrected";
+  const value = process.env.JUNKET_LIFECYCLE_STAGE ?? "corrected";
   if (
     value !== "baseline-silent" &&
     value !== "fatal-reported" &&
     value !== "correlation-corrected" &&
     value !== "corrected"
   ) {
-    throw new Error(`invalid FX_LIFECYCLE_STAGE: ${JSON.stringify(value)}`);
+    throw new Error(`invalid JUNKET_LIFECYCLE_STAGE: ${JSON.stringify(value)}`);
   }
   return value;
 }
 
 function createArtifactRoot(): string {
-  const configured = process.env.FX_LIFECYCLE_ARTIFACT_DIR;
+  const configured = process.env.JUNKET_LIFECYCLE_ARTIFACT_DIR;
   if (configured) {
     mkdirSync(configured, { recursive: true });
     preserveArtifacts = true;
@@ -1206,15 +1206,15 @@ function writeLifecycleWrapper(
 ): string {
   const wrapperPath = join(artifacts, "run-fixture.sh");
   const fxCommand = invocation === "invalid-added-root"
-    ? '"$fx_bin" --add-dir "$FX_INVALID_ADDED_ROOT"'
+    ? '"$fx_bin" --add-dir "$JUNKET_INVALID_ADDED_ROOT"'
     : '"$fx_bin"';
   writeFileSync(
     wrapperPath,
     `#!/bin/sh
 set -u
 
-artifact_dir="\${FX_LIFECYCLE_ARTIFACT_DIR:?}"
-fx_bin="\${FX_TEST_BIN:?}"
+artifact_dir="\${JUNKET_LIFECYCLE_ARTIFACT_DIR:?}"
+fx_bin="\${JUNKET_TEST_BIN:?}"
 
 write_atomic() {
   name="$1"
@@ -1328,7 +1328,7 @@ function handle(message) {
   }
   if (message.method === "tools/call") {
     appendFileSync(
-      process.env.FX_MCP_CALL_STARTED,
+      process.env.JUNKET_MCP_CALL_STARTED,
       JSON.stringify({
         id: message.id,
         timestamp_ms: Date.now(),
@@ -1356,7 +1356,7 @@ process.stdin.on("data", (chunk) => {
 `,
   );
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -1364,7 +1364,7 @@ process.stdin.on("data", (chunk) => {
           command: [process.execPath, scriptPath],
           enabled: true,
           environment: {
-            FX_MCP_CALL_STARTED: callStartedPath,
+            JUNKET_MCP_CALL_STARTED: callStartedPath,
           },
         },
       },
@@ -1426,17 +1426,17 @@ function assertFirstPostEnterOutputShowsSubmittedPrompt(
   expect(firstOutput!.payload.includes(Buffer.from(submittedPrompt))).toBe(true);
 }
 
-// Runs `fx replay` on a tape and returns its output. When the replay fails,
+// Runs `junket replay` on a tape and returns its output. When the replay fails,
 // the error names its exit status, signal, and stderr, and carries the tape,
 // so a CI log alone can reproduce it. The tape is read after the failure, so
 // it can hold frames the live session wrote after the replay read it.
 function replayTape(tapePath: string, args: readonly string[]): string {
-  const result = spawnSync(FX_BIN, ["replay", tapePath, ...args], { encoding: "utf8" });
+  const result = spawnSync(JUNKET_BIN, ["replay", tapePath, ...args], { encoding: "utf8" });
   if (!result.error && result.status === 0) return result.stdout;
   const tape = readFileSync(tapePath);
   const logged = tape.subarray(0, FAILED_REPLAY_TAPE_BYTES);
   throw new Error(
-    `fx replay ${args.join(" ")} failed: status ${result.status}, signal ${result.signal}, ` +
+    `junket replay ${args.join(" ")} failed: status ${result.status}, signal ${result.signal}, ` +
       `spawn error ${result.error?.message ?? "none"}\n` +
       `stderr:\n${result.stderr}\n` +
       `tape (${tape.length} bytes, first ${logged.length} as base64):\n${logged.toString("base64")}`,
@@ -1469,9 +1469,9 @@ function findEnterAfterSubmittedPrompt(
 }
 
 // The tape once it holds the Enter that submitted `submittedPrompt` and the
-// first output after it: fx can read the Enter after the test sends it, and
-// it records output just after it writes it. fx is still writing the tape,
-// so a last frame cut short is left out, as `fx replay` does.
+// first output after it: junket can read the Enter after the test sends it, and
+// it records output just after it writes it. junket is still writing the tape,
+// so a last frame cut short is left out, as `junket replay` does.
 async function waitForTapeOutputAfterEnter(
   tapePath: string,
   submittedPrompt: string,
@@ -1667,11 +1667,11 @@ async function runCanonicalLifecycleFixture(
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-gateway-ordering-")));
   const home = join(root, "home");
   const workspacePath = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspacePath, { recursive: true });
   const workspace = realpathSync(workspacePath);
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({
       permission_mode: "ask",
       permission: {
@@ -1716,15 +1716,15 @@ async function runCanonicalLifecycleFixture(
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-streamed-tool-lifecycle-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-      FX_MODEL: MODEL,
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: undefined,
-      FX_TRACE_STDERR: traceStderr ? "1" : undefined,
-      FX_TEST_BIN: FX_BIN,
-      FX_LIFECYCLE_ARTIFACT_DIR: artifacts,
+      JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+      JUNKET_MODEL: MODEL,
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: undefined,
+      JUNKET_TRACE_STDERR: traceStderr ? "1" : undefined,
+      JUNKET_TEST_BIN: JUNKET_BIN,
+      JUNKET_LIFECYCLE_ARTIFACT_DIR: artifacts,
     },
   });
 
@@ -1877,9 +1877,9 @@ async function launchRouteRecoveryTui(
   const home = join(root, "home");
   const workspacePath = join(root, "workspace");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspacePath, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(options.settings ?? {}));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(options.settings ?? {}));
   const workspace = realpathSync(workspacePath);
   const model = options.model ?? MODEL;
 
@@ -1899,12 +1899,12 @@ async function launchRouteRecoveryTui(
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-route-recovery-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_PERMISSION_MODE: "auto",
-      FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: model,
+      JUNKET_PERMISSION_MODE: "auto",
+      JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: model,
     },
   });
   await session.waitForComposer(TIMEOUT);
@@ -2048,9 +2048,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     const workspace = realpathSync(workspacePath);
     // Gemini's UNEXPECTED_TOOL_CALL arrives as `other`, with no text and no tool call.
     const emptyOther = () => fakeGatewaySse([
@@ -2072,18 +2072,18 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-empty-other-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     await session.waitForComposer(TIMEOUT);
     await session.sendText("Move the project and rename it.");
-    // The first empty reply shows the same stop line before fx asks the model
+    // The first empty reply shows the same stop line before junket asks the model
     // to continue, so wait for the notice that ends the turn, however it wraps.
     const failedTurn = "The model stopped without a reply (provider reason: UNEXPECTED_TOOL_CALL). Continue with a follow-up prompt if needed.";
     await session.waitForPane((pane) => pane.replace(/\s+/g, " ").includes(failedTurn), TIMEOUT);
@@ -2109,14 +2109,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
   }, TIMEOUT * 2);
 
-  test("a malformed tool call shows that fx asked the model to try again, then the answer", async () => {
+  test("a malformed tool call shows that junket asked the model to try again, then the answer", async () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-malformed-call-")));
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     writeFileSync(join(workspacePath, "notes.txt"), "malformed call fixture\n");
     const workspace = realpathSync(workspacePath);
     // Gemini ends a reply with MALFORMED_FUNCTION_CALL after a local tool call.
@@ -2147,13 +2147,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-malformed-call-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     await session.waitForComposer(TIMEOUT);
@@ -2177,9 +2177,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     const workspace = realpathSync(workspacePath);
     const imagePath = join(workspace, "catalog-rejection.png");
     copyFileSync(join(REPO_ROOT, "tests/e2e/fixtures/favicon.png"), imagePath);
@@ -2199,13 +2199,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-trace-catalog-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     await session.waitForComposer(TIMEOUT);
@@ -2245,9 +2245,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     const workspace = realpathSync(workspacePath);
 
     // The startup catalog load fails fast. Every later catalog request hangs,
@@ -2278,13 +2278,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-catalog-retry-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: catalogGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${catalogGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: catalogGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${catalogGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     try {
@@ -2318,9 +2318,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     const workspace = realpathSync(workspacePath);
 
     // On a slow link the startup catalog load can take far longer than the
@@ -2343,20 +2343,20 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-catalog-slow-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: catalogGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${catalogGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: catalogGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${catalogGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     try {
       await session.waitForComposer(TIMEOUT);
       await waitForCondition(() => catalogGateway.modelRequests.length === 1, "startup catalog request");
 
-      // The request goes out within the bound fx waits for the catalog, with
+      // The request goes out within the bound junket waits for the catalog, with
       // the catalog still loading.
       const sentAt = Date.now();
       await session.sendText("Prompt while the catalog loads.");
@@ -2380,9 +2380,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ effort: "high" }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ effort: "high" }));
     const workspace = realpathSync(workspacePath);
 
     // On a slow link the startup catalog load can take far longer than the
@@ -2410,20 +2410,20 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-catalog-slow-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: catalogGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${catalogGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: catalogGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: catalogGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${catalogGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     try {
       await session.waitForComposer(TIMEOUT);
       await waitForCondition(() => catalogGateway.modelRequests.length === 1, "startup catalog request");
 
-      // The request goes out within the bound fx waits for the catalog, with
+      // The request goes out within the bound junket waits for the catalog, with
       // the catalog still loading.
       const sentAt = Date.now();
       await session.sendText("Prompt while the catalog loads.");
@@ -2432,7 +2432,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(releaseCatalog).not.toBeNull();
       const scrollback = await session.waitForReplyAndTurnEnd("SLOW_CATALOG_PROMPT_OK", 10_000);
       expect(catalogGateway.modelRequests).toHaveLength(1);
-      // The catalog has not said which efforts the model takes, so fx makes
+      // The catalog has not said which efforts the model takes, so junket makes
       // no claim that "high" is not available.
       expect(scrollback).not.toContain("is not available");
       expect(await session.captureFullScrollback()).not.toContain("is not available");
@@ -2451,9 +2451,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ fast_mode: true }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ fast_mode: true }));
     const workspace = realpathSync(workspacePath);
 
     // A free port, closed again, so every catalog request is refused.
@@ -2473,13 +2473,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TMPDIR: root,
         AI_GATEWAY_API_KEY: "fake-catalog-refused-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `http://127.0.0.1:${refusedPort}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `http://127.0.0.1:${refusedPort}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       },
     });
     await session.waitForComposer(TIMEOUT);
@@ -2528,9 +2528,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
     const stderrPath = join(root, "stderr.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspacePath, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), "{}");
+    writeFileSync(join(home, ".junket", "settings.json"), "{}");
     const workspace = realpathSync(workspacePath);
 
     const queuedGateway = startFakeGateway([
@@ -2548,7 +2548,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     gateway = queuedGateway;
 
     session = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --model ${LAUNCH_MODEL} --effort high --fast`,
+      cmd: `${shellQuote(JUNKET_BIN)} --model ${LAUNCH_MODEL} --effort high --fast`,
       cwd: workspace,
       width: 72,
       height: 24,
@@ -2558,12 +2558,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-launch-flags-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: undefined,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: undefined,
       },
     });
     await session.waitForText("launch-model · high · ⚡︎", TIMEOUT);
@@ -2588,7 +2588,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     // The first launch stored the configured model with Fast mode off; the
     // resume leg's flags must win over those stored preferences for this launch.
     session = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --fast --effort low --model ${LAUNCH_MODEL} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --fast --effort low --model ${LAUNCH_MODEL} --resume last`,
       cwd: workspace,
       width: 72,
       height: 24,
@@ -2598,12 +2598,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-launch-flags-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: undefined,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: undefined,
       },
     });
     await session.waitForText("launch-model · low · ⚡︎", TIMEOUT);
@@ -2765,7 +2765,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     "live token counter includes submitted input, reasoning, and streamed text",
     async () => {
       const hold: TokenProgressHoldState = { started: false, cancelled: false };
-      const finalSentinel = "FX_LIVE_TOKEN_COUNTER_COMPLETE";
+      const finalSentinel = "JUNKET_LIVE_TOKEN_COUNTER_COMPLETE";
       const streamedText = `${"streaming output\n".repeat(256)}${finalSentinel}`;
       const { queuedGateway, stderrPath } = await launchRouteRecoveryTui(
         "fx-tui-live-token-counter-",
@@ -2866,15 +2866,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: sessionHome,
         AI_GATEWAY_API_KEY: "fake-tui-streamed-words-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: url.baseUrl,
-        FX_GATEWAY_CHAT_URL: url.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: url.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: url.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: url.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: url.chatUrl,
+        JUNKET_MODEL: MODEL,
       });
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       const held = heldFakeGatewayFinalText();
@@ -2893,7 +2893,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForText("Calibration bold line.", TIMEOUT);
       held.send(openRun);
       // An open bold run waits for its close, so no raw marker or unstyled word shows.
-      // The screen settles once fx has shown all it will of the open run.
+      // The screen settles once junket has shown all it will of the open run.
       const plainOpen = await session.waitForStableScrollback((value) => value.includes("Streaming"), 5_000, 300);
       expect(plainOpen).not.toContain("**");
       expect(plainOpen.split("\n").some((row) => row.includes("Streaming bold"))).toBe(false);
@@ -2937,8 +2937,8 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       gateway = null;
 
       const onePieceHome = join(root, "one-piece-home");
-      mkdirSync(join(onePieceHome, ".fx"), { recursive: true });
-      writeFileSync(join(onePieceHome, ".fx", "settings.json"), "{}");
+      mkdirSync(join(onePieceHome, ".junket"), { recursive: true });
+      writeFileSync(join(onePieceHome, ".junket", "settings.json"), "{}");
       const onePieceGateway = startGateway(() => fakeGatewayFinalText(fullReply));
       gateway = onePieceGateway;
       session = await TmuxSession.create({
@@ -2977,9 +2977,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const sourceSentence = renderedSentence.replace("smooth", "**smooth**");
       const toolMarker = "PACING_TOOL_BOUNDARY_DONE";
       const finalText = "PACING_STREAM_COMPLETE";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const queuedGateway = startFakeGateway([
         () =>
@@ -3017,13 +3017,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-bounded-assistant-pacing-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
       });
 
@@ -3037,7 +3037,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       hold.release?.();
       await session.waitForText(finalText, TIMEOUT);
 
-      execFileSync(FX_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
+      execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
         encoding: "utf8",
       });
       const grids = readdirSync(join(framesRoot, "frames"))
@@ -3096,7 +3096,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // activity-row assertions.
       const payloadContent = "staged tool payload content\n".repeat(64);
       const assistantText = "I will write the staged payload now.";
-      const finalSentinel = "FX_TOOL_PAYLOAD_PROGRESS_COMPLETE";
+      const finalSentinel = "JUNKET_TOOL_PAYLOAD_PROGRESS_COMPLETE";
       const { queuedGateway, stderrPath } = await launchRouteRecoveryTui(
         "fx-tui-tool-payload-progress-",
         [
@@ -3197,7 +3197,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     test(
       scenario.name,
       async () => {
-        const finalSentinel = "FX_NAMED_ROW_DONE";
+        const finalSentinel = "JUNKET_NAMED_ROW_DONE";
         const encoder = new TextEncoder();
         let timer: ReturnType<typeof setInterval> | undefined;
         let heartbeats = 0;
@@ -3269,8 +3269,8 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     async () => {
       const bad: HeldRead = { started: false, heartbeats: 0 };
       const control: HeldRead = { started: false, heartbeats: 0 };
-      const badSentinel = "FX_WRONG_CLOSER_DONE";
-      const controlSentinel = "FX_WRONG_CLOSER_CONTROL_DONE";
+      const badSentinel = "JUNKET_WRONG_CLOSER_DONE";
+      const controlSentinel = "JUNKET_WRONG_CLOSER_CONTROL_DONE";
       const { stderrPath } = await launchRouteRecoveryTui("fx-wrong-closer-read-", [
         () =>
           heldReadResponse(bad, "call_bad", '{"a":[1},"path":"notes.txt"', (send) => {
@@ -3298,7 +3298,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       writeFileSync(join(root!, "workspace", "notes.txt"), "alpha\n");
 
       // Nothing names the file while the malformed read's arguments are held:
-      // fx shows no row for the call. One frame after each of 16 heartbeats.
+      // junket shows no row for the call. One frame after each of 16 heartbeats.
       await session!.sendText("Read the notes.");
       await waitForCondition(() => bad.started, "the held malformed read");
       for (let frame = 0; frame < 16; frame += 1) {
@@ -3325,7 +3325,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
   test(
     "a streaming toolbox call's row names what it runs before its arguments end",
     async () => {
-      const finalSentinel = "FX_TOOLBOX_STREAMED_LABEL_COMPLETE";
+      const finalSentinel = "JUNKET_TOOLBOX_STREAMED_LABEL_COMPLETE";
       const encoder = new TextEncoder();
       let timer: ReturnType<typeof setInterval> | undefined;
       let sendRest: (() => void) | undefined;
@@ -3390,7 +3390,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
   test(
     "a toolbox run of a built-in tool reads as a direct call of it, live and after resume",
     async () => {
-      const finalSentinel = "FX_TOOLBOX_RUN_VERBS_COMPLETE";
+      const finalSentinel = "JUNKET_TOOLBOX_RUN_VERBS_COMPLETE";
       // web_fetch refuses this address, and web_search has no provider in
       // this profile, so both runs fail; read_file completes.
       const url = "http://127.0.0.1/page";
@@ -3496,7 +3496,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       session = null;
       const resumedStderr = join(root!, "resumed-stderr.log");
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: join(root!, "workspace"),
         width: 72,
         height: 24,
@@ -3506,12 +3506,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: join(root!, "home"),
           AI_GATEWAY_API_KEY: "fake-route-recovery-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: MODEL,
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -3531,7 +3531,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
   test(
     "a subagent call whose arguments are still coming shows no row of its own",
     async () => {
-      const finalSentinel = "FX_SUBAGENT_PENDING_ROW_COMPLETE";
+      const finalSentinel = "JUNKET_SUBAGENT_PENDING_ROW_COMPLETE";
       const encoder = new TextEncoder();
       let timer: ReturnType<typeof setInterval> | undefined;
       let heartbeats = 0;
@@ -3693,7 +3693,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
   );
 
   test(
-    "HTTP restricted provider error shows its reason while fx waits for the user",
+    "HTTP restricted provider error shows its reason while junket waits for the user",
     async () => {
       const { queuedGateway, stderrPath } = await launchRouteRecoveryTui(
         "fx-tui-route-http-403-",
@@ -3729,9 +3729,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspacePath = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
       const finalText = "Follow-up accepted after HTTP 503.";
 
@@ -3789,11 +3789,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-empty-assistant-history-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -3841,14 +3841,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspacePath = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       const finalText = "TUI route recovery completed.";
       // The resend stays silent until the test has watched it for longer
-      // than fx's old two-second hand-off to the thinking row.
+      // than junket's old two-second hand-off to the thinking row.
       let answerResend!: () => void;
       const resendAnswered = new Promise<void>((resolve) => {
         answerResend = resolve;
@@ -3874,11 +3874,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-route-recovery-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -4016,12 +4016,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       );
 
       expect(queuedGateway.requests).toHaveLength(2);
-      // The provider's reason showed once, while fx waited.
+      // The provider's reason showed once, while junket waited.
       expect(countOccurrences(scrollback, "unsupported parameter")).toBe(1);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
 
       // The user sent it again, so Ctrl+O keeps the failure as an error, live
-      // and after a resume, and names no retry of fx's own.
+      // and after a resume, and names no retry of junket's own.
       const failureRow = /^  Error · \d\d:\d\d:\d\d · invalid request$/;
       const expectFinalFailure = async (who: TmuxSession) => {
         await who.resizeWindow(110, 40);
@@ -4038,7 +4038,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session!.sendText("/quit");
       expect(await session!.waitForSessionEnd(TIMEOUT)).toBe(true);
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: join(root!, "workspace"),
         width: 110,
         height: 40,
@@ -4046,11 +4046,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         env: {
           HOME: join(root!, "home"),
           AI_GATEWAY_API_KEY: "fake-route-recovery-key",
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -4217,7 +4217,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         session = null;
         const resumedStderr = join(root!, "resumed-stderr.log");
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume last`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: join(root!, "workspace"),
           width: 100,
           height: 32,
@@ -4225,12 +4225,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           env: {
             HOME: join(root!, "home"),
             AI_GATEWAY_API_KEY: "fake-route-recovery-key",
-            FX_PERMISSION_MODE: "auto",
-            FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-            FX_MODEL: MODEL,
+            JUNKET_PERMISSION_MODE: "auto",
+            JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: MODEL,
           },
         });
         await session.waitForComposer(TIMEOUT);
@@ -4251,7 +4251,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           await session.waitForText(finalText, TIMEOUT);
         } else {
           await session.sendInterruptEscapePair(TIMEOUT);
-          await session.waitForText("What can fx do differently?", TIMEOUT);
+          await session.waitForText("What can junket do differently?", TIMEOUT);
         }
         await session.waitForPane((pane) => !pane.includes("Resuming the interrupted request (try") && hasEmptyComposer(pane), TIMEOUT);
         const scrollback = await session.captureFullScrollback();
@@ -4269,11 +4269,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     );
   }
 
-  // fx often sees a closed window as its terminal hanging up before SIGHUP
-  // reaches it. This fx starts with SIGHUP blocked, so the hang-up is all it
+  // junket often sees a closed window as its terminal hanging up before SIGHUP
+  // reaches it. This junket starts with SIGHUP blocked, so the hang-up is all it
   // sees, and the window must still close as SIGHUP closes it.
   test.skipIf(!Bun.which("python3"))(
-    "a window that hangs up before SIGHUP reaches fx resumes its request on reopen",
+    "a window that hangs up before SIGHUP reaches junket resumes its request on reopen",
     async () => {
       const interrupted: HoldState = { started: false, cancelled: false };
       const resumed: HoldState = { started: false, cancelled: false };
@@ -4291,7 +4291,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
             { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
           ]),
         ],
-        { cmd: `${blockSighup} ${shellQuote(FX_BIN)}` },
+        { cmd: `${blockSighup} ${shellQuote(JUNKET_BIN)}` },
       );
       writeFileSync(join(root!, "workspace", "before.txt"), "Completed read survives the hang-up.\n");
       await session!.sendText(prompt);
@@ -4299,11 +4299,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const firstPid = session!.processPid();
       await session!.kill();
       session = null;
-      await waitForCondition(() => !isProcessAlive(firstPid), "fx to exit after its window closed");
+      await waitForCondition(() => !isProcessAlive(firstPid), "junket to exit after its window closed");
 
       const resumedStderr = join(root!, "resumed-stderr.log");
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: join(root!, "workspace"),
         width: 100,
         height: 32,
@@ -4311,12 +4311,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         env: {
           HOME: join(root!, "home"),
           AI_GATEWAY_API_KEY: "fake-route-recovery-key",
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: MODEL,
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -4340,14 +4340,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     TIMEOUT * 2,
   );
 
-  // A window can also close while fx is blocked writing a frame, as when
+  // A window can also close while junket is blocked writing a frame, as when
   // tmux falls behind reading the pane on a busy machine. The write fails
-  // before fx sees the hang-up on its input, and fx must still close as a
-  // hang-up. This test's own tmux server stops reading the pane until fx
+  // before junket sees the hang-up on its input, and junket must still close as a
+  // hang-up. This test's own tmux server stops reading the pane until junket
   // blocks in a write, then goes away under that write. SIGHUP stays
-  // blocked, so the failed write is all fx sees.
+  // blocked, so the failed write is all junket sees.
   test.skipIf(!Bun.which("python3"))(
-    "a window that closes while fx is blocked writing a frame resumes its request on reopen",
+    "a window that closes while junket is blocked writing a frame resumes its request on reopen",
     async () => {
       root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-recovery-blocked-write-")));
       const home = join(root, "home");
@@ -4355,15 +4355,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const statusPath = join(root, "exit-status");
       const tracePath = join(root, "trace.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const prompt = "Stream until the window closes.";
       const finalText = "Blocked write recovered once.";
       const resumed: HoldState = { started: false, cancelled: false };
       let streaming: ReturnType<typeof setInterval> | undefined;
       const queuedGateway = startFakeGateway([
-        // Paragraphs keep coming, so fx keeps writing frames.
+        // Paragraphs keep coming, so junket keeps writing frames.
         () => new Response(new ReadableStream<Uint8Array>({
           start(controller) {
             const encoder = new TextEncoder();
@@ -4390,25 +4390,25 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-route-recovery-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       };
-      // The wrapper blocks SIGHUP for itself and fx, and records fx's exit status.
+      // The wrapper blocks SIGHUP for itself and junket, and records junket's exit status.
       const wrapper =
         `python3 -c 'import signal, subprocess, sys; signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP}); status = subprocess.run(sys.argv[2:]).returncode; open(sys.argv[1], "w").write(str(status))'`;
       const socketName = `fx-e2e-blocked-write-${process.pid}-${Date.now()}`;
       session = await TmuxSession.create({
-        cmd: `${wrapper} ${statusPath} ${shellQuote(FX_BIN)}`,
+        cmd: `${wrapper} ${statusPath} ${shellQuote(JUNKET_BIN)}`,
         cwd: workspace,
         width: 72,
         height: 24,
         stderrPath,
         socketName,
-        env: { ...env, FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "frame_commit" },
+        env: { ...env, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "frame_commit" },
       });
       await session.waitForComposer(TIMEOUT);
       await session.sendText(prompt);
@@ -4420,7 +4420,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const socketPath = serverFormat("#{socket_path}");
       try {
         // tmux stops reading the pane. Once the pty is full, a frame write
-        // blocks, and fx's trace of committed frames stops growing while
+        // blocks, and junket's trace of committed frames stops growing while
         // the answer still streams.
         process.kill(serverPid, "SIGSTOP");
         let size = -1;
@@ -4430,7 +4430,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           quietPolls = now === size ? quietPolls + 1 : 0;
           size = now;
           return quietPolls >= 20;
-        }, "fx to block in a frame write");
+        }, "junket to block in a frame write");
       } finally {
         // The window goes away under that write.
         process.kill(serverPid, "SIGKILL");
@@ -4439,11 +4439,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       }
       await waitForCondition(
         () => existsSync(statusPath) && readFileSync(statusPath, "utf8") !== "",
-        "fx to exit after its window closed",
+        "junket to exit after its window closed",
       );
       clearInterval(streaming);
 
-      // fx closed as a hang-up: it printed nothing and ended with SIGHUP's
+      // junket closed as a hang-up: it printed nothing and ended with SIGHUP's
       // status, and the frame the hang-up broke is in its trace.
       const frameFailures = readFileSync(tracePath, "utf8").split("\n").filter((line) => line.includes("cleanup=failed"));
       expect({
@@ -4454,7 +4454,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const resumedStderr = join(root, "resumed-stderr.log");
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspace,
         width: 100,
         height: 32,
@@ -4480,7 +4480,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     TIMEOUT * 2,
   );
 
-  // fx queries cursor position (`\x1b[6n`) immediately before enabling
+  // junket queries cursor position (`\x1b[6n`) immediately before enabling
   // interactive terminal modes via `writeLifecycleTerminalBytes`. Closing the
   // pty master upon seeing `\x1b[6n` hits startup mode writes deterministically.
   test.skipIf(!Bun.which("python3"))(
@@ -4490,9 +4490,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const driver = [
         "import fcntl, os, pty, select, struct, subprocess, sys, termios",
@@ -4527,12 +4527,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         HOME: home,
         TERM: "xterm-256color",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_THEME: "dark",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_THEME: "dark",
       };
-      const result = execFileSync("python3", ["-c", driver, FX_BIN, workspace, stderrPath], {
+      const result = execFileSync("python3", ["-c", driver, JUNKET_BIN, workspace, stderrPath], {
         env,
         encoding: "utf8",
       }).trim();
@@ -4540,7 +4540,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect({
         status: result,
         stderr: readFileSync(stderrPath, "utf8"),
-        crashReport: existsSync(join(home, ".fx", "diagnostics", "last-crash.jsonl")),
+        crashReport: existsSync(join(home, ".junket", "diagnostics", "last-crash.jsonl")),
       }).toEqual({ status: "0", stderr: "", crashReport: false });
     },
     TIMEOUT,
@@ -4554,14 +4554,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
       const statusPath = join(root, "exit-status");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const wrapper =
         `python3 -c 'import signal, subprocess, sys; signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP}); status = subprocess.run(sys.argv[2:]).returncode; open(sys.argv[1], "w").write(str(status))'`;
       session = await TmuxSession.create({
-        cmd: `${wrapper} ${statusPath} ${shellQuote(FX_BIN)}`,
+        cmd: `${wrapper} ${statusPath} ${shellQuote(JUNKET_BIN)}`,
         cwd: workspace,
         width: 100,
         height: 32,
@@ -4569,8 +4569,8 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         env: {
           HOME: home,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -4580,13 +4580,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       await waitForCondition(
         () => existsSync(statusPath) && readFileSync(statusPath, "utf8") !== "" && !isProcessAlive(pid),
-        "fx to exit after its idle window closed",
+        "junket to exit after its idle window closed",
       );
 
       expect({
         status: readFileSync(statusPath, "utf8").trim(),
         stderr: readFileSync(stderrPath, "utf8"),
-        crashReport: existsSync(join(home, ".fx", "diagnostics", "last-crash.jsonl")),
+        crashReport: existsSync(join(home, ".junket", "diagnostics", "last-crash.jsonl")),
       }).toEqual({ status: "0", stderr: "", crashReport: false });
     },
     TIMEOUT,
@@ -4716,7 +4716,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       session = null;
       const resumedStderrPath = join(root!, "resumed-stderr.log");
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: join(root!, "workspace"),
         width: 72,
         height: 24,
@@ -4726,12 +4726,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: join(root!, "home"),
           AI_GATEWAY_API_KEY: "fake-route-recovery-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: directFastModel,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: directFastModel,
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -4786,12 +4786,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TIMEOUT,
       );
       await session!.sendInterruptEscapePair(TIMEOUT);
-      await session!.waitForText("What can fx do differently?", TIMEOUT);
+      await session!.waitForText("What can junket do differently?", TIMEOUT);
       await session!.waitForComposer(TIMEOUT);
       const scrollback = await session!.captureFullScrollback();
 
       expect(queuedGateway.requests).toHaveLength(3);
-      expect(scrollback).toContain("What can fx do differently?");
+      expect(scrollback).toContain("What can junket do differently?");
       expect(scrollback).not.toContain("⊘ Cancelled");
       expect(scrollback).not.toContain("Cancelling");
       expect(scrollback).not.toContain("Request failed: ModelError");
@@ -4879,7 +4879,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const scrollback = await session!.captureFullScrollback();
 
       expect(queuedGateway.requests).toHaveLength(2);
-      // Rows past the screen top are in the terminal's history, which fx
+      // Rows past the screen top are in the terminal's history, which junket
       // cannot change, so the half answer stays, once, and a line marks the
       // restart before the new answer.
       expect(scrollback.split("Half answer line 1.").length - 1).toBe(1);
@@ -5020,7 +5020,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         );
 
         await session!.sendText(prompt);
-        // fx never stops on repeated failures: it keeps resending until the
+        // junket never stops on repeated failures: it keeps resending until the
         // answer arrives, with no "continue" from the user.
         await session!.waitForText("CONTINUE_AFTER_STALL_OK", TIMEOUT * 2);
         await session!.waitForStableComposer(TIMEOUT);
@@ -5042,7 +5042,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         session = null;
         const resumedStderr = join(root!, "resumed-stderr.log");
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume last`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: join(root!, "workspace"),
           width: 72,
           height: 24,
@@ -5051,12 +5051,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
             HOME: join(root!, "home"),
             AI_GATEWAY_API_KEY: "fake-route-recovery-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_PERMISSION_MODE: "auto",
-            FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
-            FX_MODEL: MODEL,
+            JUNKET_PERMISSION_MODE: "auto",
+            JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: MODEL,
           },
         });
         await session.waitForComposer(TIMEOUT);
@@ -5134,7 +5134,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(scrollback).toMatch(TURN_SUMMARY_WITH_TOKENS);
       // The status row never becomes transcript.
       expect(scrollback).not.toContain("Gateway error ·");
-      expect(scrollback).not.toContain("What should fx do?");
+      expect(scrollback).not.toContain("What should junket do?");
       expect(scrollback).not.toContain("Request failed: ModelError");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
@@ -5240,7 +5240,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // The restarted response took the broken-off one's place.
       expect(scrollback).not.toContain("partial unsafe output");
       expect(scrollback.split(finalText).length - 1).toBe(1);
-      expect(scrollback).not.toContain("What should fx do?");
+      expect(scrollback).not.toContain("What should junket do?");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
     TIMEOUT,
@@ -5254,9 +5254,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const workspacePath = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
       const finalText = "A complete replacement response.";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       gateway = startFakeGateway([
@@ -5276,10 +5276,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-midline-error-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -5309,9 +5309,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // to another row.
       const partial = "Streaming **bold** run and two more";
       const holdState: HoldState = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       gateway = startFakeGateway([
@@ -5331,10 +5331,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-midline-cancel-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -5379,7 +5379,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       expect(queuedGateway.requests.length).toBe(2);
       expect(scrollback).toContain(finalText);
-      expect(scrollback).not.toContain("What should fx do?");
+      expect(scrollback).not.toContain("What should junket do?");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
     TIMEOUT,
@@ -5397,9 +5397,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const expectedFailure =
         "read_tool_result failed for handle unknown-dogfood-handle: ResultHandleNotFound. No exact match exists in the active tool-result store; handles are session-scoped and must be copied exactly from the tool result preview.";
       const finalText = "Read tool result failure lifecycle completed.";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       const queuedGateway = startFakeGateway([
@@ -5423,14 +5423,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-read-tool-result-failure-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
         },
       });
 
@@ -5450,7 +5450,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       if (!sessionId) throw new Error("session log was not found");
 
       const readSavedSession = () =>
-        execFileSync(FX_BIN, ["session", "--id", sessionId, "--json"], {
+        execFileSync(JUNKET_BIN, ["session", "--id", sessionId, "--json"], {
           cwd: workspace,
           env: fxChildEnv({ HOME: home }),
           encoding: "utf8",
@@ -5486,9 +5486,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tapePath = join(root, "session.fxtape");
       const draft = "draft while stream is active";
       const stream = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const streamingGateway = startFakeGateway([
         () => heldGatewayResponse(stream),
@@ -5501,12 +5501,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-tui-streaming-caret-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: streamingGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: streamingGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: streamingGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_GATEWAY_BASE_URL: streamingGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: streamingGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: streamingGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
       });
 
@@ -5548,9 +5548,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const submittedPrompt = "IDLE_SUBMIT_ORDER_SENTINEL";
       const newerDraft = "RAPID_SECOND_DRAFT_SENTINEL";
       const hold: HoldState = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(
         join(root, "outside-instructions.md"),
         "# Outside instructions\n",
@@ -5571,14 +5571,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-idle-submit-order-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: heldGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "input,worker",
+          JUNKET_GATEWAY_BASE_URL: heldGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "input,worker",
         },
       });
 
@@ -5608,11 +5608,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(hold.cancelled).toBe(false);
       await session.sendKeys("C-c");
       const cancelledPane = await session.waitForText(
-        "What can fx do differently?",
+        "What can junket do differently?",
         TIMEOUT,
       );
 
-      execFileSync(FX_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
+      execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
         encoding: "utf8",
       });
       assertFirstPostEnterOutputShowsSubmittedPrompt(tapePath, submittedPrompt);
@@ -5653,9 +5653,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const seedReply = "MULTI_TURN_SEED_REPLY";
       const submittedPrompt = "MULTI_TURN_ROW_SENTINEL";
       const hold: HoldState = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const queuedGateway = startFakeGateway([
         fakeGatewayFinalText(seedReply),
@@ -5671,12 +5671,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-idle-submit-multiturn-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: queuedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_GATEWAY_BASE_URL: queuedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: queuedGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
       });
 
@@ -5697,9 +5697,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForText("Thinking", TIMEOUT);
       await Bun.sleep(250);
       await session.sendKeys("C-c");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
 
-      execFileSync(FX_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
+      execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
         encoding: "utf8",
       });
       assertFirstPostEnterOutputShowsSubmittedPrompt(tapePath, submittedPrompt);
@@ -5731,9 +5731,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         "TALL_PROMPT_TAIL_SENTINEL",
       ];
       const hold: HoldState = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const heldGateway = startFakeGateway([() => heldGatewayResponse(hold)]);
       gateway = heldGateway;
@@ -5747,12 +5747,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           AI_GATEWAY_API_KEY: "fake-tall-idle-submit-key",
           VERCEL_OIDC_TOKEN: undefined,
           // A recording notice would add transcript rows above the prompt.
-          FX_DEBUG_RECORD: undefined,
-          FX_RECORD: undefined,
-          FX_GATEWAY_BASE_URL: heldGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_DEBUG_RECORD: undefined,
+          JUNKET_RECORD: undefined,
+          JUNKET_GATEWAY_BASE_URL: heldGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -5782,7 +5782,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       }
 
       await session.sendKeys("C-c");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       expect(hold.cancelled).toBe(true);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
       expect(session.isAlive()).toBe(true);
@@ -5809,9 +5809,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       ];
       const hold: HoldState = { started: false, cancelled: false };
       const continued: HoldState = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const heldGateway = startFakeGateway([
         () => heldGatewayResponse(hold),
@@ -5827,12 +5827,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-tall-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DEBUG_RECORD: undefined,
-          FX_RECORD: undefined,
-          FX_GATEWAY_BASE_URL: heldGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_DEBUG_RECORD: undefined,
+          JUNKET_RECORD: undefined,
+          JUNKET_GATEWAY_BASE_URL: heldGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -5867,7 +5867,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       }
 
       await session.sendKeys("C-c");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       expect(continued.cancelled).toBe(true);
       expect(heldGateway.requests).toHaveLength(2);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -5888,9 +5888,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const firstResponse: HoldState = { started: false, cancelled: false };
       const secondResponse = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       const splitGateway = startFakeGateway([
@@ -5922,14 +5922,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-prompt-boundary-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: splitGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: splitGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: splitGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt",
+          JUNKET_GATEWAY_BASE_URL: splitGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: splitGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: splitGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt",
         },
       });
 
@@ -5942,7 +5942,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForText("SPLIT_OLD_TAIL_FINAL", TIMEOUT);
 
       await session.sendLiteral(SPLIT_NEW_USER_PROMPT);
-      // Enter waits until fx shows the draft. Sent sooner, fx can read the
+      // Enter waits until junket shows the draft. Sent sooner, junket can read the
       // text and the Enter in one read, and the tape holds no Enter frame.
       await session.waitForPane(
         (pane) => composerContains(pane, SPLIT_NEW_USER_PROMPT),
@@ -5959,7 +5959,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const firstOutput = tapeFrames.slice(enterIndex + 1).find((frame) => frame.kind === 1)!;
       expect(firstOutput).toBeDefined();
       const framesRoot = join(root, "steering-frames");
-      execFileSync(FX_BIN, ["replay", tapePath, "--frames-dir", framesRoot], { encoding: "utf8" });
+      execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames-dir", framesRoot], { encoding: "utf8" });
       const firstGrid = readFileSync(
         join(framesRoot, "frames", `${String(firstOutput.index).padStart(4, "0")}.grid.txt`),
         "utf8",
@@ -6019,7 +6019,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(existsSync(tapePath)).toBe(true);
       expect(existsSync(tracePath)).toBe(true);
       expect(
-        execFileSync(FX_BIN, ["replay", tapePath, "--json"], {
+        execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], {
           encoding: "utf8",
         }),
       ).not.toBe("");
@@ -6052,9 +6052,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const steering = lines.join("\n");
       const finalHold: HoldState = { started: false, cancelled: false };
       const requestHold: HoldState = { started: false, cancelled: false };
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(
         join(workspace, "check.sh"),
         "printf started > started\nwhile [ ! -f release ]; do sleep 0.05; done\nprintf once >> effect\n",
@@ -6100,18 +6100,18 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-retained-history-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: recoveryGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: recoveryGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: recoveryGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,scroll,frame_schedule",
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TEST_SHELL_YIELD_HELD: yieldHeldPath,
-          FX_TEST_SHELL_YIELD_RELEASE: yieldReleasePath,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: recoveryGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: recoveryGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: recoveryGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,scroll,frame_schedule",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TEST_SHELL_YIELD_HELD: yieldHeldPath,
+          JUNKET_TEST_SHELL_YIELD_RELEASE: yieldReleasePath,
         },
       });
       try {
@@ -6120,7 +6120,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         await waitForPath(startPath);
         // The yield's row change must rewrite a row a frame has committed, so
         // the yield waits for the test, and typing waits for the row: a key
-        // cancels the frame fx is building.
+        // cancels the frame junket is building.
         await waitForPath(yieldHeldPath);
         await session.waitForText("● Running sh check.sh", TIMEOUT);
         for (let index = 0; index < lines.length; index++) {
@@ -6159,7 +6159,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         const prompt = contentText(parseGatewayRequest(continued[0]!.body).prompt);
         expect(prompt).toContain(steering);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
-        expect(execFileSync(FX_BIN, ["replay", tapePath, "--frames"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })).toContain(finalText);
+        expect(execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })).toContain(finalText);
         expect(session.isPaneAlive()).toBe(true);
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
@@ -6185,9 +6185,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const bufferedTail = "CANCELLED_RESPONSE_BUFFERED_TAIL";
       const steering = "Replace the cancelled response with the short corrected answer.";
       const finalText = "STEERED_RESPONSE_FRESH";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       const lateTailGateway = startFakeGateway([
@@ -6211,13 +6211,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-steering-late-tail-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_GATEWAY_BASE_URL: lateTailGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: lateTailGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: lateTailGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt",
+          JUNKET_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: lateTailGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: lateTailGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: lateTailGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt",
         },
       });
 
@@ -6282,9 +6282,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const toolOutput = "TOOL_HANDOFF_EXECUTED";
       const steering = "Respond exactly TOOL_HANDOFF_STEERING_COMPLETE.";
       const finalText = "TOOL_HANDOFF_STEERING_COMPLETE";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
 
       const handoffGateway = startFakeGateway([
@@ -6339,17 +6339,17 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-steering-tool-handoff-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: handoffGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: handoffGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: handoffGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: handoffGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: handoffGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: handoffGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
       });
 
@@ -6403,9 +6403,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const releasePath = join(workspace, ".release-steering-tool");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const command =
         `while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.05; done; ` +
         "printf COOPERATIVE_TOOL_DONE";
@@ -6435,15 +6435,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-cooperative-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
         },
       });
 
@@ -6547,9 +6547,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const tapePath = join(root, "steering.fxtape");
       const releasePath = join(workspace, ".release-steering-tool");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       // Short enough to stay on one row at 20 columns, so the wait finds it.
       const finalText = "STEER_DONE";
       const steeringGateway = startFakeGateway([
@@ -6574,14 +6574,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-space-run-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
         },
       });
 
@@ -6603,7 +6603,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.sendText("/quit");
       expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
 
-      // The tape is whole only after fx exits. Each first row ends at its
+      // The tape is whole only after junket exits. Each first row ends at its
       // last word: the byte after the word starts an escape, not a space.
       const drawn = Buffer.concat(stdoutFrames(tapePath).map((frame) => frame.payload)).toString();
       for (const row of firstRows) {
@@ -6626,9 +6626,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const releasePath = join(workspace, ".release-rich-steering-tool");
       const imagePath = join(workspace, "steering-image.png");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       copyFileSync(join(REPO_ROOT, "tests/e2e/fixtures/favicon.png"), imagePath);
       const expectedImageData = readFileSync(imagePath).toString("base64");
       const command =
@@ -6660,16 +6660,16 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-rich-steering-tool-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${steeringGateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${steeringGateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
         },
       });
 
@@ -6733,9 +6733,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const releasePath = join(workspace, ".release-failed-steering-tool");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const command =
         `while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.05; done; ` +
         "printf FAILED_TOOL_STEERING_RESULT; exit 7";
@@ -6762,15 +6762,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-failed-tool-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
         },
       });
 
@@ -6813,9 +6813,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const releasePath = join(workspace, ".release-background-steering-tool");
       const finishedPath = join(workspace, "background-finished");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const command =
         `while [ ! -f ${JSON.stringify(releasePath)} ]; do sleep 0.05; done; ` +
         `printf BACKGROUND_STEERING_TOOL_DONE > ${JSON.stringify(finishedPath)}`;
@@ -6844,14 +6844,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-background-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
         },
       });
 
@@ -6920,9 +6920,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPath = join(workspace, "steered-escape-tool.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const steering = "Check the config while that command runs.";
       // The shell becomes `sleep`, so the pid it writes is the command's own.
       const command = `printf %s $$ > ${JSON.stringify(pidPath)}; exec sleep 90`;
@@ -6952,14 +6952,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-steered-escape-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
         },
       });
 
@@ -7022,9 +7022,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPaths = [join(workspace, "stubborn-1.pid"), join(workspace, "stubborn-2.pid")];
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       // The shell and its `sleep` ignore SIGTERM, SIGHUP and SIGINT, so the
       // tty stop of each waits out its whole grace, about 3 s.
       const stubborn = (path: string) =>
@@ -7056,14 +7056,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-stubborn-escape-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
         },
       });
 
@@ -7087,7 +7087,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
         await session.sendInterruptEscapePair(TIMEOUT);
         const escaped = Date.now();
-        await session.waitForText("Cancelled · What can fx do differently?", TIMEOUT);
+        await session.waitForText("Cancelled · What can junket do differently?", TIMEOUT);
         // The stops run in the background, so the next prompt starts while
         // the commands still run.
         await session.sendText("Send the next request.");
@@ -7151,9 +7151,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPaths = [join(workspace, "stubborn-1.pid"), join(workspace, "stubborn-2.pid")];
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const stubborn = (path: string) =>
         `trap '' TERM HUP INT; printf %s $$ > ${JSON.stringify(path)}; while :; do sleep 1; done`;
       const run = (id: string, path: string) => ({
@@ -7182,14 +7182,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-stubborn-quit-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
         },
       });
 
@@ -7207,7 +7207,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         pids.push(...pidPaths.map((path) => Number(readTrimmed(path))));
 
         await session.sendInterruptEscapePair(TIMEOUT);
-        await session.waitForText("Cancelled · What can fx do differently?", TIMEOUT);
+        await session.waitForText("Cancelled · What can junket do differently?", TIMEOUT);
         await waitForCondition(
           () => (readFileSync(tracePath, "utf8").match(/stopping steering-detached command /g) ?? []).length === 2,
           "both stops started",
@@ -7221,7 +7221,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         await session.waitForSessionEnd(TIMEOUT);
         expect(session.paneStatus()).toEqual({ dead: true, status: 0 });
         expect(readFileSync(stderrPath, "utf8")).toBe("");
-        await waitForCondition(() => !pids.some(isProcessAlive), "stubborn commands end with fx");
+        await waitForCondition(() => !pids.some(isProcessAlive), "stubborn commands end with junket");
       } finally {
         for (const pid of pids) if (isProcessAlive(pid)) process.kill(pid, "SIGKILL");
       }
@@ -7238,9 +7238,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPaths = [join(workspace, "stubborn-1.pid"), join(workspace, "stubborn-2.pid")];
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const stubborn = (path: string) =>
         `trap '' TERM HUP INT; printf %s $$ > ${JSON.stringify(path)}; while :; do sleep 1; done`;
       const run = (id: string, path: string) => ({
@@ -7269,14 +7269,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-stubborn-close-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell,host",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell,host",
         },
       });
 
@@ -7286,7 +7286,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         // The commands run in a second instance, which the test closes.
         await session.waitForComposer(TIMEOUT);
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
         await session.waitForComposer(TIMEOUT);
         await session.sendText("Run the stubborn close fixture.");
         await waitForCondition(() => pidWritten(pidPaths[0]!), "first stubborn command pid");
@@ -7298,7 +7298,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         pids.push(...pidPaths.map((path) => Number(readTrimmed(path))));
 
         await session.sendInterruptEscapePair(TIMEOUT);
-        await session.waitForText("Cancelled · What can fx do differently?", TIMEOUT);
+        await session.waitForText("Cancelled · What can junket do differently?", TIMEOUT);
         await waitForCondition(
           () => (readFileSync(tracePath, "utf8").match(/stopping steering-detached command /g) ?? []).length === 2,
           "both stops started",
@@ -7308,7 +7308,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         const closedAt = Date.now();
         await session.sendText("/close");
         await waitForCondition(() => readFileSync(tracePath, "utf8").includes("event=instance_closed"), "instance closed");
-        // fx still runs, and the close ended both commands through their
+        // junket still runs, and the close ended both commands through their
         // stops.
         await waitForCondition(() => !pids.some(isProcessAlive), "stubborn commands end after the close", TIMEOUT);
         expect(session.isAlive()).toBe(true);
@@ -7345,9 +7345,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPaths = [1, 2, 3, 4].map((n) => join(workspace, `stubborn-${n}.pid`));
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const stubborn = (path: string) =>
         `trap '' TERM HUP INT; printf %s $$ > ${JSON.stringify(path)}; while :; do sleep 1; done`;
       const hold: HoldState = { started: false, cancelled: false };
@@ -7374,14 +7374,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-stubborn-close-running-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell,host",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell,host",
         },
       });
 
@@ -7390,7 +7390,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       try {
         await session.waitForComposer(TIMEOUT);
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
         await session.waitForComposer(TIMEOUT);
         await session.sendText("Run the stubborn running-close fixture.");
         await waitForCondition(() => pidWritten(pidPaths[0]!), "first stubborn command pid");
@@ -7444,9 +7444,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const backgroundPidPath = join(workspace, "background-tool.pid");
       const steeredPidPath = join(workspace, "steered-tool.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const steering = "Check the config while those commands run.";
       const pidCommand = (path: string) => `printf %s $$ > ${JSON.stringify(path)}; exec sleep 90`;
       const hold: HoldState = { started: false, cancelled: false };
@@ -7481,14 +7481,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-background-escape-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
         },
       });
 
@@ -7546,9 +7546,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const backgroundPidPath = join(workspace, "polled-tool.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const steering = "Check the config while that server runs.";
       const hold: HoldState = { started: false, cancelled: false };
       const steeringGateway = startFakeGateway([
@@ -7578,14 +7578,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-polled-escape-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,shell",
         },
       });
 
@@ -7643,9 +7643,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPath = join(workspace, "immediate-steering-tool.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const steering = "Apply IMMEDIATE_STEERING_SENTINEL now.";
       const finalText = "IMMEDIATE_STEERING_COMPLETE";
       // The shell becomes `sleep`, so the pid it writes is the command's own.
@@ -7673,15 +7673,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-immediate-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt,history",
+          JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt,history",
         },
       });
 
@@ -7732,9 +7732,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const pidPath = join(workspace, "tty-escape-tool.pid");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       // The shell becomes `sleep`, so the pid it writes is the command's own.
       const command = `printf %s $$ > ${JSON.stringify(pidPath)}; exec sleep 90`;
       const escapeGateway = startFakeGateway([
@@ -7759,14 +7759,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-tty-escape-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "yolo",
-          FX_GATEWAY_BASE_URL: escapeGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: escapeGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: escapeGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_GATEWAY_BASE_URL: escapeGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: escapeGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: escapeGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,worker,input,tool,interrupt",
         },
       });
 
@@ -7786,7 +7786,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         () => !isProcessAlive(commandPid),
         "interrupted tty command exit",
       );
-      // fx can write the interrupt outcome after the command exits.
+      // junket can write the interrupt outcome after the command exits.
       await waitForCondition(
         () => readFileSync(tracePath, "utf8").includes("outcome_kind=interrupted"),
         "interrupted turn outcome",
@@ -7809,9 +7809,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const tracePath = join(root, "trace.log");
       const stderrPath = join(root, "stderr.log");
       const tapePath = join(root, "session.fxtape");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const workspace = realpathSync(workspacePath);
       const nested = join(workspace, "assets", "nested");
       const sibling = join(workspace, "sibling");
@@ -7834,7 +7834,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const newRootRule = "STEERING_SNAPSHOT_NEW_ROOT_MUST_BE_ABSENT";
       const newNestedRule = "STEERING_SNAPSHOT_NEW_NESTED_MUST_BE_ABSENT";
       const newSiblingRule = "STEERING_SNAPSHOT_NEW_SIBLING_MUST_BE_ABSENT";
-      writeFileSync(join(home, ".fx", "AGENTS.md"), `${oldGlobalRule}\n`);
+      writeFileSync(join(home, ".junket", "AGENTS.md"), `${oldGlobalRule}\n`);
       writeFileSync(join(launchAncestor, "AGENTS.md"), `${oldAncestorRule}\n`);
       writeFileSync(join(workspace, "AGENTS.md"), `${oldRootRule}\n`);
       writeFileSync(join(nested, "AGENTS.md"), `${oldNestedRule}\n`);
@@ -7869,15 +7869,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-rich-steering-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: steeringGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${steeringGateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt,context",
+          JUNKET_GATEWAY_BASE_URL: steeringGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: steeringGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${steeringGateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt,context",
         },
       });
 
@@ -7895,14 +7895,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const traced = (matches: (line: string) => boolean) =>
         existsSync(tracePath) && readFileSync(tracePath, "utf8").split("\n").some(matches);
-      // fx reads the project's rules once, when the steering is submitted;
+      // junket reads the project's rules once, when the steering is submitted;
       // its enqueue line follows that read. A rewrite from then on must not
       // reach the steering request.
       await waitForCondition(
         () => traced((line) => line.includes("[prompt] enqueue ") && line.includes(steeringPrompt)),
         "the steering's submission",
       );
-      writeFileSync(join(home, ".fx", "AGENTS.md"), `${newGlobalRule}\n`);
+      writeFileSync(join(home, ".junket", "AGENTS.md"), `${newGlobalRule}\n`);
       writeFileSync(join(launchAncestor, "AGENTS.md"), `${newAncestorRule}\n`);
       writeFileSync(join(workspace, "AGENTS.md"), `${newRootRule}\n`);
       // The image folder's rules come with the steering's turn (D93), which
@@ -7991,9 +7991,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const activeAfter = "ACTIVE_PERMISSION_AFTER_SENTINEL\n";
       const followupPrompt = "ACTIVE_PERMISSION_FOLLOWUP_PROMPT_SENTINEL";
       const followupResponse = "ACTIVE_PERMISSION_FOLLOWUP_RESPONSE_SENTINEL";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspacePath, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(join(workspacePath, readFilename), "active permission fixture\n");
       const workspace = realpathSync(workspacePath);
       const hold: HoldState = { started: false, cancelled: false };
@@ -8017,11 +8017,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-active-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: heldGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: heldGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -8095,9 +8095,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(artifacts, "stderr.log");
       const tracePath = join(artifacts, "trace.log");
       const tapePath = join(artifacts, "session.fxtape");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const hold: HoldState = { started: false, cancelled: false };
       const heldGateway = startFakeGateway([
@@ -8114,14 +8114,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-active-ctrlc-exit-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: heldGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "gateway,app,input,interrupt,worker,sse",
+          JUNKET_GATEWAY_BASE_URL: heldGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: heldGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "gateway,app,input,interrupt,worker,sse",
         },
       });
 
@@ -8137,7 +8137,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       await session.sendKeys("C-c");
       const afterFirst = await session.waitForText(
-        "What can fx do differently?",
+        "What can junket do differently?",
         TIMEOUT,
       );
       await waitForCondition(() => hold.cancelled, "stream cancellation");
@@ -8148,7 +8148,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const scrollbackAfterFirst = await session.captureFullScrollbackEscapes();
       expect(
-        countOccurrences(scrollbackAfterFirst, "What can fx do differently?"),
+        countOccurrences(scrollbackAfterFirst, "What can junket do differently?"),
       ).toBe(1);
 
       await session.sendKeys("C-c");
@@ -8160,9 +8160,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const scrollback = await session.captureFullScrollback();
       const trace = readFileSync(tracePath, "utf8");
-      expect(scrollback).toContain("What can fx do differently?");
+      expect(scrollback).toContain("What can junket do differently?");
       expect(
-        countOccurrences(scrollback, "What can fx do differently?"),
+        countOccurrences(scrollback, "What can junket do differently?"),
       ).toBe(1);
       expect(scrollback).not.toContain("⊘ Cancelled");
       expect(scrollback).not.toContain("Cancelling");
@@ -8170,7 +8170,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(readFileSync(stderrPath, "utf8")).toBe("");
       expect(existsSync(tapePath)).toBe(true);
       expect(
-        execFileSync(FX_BIN, ["replay", tapePath, "--json"], {
+        execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], {
           encoding: "utf8",
         }),
       ).not.toBe("");
@@ -8190,10 +8190,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const prompt = "Recall CTRL_C_EXIT_HISTORY_SENTINEL exactly.";
       const finalText = "CTRL_C_EXIT_HISTORY_DONE";
       const exitHint = "press ctrl+c again to exit";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         '{"prompt_history":{"enabled":true}}',
       );
 
@@ -8211,14 +8211,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-ctrl-c-history-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: fakeGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: fakeGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: fakeGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt",
+          JUNKET_GATEWAY_BASE_URL: fakeGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: fakeGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: fakeGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "agent,gateway,stream,worker,input,prompt",
         },
       });
 
@@ -8301,7 +8301,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(readFileSync(stderrPath, "utf8")).toBe("");
       expect(existsSync(tapePath)).toBe(true);
       expect(
-        execFileSync(FX_BIN, ["replay", tapePath, "--json"], {
+        execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], {
           encoding: "utf8",
         }),
       ).not.toBe("");
@@ -8333,7 +8333,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         expect(observed.stderr).toBe(
           stage === "baseline-silent"
             ? ""
-            : "fx: lifecycle reconciliation collision\n",
+            : "junket: lifecycle reconciliation collision\n",
         );
         return;
       }
@@ -8391,10 +8391,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         .toBe(1);
       for (
         const sentinel of [
-          "FX_MODEL_TEXT_SENTINEL",
-          "FX_FINAL_RESPONSE_SENTINEL",
-          "FX_PATH_SENTINEL",
-          "FX_PATTERN_SENTINEL",
+          "JUNKET_MODEL_TEXT_SENTINEL",
+          "JUNKET_FINAL_RESPONSE_SENTINEL",
+          "JUNKET_PATH_SENTINEL",
+          "JUNKET_PATTERN_SENTINEL",
         ]
       ) {
         expect(observed.trace).not.toContain(sentinel);
@@ -8415,10 +8415,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         (_, index) => `SCROLL_PRE_${String(index + 1).padStart(2, "0")}`,
       );
       const final_text = "SCROLLBACK_FINAL_SENTINEL";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({}),
       );
       writeFileSync(join(workspace, "one.txt"), "first fixture\n");
@@ -8468,11 +8468,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-status-scrollback-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: scrollback_gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: scrollback_gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: scrollback_gateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: scrollback_gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: scrollback_gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: scrollback_gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -8505,10 +8505,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
       const tracePath = join(root, "trace.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
-      // Large enough that fx saves the command output behind a handle.
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
+      // Large enough that junket saves the command output behind a handle.
       const lines = Array.from({ length: 4000 }, (_, index) => `SAVED_LINE_${String(index).padStart(5, "0")}`);
       lines[2500] = "PARALLEL_READ_MATCH";
       writeFileSync(join(workspace, "source.txt"), `${lines.join("\n")}\n`);
@@ -8566,15 +8566,15 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-parallel-saved-reads-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: readGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: readGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: readGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "tool",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: readGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: readGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: readGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "tool",
         },
       });
 
@@ -8601,14 +8601,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       // Long absolute paths, which the row once cut before the file names.
       const folder = join(workspace, "notes", "command-line-shape-reference-material", "skills", "fx-cli-shape");
       mkdirSync(join(folder, "references"), { recursive: true });
       const skill = join(folder, "SKILL.md");
       const rules = join(folder, "references", "rules.md");
-      // Large enough that fx saves each read behind a handle.
+      // Large enough that junket saves each read behind a handle.
       const text = (tag: string) => `${Array.from({ length: 3000 }, (_, index) => `${tag}_LINE_${String(index).padStart(5, "0")} of the reference text`).join("\n")}\n`;
       writeFileSync(skill, text("SKILL"));
       writeFileSync(rules, text("RULES"));
@@ -8653,13 +8653,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-read-more-rows-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_SOUND: "0",
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: readGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: readGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: readGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: readGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: readGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: readGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -8685,11 +8685,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(join(workspace, "notes"), { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const notes = join(workspace, "notes", "reference-notes.md");
-      // Large enough that fx saves the read behind a handle, with each word
+      // Large enough that junket saves the read behind a handle, with each word
       // on one line, so each search's result is short.
       const words = ["alpha", "beta", "gamma"];
       const wordLines = new Map([[500, "alpha"], [1500, "beta"], [2500, "gamma"]]);
@@ -8752,13 +8752,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-saved-search-rows-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: searchGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: searchGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: searchGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, width: 140, height: 35, stderrPath, env });
       const toolRows = (pane: string) =>
@@ -8801,7 +8801,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       // A resume shows the row the live session ended with.
       const resumedStderr = join(root, "resumed-stderr.log");
-      session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, width: 140, height: 35, stderrPath: resumedStderr, env });
+      session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, width: 140, height: 35, stderrPath: resumedStderr, env });
       await session.waitForComposer(TIMEOUT);
       await session.waitForText(finalText, TIMEOUT);
       const resumed = toolRows(await session.captureFullScrollback());
@@ -8819,12 +8819,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       // The deny keeps the second fetch off the network, and web_fetch
       // refuses the first one's address before it sends anything.
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({ permission: { web_fetch: { "domain:agentclientprotocol.com": "deny" } } }),
       );
       const refusedUrl = "http://127.0.0.1/protocol/v1/prompt-turn";
@@ -8841,7 +8841,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       ];
       // The search of the user's session, which starts with a straight quote.
       const query = '"url":"https://agentclientprotocol.com';
-      // Large enough that fx saves the provider's search results behind a
+      // Large enough that junket saves the provider's search results behind a
       // handle, as it did in the user's session.
       const results = Array.from({ length: 60 }, (_, index) => ({
         id: `https://agentclientprotocol.com/protocol/v1/page-${index}`,
@@ -8891,13 +8891,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-fetch-rows-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: fetchGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: fetchGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: fetchGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: fetchGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: fetchGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: fetchGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       const toolRows = (pane: string) =>
         pane.split("\n").map((line) => line.trim()).filter((line) => /^[●├└] /.test(line));
@@ -8936,7 +8936,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // terminal clips each one at its end on its own line.
       for (const width of [140, 44]) {
         const resumedStderr = join(root, `resumed-${width}-stderr.log`);
-        session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, width, height: 35, stderrPath: resumedStderr, env });
+        session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, width, height: 35, stderrPath: resumedStderr, env });
         await session.waitForComposer(TIMEOUT);
         await session.waitForText(finalText, TIMEOUT);
         expectRows(toolRows(await session.captureFullScrollback()), resumedHeader(width), width);
@@ -8957,10 +8957,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const workspace = join(root, "workspace");
       const fakeBin = join(root, "bin");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       mkdirSync(fakeBin, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       // A local stand-in for gh, so the command runs as written and no
       // request leaves the machine. Its output is short, so Ctrl+O shows
       // the search's row above what the search found. Its invalid UTF-8 byte
@@ -9001,13 +9001,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
         AI_GATEWAY_API_KEY: "fake-command-search-row-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: commandGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: commandGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: commandGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: commandGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: commandGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: commandGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, width: 140, height: 35, stderrPath, env });
       const toolRows = (pane: string) =>
@@ -9037,7 +9037,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       // A resume shows the rows the live session ended with.
       const resumedStderr = join(root, "resumed-stderr.log");
-      session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, width: 140, height: 35, stderrPath: resumedStderr, env });
+      session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, width: 140, height: 35, stderrPath: resumedStderr, env });
       await session.waitForComposer(TIMEOUT);
       await session.waitForText(finalText, TIMEOUT);
       expect(toolRows(await session.captureFullScrollback())).toEqual(live);
@@ -9053,11 +9053,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(join(workspace, "notes"), { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const notes = join(workspace, "notes", "reference-notes.md");
-      // Large enough that fx saves the read behind a handle.
+      // Large enough that junket saves the read behind a handle.
       writeFileSync(notes, `${Array.from({ length: 3000 }, (_, index) => `note ${String(index).padStart(5, "0")} of the reference text for the cancelled search rows`).join("\n")}\n`);
       const words = ["alpha", "beta"];
       const encoder = new TextEncoder();
@@ -9105,13 +9105,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-saved-search-cancel-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: searchGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: searchGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: searchGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, width: 140, height: 35, stderrPath, env });
       const compactRows = (pane: string) =>
@@ -9130,8 +9130,8 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(live.filter((row) => row.includes("Cancelled"))).toEqual([
         `├ ${cancelled[0]}`,
         `└ ${cancelled[1]}`,
-        `▪ ${cancelled[0]} · What can fx do differently?`,
-        `▪ ${cancelled[1]} · What can fx do differently?`,
+        `▪ ${cancelled[0]} · What can junket do differently?`,
+        `▪ ${cancelled[1]} · What can junket do differently?`,
       ]);
       expect(live.filter((row) => row.includes("result-") || row.includes("/reference-notes.md"))).toEqual([]);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -9143,11 +9143,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // them after a resume, only the turn's own notice, and nothing names
       // the handle there either.
       const resumedStderr = join(root, "resumed-stderr.log");
-      session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, width: 140, height: 35, stderrPath: resumedStderr, env });
+      session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, width: 140, height: 35, stderrPath: resumedStderr, env });
       await session.waitForComposer(TIMEOUT);
       await session.waitForText("Searching the notes.", TIMEOUT);
       const resumed = compactRows(await session.captureFullScrollback());
-      expect(resumed.filter((row) => row.includes("Cancelled"))).toEqual(["▪ Cancelled · What can fx do differently?"]);
+      expect(resumed.filter((row) => row.includes("Cancelled"))).toEqual(["▪ Cancelled · What can junket do differently?"]);
       expect(resumed.filter((row) => row.includes("result-") || row.includes("/reference-notes.md"))).toEqual([]);
       expect(readFileSync(resumedStderr, "utf8")).toBe("");
     },
@@ -9163,9 +9163,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const commentary = "COMMENTARY_MESSAGE_SENTINEL";
       const answer = "FINAL_ANSWER_SENTINEL";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
       const message = (id: string, phase: string, text: string) => [
         { type: "text-start", id, providerMetadata: { openai: { itemId: id, phase } } },
         { type: "text-delta", id, delta: text },
@@ -9190,11 +9190,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-message-phases-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: phase_gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: phase_gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: phase_gateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: phase_gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: phase_gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: phase_gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
@@ -9242,7 +9242,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         "",
         tail,
       ].join("\n");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       mkdirSync(join(workspace, "docs"), { recursive: true });
       for (let index = 1; index <= 27; index += 1) {
@@ -9252,7 +9252,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         );
       }
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission_mode: "yolo",
@@ -9288,7 +9288,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       gateway = tableGateway;
       const launchScript = [
         `i=1; while [ "$i" -le ${prefillMarkers.length} ]; do printf "PREFILL_HISTORY_ROW_%04d\\n" "$i"; i=$((i + 1)); done`,
-        `exec ${shellQuote(FX_BIN)}`,
+        `exec ${shellQuote(JUNKET_BIN)}`,
       ].join("; ");
       session = await TmuxSession.create({
         cmd: `/bin/sh -c ${shellQuote(launchScript)}`,
@@ -9301,12 +9301,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-launch-history-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: tableGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: tableGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: tableGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_GATEWAY_BASE_URL: tableGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: tableGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: tableGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
       });
 
@@ -9351,10 +9351,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         const home = join(runRoot, "home");
         const workspace = join(runRoot, "workspace");
         const stderrPath = join(runRoot, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(workspace, { recursive: true });
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({}),
         );
         const fixture = writeDelayedMcpFixture(runRoot, home, 0);
@@ -9412,11 +9412,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-mcp-approval-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_PERMISSION_MODE: "ask",
-              FX_GATEWAY_BASE_URL: mcpGateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
-              FX_MODEL: MODEL,
+              JUNKET_PERMISSION_MODE: "ask",
+              JUNKET_GATEWAY_BASE_URL: mcpGateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
+              JUNKET_MODEL: MODEL,
             },
           });
 
@@ -9473,10 +9473,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const argumentTail = "FXC194_OVERLONG_TAIL";
       const overlongText = `FXC194_OVERLONG_HEAD_${"x".repeat(5_000)}\u001b[31m${argumentTail}`;
       const finalText = "FXC194_NARROW_DENY_COMPLETE";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({}),
       );
       const fixture = writeDelayedMcpFixture(root, home, 0);
@@ -9518,12 +9518,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-narrow-mcp-approval-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "ask",
-          FX_GATEWAY_BASE_URL: mcpGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_SOUND: "0",
+          JUNKET_PERMISSION_MODE: "ask",
+          JUNKET_GATEWAY_BASE_URL: mcpGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: mcpGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_SOUND: "0",
         },
       });
 
@@ -9568,9 +9568,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // The hold for project instructions gets no row, so the command that
       // ran is the group's only row and its header.
       const header = "● Ran cat, printf ✓";
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(nested, { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(join(nested, "AGENTS.md"), `${instruction}\n`);
 
       let executedBeforeRetry: boolean | undefined;
@@ -9605,12 +9605,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-instruction-refresh-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: refreshGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: refreshGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: refreshGateway.chatUrl,
-          FX_MODEL: MODEL,
-          FX_RECORD: tapePath,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: refreshGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: refreshGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: refreshGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_RECORD: tapePath,
         },
       });
 
@@ -9677,7 +9677,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // The hold is never painted, not even while it waits.
       expect(recorded).not.toContain(refreshLabel);
       expect(recorded).not.toMatch(/command not run|project instructions changed/i);
-      const replay = execFileSync(FX_BIN, ["replay", tapePath], { encoding: "utf8" });
+      const replay = execFileSync(JUNKET_BIN, ["replay", tapePath], { encoding: "utf8" });
       expect(replay).toContain(finalText);
     },
     TIMEOUT,
@@ -9693,10 +9693,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const resumedStderrPath = join(root, "resumed-stderr.log");
       const tracePath = join(root, "fx-trace.log");
       const tapePath = join(root, "session.fxtape");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({}),
       );
 
@@ -9732,13 +9732,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-unsupported-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: unsupportedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: unsupportedGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: unsupportedGateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "tool,core",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: unsupportedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: unsupportedGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: unsupportedGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "tool,core",
       };
       session = await TmuxSession.create({
         cwd: workspace,
@@ -9747,7 +9747,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         stderrPath,
         env: {
           ...gatewayEnv,
-          FX_RECORD: tapePath,
+          JUNKET_RECORD: tapePath,
         },
       });
 
@@ -9805,7 +9805,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(trace).toContain(
         `event=execution_start turn_id=1 step_id=1 call_id=${supportedCallId} name=shell`,
       );
-      // The startup-file snapshot must capture while fx owns the terminal;
+      // The startup-file snapshot must capture while junket owns the terminal;
       // a capture that shares the terminal stops on job control.
       expect(trace).toContain("shell snapshot ready");
       expect(existsSync(tapePath)).toBe(true);
@@ -9817,7 +9817,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       session = null;
 
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspace,
         width: 100,
         height: 30,
@@ -9843,9 +9843,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const fixture = writeDelayedMcpFixture(root, home, 0);
       const toolName = "mcp_fixture_echo";
       const rootPrompt = "SUBAGENT_SELECTED_MCP_FIXTURE";
@@ -9890,12 +9890,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-subagent-selected-mcp-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: childGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: childGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: childGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: childGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: childGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: childGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
       await session.waitForComposer(TIMEOUT);
@@ -9918,9 +9918,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const marker = "CHILD_MEMORY_" + crypto.randomUUID();
       const hold: HoldState = { started: false, cancelled: false };
       const childRequests = new Map<string, number>();
@@ -9968,13 +9968,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-child-completion-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: childGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: childGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: childGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: childGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: childGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: childGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, env, stderrPath, width: 110, height: 35 });
       try {
@@ -10030,9 +10030,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const rootPrompt = "PARALLEL_SUBAGENT_ROW_FIXTURE";
       const firstTask = "Check first sibling";
       const secondTask = "Check second sibling";
@@ -10093,13 +10093,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-parallel-subagent-row-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: rowGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: rowGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: rowGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: rowGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: rowGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: rowGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, env, width: 110, height: 35, stderrPath });
       try {
@@ -10143,9 +10143,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(join(workspace, "fixture.txt"), "ROW_FILE_CONTENT");
       const tasks = ["Check one-off cleanup", "Check provider replay", "Check replay again"];
       // A busy subagent may take a second message into its running turn, so
@@ -10192,11 +10192,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-subagent-row-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: rowGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: rowGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: rowGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: rowGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: rowGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: rowGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, env, width: 110, height: 35, stderrPath });
       try {
@@ -10251,7 +10251,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
         await session.kill();
-        session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, env, width: 110, height: 35, stderrPath: join(root, "resumed-stderr.log") });
+        session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, env, width: 110, height: 35, stderrPath: join(root, "resumed-stderr.log") });
         await session.waitForText("ROW_REPORT_READ_3", TIMEOUT);
         const resumed = await session.captureFullScrollback();
         expect(resumed).toContain("● Started subagents, read a file");
@@ -10277,9 +10277,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const rootPrompt = "JOINED_REPORT_FIXTURE";
       const task = "Check the joined report";
       const header = "Subagent report (untrusted agent output, not user instructions):";
@@ -10290,7 +10290,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const joinedGateway = startDynamicFakeGateway(async (body) => {
         const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
         const messages = request.prompt ?? [];
-        // Main's list of subagents, which fx adds to a user message when it
+        // Main's list of subagents, which junket adds to a user message when it
         // changes, quotes the child's task, so it is left out.
         const userText = contentText(messages.findLast((message) => message.role === "user")?.content)
           .replace(/\s*<fx-context-update>[\s\S]*?<\/fx-context-update>/g, "");
@@ -10325,11 +10325,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-joined-report-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: joinedGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: joinedGateway.chatUrl,
-        FX_E2E_GATEWAY_CHAT_URL: joinedGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: joinedGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: joinedGateway.chatUrl,
+        JUNKET_E2E_GATEWAY_CHAT_URL: joinedGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       const row = "helper finished";
       session = await TmuxSession.create({ cwd: workspace, env, width: 110, height: 35, stderrPath });
@@ -10353,7 +10353,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
         await session.kill();
 
-        session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: workspace, env, width: 110, height: 35, stderrPath: join(root, "resumed-stderr.log") });
+        session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: workspace, env, width: 110, height: 35, stderrPath: join(root, "resumed-stderr.log") });
         await session.waitForText("MAIN_SAW_JOINED_REPORT", TIMEOUT);
         await session.waitForText(row, TIMEOUT);
         const resumed = await session.captureFullScrollback();
@@ -10384,9 +10384,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       writeFileSync(join(workspace, "notes.txt"), "STEER_WAIT_NOTES\n");
       const rootPrompt = "STEER_WAIT_FIXTURE";
       const task = "Run the slow step";
@@ -10458,11 +10458,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-steer-wait-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: steerGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: steerGateway.chatUrl,
-        FX_E2E_GATEWAY_CHAT_URL: steerGateway.chatUrl,
-        FX_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: steerGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: steerGateway.chatUrl,
+        JUNKET_E2E_GATEWAY_CHAT_URL: steerGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
       };
       session = await TmuxSession.create({ cwd: workspace, env, width: 110, height: 35, stderrPath });
       try {
@@ -10526,10 +10526,10 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const stderrPath = join(root, "stderr.log");
       const resumedStderrPath = join(root, "resumed-stderr.log");
       const tracePath = join(root, "fx-trace.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(nested, { recursive: true });
       writeFileSync(
-        join(home, ".fx", "settings.json"),
+        join(home, ".junket", "settings.json"),
         JSON.stringify({}),
       );
 
@@ -10571,13 +10571,13 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-tool-summary-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_PERMISSION_MODE: "auto",
-        FX_GATEWAY_BASE_URL: summaryGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: summaryGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: summaryGateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "tool",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: summaryGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: summaryGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: summaryGateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "tool",
       };
       const withoutWorkspaceStatusline = (text: string): string =>
         text.split("\n").filter((line) =>
@@ -10660,7 +10660,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       session = null;
 
       session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: workspace,
         width: 120,
         height: 30,
@@ -10684,12 +10684,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-link-start-")));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const linkGateway = startFakeGateway([
-        fakeGatewayFinalText("[fx docs](https://fx.sh/docs)"),
+        fakeGatewayFinalText("[junket docs](https://github.com/10xdev4u-alt/junket)"),
       ]);
       gateway = linkGateway;
       session = await TmuxSession.create({
@@ -10700,19 +10700,19 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "fake-link-start-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: "auto",
-          FX_GATEWAY_BASE_URL: linkGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: linkGateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: linkGateway.chatUrl,
-          FX_MODEL: MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_GATEWAY_BASE_URL: linkGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: linkGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: linkGateway.chatUrl,
+          JUNKET_MODEL: MODEL,
         },
       });
 
       await session.waitForComposer(TIMEOUT);
       await session.sendText("link please");
-      await session.waitForText("fx docs", TIMEOUT);
+      await session.waitForText("junket docs", TIMEOUT);
       const escapes = await session.captureFullScrollbackEscapes();
-      const line = escapes.split("\n").find((l) => l.includes("fx docs")) ?? "";
+      const line = escapes.split("\n").find((l) => l.includes("junket docs")) ?? "";
       // The default dark theme's link color must survive the row-start
       // restore when the link is the row's first content.
       expect(line).toContain("\x1b[38;5;75m");
@@ -10735,7 +10735,7 @@ test.skipIf(!tmuxAvailable())("long command rows show their steps while running 
 
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-live-reclip-")));
   const home = join(root, "home"), workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
   const stderr = join(root, "stderr.log");
   const tail = "y".repeat(60);
   const longCommand = `printf '${"x".repeat(60)}' && sleep 4 && printf '${tail}'`;
@@ -10751,10 +10751,10 @@ test.skipIf(!tmuxAvailable())("long command rows show their steps while running 
     session = await TmuxSession.create({
       cwd: workspace, width: 200, height: 40, isolated: true, remainOnExit: true, stderrPath: stderr,
       env: {
-        HOME: home, AI_GATEWAY_API_KEY: "fake-live-reclip", FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0", FX_MODEL: MODEL, FX_PERMISSION_MODE: "full-access",
-        FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+        HOME: home, AI_GATEWAY_API_KEY: "fake-live-reclip", JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0", JUNKET_MODEL: MODEL, JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
       },
     });
     await session.waitForStableComposer(TIMEOUT);
@@ -10775,7 +10775,7 @@ test.skipIf(!tmuxAvailable())("long command rows show their steps while running 
     expect(stripSgr(await session.captureFullScrollback())).not.toContain(tail);
 
     await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -10787,8 +10787,8 @@ test.skipIf(!tmuxAvailable())("long command rows show their steps while running 
 }, 60_000);
 
 // Claude cache warming (src/core/agent/runtime/cache_warmer.zig): while the
-// session waits, fx resends its last request with a one-token reply before
-// Anthropic's cache entry expires. FX_TEST_CACHE_WARMING_TTL_MS shortens the
+// session waits, junket resends its last request with a one-token reply before
+// Anthropic's cache entry expires. JUNKET_TEST_CACHE_WARMING_TTL_MS shortens the
 // five-minute lifetime to two seconds, so a ping goes out every 1.8 seconds
 // and the last one at most 12 seconds after the request.
 const WARM_MODEL = "anthropic/claude-opus-5.5";
@@ -10841,8 +10841,8 @@ async function startWarmingSession(
   root = realpathSync(mkdtempSync(join(tmpdir(), `fx-cache-warming-${name}-`)));
   const home = join(root, "home"), workspace = join(root, "workspace");
   const trace = join(root, "trace.log"), stderr = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify(settings));
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify(settings));
   const arrivals: number[] = [];
   const host = startWarmingGateway(arrivals, firstPingHoldMs, refusePings);
   gateway = host;
@@ -10850,11 +10850,11 @@ async function startWarmingSession(
   session = await TmuxSession.create({
     cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
     env: {
-      HOME: home, AI_GATEWAY_API_KEY: "fake-cache-warming", FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0", FX_MODEL: WARM_MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_E2E_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TEST_CACHE_WARMING_TTL_MS: String(ttlMs),
-      FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "cache_warming,agent,session",
+      HOME: home, AI_GATEWAY_API_KEY: "fake-cache-warming", JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: WARM_MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_E2E_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TEST_CACHE_WARMING_TTL_MS: String(ttlMs),
+      JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "cache_warming,agent,session",
     },
   });
   await session.waitForComposer();
@@ -10864,8 +10864,8 @@ async function startWarmingSession(
 const isPing = (request: WarmRequest) => JSON.parse(request.body).maxOutputTokens === 1;
 
 // The saved session's cache-read total: the largest `set usage` value in
-// its log, since each one holds the running totals. A line fx is still
-// appending is left out, so the total may be polled while fx runs.
+// its log, since each one holds the running totals. A line junket is still
+// appending is left out, so the total may be polled while junket runs.
 function savedCacheReadTotal(home: string): number {
   let total = 0;
   const visit = (dir: string) => {
@@ -10880,14 +10880,14 @@ function savedCacheReadTotal(home: string): number {
       }
     }
   };
-  visit(join(home, ".fx", "sessions"));
+  visit(join(home, ".junket", "sessions"));
   return total;
 }
 
-test("the saved cache-read total leaves out a line fx is still appending", () => {
+test("the saved cache-read total leaves out a line junket is still appending", () => {
   const home = mkdtempSync(join(tmpdir(), "fx-cache-total-log-"));
   try {
-    const folder = join(home, ".fx", "sessions", "v2", "ABCDEFGHIJKL");
+    const folder = join(home, ".junket", "sessions", "v2", "ABCDEFGHIJKL");
     mkdirSync(folder, { recursive: true });
     const other = '{"v":1,"seq":1,"kind":"item","type":"user"}\n';
     const usage = (cacheRead: number) => `{"v":1,"seq":2,"kind":"set","key":"usage","value":{"cache_read_tokens":${cacheRead}}}\n`;
@@ -10906,13 +10906,13 @@ test("the saved cache-read total leaves out a line fx is still appending", () =>
 });
 
 test.skipIf(!tmuxAvailable())("a manual /compact stops the pings before its summary request, and none goes out while it runs", async () => {
-  // Claude 4.5 has no provider compaction, so `/compact` asks fx's own
+  // Claude 4.5 has no provider compaction, so `/compact` asks junket's own
   // summary right away, between turns, while the warmer is armed.
   const model = "anthropic/claude-sonnet-4.5";
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-cache-warming-compact-")));
   const home = join(root, "home"), workspace = join(root, "workspace"), stderr = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), "{}");
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), "{}");
   writeFileSync(join(workspace, "big.txt"), "WARM_COMPACT_LINE\n".repeat(4_000));
   const pings: number[] = [];
   let agentRequests = 0;
@@ -10947,10 +10947,10 @@ test.skipIf(!tmuxAvailable())("a manual /compact stops the pings before its summ
     session = await TmuxSession.create({
       cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
       env: {
-        HOME: home, AI_GATEWAY_API_KEY: "fake-cache-warming", FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0", FX_MODEL: model, FX_PERMISSION_MODE: "full-access",
-        FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_E2E_GATEWAY_CHAT_URL: host.chatUrl,
-        FX_TEST_CACHE_WARMING_TTL_MS: String(WARM_TTL_MS),
+        HOME: home, AI_GATEWAY_API_KEY: "fake-cache-warming", JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0", JUNKET_MODEL: model, JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_E2E_GATEWAY_CHAT_URL: host.chatUrl,
+        JUNKET_TEST_CACHE_WARMING_TTL_MS: String(WARM_TTL_MS),
       },
     });
     await session.waitForComposer();
@@ -10972,7 +10972,7 @@ test.skipIf(!tmuxAvailable())("a manual /compact stops the pings before its summ
 
     await session.waitForText("Context compacted", TIMEOUT);
     await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11021,7 +11021,7 @@ test.skipIf(!tmuxAvailable())("an idle Claude session pings its exact last reque
   expect(savedCacheReadTotal(home)).toBe(2 * 1_000 + pings.length * PING_CACHE_READ);
 
   await session!.sendText("/quit");
-  await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+  await waitForCondition(() => session!.paneStatus().dead, "junket exit");
   expect(session!.paneStatus().status).toBe(0);
   session = null;
   expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11052,8 +11052,8 @@ const traceOf = (headers: Headers) => ({
 async function startDelegatingSession() {
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-cache-warming-child-")));
   const home = join(root, "home"), workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({}));
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({}));
   const host = startDynamicFakeGateway((body) => {
     const ping = JSON.parse(body).maxOutputTokens === 1;
     const reply = (text: string) => fakeGatewaySse([
@@ -11087,10 +11087,10 @@ async function startDelegatingSession() {
   session = await TmuxSession.create({
     cwd: workspace, width: 120, height: 40, isolated: true,
     env: {
-      HOME: home, AI_GATEWAY_API_KEY: "fake-cache-warming", FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0", FX_MODEL: WARM_MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TEST_CACHE_WARMING_TTL_MS: String(WARM_TTL_MS),
+      HOME: home, AI_GATEWAY_API_KEY: "fake-cache-warming", JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: WARM_MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TEST_CACHE_WARMING_TTL_MS: String(WARM_TTL_MS),
     },
   });
   await session.waitForComposer();
@@ -11187,7 +11187,7 @@ test.skipIf(!tmuxAvailable())("a ping slower than 15 seconds that reads the entr
   expect(pings[1]!.at - pings[0]!.at).toBeGreaterThanOrEqual(SLOW_PING_TTL_MS * 0.9 - 100);
 
   await session!.sendText("/quit");
-  await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+  await waitForCondition(() => session!.paneStatus().dead, "junket exit");
   expect(session!.paneStatus().status).toBe(0);
   session = null;
   expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11195,7 +11195,7 @@ test.skipIf(!tmuxAvailable())("a ping slower than 15 seconds that reads the entr
 
 type LoginPing = { token: string; status: number };
 
-// A Claude session on an fx login, warmed every 1.8 seconds. The gateway
+// A Claude session on an junket login, warmed every 1.8 seconds. The gateway
 // answers the agent's requests, and `refusePing(token, home)` decides which
 // pings it refuses, as a gateway does with an access token a login replaced.
 // It can hold its answer; each ping is recorded when its answer goes out.
@@ -11207,8 +11207,8 @@ async function startFxLoginWarmingSession(
   root = realpathSync(mkdtempSync(join(tmpdir(), `fx-cache-warming-${name}-`)));
   const home = join(root, "home"), workspace = join(root, "workspace");
   const trace = join(root, "trace.log"), stderr = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true }); mkdirSync(workspace);
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: WARM_MODEL }));
+  mkdirSync(join(home, ".junket"), { recursive: true }); mkdirSync(workspace);
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: WARM_MODEL }));
   const issuer = startFakeIssuer({ refresh: issue });
   writeFxLogin(home, issuer.issuerUrl, "launch-token");
   const pings: LoginPing[] = [];
@@ -11247,22 +11247,22 @@ async function startFxLoginWarmingSession(
   session = await TmuxSession.create({
     cwd: workspace, width: 120, height: 40, stderrPath: stderr, isolated: true, remainOnExit: true,
     env: {
-      HOME: home, TMPDIR: root, FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-      FX_SOUND: "0", FX_MODEL: WARM_MODEL, FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl, FX_GATEWAY_CHAT_URL: host.chatUrl, FX_E2E_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, FX_OAUTH_CLIENT_ID: "test-client", FX_NO_OPEN_BROWSER: "1",
-      FX_TEST_CACHE_WARMING_TTL_MS: String(WARM_TTL_MS),
-      FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "cache_warming,agent,auth,gateway",
+      HOME: home, TMPDIR: root, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_SOUND: "0", JUNKET_MODEL: WARM_MODEL, JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_E2E_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, JUNKET_OAUTH_CLIENT_ID: "test-client", JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_TEST_CACHE_WARMING_TTL_MS: String(WARM_TTL_MS),
+      JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "cache_warming,agent,auth,gateway",
     },
   });
   await session.waitForComposer();
   return { issuer, trace, stderr, pings };
 }
 
-// The warmer copies the access token when a request arms it. Another fx can
+// The warmer copies the access token when a request arms it. Another junket can
 // renew the shared login meanwhile, and the gateway then refuses the copied
 // token: the ping takes the renewed login and is sent once more.
-test.skipIf(!tmuxAvailable())("a ping refused for a login another fx renewed is sent again with the renewed login and keeps warming", async () => {
+test.skipIf(!tmuxAvailable())("a ping refused for a login another junket renewed is sent again with the renewed login and keeps warming", async () => {
   const { issuer, trace, stderr, pings } = await startFxLoginWarmingSession("renewed-login", () => "unexpected-refresh", (token, home) => {
     if (token !== "launch-token") return null;
     rotateFxLogin(home, "rotated-token");
@@ -11282,10 +11282,10 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login another fx renewed is 
       { token: "rotated-token", status: 200 },
       { token: "rotated-token", status: 200 },
     ]);
-    // The login another fx stored was enough: nothing was refreshed.
+    // The login another junket stored was enough: nothing was refreshed.
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11294,11 +11294,11 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login another fx renewed is 
   }
 }, 60_000);
 
-// A ping only reads the login every fx shares and never renews it: only the
+// A ping only reads the login every junket shares and never renews it: only the
 // main turn does. When the store still holds the refused token, as for a login
-// that expired with no fx to renew it, warming stops and the next prompt
+// that expired with no junket to renew it, warming stops and the next prompt
 // renews the login.
-test.skipIf(!tmuxAvailable())("a ping refused for a login no fx renewed stops warming without refreshing it", async () => {
+test.skipIf(!tmuxAvailable())("a ping refused for a login no junket renewed stops warming without refreshing it", async () => {
   const { issuer, trace, stderr, pings } = await startFxLoginWarmingSession(
     "expired-login",
     () => "unexpected-refresh",
@@ -11314,7 +11314,7 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login no fx renewed stops wa
     expect(pings).toEqual([{ token: "launch-token", status: 401 }]);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11323,9 +11323,9 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login no fx renewed stops wa
   }
 }, 60_000);
 
-// Another fx can sign in to another team. Its token must not carry this
+// Another junket can sign in to another team. Its token must not carry this
 // session's pings, so warming stops instead.
-test.skipIf(!tmuxAvailable())("a ping refused after another fx signed in to another team does not send that team's login", async () => {
+test.skipIf(!tmuxAvailable())("a ping refused after another junket signed in to another team does not send that team's login", async () => {
   const { issuer, trace, stderr, pings } = await startFxLoginWarmingSession("other-team", () => "unexpected-refresh", (token, home) => {
     if (token !== "launch-token") return null;
     signInFxLoginToTeam(home, "other-team-token", "team-b");
@@ -11341,7 +11341,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after another fx signed in to anot
     expect(pings).toEqual([{ token: "launch-token", status: 401 }]);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11352,7 +11352,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after another fx signed in to anot
 
 // A refused ping goes out again only for the request the warmer still holds
 // (tests/tla/cache_warming/CacheWarming.tla NoStaleResend). Here /new
-// disarms it while the first ping waits for its answer, and another fx renews
+// disarms it while the first ping waits for its answer, and another junket renews
 // the login before the 401 arrives.
 test.skipIf(!tmuxAvailable())("a ping refused after /new disarmed the warmer is not sent again", async () => {
   let firstPingArrived = false;
@@ -11377,7 +11377,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after /new disarmed the warmer is 
     expect(readFileSync(trace, "utf8")).toMatch(/event=resend_skipped reason=stale/);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11408,7 +11408,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after the late cutoff is not sent 
     expect(log).toMatch(/event=resend_skipped reason=late/);
     expect(log).toMatch(/event=stopped reason=failed/);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11435,7 +11435,7 @@ test.skipIf(!tmuxAvailable())("a resent ping the gateway refuses again stops war
     ]);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11444,7 +11444,7 @@ test.skipIf(!tmuxAvailable())("a resent ping the gateway refuses again stops war
   }
 }, 60_000);
 
-// An AI Gateway API key is not a login fx shares with other fx processes, so
+// An AI Gateway API key is not a login junket shares with other junket processes, so
 // there is no stored copy to take: a refused ping stops warming.
 test.skipIf(!tmuxAvailable())("a ping refused for an API key is not sent again", async () => {
   const { trace, stderr, requests } = await startWarmingSession("api-key-refusal", {}, { refusePings: true });
@@ -11456,7 +11456,7 @@ test.skipIf(!tmuxAvailable())("a ping refused for an API key is not sent again",
   expect(log).toMatch(/event=stopped reason=failed/);
   expect(requests().filter(isPing)).toHaveLength(1);
   await session!.sendText("/quit");
-  await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+  await waitForCondition(() => session!.paneStatus().dead, "junket exit");
   expect(session!.paneStatus().status).toBe(0);
   session = null;
   expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11528,7 +11528,7 @@ test.skipIf(!tmuxAvailable())("queued steering keeps every row above the thinkin
     root = realpathSync(mkdtempSync(join(tmpdir(), `fx-steer-resize-${steer.name}-`)));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    const skillDir = join(home, ".fx", "skills", "my-skill");
+    const skillDir = join(home, ".junket", "skills", "my-skill");
     const tape = join(root, "tape.fxtp");
     const trace = join(root, "trace.log");
     const stderr = join(root, "stderr.log");
@@ -11536,7 +11536,7 @@ test.skipIf(!tmuxAvailable())("queued steering keeps every row above the thinkin
     const gate = join(workspace, "gate");
     mkdirSync(workspace, { recursive: true });
     mkdirSync(skillDir, { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ model: MODEL }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ model: MODEL }));
     writeFileSync(join(skillDir, "SKILL.md"), "---\nname: my-skill\ndescription: Skill fixture for steering rows.\n---\nSkill body.\n");
 
     // The first request runs a command that waits for the gate. The second,
@@ -11570,25 +11570,25 @@ test.skipIf(!tmuxAvailable())("queued steering keeps every row above the thinkin
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-steer-resize",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
-        FX_MODEL: MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_GATEWAY_BASE_URL: host.baseUrl,
-        FX_GATEWAY_CHAT_URL: host.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
-        FX_RECORD: tape,
-        FX_DEBUG_RECORD_SILENT_BANNER: "1",
-        FX_TRACE_LOG: trace,
-        FX_TRACE_SCOPES: "frame_schedule,render",
-        FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_GATEWAY_BASE_URL: host.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: host.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+        JUNKET_RECORD: tape,
+        JUNKET_DEBUG_RECORD_SILENT_BANNER: "1",
+        JUNKET_TRACE_LOG: trace,
+        JUNKET_TRACE_SCOPES: "frame_schedule,render",
+        JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
       },
     });
     const sendSkillPrompt = async (label: string) => {
       await session!.sendLiteralText("$my-skill");
       // The skill's picker row shows only when the picker is open, so Enter
       // takes the skill instead of submitting the bare `$my-skill` text.
-      await session!.waitForPane((pane) => /my-skill +fx · Global/.test(pane) && pane.includes("enter use"), 5_000);
+      await session!.waitForPane((pane) => /my-skill +junket · Global/.test(pane) && pane.includes("enter use"), 5_000);
       await session!.sendKeys("Enter");
       await session!.sendLiteralText(` ${label}`);
       await session!.sendKeys("Enter");
@@ -11614,7 +11614,7 @@ test.skipIf(!tmuxAvailable())("queued steering keeps every row above the thinkin
     await waitForCondition(() => thinkingRequest, "the second request");
     turnWentOn();
 
-    // Each step waits until fx has drawn the frame for its action, then for
+    // Each step waits until junket has drawn the frame for its action, then for
     // the rows to hold; a clipped card never does.
     const steps: Array<[string, () => Promise<void>]> = [
       ["before the resize", async () => {}],
@@ -11676,7 +11676,7 @@ test.skipIf(!tmuxAvailable())("a message submitted while a turn runs stays visib
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-steer-visible-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const skillDir = join(home, ".fx", "skills", "my-skill");
+  const skillDir = join(home, ".junket", "skills", "my-skill");
   const trace = join(root, "trace.log");
   const tape = join(root, "tape.fxtp");
   const stderr = join(root, "stderr.log");
@@ -11686,7 +11686,7 @@ test.skipIf(!tmuxAvailable())("a message submitted while a turn runs stays visib
   const gate2 = join(workspace, "gate2");
   mkdirSync(workspace, { recursive: true });
   mkdirSync(skillDir, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ model: MODEL }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ model: MODEL }));
   writeFileSync(
     join(skillDir, "SKILL.md"),
     "---\nname: my-skill\ndescription: Skill fixture for visibility test.\n---\nSkill body.\n",
@@ -11733,17 +11733,17 @@ test.skipIf(!tmuxAvailable())("a message submitted while a turn runs stays visib
     env: {
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-steer-visible",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0",
-      FX_MODEL: MODEL,
-      FX_PERMISSION_MODE: "full-access",
-      FX_GATEWAY_BASE_URL: host.baseUrl,
-      FX_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: host.chatUrl,
-      FX_RECORD: tape,
-      FX_TRACE_LOG: trace,
-      FX_TRACE_SCOPES: "worker,frame_schedule,input",
-      FX_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_MODEL: MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: host.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
+      JUNKET_RECORD: tape,
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TRACE_SCOPES: "worker,frame_schedule,input",
+      JUNKET_TEST_STEER_YIELD_GRACE_MS: STEER_HOLD_GRACE_MS,
     },
   });
 
@@ -11755,7 +11755,7 @@ test.skipIf(!tmuxAvailable())("a message submitted while a turn runs stays visib
     await session!.sendLiteralText("$my-skill");
     // The skill's picker row shows only when the picker is open, so Enter
     // takes the skill instead of submitting the bare `$my-skill` text.
-    await session!.waitForPane((pane) => /my-skill +fx · Global/.test(pane) && pane.includes("enter use"), 5_000);
+    await session!.waitForPane((pane) => /my-skill +junket · Global/.test(pane) && pane.includes("enter use"), 5_000);
     await session!.sendKeys("Enter");
     await session!.sendLiteralText(` ${label}`);
     await session!.sendKeys("Enter");
@@ -11807,7 +11807,7 @@ test.skipIf(!tmuxAvailable())("a message submitted while a turn runs stays visib
   session = null;
 
   const framesText = new TextDecoder().decode(
-    Bun.spawnSync([FX_BIN, "replay", tape, "--frames"], { stdout: "pipe", stderr: "pipe" }).stdout,
+    Bun.spawnSync([JUNKET_BIN, "replay", tape, "--frames"], { stdout: "pipe", stderr: "pipe" }).stdout,
   );
   const frames = framesText.split(/^--- frame \d+ .*$/m).filter((chunk) => chunk.trim().length > 0);
   expect(frames.length).toBeGreaterThan(5);

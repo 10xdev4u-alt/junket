@@ -82,7 +82,7 @@ const RebuildError = error{ Busy, OutOfMemory } || storage.IoFault;
 const Backend = enum { posix };
 
 const InitOptions = struct {
-    /// The sessions root, `~/.fx/sessions/v2` in fx (D19); created on first
+    /// The sessions root, `~/.junket/sessions/v2` in fx (D19); created on first
     /// use, with any missing parent folders, all `0700`.
     root: []const u8,
     backend: Backend = .posix,
@@ -1414,7 +1414,7 @@ const api_tests = struct {
         try testing.expectEqualStrings(own_id, continued);
     }
 
-    test "-c finds a session the app worked in when fx dies before the close (D104)" {
+    test "-c finds a session the app worked in when junket dies before the close (D104)" {
         var f: Fixture = undefined;
         try f.init();
         defer f.deinit();
@@ -2298,7 +2298,7 @@ const api_tests = struct {
         try expectListedTimes(m, &.{ .{ worked, answered }, .{ other, 2500 } });
     }
 
-    test "an entry an older fx wrote is repaired by the next list, though its stamp matches (D110)" {
+    test "an entry an older junket wrote is repaired by the next list, though its stamp matches (D110)" {
         var f: Fixture = undefined;
         try f.init();
         defer f.deinit();

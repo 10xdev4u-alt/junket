@@ -12,10 +12,10 @@ const scriptDir = fileURLToPath(new URL(".", import.meta.url));
 const addonPath = resolve(process.argv[2] || resolve(scriptDir, "../../zig-out/lib/libfx.node"));
 const ambientTraceChild = process.env.LIBFX_AMBIENT_TRACE_CHILD === "1";
 if (!ambientTraceChild) {
-  delete process.env.FX_TRACE;
-  delete process.env.FX_TRACE_LOG;
-  delete process.env.FX_TRACE_SCOPES;
-  delete process.env.FX_TRACE_STDERR;
+  delete process.env.JUNKET_TRACE;
+  delete process.env.JUNKET_TRACE_LOG;
+  delete process.env.JUNKET_TRACE_SCOPES;
+  delete process.env.JUNKET_TRACE_STDERR;
 }
 const addon = require(addonPath);
 assert.equal(typeof addon.coreFetchDisposition, "function", "rebuild libfx.node with coreFetchDisposition before running this suite");
@@ -317,10 +317,10 @@ try {
     env: {
       ...process.env,
       LIBFX_AMBIENT_TRACE_CHILD: "1",
-      FX_TRACE: "1",
-      FX_TRACE_LOG: traceLog,
-      FX_TRACE_SCOPES: "napi,acp,interrupt",
-      FX_TRACE_STDERR: "1",
+      JUNKET_TRACE: "1",
+      JUNKET_TRACE_LOG: traceLog,
+      JUNKET_TRACE_SCOPES: "napi,acp,interrupt",
+      JUNKET_TRACE_STDERR: "1",
     },
   });
   assert.equal(isolated.status, 0, isolated.stderr || isolated.stdout);

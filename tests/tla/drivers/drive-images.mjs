@@ -310,7 +310,7 @@ async function harness(n) {
         try {
           engine = await createFxEngine(engineOptions(persistenceFor(life), life));
         } catch (error) {
-          if (error?.code !== "FX_JOURNAL_IMAGE_MISSING") throw error;
+          if (error?.code !== "JUNKET_JOURNAL_IMAGE_MISSING") throw error;
           up = "failed";
           return;
         }

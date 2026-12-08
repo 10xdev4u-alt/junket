@@ -367,7 +367,7 @@ const Lab = struct {
     }
 };
 
-test "fx renames Rex's made-up label, then follows its own title changes" {
+test "junket renames Rex's made-up label, then follows its own title changes" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -383,7 +383,7 @@ test "fx renames Rex's made-up label, then follows its own title changes" {
     try testing.expectEqualStrings("Fix the logout page", try lab.label());
 }
 
-test "fx leaves a session that a person named" {
+test "junket leaves a session that a person named" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -402,7 +402,7 @@ test "fx leaves a session that a person named" {
     try testing.expectEqualStrings("release work", try lab.label());
 }
 
-test "a failed rename leaves fx free to rename on the next title" {
+test "a failed rename leaves junket free to rename on the next title" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -436,7 +436,7 @@ test "a rename that Rex applied before the call failed still counts as fx's own"
     try testing.expectEqualStrings("Third title", try lab.label());
 }
 
-test "a title fx did not apply never makes a later name fx's own" {
+test "a title junket did not apply never makes a later name fx's own" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -463,7 +463,7 @@ test "a session a person named the same as the chat's title keeps that name" {
     try testing.expectEqualStrings("Target", try lab.label());
 }
 
-test "fx does not rename when Rex's option or fx's setting is off" {
+test "junket does not rename when Rex's option or fx's setting is off" {
     const lab = try Lab.create();
     defer lab.destroy();
 
@@ -489,7 +489,7 @@ test "an old rex that has no skill status leaves the session alone" {
     try testing.expectEqualStrings("morning-atoll", try lab.label());
 }
 
-test "outside a Rex terminal fx runs no rex" {
+test "outside a Rex terminal junket runs no rex" {
     const lab = try Lab.create();
     defer lab.destroy();
 

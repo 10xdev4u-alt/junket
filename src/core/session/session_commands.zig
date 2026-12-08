@@ -882,7 +882,7 @@ pub fn Commands(comptime App: type) type {
             const body = switch (refused) {
                 .missing => ultrafast_unavailable_notice,
                 .loading => "Ultrafast availability for this model is still loading; try /ultrafast on again in a moment.",
-                .unconfirmed => "fx cannot confirm that this model has an Ultrafast mode, so Ultrafast stays off.",
+                .unconfirmed => "junket cannot confirm that this model has an Ultrafast mode, so Ultrafast stays off.",
             };
             try app.writeDomainNotice(.{ .topic = "ultrafast", .tone = .neutral, .body = body }, true);
         }
@@ -935,7 +935,7 @@ pub fn Commands(comptime App: type) type {
                 .available => return true,
                 .missing => "This model does not come with a fast mode.",
                 .loading => "Fast mode availability for this model is still loading; try /fast again in a moment.",
-                .unconfirmed => "fx cannot confirm that this model has a fast mode, so fast mode stays off.",
+                .unconfirmed => "junket cannot confirm that this model has a fast mode, so fast mode stays off.",
             };
             try app.writeDomainNotice(.{ .topic = "fast", .tone = .neutral, .body = body }, true);
             app.shell.render_requests.request(.footer);
@@ -1600,7 +1600,7 @@ pub fn Commands(comptime App: type) type {
             if (!provider_runtime.runsProcessModel(app, agent)) return true;
             debug_trace.logf(
                 "session",
-                "{s} mode not saved: model={s} is this run's --model, --provider, or FX_MODEL choice",
+                "{s} mode not saved: model={s} is this run's --model, --provider, or JUNKET_MODEL choice",
                 .{ label, provider_runtime.modelOf(app, agent) },
             );
             return false;
@@ -2761,9 +2761,9 @@ test "session_commands handleSettings shows settings status" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", "{\"startup_scrollback\":false}");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"startup_scrollback\":false}");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
     const workspace_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
@@ -2789,7 +2789,7 @@ test "session_commands settings status draws escapes in the model id and workspa
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "ws\x1b]0;title\x07x");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -2905,7 +2905,7 @@ test "session_commands handleModel resolves fuzzy cached model and syncs queued 
     try std.testing.expectEqualStrings("anthropic/claude-sonnet-4-20250514", app.agent().worker.synced_model.?);
     try std.testing.expectEqual(model_provider.ProviderId.codex, app.last_preference_provider.?);
     try std.testing.expectEqualStrings(
-        "fx v" ++ build_options.app_version ++ " | workspace",
+        "junket v" ++ build_options.app_version ++ " | workspace",
         app.terminalTitleLabelText(),
     );
     try expectTranscriptContains(&app, "* Switched to anthropic/claude-sonnet-4-20250514");
@@ -2946,7 +2946,7 @@ test "session_commands handleModel falls back to raw query when model fetch fail
     try std.testing.expectEqualStrings("custom/provider-model", app.selected_model.items);
     try std.testing.expectEqualStrings("custom/provider-model", app.agent().worker.synced_model.?);
     try std.testing.expectEqualStrings(
-        "fx v" ++ build_options.app_version ++ " | workspace",
+        "junket v" ++ build_options.app_version ++ " | workspace",
         app.terminalTitleLabelText(),
     );
 }
@@ -3232,7 +3232,7 @@ test "session_commands allowlist view reports unsafe settings without returning 
     try tmp.dir.createDirPath(io_mod.getIo(), "home");
     try tmp.dir.createDirPath(io_mod.getIo(), "outside");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    tmp.dir.symLink(io_mod.getIo(), "../outside", "home/.fx", .{
+    tmp.dir.symLink(io_mod.getIo(), "../outside", "home/.junket", .{
         .is_directory = true,
     }) catch |err| switch (err) {
         error.AccessDenied => return error.SkipZigTest,
@@ -3500,7 +3500,7 @@ test "session_commands /ultrafast does not say an OpenAI model lacks Ultrafast b
 
     const cases = [_]struct { loading: bool, notice: []const u8 }{
         .{ .loading = true, .notice = "* ultrafast: Ultrafast availability for this model is still loading; try /ultrafast on again in a moment." },
-        .{ .loading = false, .notice = "* ultrafast: fx cannot confirm that this model has an Ultrafast mode, so Ultrafast stays off." },
+        .{ .loading = false, .notice = "* ultrafast: junket cannot confirm that this model has an Ultrafast mode, so Ultrafast stays off." },
     };
     for (cases) |case| {
         var app = try FakeApp.init(alloc, "/tmp/workspace", "openai/gpt-6-astra");
@@ -3689,7 +3689,7 @@ test "session_commands applyFastChange refuses fast mode on an unlisted Gateway 
     try std.testing.expect(!app.agent().worker.agent_turn_settings.ultrafast_mode);
     try std.testing.expect(app.agent().worker.synced_fast_mode == null);
     try std.testing.expectEqual(@as(usize, 0), app.preference_commit_count);
-    try expectTranscriptContains(&app, "* fast: fx cannot confirm that this model has a fast mode, so fast mode stays off.");
+    try expectTranscriptContains(&app, "* fast: junket cannot confirm that this model has a fast mode, so fast mode stays off.");
 }
 
 test "session_commands /fast reads capabilities once" {
@@ -3913,7 +3913,7 @@ test "session_commands model picker accepts the current selected model slice" {
     try std.testing.expectEqualStrings("anthropic/claude-opus-4.6", app.agent().worker.synced_model.?);
     try std.testing.expectEqualStrings("anthropic/claude-opus-4.6", app.last_preference_model.items);
     try std.testing.expectEqualStrings(
-        "fx v" ++ build_options.app_version ++ " | workspace",
+        "junket v" ++ build_options.app_version ++ " | workspace",
         app.terminalTitleLabelText(),
     );
     try std.testing.expectEqual(types.ReasoningEffort.literal("high"), app.agent().effort);
@@ -4191,7 +4191,7 @@ test "session_commands user save notice uses one post-commit load after legacy c
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4202,8 +4202,8 @@ test "session_commands user save notice uses one post-commit load after legacy c
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
-    try writeFixtureFile(tmp.dir, "workspace/.fx.json", "{\"model\":\"project/model\"}\n");
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "workspace/.junket.json", "{\"model\":\"project/model\"}\n");
 
     const home = try SessionCommandTestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4224,7 +4224,7 @@ test "session_commands durable user save survives post-commit resolver failure" 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4235,7 +4235,7 @@ test "session_commands durable user save survives post-commit resolver failure" 
         .{workspace_root},
     );
     defer std.testing.allocator.free(fixture);
-    try writeFixtureFile(tmp.dir, "home/.fx/settings.json", fixture);
+    try writeFixtureFile(tmp.dir, "home/.junket/settings.json", fixture);
 
     const home = try SessionCommandTestHome.install(std.testing.allocator, home_root);
     defer home.deinit();
@@ -4264,7 +4264,7 @@ test "session_commands durable user save survives post-commit resolver diagnosti
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -4327,7 +4327,7 @@ test "session_commands allowlist durable save survives post-commit resolver diag
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);

@@ -1254,7 +1254,7 @@ fn parseVsCode(alloc: std.mem.Allocator, root: std.json.ObjectMap, options: Pars
 
 /// A named theme compiled into fx, with a dark and a light variant, so it
 /// follows the terminal's mode the way fx's own theme does. It loads like a
-/// theme file otherwise, and a file with the same name under ~/.fx/themes
+/// theme file otherwise, and a file with the same name under ~/.junket/themes
 /// takes its place. WebAssembly hosts, which have no theme files, get these
 /// too.
 pub const NamedTheme = struct {
@@ -1551,7 +1551,7 @@ test "every theme slot is populated" {
     }
 }
 
-test "builtin themes pin the historical fx palette bytes" {
+test "builtin themes pin the historical junket palette bytes" {
     // Dark defaults.
     try std.testing.expectEqualStrings("\x1b[38;5;240m", fx_dark.divider_style);
     try std.testing.expectEqualStrings("\x1b[38;5;255m", fx_dark.hint_style);
@@ -1786,7 +1786,7 @@ test "parse rejects malformed themes" {
     try std.testing.expectError(error.InvalidTheme, parse(alloc, "{ \"colors\": { \"divider\": { \"bold\": true } } }", .{}));
 }
 
-test "every named theme fx ships has a dark and a light variant that parse" {
+test "every named theme junket ships has a dark and a light variant that parse" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();

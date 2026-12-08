@@ -24,7 +24,7 @@
     "invariant": "RefusedLeavesFile"
   },
   {
-    "description": "An edit uses the scan fx runs at load, which gives up on a big file",
+    "description": "An edit uses the scan junket runs at load, which gives up on a big file",
     "old": "KeyBlocks == typo /\\ (KeyScan = \"complete\" \\/ (KeyScan = \"bounded\" /\\ ~big))",
     "new": "KeyBlocks == typo /\\ ~big",
     "invariant": "NoRewriteOfMisspelled"
@@ -66,7 +66,7 @@
     "invariant": "NoWriteOfDeep"
   },
   {
-    "description": "The inspection fails the whole profile on one bad entry, and hides the project's servers with it, as fx status and fx doctor did",
+    "description": "The inspection fails the whole profile on one bad entry, and hides the project's servers with it, as junket status and junket doctor did",
     "old": "InspectShown(f) == IF InspectFailed THEN {} ELSE LoadedNames(f)",
     "new": "InspectShown(f) == IF InspectFailed \\/ SkippedNames(\"profile\") # {} THEN {} ELSE LoadedNames(f)",
     "invariant": "InspectKeepsGood"

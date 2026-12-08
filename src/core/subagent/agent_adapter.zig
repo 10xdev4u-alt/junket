@@ -191,7 +191,7 @@ const McpCallRun = struct {
         if (self.id == 0) return;
         self.ended.store(true, .seq_cst);
         if (self.asking.load(.seq_cst) > 0) {
-            debug_trace.logf("mcp-call", "subagent run ended while a command's fx mcp call asked its parent; the question is dropped dropped=bridge_approval", .{});
+            debug_trace.logf("mcp-call", "subagent run ended while a command's junket mcp call asked its parent; the question is dropped dropped=bridge_approval", .{});
             // The run's own work is done, and the run's worker ends with it.
             // A hosted run's worker is the app's child agent's, which the
             // app's own end of the agent stops.
@@ -1555,7 +1555,7 @@ test "a cancel during a child's expired Codex login refresh ends the run as a ca
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/" ++ profile_paths.chatgpt_auth_file_name,
+        .sub_path = ".junket/" ++ profile_paths.chatgpt_auth_file_name,
         .data = "{\"version\":1,\"access_token\":\"expired-access\",\"refresh_token\":\"saved-refresh\",\"expires_at_ms\":1,\"account_id\":\"acct_fixture\"}",
         .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
     });
@@ -1654,7 +1654,7 @@ test "a cancel during a mid-turn Codex login refresh ends the refresh as a cance
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/" ++ profile_paths.chatgpt_auth_file_name,
+        .sub_path = ".junket/" ++ profile_paths.chatgpt_auth_file_name,
         .data = "{\"version\":1,\"access_token\":\"expired-access\",\"refresh_token\":\"saved-refresh\",\"expires_at_ms\":1,\"account_id\":\"acct_fixture\"}",
         .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
     });
@@ -1809,7 +1809,7 @@ fn runRoutedChildForTest(provider: model_provider.ProviderId, model: []const u8,
     for ([_][]const u8{ profile_paths.grok_auth_file_name, profile_paths.chatgpt_auth_file_name }) |file_name| {
         var path_buf: [128]u8 = undefined;
         try home.tmp.dir.writeFile(io_mod.getIo(), .{
-            .sub_path = try std.mem.print(&path_buf, ".fx/{s}", .{file_name}),
+            .sub_path = try std.mem.print(&path_buf, ".junket/{s}", .{file_name}),
             .data = login,
             .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
         });

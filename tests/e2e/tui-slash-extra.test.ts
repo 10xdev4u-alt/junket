@@ -76,10 +76,10 @@ describe.skipIf(!tmuxAvailable())("tui: skills command recovery", () => {
         );
         expect(session.isAlive()).toBe(true);
         expect(hasEmptyComposer(rejected)).toBe(true);
-        expect(existsSync(join(home, ".fx", "escape-attempt"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "escape-attempt"))).toBe(false);
 
         await session.sendText("/skills path");
-        const recovered = await session.waitForText("fx managed install root:", 5_000);
+        const recovered = await session.waitForText("junket managed install root:", 5_000);
         expect(hasEmptyComposer(recovered)).toBe(true);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
@@ -140,8 +140,8 @@ describe.skipIf(!tmuxAvailable())("tui: credits slash command", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: "credits-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_TEST_GATEWAY_CREDITS_URL: gateway.url,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_GATEWAY_CREDITS_URL: gateway.url,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 40,
@@ -177,7 +177,7 @@ describe.skipIf(!tmuxAvailable())("tui: credits slash command", () => {
   test(
     "/credits keeps the composer responsive while the Gateway answers slowly",
     async () => {
-      // Before the lookup moved off the input loop, fx froze for this long.
+      // Before the lookup moved off the input loop, junket froze for this long.
       const gateway = startFakeCreditsGateway({ delayMs: 3_000 });
       const home = createIsolatedTestHome();
       const stderrPath = join(home, "stderr.log");
@@ -187,8 +187,8 @@ describe.skipIf(!tmuxAvailable())("tui: credits slash command", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: "credits-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_TEST_GATEWAY_CREDITS_URL: gateway.url,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_GATEWAY_CREDITS_URL: gateway.url,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
           width: 120,
@@ -267,7 +267,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const capturePath = join(home, "clipboard.txt");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       const replies = [
         "Ancient reply\n```\nextinctzzzz\n```",
@@ -285,11 +285,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -370,7 +370,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       // sh, dash, bash, and zsh read `$\<newline><newline>(` as a plain `$`
       // and a newline, so each command ends at its closing quote, and the
@@ -387,11 +387,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -433,7 +433,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       // dash, bash, and zsh read `# don't` after the subshell's `)` as a
       // comment, so the first command ends at the `)` of its `$( )`. bash and
@@ -451,11 +451,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -497,7 +497,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       // bash reads `<\<newline>(` as `<(`, so the `#` after its `)` is part
       // of the word: the `'a` opens a quote that the next line closes, and
@@ -514,11 +514,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -560,7 +560,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       // bash with extglob and zsh read `@(a|b)#'multi` as one word, so its
       // `'` opens a quote that the next line closes, and the `)` after
@@ -586,11 +586,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -636,7 +636,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       // /copy keeps only the end of a long command's text. bash with extglob reads 129 `\` before `@` as escaped `\`
       // and an escaped `@`, so `@()` is a function's `()` and the `#` after it starts a comment, and 130 as escaped
@@ -655,11 +655,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -701,7 +701,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       let release = () => {};
       const pending = new Promise<void>((resolve) => { release = resolve; });
@@ -722,11 +722,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -786,7 +786,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       writeFileSync(capturePath, "unchanged");
       let release = () => {};
@@ -805,11 +805,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -866,7 +866,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       const reply = "Commands ready.\n\n" +
         "```bash\ncat <<'EOF' > docs.md\n$ rm -rf build\nEOF\n```\n\n" +
@@ -883,11 +883,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -936,7 +936,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const stderrPath = join(home, "stderr.log");
       mkdirSync(binDir);
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
       const reply = "Steps:\n" +
         "- [X]   ```python\n  def extra_sp():\n      return 2\n  ```\n" +
@@ -951,11 +951,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: home,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -1006,7 +1006,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const clipboardPath = join(binDir, CLIPBOARD_PROGRAM);
       mkdirSync(homeDir);
       mkdirSync(binDir);
-      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$FX_TEST_CLIPBOARD_CAPTURE\"\n");
+      writeFileSync(clipboardPath, "#!/bin/sh\ncat > \"$JUNKET_TEST_CLIPBOARD_CAPTURE\"\n");
       chmodSync(clipboardPath, 0o755);
 
       const reply = "clipboard host sentinel\nsecond line";
@@ -1019,11 +1019,11 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: homeDir,
             AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TEST_CLIPBOARD_CAPTURE: capturePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
         });
@@ -1102,7 +1102,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       // Records its pid, then sleeps without reading stdin, so the pipe fills.
       writeFileSync(
         clipboardPath,
-        "#!/bin/sh\necho $$ > \"$FX_TEST_CLIPBOARD_PID\"\nexec sleep 600\n",
+        "#!/bin/sh\necho $$ > \"$JUNKET_TEST_CLIPBOARD_PID\"\nexec sleep 600\n",
       );
       chmodSync(clipboardPath, 0o755);
 
@@ -1117,13 +1117,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
             HOME: homeDir,
             AI_GATEWAY_API_KEY: "copy-stall-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TRACE_SCOPES: "host",
-            FX_TRACE_LOG: tracePath,
-            FX_TEST_CLIPBOARD_PID: helperPidPath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TRACE_SCOPES: "host",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TEST_CLIPBOARD_PID: helperPidPath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
           },
           width: 100,
@@ -1271,10 +1271,10 @@ async function launchClipboardSession(workDir: string, gateway: ReturnType<typeo
       HOME: homeDir,
       AI_GATEWAY_API_KEY: "clipboard-image-fake-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       TMPDIR: workDir,
     },
@@ -1336,7 +1336,7 @@ describe.skipIf(!tmuxAvailable() || process.platform !== "darwin")("tui: clipboa
   );
 
   test(
-    "/quit during a clipboard read ends fx at once and stops osascript",
+    "/quit during a clipboard read ends junket at once and stops osascript",
     async () => {
       const workDir = mkdtempSync(join(tmpdir(), "fx-clipboard-quit-"));
       const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("unused"));
@@ -1399,10 +1399,10 @@ describe.skipIf(!tmuxAvailable())("tui: active session transitions", () => {
             HOME: homeDir,
             AI_GATEWAY_API_KEY: "active-clear-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
           height: 40,
@@ -1458,9 +1458,9 @@ describe.skipIf(SKIP)("tui: extra slash commands", () => {
       const workDir = mkdtempSync(join(tmpdir(), "fx-row03-clear-"));
       const homeDir = mkdtempSync(join(tmpdir(), "fx-row03-clear-home-"));
       const tracePath = join(workDir, "trace.log");
-      mkdirSync(join(homeDir, ".fx"), { recursive: true });
+      mkdirSync(join(homeDir, ".junket"), { recursive: true });
       writeFileSync(
-        join(homeDir, ".fx", "settings.json"),
+        join(homeDir, ".junket", "settings.json"),
         JSON.stringify({ permission: { ask_user_question: "deny" } }),
       );
       const gateway = startDynamicFakeGateway(() =>
@@ -1474,12 +1474,12 @@ describe.skipIf(SKIP)("tui: extra slash commands", () => {
             HOME: homeDir,
             AI_GATEWAY_API_KEY: "clear-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TRACE_SCOPES: TRACE_SCOPES,
-            FX_TRACE_LOG: tracePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TRACE_SCOPES: TRACE_SCOPES,
+            JUNKET_TRACE_LOG: tracePath,
           },
           width: 120,
           height: 40,
@@ -1568,11 +1568,11 @@ describe.skipIf(!tmuxAvailable())("tui: MCP commands", () => {
       const root = mkdtempSync(join(tmpdir(), "fx-mcp-menu-empty-"));
       const home = join(root, "home");
       const stderrPath = join(root, "stderr.log");
-      mkdirSync(join(home, ".fx"), { recursive: true });
-      writeFileSync(join(home, ".fx", "settings.json"), "{}");
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      writeFileSync(join(home, ".junket", "settings.json"), "{}");
       // Nothing listens on port 9, so the background start fails at once.
       writeFileSync(
-        join(home, ".fx", "mcp.json"),
+        join(home, ".junket", "mcp.json"),
         JSON.stringify({ mcpServers: { docs: { type: "http", url: "http://127.0.0.1:9/mcp" } } }),
       );
 
@@ -1681,7 +1681,7 @@ describe.skipIf(!tmuxAvailable())("tui: model command case", () => {
         fakeGatewayFinalText(body.includes(after) ? "switched reply" : "plain reply"),
       );
       const upper = "/MODEL anthropic/claude-opus-4.7 auto";
-      // fx names the model in the ai-language-model-id header, not in the body.
+      // junket names the model in the ai-language-model-id header, not in the body.
       const modelsFor = (text: string) =>
         gateway.requests
           .filter((request) => request.body.includes(text))
@@ -1693,10 +1693,10 @@ describe.skipIf(!tmuxAvailable())("tui: model command case", () => {
             HOME: home,
             AI_GATEWAY_API_KEY: "model-case-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 100,
           height: 32,

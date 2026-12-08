@@ -183,7 +183,7 @@ fn entryProblem(err: anyerror) EntryProblem {
 }
 
 pub const WorkspaceDiagnostic = struct {
-    /// About `~/.fx/mcp.json` rather than `.mcp.json`.
+    /// About `~/.junket/mcp.json` rather than `.mcp.json`.
     profile: bool = false,
     mod_name: ?[]u8 = null,
     mod_list: ?[]u8 = null,
@@ -244,7 +244,7 @@ pub fn renderWorkspaceDiagnostic(
     }
     if (diagnostic.cause == .ignored_key) return fmt_rt.allocPrint(
         alloc,
-        "{s} server '{s}' sets \"{s}\", which fx ignores; remove it.",
+        "{s} server '{s}' sets \"{s}\", which junket ignores; remove it.",
         .{ file, encoded_server.bytes, @tagName(diagnostic.ignored_key orelse .required) },
     );
     if (diagnostic.cause == .misspelled_key) {
@@ -260,7 +260,7 @@ pub fn renderWorkspaceDiagnostic(
     );
     // Every reason is a constant, so this is the one `print` there is.
     const why: []const u8 = if (diagnostic.cause == .invalid_entry) entryProblemWords(diagnostic.problem orelse .other) else if (diagnostic.cause == .ignored_alias)
-        "the file has both \"mcp\" and \"mcpServers\", and fx reads only \"mcp\"; merge them into one"
+        "the file has both \"mcp\" and \"mcpServers\", and junket reads only \"mcp\"; merge them into one"
     else
         @tagName(diagnostic.cause);
     return fmt_rt.allocPrint(
@@ -278,15 +278,15 @@ pub fn entryProblemWords(problem: EntryProblem) []const u8 {
         .url_without_type => "it has a \"url\" but no \"type\"; add \"type\": \"http\"",
         .command => "it needs a \"command\", with any \"args\" as strings",
         .variable => "a ${...} in it isn't valid",
-        .name => "its name has a character fx won't print",
-        .authorization => "fx won't send its Authorization header; put the token in \"bearer_token_env\", or sign in with login",
-        .url_insecure => "fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https",
+        .name => "its name has a character junket won't print",
+        .authorization => "junket won't send its Authorization header; put the token in \"bearer_token_env\", or sign in with login",
+        .url_insecure => "junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https",
         .url_credentials => "its \"url\" has a user name or password in it; remove it",
         .url_fragment => "its \"url\" has a #fragment; remove it",
         .url_space_or_control => "its \"url\" has a space or control character in it; remove it, or write a space as %20",
         .url_no_host => "its \"url\" has no host name",
         .url_scheme => "its \"url\" must start with https:// (or http:// for localhost)",
-        .other => "fx can't read it",
+        .other => "junket can't read it",
         inline else => |field| "its \"" ++ @tagName(field) ++ "\" isn't valid",
     };
 }
@@ -319,7 +319,7 @@ fn diagnosticFileAlloc(alloc: Allocator, diagnostic: WorkspaceDiagnostic) Alloca
         defer encoded_mod.deinit(alloc);
         return fmt_rt.allocPrint(alloc, "{s}/mods/{s}/mod.json", .{ profile_paths.displayRoot(), encoded_mod.bytes });
     }
-    return alloc.dupe(u8, if (diagnostic.profile) profile_paths.displayText("~/.fx/mcp.json") else ".mcp.json");
+    return alloc.dupe(u8, if (diagnostic.profile) profile_paths.displayText("~/.junket/mcp.json") else ".mcp.json");
 }
 
 pub const WorkspaceParseResult = struct {
@@ -402,12 +402,12 @@ pub fn misspelledWords(alloc: Allocator, misspelled: MisspelledKey) Allocator.Er
     const real = misspelled.real();
     if (misspelled.cut or encoded.truncated) return fmt_rt.allocPrint(
         alloc,
-        "the key that starts with \"{s}\" looks like a misspelling of \"{s}\", so fx doesn't read it. Move its servers into \"{s}\", then delete that key",
+        "the key that starts with \"{s}\" looks like a misspelling of \"{s}\", so junket doesn't read it. Move its servers into \"{s}\", then delete that key",
         .{ encoded.bytes, real, real },
     );
     return fmt_rt.allocPrint(
         alloc,
-        "the key \"{s}\" looks like a misspelling of \"{s}\", so fx doesn't read it. Move its servers into \"{s}\", then delete \"{s}\"",
+        "the key \"{s}\" looks like a misspelling of \"{s}\", so junket doesn't read it. Move its servers into \"{s}\", then delete \"{s}\"",
         .{ encoded.bytes, real, real, encoded.bytes },
     );
 }
@@ -717,7 +717,7 @@ pub fn misspelledKeyHolding(alloc: Allocator, text: []const u8, name: ?[]const u
 }
 
 /// Why the reader skips the server `name` in `text`, or null when it loads it.
-/// `profile` says which file `text` is: ~/.fx/mcp.json, or a workspace's
+/// `profile` says which file `text` is: ~/.junket/mcp.json, or a workspace's
 /// .mcp.json, which has its own rules. The text goes through the entry points
 /// the runtime loads each file with, so the reader's rules are never copied. A
 /// server held back only for a ${VAR} that isn't set has no reason of its own:
@@ -1247,7 +1247,7 @@ pub fn mergeNative(
     return mergeNativeWithMods(alloc, primary, &empty_mods, workspace);
 }
 
-/// Merges `primary` (`~/.fx/mcp.json`), then `mod_configs` (mods in name order),
+/// Merges `primary` (`~/.junket/mcp.json`), then `mod_configs` (mods in name order),
 /// then `workspace` (`.mcp.json`) into one list without changing `primary` +
 /// `workspace` semantics when `mod_configs` is empty. Consumes all three lists.
 pub fn mergeNativeWithMods(
@@ -1304,7 +1304,7 @@ noinline fn failServerConfigDynamic(err: anyerror) anyerror!McpServerConfig {
     return err;
 }
 
-test "the skip note for an entry whose URL fx won't use says why, and the strict parse keeps its one error" {
+test "the skip note for an entry whose URL junket won't use says why, and the strict parse keeps its one error" {
     const alloc = std.testing.allocator;
     const cases = [_]struct { url: []const u8, problem: EntryProblem }{
         .{ .url = "http://example.com/mcp", .problem = .url_insecure },
@@ -1331,7 +1331,7 @@ test "the skip note for an entry whose URL fx won't use says why, and the strict
         try std.testing.expectEqual(c.problem, notes.items[0].problem.?);
         const said = try renderWorkspaceDiagnostic(alloc, notes.items[0]);
         defer alloc.free(said);
-        const want = try alloc.print("~/.fx/mcp.json server 'web' was skipped: {s}.", .{entryProblemWords(c.problem)});
+        const want = try alloc.print("~/.junket/mcp.json server 'web' was skipped: {s}.", .{entryProblemWords(c.problem)});
         defer alloc.free(want);
         try std.testing.expectEqualStrings(want, said);
         try std.testing.expectError(error.McpConfigInvalidUrl, parseProfileJson(alloc, json));
@@ -1359,7 +1359,7 @@ test "entryProblemIn names why the reader skips an entry, and holds back none fo
         \\"insecure":{"type":"http","url":"http://example.com/mcp"},
         \\"auth":{"type":"http","url":"https://x.example/mcp","headers":{"authorization":"Bearer x"}},
         \\"var":{"type":"http","url":"https://x.example/mcp","headers":{"X-K":"${"}},
-        \\"unset":{"type":"http","url":"https://x.example/mcp","headers":{"X-K":"${FX_PROJECT_CONFIG_UNSET_VAR}"}},
+        \\"unset":{"type":"http","url":"https://x.example/mcp","headers":{"X-K":"${JUNKET_PROJECT_CONFIG_UNSET_VAR}"}},
         \\"ok":{"type":"http","url":"https://x.example/mcp"}}}
     ;
     try std.testing.expectEqual(EntryProblem.url_insecure, (try entryProblemIn(alloc, true, text, "insecure")).?);
@@ -1454,7 +1454,7 @@ test "misspelledKey reads every key and entry, and the load scan gives the same 
     const said = try renderWorkspaceDiagnostic(alloc, notes.items[0]);
     defer alloc.free(said);
     try std.testing.expectEqualStrings(
-        "~/.fx/mcp.json: the key \"mcp_servers\" looks like a misspelling of \"mcpServers\", so fx doesn't read it. Move its servers into \"mcpServers\", then delete \"mcp_servers\".",
+        "~/.junket/mcp.json: the key \"mcp_servers\" looks like a misspelling of \"mcpServers\", so junket doesn't read it. Move its servers into \"mcpServers\", then delete \"mcp_servers\".",
         said,
     );
     // Without notes the load still flags the key, and the edit check finds the same one.
@@ -2024,10 +2024,10 @@ test "a server that sets required or a non-default restart_limit gets a note nam
     try std.testing.expectEqual(@as(usize, 2), notes.items.len);
     const first = try renderWorkspaceDiagnostic(alloc, notes.items[0]);
     defer alloc.free(first);
-    try std.testing.expectEqualStrings("~/.fx/mcp.json server 'gated' sets \"required\", which fx ignores; remove it.", first);
+    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'gated' sets \"required\", which junket ignores; remove it.", first);
     const second = try renderWorkspaceDiagnostic(alloc, notes.items[1]);
     defer alloc.free(second);
-    try std.testing.expectEqualStrings(".mcp.json server 'retry' sets \"restart_limit\", which fx ignores; remove it.", second);
+    try std.testing.expectEqualStrings(".mcp.json server 'retry' sets \"restart_limit\", which junket ignores; remove it.", second);
 }
 
 test "profile document accepts mcpServers alias and preserves strict entry parsing" {
@@ -2079,7 +2079,7 @@ test "profile servers note each one ignored under mcpServers beside mcp" {
     const text = try renderWorkspaceDiagnostic(alloc, notes.items[0]);
     defer alloc.free(text);
     try std.testing.expectEqualStrings(
-        "~/.fx/mcp.json server 'beta' was skipped: the file has both \"mcp\" and \"mcpServers\", and fx reads only \"mcp\"; merge them into one.",
+        "~/.junket/mcp.json server 'beta' was skipped: the file has both \"mcp\" and \"mcpServers\", and junket reads only \"mcp\"; merge them into one.",
         text,
     );
 }
@@ -2600,7 +2600,7 @@ test "choice parsing and mutation release every partial allocation failure" {
     try std.testing.expect(fail_index < 128);
 }
 
-test "a profile entry fx can't read is skipped with a note naming it, and the rest load" {
+test "a profile entry junket can't read is skipped with a note naming it, and the rest load" {
     const alloc = std.testing.allocator;
     const json =
         \\{"mcpServers":{"webonly":{"url":"http://127.0.0.1:9/mcp"},"ok":{"command":"true"},"bad":{"type":"http","url":"https://x.example/mcp","enabled":"yes"}}}
@@ -2616,8 +2616,8 @@ test "a profile entry fx can't read is skipped with a note naming it, and the re
     try std.testing.expectEqualStrings("ok", configs.items[0].name);
     try std.testing.expectEqual(@as(usize, 2), skipped.items.len);
     const expected = [_][]const u8{
-        "~/.fx/mcp.json server 'webonly' was skipped: it has a \"url\" but no \"type\"; add \"type\": \"http\".",
-        "~/.fx/mcp.json server 'bad' was skipped: its \"enabled\" isn't valid.",
+        "~/.junket/mcp.json server 'webonly' was skipped: it has a \"url\" but no \"type\"; add \"type\": \"http\".",
+        "~/.junket/mcp.json server 'bad' was skipped: its \"enabled\" isn't valid.",
     };
     for (skipped.items, expected) |note, words| {
         const said = try renderWorkspaceDiagnostic(alloc, note);
@@ -2628,7 +2628,7 @@ test "a profile entry fx can't read is skipped with a note naming it, and the re
     try std.testing.expectError(error.McpConfigUrlWithoutType, parseProfileJson(alloc, json));
 }
 
-test "a project entry fx can't read says why in words" {
+test "a project entry junket can't read says why in words" {
     const alloc = std.testing.allocator;
     const json =
         \\{"mcpServers":{"odd":{"type":"pigeon","url":"https://x.example/mcp"},"plain":7}}
@@ -2706,7 +2706,7 @@ test "parseProfileServerMap with mod policy and renderWorkspaceDiagnostic name t
     defer diag.deinit(alloc);
     const rendered = try renderWorkspaceDiagnostic(alloc, diag);
     defer alloc.free(rendered);
-    try std.testing.expect(std.mem.startsWith(u8, rendered, "~/.fx/mods/alpha/mod.json server 'web' was skipped:"));
+    try std.testing.expect(std.mem.startsWith(u8, rendered, "~/.junket/mods/alpha/mod.json server 'web' was skipped:"));
 }
 
 test "revoke_all takes back approve_all and keeps each server's own choice" {

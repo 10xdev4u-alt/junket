@@ -299,7 +299,7 @@ test "a block read back from a spawn line is what was written" {
     try testing.expectEqual(Read.none, try read(arena, "not json"));
 }
 
-test "a block fx would not write reads as invalid" {
+test "a block junket would not write reads as invalid" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -349,7 +349,7 @@ test "a block fx would not write reads as invalid" {
     try testing.expectEqual(Read.none, try read(arena, "{\"extra\":1,\"extra\":2}"));
 }
 
-test "a block spelled with spaces or escapes reads as the block it says, and is written back as fx writes it" {
+test "a block spelled with spaces or escapes reads as the block it says, and is written back as junket writes it" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

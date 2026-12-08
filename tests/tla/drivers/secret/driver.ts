@@ -1,27 +1,27 @@
-// Runs the built fx through every sign-in path that handles a secret, with
+// Runs the built junket through every sign-in path that handles a secret, with
 // scan.c in this folder loaded into it, and has TLC check each run against
 // tests/tla/secret/SecretWipe.tla through SecretWipeTrace.tla.
 //
-// scan.c looks at every block fx gives back to libc, by free or by a realloc
+// scan.c looks at every block junket gives back to libc, by free or by a realloc
 // that moves it, and records each one that still holds one of the run's
 // markers. The fake issuers below hand out device codes, authorization codes,
 // and tokens that carry those markers, and the driver seeds expired sessions
 // that carry them, so a marker reaches every reply parse, request body, saved
 // session, and session load the run goes through:
 //
-//   vercel-login    fx login: the device code, its poll, the token reply, the saved session
-//   vercel-refresh  fx ask with an expired login: the load, the refresh body and reply, the save
-//   vercel-logout   fx logout: the load and the revocation bodies
-//   codex-login     fx login codex: the code exchange body and reply, the saved session
-//   codex-refresh   fx ask with an expired Codex login: the refresh body and reply, the save
-//   grok-login      fx login grok: the code exchange body and reply, the saved session
-//   grok-refresh    fx ask with an expired Grok login: the refresh body and reply, the save
-//   grok-logout     fx logout grok: the load and the revocation body
+//   vercel-login    junket login: the device code, its poll, the token reply, the saved session
+//   vercel-refresh  junket ask with an expired login: the load, the refresh body and reply, the save
+//   vercel-logout   junket logout: the load and the revocation bodies
+//   codex-login     junket login codex: the code exchange body and reply, the saved session
+//   codex-refresh   junket ask with an expired Codex login: the refresh body and reply, the save
+//   grok-login      junket login grok: the code exchange body and reply, the saved session
+//   grok-refresh    junket ask with an expired Grok login: the refresh body and reply, the save
+//   grok-logout     junket logout grok: the load and the revocation body
 //   napi            libfx in Node: the API key copy, on destruction and on a failed construction
 //                   (in the ReleaseSafe addon only the failed construction can show the key:
 //                   destruction frees through a runtime allocator, whose @memset(undefined)
 //                   the optimizer keeps, while it drops the one before c_allocator's free)
-//   keychain-read   the Keychain read of src/core/hosts/native_keychain.zig, which fx makes on macOS
+//   keychain-read   the Keychain read of src/core/hosts/native_keychain.zig, which junket makes on macOS
 //                   for the Vercel login and for the read-back after every save: a zig test of
 //                   native_keychain_reply_tests.zig runs both of its reads over libc against a fake
 //                   child that prints the marker
@@ -33,21 +33,21 @@
 //   vercel-refresh-rejected  the issuer refuses the refresh: the request body still goes back wiped
 //   codex-refresh-truncated  the refresh reply ends inside its tokens: the failed parse goes back wiped
 //   grok-refresh-truncated   likewise for Grok
-//   vercel-refresh-killed    fx is killed while its refresh waits; the next fx refreshes the saved login
+//   vercel-refresh-killed    junket is killed while its refresh waits; the next junket refreshes the saved login
 //
 // Each run must also show that the secret was there to wipe: the fake issuer
 // saw it in a request, or the saved session holds it. The run's counts become
 // SecretWipeObserved, and TLC checks them under Policy "wiping", the design,
 // which accepts only a run that gave no secret back. Each run is also checked
-// under "today", the model of fx before secret.Wiping, which accepts the
-// leaks fx had.
+// under "today", the model of junket before secret.Wiping, which accepts the
+// leaks junket had.
 //
-// Every fx process runs through env -i with FX_SOUND=0, FX_DISABLE_KEYCHAIN=1,
-// FX_NO_OPEN_BROWSER=1, a private FX_HOME, and only local fakes. A stub `open`
+// Every junket process runs through env -i with JUNKET_SOUND=0, JUNKET_DISABLE_KEYCHAIN=1,
+// JUNKET_NO_OPEN_BROWSER=1, a private JUNKET_HOME, and only local fakes. A stub `open`
 // first on PATH keeps any browser launch local. The napi run needs
 // zig-out/lib/libfx.node (zig build libfx-napi -Dnapi-surface=core) and node;
 // LIBFX_NODE picks another addon. The keychain-read run needs zig on PATH, and
-// never touches the real Keychain: fx runs with FX_DISABLE_KEYCHAIN=1, and the
+// never touches the real Keychain: junket runs with JUNKET_DISABLE_KEYCHAIN=1, and the
 // zig test it starts reads from a fake child, not /usr/bin/security.
 //
 // Usage (from the repository root, after zig build):
@@ -109,7 +109,7 @@ function buildScan(): string {
 
 const scanLibrary = buildScan();
 
-// A marker no part of fx or its fakes writes on its own.
+// A marker no part of junket or its fakes writes on its own.
 function marker(label: string): string {
   return `SCAN${label}${randomBytes(6).toString("hex").toUpperCase()}`;
 }
@@ -190,15 +190,15 @@ class Run {
       HOME: this.home,
       PATH: `${this.binDir}:/usr/bin:/bin`,
       TMPDIR: this.root,
-      FX_HOME: this.fxHome,
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_NO_OPEN_BROWSER: "1",
-      FX_E2E_DISABLE_DOTENV: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_HOME: this.fxHome,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_NO_OPEN_BROWSER: "1",
+      JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       DYLD_INSERT_LIBRARIES: scanLibrary,
-      FX_SECRET_SCAN_RECORD: this.recordPath,
-      FX_SECRET_SCAN_MARKERS: this.markersPath,
+      JUNKET_SECRET_SCAN_RECORD: this.recordPath,
+      JUNKET_SECRET_SCAN_MARKERS: this.markersPath,
       ...extra,
     };
   }
@@ -244,7 +244,7 @@ class Run {
 
   runs = 0;
 
-  fx(
+  junket(
     args: string[],
     extra: Record<string, string>,
     onStdout?: (text: string) => Promise<void> | void,
@@ -358,10 +358,10 @@ function vercelSession(issuer: string, access: string, refresh: string, expiresA
 
 function vercelEnv(issuer: string, gateway: { baseUrl: string; chatUrl: string }): Record<string, string> {
   return {
-    FX_TEST_OAUTH_ISSUER_URL: issuer,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: gatewayHelpers.FAKE_GATEWAY_MODEL,
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: gatewayHelpers.FAKE_GATEWAY_MODEL,
   };
 }
 
@@ -401,11 +401,11 @@ function codexIssuer(tokens: { code: string; access: string; refresh: string }, 
 
 function codexEnv(base: string): Record<string, string> {
   return {
-    FX_TEST_CHATGPT_ISSUER_URL: base,
-    FX_TEST_CHATGPT_TOKEN_URL: `${base}/chatgpt/token`,
-    FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/chatgpt/models`,
-    FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/chatgpt/responses`,
-    FX_TEST_CODEX_CLIENT_VERSION: "0.153.0",
+    JUNKET_TEST_CHATGPT_ISSUER_URL: base,
+    JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/chatgpt/token`,
+    JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/chatgpt/models`,
+    JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/chatgpt/responses`,
+    JUNKET_TEST_CODEX_CLIENT_VERSION: "0.153.0",
   };
 }
 
@@ -440,14 +440,14 @@ function grokIssuer(tokens: { code: string; access: string; refresh: string }, f
 
 function grokEnv(base: string): Record<string, string> {
   return {
-    FX_TEST_GROK_ISSUER_URL: base,
-    FX_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
-    FX_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
-    FX_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
-    FX_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
-    FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
-    FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
-    FX_TEST_GROK_CLIENT_VERSION: "1.0.6",
+    JUNKET_TEST_GROK_ISSUER_URL: base,
+    JUNKET_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
+    JUNKET_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
+    JUNKET_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
+    JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
+    JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
+    JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
+    JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
   };
 }
 
@@ -455,7 +455,7 @@ function subscriptionSession(access: string, refresh: string, expiresAtMs: numbe
   return { version: 1, access_token: access, refresh_token: refresh, expires_at_ms: expiresAtMs, account_id: "acct_scan" };
 }
 
-// Follows the authorization URL fx prints, as a browser would, once.
+// Follows the authorization URL junket prints, as a browser would, once.
 function authorizeOnce(pattern: RegExp) {
   let started = false;
   return async (stdout: string) => {
@@ -467,7 +467,7 @@ function authorizeOnce(pattern: RegExp) {
   };
 }
 
-// `fails` marks a scenario whose last fx must exit with an error.
+// `fails` marks a scenario whose last junket must exit with an error.
 type Scenario = {
   name: string;
   fails?: boolean;
@@ -476,7 +476,7 @@ type Scenario = {
 
 // The Keychain read is run as a zig test, in src/core/hosts/native_keychain_reply_tests.zig,
 // compiled here once: a real read would need /usr/bin/security and the user's
-// Keychain, and fx under FX_DISABLE_KEYCHAIN=1 never makes one. The test feeds
+// Keychain, and junket under JUNKET_DISABLE_KEYCHAIN=1 never makes one. The test feeds
 // the read a fake child in place of `security`. A link to src/ in the probe's
 // folder makes that file and the files it imports one zig module.
 let keychainProbe: string | null = null;
@@ -489,7 +489,7 @@ function buildKeychainProbe(): string {
   if (!existsSync(link)) symlinkSync(join(REPO_ROOT, "src"), link);
   writeFileSync(join(dir, "probe.zig"), 'test {\n    _ = @import("src/core/hosts/native_keychain_reply_tests.zig");\n}\n');
   // The read's debug trace imports the build_options module that build.zig
-  // makes for fx; the probe gets the one option it reads, as fx sets it.
+  // makes for junket; the probe gets the one option it reads, as junket sets it.
   writeFileSync(join(dir, "build_options.zig"), "pub const trace_log: bool = true;\n");
   const exe = join(dir, "keychain-probe");
   const built = Bun.spawnSync(
@@ -586,16 +586,16 @@ const scenarios: Scenario[] = [
       try {
         run.seed("auth.json", vercelSession(issuer.base, old.access, old.refresh, expired()));
         const env = vercelEnv(issuer.base, gateway);
-        // The first fx dies while its refresh waits for the issuer.
+        // The first junket dies while its refresh waits for the issuer.
         const killed = await run.fx(["ask", "--json", "--no-save", "Answer directly."], env, undefined,
           () => issuer.requests.some((r) => r.path === "/oauth/token"));
         release();
-        run.expect("the first fx was killed while it refreshed", killed.code !== 0);
+        run.expect("the first junket was killed while it refreshed", killed.code !== 0);
         run.expect("the saved login survived the kill", run.saved("auth.json").includes(old.refresh));
-        // The next fx refreshes the same saved login and saves the new one.
+        // The next junket refreshes the same saved login and saves the new one.
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."], env);
         const refreshes = issuer.requests.filter((r) => r.path === "/oauth/token" && r.body.includes(old.refresh));
-        run.expect("the next fx sent the saved refresh token again", refreshes.length === 2);
+        run.expect("the next junket sent the saved refresh token again", refreshes.length === 2);
         run.expect("the saved session holds the new refresh token", run.saved("auth.json").includes(tokens.refresh));
         return result;
       } finally {
@@ -650,7 +650,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("chatgpt-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...codexEnv(issuer.base), FX_PROVIDER: "codex", FX_MODEL: "gpt-5.6-luna" });
+          { ...codexEnv(issuer.base), JUNKET_PROVIDER: "codex", JUNKET_MODEL: "gpt-5.6-luna" });
         const refresh = issuer.requests.find((r) => r.path === "/chatgpt/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the saved session holds the new refresh token", run.saved("chatgpt-auth.json").includes(tokens.refresh));
@@ -670,7 +670,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("chatgpt-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...codexEnv(issuer.base), FX_PROVIDER: "codex", FX_MODEL: "gpt-5.6-luna" });
+          { ...codexEnv(issuer.base), JUNKET_PROVIDER: "codex", JUNKET_MODEL: "gpt-5.6-luna" });
         const refresh = issuer.requests.find((r) => r.path === "/chatgpt/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the cut-off reply carried the new access token", refresh !== undefined);
@@ -706,7 +706,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("grok-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...grokEnv(issuer.base), FX_PROVIDER: "grok", FX_MODEL: "grok-4.20" });
+          { ...grokEnv(issuer.base), JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20" });
         const refresh = issuer.requests.find((r) => r.path === "/oauth2/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the saved session holds the new refresh token", run.saved("grok-auth.json").includes(tokens.refresh));
@@ -726,7 +726,7 @@ const scenarios: Scenario[] = [
       try {
         run.seed("grok-auth.json", subscriptionSession(old.access, old.refresh, expired()));
         const result = await run.fx(["ask", "--json", "--no-save", "Answer directly."],
-          { ...grokEnv(issuer.base), FX_PROVIDER: "grok", FX_MODEL: "grok-4.20" });
+          { ...grokEnv(issuer.base), JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20" });
         const refresh = issuer.requests.find((r) => r.path === "/oauth2/token");
         run.expect("the refresh request carried the saved refresh token", refresh?.body.includes(old.refresh) ?? false);
         run.expect("the cut-off reply carried the new access token", refresh !== undefined);
@@ -798,9 +798,9 @@ const scenarios: Scenario[] = [
       // of the fake child makes and frees, must not hold it.
       const half = Math.floor(reply.length / 2);
       const result = await run.exec([probe], run.baseEnv({
-        FX_SECRET_SCAN_KEYCHAIN_FIRST: reply.slice(0, half),
-        FX_SECRET_SCAN_KEYCHAIN_SECOND: reply.slice(half),
-        FX_SECRET_SCAN_KEYCHAIN_BYTES: String(4096 + tokenBytes),
+        JUNKET_SECRET_SCAN_KEYCHAIN_FIRST: reply.slice(0, half),
+        JUNKET_SECRET_SCAN_KEYCHAIN_SECOND: reply.slice(half),
+        JUNKET_SECRET_SCAN_KEYCHAIN_BYTES: String(4096 + tokenBytes),
       }));
       run.expect("both reads returned the reply the child printed", result.code === 0);
       return result;
@@ -839,7 +839,7 @@ async function checkTrace(run: Run, scan: Scan, policy: string): Promise<Verdict
 
 const selected = only ? scenarios.filter((s) => only.includes(s.name)) : scenarios;
 if (only && selected.length !== only.length) fail(2, `unknown scenario in --only ${only.join(",")}`);
-console.log(`fx: ${bin}\nout: ${out}`);
+console.log(`junket: ${bin}\nout: ${out}`);
 
 let failed = false;
 let passed = 0;

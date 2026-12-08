@@ -1,7 +1,7 @@
 // Proves the fake Responses and Messages servers in tests/e2e/fixtures/ against
 // replies recorded from a real server (tests/e2e/fixtures/custom-endpoint-captures/),
-// so a test of a custom model connection fails for what fx does and never for
-// a shape the fake made up. Starts no fx process and needs no built binary.
+// so a test of a custom model connection fails for what junket does and never for
+// a shape the fake made up. Starts no junket process and needs no built binary.
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

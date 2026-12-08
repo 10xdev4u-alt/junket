@@ -25,13 +25,13 @@ const Allocator = std.mem.Allocator;
 const vercel_api_origin = "https://api.vercel.com";
 /// Test-only: a file holding the current time in milliseconds, so the E2E
 /// driver can move `/usage`'s clock. Unset in normal use.
-const clock_file_env = "FX_TEST_USAGE_CLOCK_FILE";
+const clock_file_env = "JUNKET_TEST_USAGE_CLOCK_FILE";
 
 /// A host with no home directory, for a dashboard that `host` replaces once
 /// the home is known.
 pub const unset: usage.Host = .{ .fetch_fn = fetch, .now_fn = now, .io_fn = io, .home = "", .renew_fn = renewFromStore };
 
-/// `home` is the user's home directory; the cache follows `$FX_HOME`.
+/// `home` is the user's home directory; the cache follows `$JUNKET_HOME`.
 pub fn host(home: []const u8) usage.Host {
     return .{
         .fetch_fn = fetch,
@@ -138,7 +138,7 @@ fn fromParts(
             .bearer = bearer,
             .team = team,
             .subject = account orelse team orelse "",
-            .label = fmt_rt.bufPrint(label_buf, "{s} (fx login)", .{types.displayGatewayTeam(team_slug, team) orelse "no team"}) catch "fx login",
+            .label = fmt_rt.bufPrint(label_buf, "{s} (junket login)", .{types.displayGatewayTeam(team_slug, team) orelse "no team"}) catch "junket login",
         },
         .stored_key, .ai_gateway_api_key => .{
             .scope = .api_key,
@@ -171,7 +171,7 @@ const chatgpt_origin = "https://chatgpt.com";
 
 /// `https://chatgpt.com`, or a loopback origin set by E2E tests.
 fn chatgptOrigin() []const u8 {
-    const override = io_mod.getenv("FX_TEST_CHATGPT_ORIGIN") orelse return chatgpt_origin;
+    const override = io_mod.getenv("JUNKET_TEST_CHATGPT_ORIGIN") orelse return chatgpt_origin;
     return if (client.isLoopbackHttpUrl(override)) override else chatgpt_origin;
 }
 
@@ -179,7 +179,7 @@ const grok_origin = "https://cli-chat-proxy.grok.com/v1";
 
 /// The Grok CLI proxy, or a loopback origin set by E2E tests.
 fn grokOrigin() []const u8 {
-    const override = io_mod.getenv("FX_TEST_GROK_ORIGIN") orelse return grok_origin;
+    const override = io_mod.getenv("JUNKET_TEST_GROK_ORIGIN") orelse return grok_origin;
     return if (client.isLoopbackHttpUrl(override)) override else grok_origin;
 }
 
@@ -281,13 +281,13 @@ test "a refused /usage sign-in renews only to a newer stored token for the same 
 test "the usage label names a login's team only by a valid team name" {
     var bad_buf: LabelBuffer = undefined;
     const bad = fromParts(.fx_login, "token", "team_123", "\x1b]2;title\x07", null, &bad_buf).?;
-    try std.testing.expectEqualStrings("team_123 (fx login)", bad.label);
+    try std.testing.expectEqualStrings("team_123 (junket login)", bad.label);
     var good_buf: LabelBuffer = undefined;
     const good = fromParts(.fx_login, "token", "team_123", "vercel-labs", null, &good_buf).?;
-    try std.testing.expectEqualStrings("vercel-labs (fx login)", good.label);
+    try std.testing.expectEqualStrings("vercel-labs (junket login)", good.label);
     var neither_buf: LabelBuffer = undefined;
     const neither = fromParts(.fx_login, "token", "team 123", "\xe2\x80\xaeslug", null, &neither_buf).?;
-    try std.testing.expectEqualStrings("no team (fx login)", neither.label);
+    try std.testing.expectEqualStrings("no team (junket login)", neither.label);
 }
 
 test "a clock file given as a relative path is not read" {
@@ -303,7 +303,7 @@ fn sendUsageAnswer(answer: []const u8) !usage.Response {
     var server = try raw_answer_testing.AnswerServer.start(alloc, answer);
     const base = try server.url(alloc, "");
     defer alloc.free(base);
-    const env = try raw_answer_testing.Env.install(alloc, &[_][2][]const u8{.{ "FX_GATEWAY_BASE_URL", base }});
+    const env = try raw_answer_testing.Env.install(alloc, &[_][2][]const u8{.{ "JUNKET_GATEWAY_BASE_URL", base }});
     defer env.deinit();
     var cancel = std.atomic.Value(bool).init(false);
     const result = send(alloc, .{ .service = .gateway, .path = "/v1/report", .bearer = "usage-key", .team = null }, &cancel, null);

@@ -1,5 +1,5 @@
-// SharedLoginRefresh: real fx processes (`fx ask` from zig-out/bin/fx, or
-// FX_TLA_BIN) share one saved fx login against the fakes in
+// SharedLoginRefresh: real junket processes (`junket ask` from zig-out/bin/fx, or
+// JUNKET_TLA_BIN) share one saved junket login against the fakes in
 // tests/e2e/shared-login-fakes.ts: an issuer that rotates the refresh token
 // on every refresh, and a gateway that then takes only the newest access
 // token. Each scenario's ordered log, what the fakes saw and what the harness
@@ -8,7 +8,7 @@
 // ACCEPTED.
 //
 // The named scenarios are the cases tests/e2e/auth-refresh.test.ts asserts.
-// The random rounds (FX_TLA_AUTH_ROUNDS, seeded by FX_TLA_AUTH_SEED, printed)
+// The random rounds (JUNKET_TLA_AUTH_ROUNDS, seeded by JUNKET_TLA_AUTH_SEED, printed)
 // mix process counts, delays, an outside rotation, and an issuer failure.
 // Controls: a log with a planted redundant refresh, one with a resend that no
 // 401 called for, an impossible record, and an empty log must not be
@@ -38,7 +38,7 @@ type Scenario = {
   name: string;
   procs: number;
   issuer?: IssuerOptions;
-  /** Whose login the processes share; the fx login when left out. */
+  /** Whose login the processes share; the junket login when left out. */
   provider?: SharedProvider;
   /** Sets the gateway's hold and runs the processes to their end. */
   drive: (world: SharedLoginWorld, setHold: (hold: Hold) => void, labels: string[]) => Promise<void>;
@@ -76,7 +76,7 @@ function together(name: string, procs: number, issuer?: IssuerOptions, answerDel
   };
 }
 
-/** One process whose token another fx replaces while its first request is out. */
+/** One process whose token another junket replaces while its first request is out. */
 function replaced(name: string, expiresInMs?: number, provider?: SharedProvider): Scenario {
   return {
     name,
@@ -169,8 +169,8 @@ const named: Scenario[] = [
 let issuerHold: (index: number) => Promise<void> = () => Promise.resolve();
 
 function randomRounds(): Scenario[] {
-  const rounds = Number(process.env.FX_TLA_AUTH_ROUNDS ?? "4");
-  const seed = Number(process.env.FX_TLA_AUTH_SEED ?? String(Date.now() % 2_147_483_647));
+  const rounds = Number(process.env.JUNKET_TLA_AUTH_ROUNDS ?? "4");
+  const seed = Number(process.env.JUNKET_TLA_AUTH_SEED ?? String(Date.now() % 2_147_483_647));
   console.log(`shared login driver: seed=${seed} rounds=${rounds}`);
   const random = seededRandom(seed);
   const scenarios: Scenario[] = [];
@@ -435,7 +435,7 @@ test("the cleanup after each test puts the real trace check and abandon hook bac
 
 for (const scenario of [...named, ...randomRounds()]) {
   test(
-    `${scenario.name}: real fx runs are behaviors of SharedLoginRefreshTrace`,
+    `${scenario.name}: real junket runs are behaviors of SharedLoginRefreshTrace`,
     async () => {
       const verdict = await drive(scenario);
       expect(verdict.verdict, JSON.stringify(verdict, null, 2)).toBe("ACCEPTED");

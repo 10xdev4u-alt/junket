@@ -7,7 +7,7 @@ import { createConfiguredProviderFixture } from "./fixtures/chat-completions";
 import { stdoutFrames } from "./render-lab/tape";
 
 // The shared tmux helper imports eval helpers; do not load repository dotenv files.
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewaySse, startFakeGateway, tmuxAvailable,
   turnSettled,
   hasEmptyComposer,
@@ -109,11 +109,11 @@ function setup(responses: (Response | ((body: string) => Response | Promise<Resp
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-full-detail-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0",
   };
   const cleanup = () => {
     gateway.stop();
@@ -251,7 +251,7 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  test.skipIf(!tmuxAvailable())("a turn fx was stopped in keeps its prompt's time and its calls after a resume", async () => {
+  test.skipIf(!tmuxAvailable())("a turn junket was stopped in keeps its prompt's time and its calls after a resume", async () => {
     let opened = false;
     const env = setup([
       shellStep("Checking the folder.", "run_1", "printf 'alpha\\nbeta\\n'", 120, 18, genId(4)),
@@ -280,7 +280,7 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  test.skipIf(!tmuxAvailable())("a failed model call fx sends again shows as retrying in the order it happened, with its details", async () => {
+  test.skipIf(!tmuxAvailable())("a failed model call junket sends again shows as retrying in the order it happened, with its details", async () => {
     const env = setup([rateLimited(), textReply("Recovered answer.", 90, 4, genId(7))]);
     let session: Session | undefined;
     try {
@@ -297,7 +297,7 @@ describe("Ctrl+O full detail", () => {
         [MODEL, "in 90", "out 4", "recovered on try 2", genId(7)],
         ["Turn ·"],
       ]);
-      // fx sent it again on its own, so the failure is no final error.
+      // junket sent it again on its own, so the failure is no final error.
       expect(rows.some((row) => row.includes("Error ·"))).toBe(false);
     } finally {
       await session?.kill();
@@ -305,7 +305,7 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  test.skipIf(!tmuxAvailable())("a blocked reply and a cut-off reply show as tries fx sent again, and only the call that answered recovered, live and after a resume", async () => {
+  test.skipIf(!tmuxAvailable())("a blocked reply and a cut-off reply show as tries junket sent again, and only the call that answered recovered, live and after a resume", async () => {
     const blocked = fakeGatewaySse([{ type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } }]);
     // Some text, then the stream ends without its finish.
     const cutOff = fakeGatewaySse([{ type: "text-delta", id: "answer_1", delta: "CUT_OFF_PART" }]);
@@ -341,7 +341,7 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  test.skipIf(!tmuxAvailable())("a failed call keeps its retry row after fx is killed with that retry on the wire", async () => {
+  test.skipIf(!tmuxAvailable())("a failed call keeps its retry row after junket is killed with that retry on the wire", async () => {
     let retrySent = false;
     const unavailable = new Response(JSON.stringify({ error: { message: "upstream busy" } }), {
       status: 503,
@@ -398,7 +398,7 @@ describe("Ctrl+O full detail", () => {
       await session.sendText("Wait, then stop");
       await session.waitForText("retrying in", TIMEOUT);
       await session.sendInterruptEscapePair(TIMEOUT);
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       const live = await fullDetail(session);
       expectInOrder(live, [["┃ Wait, then stop"], ["Error ·", "unavailable"], ["▪ Cancelled"]]);
@@ -424,9 +424,9 @@ describe("Ctrl+O full detail", () => {
       session = await start(shellQuote(binary), env.workspace, env.env);
       await session.sendText("Block me four times");
       await session.waitForText("press Esc and rephrase", TIMEOUT);
-      // At fx's question, one Esc ends the turn.
+      // At junket's question, one Esc ends the turn.
       await session.sendKeys("Escape");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       const live = await fullDetail(session);
       expectInOrder(live, [
@@ -453,7 +453,7 @@ describe("Ctrl+O full detail", () => {
     const env = setup([unavailable]);
     // A skill with an empty name: `/skills` skips it with a warning that
     // shows only in Ctrl+O.
-    const skill = join(env.workspace, ".fx", "skills", "broken-skill");
+    const skill = join(env.workspace, ".junket", "skills", "broken-skill");
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, "SKILL.md"), "---\nname: \"\"\n---\nbody\n");
     let session: Session | undefined;
@@ -462,7 +462,7 @@ describe("Ctrl+O full detail", () => {
       await session.sendText("Wait, then stop");
       await session.waitForText("retrying in", TIMEOUT);
       await session.sendInterruptEscapePair(TIMEOUT);
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       await session.sendText("/skills");
       await session.waitForText(/^skills\s/m, TIMEOUT);
@@ -505,9 +505,9 @@ describe("Ctrl+O full detail", () => {
     const tapePath = join(env.home, "detail.fxtape");
     let session: Session | undefined;
     try {
-      // With color the detail rows are gray, so fx writes their spaces too;
+      // With color the detail rows are gray, so junket writes their spaces too;
       // without it, a space at a row's end is never written on any build.
-      session = await start(shellQuote(binary), env.workspace, { ...env.env, NO_COLOR: undefined, FX_RECORD: tapePath });
+      session = await start(shellQuote(binary), env.workspace, { ...env.env, NO_COLOR: undefined, JUNKET_RECORD: tapePath });
       await ask(session, "Answer without an ID", "Answered without an ID.");
       // At 11 columns a detail row has 7 columns after its 4-column indent.
       // "gen ID " fills them, and "returned" is longer than any row, so the
@@ -521,7 +521,7 @@ describe("Ctrl+O full detail", () => {
       await session.sendText("/quit");
       expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
 
-      // The tape is whole only after fx exits. fx draws the row from its
+      // The tape is whole only after junket exits. junket draws the row from its
       // indent, with spaces or a move to column 5, and each time the byte
       // after "gen ID" starts an escape, not a space.
       const drawn = Buffer.concat(stdoutFrames(tapePath).map((frame) => frame.payload)).toString();

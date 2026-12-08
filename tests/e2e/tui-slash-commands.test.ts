@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, HAS_API_KEY } from "../evals/eval-helpers";
+import { JUNKET_BIN, HAS_API_KEY } from "../evals/eval-helpers";
 import { closeStatusPanel, lastTranscriptRow, panelSession, readPermissionsPanel, readStatusPanel, showsStatusPanel, waitForStatusPanel } from "./info-panel";
 import {
   FAKE_GATEWAY_MODEL,
@@ -72,12 +72,12 @@ async function launchNoKeyAndWait(record = false): Promise<{
     isolated: true,
     env: {
       HOME: home,
-      FX_SOUND: "0",
-      ...(record ? { FX_RECORD: join(root, "terminal.fxtape"), FX_DEBUG_RECORD_SILENT_BANNER: "1" } : {}),
+      JUNKET_SOUND: "0",
+      ...(record ? { JUNKET_RECORD: join(root, "terminal.fxtape"), JUNKET_DEBUG_RECORD_SILENT_BANNER: "1" } : {}),
       AI_GATEWAY_API_KEY: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_PERMISSION_MODE: undefined,
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_PERMISSION_MODE: undefined,
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       VERCEL_OIDC_TOKEN: undefined,
     },
   });
@@ -172,15 +172,15 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "status-compact-key",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: gateway!.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway!.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway!.baseUrl}/coding-agent/v1/models`,
-        FX_SOUND: "0",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_PERMISSION_MODE: "auto",
-        FX_RECORD: tapePath,
-        FX_RECORD_INPUT: "1",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway!.baseUrl}/coding-agent/v1/models`,
+        JUNKET_SOUND: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_RECORD: tapePath,
+        JUNKET_RECORD_INPUT: "1",
         VERCEL_OIDC_TOKEN: undefined,
         NO_COLOR: "1",
       },
@@ -267,7 +267,7 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
       expect(await session!.waitForSessionEnd(5_000)).toBe(true);
       session = null;
 
-      const replay = JSON.parse(execFileSync(FX_BIN, ["replay", tapePath, "--json"], {
+      const replay = JSON.parse(execFileSync(JUNKET_BIN, ["replay", tapePath, "--json"], {
         encoding: "utf8",
       }));
       expect(replay.frame_count).toBeGreaterThan(0);

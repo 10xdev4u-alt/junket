@@ -9,7 +9,7 @@
 # and whether the user's startup aliases and functions apply, and a
 # shell-routed command that cannot name its shell is held for incomplete
 # review evidence without a reviewer call. command-environment-today.cfg is
-# fx before it, whose packet named none of that and still said the evidence
+# junket before it, whose packet named none of that and still said the evidence
 # was complete (ReviewerSeesInterpreter). Each
 # command-environment-mutation-*.cfg plants one defect, and the rule it names
 # must catch it:
@@ -19,7 +19,7 @@
 #   unnamed-complete  an unnamed shell is sent as complete evidence     UnnamedShellNeverRuns
 #   review-set        routine user-profile commands are reviewed too    ReviewSetUnchanged
 #
-# CommandEnvironmentTrace.tla checks runs of the built fx binary against the
+# CommandEnvironmentTrace.tla checks runs of the built junket binary against the
 # model; tests/tla/drivers/tool_admission/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

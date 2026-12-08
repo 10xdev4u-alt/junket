@@ -1,6 +1,6 @@
 //! Features that ship dark: each one turns on only when the top level of the
 //! personal profile's `settings.json` sets `experimental.<name>` to true, so a
-//! project's `.fx.json` or a workspace override can't turn one on. No list,
+//! project's `.junket.json` or a workspace override can't turn one on. No list,
 //! schema, or completion names them.
 //!
 //! fx reads the profile once per process, the first time it asks, and a

@@ -40,13 +40,13 @@ fn settleCompactionWorkFailure(worker: *worker_runtime.WorkerRuntime, work: work
 const yielded_notice: types.SemanticNotice = .{
     .topic = "update",
     .tone = .neutral,
-    .body = "stopped between steps for the update; this turn goes on after fx restarts",
+    .body = "stopped between steps for the update; this turn goes on after junket restarts",
 };
 
 /// What the transcript says when a turn held for an upgrade's restart could
 /// not save its next request again after the restart was cancelled
 /// (`RequestRecovery.reopenAfterYield`).
-const reopen_failed_text = "The turn stopped because fx could not save its next request. Send a prompt to go on.";
+const reopen_failed_text = "The turn stopped because junket could not save its next request. Send a prompt to go on.";
 
 /// Whether `App` runs its agent on the main loop, without worker threads.
 pub fn cooperativeHost(comptime App: type) bool {
@@ -211,7 +211,7 @@ pub fn Runtime(comptime App: type) type {
 
         fn runWorkerLoop(app: *App, agent: *AppAgent) void {
             workerLoop(app, agent) catch |err| {
-                const body = formatErrorBody(std.heap.c_allocator, "fx hit an internal error", err) catch return;
+                const body = formatErrorBody(std.heap.c_allocator, "junket hit an internal error", err) catch return;
                 defer std.heap.c_allocator.free(body);
                 agent.worker.pushEvent(std.heap.c_allocator, .{ .error_text = .{
                     .topic = "",
@@ -378,7 +378,7 @@ test "formatErrorBody says why a turn stopped when its record could not be saved
     const body = try Runtime(DummyApp).formatErrorBody(alloc, "request failed", error.RecordNotSaved);
     defer alloc.free(body);
     try std.testing.expectEqualStrings(
-        "The turn stopped because fx could not save its next request. Send a prompt to go on.",
+        "The turn stopped because junket could not save its next request. Send a prompt to go on.",
         body,
     );
 }

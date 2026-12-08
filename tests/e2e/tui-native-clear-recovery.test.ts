@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { composerContains, FAKE_GATEWAY_MODEL, fakeGatewayFinalText, fakeShellRun, shellQuote, startFakeGateway, TmuxSession, tmuxAvailable } from "./tmux-helpers";
 
 const tmuxTest = test.skipIf(!tmuxAvailable());
@@ -50,17 +50,17 @@ tmuxTest("direct native-clear recovery resets the view and replays the held draf
   const old_marker = "PRE_NATIVE_CLEAR_MARKER_8213";
 
   session = await TmuxSession.create({
-    cmd: `sh -c ${shellQuote(`printf '${old_marker}\\n'; exec ${shellQuote(FX_BIN)}`)}`,
+    cmd: `sh -c ${shellQuote(`printf '${old_marker}\\n'; exec ${shellQuote(JUNKET_BIN)}`)}`,
     width: 100,
     height: 30,
     stderrPath: stderr_path,
     env: {
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_THEME: undefined,
+      JUNKET_THEME: undefined,
       TMUX: undefined,
-      FX_TRACE_LOG: trace_path,
-      FX_TRACE_SCOPES: "native_clear,frame_schedule",
+      JUNKET_TRACE_LOG: trace_path,
+      JUNKET_TRACE_SCOPES: "native_clear,frame_schedule",
     },
   });
   await session.waitForComposer(10_000);
@@ -76,13 +76,13 @@ tmuxTest("direct native-clear recovery resets the view and replays the held draf
   expect(readFileSync(stderr_path, "utf8")).toBe("");
 }, 30_000);
 
-tmuxTest("native-clear recovery after a tool call keeps fx running and the tool in full history", async () => {
+tmuxTest("native-clear recovery after a tool call keeps junket running and the tool in full history", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fx-native-clear-tool-"));
   temp_dirs.push(dir);
   const trace_path = join(dir, "trace.log");
   const stderr_path = join(dir, "stderr.log");
-  mkdirSync(join(dir, ".fx"), { recursive: true });
-  writeFileSync(join(dir, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+  mkdirSync(join(dir, ".junket"), { recursive: true });
+  writeFileSync(join(dir, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
   const gateway = startFakeGateway([
     fakeShellRun("native_clear_tool", "echo TOOL_BEFORE_CLEAR"),
     fakeGatewayFinalText("TOOL_TURN_DONE"),
@@ -97,14 +97,14 @@ tmuxTest("native-clear recovery after a tool call keeps fx running and the tool 
       HOME: dir,
       AI_GATEWAY_API_KEY: "fake-native-clear-tool-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_THEME: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_PERMISSION_MODE: "yolo",
+      JUNKET_THEME: undefined,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_PERMISSION_MODE: "yolo",
       TMUX: undefined,
-      FX_TRACE_LOG: trace_path,
-      FX_TRACE_SCOPES: "native_clear",
+      JUNKET_TRACE_LOG: trace_path,
+      JUNKET_TRACE_SCOPES: "native_clear",
     },
   });
   try {
@@ -142,17 +142,17 @@ tmuxTest("direct healthy screens retain an ordinary burst without resetting", as
   const old_marker = "PRE_NATIVE_MATCH_MARKER_4051";
 
   session = await TmuxSession.create({
-    cmd: `sh -c ${shellQuote(`printf '${old_marker}\\n'; exec ${shellQuote(FX_BIN)}`)}`,
+    cmd: `sh -c ${shellQuote(`printf '${old_marker}\\n'; exec ${shellQuote(JUNKET_BIN)}`)}`,
     width: 100,
     height: 30,
     stderrPath: stderr_path,
     env: {
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_THEME: undefined,
+      JUNKET_THEME: undefined,
       TMUX: undefined,
-      FX_TRACE_LOG: trace_path,
-      FX_TRACE_SCOPES: "native_clear",
+      JUNKET_TRACE_LOG: trace_path,
+      JUNKET_TRACE_SCOPES: "native_clear",
     },
   });
   await session.waitForComposer(10_000);
@@ -180,10 +180,10 @@ tmuxTest("native-clear replay settles a complete paste before the next key", asy
     env: {
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_THEME: undefined,
+      JUNKET_THEME: undefined,
       TMUX: undefined,
-      FX_TRACE_LOG: trace_path,
-      FX_TRACE_SCOPES: "native_clear,input",
+      JUNKET_TRACE_LOG: trace_path,
+      JUNKET_TRACE_SCOPES: "native_clear,input",
     },
   });
   await session.waitForComposer(10_000);
@@ -215,8 +215,8 @@ tmuxTest("tmux leaves native-clear probing disabled and preserves ordinary input
     env: {
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_TRACE_LOG: trace_path,
-      FX_TRACE_SCOPES: "native_clear",
+      JUNKET_TRACE_LOG: trace_path,
+      JUNKET_TRACE_SCOPES: "native_clear",
     },
   });
   await session.waitForComposer(10_000);
@@ -233,8 +233,8 @@ tmuxTest("typing inside the ctrl+o full transcript never starts the native-clear
   temp_dirs.push(dir);
   const trace_path = join(dir, "trace.log");
   const stderr_path = join(dir, "stderr.log");
-  mkdirSync(join(dir, ".fx"), { recursive: true });
-  writeFileSync(join(dir, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+  mkdirSync(join(dir, ".junket"), { recursive: true });
+  writeFileSync(join(dir, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
   const gateway = startFakeGateway([fakeGatewayFinalText("ctrl-o probe target")]);
 
   session = await TmuxSession.create({
@@ -245,13 +245,13 @@ tmuxTest("typing inside the ctrl+o full transcript never starts the native-clear
       HOME: dir,
       AI_GATEWAY_API_KEY: "fake-native-clear-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_THEME: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_THEME: undefined,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       TMUX: undefined,
-      FX_TRACE_LOG: trace_path,
-      FX_TRACE_SCOPES: "native_clear",
+      JUNKET_TRACE_LOG: trace_path,
+      JUNKET_TRACE_SCOPES: "native_clear",
     },
   });
   try {
@@ -292,7 +292,7 @@ tmuxTest("typing inside the ctrl+o full transcript never starts the native-clear
   }
 }, 30_000);
 
-tmuxTest("bracketed paste comes back after the terminal turns it off under fx", async () => {
+tmuxTest("bracketed paste comes back after the terminal turns it off under junket", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fx-paste-rearm-"));
   temp_dirs.push(dir);
   const home = join(dir, "home");
@@ -300,7 +300,7 @@ tmuxTest("bracketed paste comes back after the terminal turns it off under fx", 
   const capture_path = join(dir, "pane-output.bin");
   const paste_off = "\x1b[?2004l";
   const paste_on = "\x1b[?2004h";
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   writeFileSync(capture_path, "");
 
   session = await TmuxSession.create({
@@ -312,9 +312,9 @@ tmuxTest("bracketed paste comes back after the terminal turns it off under fx", 
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_THEME: undefined,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_THEME: undefined,
       TMUX: undefined,
     },
   });
@@ -322,7 +322,7 @@ tmuxTest("bracketed paste comes back after the terminal turns it off under fx", 
   session.startPaneOutputCapture(capture_path);
 
   // A terminal reset, or another program's restore, turns bracketed paste off
-  // and tells fx nothing. Without it, each line break in a paste presses Enter.
+  // and tells junket nothing. Without it, each line break in a paste presses Enter.
   const tty = session.run(
     ["display-message", "-t", session.name, "-p", "#{pane_tty}"],
     { encoding: "utf-8" },
@@ -330,7 +330,7 @@ tmuxTest("bracketed paste comes back after the terminal turns it off under fx", 
   writeFileSync(tty, paste_off);
   await session.waitForPane(() => readFileSync(capture_path, "latin1").includes(paste_off), 5_000);
 
-  // fx turns bracketed paste on again within one 30 second interval.
+  // junket turns bracketed paste on again within one 30 second interval.
   await session.waitForPane(() => {
     const bytes = readFileSync(capture_path, "latin1");
     const off = bytes.lastIndexOf(paste_off);

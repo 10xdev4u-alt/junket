@@ -15,7 +15,7 @@
 (*      so a login that changed after the check refuses the run.           *)
 (*   2. Destination, with no question (read-only REST). The team comes     *)
 (*      from the setting, the CLI, or the account default, and the project *)
-(*      from the setting or fx-sandbox. No team, a team that is not found, *)
+(*      from the setting or junket-sandbox. No team, a team that is not found, *)
 (*      a set project that is missing, or a failed REST call refuses.      *)
 (*      Nothing is written in any of these. A setup GET that fails for a   *)
 (*      temporary reason (no answer, 408, 429, or a 5xx) is sent again     *)
@@ -26,7 +26,7 @@
 (*   3. The consent record of the repository, for this destination. A      *)
 (*      record for another destination does not count.                     *)
 (* When 1 and 2 hold and the record is missing, fx asks the copy question, *)
-(* once per repository and destination. A yes makes fx-sandbox if it is   *)
+(* once per repository and destination. A yes makes junket-sandbox if it is   *)
 (* missing, writes the remote slot and the consent record, then runs. The  *)
 (* create POST is never sent again, because it may have made the project. A *)
 (* no, a dismissal, or no answer (timeout) sets the decline mark and       *)
@@ -66,7 +66,7 @@ CONSTANTS
     ConfiguredChoices, \* TRUE, FALSE, or both: the remote slot is set
     ValidChoices,      \* TRUE, FALSE, or both: ~/.fx/sandbox/config.json parses
     DestChoices,       \* TRUE, FALSE, or both: the destination resolves
-    SandboxChoices,    \* TRUE, FALSE, or both: fx-sandbox exists at the start
+    SandboxChoices,    \* TRUE, FALSE, or both: junket-sandbox exists at the start
     RecordChoices,     \* the consent record each repository starts with
     MaxAttempts,       \* how often the model may repeat one refused call
     MaxTurns,          \* user turns
@@ -112,7 +112,7 @@ VARIABLES
     configured,     \* the remote slot, config.remote, is present
     configValid,    \* ~/.fx/sandbox/config.json parses
     destOk,         \* the destination resolves: a team and a project
-    sandboxExists,  \* fx-sandbox exists
+    sandboxExists,  \* junket-sandbox exists
     rec,            \* repository -> its consent record
     st,             \* call -> status
     attempts,       \* call -> repeats used
@@ -197,7 +197,7 @@ Violations(c) ==
 \* A question for a call with no prompt channel.
 PromptChannelBad(c) == IF Channel(c) THEN {} ELSE {"prompt_without_channel"}
 
-\* A step that makes fx-sandbox is bad when the call that makes it has no yes.
+\* A step that makes junket-sandbox is bad when the call that makes it has no yes.
 CreateBad(c) == IF c \in consented THEN {} ELSE {"create_before_yes"}
 
 \* A step that writes a consent record is bad when the call that writes it has
@@ -307,7 +307,7 @@ DiscoverDone(c) ==
             /\ UNCHANGED <<prompts, bad, sandboxExists, priorDeclined>>
        ELSE /\ prompts' = prompts \cup {c}
             /\ SetSt(c, "ask")
-            \* The planted defect makes fx-sandbox here, before the question.
+            \* The planted defect makes junket-sandbox here, before the question.
             \* The marker comes from the state change, not from the defect.
             /\ sandboxExists' = IF Bug = "create_before_yes" THEN TRUE
                                  ELSE sandboxExists
@@ -376,7 +376,7 @@ DiscoverGiveUp(c) ==
                    getRetries, getAnswer, createSends>>
 
 \* The user says yes. The yes is the consent. The create step follows if
-\* fx-sandbox is missing, then the write.
+\* junket-sandbox is missing, then the write.
 ProjectAccept(c) ==
     /\ c \in prompts
     /\ st[c] = "ask"
@@ -416,7 +416,7 @@ FormDecline(c) ==
 
 Answer(c) == ProjectAccept(c) \/ FormDecline(c)
 
-\* The create step makes fx-sandbox. It runs only after a yes.
+\* The create step makes junket-sandbox. It runs only after a yes.
 CreateDone(c) ==
     /\ st[c] = "create"
     /\ sandboxExists' = TRUE
@@ -687,7 +687,7 @@ NoLocalFallback ==
 \* destination. Only a yes writes it.
 NoCopyWithoutConsent == "launch_without_consent" \notin bad
 
-\* fx-sandbox is made only after a yes.
+\* junket-sandbox is made only after a yes.
 NoVercelWriteBeforeYes == "create_before_yes" \notin bad
 
 \* The consent record is written only for a call that got a yes.

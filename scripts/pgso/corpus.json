@@ -1,11 +1,11 @@
 {
   "version": 1,
   "intentional_exclusions": {
-    "ci-shards.test.ts": "The suite validates the E2E shard planner rather than fx runtime behavior.",
+    "ci-shards.test.ts": "The suite validates the E2E shard planner rather than junket runtime behavior.",
     "context-limits-live.test.ts": "The suite requires a real model credential and live provider responses.",
     "notifications.test.ts": "Sound-related tests are prohibited on the production training host.",
-    "preloaded-libraries.test.ts": "The suite validates an E2E harness helper rather than fx runtime behavior.",
-    "tmux-helpers.test.ts": "The suite validates E2E harness helpers rather than fx runtime behavior.",
+    "preloaded-libraries.test.ts": "The suite validates an E2E harness helper rather than junket runtime behavior.",
+    "tmux-helpers.test.ts": "The suite validates E2E harness helpers rather than junket runtime behavior.",
     "tui-agent.test.ts": "The suite requires a real model credential and is not deterministic.",
     "tui-command-permissions.test.ts": "The file contains a sound scenario and cannot be run safely as a whole.",
     "tui-direct-write-audit.test.ts": "The suite validates a repository audit tool rather than the candidate runtime.",
@@ -18,7 +18,7 @@
   "defaults": {
     "cwd": "tests/e2e",
     "env_set": {
-      "FX_SOUND": "0"
+      "JUNKET_SOUND": "0"
     },
     "env_unset": [
       "AI_GATEWAY_API_KEY",
@@ -32,7 +32,7 @@
       "name": "direct-help",
       "argv": ["{binary}", "help"],
       "cwd": ".",
-      "env_set": {"FX_TEST_SKIP_ONBOARDING": "1"},
+      "env_set": {"JUNKET_TEST_SKIP_ONBOARDING": "1"},
       "profile_runs": 100,
       "timeout_seconds": 60,
       "requires_tmux": false
@@ -41,7 +41,7 @@
       "name": "direct-version",
       "argv": ["{binary}", "--version"],
       "cwd": ".",
-      "env_set": {"FX_TEST_SKIP_ONBOARDING": "1"},
+      "env_set": {"JUNKET_TEST_SKIP_ONBOARDING": "1"},
       "timeout_seconds": 60,
       "requires_tmux": false
     },
@@ -49,7 +49,7 @@
       "name": "direct-status",
       "argv": ["{binary}", "status", "--json"],
       "cwd": ".",
-      "env_set": {"FX_TEST_SKIP_ONBOARDING": "1"},
+      "env_set": {"JUNKET_TEST_SKIP_ONBOARDING": "1"},
       "profile_runs": 100,
       "timeout_seconds": 60,
       "requires_tmux": false
@@ -58,7 +58,7 @@
       "name": "direct-doctor",
       "argv": ["{binary}", "doctor", "--json"],
       "cwd": ".",
-      "env_set": {"FX_TEST_SKIP_ONBOARDING": "1"},
+      "env_set": {"JUNKET_TEST_SKIP_ONBOARDING": "1"},
       "timeout_seconds": 60,
       "requires_tmux": false,
       "expected_exit": 1
@@ -67,7 +67,7 @@
       "name": "direct-sessions",
       "argv": ["{binary}", "sessions", "--json"],
       "cwd": ".",
-      "env_set": {"FX_TEST_SKIP_ONBOARDING": "1"},
+      "env_set": {"JUNKET_TEST_SKIP_ONBOARDING": "1"},
       "profile_runs": 100,
       "timeout_seconds": 60,
       "requires_tmux": false

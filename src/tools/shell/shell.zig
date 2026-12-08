@@ -2621,7 +2621,7 @@ fn terminalEndedWithOwner(
         .tool = "shell",
         .code = tool_result_errors.terminal_ended_error_code,
         .session_id = session_id,
-        .message = "This terminal ended when the fx process that started it exited. It cannot be resumed. Start a new terminal with shell action run and tty true.",
+        .message = "This terminal ended when the junket process that started it exited. It cannot be resumed. Start a new terminal with shell action run and tty true.",
         .retryable = false,
     } }, .{}, &out.writer) catch return error.OutOfMemory;
     return .{ .failure = try out.toOwnedSlice() };
@@ -3378,7 +3378,7 @@ fn decodeFailureText(alloc: Allocator, ctx: tool_dispatch.DispatchContext, args:
 
 const remote_test_token = "fx-shell-token";
 const remote_rule_config = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"remote\"}]}";
-const remote_ready_config = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"remote\"}],\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"fx-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
+const remote_ready_config = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"remote\"}],\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"junket-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
 const remote_e5_text = sandbox_runner.login_missing_text;
 const remote_e6_text = sandbox_runner.login_expired_text;
 const remote_e7_text = sandbox_runner.no_channel_text;
@@ -3774,7 +3774,7 @@ test "placeRunStart refuses an unconsented repo without channel and allows isola
     try self_exe.requireInstalledForTest();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const isolated_ready_config = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"isolated\"}],\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"fx-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
+    const isolated_ready_config = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"isolated\"}],\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"junket-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
     const policy = try loadRemoteSetupPolicy(std.testing.allocator, tmp.dir, isolated_ready_config);
     defer policy.destroy();
     try primeRemoteLoginUser(policy);
@@ -3835,14 +3835,14 @@ test "remoteSetupRefusal reads live sandbox_team and sandbox_project settings an
 
     try tmp.dir.writeFile(io_mod.getIo(), .{
         .sub_path = "fxhome/settings.json",
-        .data = "{\"sandbox_team\":\"acme\",\"sandbox_project\":\"fx-sandbox\"}",
+        .data = "{\"sandbox_team\":\"acme\",\"sandbox_project\":\"junket-sandbox\"}",
     });
     try std.testing.expectEqual(@as(?[]const u8, null), try remoteSetupRefusal(ctx, arena, "zig build test", .remote));
 
     // Updating settings.json without reloading Policy takes effect on the next call.
     try tmp.dir.writeFile(io_mod.getIo(), .{
         .sub_path = "fxhome/settings.json",
-        .data = "{\"sandbox_team\":\"other-team\",\"sandbox_project\":\"fx-sandbox\"}",
+        .data = "{\"sandbox_team\":\"other-team\",\"sandbox_project\":\"junket-sandbox\"}",
     });
     const changed = (try remoteSetupRefusal(ctx, arena, "zig build test", .remote)) orelse return error.TestExpectedRefusal;
     try std.testing.expectEqualStrings(remote_e7_text, changed);
@@ -3856,7 +3856,7 @@ test "remoteSetupRefusal reads live sandbox_team and sandbox_project settings an
     try std.testing.expect(std.mem.find(u8, broken, "could not read settings") != null);
 }
 
-test "remoteSetupRefusal ignores malformed workspace .fx.json" {
+test "remoteSetupRefusal ignores malformed workspace .junket.json" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const policy = try loadRemoteSetupPolicy(std.testing.allocator, tmp.dir, remote_ready_config);
@@ -3867,12 +3867,12 @@ test "remoteSetupRefusal ignores malformed workspace .fx.json" {
     const arena = arena_state.allocator();
     try tmp.dir.createDirPath(io_mod.getIo(), "work");
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "work/.fx.json",
+        .sub_path = "work/.junket.json",
         .data = "{not valid json}",
     });
     try tmp.dir.writeFile(io_mod.getIo(), .{
         .sub_path = "fxhome/settings.json",
-        .data = "{\"sandbox_team\":\"acme\",\"sandbox_project\":\"fx-sandbox\"}",
+        .data = "{\"sandbox_team\":\"acme\",\"sandbox_project\":\"junket-sandbox\"}",
     });
     const root = try io_mod.dirRealpathAlloc(arena, tmp.dir, "work");
     const key = try sandbox_runner.repoKey(arena, "usr_1", root);
@@ -4542,7 +4542,7 @@ test "shell caps a wait over the action limit instead of refusing the call" {
     }
 }
 
-test "a run keeps the 30 s wait on fx acp and the longer wait elsewhere" {
+test "a run keeps the 30 s wait on junket acp and the longer wait elsewhere" {
     try std.testing.expectEqual(@as(u32, 30_000), runYieldTimeFor(.acp, 120_000));
     try std.testing.expectEqual(@as(u32, 20_000), runYieldTimeFor(.acp, 20_000));
     try std.testing.expectEqual(@as(u32, 0), runYieldTimeFor(.acp, 0));
@@ -5812,13 +5812,13 @@ const TtySteeringCancelTest = struct {
             .{ .iterate = true, .follow_symlinks = false },
         ) };
         defer root.close();
-        var fx_dir = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".fx");
+        var fx_dir = try io_mod.openOrCreateVerifiedPrivateDir(&root, ".junket");
         defer fx_dir.close();
         var sessions = try io_mod.openOrCreateVerifiedPrivateDir(&fx_dir, "sessions");
         defer sessions.close();
         var owner = try io_mod.openOrCreateVerifiedPrivateDir(&sessions, owner_session_id);
         defer owner.close();
-        const session_path = try std.Io.Dir.path.join(alloc, &.{ self.home, ".fx", "sessions", owner_session_id });
+        const session_path = try std.Io.Dir.path.join(alloc, &.{ self.home, ".junket", "sessions", owner_session_id });
         defer alloc.free(session_path);
         self.capability = try session_child_store.SessionChildCapability.initForTesting(
             alloc,
@@ -6504,7 +6504,7 @@ fn recordedShell(t: *TtySteeringCancelTest, session_id: []const u8) !RecordedShe
     const name = try t.alloc.print("record-{s}.json", .{session_id});
     defer t.alloc.free(name);
     const path = try std.Io.Dir.path.join(t.alloc, &.{
-        ".fx", "sessions", TtySteeringCancelTest.owner_session_id, "terminal", "state", name,
+        ".junket", "sessions", TtySteeringCancelTest.owner_session_id, "terminal", "state", name,
     });
     defer t.alloc.free(path);
     const bytes = try t.tmp.dir.readFileAlloc(std.testing.io, path, t.alloc, .limited(1024 * 1024));
@@ -6804,7 +6804,7 @@ test "shell run result carries a snapshot fallback notice once" {
 test "a reason line is the notice of a shell result, once" {
     const alloc = std.testing.allocator;
     if (try shell_snapshot.processOwner().takeResultNotice(alloc)) |pending| alloc.free(pending);
-    const line = "fx: ran on local because of your rule for echo*";
+    const line = "junket: ran on local because of your rule for echo*";
     const result = try attachSnapshotNotice(
         alloc,
         .{ .success = try alloc.dupe(u8, "{\"state\":\"completed\",\"output_delta\":\"hi\\n\"}") },
@@ -6820,8 +6820,8 @@ test "a reason line is the notice of a shell result, once" {
 test "a host timeout line is the notice of its result, once, after the reason line" {
     const alloc = std.testing.allocator;
     if (try shell_snapshot.processOwner().takeResultNotice(alloc)) |pending| alloc.free(pending);
-    const reason = "fx: ran on remote because of your rule for make*";
-    const timeout = "fx: timed out after 1000 ms";
+    const reason = "junket: ran on remote because of your rule for make*";
+    const timeout = "junket: timed out after 1000 ms";
     const result = try attachSnapshotNotice(
         alloc,
         .{ .success = try alloc.dupe(u8, "{\"state\":\"stopped\",\"error\":\"TimeoutExpired\",\"output_delta\":\"\"}") },
@@ -6836,12 +6836,12 @@ test "a host timeout line is the notice of its result, once, after the reason li
 
 test "joinedNotice keeps the present lines in order and gives nothing when none is present" {
     const alloc = std.testing.allocator;
-    const all = (try joinedNotice(alloc, &.{ "snapshot notice", "fx: ran on local because of your rule for echo*", "fx: timed out after 1000 ms" })).?;
+    const all = (try joinedNotice(alloc, &.{ "snapshot notice", "junket: ran on local because of your rule for echo*", "junket: timed out after 1000 ms" })).?;
     defer alloc.free(all);
-    try std.testing.expectEqualStrings("snapshot notice\nfx: ran on local because of your rule for echo*\nfx: timed out after 1000 ms", all);
-    const reason_only = (try joinedNotice(alloc, &.{ null, "fx: ran isolated because of your folder rule for /w", null })).?;
+    try std.testing.expectEqualStrings("snapshot notice\njunket: ran on local because of your rule for echo*\njunket: timed out after 1000 ms", all);
+    const reason_only = (try joinedNotice(alloc, &.{ null, "junket: ran isolated because of your folder rule for /w", null })).?;
     defer alloc.free(reason_only);
-    try std.testing.expectEqualStrings("fx: ran isolated because of your folder rule for /w", reason_only);
+    try std.testing.expectEqualStrings("junket: ran isolated because of your folder rule for /w", reason_only);
     try std.testing.expect((try joinedNotice(alloc, &.{ null, null, null })) == null);
 }
 
@@ -6850,7 +6850,7 @@ test "a pending process notice and a reason line share one notice, process first
     shell_snapshot.resetProcessOwnerForTest(timedOutSnapshotCapture);
     defer shell_snapshot.resetProcessOwnerForTest(shell_snapshot.real_capture_fn);
     try std.testing.expect((try shell_snapshot.processOwner().acquire("/bin/zsh", "/tmp", .{})) == .full_startup);
-    const line = "fx: ran on local because of your rule for echo*";
+    const line = "junket: ran on local because of your rule for echo*";
     const result = try attachSnapshotNotice(alloc, .{ .success = try alloc.dupe(u8, "{\"state\":\"completed\"}") }, line, null);
     defer result.deinit(alloc);
     const parsed = try std.json.parseFromSlice(std.json.Value, alloc, result.success, .{});
@@ -7114,7 +7114,7 @@ test "captured shell run exports the chat and the agent of its call, not the ses
     const cwd = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(cwd);
 
-    const command = "printf 'ids=%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_AGENT-unset}\"";
+    const command = "printf 'ids=%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\"";
     const env = try commandEnvironment(alloc, .{ .allocator = alloc }, .clean);
     defer switch (env) {
         .clean => |path| alloc.free(path),

@@ -44,7 +44,7 @@ function parseManifest(value: unknown): WeightEntry[] {
 
 // An entry with "parts" runs as that many units, <file>#<part>/<parts>, each
 // with an equal share of its weight. tests/e2e/ci-run-files.sh runs a unit with
-// FX_E2E_PART=<part>/<parts>, and tests/e2e/e2e-part.ts picks its tests.
+// JUNKET_E2E_PART=<part>/<parts>, and tests/e2e/e2e-part.ts picks its tests.
 export function shardUnits(entry: WeightEntry): Array<{ unit: string; weight: number }> {
   if (entry.parts === 1) return [{ unit: entry.file, weight: entry.weight }];
   const weight = Math.ceil(entry.weight / entry.parts);

@@ -1733,7 +1733,7 @@ fn expectSameFailure(expected: ?[]const u8, found: ?types.ModelFailureDiagnostic
 /// started by the user, continuing work `w1` under a mode it ran in.
 const fuzz_spawn_line = "{\"agent\":\"reviewer\",\"fingerprint\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"profile\":\"main\",\"report\":\"final\",\"by\":\"user\",\"purpose\":\"Review the diff\",\"replaces\":\"w1\",\"permission_mode\":\"auto\"}";
 
-test "every saved child line's data reads without a crash on fuzzed bytes, and what each decoder reads fx writes back the same" {
+test "every saved child line's data reads without a crash on fuzzed bytes, and what each decoder reads junket writes back the same" {
     try std.testing.fuzz({}, fuzzChildData, .{
         .corpus = &(@import("fuzz_seed").slices(.{
             "{\"failure\":\"start_failed: ReceiverRestarting\",\"report\":true,\"unrun\":2}",
@@ -2010,7 +2010,7 @@ test "forkCopy returns OutOfMemory instead of dropping failure when finish_data 
     try std.testing.expectError(error.OutOfMemory, forkCopy(fba.allocator(), entry));
 }
 
-test "a fork's copy keeps the failure its source's reports read, beside a field this fx cannot read" {
+test "a fork's copy keeps the failure its source's reports read, beside a field this junket cannot read" {
     // The fuzz target found it: forkCopy read the failure as part of all of
     // FinishData, so a field it could not read, such as an `unrun` past
     // usize, dropped the failure that `finishFailure` reads for a report.
@@ -2132,7 +2132,7 @@ test "a spawn line saves a work's admission and what it continues, and a folded 
     try std.testing.expect(admission.root_user_evidence_complete);
 }
 
-test "a spawn line fx writes with the user's words that are not UTF-8 folds back with the same words" {
+test "a spawn line junket writes with the user's words that are not UTF-8 folds back with the same words" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -2200,7 +2200,7 @@ test "a spawn line from before the admission was saved parses with the new field
     try std.testing.expect(child.last_admission == null);
 }
 
-test "a spawn line with a permission mode this fx does not know parses and folds with no admission" {
+test "a spawn line with a permission mode this junket does not know parses and folds with no admission" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -2268,7 +2268,7 @@ test "a spawn line that would not fit the session leaves out the root requests, 
     try std.testing.expect(whole.root_user_evidence_complete.?);
 }
 
-test "a spawn line with more root requests than fx admits folds with no admission" {
+test "a spawn line with more root requests than junket admits folds with no admission" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -2439,7 +2439,7 @@ fn leaveOut(alloc: Allocator, unread: *std.ArrayList(Unread), entry: session_ada
     var scratch = std.heap.ArenaAllocator.init(alloc);
     defer scratch.deinit();
     const name = try foldedName(scratch.allocator(), entry);
-    debug_trace.logf("subagent", "child left out child={s} agent={s} work_id={s} err={s}: its saved lines are not what fx writes", .{ entry.id, name orelse "", entry.work_id, @errorName(err) });
+    debug_trace.logf("subagent", "child left out child={s} agent={s} work_id={s} err={s}: its saved lines are not what junket writes", .{ entry.id, name orelse "", entry.work_id, @errorName(err) });
     try unread.ensureUnusedCapacity(alloc, 1);
     const id = try alloc.dupe(u8, entry.id);
     errdefer alloc.free(id);
@@ -3504,7 +3504,7 @@ fn fuzzFoldedChild(_: void, smith: *std.testing.Smith) !void {
     }
 }
 
-test "a parent's load of a child with fuzzed saved lines keeps the other child, and leaves out or lists that one as fx wrote it" {
+test "a parent's load of a child with fuzzed saved lines keeps the other child, and leaves out or lists that one as junket wrote it" {
     const fuzz_seed = @import("fuzz_seed");
     const fingerprint = text_utils.repeat("ab", 32);
     const spawn = "{\"agent\":\"reviewer\",\"fingerprint\":\"" ++ fingerprint ++ "\"}";
@@ -3557,7 +3557,7 @@ test "a parent's load of a child with fuzzed saved lines keeps the other child, 
     try std.testing.fuzz({}, fuzzFoldedChild, .{ .corpus = &(seeds ++ @import("fuzz_corpus").subagent_folded_child.*) });
 }
 
-test "the full spawn line of the folded child fuzz target is the line fx writes" {
+test "the full spawn line of the folded child fuzz target is the line junket writes" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -3571,7 +3571,7 @@ test "every saved input of the subagent_folded_child fuzz target starts with the
     try @import("fuzz_seed").expectSavedSlicesWithin(@import("fuzz_corpus").subagent_folded_child, fuzz_spawn_bytes);
 }
 
-test "a v2 parent's child whose saved lines fx can't read is left out alone, and named" {
+test "a v2 parent's child whose saved lines junket can't read is left out alone, and named" {
     const alloc = std.testing.allocator;
     const parent_id = "01J00000000000000000000000";
     const fingerprint = text_utils.repeat("ab", 32);
@@ -3808,7 +3808,7 @@ test "a wait for a registry change wakes on each save and each close" {
     }
 }
 
-test "a closed v2 child is gone for good, and an older fx still reads its log" {
+test "a closed v2 child is gone for good, and an older junket still reads its log" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -3992,7 +3992,7 @@ test "a folded child reads its spawn's agent and by, and its finish's by and cau
     }
 }
 
-test "a folded child keeps a saved purpose only when it is one line fx would write" {
+test "a folded child keeps a saved purpose only when it is one line junket would write" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -4133,7 +4133,7 @@ test "a child left out as unreadable does not count toward the registry's limit"
     try std.testing.expectError(error.StateTooLarge, registryFromChildren(alloc, "1786460757753-parent", more, &refused));
 }
 
-test "a spawn line saves what the profile set only when there is something to save, and reads it back only as fx wrote it" {
+test "a spawn line saves what the profile set only when there is something to save, and reads it back only as junket wrote it" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -4441,7 +4441,7 @@ test "FXC-2112: V2Children.closedName returns OutOfMemory on parse OOM and null 
     try std.testing.expectEqual(@as(?[]u8, null), try tp.children.closedName(std.testing.allocator, bad_id));
 }
 
-test "a closed child's name reads as the name it goes by, beside a field this fx cannot read" {
+test "a closed child's name reads as the name it goes by, beside a field this junket cannot read" {
     var tp: TestParent = undefined;
     try tp.init(std.testing.allocator);
     defer tp.deinit();

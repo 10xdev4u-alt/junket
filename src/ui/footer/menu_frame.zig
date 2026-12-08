@@ -447,10 +447,10 @@ test "menu frame shows the active tab and an empty list message" {
     spec.title = "skills";
     spec.active_tab = "codex";
     spec.empty_message = "no skills.";
-    spec.empty_hint = "add one to ~/.fx/skills or press tab.";
+    spec.empty_hint = "add one to ~/.junket/skills or press tab.";
     try expectPlainRow(spec, 0, 80, 6, "skills   < codex >");
     try expectPlainRow(spec, 2, 80, 6, "  no skills.");
-    try expectPlainRow(spec, 3, 80, 6, "  add one to ~/.fx/skills or press tab.");
+    try expectPlainRow(spec, 3, 80, 6, "  add one to ~/.junket/skills or press tab.");
     try expectPlainRow(spec, 4, 80, 6, "");
 }
 
@@ -480,7 +480,7 @@ test "menu frame shrinks the gap, then the flex column, then drops the last colu
 
 test "menu frame drops the last column before the flex column gets unreadable" {
     const rows = [_][]const []const u8{
-        &.{ "fx-dogfood-operator", "orchestrate continuous dogfood issue hunting", "workspace .fx" },
+        &.{ "fx-dogfood-operator", "orchestrate continuous dogfood issue hunting", "workspace .junket" },
         &.{ "/model", "choose what model and reasoning effort to use", "Model" },
     };
     const menu: TestMenu = .{ .rows = &rows };
@@ -496,15 +496,15 @@ test "menu frame drops the last column before the flex column gets unreadable" {
 }
 
 test "menu frame keeps the later columns when a middle column is empty for every item" {
-    const rows = [_][]const []const u8{&.{ "nodesc", "", "global .fx" }};
+    const rows = [_][]const []const u8{&.{ "nodesc", "", "global .junket" }};
     const menu: TestMenu = .{ .rows = &rows };
     var spec = menu.spec(3, 4);
     spec.flex_column = 1;
-    try expectPlainRow(spec, 2, 100, 6, "  nodesc      global .fx");
+    try expectPlainRow(spec, 2, 100, 6, "  nodesc      global .junket");
 }
 
 test "menu frame keeps the last column, clipped, when the flex column is empty and the row is narrow" {
-    const rows = [_][]const []const u8{&.{ "nodesc", "", "global .fx" }};
+    const rows = [_][]const []const u8{&.{ "nodesc", "", "global .junket" }};
     const menu: TestMenu = .{ .rows = &rows };
     var spec = menu.spec(3, 4);
     spec.flex_column = 1;
@@ -517,20 +517,20 @@ test "menu frame keeps the last column, clipped, when the flex column is empty a
 
 test "menu frame sizes a column by the text it draws, not the raw bytes" {
     const rows = [_][]const []const u8{
-        &.{ "multiline", "line one\nline two", "global .fx" },
-        &.{ "tabbed", "a\tb  \x1b[31mred", "global .fx" },
+        &.{ "multiline", "line one\nline two", "global .junket" },
+        &.{ "tabbed", "a\tb  \x1b[31mred", "global .junket" },
     };
     const menu: TestMenu = .{ .rows = &rows };
     var spec = menu.spec(3, 4);
     spec.flex_column = 1;
-    try expectPlainRow(spec, 2, 100, 6, "  multiline      line one line two      global .fx");
-    try expectPlainRow(spec, 3, 100, 6, "  tabbed         a b \\x1b[31mred        global .fx");
+    try expectPlainRow(spec, 2, 100, 6, "  multiline      line one line two      global .junket");
+    try expectPlainRow(spec, 3, 100, 6, "  tabbed         a b \\x1b[31mred        global .junket");
 }
 
 test "menu frame rows fit tiny widths and budgets" {
     const alloc = std.testing.allocator;
     const rows = [_][]const []const u8{
-        &.{ "日本語-skill", "", "global .fx" },
+        &.{ "日本語-skill", "", "global .junket" },
         &.{ "/help", "show slash commands", "general" },
     };
     const menu: TestMenu = .{ .rows = &rows };

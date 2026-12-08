@@ -972,7 +972,7 @@ fn ownerLoop(owner: *Owner) void {
     var engine_value: engine.Engine = undefined;
     const proxies = net_proxy.proxies();
     engine_value.init(io, gpa, .{ .context = owner, .prepare_tls = &tls_roots.prepareAnyClient, .allow = allowAll, .log = logStderr, .proxy = .{ .http = proxies.http, .https = proxies.https, .request = net_proxy.open }, .spawner = process_door.spawner }, .{
-        .client = .{ .info = .{ .name = "fx", .version = owner.client_version }, .capabilities = "{\"elicitation\":{\"form\":{},\"url\":{}}}" },
+        .client = .{ .info = .{ .name = "junket", .version = owner.client_version }, .capabilities = "{\"elicitation\":{\"form\":{},\"url\":{}}}" },
         .gate = mcp.core.engine.limitsFor(idle_control.idleMs()),
         .judge = dropped_tools.judge(&owner.gpa),
     }, &.{}) catch |err| {
@@ -2473,7 +2473,7 @@ test "a server stops when its last client leaves, and the owner returns" {
     try testing.expect(std.Io.Clock.awake.now(testing.io).toMilliseconds() - before <= 2_000);
 }
 
-test "a second owner on one fx home returns at once with the lock busy" {
+test "a second owner on one junket home returns at once with the lock busy" {
     const alloc = testing.allocator;
     const home = try shortHome(alloc);
     defer removeHome(alloc, home);

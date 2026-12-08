@@ -1,5 +1,5 @@
-# bash completion for fx. Load it with:
-#   eval "$(fx completion bash)"
+# bash completion for junket. Load it with:
+#   eval "$(junket completion bash)"
 # bash 3.2, the macOS default, loads nothing through source <(...).
 
 _fx_words() {
@@ -80,4 +80,4 @@ _fx() {
     return 0
 }
 
-complete -o default -F _fx fx
+complete -o default -F _fx junket

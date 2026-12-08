@@ -6,7 +6,7 @@ point it at a metered model provider that issues **short-lived** credentials
 instead of a static key. It removes every Vercel-operated surface, ships no
 analytics, and stays a single native binary.
 
-GUI is a later phase (see `ROADMAP.md`). Until then the fork ships fx's TUI,
+GUI is a later phase (see `ROADMAP.md`). Until then the fork ships junket's TUI,
 CLI, and ACP server unchanged.
 
 ## 1. Shape
@@ -16,7 +16,7 @@ CLI, and ACP server unchanged.
 │                                                                         │
 │  TUI  ·  CLI (ask/status/sessions)  ·  ACP server (stdio)               │
 │                    │                                                    │
-│             agent kernel (forked from fx, unchanged)                    │
+│             agent kernel (forked from fx, unchanged)                       │
 │             turn loop · tools · compaction · recovery · sessions        │
 │                    │                                                    │
 │          configured transport (Zig, HTTP + SSE)                         │
@@ -38,7 +38,7 @@ refresh (minutes apart). No daemon, no loopback port, no second runtime.
 
 ### 2.1 Credential seam — the only real code change
 
-fx already supports `"auth": {"type": "command", "command": [...]}`: it runs a
+Junket already supports `"auth": {"type": "command", "command": [...]}`: it runs a
 helper, decodes `{token, expires_at, headers}`, caches it process-wide with a
 generation, refreshes 60 s before expiry, and renews on a 401 replay
 (`src/core/auth/command_helper.zig:43-58`, `src/core/auth/command_auth.zig:16-40`,
@@ -106,13 +106,13 @@ does not need JS.
 | TUI, CLI, ACP server | **Keep** — the working UI until the GUI phase |
 | HTTP/SSE transport (`src/gateway/client.zig`) | **Keep** — it is the shared transport, not the Vercel gateway; `configured_transport.zig` imports it for `openBoundedPost`/failure classification |
 | Custom-provider path | **Keep** + one patch (§2.1) |
-| Vercel OIDC / `fx login` / AI Gateway default | **Remove** (see V1 for every locus) |
+| Vercel OIDC / `junket login` / AI Gateway default | **Remove** (see V1 for every locus) |
 | Usage dashboards (`ai-gateway.vercel.sh`, `api.vercel.com`) | **Remove** |
 | Vercel Sandbox runner (`src/core/runner/vercel/*`) | **Delete** — local harness |
 | `vercel_model_policy` / `vercel_protocol` / `vercel_failure_diagnostics` | **Delete** with the gateway route |
 | Token Pass | **Removed** |
-| `fx.sh` links / `/feedback` | **Remove** |
-| Update CDN `releases.fx.sh` | **Removed** — no self-update; the binary comes from a build |
+| `github.com/10xdev4u-alt/junket` links / `/feedback` | **Remove** |
+| Update CDN `releases.github.com/10xdev4u-alt/junket` | **Removed** — no self-update; the binary comes from a build |
 | `sdk/*.js` (Node/WASM SDK, xterm terminal) | **Delete from the fork** — not needed by a native harness |
 | Hedged: other fx-owned providers (codex, grok, google) | **Defer** — strip reachability first, prune later if desired |
 
@@ -139,7 +139,7 @@ The UI should say that in one sentence.
 ## 5. Deliberate non-goals
 
 - No cloud sandbox, no hosted sessions, no team billing.
-- No plugin marketplace; fx's mod/hook model stays as-is (documented trust
+- No plugin marketplace; junket's mod/hook model stays as-is (documented trust
   caveats: hooks and MCP servers run unsandboxed as the user).
 - No Electron, Tauri, Rust, or JS in the shipped path.
 - No telemetry SDK, ever — not even "anonymous".
@@ -154,4 +154,4 @@ The UI should say that in one sentence.
 | Whether the proxy accepts OpenAI `tools`/`tool_calls` verbatim | The whole agent loop depends on it | `maxToolRounds` in the bundle implies yes; verify with one request |
 | Whether the proxy requires app attestation | Could block a third-party client entirely | Sanctioned path or stop |
 | Model ids and context windows | Wrong values break compaction and tool use | `model_defaults` + explicit settings |
-| Toolchain | fx pins Zig **0.17.1**; this machine has 0.17.0 | Install 0.17.1 before Phase 0 |
+| Toolchain | junket pins Zig **0.17.1**; this machine has 0.17.0 | Install 0.17.1 before Phase 0 |

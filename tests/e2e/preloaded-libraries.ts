@@ -6,7 +6,7 @@ const PT_INTERP = 3;
 
 // Whether `binary` loads the libraries in LD_PRELOAD, for tests that inject a
 // fault that way. A static Linux binary has no ELF interpreter, so nothing acts
-// on LD_PRELOAD: the release builds link fx statically with musl, and there an
+// on LD_PRELOAD: the release builds link junket statically with musl, and there an
 // injected fault never happens. macOS binaries always load through dyld.
 export function loadsPreloadedLibraries(binary: string): boolean {
   return process.platform !== "linux" || elfHasInterpreter(binary);
@@ -39,7 +39,7 @@ export function elfHasInterpreter(path: string): boolean {
     }
     return false;
   } catch {
-    // A directory, a FIFO, or an offset past what a read takes: not an ELF64 file fx can read.
+    // A directory, a FIFO, or an offset past what a read takes: not an ELF64 file junket can read.
     return true;
   } finally {
     closeSync(fd);

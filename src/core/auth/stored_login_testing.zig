@@ -19,8 +19,8 @@ pub const StoredLoginHome = struct {
         errdefer self.map.deinit();
         self.home = try io_mod.dirRealpathAlloc(alloc, self.tmp.dir, "");
         errdefer alloc.free(self.home);
-        try self.tmp.dir.createDirPath(io_mod.getIo(), ".fx");
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.tmp.dir.createDirPath(io_mod.getIo(), ".junket");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         try self.map.put("HOME", self.home);
         io_mod.setEnvironMap(&self.map);
     }
@@ -33,7 +33,7 @@ pub const StoredLoginHome = struct {
             "\"access_token\":\"{s}\",\"refresh_token\":\"refresh\",\"expires_at_ms\":{d}," ++
             "\"scope\":\"openid offline_access\",\"token_type\":\"Bearer\",\"team_id\":\"{s}\"}}", .{ token, expires_at_ms, team });
         try self.tmp.dir.writeFile(io_mod.getIo(), .{
-            .sub_path = ".fx/auth.json",
+            .sub_path = ".junket/auth.json",
             .data = json,
             .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
         });

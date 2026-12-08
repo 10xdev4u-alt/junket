@@ -1,6 +1,6 @@
 //! The settings fx knows, like the kernel's sysctl table: every key it reads
 //! from the profile `settings.json`, a workspace override inside it, or a
-//! project `.fx.json`. Startup ignores keys missing from this list; `fx doctor`
+//! project `.junket.json`. Startup ignores keys missing from this list; `fx doctor`
 //! reports them.
 
 const std = @import("std");
@@ -12,9 +12,9 @@ pub const sandbox_project_key = "sandbox_project";
 
 pub const Where = enum {
     /// Profile `settings.json` and its workspace overrides. A project
-    /// `.fx.json` that sets it is ignored with a warning.
+    /// `.junket.json` that sets it is ignored with a warning.
     profile,
-    /// Also a repo-safe default in a project `.fx.json`.
+    /// Also a repo-safe default in a project `.junket.json`.
     project_safe,
     /// No longer used. Read only so it is ignored without being reported.
     retired,
@@ -166,7 +166,7 @@ pub const Key = struct {
 
 const sound_children = [_][]const u8{ "attention_required", "max", "turn_end" };
 const sound_child_descriptions = [_][]const u8{
-    "Play a sound when fx needs your attention",
+    "Play a sound when junket needs your attention",
     "Play extra interaction sounds when sound is on",
     "Play a sound when a turn finishes",
 };
@@ -178,16 +178,16 @@ const status_line_child_descriptions = [_][]const u8{
 };
 const experimental_children = [_][]const u8{ "hooks", "monitor", "sandbox_execution", "workspace_capture" };
 const experimental_child_descriptions = [_][]const u8{
-    "Run hooks from hook files; fx runs only hooks you trust",
+    "Run hooks from hook files; junket runs only hooks you trust",
     "Offer the monitor tool: the agent starts a command and its output arrives as messages",
-    "Run shell commands in a Vercel Sandbox as rules in ~/.fx/sandbox/config.json say",
+    "Run shell commands in a Vercel Sandbox as rules in ~/.junket/sandbox/config.json say",
     "Record the repository's state at each turn's start and end in the session, for evals",
 };
-const retired_description = "No longer used; fx ignores it";
+const retired_description = "No longer used; junket ignores it";
 
 pub const keys = [_]Key{
     .{ .name = "$schema", .where = .editor, .kind = .string, .top_level_only = true, .description = "The JSON Schema editors use to check this file" },
-    .{ .name = "additional_directories", .where = .profile, .kind = .strings, .workspace_only = true, .description = "Directories added to this workspace; manage them with fx workspace" },
+    .{ .name = "additional_directories", .where = .profile, .kind = .strings, .workspace_only = true, .description = "Directories added to this workspace; manage them with junket workspace" },
     .{ .name = "auto_compact_percent", .where = .profile, .kind = .integer, .extra = &.{ .minimum = 10, .maximum = 80 }, .description = "Start automatic compaction at this percentage of usable input capacity" },
     .{ .name = "auto_upgrade", .where = .retired, .kind = .any, .description = retired_description },
     .{ .name = "cache_warming", .where = .profile, .kind = .boolean, .description = "Keep a waiting Claude conversation's prompt cache alive for up to 30 minutes" },
@@ -195,14 +195,14 @@ pub const keys = [_]Key{
     .{ .name = "collapse_tool_calls", .where = .profile, .kind = .boolean, .description = "Show a summary for each group of tool calls" },
     .{ .name = "context", .where = .project_safe, .kind = .boolean, .description = "Load project instructions such as AGENTS.md" },
     .{ .name = "context_limits", .where = .profile, .kind = .object, .map = true, .description = "Context limits by name, in bytes or off, as --context-limit takes them" },
-    .{ .name = "credential_source", .where = .profile, .kind = .string, .extra = &.{ .values = &.{ "vercel_oidc_token", "ai_gateway_api_key", "fx_login", "stored_key", "chatgpt_subscription", "grok_subscription", "gemini_api_key", "google_subscription" } }, .description = "The saved credential fx uses; fx login sets it" },
-    .{ .name = "disabledMcpjsonServers", .where = .profile, .kind = .strings, .workspace_only = true, .description = "Project MCP servers rejected in this workspace; manage them with fx mcp approve and reject" },
+    .{ .name = "credential_source", .where = .profile, .kind = .string, .extra = &.{ .values = &.{ "vercel_oidc_token", "ai_gateway_api_key", "fx_login", "stored_key", "chatgpt_subscription", "grok_subscription", "gemini_api_key", "google_subscription" } }, .description = "The saved credential junket uses; junket login sets it" },
+    .{ .name = "disabledMcpjsonServers", .where = .profile, .kind = .strings, .workspace_only = true, .description = "Project MCP servers rejected in this workspace; manage them with junket mcp approve and reject" },
     .{ .name = "effort", .where = .profile, .kind = .string_or_null, .description = "Reasoning effort: auto or a name the model supports; null means auto" },
-    .{ .name = "enableAllProjectMcpServers", .where = .profile, .kind = .boolean, .workspace_only = true, .description = "Approve every server in this workspace's .mcp.json, also ones added later; set it with /trust, and keep one server off with fx mcp reject" },
-    .{ .name = "enabledMcpjsonServers", .where = .profile, .kind = .strings, .workspace_only = true, .description = "Project MCP servers approved in this workspace; manage them with fx mcp approve and reject" },
+    .{ .name = "enableAllProjectMcpServers", .where = .profile, .kind = .boolean, .workspace_only = true, .description = "Approve every server in this workspace's .mcp.json, also ones added later; set it with /trust, and keep one server off with junket mcp reject" },
+    .{ .name = "enabledMcpjsonServers", .where = .profile, .kind = .strings, .workspace_only = true, .description = "Project MCP servers approved in this workspace; manage them with junket mcp approve and reject" },
     .{ .name = "experimental", .where = .profile, .kind = .switches, .extra = &.{ .children = &experimental_children, .child_descriptions = &experimental_child_descriptions, .secret_children = &.{ "google", "mods" } }, .description = "Unfinished features, off by default" },
     .{ .name = "fast_mode", .where = .profile, .kind = .boolean, .description = "Use faster inference when the model supports it" },
-    .{ .name = "fast_mode_model_bound", .where = .profile, .kind = .boolean, .description = "Managed by fx alongside fast_mode" },
+    .{ .name = "fast_mode_model_bound", .where = .profile, .kind = .boolean, .description = "Managed by junket alongside fast_mode" },
     .{ .name = "first_call_tool_choice", .where = .profile, .kind = .string, .extra = &.{ .values = &.{ "auto", "none" } }, .description = "Tool choice for the first request of a turn" },
     .{ .name = "grok_model", .where = .profile, .kind = .string, .extra = &.{ .superseded_by = "models.grok" }, .description = "Older form of models.grok" },
     .{ .name = "input_appearance", .where = .retired, .kind = .any, .description = retired_description },
@@ -213,7 +213,7 @@ pub const keys = [_]Key{
     .{ .name = "model", .where = .profile, .kind = .string, .extra = &.{ .superseded_by = "models.gateway" }, .description = "Older form of models.gateway" },
     .{ .name = "models", .where = .profile, .kind = .string_map, .map = true, .description = "The saved model for each provider or connection, such as {\"codex\": \"<model id>\"}" },
     .{ .name = "permission", .where = .profile, .kind = .object, .map = true, .description = "Permission rules; manage them with /permissions" },
-    .{ .name = "permission_mode", .where = .profile, .kind = .string, .extra = &.{ .values = &.{ "ask", "auto", "full-access", "yolo" } }, .description = "How fx handles tool calls that need permission; yolo is an older name for full-access" },
+    .{ .name = "permission_mode", .where = .profile, .kind = .string, .extra = &.{ .values = &.{ "ask", "auto", "full-access", "yolo" } }, .description = "How junket handles tool calls that need permission; yolo is an older name for full-access" },
     .{ .name = "prompt_history", .where = .profile, .kind = .switches, .extra = &.{ .children = &.{"enabled"}, .child_descriptions = &.{"Save prompts and slash commands for input history"} }, .description = "Input history" },
     .{ .name = "provider", .where = .profile, .kind = .string, .description = "The service for model requests: google, codex, grok, or a name under providers" },
     .{ .name = "provider_order", .where = .project_safe, .kind = .strings, .extra = &.{ .max_items = 8 }, .description = "Preferred AI Gateway providers, in order" },
@@ -223,25 +223,25 @@ pub const keys = [_]Key{
     .{ .name = "rex_resume_rule", .where = .profile, .kind = .boolean, .description = "Add fx's resume command to Rex's config, so Rex reopens sessions after a restart" },
     .{ .name = "rex_session_rename", .where = .profile, .kind = .boolean, .description = "In a Rex tab, name the Rex session after the chat's title when Rex lets agents rename sessions" },
     .{ .name = "sandbox", .where = .retired, .kind = .any, .description = retired_description },
-    .{ .name = "sandbox_project", .where = .profile, .kind = .string, .text = .resource_name, .description = "Vercel project name the remote runner copies the repository into; unset uses fx-sandbox" },
+    .{ .name = "sandbox_project", .where = .profile, .kind = .string, .text = .resource_name, .description = "Vercel project name the remote runner copies the repository into; unset uses junket-sandbox" },
     .{ .name = "sandbox_team", .where = .profile, .kind = .string, .text = .resource_name, .description = "Vercel team slug the remote runner copies the repository into; unset uses the Vercel CLI's current team" },
     .{ .name = "session_titles", .where = .profile, .kind = .boolean, .description = "Name each session from its first prompt" },
-    .{ .name = "shortcuts", .where = .profile, .kind = .shortcuts, .map = true, .top_level_only = true, .description = "Personal key shortcuts: a key chord such as ctrl+1 or alt+m runs one fx command line, such as \"/fast\", or a saved model preset" },
+    .{ .name = "shortcuts", .where = .profile, .kind = .shortcuts, .map = true, .top_level_only = true, .description = "Personal key shortcuts: a key chord such as ctrl+1 or alt+m runs one junket command line, such as \"/fast\", or a saved model preset" },
     // Retired, but still read so that fx can explain the migration.
-    .{ .name = "skill_match_fuzzy", .where = .profile, .kind = .refused, .description = "No longer supported; fx refuses a file that sets it, so remove it" },
+    .{ .name = "skill_match_fuzzy", .where = .profile, .kind = .refused, .description = "No longer supported; junket refuses a file that sets it, so remove it" },
     .{ .name = "skill_symlink_authorities", .where = .profile, .kind = .strings, .description = "Absolute directories that symlinked skills may resolve into" },
     .{ .name = "slash_menu_categories", .where = .profile, .kind = .boolean, .description = "Show command categories and skill sources in slash menu results" },
     .{ .name = "sound", .where = .profile, .kind = .switches, .extra = &.{ .children = &sound_children, .child_descriptions = &sound_child_descriptions }, .description = "Sounds" },
     .{ .name = "startup_scrollback", .where = .retired, .kind = .any, .description = retired_description },
     .{ .name = "status_line", .where = .profile, .kind = .switches, .extra = &.{ .children = &status_line_children, .child_descriptions = &status_line_child_descriptions }, .description = "What the footer shows" },
-    .{ .name = "theme", .where = .profile, .kind = .string, .description = "off for the terminal's own colors, fx for fx's own (the default), light, dark, a theme fx ships (see /theme), or the name of a theme file in ~/.fx/themes or an enabled mod" },
+    .{ .name = "theme", .where = .profile, .kind = .string, .description = "off for the terminal's own colors, junket for fx's own (the default), light, dark, a theme junket ships (see /theme), or the name of a theme file in ~/.junket/themes or an enabled mod" },
     .{ .name = "tool_placement", .where = .profile, .kind = .string_map, .map = true, .extra = &.{ .values = &.{ "direct", "toolbox" } }, .description = "Where each built-in tool is offered: \"direct\" sends it with the tools, \"toolbox\" lists it in the toolbox menu" },
     .{ .name = "trusted", .where = .retired, .kind = .any, .description = retired_description },
     .{ .name = "ultrafast_mode", .where = .profile, .kind = .boolean, .description = "Request the higher-priced Ultrafast tier for an eligible AI Gateway model" },
     .{ .name = "update_channel", .where = .retired, .kind = .any, .description = retired_description },
     .{ .name = "web_fetch_worker_model", .where = .retired, .kind = .any, .description = retired_description },
     .{ .name = "workspaces", .where = .profile, .kind = .workspaces, .map = true, .top_level_only = true, .description = "Overrides for each workspace, by absolute path" },
-    .{ .name = "yolo_acknowledged", .where = .profile, .kind = .boolean, .description = "Managed by fx after you first confirm full-access mode" },
+    .{ .name = "yolo_acknowledged", .where = .profile, .kind = .boolean, .description = "Managed by junket after you first confirm full-access mode" },
 };
 
 const names = blk: {
@@ -257,7 +257,7 @@ pub fn find(name: []const u8) ?Key {
     return null;
 }
 
-/// True when a project `.fx.json` that sets `name` is ignored and the user
+/// True when a project `.junket.json` that sets `name` is ignored and the user
 /// should be told: a known setting that only the profile may set.
 pub fn ignoredInProject(name: []const u8) bool {
     const key = find(name) orelse return false;
@@ -532,7 +532,7 @@ test "sandbox names are profile settings that take a Vercel name" {
 
 test "a resource name is 1 to 100 bytes of letters, digits, dash, underscore, and dot" {
     try std.testing.expect(fitsText(.resource_name, "acme"));
-    try std.testing.expect(fitsText(.resource_name, "fx-sandbox"));
+    try std.testing.expect(fitsText(.resource_name, "junket-sandbox"));
     try std.testing.expect(fitsText(.resource_name, "Team.Name_2"));
     const longest = @as([100]u8, @splat('a'));
     try std.testing.expect(fitsText(.resource_name, &longest));

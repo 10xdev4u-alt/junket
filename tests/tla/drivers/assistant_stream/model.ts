@@ -2,7 +2,7 @@
 // tests/tla/assistant_stream/StreamTail.tla. The model is the reference: when a
 // rule here disagrees with it, change this file to match the model.
 //
-// Blank rows are not compared. The model's empty lines add no cells, and fx
+// Blank rows are not compared. The model's empty lines add no cells, and junket
 // draws paragraph breaks that the model does not have.
 //
 // A held line whose newline has come shows its final cells. The open line (no

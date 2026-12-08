@@ -1643,7 +1643,7 @@ test "a journal with a gap, a repeat, or a wrong turn is rejected" {
     for (cases) |bytes| try std.testing.expectError(error.OutOfOrderJournalEvent, fold(alloc, bytes));
 }
 
-test "a journal from a newer fx or with a malformed event is rejected" {
+test "a journal from a newer junket or with a malformed event is rejected" {
     const alloc = std.testing.allocator;
     try std.testing.expectError(
         error.UnsupportedJournalVersion,
@@ -2048,7 +2048,7 @@ test "a snapshot past the positions a JavaScript host can hold is refused" {
     _ = try parseSnapshot(edge);
 }
 
-test "a snapshot that is not one, or comes from a newer fx, is refused" {
+test "a snapshot that is not one, or comes from a newer junket, is refused" {
     const alloc = std.testing.allocator;
     try std.testing.expectError(error.InvalidJournal, parseSnapshot("FXCP"));
     try std.testing.expectError(error.InvalidJournal, parseSnapshot("FXSN"));
@@ -2171,7 +2171,7 @@ test "an event that names no image is version 1, byte for byte" {
     try std.testing.expect(std.mem.startsWith(u8, named.written(), "{\"v\":1,"));
 }
 
-test "a turn with context notes or a saved runtime context is a version 4 event an older fx reports as newer (D93, D94)" {
+test "a turn with context notes or a saved runtime context is a version 4 event an older junket reports as newer (D93, D94)" {
     const alloc = std.testing.allocator;
     const plain_turn = try testTurn(alloc, "prompt", "answer");
     defer types.freeHistoryTurn(alloc, plain_turn);

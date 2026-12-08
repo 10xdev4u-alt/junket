@@ -1,11 +1,11 @@
 #!/bin/sh
-# Model-check how fx reads a streamed Chat Completions reply on a configured
+# Model-check how junket reads a streamed Chat Completions reply on a configured
 # connection (src/gateway/chat_completions_protocol.zig) with TLC and require
 # each config's expected verdict.
 #
-# chat-stream.cfg is the design and must pass: fx fails a reply only when the
+# chat-stream.cfg is the design and must pass: junket fails a reply only when the
 # server left the language a healthy server speaks, and completes one only
-# when it did not. chat-stream-today.cfg is fx before the change, which failed
+# when it did not. chat-stream-today.cfg is junket before the change, which failed
 # benign replies (BenignNeverFails). Each chat-stream-old-*.cfg is one of its
 # rules alone, and the rule it names must catch it:
 #
@@ -23,7 +23,7 @@
 #   no-usage        a repeated choice without usage passes         TrailerCarriesUsage
 #   skip-tools      the finish reason need not match the calls     ToolsMatchReason
 #
-# ChatStreamTrace.tla checks replies of the built fx binary against the model;
+# ChatStreamTrace.tla checks replies of the built junket binary against the model;
 # tests/tla/drivers/chat_completions/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

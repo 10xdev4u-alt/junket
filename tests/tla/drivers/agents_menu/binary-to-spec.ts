@@ -1,8 +1,8 @@
-// Code to spec: runs the built fx through the agent list with seeded random
+// Code to spec: runs the built junket through the agent list with seeded random
 // steps and has TLC check every run against tests/tla/agents_menu/spec/
 // AgentsMenu.tla (TraceAgentsMenu.tla).
 //
-// Each run starts one fx with --instances N and, under the first instance,
+// Each run starts one junket with --instances N and, under the first instance,
 // subagents whose turns the fake gateway holds. Then it takes `--steps` steps,
 // each one the person or the environment could take from where the list
 // stands. With the list closed: open it (Ctrl+X, or Down on an empty

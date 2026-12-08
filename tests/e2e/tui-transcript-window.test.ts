@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { onlySessionId, sessionDir } from "./saved-sessions";
 
 // The shared tmux helper imports eval helpers; do not load repository dotenv files.
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewayFinalText, fakeGatewaySse, startDynamicFakeGateway, startFakeGateway, tmuxAvailable,
   turnSettled,
   hasEmptyComposer,
@@ -76,11 +76,11 @@ async function buildSession(cycles: number, replyBytes: number) {
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-transcript-window-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0",
   };
   const session = await TmuxSession.create({ cmd: shellQuote(binary), cwd: workspace, env, width: 200, height: 60, isolated: true });
   await session.waitForComposer(TIMEOUT);
@@ -214,7 +214,7 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
         // The search for cycle 1's start stops at the damage, so Ctrl+O
         // goes from cycle 2 to the log's first cycle.
         expect(walk.seen).toEqual([marker(3), marker(2), marker(0)]);
-        expect(walk.top).toContain("part of older history couldn't be read · fx doctor");
+        expect(walk.top).toContain("part of older history couldn't be read · junket doctor");
         expect(walk.top).not.toContain("couldn't load older history");
         // Reopened, Ctrl+O can show the page it built without reading the
         // log again; the damaged line is still there, so it still says so.
@@ -240,9 +240,9 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-window-resize-3compact-")));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
-      writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+      writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
         model: FAKE_GATEWAY_MODEL,
         startup_scrollback: false,
         auto_compact_percent: 10,
@@ -298,13 +298,13 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
         NO_COLOR: "1",
         AI_GATEWAY_API_KEY: "fake-transcript-window-resize-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_SOUND: "0",
       };
 
       const session = await TmuxSession.create({
@@ -393,11 +393,11 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-store-blocked-")));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true });
+      mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      // Block session store creation with a regular file at ~/.fx/sessions (also effective under CAP_DAC_OVERRIDE).
-      writeFileSync(join(home, ".fx", "sessions"), "store-blocked\n");
-      writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+      // Block session store creation with a regular file at ~/.junket/sessions (also effective under CAP_DAC_OVERRIDE).
+      writeFileSync(join(home, ".junket", "sessions"), "store-blocked\n");
+      writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
 
       let turnStep = 0;
       const gateway = startDynamicFakeGateway(
@@ -439,13 +439,13 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
           TERM: "xterm-256color",
           NO_COLOR: "1",
           AI_GATEWAY_API_KEY: "fake-store-blocked-key",
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "full-access",
-          FX_SOUND: "0",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "full-access",
+          JUNKET_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
         },
         width: 200,
         height: 55,
@@ -459,7 +459,7 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
           (pane) => pane.includes("STORE_BLOCKED_DONE") && hasEmptyComposer(pane) && turnSettled(pane),
           60_000,
         );
-        expect(readFileSync(join(home, ".fx", "sessions"), "utf8")).toBe("store-blocked\n");
+        expect(readFileSync(join(home, ".junket", "sessions"), "utf8")).toBe("store-blocked\n");
 
         // Open Ctrl+O and confirm all 40 command output lines appear without "full output unavailable".
         await session.sendHexBytes(["0f"]);
@@ -515,12 +515,12 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-ctrlo-once-")));
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(workspace, { recursive: true });
         if (storeBlocked) {
-          writeFileSync(join(home, ".fx", "sessions"), "store-blocked\n");
+          writeFileSync(join(home, ".junket", "sessions"), "store-blocked\n");
         }
-        writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
 
         const tag = storeBlocked ? "BLK" : "SAV";
         let step = 0;
@@ -596,13 +596,13 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
             TERM: "xterm-256color",
             NO_COLOR: "1",
             AI_GATEWAY_API_KEY: "fake-ctrlo-once-key",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_PERMISSION_MODE: "full-access",
-            FX_SOUND: "0",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_PERMISSION_MODE: "full-access",
+            JUNKET_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
           },
           width: 140,
           height: 45,

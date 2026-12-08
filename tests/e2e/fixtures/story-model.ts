@@ -1,6 +1,6 @@
 // A scripted model for transcript story tests. Each reply is chosen by how
 // many tool results the request already carries, so the script does not
-// depend on how many requests fx makes between steps. A subagent child's
+// depend on how many requests junket makes between steps. A subagent child's
 // first request is answered from its task instead.
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -185,9 +185,9 @@ export function createStoryRoot(settings: Record<string, unknown> = {}): StoryRo
   try {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(join(workspace, "desktop", "src"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", ...settings }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", ...settings }));
     writeFileSync(join(workspace, "desktop", "src", "main.ts"), MAIN_TS);
     writeFileSync(join(workspace, "desktop", "src", "window.ts"), WINDOW_TS);
     for (const [name, body] of Object.entries({

@@ -273,7 +273,7 @@ pub const escalate_after: u8 = 3;
 /// CrashLoopStops).
 pub const crash_loop_after: u8 = 3;
 /// The notice at the guard. Its "three" must stay true for `crash_loop_after`.
-pub const crash_loop_notice = "This turn crashed fx three times, so fx stopped it. Send a message to go on.";
+pub const crash_loop_notice = "This turn crashed junket three times, so junket stopped it. Send a message to go on.";
 comptime {
     if (crash_loop_after != 3) @compileError("crash_loop_notice says three crashes");
 }
@@ -324,7 +324,7 @@ pub const max_cause_text_bytes = 160;
 /// Default retry budget for `fx ask`: 5 minutes from the request's first
 /// failure (`tests/tla/recovery/Recovery.tla` BudgetEnds).
 pub const default_retry_budget_ms: u64 = 5 * 60 * 1_000;
-/// Shortest budget `FX_TEST_RECOVERY_RETRY_BUDGET_MS` may set.
+/// Shortest budget `JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS` may set.
 pub const min_test_retry_budget_ms: u64 = 100;
 
 /// Returns `default_retry_budget_ms`, or `value` when it is a whole number of
@@ -1615,7 +1615,7 @@ test "a sign-in that finishes during a resend sends again at once when the resen
     try testing.expect(fail(&other, .sign_in, 182_000).send == null);
 }
 
-test "a sign-in resend that fails on the way keeps the sign-in wait, so fx opens no second sign-in" {
+test "a sign-in resend that fails on the way keeps the sign-in wait, so junket opens no second sign-in" {
     for ([_]Failure.Kind{ .offline, .dropped, .unreadable, .server, .rate_limited, .refused }) |kind| {
         var state: State = .{};
         _ = startNew(&state, 0, false);
@@ -1651,7 +1651,7 @@ test "a sign-in resend that fails on the way keeps the sign-in wait, so fx opens
     try testing.expectEqual(Status.Kind.waiting, fail(&ordinary, .dropped, 1_000).status.?.kind);
 }
 
-test "an answer the module has no use for is one fx traces as dropped" {
+test "an answer the module has no use for is one junket traces as dropped" {
     var state: State = .{};
     _ = startNew(&state, 0, false);
     try testing.expect(!usesAnswer(&state, .user_continue));
@@ -1670,7 +1670,7 @@ test "an answer the module has no use for is one fx traces as dropped" {
     try testing.expect(!usesAnswer(&quota, .sign_in_closed));
 }
 
-test "the sign-in fx opened closing resends once and keeps the sign-in status" {
+test "the sign-in junket opened closing resends once and keeps the sign-in status" {
     var state: State = .{};
     _ = startNew(&state, 0, false);
     _ = fail(&state, .sign_in, 1_000);
@@ -1890,7 +1890,7 @@ test "a record waiting on the old day-old question resends at once" {
     try testing.expect(startsWith(plan.status.?.text.slice(), "Resuming the interrupted request (try "));
 }
 
-test "a record an older fx saved with byte 7 set resumes and sends" {
+test "a record an older junket saved with byte 7 set resumes and sends" {
     var state: State = .{};
     const record = resealed(startNew(&state, 0, false).save.?, 7, 2);
     state = .{};

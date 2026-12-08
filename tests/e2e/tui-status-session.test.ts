@@ -2,8 +2,8 @@
 // whether it is saved (D90 in tests/tla/session_manager/system-design.md),
 // and writes nothing to the transcript. Each scenario drives the real binary
 // in a terminal and reads every panel back from the recorded tape through
-// fx's own virtual terminal (vt_emulator), then checks what the panel claimed
-// against what fx did: the session folders on disk, the exit line, a later
+// junket's own virtual terminal (vt_emulator), then checks what the panel claimed
+// against what junket did: the session folders on disk, the exit line, a later
 // resume, and the wiring trace's record of each session opened.
 // tests/tla/drivers/session/ runs the same shell along the ShellSession model.
 import { expect, test } from "bun:test";
@@ -272,10 +272,10 @@ scenario("a short terminal shows the panel's first lines, and ↓ scrolls it a l
   expect(scrolled.length).toBeLessThan(24);
 });
 
-test("fx status runs outside any session and shows none", async () => {
+test("junket status runs outside any session and shows none", async () => {
   const profile = new Profile("cli-status");
   try {
-    const env = { HOME: profile.home, FX_SOUND: "0", AI_GATEWAY_API_KEY: "status-session-fixture" };
+    const env = { HOME: profile.home, JUNKET_SOUND: "0", AI_GATEWAY_API_KEY: "status-session-fixture" };
     const text = await runFx(["status"], { cwd: profile.workspace, env });
     expect(text.code).toBe(0);
     expect(text.stdout).toContain("[status] history_turns=0\n");

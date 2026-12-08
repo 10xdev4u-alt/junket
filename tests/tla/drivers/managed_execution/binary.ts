@@ -1,9 +1,9 @@
-// Runs the built fx along tests/tla/managed_execution/QuietWait.tla, code to
+// Runs the built junket along tests/tla/managed_execution/QuietWait.tla, code to
 // spec: seeded shell commands that print at chosen moments and then go quiet
 // or exit, and a fake model that waits on each with shell interact calls of
 // chosen yields. Every interact result becomes one observation: why the wait
 // ended (from its state and how long it took), whether it said running,
-// carried quiet_notice and output, whether fx emitted a quiet_crossing event,
+// carried quiet_notice and output, whether junket emitted a quiet_crossing event,
 // and whether quiet_ms had reached the limit. TLC then checks that QuietWait
 // has a behavior that gives every observation in order (QuietWaitTrace.tla).
 //
@@ -24,7 +24,7 @@ import { binary, targetHelpers, testEnvironment } from "../lib/context";
 import { TLA_ROOT, outDir, runTlc } from "../lib/tlc";
 
 // The model's clock for this driver: one tick is TickMs of the binary's
-// time, and the quiet limit FX_TEST_SHELL_QUIET_NOTICE_MS is Limit ticks.
+// time, and the quiet limit JUNKET_TEST_SHELL_QUIET_NOTICE_MS is Limit ticks.
 // An interact without input waits at least 5 seconds
 // (effective_interact_yield_time in src/tools/shell/shell.zig), so the
 // yields start there.
@@ -155,9 +155,9 @@ async function runOnce(index: number, plan: Plan, out: string): Promise<Observat
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const observations: Observation[] = [];
   const problems: string[] = [];
   let sent = 0;
@@ -210,13 +210,13 @@ async function runOnce(index: number, plan: Plan, out: string): Promise<Observat
       env: testEnvironment({
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-quiet-wait-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_TEST_SHELL_QUIET_NOTICE_MS: String(LimitMs),
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "shell",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_TEST_SHELL_QUIET_NOTICE_MS: String(LimitMs),
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "shell",
       }),
       stdout: "pipe",
       stderr: "pipe",
@@ -228,7 +228,7 @@ async function runOnce(index: number, plan: Plan, out: string): Promise<Observat
     ]);
     writeFileSync(join(out, `run-${index}.log`), `${plan.command}\n${JSON.stringify(plan.yields)}\n${stdout}\n[stderr]\n${stderr}\n`);
     if (problems.length > 0) fail(2, `run ${index}: ${problems.join("; ")}`);
-    if (exitCode !== 0) fail(2, `run ${index}: fx exited ${exitCode}: ${stderr}`);
+    if (exitCode !== 0) fail(2, `run ${index}: junket exited ${exitCode}: ${stderr}`);
     return observations;
   } finally {
     gateway.stop();

@@ -1,13 +1,13 @@
-// Runs the built fx binary along tests/tla/saved_turn/SavedTurn.tla and has TLC
+// Runs the built junket binary along tests/tla/saved_turn/SavedTurn.tla and has TLC
 // check every turn it observes (SavedTurnTrace.tla).
 //
-// Each scenario is one turn of fx against a local fake gateway that serves a
+// Each scenario is one turn of junket against a local fake gateway that serves a
 // script of replies: tool calls, an empty reply that stops for `other` (which
-// fx answers with its nudge), a blank reply after silent tool steps (which fx
+// junket answers with its nudge), a blank reply after silent tool steps (which junket
 // answers with "Summarize what you just did."), and a final answer. Some replies
-// switch the git branch of the workspace while fx handles them, as another
-// process would, so the runtime context changes between two steps and fx adds a
-// note at the next one. Then a second turn follows: `fx ask --resume`, or a
+// switch the git branch of the workspace while junket handles them, as another
+// process would, so the runtime context changes between two steps and junket adds a
+// note at the next one. Then a second turn follows: `junket ask --resume`, or a
 // second ACP prompt in the same session.
 //
 // The driver maps every request of the first turn, and the part of the second
@@ -16,19 +16,19 @@
 // actions. A request the model cannot send, or a next turn whose restored turn
 // is not what the model's Restore gives, is REJECTED.
 //
-// Every scenario is also replayed through the model of fx before the change
-// (Bug = "append_notes"). The scenarios where a note and fx's own prompt share a
+// Every scenario is also replayed through the model of junket before the change
+// (Bug = "append_notes"). The scenarios where a note and junket's own prompt share a
 // boundary tell the two models apart, so a run is a self-check of the model too:
 //   --self-check   the built binary, which must be ACCEPTED by the design in every
 //                  scenario, and REJECTED by the old model in the order-sensitive
 //                  ones
-//   --planted      a binary that has the bug (FX_TLA_BIN, such as one built before the
+//   --planted      a binary that has the bug (JUNKET_TLA_BIN, such as one built before the
 //                  change), which the design must REJECT in the order-sensitive
 //                  scenarios, where the old model ACCEPTS it
 //
 // Usage (from the repository root, after zig build):
 //   bun tests/tla/drivers/saved_turn/driver.ts --self-check
-//   FX_TLA_BIN=/path/to/older/fx bun tests/tla/drivers/saved_turn/driver.ts --planted
+//   JUNKET_TLA_BIN=/path/to/older/fx bun tests/tla/drivers/saved_turn/driver.ts --planted
 //
 // Exit codes: 0 every verdict as expected, 1 a verdict that is not, 2 a
 // toolchain, build, or harness failure.
@@ -43,7 +43,7 @@ type Scenario = {
   name: string;
   via: "ask" | "acp";
   replies: Reply[];
-  // A note and fx's own prompt share a boundary, so the order they join in matters.
+  // A note and junket's own prompt share a boundary, so the order they join in matters.
   orderSensitive: boolean;
 };
 type Observation = { name: string; sent: string[][]; next: string[]; evidence: Record<string, unknown> };
@@ -135,7 +135,7 @@ function promptOf(body: string): PromptMessage[] {
   return JSON.parse(body).prompt as PromptMessage[];
 }
 
-// The atom of a user message fx wrote or the user typed, without a carried note.
+// The atom of a user message junket wrote or the user typed, without a carried note.
 function userAtom(own: string): string {
   if (own.includes(NUDGE) || own.includes(SUMMARIZE)) return "K";
   throw new Error(`a user message the driver cannot map: ${JSON.stringify(own.slice(0, 120))}`);
@@ -181,9 +181,9 @@ function makeWorkspace(scratch: string, name: string): Workspace {
   const root = mkdtempSync(join(scratch, `${name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(join(workspace, "notes.txt"), "fixture\n");
   const init = Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: workspace });
   if (init.exitCode !== 0) throw new Error(`git init: ${init.stderr.toString()}`);
@@ -194,11 +194,11 @@ function environment(ws: Workspace, gateway: { baseUrl: string; chatUrl: string 
   return testEnvironment({
     HOME: ws.home,
     AI_GATEWAY_API_KEY: "fake-saved-turn-driver-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
   });
 }
 
@@ -221,7 +221,7 @@ async function runAsk(args: string[], ws: Workspace, env: Record<string, string>
   try {
     json = JSON.parse(stdout.trim());
   } catch {
-    // The evidence below says what fx printed.
+    // The evidence below says what junket printed.
   }
   return { exit, json, tail: `${stdout}\n${stderr}`.slice(-400) };
 }

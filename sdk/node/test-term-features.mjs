@@ -51,8 +51,8 @@ const runtime = await createFxTerminal({
   terminal: xtermAdapter(terminal),
   env: {
     AI_GATEWAY_API_KEY: "feature-key",
-    FX_TRACE_STDERR: "1",
-    FX_TRACE_SCOPES: "full_transcript,full_transcript_cache,frame_schedule",
+    JUNKET_TRACE_STDERR: "1",
+    JUNKET_TRACE_SCOPES: "full_transcript,full_transcript_cache,frame_schedule",
   },
   fetch,
   clipboard: { writeText(value) { clipboardWrites.push(value); } },
@@ -183,7 +183,7 @@ async function runUltrafastTerminal(scenario) {
     backend: "wasm",
     wasm: await readFile(wasmPath),
     terminal: adapter,
-    env: { AI_GATEWAY_API_KEY: "term-ultrafast-fake-key", FX_PROVIDER: "gateway", FX_MODEL: model, FX_ULTRAFAST: "1", FX_SOUND: "0", FX_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
+    env: { AI_GATEWAY_API_KEY: "term-ultrafast-fake-key", JUNKET_PROVIDER: "gateway", JUNKET_MODEL: model, JUNKET_ULTRAFAST: "1", JUNKET_SOUND: "0", JUNKET_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
     fetch,
   });
   const grid = () => {
@@ -273,7 +273,7 @@ function createFastSessionStore() {
     },
     commit(id, bytes, expectedRevision) {
       if (records.get(id)?.revision !== expectedRevision) {
-        throw Object.assign(new Error("session revision conflict"), { code: "FX_SESSION_REVISION_CONFLICT" });
+        throw Object.assign(new Error("session revision conflict"), { code: "JUNKET_SESSION_REVISION_CONFLICT" });
       }
       const revision = String(++nextRevision);
       records.set(id, { bytes: bytes.slice(), revision, updatedAtMs: nextRevision });
@@ -364,7 +364,7 @@ async function runFastTerminal(scenario, sessionStore = createFastSessionStore()
     wasm: await readFile(wasmPath),
     args,
     terminal: adapter,
-    env: { AI_GATEWAY_API_KEY: "term-fast-fake-key", FX_PROVIDER: "gateway", FX_SOUND: "0", FX_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
+    env: { AI_GATEWAY_API_KEY: "term-fast-fake-key", JUNKET_PROVIDER: "gateway", JUNKET_SOUND: "0", JUNKET_GATEWAY_CHAT_URL: "http://127.0.0.1:44888/v4/ai/language-model" },
     fetch,
     configStore: {
       get(id) { configReads.push(id); return id === "model" ? model : null; },

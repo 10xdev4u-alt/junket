@@ -4,7 +4,7 @@
 # TLC, and require each config's expected verdict.
 #
 # These model the code in src/core/runner/. The driver in
-# ../drivers/runner/ runs the built fx along them only with --next.
+# ../drivers/runner/ runs the built junket along them only with --next.
 #
 # runner-setup-one-call.cfg, runner-setup.cfg, runner-setup-sub.cfg and
 # remote-run.cfg are the design and must pass. The one-call config takes every

@@ -1506,7 +1506,7 @@ pub fn Runtime(comptime App: type) type {
                 debug_trace.logf("context", "message turn has no project instructions err={s}", .{@errorName(err)});
                 if (comptime !@hasDecl(App, "writeDomainNotice")) return;
                 var buffer: [256]u8 = undefined;
-                const body = std.mem.print(&buffer, "fx could not read the project instructions ({s}); this turn goes out without them. Check the workspace instruction files, then send a message to go on.", .{@errorName(err)}) catch "fx could not read the project instructions; this turn goes out without them. Check the workspace instruction files, then send a message to go on.";
+                const body = std.mem.print(&buffer, "junket could not read the project instructions ({s}); this turn goes out without them. Check the workspace instruction files, then send a message to go on.", .{@errorName(err)}) catch "junket could not read the project instructions; this turn goes out without them. Check the workspace instruction files, then send a message to go on.";
                 app.writeDomainNotice(.{ .topic = "context", .tone = .neutral, .body = body }, true) catch |write_err|
                     debug_trace.logf("context", "event=missing_instructions_notice_failed err={s}", .{@errorName(write_err)});
             };
@@ -4472,7 +4472,7 @@ test "subagent tool context uses immutable admission authority" {
     );
 }
 
-test "a command's fx mcp call of a subagent in a run main started asks on the subagent's own worker, never the run's turn, and reviews with main's sign-in when the run has none" {
+test "a command's junket mcp call of a subagent in a run main started asks on the subagent's own worker, never the run's turn, and reviews with main's sign-in when the run has none" {
     const alloc = std.testing.allocator;
     var app = try FakeApp.init(alloc);
     defer app.deinit();
@@ -4516,7 +4516,7 @@ test "a command's fx mcp call of a subagent in a run main started asks on the su
     try std.testing.expect(built.ctx.cancel_flag == null);
 }
 
-test "a command's fx mcp call of main reviews with main's sign-in and its account" {
+test "a command's junket mcp call of main reviews with main's sign-in and its account" {
     const alloc = std.testing.allocator;
     var app = try FakeApp.init(alloc);
     defer app.deinit();
@@ -4551,7 +4551,7 @@ test "a cancel during a child's expired Codex login refresh ends the child's run
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/" ++ profile_paths.chatgpt_auth_file_name,
+        .sub_path = ".junket/" ++ profile_paths.chatgpt_auth_file_name,
         .data = "{\"version\":1,\"access_token\":\"expired-access\",\"refresh_token\":\"saved-refresh\",\"expires_at_ms\":1,\"account_id\":\"acct_fixture\"}",
         .flags = .{ .permissions = std.Io.File.Permissions.fromMode(0o600) },
     });

@@ -56,7 +56,7 @@
 //!   {`question` (masked), `options`, a count}}; `pending_images` {`count`,
 //!   `images`: the first 3 as {`media_type`, `path` (masked)}};
 //!   `project_context` {`enabled`, `loaded`, `bytes`}; `fx_trace`, whether
-//!   `FX_TRACE` is on; `trace_log` (masked), the debug log path; `stream`
+//!   `JUNKET_TRACE` is on; `trace_log` (masked), the debug log path; `stream`
 //!   {`active`, `chunks`, `reads`, `lists`, `writes`, `edits`, `commands`,
 //!   `subagents`, `last_activity`}; `terminal` {`cols`, `rows`}; `metrics`
 //!   {`ansi_bytes`, `full_redraws`, `debounced_resizes`, `footer_updates`,
@@ -94,7 +94,7 @@
 //!   bounded ring dropped; then a `compaction_event` per retained event:
 //!   `at`, `sequence`, `event`, `turn_id`, `step_id`, `subagent_id`, `failed`,
 //!   `detail`, and `truncated`, whether the detail was cut when recorded.
-//!   These are recorded even when `FX_TRACE` is off. A `detail` holds
+//!   These are recorded even when `JUNKET_TRACE` is off. A `detail` holds
 //!   internal counters and names, and for a failed summary request the
 //!   provider's error text, which is masked when it is recorded, so the trace
 //!   does not mask it again.
@@ -191,7 +191,7 @@
 //!   `anonymous_fallback`}; `selected_model` {`model`, `image_input`,
 //!   `vision`, `file_input`, `tool_use`, `context_window`}; `events`. Then a
 //!   `model_catalog_event` per event: `at`, `sequence`, `event`, `failed`,
-//!   `detail`, `truncated`. Catalog events are recorded even when `FX_TRACE`
+//!   `detail`, `truncated`. Catalog events are recorded even when `JUNKET_TRACE`
 //!   is off.
 //!   The `model_catalog` record also has `kept_failures`, the failed events
 //!   kept apart from the ring, at most 32, which later events never push out
@@ -237,7 +237,7 @@
 //!   sign-in, `submit` when Enter found the credential current, or `retry`
 //!   when Enter started a new refresh). A `detail` holds only these names,
 //!   counts, and durations, never a token or an account. Sign-in events are
-//!   recorded even when `FX_TRACE` is off.
+//!   recorded even when `JUNKET_TRACE` is off.
 //! - `tool_calls`: `retained`, `outcomes` {`succeeded`, `rejected`,
 //!   `command_failed`, `tool_failed`, `runtime_failed`}, `total_ms`, `session`
 //!   {`calls`, `outcomes`, `total_ms`}, `complete`, `web_search_retained`,
@@ -295,7 +295,7 @@
 //!   command, file path, or tool arguments), `action_bytes`,
 //!   `action_omitted_bytes`, `rationale` (masked; the reviewer's, at most
 //!   1024 bytes), `rationale_bytes`, `rationale_omitted_bytes`. Reviews are
-//!   recorded even when `FX_TRACE` is off.
+//!   recorded even when `JUNKET_TRACE` is off.
 //! - `git`: the workspace's git state, read through safe git within 3
 //!   seconds in all. A crash report writes only {`status`: `skipped`, `reason`:
 //!   `crash_report`} and runs no git. `refused`, why fx won't run git here; or `error`:
@@ -345,7 +345,7 @@
 //!   `redemption`, `cancelled`, `refused`, `insecure_endpoint`,
 //!   `internal_endpoint`, or `metadata_not_json`), or what fx itself did
 //!   (`browser_timeout`, `signed_out`, `config_changed`, `store_unreadable`,
-//!   or `store_write_failed`). These are recorded even when `FX_TRACE` is
+//!   or `store_write_failed`). These are recorded even when `JUNKET_TRACE` is
 //!   off, and hold no text a server sent.
 //! - `shell`: how fx starts the agent's shell commands in the user's own
 //!   environment, and what the user's startup files change in them.
@@ -962,7 +962,7 @@ fn buildReport(app: anytype, fatal: ?anyerror) !BuiltTrace {
 }
 
 /// The trace log path a report names: only a path that a trace actually opened.
-/// A refused path is never reported, even when `FX_TRACE_LOG` names it.
+/// A refused path is never reported, even when `JUNKET_TRACE_LOG` names it.
 fn traceLogPath() ?[]const u8 {
     return debug_trace.activeLogPath();
 }
@@ -1104,7 +1104,7 @@ noinline fn writeCurrentState(r: *Records, app: anytype, crash_report: bool) !vo
             .bytes = context_bytes.len,
         });
     }
-    try r.boolean("fx_trace", envTruthy("FX_TRACE"));
+    try r.boolean("fx_trace", envTruthy("JUNKET_TRACE"));
     if (traceLogPath()) |path| try r.masked("trace_log", path);
     if (comptime agents.hasAgentField(App, "stream")) {
         const stream = &agent.stream;
@@ -1732,7 +1732,7 @@ fn textField(r: *Records, name: []const u8, object: std.json.ObjectMap, key: []c
 }
 
 /// The always-on compaction decisions and failures, so a shared trace
-/// explains what compaction did even when FX_TRACE was off.
+/// explains what compaction did even when JUNKET_TRACE was off.
 fn writeCompaction(r: *Records) !void {
     const events = try r.arena.alloc(diagnostics.CompactionEvent, diagnostics.compaction_ring_capacity);
     const count = diagnostics.snapshotCompactionEvents(events);
@@ -1804,7 +1804,7 @@ fn writeInterruptedTurn(r: *Records, history: []const types.HistoryTurn) !void {
 }
 
 /// The retained session title outcome, so a shared trace can explain why a
-/// session has no generated title even when FX_TRACE was off.
+/// session has no generated title even when JUNKET_TRACE was off.
 fn writeSessionTitle(r: *Records, app: anytype) !void {
     const App = @TypeOf(app.*);
     if (comptime !agents.hasAgentField(App, "session_persistence")) return;
@@ -2244,7 +2244,7 @@ fn writeModelCatalog(r: *Records, app: anytype) !void {
 }
 
 /// The always-on sign-in events and the failed ones kept apart from them, so
-/// a shared trace shows why a prompt waited for a sign-in without FX_TRACE.
+/// a shared trace shows why a prompt waited for a sign-in without JUNKET_TRACE.
 fn writeSignIn(r: *Records) !void {
     var events: [diagnostics.sign_in_ring_capacity]diagnostics.SignInEvent = undefined;
     const count = diagnostics.snapshotSignInEvents(&events);
@@ -2939,8 +2939,8 @@ fn writeSettingRecords(
             .origin = @tagName(entry.origin),
             .variable = maybeText(if (entry.origin == .env) entry.variable.? else null),
             .file = maybeText(switch (entry.origin) {
-                .project => ".fx.json",
-                .global, .workspace => profile_paths.displayText("~/.fx/settings.json"),
+                .project => ".junket.json",
+                .global, .workspace => profile_paths.displayText("~/.junket/settings.json"),
                 .env, .default => null,
             }),
             .workspace = maybeText(if (entry.origin == .workspace) workspace_root else null),
@@ -3019,7 +3019,7 @@ fn writeRuntimeContext(r: *Records, app: anytype, crash_report: bool) !void {
 }
 
 /// The `mcp_sign_ins` record and its events: how this process's MCP sign-ins
-/// ended, from a ring that is kept whether or not `FX_TRACE` is on.
+/// ended, from a ring that is kept whether or not `JUNKET_TRACE` is on.
 fn writeMcpSignIns(r: *Records, app: anytype) !void {
     if (comptime !@hasDecl(@TypeOf(app.*), "mcpHostSignInEvents")) return;
     const snap = try app.mcpHostSignInEvents(r.arena);
@@ -3669,7 +3669,7 @@ pub const SavedCrashReport = struct {
     synced: bool,
 };
 
-/// Saves the crash report to `~/.fx/diagnostics/last-crash.jsonl`. The file holds
+/// Saves the crash report to `~/.junket/diagnostics/last-crash.jsonl`. The file holds
 /// the same private data as a `/trace` report, and fx overwrites it on each crash.
 /// A failed write is logged to the debug trace and returned as its error, so the
 /// caller can tell the person. A report too long for `/trace` to read is cut
@@ -4167,7 +4167,7 @@ test "network call record leaves out the generation, served-by, and effort when 
     try expectAbsent(record, "effort");
 }
 
-test "fatal error record names the error and the words fx shows" {
+test "fatal error record names the error and the words junket shows" {
     const w = try TestWriter.create();
     defer w.destroy();
     try writeFatalError(&w.records, error.InvalidTranscriptTransition);
@@ -4413,14 +4413,14 @@ test "trace crash save counts a report the disk did not sync as saved" {
     try std.testing.expectEqualStrings("report\n", bytes);
 }
 
-test "trace crash save names the fx folder when it is a link" {
+test "trace crash save names the junket folder when it is a link" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "elsewhere");
-    try tmp.dir.symLink(std.testing.io, "elsewhere", ".fx", .{});
+    try tmp.dir.symLink(std.testing.io, "elsewhere", ".junket", .{});
     var parent = io_mod.VerifiedDir{ .dir = try tmp.dir.openDir(io_mod.getIo(), ".", .{ .iterate = true, .follow_symlinks = false }) };
     defer parent.close();
-    try std.testing.expectError(error.CrashRootUnsafe, openCrashFolder(&parent, ".fx", error.CrashRootUnsafe));
+    try std.testing.expectError(error.CrashRootUnsafe, openCrashFolder(&parent, ".junket", error.CrashRootUnsafe));
 }
 
 test "trace crash save names the report file when it is a link" {
@@ -5775,7 +5775,7 @@ test "trace auth state keeps missing and loaded status text" {
     try writeAuthState(&loaded.records, &app);
     try loaded.records.end();
     try std.testing.expectEqualStrings(
-        "{\"type\":\"current_state\",\"auth\":{\"source\":\"fx login\",\"refreshable\":true,\"gateway_team\":\"unset\"}}\n",
+        "{\"type\":\"current_state\",\"auth\":{\"source\":\"junket login\",\"refreshable\":true,\"gateway_team\":\"unset\"}}\n",
         loaded.out.written(),
     );
 }
@@ -6489,7 +6489,7 @@ test "trace successful tool calls keep only a short result preview" {
     var call: diagnostics.ToolCallMetric = .{ .started_at_ms = 3000, .duration_ms = 1, .outcome = .succeeded };
     call.setName("read_file");
     call.setArgs("{\"path\":\"README.md\"}");
-    call.setResult("<path>README.md</path>\n<content>\n# fx\n\nlong body line\n</content>");
+    call.setResult("<path>README.md</path>\n<content>\n# junket\n\nlong body line\n</content>");
     diagnostics.recordToolCall(call);
     var long: diagnostics.ToolCallMetric = .{ .started_at_ms = 3001, .duration_ms = 1, .outcome = .succeeded };
     long.setName("shell");
@@ -6502,7 +6502,7 @@ test "trace successful tool calls keep only a short result preview" {
     var trace = try w.trace();
     defer trace.deinit();
     const record = try trace.nth("tool_call", 0);
-    try std.testing.expectEqualStrings("# fx", try testString(record, "result_preview"));
+    try std.testing.expectEqualStrings("# junket", try testString(record, "result_preview"));
     try expectNotIn(w.out.written(), "<path>README.md</path>");
     try expectNotIn(w.out.written(), "long body line");
     const long_record = try trace.nth("tool_call", 1);
@@ -6978,7 +6978,7 @@ test "trace problems list the newest kept failures the windows no longer hold" {
     }
 }
 
-test "trace problems list replies cut off at their output limit and what fx did next" {
+test "trace problems list replies cut off at their output limit and what junket did next" {
     diagnostics.resetForTest();
     defer diagnostics.resetForTest();
     // A cut reply's network call succeeded, so it is no network problem.
@@ -7959,7 +7959,7 @@ test "a review record lists each send to the reviewer" {
     try expectAbsent(plain, "attempts_omitted");
 }
 
-test "trace git record says when fx won't run git or the folder is not a repository" {
+test "trace git record says when junket won't run git or the folder is not a repository" {
     const w = try TestWriter.create();
     defer w.destroy();
     try writeGitParts(&w.records, .{ .refused = .git_too_old });
@@ -8079,9 +8079,9 @@ test "trace settings records keep each origin, mask values, and list unknown key
         .{ .key = "collapse_tool_calls", .value = .{ .bool = false }, .origin = .global },
         .{ .key = "auto_compact_percent", .value = .{ .integer = 50 }, .origin = .workspace },
         .{ .key = "max_agent_steps", .value = .{ .integer = 40 }, .origin = .project },
-        .{ .key = "review_model", .value = .{ .string = "token=" ++ secret }, .origin = .env, .variable = "FX_REVIEW_MODEL" },
+        .{ .key = "review_model", .value = .{ .string = "token=" ++ secret }, .origin = .env, .variable = "JUNKET_REVIEW_MODEL" },
     };
-    const unknown = [_]output_contracts.ConfigUnknownSetting{.{ .key = .{ .name = "colour", .parent = "statusLine", .known = &.{} }, .file = "~/.fx/settings.json" }};
+    const unknown = [_]output_contracts.ConfigUnknownSetting{.{ .key = .{ .name = "colour", .parent = "statusLine", .known = &.{} }, .file = "~/.junket/settings.json" }};
     const w = try TestWriter.create();
     defer w.destroy();
     try writeSettingRecords(&w.records, &entries, &unknown, workspace);
@@ -8099,7 +8099,7 @@ test "trace settings records keep each origin, mask values, and list unknown key
     try std.testing.expectEqualStrings("collapse_tool_calls", try testString(global, "key"));
     try std.testing.expectEqualStrings("false", try testString(global, "value"));
     try std.testing.expectEqualStrings("global", try testString(global, "origin"));
-    try std.testing.expectEqualStrings(profile_paths.displayText("~/.fx/settings.json"), try testString(global, "file"));
+    try std.testing.expectEqualStrings(profile_paths.displayText("~/.junket/settings.json"), try testString(global, "file"));
     try expectAbsent(global, "variable");
     try expectAbsent(global, "workspace");
     const override = try trace.nth("setting", 1);
@@ -8108,16 +8108,16 @@ test "trace settings records keep each origin, mask values, and list unknown key
     try std.testing.expectEqualStrings(workspace, try testString(override, "workspace"));
     const project = try trace.nth("setting", 2);
     try std.testing.expectEqualStrings("project", try testString(project, "origin"));
-    try std.testing.expectEqualStrings(".fx.json", try testString(project, "file"));
+    try std.testing.expectEqualStrings(".junket.json", try testString(project, "file"));
     const env = try trace.nth("setting", 3);
     try std.testing.expectEqualStrings("env", try testString(env, "origin"));
-    try std.testing.expectEqualStrings("FX_REVIEW_MODEL", try testString(env, "variable"));
+    try std.testing.expectEqualStrings("JUNKET_REVIEW_MODEL", try testString(env, "variable"));
     try expectAbsent(env, "file");
     try expectStartsWith(try testString(env, "value"), "token=");
 
     const key = try trace.one("unknown_setting");
     try std.testing.expectEqualStrings("statusLine.colour", try testString(key, "key"));
-    try std.testing.expectEqualStrings("~/.fx/settings.json", try testString(key, "file"));
+    try std.testing.expectEqualStrings("~/.junket/settings.json", try testString(key, "file"));
 }
 
 test "trace settings records count what is set and cap the list" {
@@ -8144,9 +8144,9 @@ test "trace settings records count what is set and cap the list" {
 test "trace settings record names a settings file it can't parse" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, "home/.fx");
+    try tmp.dir.createDirPath(std.testing.io, "home/.junket");
     try tmp.dir.createDirPath(std.testing.io, "workspace");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "home/.fx/settings.json", .data = "{ not json" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "home/.junket/settings.json", .data = "{ not json" });
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home);
     const workspace = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "workspace");
@@ -8168,7 +8168,7 @@ test "trace settings record names a settings file it can't parse" {
 
 test "trace skills records list each skill with its source and each load problem" {
     const skills = [_]skill_runtime.Skill{
-        .{ .name = "review", .description = "", .path = "/Users/example/.fx/skills/review/SKILL.md", .source = .global_fx },
+        .{ .name = "review", .description = "", .path = "/Users/example/.junket/skills/review/SKILL.md", .source = .global_fx },
         .{ .name = "probe\nskill", .description = "", .path = "/Users/example/w/.agents/skills/probe/SKILL.md", .source = .workspace_agents },
     };
     const problems = [_]skill_runtime.SkillDiagnostic{
@@ -8241,7 +8241,7 @@ fn checkReviewAndSetupRecords(input: []const u8) !void {
     defer w.destroy();
     try writeAutoReviews(&w.records);
     try writeGitParts(&w.records, .{ .in_git_repo = true, .branch = @constCast(input), .status = @constCast(input), .log = @constCast(input) });
-    const entries = [_]settings_entries.Entry{.{ .key = input, .value = .{ .string = input }, .origin = .env, .variable = "FX_MODEL" }};
+    const entries = [_]settings_entries.Entry{.{ .key = input, .value = .{ .string = input }, .origin = .env, .variable = "JUNKET_MODEL" }};
     try writeSettingRecords(&w.records, &entries, &.{}, input);
     const skills = [_]skill_runtime.Skill{.{ .name = input, .description = "", .path = input, .source = .workspace_agents }};
     const problems = [_]skill_runtime.SkillDiagnostic{.{ .path = input, .source = .workspace_agents, .scope = .candidate, .cause = .unreadable }};
@@ -8816,7 +8816,7 @@ test "crash-mode git record is skipped and runs no git" {
     try expectAbsent(git, "error");
 }
 
-test "trace log path for a report never falls back to a refused FX_TRACE_LOG" {
+test "trace log path for a report never falls back to a refused JUNKET_TRACE_LOG" {
     const alloc = std.testing.allocator;
     io_mod.resetEnvironForTest();
     defer io_mod.resetEnvironForTest();
@@ -8838,7 +8838,7 @@ test "trace log path for a report never falls back to a refused FX_TRACE_LOG" {
 
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
-    try env.put("FX_TRACE_LOG", fifo);
+    try env.put("JUNKET_TRACE_LOG", fifo);
     io_mod.setEnvironMap(&env);
 
     // Configuring refuses the FIFO without blocking, so no file sink is active.
@@ -9093,7 +9093,7 @@ test "golden byte-exact JSONL for trace_report record emitters" {
             "{{\"type\":\"git\",\"repository\":true,\"branch\":\"main\",\"status\":[\" M a.zig\",\"?? b.zig\"],\"commits\":[\"abc1234 init\"],\"staged\":[\"1\\t0\\ta.zig\"],\"unstaged\":[\"2\\t1\\ta.zig\"]}}\n" ++
             "{{\"type\":\"git\",\"error\":\"timeout\",\"timeout_ms\":3000,\"signal\":9,\"unfinished\":{{\"status\":\"timeout\"}},\"repository\":false}}\n" ++
             "{{\"type\":\"skills\",\"found\":1,\"load_problems\":1}}\n" ++
-            "{{\"type\":\"skill\",\"name\":\"alpha\",\"source\":\"global ~/.fx/skills\"}}\n" ++
+            "{{\"type\":\"skill\",\"name\":\"alpha\",\"source\":\"global ~/.junket/skills\"}}\n" ++
             "{{\"type\":\"skill_problem\",\"scope\":\"candidate\",\"path\":\"/tmp/bad/SKILL.md\",\"source\":\"workspace .agents/skills\",\"cause\":\"invalid_metadata\",\"metadata\":\"missing_name\"}}\n" ++
             "{{\"type\":\"subagents\",\"open\":1,\"turns_retained\":1,\"turns_total\":1,\"registry\":{{\"status\":\"skipped\",\"reason\":\"crash_report\"}}}}\n" ++
             "{{\"type\":\"subagent\",\"open\":true,\"name\":\"worker-1\",\"session_id\":\"sess-1\",\"profile\":\"agent\",\"state\":\"idle\",\"activity\":\"unknown\",\"last_outcome\":\"unknown\",\"model\":\"openai/gpt-5\",\"effort\":\"high\",\"task\":\"do work\",\"task_bytes\":7,\"turns_retained\":1,\"tool_calls\":{{\"retained\":0,\"not_succeeded\":0}}}}\n" ++

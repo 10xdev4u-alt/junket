@@ -64,8 +64,8 @@ pub const DurableSessionPreferences = struct {
 /// What a run's flags chose for its session. A session goes on with the
 /// provider, model, effort, Fast and Ultrafast it last ran with, so each
 /// field set here replaces the saved value on every host, and a later run
-/// with no flag continues with it. An environment value, such as `FX_MODEL`
-/// or `FX_ULTRAFAST`, applies to every run of its shell and is never a
+/// with no flag continues with it. An environment value, such as `JUNKET_MODEL`
+/// or `JUNKET_ULTRAFAST`, applies to every run of its shell and is never a
 /// choice for the session.
 pub const RunChoices = struct {
     provider: ?model_provider.ProviderId = null,
@@ -93,7 +93,7 @@ pub const ProviderNotKept = struct {
     pub fn text(self: ProviderNotKept, alloc: Allocator) ![]u8 {
         const name = text_utils.terminalSafe(self.provider.label());
         const where: []const u8 = if (self.model_source) |source| switch (source) {
-            .env => "outside FX_MODEL",
+            .env => "outside JUNKET_MODEL",
             .profile => "outside the launch profile",
             .flag, .settings, .default => "in the settings",
         } else "in the settings";
@@ -105,7 +105,7 @@ pub const ProviderNotKept = struct {
 pub const ValueSource = enum {
     /// A flag of this run, such as `--model`.
     flag,
-    /// An environment variable, such as `FX_MODEL`.
+    /// An environment variable, such as `JUNKET_MODEL`.
     env,
     /// A settings file.
     settings,
@@ -168,7 +168,7 @@ test "a run keeps only its flags, and a flagged provider only with a model of it
     const settings_model = "openai/settings-model";
     const env_model = "openai/env-model";
 
-    // --provider with FX_MODEL: the provider's settings model, not FX_MODEL.
+    // --provider with JUNKET_MODEL: the provider's settings model, not JUNKET_MODEL.
     const with_env = runChoices(.{
         .provider = .{ .value = .gateway, .source = .flag },
         .model = .{ .value = env_model, .source = .env },
@@ -193,7 +193,7 @@ test "a run keeps only its flags, and a flagged provider only with a model of it
     try std.testing.expectEqual(@as(?model_provider.ProviderId, .codex), both_flags.provider);
     try std.testing.expectEqualStrings("gpt-flagged", both_flags.model.?);
 
-    // A flagged provider with no model of its own but FX_MODEL is not kept,
+    // A flagged provider with no model of its own but JUNKET_MODEL is not kept,
     // and the person is told so.
     const no_model = runChoices(.{
         .provider = .{ .value = .codex, .source = .flag },
@@ -202,7 +202,7 @@ test "a run keeps only its flags, and a flagged provider only with a model of it
     try std.testing.expect(!no_model.any());
     const not_kept = try no_model.provider_not_kept.?.text(std.testing.allocator);
     defer std.testing.allocator.free(not_kept);
-    try std.testing.expectEqualStrings("--provider codex is not kept for this session: no codex model is set outside FX_MODEL", not_kept);
+    try std.testing.expectEqualStrings("--provider codex is not kept for this session: no codex model is set outside JUNKET_MODEL", not_kept);
     const from_profile = try (ProviderNotKept{ .provider = .grok, .model_source = .profile }).text(std.testing.allocator);
     defer std.testing.allocator.free(from_profile);
     try std.testing.expectEqualStrings("--provider grok is not kept for this session: no grok model is set outside the launch profile", from_profile);
@@ -1332,7 +1332,7 @@ fn formatLegacyBackgroundAssistant(
         }
     }
     try out.writer.writeAll(
-        "[Historical command record: fx no longer owns or controls this process",
+        "[Historical command record: junket no longer owns or controls this process",
     );
     if (log_path.len != 0) try out.writer.print("; former log={s}", .{log_path});
     if (url) |value| try out.writer.print("; recorded url={s}", .{value});

@@ -26,13 +26,13 @@ pub const Options = struct {
     /// The client ID metadata document's URL, used when the
     /// authorization server supports them. None until fx hosts one.
     client_metadata_url: ?[]const u8 = null,
-    client_name: []const u8 = "fx",
+    client_name: []const u8 = "junket",
     flow: core.FlowConfig = .{},
     /// A credential `save` wrote before, which the host kept
     /// securely; its tokens are used again.
     saved: ?[]const u8 = null,
     /// The resource to ask tokens for, when a bridge already asked the
-    /// authorization server for it spelled another way (fx.sh asks Slack for
+    /// authorization server for it spelled another way (github.com/10xdev4u-alt/junket asks Slack for
     /// `https://mcp.slack.com/`). Used only when it names the server's own
     /// resource, give or take a trailing slash.
     resource: ?[]const u8 = null,
@@ -1184,7 +1184,7 @@ fn neededSignIn(a: *Auth) ?@FieldType(Action, "needs_sign_in") {
     return null;
 }
 
-test "a 401 to a token fx sent is kept with the server's words; one to a request with no token is not" {
+test "a 401 to a token junket sent is kept with the server's words; one to a request with no token is not" {
     const testing = std.testing;
     var client: http.Client = undefined;
     try client.init(testing.io, testing.allocator, .{ .url = "http://127.0.0.1:9/mcp" });

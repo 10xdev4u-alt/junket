@@ -1,13 +1,13 @@
 /**
- * fx on a pseudo-terminal this process owns, for tests that change the
- * terminal under fx while its other side stays open: revoke it, hang it up,
- * or watch how much CPU fx burns afterwards. tmux cannot do that, because it
+ * junket on a pseudo-terminal this process owns, for tests that change the
+ * terminal under junket while its other side stays open: revoke it, hang it up,
+ * or watch how much CPU junket burns afterwards. tmux cannot do that, because it
  * closes its side as soon as the pane's terminal goes away.
  *
- * Bun.Terminal holds the master. fx gets the slave as stdin and stdout, but
+ * Bun.Terminal holds the master. junket gets the slave as stdin and stdout, but
  * not as its controlling terminal, so no SIGHUP reaches it: what the terminal
- * reports is all fx sees. A /bin/sh wrapper writes the slave's name to a file
- * and sends stderr to another, then runs fx through `env -i` with exactly the
+ * reports is all junket sees. A /bin/sh wrapper writes the slave's name to a file
+ * and sends stderr to another, then runs junket through `env -i` with exactly the
  * variables the caller gives.
  */
 import { execFileSync } from "node:child_process";
@@ -125,7 +125,7 @@ export class PtySession {
     return ready(this.text);
   }
 
-  /// Waits until fx has written nothing for `quietMs`, so it is idle in its
+  /// Waits until junket has written nothing for `quietMs`, so it is idle in its
   /// input loop. Returns false on timeout or exit.
   async waitForQuietOutput(quietMs: number, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
@@ -155,7 +155,7 @@ export class PtySession {
     } catch {}
   }
 
-  /// fx's user and system CPU time so far, in seconds, or null once it is gone.
+  /// junket's user and system CPU time so far, in seconds, or null once it is gone.
   cpuSeconds(): number | null {
     try {
       const text = execFileSync("ps", ["-o", "time=", "-p", String(this.pid)], { encoding: "utf8" }).trim();
@@ -169,14 +169,14 @@ export class PtySession {
     return this.exit;
   }
 
-  /// Waits up to `timeoutMs` for fx to exit; null when it is still running.
+  /// Waits up to `timeoutMs` for junket to exit; null when it is still running.
   async waitForExit(timeoutMs: number): Promise<PtyExit | null> {
     const deadline = Date.now() + timeoutMs;
     while (!this.exit && Date.now() < deadline) await Bun.sleep(10);
     return this.exit;
   }
 
-  /// Kills fx if it is still running, waits for it, and closes the master.
+  /// Kills junket if it is still running, waits for it, and closes the master.
   async dispose(): Promise<void> {
     if (!this.exit) {
       try {

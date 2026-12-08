@@ -978,7 +978,7 @@ class TmuxDoorTests(unittest.TestCase):
             'try argv.append(gpa, "tmux");',
             'argv.appendAssumeCapacity("tmux");',
             '_ = try runProgram("tmux", &.{"kill-server"});',
-            'const exe = io_mod.getenv("FX_TMUX") orelse "tmux";',
+            'const exe = io_mod.getenv("JUNKET_TMUX") orelse "tmux";',
             'if (ok) return "tmux";',
             'const exe = "tmux";',
             '_ = .{ "env", "-u", "TMUX", "tmux", "ls" };',

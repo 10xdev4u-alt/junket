@@ -1,8 +1,8 @@
 // Exhaustive TLC check of tests/tla/acp/AcpPromptDelivery.tla plus its
 // planted bugs: each mutant must violate the property it names, checked
 // alone, which shows that property catches that mistake. The rules have not
-// landed in src/acp/ yet, so there is no driver of fx here; the model's
-// Today configs, in tests/tla/acp/check.sh, show fx's ACP path now.
+// landed in src/acp/ yet, so there is no driver of junket here; the model's
+// Today configs, in tests/tla/acp/check.sh, show junket's ACP path now.
 //
 //   bun tests/tla/drivers/acp/prompt_delivery/check-spec.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

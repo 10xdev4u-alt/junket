@@ -3,15 +3,15 @@
 // This file is not a `*.test.ts`, so `bun test` does not find it. tests/AGENTS.md keeps credentialed,
 // on-request checks in tests/evals/.
 //
-//   FX_RUNNER_LIVE=1 FX_LIVE_TEAM_SLUG=<team slug> FX_LIVE_PROJECT_NAME=fx-live-<name> \
+//   JUNKET_RUNNER_LIVE=1 JUNKET_LIVE_TEAM_SLUG=<team slug> JUNKET_LIVE_PROJECT_NAME=fx-live-<name> \
 //     bun tests/evals/live-vercel-runner.ts
 //
 // VERCEL_TOKEN is optional. Without it, the token comes from the Vercel CLI login file, found by the
-// same rule as fx's own login reader, so no token is needed on a command line.
+// same rule as junket's own login reader, so no token is needed on a command line.
 //
-// The project name must start with `fx-live-`. The script deletes only the sandboxes whose names fx
+// The project name must start with `fx-live-`. The script deletes only the sandboxes whose names junket
 // computes for this checkout and user, and only the ones this run created. It never prints the token,
-// team names, or ids; it prints key names and value types only, and the runner's own `fx:` lines.
+// team names, or ids; it prints key names and value types only, and the runner's own `junket:` lines.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const API = "https://api.vercel.com";
 const PROJECT_PREFIX = "fx-live-";
 
 export function liveVercelChildEnv(token: string): Record<string, string | undefined> {
-  return fxChildEnv({ VERCEL_TOKEN: token, FX_SOUND: "0" });
+  return fxChildEnv({ VERCEL_TOKEN: token, JUNKET_SOUND: "0" });
 }
 
 function refuse(message: string): never {
@@ -33,13 +33,13 @@ function refuse(message: string): never {
 }
 
 async function runLive(): Promise<void> {
-  if (process.env.FX_RUNNER_LIVE !== "1") refuse("set FX_RUNNER_LIVE=1; this check creates real Vercel sandboxes");
-  const teamSlug = process.env.FX_LIVE_TEAM_SLUG;
-  if (!teamSlug) refuse("set FX_LIVE_TEAM_SLUG to the team slug; there is no default team");
-  const projectName = process.env.FX_LIVE_PROJECT_NAME;
-  if (!projectName) refuse("set FX_LIVE_PROJECT_NAME to a project whose name starts with fx-live-");
+  if (process.env.JUNKET_RUNNER_LIVE !== "1") refuse("set JUNKET_RUNNER_LIVE=1; this check creates real Vercel sandboxes");
+  const teamSlug = process.env.JUNKET_LIVE_TEAM_SLUG;
+  if (!teamSlug) refuse("set JUNKET_LIVE_TEAM_SLUG to the team slug; there is no default team");
+  const projectName = process.env.JUNKET_LIVE_PROJECT_NAME;
+  if (!projectName) refuse("set JUNKET_LIVE_PROJECT_NAME to a project whose name starts with fx-live-");
   if (!projectName.startsWith(PROJECT_PREFIX)) refuse(`the project name must start with ${PROJECT_PREFIX}; this check never runs against another project`);
-// The login rule of fx (src/core/runner/vercel/credentials.zig): a set VERCEL_TOKEN wins. Otherwise the
+// The login rule of junket (src/core/runner/vercel/credentials.zig): a set VERCEL_TOKEN wins. Otherwise the
 // first auth.json that exists decides, and a file that exists but is broken gives no token.
 const LOGIN_FILE_MAX_BYTES = 64 * 1024;
 const LOGIN_TOKEN_MAX_BYTES = 4 * 1024;
@@ -111,11 +111,11 @@ function keysOf(value: unknown): string {
   return isRecord(value) ? Object.keys(value).sort().join(",") : "not an object";
 }
 
-// The runner's own `fx:` lines. Only those are printed, so no other stderr text reaches the output.
+// The runner's own `junket:` lines. Only those are printed, so no other stderr text reaches the output.
 function fxLines(text: string): string {
   return text
     .split("\n")
-    .filter((line) => line.startsWith("fx:"))
+    .filter((line) => line.startsWith("junket:"))
     .join("\n");
 }
 
@@ -187,7 +187,7 @@ function sandboxInfo(): Record<string, any> {
 }
 
 const results: Array<{ item: string; status: "PASS" | "FAIL"; evidence: string }> = [];
-// On a failure, the runner's own `fx:` lines are printed under the item, so the cause shows next to it.
+// On a failure, the runner's own `junket:` lines are printed under the item, so the cause shows next to it.
 function record(item: string, pass: boolean, evidence: string, runnerStderr = "") {
   const status = pass ? "PASS" : "FAIL";
   results.push({ item, status, evidence });
@@ -237,7 +237,7 @@ try {
     undefined,
     { ...childEnv, VERCEL_TOKEN: probeToken },
   );
-  const n11 = probe.stderr.includes("fx: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.");
+  const n11 = probe.stderr.includes("junket: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.");
   record(
     "0 a login Vercel rejects over TLS is refused with N11",
     probe.code === 125 && n11,
@@ -253,7 +253,7 @@ try {
   record(
     "2 create",
     create.code === 0 && create.stdout.includes("live-create") && namedRight,
-    `exit ${create.code}; output ${create.stdout.includes("live-create") ? "arrived" : "is missing"}; sandbox.json name ${namedRight ? "matches" : "does not match"} the key fx computes`,
+    `exit ${create.code}; output ${create.stdout.includes("live-create") ? "arrived" : "is missing"}; sandbox.json name ${namedRight ? "matches" : "does not match"} the key junket computes`,
     create.stderr,
   );
 
@@ -288,7 +288,7 @@ try {
     record("6 extend-timeout", false, "sandbox.json has no session_id to extend");
   } else {
     const extend = await api("POST", `/v2/sandboxes/sessions/${encodeURIComponent(currentSession)}/extend-timeout?teamId=${teamId}`, { duration: 1800000 });
-    // A key list is a floor, not an exact match. The check fails when a key fx reads (the session's id, startedAt
+    // A key list is a floor, not an exact match. The check fails when a key junket reads (the session's id, startedAt
     // and timeout, as sandbox.zig reads them) or a key the fake serves is missing from the real answer. Keys the real
     // answer has beyond those are information only, so a new Vercel field never fails a release check. Names only.
     const needTop = ["session"];
@@ -356,7 +356,7 @@ try {
       console.log(`deleted ${name}: HTTP ${deleted.status}`);
     }
     const others = [...now].filter((item) => !initial.has(item) && !mine(item)).length;
-    console.log(`cleanup: ${others} new sandbox(es) in the project are not fx's names for this run and were left alone`);
+    console.log(`cleanup: ${others} new sandbox(es) in the project are not junket's names for this run and were left alone`);
   }
   rmSync(home, { recursive: true, force: true });
 }

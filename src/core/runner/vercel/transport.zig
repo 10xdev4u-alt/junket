@@ -12,7 +12,7 @@ const credentials = @import("credentials.zig");
 
 pub const default_origin = "https://api.vercel.com";
 /// The variable the caller reads for the override (spec 3.10, registered in R5.1).
-pub const override_env = "FX_TEST_VERCEL_API_URL";
+pub const override_env = "JUNKET_TEST_VERCEL_API_URL";
 /// The token every request carries while the test override is honored (spec 3.10).
 pub const test_token = "fx-test-token";
 /// The deadline of one request, from its start to the end of its body (R2.3).
@@ -27,7 +27,7 @@ pub const BaseUrl = struct {
     origin: []const u8,
 };
 
-/// The origin for a request. `FX_TEST_VERCEL_API_URL` is honored only as a
+/// The origin for a request. `JUNKET_TEST_VERCEL_API_URL` is honored only as a
 /// loopback origin with a canonical port and nothing after it. Any other
 /// value, an empty one included, is ignored: the origin stays the default,
 /// and the caller traces that once.
@@ -256,7 +256,7 @@ fn loopbackOrigin(buffer: []u8, port_number: u16) ![]const u8 {
     return fmt_rt.bufPrint(buffer, "http://127.0.0.1:{d}", .{port_number});
 }
 
-test "FX_TEST_VERCEL_API_URL is honored only for the loopback forms (spec 3.10)" {
+test "JUNKET_TEST_VERCEL_API_URL is honored only for the loopback forms (spec 3.10)" {
     const cases = [_]struct { input: ?[]const u8, kind: Kind }{
         .{ .input = null, .kind = .default },
         .{ .input = "http://127.0.0.1:9", .kind = .loopback_test },
@@ -341,7 +341,7 @@ test "a request to the honored override sends the test token and the query, and 
 
 test "a POST sends its JSON body, and a 404 comes back as a status, not an error" {
     var server: test_server.Server = .{ .replies = &.{.{ .mode = .echo }} };
-    const payload = "{\"name\":\"fx-sandbox\"}";
+    const payload = "{\"name\":\"junket-sandbox\"}";
     try server.listen();
     defer server.close();
     try server.start();

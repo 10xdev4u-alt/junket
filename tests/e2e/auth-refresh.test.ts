@@ -12,7 +12,7 @@ import {
 import { generateKeyPairSync } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   TITLE_GENERATION_MARKER,
@@ -97,7 +97,7 @@ function writeFxLogin(
   issuer = "https://vercel.com",
   expiresAtMs = Date.now() - 60_000,
 ): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, "auth.json");
@@ -202,10 +202,10 @@ async function waitForFileText(path: string, text: string): Promise<void> {
   throw new Error(`Timed out waiting for ${text} in ${path}`);
 }
 
-// Two fx whose login expired together: the second waits while the first is
+// Two junket whose login expired together: the second waits while the first is
 // still refreshing it, however slowly, and uses the login it saved.
 test(
-  "a second fx waits for another's slow login refresh and uses its login",
+  "a second junket waits for another's slow login refresh and uses its login",
   async () => {
     const home = tempHome("fx-auth-refresh-slow-holder-e2e-");
     let markRefreshStarted = () => {};
@@ -213,7 +213,7 @@ test(
       markRefreshStarted = resolve;
     });
     let tokenRequestCount = 0;
-    // Answered 5 s late: longer than fx used to wait for the lock.
+    // Answered 5 s late: longer than junket used to wait for the lock.
     const oauth = startFakeOAuth([ISSUER_A_ACCESS_TOKEN], "", async () => {
       tokenRequestCount += 1;
       markRefreshStarted();
@@ -228,12 +228,12 @@ test(
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
 
     try {
@@ -269,7 +269,7 @@ function subscriptionAccessToken(provider: Subscription, signature: string): str
 }
 
 function subscriptionAuthPath(home: string, provider: Subscription): string {
-  return join(home, ".fx", provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json");
+  return join(home, ".junket", provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json");
 }
 
 /** `expiresAtMs` is JSON text, so it can hold an i64 that a JS number can't. */
@@ -279,7 +279,7 @@ function writeExpiredSubscriptionLogin(
   accessToken: string,
   expiresAtMs: number | string = String(Date.now() - 60_000),
 ): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = subscriptionAuthPath(home, provider);
@@ -351,20 +351,20 @@ function startFakeSubscription(
   const base = `http://127.0.0.1:${server.port}`;
   const env: Record<string, string> = provider === "codex"
     ? {
-      FX_PROVIDER: "codex",
-      FX_MODEL: "gpt-5.4-mini",
-      FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
-      FX_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
+      JUNKET_PROVIDER: "codex",
+      JUNKET_MODEL: "gpt-5.4-mini",
+      JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
     }
     : {
-      FX_PROVIDER: "grok",
-      FX_MODEL: "grok-4.20",
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
-      FX_TEST_GROK_TOKEN_URL: `${base}/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
+      JUNKET_PROVIDER: "grok",
+      JUNKET_MODEL: "grok-4.20",
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
     };
   return {
     tokenRequests,
@@ -383,10 +383,10 @@ function startFakeSubscription(
 }
 
 // The Codex and Grok subscriptions refresh under a lock of their own, and a
-// second fx waits for it the same way.
+// second junket waits for it the same way.
 for (const provider of ["codex", "grok"] as const) {
   test(
-    `a second fx waits for another's slow ${provider} login refresh and uses its login`,
+    `a second junket waits for another's slow ${provider} login refresh and uses its login`,
     async () => {
       const home = tempHome(`fx-auth-refresh-slow-${provider}-e2e-`);
       let markRefreshStarted = () => {};
@@ -395,22 +395,22 @@ for (const provider of ["codex", "grok"] as const) {
       });
       const stale = subscriptionAccessToken(provider, "stale");
       const fresh = subscriptionAccessToken(provider, "fresh");
-      // Answered 5 s late: longer than fx used to wait for the lock.
+      // Answered 5 s late: longer than junket used to wait for the lock.
       const fake = startFakeSubscription(provider, fresh, async () => {
         markRefreshStarted();
         await Bun.sleep(5_000);
       });
       writeExpiredSubscriptionLogin(home, provider, stale);
-      // Unused: keeps fx away from the real gateway.
+      // Unused: keeps junket away from the real gateway.
       const gateway = startFakeGateway([]);
       const env = {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         ...fake.env,
       };
 
@@ -438,12 +438,12 @@ for (const provider of ["codex", "grok"] as const) {
 }
 
 // A Codex or Grok subscription's title request rejected with 401 is sent once
-// more with the login another fx process stored, as an fx login's is, and
+// more with the login another junket process stored, as an junket login's is, and
 // never refreshes the subscription itself
 // (tests/tla/session_title/SessionTitle.tla TitleGivesUpOnlyWhenUnrecoverable).
 for (const provider of ["codex", "grok"] as const) {
   test(
-    `a ${provider} title the subscription rejects is sent once more with the login another fx stored`,
+    `a ${provider} title the subscription rejects is sent once more with the login another junket stored`,
     async () => {
       const home = tempHome(`fx-auth-refresh-title-${provider}-e2e-`);
       const stale = subscriptionAccessToken(provider, "stale");
@@ -478,7 +478,7 @@ for (const provider of ["codex", "grok"] as const) {
           if (body.includes(TITLE_GENERATION_MARKER)) {
             titleAuthorizations.push(authorization);
             if (authorization.includes(stale)) {
-              // Another fx refreshed the subscription after this one read it.
+              // Another junket refreshed the subscription after this one read it.
               writeExpiredSubscriptionLogin(home, provider, fresh, Date.now() + 60 * 60 * 1000);
               return Response.json({ error: { message: "token expired" } }, { status: 401 });
             }
@@ -490,33 +490,33 @@ for (const provider of ["codex", "grok"] as const) {
       afterTest.push(() => server.stop(true));
       const base = `http://127.0.0.1:${server.port}`;
       writeExpiredSubscriptionLogin(home, provider, stale, Date.now() + 60 * 60 * 1000);
-      // Unused: keeps fx away from the real gateway.
+      // Unused: keeps junket away from the real gateway.
       const gateway = startFakeGateway([]);
       const env = {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         ...(provider === "codex"
           ? {
-            FX_PROVIDER: "codex",
-            FX_MODEL: "gpt-5.4-mini",
-            FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
-            FX_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
+            JUNKET_PROVIDER: "codex",
+            JUNKET_MODEL: "gpt-5.4-mini",
+            JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
+            JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
           }
           : {
-            FX_PROVIDER: "grok",
-            FX_MODEL: "grok-4.20",
-            FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
-            FX_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
-            FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
-            FX_TEST_GROK_TOKEN_URL: `${base}/token`,
-            FX_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
+            JUNKET_PROVIDER: "grok",
+            JUNKET_MODEL: "grok-4.20",
+            JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
+            JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
+            JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
+            JUNKET_TEST_GROK_TOKEN_URL: `${base}/token`,
+            JUNKET_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
           }),
       };
       try {
@@ -541,11 +541,11 @@ for (const provider of ["codex", "grok"] as const) {
   );
 }
 
-// A provider's error can quote the token it refused, and fx shows the error,
+// A provider's error can quote the token it refused, and junket shows the error,
 // so the token must not come with it.
 for (const provider of ["codex", "grok"] as const) {
   test(
-    `a ${provider} error that quotes the token fx sent shows without the token`,
+    `a ${provider} error that quotes the token junket sent shows without the token`,
     async () => {
       const home = tempHome(`fx-auth-error-mask-${provider}-e2e-`);
       const stale = subscriptionAccessToken(provider, "stale");
@@ -555,16 +555,16 @@ for (const provider of ["codex", "grok"] as const) {
         return Response.json({ error: { message: `token ${token} is not allowed here` } }, { status: 400 });
       });
       writeExpiredSubscriptionLogin(home, provider, stale);
-      // Unused: keeps fx away from the real gateway.
+      // Unused: keeps junket away from the real gateway.
       const gateway = startFakeGateway([]);
       const env = {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         ...fake.env,
       };
 
@@ -572,7 +572,7 @@ for (const provider of ["codex", "grok"] as const) {
         const result = await runFx(["ask", "--json", "--no-save", "hello"], { env, timeoutMs: TIMEOUT });
         const output = `${result.stdout}\n${result.stderr}`;
         expect(result.code, output).not.toBe(0);
-        // fx sent the refreshed token, and the provider quoted it back.
+        // junket sent the refreshed token, and the provider quoted it back.
         expect(fake.modelRequests.some((headers) => headers.includes(fresh))).toBe(true);
         expect(output).toContain("is not allowed here");
         expect(output).not.toContain(fresh);
@@ -590,7 +590,7 @@ test(
   "logout cannot be undone by an in-flight login refresh",
   async () => {
     const home = tempHome("fx-auth-refresh-logout-race-e2e-");
-    const contentionPath = join(home, ".fx", "auth-lock-contention");
+    const contentionPath = join(home, ".junket", "auth-lock-contention");
     let releaseRefresh = () => {};
     const refreshMayFinish = new Promise<void>((resolve) => {
       releaseRefresh = resolve;
@@ -617,12 +617,12 @@ test(
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
 
     try {
@@ -634,7 +634,7 @@ test(
       const logout = runFx(["logout"], {
         env: {
           ...env,
-          FX_TEST_AUTH_LOCK_CONTENTION: "1",
+          JUNKET_TEST_AUTH_LOCK_CONTENTION: "1",
         },
         timeoutMs: TIMEOUT,
       });
@@ -655,9 +655,9 @@ test(
         logoutResult.code,
         `stdout: ${logoutResult.stdout}\nstderr: ${logoutResult.stderr}`,
       ).toBe(0);
-      expect(logoutResult.stdout).toBe("Signed out of fx.\n");
+      expect(logoutResult.stdout).toBe("Signed out of junket.\n");
       expect(tokenRequestCount).toBe(1);
-      expect(existsSync(join(home, ".fx", "auth.json"))).toBe(false);
+      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
       const revocations = oauth.requests.filter(
         (request) => request.path === "/oauth/revoke",
       );
@@ -677,7 +677,7 @@ test(
 );
 
 test(
-  "fx ask refreshes an expired login then forces one refresh and retry after 401",
+  "junket ask refreshes an expired login then forces one refresh and retry after 401",
   async () => {
     const home = tempHome("fx-auth-refresh-e2e-");
     const oauth = startFakeOAuth(
@@ -703,12 +703,12 @@ test(
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           timeoutMs: TIMEOUT,
         },
@@ -740,7 +740,7 @@ test(
       expect(oauth.requests[3].body).toContain("refresh_token=first-rotated-refresh-token");
 
       const persisted = JSON.parse(
-        readFileSync(join(home, ".fx", "auth.json"), "utf8"),
+        readFileSync(join(home, ".junket", "auth.json"), "utf8"),
       );
       expect(persisted.access_token).toBe(RETRY_REFRESH_TOKEN);
       expect(persisted.refresh_token).toBe("second-rotated-refresh-token");
@@ -758,13 +758,13 @@ test(
 );
 
 test(
-  "fx ask replays a rejected request with the login another fx already renewed, without refreshing",
+  "junket ask replays a rejected request with the login another junket already renewed, without refreshing",
   async () => {
     const home = tempHome("fx-auth-renewed-elsewhere-");
     const issuer = startFakeIssuer({ refresh: () => "unexpected-refresh" });
     writeSharedFxLogin(home, issuer.issuerUrl, "launch-token");
     let mainRequests = 0;
-    // Another fx renews the shared login after this one read it, so the
+    // Another junket renews the shared login after this one read it, so the
     // gateway rejects the copy this one sends first.
     const gateway = startDynamicFakeGateway(() => {
       mainRequests += 1;
@@ -779,13 +779,13 @@ test(
           HOME: home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         timeoutMs: TIMEOUT,
       });
@@ -805,13 +805,13 @@ test(
 );
 
 test(
-  "fx ask does not refresh the login another fx signed in to another team when its request is rejected",
+  "junket ask does not refresh the login another junket signed in to another team when its request is rejected",
   async () => {
     const home = tempHome("fx-auth-other-team-");
     const issuer = startFakeIssuer({ refresh: () => "unexpected-refresh" });
     writeSharedFxLogin(home, issuer.issuerUrl, "launch-token");
     let mainRequests = 0;
-    // Another fx signs the shared login in to another team, and the gateway
+    // Another junket signs the shared login in to another team, and the gateway
     // rejects the token this one sends.
     const gateway = startDynamicFakeGateway(() => {
       mainRequests += 1;
@@ -825,13 +825,13 @@ test(
           HOME: home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_NO_OPEN_BROWSER: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_NO_OPEN_BROWSER: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         timeoutMs: TIMEOUT,
       });
@@ -855,15 +855,15 @@ test(
     const home = tempHome("fx-auth-expired-report-e2e-");
     const oauth = startFakeOAuth([EXPIRED_REFRESH_TOKEN]);
     writeFxLogin(home, oauth.issuerUrl);
-    const authPath = join(home, ".fx", "auth.json");
+    const authPath = join(home, ".junket", "auth.json");
     const seededAuthFile = readFileSync(authPath, "utf8");
     const env = {
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
     };
 
     try {
@@ -873,14 +873,14 @@ test(
         `stdout: ${status.stdout}\nstderr: ${status.stderr}`,
       ).toBe(0);
       const statusJson = JSON.parse(status.stdout);
-      expect(statusJson.auth).toBe("fx login");
+      expect(statusJson.auth).toBe("junket login");
       expect(statusJson.auth_expired).toBe(true);
       expect(statusJson.auth_refreshable).toBe(true);
 
       const doctor = await runFx(["doctor", "--json"], { env, timeoutMs: TIMEOUT });
       expect(doctor.code).toBe(0);
       const doctorJson = JSON.parse(doctor.stdout);
-      expect(doctorJson.auth).toBe("fx login");
+      expect(doctorJson.auth).toBe("junket login");
       expect(doctorJson.auth_expired).toBe(true);
       const authCheck = doctorJson.checks.find(
         (check: { name: string }) => check.name === "auth",
@@ -902,7 +902,7 @@ test(
 );
 
 test(
-  "fx ask keeps a failed API key selected when login also exists",
+  "junket ask keeps a failed API key selected when login also exists",
   async () => {
     const home = tempHome("fx-auth-source-failure-e2e-");
     const tracePath = join(home, "trace.log");
@@ -927,12 +927,12 @@ test(
             HOME: home,
             AI_GATEWAY_API_KEY: SELECTED_API_KEY,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_TRACE_LOG: tracePath,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           timeoutMs: TIMEOUT,
         },
@@ -991,11 +991,11 @@ test(
       HOME: home,
       AI_GATEWAY_API_KEY: SELECTED_API_KEY,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
 
     try {
@@ -1020,7 +1020,7 @@ test(
       );
       expect(rejected.code).toBe(1);
       expect(rejected.stderr).toBe(
-        "fx ask: AI_GATEWAY_API_KEY authentication failed · HTTP 401\n",
+        "junket ask: AI_GATEWAY_API_KEY authentication failed · HTTP 401\n",
       );
       const rejectedJson = JSON.parse(rejected.stdout);
       expect(rejectedJson).toMatchObject({ exit_code: 1, steps: 0, tool_calls: [] });
@@ -1091,10 +1091,10 @@ test(
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_OAUTH_ISSUER_URL: issuerB.issuerUrl,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_OAUTH_ISSUER_URL: issuerB.issuerUrl,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
 
     try {
@@ -1109,7 +1109,7 @@ test(
       expect(teams.stderr).toBe("");
 
       const persisted = JSON.parse(
-        readFileSync(join(home, ".fx", "auth.json"), "utf8"),
+        readFileSync(join(home, ".junket", "auth.json"), "utf8"),
       );
       expect(persisted).toMatchObject({
         issuer: issuerA.issuerUrl,
@@ -1121,7 +1121,7 @@ test(
 
       const logout = await runFx(["logout"], { env, timeoutMs: TIMEOUT });
       expect(logout.code).toBe(0);
-      expect(logout.stdout).toBe("Signed out of fx.\n");
+      expect(logout.stdout).toBe("Signed out of junket.\n");
       expect(logout.stderr).toBe("");
 
       expect(
@@ -1185,13 +1185,13 @@ test(
           HOME: home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
         },
         timeoutMs: TIMEOUT,
       });
 
       expect(logout.code).toBe(0);
-      expect(logout.stdout).toBe("Signed out of fx.\n");
+      expect(logout.stdout).toBe("Signed out of junket.\n");
       expect(logout.stderr).toBe("");
       expect(invalidIssuer.requests).toEqual([]);
       expect(logout.stdout).not.toContain("expired-access-token");
@@ -1206,12 +1206,12 @@ test(
   TIMEOUT,
 );
 
-// fx processes that share one saved fx login (tests/e2e/shared-login-fakes.ts).
+// junket processes that share one saved junket login (tests/e2e/shared-login-fakes.ts).
 // The fake issuer rotates the refresh token on every refresh and the gateway
 // then takes only the newest access token, so one process's refresh leaves
 // the others holding a token the gateway rejects. A 401 rotates the login
 // only when the saved token is the one the gateway rejected, or is past its
-// refresh deadline; otherwise fx retries with the login another process
+// refresh deadline; otherwise junket retries with the login another process
 // saved (`tests/tla/auth/SharedLoginRefresh.tla` NoRedundantRotation).
 
 const SHARED_TIMEOUT = 60_000;
@@ -1222,7 +1222,7 @@ async function inSharedLogin(
   name: string,
   issuer: Parameters<typeof startSharedLoginWorld>[0]["issuer"],
   run: (world: SharedLoginWorld, hooks: { hold?: SharedHold }) => Promise<void>,
-  provider: SharedProvider = "fx",
+  provider: SharedProvider = "junket",
 ): Promise<void> {
   const home = tempHome(`fx-shared-login-${name}-`);
   const hooks: { hold?: SharedHold } = {};
@@ -1268,7 +1268,7 @@ async function expectOneSharedRefresh(
   count: number,
   opts: { issuerDelayMs?: () => number; answerDelayMs?: () => number; provider?: SharedProvider } = {},
 ): Promise<void> {
-  const provider = opts.provider ?? "fx";
+  const provider = opts.provider ?? "junket";
   const allSent = barrier(count);
   await inSharedLogin(
     name,
@@ -1296,13 +1296,13 @@ async function expectOneSharedRefresh(
 }
 
 test(
-  "two fx processes that get a 401 together share one refresh of their login",
+  "two junket processes that get a 401 together share one refresh of their login",
   () => expectOneSharedRefresh("together", 2),
   SHARED_TIMEOUT,
 );
 
 test(
-  "an fx whose token another fx replaced uses the login another fx saved after a 401",
+  "an junket whose token another junket replaced uses the login another junket saved after a 401",
   () =>
     inSharedLogin("replaced", {}, async (world, hooks) => {
       hooks.hold = (_label, attempt) => {
@@ -1322,7 +1322,7 @@ test(
 // (src/core/auth/oauth_session.zig expiry_skew_ms). These two put it half a
 // minute to either side of now instead of waiting for it.
 test(
-  "a 401 rotates a login another fx saved once it is past its refresh deadline",
+  "a 401 rotates a login another junket saved once it is past its refresh deadline",
   () =>
     inSharedLogin("past-deadline", {}, async (world, hooks) => {
       hooks.hold = (_label, attempt) => {
@@ -1338,7 +1338,7 @@ test(
 );
 
 test(
-  "a 401 uses a login another fx saved just before its refresh deadline",
+  "a 401 uses a login another junket saved just before its refresh deadline",
   () =>
     inSharedLogin("before-deadline", {}, async (world, hooks) => {
       hooks.hold = (_label, attempt) => {
@@ -1404,13 +1404,13 @@ test(
 );
 
 test(
-  "a second fx waits for a slow refresh another fx started and uses its login",
+  "a second junket waits for a slow refresh another junket started and uses its login",
   () => expectOneSharedRefresh("slow-issuer", 2, { issuerDelayMs: () => 2_000 }),
   SHARED_TIMEOUT,
 );
 
 test(
-  "when the first refresh fails, the next fx holding the rejected login refreshes it",
+  "when the first refresh fails, the next junket holding the rejected login refreshes it",
   () =>
     inSharedLogin("issuer-500", { failWith: (index) => (index === 0 ? 500 : null) }, async (world, hooks) => {
       const bothSent = barrier(2);
@@ -1427,7 +1427,7 @@ test(
 );
 
 test(
-  "an fx killed after it saved a refreshed login leaves it to the next fx, which refreshes nothing",
+  "an junket killed after it saved a refreshed login leaves it to the next junket, which refreshes nothing",
   () =>
     inSharedLogin("killed-after-save", {}, async (world, hooks) => {
       const bothSent = barrier(2);
@@ -1464,7 +1464,7 @@ test(
 );
 
 test(
-  "an fx killed while its refresh is in flight leaves the saved login whole for the next fx",
+  "an junket killed while its refresh is in flight leaves the saved login whole for the next junket",
   async () => {
     let markKilled = () => {};
     const killed = new Promise<void>((resolve) => {
@@ -1500,13 +1500,13 @@ test(
   SHARED_TIMEOUT,
 );
 
-// FX_AUTH_REFRESH_RACE_ROUNDS and FX_AUTH_REFRESH_RACE_SEED replay a run; the
+// JUNKET_AUTH_REFRESH_RACE_ROUNDS and JUNKET_AUTH_REFRESH_RACE_SEED replay a run; the
 // seed is printed so a failing interleaving can be run again.
 test(
-  "fx processes that get a 401 together share one refresh however their requests interleave",
+  "junket processes that get a 401 together share one refresh however their requests interleave",
   async () => {
-    const rounds = Number(process.env.FX_AUTH_REFRESH_RACE_ROUNDS ?? "3");
-    const seed = Number(process.env.FX_AUTH_REFRESH_RACE_SEED ?? String(Date.now() % 2_147_483_647));
+    const rounds = Number(process.env.JUNKET_AUTH_REFRESH_RACE_ROUNDS ?? "3");
+    const seed = Number(process.env.JUNKET_AUTH_REFRESH_RACE_SEED ?? String(Date.now() % 2_147_483_647));
     console.log(`shared login race: seed=${seed} rounds=${rounds}`);
     const random = seededRandom(seed);
     for (let round = 0; round < rounds; round += 1) {
@@ -1519,11 +1519,11 @@ test(
   SHARED_TIMEOUT * 4,
 );
 
-// FX_AUTH_REFRESH_STRESS sets how many processes share the login.
+// JUNKET_AUTH_REFRESH_STRESS sets how many processes share the login.
 test(
-  "many fx processes that get a 401 together share one refresh of their login",
+  "many junket processes that get a 401 together share one refresh of their login",
   async () => {
-    const count = Number(process.env.FX_AUTH_REFRESH_STRESS ?? "8");
+    const count = Number(process.env.JUNKET_AUTH_REFRESH_STRESS ?? "8");
     const started = Date.now();
     await expectOneSharedRefresh(`stress-${count}`, count);
     console.log(`shared login stress: ${count} processes in ${Date.now() - started} ms`);
@@ -1531,17 +1531,17 @@ test(
   SHARED_TIMEOUT * 4,
 );
 
-// The same rules for a Codex or Grok subscription login, which fx refreshes
+// The same rules for a Codex or Grok subscription login, which junket refreshes
 // at OpenAI or xAI under its own lock.
 for (const provider of ["codex", "grok"] as const) {
   test(
-    `two fx processes on one ${provider} login that get a 401 together share one refresh`,
+    `two junket processes on one ${provider} login that get a 401 together share one refresh`,
     () => expectOneSharedRefresh(`${provider}-together`, 2, { provider }),
     SHARED_TIMEOUT,
   );
 
   test(
-    `a ${provider} fx whose token another fx replaced uses the subscription login another fx saved after a 401`,
+    `a ${provider} junket whose token another junket replaced uses the subscription login another junket saved after a 401`,
     () =>
       inSharedLogin(`${provider}-replaced`, {}, async (world, hooks) => {
         hooks.hold = (_label, attempt) => {
@@ -1560,7 +1560,7 @@ for (const provider of ["codex", "grok"] as const) {
   // A subscription login's refresh deadline is also a minute before
   // expires_at_ms (src/core/auth/subscription_session.zig expiry_skew_ms).
   test(
-    `a ${provider} 401 rotates a login another fx saved once it is past its refresh deadline`,
+    `a ${provider} 401 rotates a login another junket saved once it is past its refresh deadline`,
     () =>
       inSharedLogin(`${provider}-past-deadline`, {}, async (world, hooks) => {
         hooks.hold = (_label, attempt) => {
@@ -1576,7 +1576,7 @@ for (const provider of ["codex", "grok"] as const) {
   );
 
   test(
-    `a ${provider} 401 uses a login another fx saved just before its refresh deadline`,
+    `a ${provider} 401 uses a login another junket saved just before its refresh deadline`,
     () =>
       inSharedLogin(`${provider}-before-deadline`, {}, async (world, hooks) => {
         hooks.hold = (_label, attempt) => {
@@ -1591,7 +1591,7 @@ for (const provider of ["codex", "grok"] as const) {
   );
 
   test(
-    `a lone ${provider} fx whose saved token is the rejected one refreshes it once after a 401`,
+    `a lone ${provider} junket whose saved token is the rejected one refreshes it once after a 401`,
     () =>
       inSharedLogin(`${provider}-lone`, {}, async (world) => {
         world.revoke(0);
@@ -1619,7 +1619,7 @@ for (const provider of ["codex", "grok"] as const) {
   );
 
   test(
-    `a ${provider} fx killed after it saved a refreshed login leaves it to the next fx, which refreshes nothing`,
+    `a ${provider} junket killed after it saved a refreshed login leaves it to the next junket, which refreshes nothing`,
     () =>
       inSharedLogin(`${provider}-killed-after-save`, {}, async (world, hooks) => {
         const bothSent = barrier(2);
@@ -1655,10 +1655,10 @@ for (const provider of ["codex", "grok"] as const) {
   );
 
   test(
-    `${provider} fx processes that get a 401 together share one refresh however their requests interleave`,
+    `${provider} junket processes that get a 401 together share one refresh however their requests interleave`,
     async () => {
-      const rounds = Number(process.env.FX_AUTH_REFRESH_RACE_ROUNDS ?? "2");
-      const seed = Number(process.env.FX_AUTH_REFRESH_RACE_SEED ?? String(Date.now() % 2_147_483_647));
+      const rounds = Number(process.env.JUNKET_AUTH_REFRESH_RACE_ROUNDS ?? "2");
+      const seed = Number(process.env.JUNKET_AUTH_REFRESH_RACE_SEED ?? String(Date.now() % 2_147_483_647));
       console.log(`shared ${provider} login race: seed=${seed} rounds=${rounds}`);
       const random = seededRandom(seed);
       for (let round = 0; round < rounds; round += 1) {
@@ -1673,9 +1673,9 @@ for (const provider of ["codex", "grok"] as const) {
   );
 
   test(
-    `many fx processes on one ${provider} login that get a 401 together share one refresh`,
+    `many junket processes on one ${provider} login that get a 401 together share one refresh`,
     async () => {
-      const count = Number(process.env.FX_AUTH_REFRESH_STRESS ?? "6");
+      const count = Number(process.env.JUNKET_AUTH_REFRESH_STRESS ?? "6");
       const started = Date.now();
       await expectOneSharedRefresh(`${provider}-stress-${count}`, count, { provider });
       console.log(`shared ${provider} login stress: ${count} processes in ${Date.now() - started} ms`);
@@ -1685,7 +1685,7 @@ for (const provider of ["codex", "grok"] as const) {
 }
 
 test(
-  "a Codex refresh that keeps its refresh token still lets the next fx use the saved login",
+  "a Codex refresh that keeps its refresh token still lets the next junket use the saved login",
   () =>
     inSharedLogin("codex-kept-refresh", { keepRefreshToken: true }, async (world, hooks) => {
       const bothSent = barrier(2);
@@ -1725,7 +1725,7 @@ async function startStalledListener(): Promise<{ url: string; port: number; stop
   };
 }
 
-// Resolves once fx has a connect to `port` in SYN_SENT, read from the kernel table.
+// Resolves once junket has a connect to `port` in SYN_SENT, read from the kernel table.
 async function waitForSynSent(port: number, timeoutMs: number): Promise<void> {
   const hexPort = port.toString(16).toUpperCase().padStart(4, "0");
   const deadline = Date.now() + timeoutMs;
@@ -1737,7 +1737,7 @@ async function waitForSynSent(port: number, timeoutMs: number): Promise<void> {
     }
     await Bun.sleep(10);
   }
-  throw new Error(`fx never started a connect to port ${port}`);
+  throw new Error(`junket never started a connect to port ${port}`);
 }
 
 test.skipIf(!existsSync("/proc/net/tcp"))(
@@ -1747,18 +1747,18 @@ test.skipIf(!existsSync("/proc/net/tcp"))(
     const issuer = await startStalledListener();
     try {
       writeFxLogin(home, issuer.url);
-      const authFile = join(home, ".fx", "auth.json");
+      const authFile = join(home, ".junket", "auth.json");
       const before = readFileSync(authFile);
-      const proc = Bun.spawn([FX_BIN, "ask", "--json", "--no-save", "hello"], {
+      const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--no-save", "hello"], {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
         env: fxChildEnv({
           HOME: home,
-          FX_SOUND: "0",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_TEST_OAUTH_ISSUER_URL: issuer.url,
+          JUNKET_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.url,
           NO_COLOR: "1",
         }),
       });
@@ -1791,11 +1791,11 @@ function writeExpiredPlanLogin(home: string, provider: "codex" | "grok" | "googl
     writeExpiredSubscriptionLogin(home, provider, subscriptionAccessToken(provider, "expired"));
     return subscriptionAuthPath(home, provider);
   }
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   // The Google provider ships dark; this profile turns it on (`src/core/config/experiments.zig`).
   writeFileSync(join(fxDir, "settings.json"), JSON.stringify({ experimental: { google: true } }) + "\n", { mode: 0o600 });
-  // fx's DPoP key is the 32-byte P-256 scalar in base64url, which is the JWK `d` member.
+  // junket's DPoP key is the 32-byte P-256 scalar in base64url, which is the JWK `d` member.
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const dpopPrivateKey = privateKey.export({ format: "jwk" }).d;
   const nowS = Math.floor(Date.now() / 1000);
@@ -1830,21 +1830,21 @@ const PRE_SEND_INTERRUPT_CASES: Array<{
 }> = [
   {
     provider: "codex",
-    env: (tokenUrl) => ({ FX_PROVIDER: "codex", FX_MODEL: "gpt-5.4-mini", FX_TEST_CHATGPT_TOKEN_URL: tokenUrl }),
+    env: (tokenUrl) => ({ JUNKET_PROVIDER: "codex", JUNKET_MODEL: "gpt-5.4-mini", JUNKET_TEST_CHATGPT_TOKEN_URL: tokenUrl }),
   },
   {
     provider: "grok",
-    env: (tokenUrl) => ({ FX_PROVIDER: "grok", FX_MODEL: "grok-4.20", FX_TEST_GROK_TOKEN_URL: tokenUrl }),
+    env: (tokenUrl) => ({ JUNKET_PROVIDER: "grok", JUNKET_MODEL: "grok-4.20", JUNKET_TEST_GROK_TOKEN_URL: tokenUrl }),
   },
   {
     provider: "google",
     env: (tokenUrl) => ({
-      FX_PROVIDER: "google",
-      FX_MODEL: "gemini-4-hydrogen",
+      JUNKET_PROVIDER: "google",
+      JUNKET_MODEL: "gemini-4-hydrogen",
       GEMINI_API_KEY: "env-gemini-key",
-      FX_TEST_GOOGLE_TOKEN_URL: tokenUrl,
-      FX_TEST_GOOGLE_CLIENT_ID: "test-client-id",
-      FX_TEST_GOOGLE_CLIENT_SECRET: "test-client-secret",
+      JUNKET_TEST_GOOGLE_TOKEN_URL: tokenUrl,
+      JUNKET_TEST_GOOGLE_CLIENT_ID: "test-client-id",
+      JUNKET_TEST_GOOGLE_CLIENT_SECRET: "test-client-secret",
     }),
   },
 ];
@@ -1862,7 +1862,7 @@ for (const { provider, env } of PRE_SEND_INTERRUPT_CASES) {
         writeFileSync(tracePath, "");
         const proc = spawnInterruptibleAsk(home, {
           ...env(`${tokenEndpoint.url}/token`),
-          FX_TRACE_LOG: tracePath,
+          JUNKET_TRACE_LOG: tracePath,
         });
         try {
           await waitForSynSent(tokenEndpoint.port, 10_000);
@@ -1887,17 +1887,17 @@ for (const { provider, env } of PRE_SEND_INTERRUPT_CASES) {
   );
 }
 
-/** `fx ask` with no terminal, ready for a Ctrl-C (SIGINT). */
+/** `junket ask` with no terminal, ready for a Ctrl-C (SIGINT). */
 function spawnInterruptibleAsk(home: string, env: Record<string, string>) {
-  return Bun.spawn([FX_BIN, "ask", "--json", "--no-save", "hello"], {
+  return Bun.spawn([JUNKET_BIN, "ask", "--json", "--no-save", "hello"], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
     env: fxChildEnv({
       HOME: home,
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       NO_COLOR: "1",
       ...env,
     }),
@@ -1913,12 +1913,12 @@ function heldUntil(): { hold: Promise<void>; release: () => void } {
   return { hold, release };
 }
 
-// A warm-up connect to a stalled gateway holds fx's exit for 500 ms and then
+// A warm-up connect to a stalled gateway holds junket's exit for 500 ms and then
 // leaves the connect behind (`pool_deinit result=abandoned_warm_flight`).
 const WARM_UP_EXIT_WAIT_MS = 500;
 
 test.skipIf(!existsSync("/proc/net/tcp"))(
-  "Ctrl-C during an fx login refresh whose token request is stalled before its send ends the ask before the gateway warm-up",
+  "Ctrl-C during an junket login refresh whose token request is stalled before its send ends the ask before the gateway warm-up",
   async () => {
     const home = tempHome("fx-auth-refresh-stalled-token-e2e-");
     const tokenEndpoint = await startStalledListener();
@@ -1943,12 +1943,12 @@ test.skipIf(!existsSync("/proc/net/tcp"))(
     try {
       const issuerUrl = `http://127.0.0.1:${issuer.port}`;
       writeFxLogin(home, issuerUrl);
-      const authFile = join(home, ".fx", "auth.json");
+      const authFile = join(home, ".junket", "auth.json");
       const before = readFileSync(authFile);
       const proc = spawnInterruptibleAsk(home, {
-        FX_TEST_OAUTH_ISSUER_URL: issuerUrl,
-        FX_TEST_GATEWAY_CHAT_URL: `${gateway.url}/v1/chat/completions`,
-        FX_TRACE_LOG: tracePath,
+        JUNKET_TEST_OAUTH_ISSUER_URL: issuerUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: `${gateway.url}/v1/chat/completions`,
+        JUNKET_TRACE_LOG: tracePath,
       });
       try {
         await waitForSynSent(tokenEndpoint.port, 10_000);
@@ -1987,17 +1987,17 @@ test.skipIf(!existsSync("/proc/net/tcp"))(
     const codex = startFakeSubscription("codex", "unused-refreshed-access-token", async () => {});
     try {
       writeExpiredSubscriptionLogin(home, "codex", subscriptionAccessToken("codex", "fresh"), String(Date.now() + 3_600_000));
-      // The session keeps the flags; the fake's FX_PROVIDER and FX_MODEL
+      // The session keeps the flags; the fake's JUNKET_PROVIDER and JUNKET_MODEL
       // apply to this run alone.
-      const first = Bun.spawn([FX_BIN, "ask", "--json", "--provider", "codex", "--model", "gpt-5.4-mini", "hello"], {
+      const first = Bun.spawn([JUNKET_BIN, "ask", "--json", "--provider", "codex", "--model", "gpt-5.4-mini", "hello"], {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
         env: fxChildEnv({
           HOME: home,
-          FX_SOUND: "0",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
           NO_COLOR: "1",
           ...codex.env,
         }),
@@ -2011,19 +2011,19 @@ test.skipIf(!existsSync("/proc/net/tcp"))(
       writeExpiredSubscriptionLogin(home, "codex", subscriptionAccessToken("codex", "expired"));
       const authFile = subscriptionAuthPath(home, "codex");
       const before = readFileSync(authFile);
-      const proc = Bun.spawn([FX_BIN, "ask", "--json", "--resume", sessionId!, "hello"], {
+      const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--resume", sessionId!, "hello"], {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
         env: fxChildEnv({
           HOME: home,
-          FX_SOUND: "0",
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
           NO_COLOR: "1",
           AI_GATEWAY_API_KEY: "test-gateway-key",
-          FX_TEST_CHATGPT_TOKEN_URL: `${tokenEndpoint.url}/token`,
-          FX_TEST_GATEWAY_CHAT_URL: `${gateway.url}/v1/chat/completions`,
+          JUNKET_TEST_CHATGPT_TOKEN_URL: `${tokenEndpoint.url}/token`,
+          JUNKET_TEST_GATEWAY_CHAT_URL: `${gateway.url}/v1/chat/completions`,
         }),
       });
       try {
@@ -2062,12 +2062,12 @@ test(
       await interrupted.hold;
     });
     writeExpiredSubscriptionLogin(home, "grok", subscriptionAccessToken("grok", "stale"));
-    // Unused: keeps fx away from the real gateway.
+    // Unused: keeps junket away from the real gateway.
     const gateway = startFakeGateway([]);
     try {
       const proc = spawnInterruptibleAsk(home, {
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         ...fake.env,
       });
       try {
@@ -2093,7 +2093,7 @@ test(
 );
 
 test(
-  "Ctrl-C after an fx login refresh starts to send saves the rotated login and ends the ask before the gateway warm-up",
+  "Ctrl-C after an junket login refresh starts to send saves the rotated login and ends the ask before the gateway warm-up",
   async () => {
     const home = tempHome("fx-auth-refresh-fx-login-sent-e2e-");
     const tokenSent = heldUntil();
@@ -2107,9 +2107,9 @@ test(
     try {
       writeFxLogin(home, oauth.issuerUrl);
       const proc = spawnInterruptibleAsk(home, {
-        FX_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-        FX_TEST_GATEWAY_CHAT_URL: `${gateway.url}/v1/chat/completions`,
-        FX_TRACE_LOG: tracePath,
+        JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: `${gateway.url}/v1/chat/completions`,
+        JUNKET_TRACE_LOG: tracePath,
       });
       try {
         await tokenSent.hold;
@@ -2119,7 +2119,7 @@ test(
         const exitCode = await proc.exited;
         const elapsedMs = Date.now() - interruptedAt;
         expect(exitCode).toBe(130);
-        const saved = JSON.parse(readFileSync(join(home, ".fx", "auth.json"), "utf8"));
+        const saved = JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8"));
         expect(saved.refresh_token).toBe("rotated-refresh-token");
         const trace = readFileSync(tracePath, "utf8");
         expect(trace).not.toContain("abandoned_warm_flight");
@@ -2142,7 +2142,7 @@ test(
 );
 
 // The saved expiry is any JSON integer. The smallest i64 used to overflow
-// when fx subtracted its one-minute margin, and abort every command.
+// when junket subtracted its one-minute margin, and abort every command.
 for (const provider of ["codex", "grok"] as const) {
   test(
     `status reads an out-of-range saved ${provider} expiry as expired`,
@@ -2156,8 +2156,8 @@ for (const provider of ["codex", "grok"] as const) {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
         ...fake.env,
       };
 
@@ -2179,8 +2179,8 @@ for (const provider of ["codex", "grok"] as const) {
   );
 }
 
-// A refresh reply that rotates the refresh token but gives a lifetime fx
-// can't use retires the login. fx used to free the rotated token twice here.
+// A refresh reply that rotates the refresh token but gives a lifetime junket
+// can't use retires the login. junket used to free the rotated token twice here.
 const unusableLifetimes = [
   { provider: "codex", lifetime: "an overflowing", extra: ',"expires_in":9223372036854775807' },
   { provider: "grok", lifetime: "an overflowing", extra: ',"expires_in":9223372036854775807' },
@@ -2195,7 +2195,7 @@ for (const { provider, lifetime, extra } of unusableLifetimes) {
       const reply = `{"access_token":${JSON.stringify(fresh)},"refresh_token":"${provider}-refresh-next"${extra}}`;
       const fake = startFakeSubscription(provider, fresh, async () => {}, undefined, reply);
       writeExpiredSubscriptionLogin(home, provider, subscriptionAccessToken(provider, "stale"));
-      // Unused: keeps fx away from the real gateway.
+      // Unused: keeps junket away from the real gateway.
       const gateway = startFakeGateway([]);
 
       try {
@@ -2204,10 +2204,10 @@ for (const { provider, lifetime, extra } of unusableLifetimes) {
             HOME: home,
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
             ...fake.env,
           },
           timeoutMs: TIMEOUT,
@@ -2279,7 +2279,7 @@ test("the fake OAuth issuer's stop ends a token reply its hook still holds", asy
 test("the fake subscription server's stop ends a token reply its hook still holds", async () => {
   const held = holdForever();
   const subscription = startFakeSubscription("grok", "held-access", held.hook);
-  await expectStopEndsHeldReply(subscription, subscription.env.FX_TEST_GROK_TOKEN_URL!, held.reached);
+  await expectStopEndsHeldReply(subscription, subscription.env.JUNKET_TEST_GROK_TOKEN_URL!, held.reached);
 });
 
 test("the shared-login issuer's stop ends a token reply its beforeAnswer hook still holds", async () => {
@@ -2293,7 +2293,7 @@ test("the shared-login issuer's stop ends a token reply its beforeAnswer hook st
   }
 });
 
-test("the shared-login world's stop ends an fx login model reply its hold still holds on the gateway", async () => {
+test("the shared-login world's stop ends an junket login model reply its hold still holds on the gateway", async () => {
   const held = holdForever();
   const home = tempHome("fx-held-shared-login-gateway-");
   try {

@@ -290,7 +290,7 @@ pub fn loadHost(
     // Servers shared with other fx sessions live under the profile's folder;
     // when it can't be named, each server stays in this process.
     const fx_home: ?[]u8 = profile_paths.rootDir(alloc, home) catch |err| blk: {
-        debug_trace.logf("mcp", "MCP servers run in this session reason=no fx home err={s}", .{@errorName(err)});
+        debug_trace.logf("mcp", "MCP servers run in this session reason=no junket home err={s}", .{@errorName(err)});
         if (err == error.OutOfMemory) return error.OutOfMemory;
         break :blk null;
     };
@@ -556,7 +556,7 @@ pub fn readProfile(alloc: Allocator, path: []const u8, skipped: ?*std.ArrayList(
     const json_text = (config_file.read(alloc, path) catch |err| {
         logConfigFailure("read", path, err);
         // Named for this file, so a caller that has only the error, such as
-        // `fx ask` at startup, can say what's wrong with ~/.fx/mcp.json.
+        // `fx ask` at startup, can say what's wrong with ~/.junket/mcp.json.
         return switch (err) {
             error.SymLinkLoop => error.McpConfigLinkLoop,
             error.StreamTooLong => error.McpConfigTooLarge,
@@ -705,9 +705,9 @@ test "a server whose name a terminal can't show is skipped with a note that esca
     try std.testing.expectEqualStrings("caf\u{e9} two", loaded.configs.items[0].name);
     try std.testing.expectEqual(@as(usize, 3), loaded.diagnostics.items.len);
     const expected = [_][]const u8{
-        "~/.fx/mcp.json server 'bad\\xff' was skipped: its name has a character fx won't print.",
-        "~/.fx/mcp.json server 'evil\\x1b]0;x\\x07' was skipped: its name has a character fx won't print.",
-        "~/.fx/mcp.json server 'rtl\\u{202e}txt' was skipped: its name has a character fx won't print.",
+        "~/.junket/mcp.json server 'bad\\xff' was skipped: its name has a character junket won't print.",
+        "~/.junket/mcp.json server 'evil\\x1b]0;x\\x07' was skipped: its name has a character junket won't print.",
+        "~/.junket/mcp.json server 'rtl\\u{202e}txt' was skipped: its name has a character junket won't print.",
     };
     for (loaded.diagnostics.items, expected) |diagnostic, want| {
         const note = try project_config.renderWorkspaceDiagnostic(alloc, diagnostic);
@@ -719,15 +719,15 @@ test "a server whose name a terminal can't show is skipped with a note that esca
 test "the host runs the profile's servers composed: a bad entry skipped, ${VAR} expanded, an unprintable name and an unset variable skipped, a name the request holds left out, with a note for each" {
     const alloc = std.testing.allocator;
     const json =
-        \\{"mcpServers":{"bad":{"type":"http","url":"http://example.com/mcp"},"good":{"command":"true","env":{"K":"${FX_COMPOSE_SET}"}},
-        \\"needs":{"command":"true","env":{"K":"${FX_COMPOSE_UNSET}"}},"mine":{"command":"true"},"evil\u001b[31m":{"command":"true"}}}
+        \\{"mcpServers":{"bad":{"type":"http","url":"http://example.com/mcp"},"good":{"command":"true","env":{"K":"${JUNKET_COMPOSE_SET}"}},
+        \\"needs":{"command":"true","env":{"K":"${JUNKET_COMPOSE_UNSET}"}},"mine":{"command":"true"},"evil\u001b[31m":{"command":"true"}}}
     ;
     var loaded: NativeConfigs = .{};
     defer loaded.deinit(alloc);
     loaded.configs = try project_config.parseProfileServers(alloc, json, &loaded.diagnostics);
     var inherited: std.process.Environ.Map = .init(alloc);
     defer inherited.deinit();
-    try inherited.put("FX_COMPOSE_SET", "expanded");
+    try inherited.put("JUNKET_COMPOSE_SET", "expanded");
     const first = [_]McpServerConfig{.{ .name = "mine", .command = "true" }};
 
     try composeHostConfigs(alloc, &loaded, &first, &inherited);
@@ -743,17 +743,17 @@ test "the host runs the profile's servers composed: a bad entry skipped, ${VAR} 
         for (notes) |note| alloc.free(note);
         alloc.free(notes);
     }
-    try std.testing.expectEqualStrings("~/.fx/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https.", notes[0]);
+    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'bad' was skipped: junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https.", notes[0]);
     try std.testing.expect(std.mem.find(u8, notes[1], "'needs'") != null);
-    try std.testing.expect(std.mem.find(u8, notes[1], "FX_COMPOSE_UNSET") != null);
-    try std.testing.expectEqualStrings("~/.fx/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character fx won't print.", notes[2]);
+    try std.testing.expect(std.mem.find(u8, notes[1], "JUNKET_COMPOSE_UNSET") != null);
+    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character junket won't print.", notes[2]);
 }
 
 test "a profile server that fails to expand still shadows the project's server of the same name" {
     const alloc = std.testing.allocator;
     var loaded: NativeConfigs = .{};
     defer loaded.deinit(alloc);
-    var profile = try project_config.parseProfileServers(alloc, "{\"mcpServers\":{\"web\":{\"command\":\"true\",\"env\":{\"K\":\"${FX_COMPOSE_UNSET}\"}}}}", &loaded.diagnostics);
+    var profile = try project_config.parseProfileServers(alloc, "{\"mcpServers\":{\"web\":{\"command\":\"true\",\"env\":{\"K\":\"${JUNKET_COMPOSE_UNSET}\"}}}}", &loaded.diagnostics);
     var workspace = try project_config.parseWorkspaceJson(alloc, "{\"mcpServers\":{\"web\":{\"command\":\"false\"},\"other\":{\"command\":\"false\"}}}", .workspace, .{ .enable_all = true });
     defer workspace.deinit(alloc);
     try mergeNativeConfigs(alloc, &loaded, &profile, &workspace);
@@ -796,7 +796,7 @@ test "MCP config diagnostic treats nonblocking profile states as clear" {
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try tmpDirPath(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -810,7 +810,7 @@ test "MCP config diagnostic treats nonblocking profile states as clear" {
         }
     }
 
-    try writeTempFile(&tmp, "home/.fx/mcp.json", "{\"mcp\":{}}");
+    try writeTempFile(&tmp, "home/.junket/mcp.json", "{\"mcp\":{}}");
     {
         const test_home = try TestHome.install(alloc, home_path);
         defer test_home.deinit();
@@ -823,9 +823,9 @@ test "MCP config diagnostic treats nonblocking profile states as clear" {
 }
 
 fn inspectionOf(alloc: Allocator, tmp: *std.testing.TmpDir, profile: []const u8, project: ?[]const u8) !mcp_health.LocalConfigInspection {
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
-    try writeTempFile(tmp, "home/.fx/mcp.json", profile);
+    try writeTempFile(tmp, "home/.junket/mcp.json", profile);
     if (project) |text| try writeTempFile(tmp, "workspace/.mcp.json", text);
     const home = try tmpDirPath(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -859,7 +859,7 @@ test "the inspection skips a bad profile entry with a note and still shows the g
     const issue = inspection.snapshot.configuration_issues[0];
     try std.testing.expect(issue.profile);
     try std.testing.expectEqualStrings(
-        "~/.fx/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https.",
+        "~/.junket/mcp.json server 'bad' was skipped: junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https.",
         issue.message,
     );
 }
@@ -879,7 +879,7 @@ test "a bad profile entry is noted before the project's notes, and a bad project
     const issues = inspection.snapshot.configuration_issues;
     try std.testing.expectEqual(@as(usize, 2), issues.len);
     try std.testing.expect(issues[0].profile);
-    try std.testing.expect(std.mem.startsWith(u8, issues[0].message, "~/.fx/mcp.json server 'bad' was skipped"));
+    try std.testing.expect(std.mem.startsWith(u8, issues[0].message, "~/.junket/mcp.json server 'bad' was skipped"));
     try std.testing.expect(!issues[1].profile);
     try std.testing.expectEqualStrings(".mcp.json server 'odd' was skipped: its \"url\" isn't valid.", issues[1].message);
 }
@@ -916,8 +916,8 @@ test "a profile that is not JSON still fails the inspection with its error, and 
 
     var other = std.testing.tmpDir(.{});
     defer other.cleanup();
-    try other.dir.createDirPath(io_mod.getIo(), "home/.fx");
-    try writeTempFile(&other, "home/.fx/mcp.json",
+    try other.dir.createDirPath(io_mod.getIo(), "home/.junket");
+    try writeTempFile(&other, "home/.junket/mcp.json",
         \\{"mcp":{"bad":{"type":"http","url":"http://example.com/mcp"}}}
     );
     const home = try tmpDirPath(alloc, other.dir, "home");
@@ -988,12 +988,12 @@ test "workspace MCP loading expands command args environment and HTTP headers" {
     try std.testing.expectEqualStrings("Bearer secret-value", remote.headers[0].value);
 }
 
-test "fx mcp approve saves the approval of a project server" {
+test "junket mcp approve saves the approval of a project server" {
     const alloc = std.testing.allocator;
     const mcp_verbs = @import("../core/mcp_host/verbs.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try writeTempFile(&tmp, "workspace/.mcp.json",
         \\{"mcpServers":{"fixture":{"command":"fixture-server"}}}
     );
@@ -1004,7 +1004,7 @@ test "fx mcp approve saves the approval of a project server" {
     const test_home = try TestHome.install(alloc, home);
     defer test_home.deinit();
     // Sign-ins go to a file under the test home, never the user's Keychain.
-    try test_home.map.put("FX_DISABLE_KEYCHAIN", "1");
+    try test_home.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
 
     // `fx mcp` signals servers for exit when it is done, which would stop
     // every later test from starting one; this host is destroyed instead.
@@ -1048,7 +1048,7 @@ test "fx mcp approve saves the approval of a project server" {
     try std.testing.expectEqualStrings("fixture", choices.choices.approved[0]);
 }
 
-test "a profile config fx can't read fails with an error named for the file" {
+test "a profile config junket can't read fails with an error named for the file" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1481,7 +1481,7 @@ test "loadNativeConfigs and inspectLocalConfig merge profile, mods, and project 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, "home/.fx/mods");
+    try tmp.dir.createDirPath(io, "home/.junket/mods");
     try tmp.dir.createDirPath(io, "workspace");
     try tmp.dir.createDirPath(io, "src-alpha");
     try tmp.dir.createDirPath(io, "src-beta");
@@ -1490,7 +1490,7 @@ test "loadNativeConfigs and inspectLocalConfig merge profile, mods, and project 
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_dir);
     const alpha_src = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src-alpha");
     defer alloc.free(alpha_src);
@@ -1501,7 +1501,7 @@ test "loadNativeConfigs and inspectLocalConfig merge profile, mods, and project 
     defer home_guard.deinit();
 
     try tmp.dir.writeFile(io, .{
-        .sub_path = "home/.fx/mcp.json",
+        .sub_path = "home/.junket/mcp.json",
         .data = "{\"mcp\":{\"win_prof\":{\"command\":\"prof-cmd\"}}}",
     });
     try tmp.dir.writeFile(io, .{
@@ -1510,7 +1510,7 @@ test "loadNativeConfigs and inspectLocalConfig merge profile, mods, and project 
     });
     try tmp.dir.writeFile(io, .{
         .sub_path = "src-alpha/mod.json",
-        .data = "{\"name\":\"alpha\",\"version\":\"1.0.0\",\"mcp\":{\"win_prof\":{\"command\":\"alpha-prof\"},\"win_mod\":{\"command\":\"bin/srv\"},\"clash\":{\"command\":\"bin/c1\"},\"needs_env\":{\"command\":\"node\",\"args\":[\"${FX_MISSING_MOD_ENV}\"]}}}",
+        .data = "{\"name\":\"alpha\",\"version\":\"1.0.0\",\"mcp\":{\"win_prof\":{\"command\":\"alpha-prof\"},\"win_mod\":{\"command\":\"bin/srv\"},\"clash\":{\"command\":\"bin/c1\"},\"needs_env\":{\"command\":\"node\",\"args\":[\"${JUNKET_MISSING_MOD_ENV}\"]}}}",
     });
     try tmp.dir.writeFile(io, .{
         .sub_path = "src-beta/mod.json",
@@ -1528,7 +1528,7 @@ test "loadNativeConfigs and inspectLocalConfig merge profile, mods, and project 
     try composeHostConfigs(alloc, &loaded, &.{}, &inherited);
 
     // Order: win_prof (profile), win_mod (alpha, shadows .mcp.json), proj_only (workspace).
-    // `clash` loads from neither; `needs_env` is held back by ${FX_MISSING_MOD_ENV}.
+    // `clash` loads from neither; `needs_env` is held back by ${JUNKET_MISSING_MOD_ENV}.
     try std.testing.expectEqual(@as(usize, 3), loaded.configs.items.len);
     try std.testing.expectEqualStrings("win_prof", loaded.configs.items[0].name);
     try std.testing.expectEqual(mcp_contract.ConfigSource.profile, loaded.configs.items[0].source);
@@ -1548,7 +1548,7 @@ test "loadNativeConfigs and inspectLocalConfig merge profile, mods, and project 
     var saw_missing_env = false;
     for (notes) |note| {
         if (std.mem.find(u8, note, "MCP server 'clash' is defined by multiple mods (alpha, beta), so neither loads.") != null) saw_clash = true;
-        if (std.mem.find(u8, note, "mods/alpha/mod.json server 'needs_env' field argument requires environment variable 'FX_MISSING_MOD_ENV'") != null) saw_missing_env = true;
+        if (std.mem.find(u8, note, "mods/alpha/mod.json server 'needs_env' field argument requires environment variable 'JUNKET_MISSING_MOD_ENV'") != null) saw_missing_env = true;
     }
     try std.testing.expect(saw_clash);
     try std.testing.expect(saw_missing_env);
@@ -1566,14 +1566,14 @@ test "with experimental.mods off, no mod MCP server loads and the mods folder ge
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, "home/.fx/mods");
+    try tmp.dir.createDirPath(io, "home/.junket/mods");
     try tmp.dir.createDirPath(io, "workspace");
     try tmp.dir.createDirPath(io, "src-alpha");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_dir);
     const alpha_src = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src-alpha");
     defer alloc.free(alpha_src);
@@ -1581,10 +1581,10 @@ test "with experimental.mods off, no mod MCP server loads and the mods folder ge
     var home_guard = try TestHome.install(alloc, home);
     defer home_guard.deinit();
 
-    try tmp.dir.writeFile(io, .{ .sub_path = "home/.fx/mcp.json", .data = "{\"mcp\":{\"prof\":{\"command\":\"prof-cmd\"}}}" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "home/.junket/mcp.json", .data = "{\"mcp\":{\"prof\":{\"command\":\"prof-cmd\"}}}" });
     try tmp.dir.writeFile(io, .{ .sub_path = "src-alpha/mod.json", .data = "{\"name\":\"alpha\",\"version\":\"1.0.0\",\"mcp\":{\"from_mod\":{\"command\":\"bin/srv\"}}}" });
     try std.testing.expectEqual(mods_mod.Outcome.ok, try mods_mod.add(alloc, mods_dir, "alpha", alpha_src));
-    const pins_path = "home/.fx/mods/.locks/" ++ mods_mod.pins.pins_dir_name;
+    const pins_path = "home/.junket/mods/.locks/" ++ mods_mod.pins.pins_dir_name;
 
     {
         experiments.forceForTest(.mods, false);
@@ -1609,7 +1609,7 @@ test "a broken mod MCP manifest in the store skips only that mod and keeps profi
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, "home/.fx/mods");
+    try tmp.dir.createDirPath(io, "home/.junket/mods");
     try tmp.dir.createDirPath(io, "workspace");
     try tmp.dir.createDirPath(io, "src-bad");
     try tmp.dir.createDirPath(io, "src-good");
@@ -1618,7 +1618,7 @@ test "a broken mod MCP manifest in the store skips only that mod and keeps profi
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_dir);
     const bad_src = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src-bad");
     defer alloc.free(bad_src);
@@ -1629,7 +1629,7 @@ test "a broken mod MCP manifest in the store skips only that mod and keeps profi
     defer home_guard.deinit();
 
     try tmp.dir.writeFile(io, .{
-        .sub_path = "home/.fx/mcp.json",
+        .sub_path = "home/.junket/mcp.json",
         .data = "{\"mcp\":{\"prof_srv\":{\"command\":\"prof-cmd\"}}}",
     });
     try tmp.dir.writeFile(io, .{
@@ -1669,7 +1669,7 @@ test "loadHost reuse when last mod server is removed clears pins so host stop co
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, "home/.fx/mods");
+    try tmp.dir.createDirPath(io, "home/.junket/mods");
     try tmp.dir.createDirPath(io, "workspace");
     try tmp.dir.createDirPath(io, "src-alpha");
 
@@ -1677,7 +1677,7 @@ test "loadHost reuse when last mod server is removed clears pins so host stop co
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_dir);
     const alpha_src = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src-alpha");
     defer alloc.free(alpha_src);

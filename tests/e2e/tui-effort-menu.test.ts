@@ -2,13 +2,13 @@
 // levels, like the `/model` menu, and `/effort <level>` applies one directly.
 // Ctrl+T steps through default and the model's levels without opening anything.
 // Every view of the menu is read back from the recorded tape through
-// `fx replay`, and the highlight from the bytes fx wrote for it, so these
+// `junket replay`, and the highlight from the bytes junket wrote for it, so these
 // tests check what the terminal showed, not the live pane alone.
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { keystrokeFrames, lastTranscriptRow, replayGrids } from "./info-panel";
 import { readTapeFrames } from "./render-lab/tape";
 import { createConfiguredProviderFixture as configuredProvider } from "./fixtures/chat-completions";
@@ -76,11 +76,11 @@ async function launch(options: {
   width?: number;
   height?: number;
   respond?: (body: string) => Response | Promise<Response>;
-  /// Writes files into the workspace before fx starts, such as a skill.
+  /// Writes files into the workspace before junket starts, such as a skill.
   prepare?: (workspace: string) => void;
-  /// Command-line arguments for fx, such as `--instances 2`.
+  /// Command-line arguments for junket, such as `--instances 2`.
   args?: string;
-  /// The profile's settings.json before fx starts, such as a saved effort.
+  /// The profile's settings.json before junket starts, such as a saved effort.
   settings?: Record<string, unknown>;
   /// Answers the catalog request in place of `catalog`, such as one held.
   models?: () => typeof catalog | Response | Promise<typeof catalog | Response>;
@@ -96,8 +96,8 @@ async function launch(options: {
   mkdirSync(workspace);
   options.prepare?.(workspace);
   if (options.settings) {
-    mkdirSync(join(home, ".fx"));
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(options.settings));
+    mkdirSync(join(home, ".junket"));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(options.settings));
   }
   let catalogServed = 0;
   const gateway = startDynamicFakeGateway(options.respond ?? (() => fakeGatewayFinalText("ANSWER")), {
@@ -111,7 +111,7 @@ async function launch(options: {
   const trace = join(root, "trace.log");
   const stderrPath = join(root, "stderr.log");
   const session = await TmuxSession.create({
-    cmd: options.args ? `${JSON.stringify(FX_BIN)} ${options.args}` : shellQuote(FX_BIN),
+    cmd: options.args ? `${JSON.stringify(JUNKET_BIN)} ${options.args}` : shellQuote(JUNKET_BIN),
     cwd: workspace,
     stderrPath,
     isolated: true,
@@ -121,17 +121,17 @@ async function launch(options: {
       HOME: home,
       AI_GATEWAY_API_KEY: "effort-menu-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_MODEL: options.model ?? MODEL,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_PERMISSION_MODE: "auto",
-      FX_RECORD: tape,
-      FX_RECORD_INPUT: "1",
-      FX_TRACE_LOG: trace,
-      FX_TRACE_SCOPES: options.traceScopes ?? "input",
+      JUNKET_MODEL: options.model ?? MODEL,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_PERMISSION_MODE: "auto",
+      JUNKET_RECORD: tape,
+      JUNKET_RECORD_INPUT: "1",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TRACE_SCOPES: options.traceScopes ?? "input",
     },
   });
   shell = { session, gateway, root, home, tape, trace, stderrPath };
@@ -187,7 +187,7 @@ function effortMenu(grid: string[]): EffortMenuView | null {
 
 /// Each grid of the tape that shows the menu, in order, with its frame.
 function menuViews(current: Pick<Shell, "tape" | "root">, label: string): { frame: number; grid: string[]; menu: EffortMenuView }[] {
-  const grids = replayGrids(FX_BIN, current.tape, join(current.root, `${label}.frames`));
+  const grids = replayGrids(JUNKET_BIN, current.tape, join(current.root, `${label}.frames`));
   const views: { frame: number; grid: string[]; menu: EffortMenuView }[] = [];
   for (const [frame, grid] of [...grids.entries()].sort((a, b) => a[0] - b[0])) {
     const menu = effortMenu(grid);
@@ -197,8 +197,8 @@ function menuViews(current: Pick<Shell, "tape" | "root">, label: string): { fram
 }
 
 /// The level highlighted after each keystroke in the tape that `key`
-/// matches, read from the bytes fx wrote before the next keystroke: the label
-/// it drew bold. fx repaints only the cells that changed, so a move redraws
+/// matches, read from the bytes junket wrote before the next keystroke: the label
+/// it drew bold. junket repaints only the cells that changed, so a move redraws
 /// the old level dim and the new one bold, with bold set apart from the color
 /// that follows it.
 function highlightsAfter(current: Shell, key: RegExp): string[] {
@@ -220,7 +220,7 @@ function highlightsAfter(current: Shell, key: RegExp): string[] {
 type Traced = { session: TmuxSession; tape: string; trace: string };
 
 /// Waits for `text` in the `/effort` menu after `/effort` and Enter. CI keeps
-/// no tape or trace, so when the menu does not show it this prints what fx
+/// no tape or trace, so when the menu does not show it this prints what junket
 /// read and what its input code did, then fails as the wait failed.
 async function waitForEffortMenu(current: Traced, text = "Effort 5"): Promise<void> {
   try {
@@ -231,11 +231,11 @@ async function waitForEffortMenu(current: Traced, text = "Effort 5"): Promise<vo
   }
 }
 
-/// Each read fx made from the terminal, with its time in milliseconds since
-/// the epoch, and fx's last input trace lines, which carry the same clock and
+/// Each read junket made from the terminal, with its time in milliseconds since
+/// the epoch, and junket's last input trace lines, which carry the same clock and
 /// say whether Enter reached the submit step.
 function effortMenuDiagnostics(current: Traced): string {
-  const lines = ["The /effort menu did not open. Input fx read, oldest first:"];
+  const lines = ["The /effort menu did not open. Input junket read, oldest first:"];
   try {
     // The tape header holds its start time after the magic, columns, and rows.
     let atMs = Number(readFileSync(current.tape).readBigInt64LE(9));
@@ -275,7 +275,7 @@ function effortColumn(grid: string[]): { composer: string; levels: string[]; sta
 }
 
 function columnViews(current: Shell, label: string): { composer: string; levels: string[]; status: string }[] {
-  const grids = replayGrids(FX_BIN, current.tape, join(current.root, `${label}.frames`));
+  const grids = replayGrids(JUNKET_BIN, current.tape, join(current.root, `${label}.frames`));
   return [...grids.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([, grid]) => effortColumn(grid))
@@ -283,7 +283,7 @@ function columnViews(current: Shell, label: string): { composer: string; levels:
 }
 
 function savedEffort(current: Shell): string | undefined {
-  const path = join(current.home, ".fx", "settings.json");
+  const path = join(current.home, ".junket", "settings.json");
   if (!existsSync(path)) return undefined;
   return (JSON.parse(readFileSync(path, "utf8")) as { effort?: string }).effort;
 }
@@ -331,7 +331,7 @@ test.skipIf(!tmuxAvailable())("/effort lists the model's levels with the one in 
   expect(reopened?.menu.levels).toEqual(LEVELS);
   // The menu leaves no row in the transcript; the one line Enter added names
   // the level once.
-  const grids = replayGrids(FX_BIN, current.tape, join(current.root, "apply-final.frames"));
+  const grids = replayGrids(JUNKET_BIN, current.tape, join(current.root, "apply-final.frames"));
   const last = [...grids.entries()].sort((a, b) => a[0] - b[0]).at(-1)![1].join("\n");
   expect(count(last, "Reasoning effort set to high for acme/thinker")).toBe(1);
   expect(last).not.toContain("Effort 5");
@@ -367,7 +367,7 @@ test.skipIf(!tmuxAvailable())("/effort <level> applies the level directly, and t
 }, TIMEOUT);
 
 const threeLevels = () => [{ ...catalog[0]!, reasoning_options: [{ type: "effort", values: ["low", "medium", "high"] }] }, catalog[1]!];
-const unlistedNotice = `Reasoning effort "xhigh" is not available for model "${MODEL}" (available: low, medium, high). fx uses the model's default effort instead.`;
+const unlistedNotice = `Reasoning effort "xhigh" is not available for model "${MODEL}" (available: low, medium, high). junket uses the model's default effort instead.`;
 const requestEffort = (current: Shell, prompt: string) =>
   current.gateway.requests
     .filter((request) => request.body.includes(prompt))
@@ -403,7 +403,7 @@ test.skipIf(!tmuxAvailable())("a launch --effort equal to a saved effort the mod
   const { session } = current;
   await session.sendText("first question");
   await session.waitForReplyAndTurnEnd("ANSWER", 10_000);
-  await session.waitForText(`Reasoning effort "xhigh" is not available for model "${MODEL}" (available: low, medium, high). fx uses high instead.`, 5_000);
+  await session.waitForText(`Reasoning effort "xhigh" is not available for model "${MODEL}" (available: low, medium, high). junket uses high instead.`, 5_000);
   await session.waitForComposer(10_000);
   expect(requestEffort(current, "first question")).toEqual(["high"]);
 
@@ -631,7 +631,7 @@ test.skipIf(!tmuxAvailable())("Tab over the open /effort menu leaves its query a
   expect(readFileSync(current.stderrPath, "utf8")).toBe("");
   await quit(current);
   // No frame showed a completion that Tab wrote into the query.
-  const rows = [...replayGrids(FX_BIN, current.tape, join(current.root, "tab.frames")).values()]
+  const rows = [...replayGrids(JUNKET_BIN, current.tape, join(current.root, "tab.frames")).values()]
     .flatMap((grid) => grid.map((row) => row.trimEnd()));
   expect(rows).not.toContain("┃ /effort high");
   expect(rows.filter((row) => /^┃ \/model \S/.test(row))).toEqual([]);
@@ -658,7 +658,7 @@ test.skipIf(!tmuxAvailable())("the /effort menu sets an image draft aside while 
   expect(readFileSync(current.trace, "utf8")).toContain("effort menu closed and its query cleared reason=escape query_bytes=1 pasted_blocks=0 image_tokens=0 skill_tokens=0 draft_restored=true");
 }, TIMEOUT);
 
-test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the open /effort menu and stays in the composer", async () => {
+test.skipIf(!tmuxAvailable())("a failed prompt that junket gives back closes the open /effort menu and stays in the composer", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let attempts = 0;
@@ -666,7 +666,7 @@ test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the ope
     respond: (body) => {
       if (!body.includes("first question")) return fakeGatewayFinalText("ANSWER");
       attempts += 1;
-      // A dropped stream, which fx resends, then a reply no retry can fix,
+      // A dropped stream, which junket resends, then a reply no retry can fix,
       // so the turn stops and gives the prompt back.
       if (attempts === 1) return held.then(() => new Response("", { headers: { "content-type": "text/event-stream" } }));
       return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
@@ -732,7 +732,7 @@ async function bracketPaste(session: TmuxSession, text: string): Promise<void> {
 }
 
 /// The images the last user message in a request body carries. The test
-/// model has no vision, so fx lists each pending image by name in an
+/// model has no vision, so junket lists each pending image by name in an
 /// `<available_images>` block instead of sending its bytes.
 function userImages(body: string): number {
   const prompt = (JSON.parse(body) as { prompt: { role: string; content: { type: string; text?: string }[] | string }[] }).prompt;
@@ -763,7 +763,7 @@ test.skipIf(!tmuxAvailable())("Ctrl+U, Ctrl+C, and Ctrl+D over the open /effort 
   await session.waitForPane((pane) => pane.includes("Effort 2"), 5_000);
   await session.sendKeys("C-c");
   await session.waitForPane((pane) => !pane.includes("Effort ") && /^┃ \[Image 1\]/m.test(pane), 5_000);
-  // Ctrl+D on an empty query closes the menu too, and fx keeps running.
+  // Ctrl+D on an empty query closes the menu too, and junket keeps running.
   await session.sendLiteral("/effort");
   await session.sendKeys("Enter");
   await waitForEffortMenu(current);
@@ -1103,12 +1103,12 @@ async function launchCustom(levels: Record<string, Record<string, unknown>>, set
     height: 24,
     env: {
       ...f.env,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_PERMISSION_MODE: "auto",
-      FX_RECORD: tape,
-      FX_RECORD_INPUT: "1",
-      FX_TRACE_LOG: trace,
-      FX_TRACE_SCOPES: "input",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_PERMISSION_MODE: "auto",
+      JUNKET_RECORD: tape,
+      JUNKET_RECORD_INPUT: "1",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TRACE_SCOPES: "input",
     },
   });
   await session.waitForComposer(10_000);
@@ -1176,7 +1176,7 @@ test.skipIf(!tmuxAvailable())("a typed /model <id> <effort> saves the typed leve
     // The person named high, so high is saved, not the older xhigh.
     expect(savedEffort(current), typed.line).toBe("high");
     if (typed.fast) {
-      const stored = JSON.parse(readFileSync(join(current.home, ".fx", "settings.json"), "utf8")) as { fast_mode?: boolean };
+      const stored = JSON.parse(readFileSync(join(current.home, ".junket", "settings.json"), "utf8")) as { fast_mode?: boolean };
       expect(stored.fast_mode, typed.line).toBe(true);
     }
     expect(readFileSync(current.stderrPath, "utf8")).toBe("");
@@ -1209,7 +1209,7 @@ function onQuickFastStep(level: string): (pane: string) => boolean {
 type PickStep = { key: string; until: (pane: string) => boolean };
 
 function savedFastMode(current: Shell): boolean | undefined {
-  return (JSON.parse(readFileSync(join(current.home, ".fx", "settings.json"), "utf8")) as { fast_mode?: boolean }).fast_mode;
+  return (JSON.parse(readFileSync(join(current.home, ".junket", "settings.json"), "utf8")) as { fast_mode?: boolean }).fast_mode;
 }
 
 /// Runs a /model acme/quick pick with a saved xhigh: types `typed` and waits
@@ -1457,7 +1457,7 @@ test.skipIf(!tmuxAvailable())("in the /help menu, a pasted $skill opens no skill
   await quit(current);
 }, TIMEOUT);
 
-test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the open model list and stays in the composer", async () => {
+test.skipIf(!tmuxAvailable())("a failed prompt that junket gives back closes the open model list and stays in the composer", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let attempts = 0;
@@ -1465,7 +1465,7 @@ test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the ope
     respond: (body) => {
       if (!body.includes("first question")) return fakeGatewayFinalText("ANSWER");
       attempts += 1;
-      // A dropped stream, which fx resends, then a reply no retry can fix.
+      // A dropped stream, which junket resends, then a reply no retry can fix.
       if (attempts === 1) return held.then(() => new Response("", { headers: { "content-type": "text/event-stream" } }));
       return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
@@ -1486,7 +1486,7 @@ test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the ope
   await quit(current);
 }, TIMEOUT);
 
-test.skipIf(!tmuxAvailable())("B1881 E1: a failed prompt that fx gives back closes the open agents menu and stays in the composer", async () => {
+test.skipIf(!tmuxAvailable())("B1881 E1: a failed prompt that junket gives back closes the open agents menu and stays in the composer", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let attempts = 0;
@@ -1495,7 +1495,7 @@ test.skipIf(!tmuxAvailable())("B1881 E1: a failed prompt that fx gives back clos
     respond: (body) => {
       if (!body.includes("first question")) return fakeGatewayFinalText("ANSWER");
       attempts += 1;
-      // A dropped stream, which fx resends, then a reply no retry can fix.
+      // A dropped stream, which junket resends, then a reply no retry can fix.
       if (attempts === 1) return held.then(() => new Response("", { headers: { "content-type": "text/event-stream" } }));
       return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
@@ -1516,7 +1516,7 @@ test.skipIf(!tmuxAvailable())("B1881 E1: a failed prompt that fx gives back clos
   await quit(current);
 }, TIMEOUT);
 
-test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the open help menu instead of becoming its query", async () => {
+test.skipIf(!tmuxAvailable())("a failed prompt that junket gives back closes the open help menu instead of becoming its query", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let attempts = 0;
@@ -1524,7 +1524,7 @@ test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the ope
     respond: (body) => {
       if (!body.includes("first question")) return fakeGatewayFinalText("ANSWER");
       attempts += 1;
-      // A dropped stream, which fx resends, then a reply no retry can fix.
+      // A dropped stream, which junket resends, then a reply no retry can fix.
       if (attempts === 1) return held.then(() => new Response("", { headers: { "content-type": "text/event-stream" } }));
       return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
@@ -1587,7 +1587,7 @@ test.skipIf(!tmuxAvailable())("in the agent list, a typed $skill opens no skill 
   await quit(current);
 }, TIMEOUT);
 
-test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the open agent list instead of becoming its search", async () => {
+test.skipIf(!tmuxAvailable())("a failed prompt that junket gives back closes the open agent list instead of becoming its search", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let attempts = 0;
@@ -1595,7 +1595,7 @@ test.skipIf(!tmuxAvailable())("a failed prompt that fx gives back closes the ope
     respond: (body) => {
       if (!body.includes("first question")) return fakeGatewayFinalText("ANSWER");
       attempts += 1;
-      // A dropped stream, which fx resends, then a reply no retry can fix.
+      // A dropped stream, which junket resends, then a reply no retry can fix.
       if (attempts === 1) return held.then(() => new Response("", { headers: { "content-type": "text/event-stream" } }));
       return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
@@ -1630,7 +1630,7 @@ async function openCardModelPicker(session: TmuxSession, prompt: string, draft: 
   await session.waitForPane((pane) => pane.includes(`┃ ${draft}`), 5_000);
   release();
   const card = await session.waitForPane(
-    (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+    (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
     20_000,
   );
   const digit = card.split("\n").find((line) => line.includes("Switch to another model"))?.match(/([1-9])/)?.[1];
@@ -1736,7 +1736,7 @@ test.skipIf(!tmuxAvailable())("Ctrl+C closes each menu that borrows the composer
   expect(trace).not.toContain("draft cleared reason=ctrl_c");
 }, TIMEOUT);
 
-test.skipIf(!tmuxAvailable())("Ctrl+D on an empty query closes each menu that borrows the composer instead of exiting fx", async () => {
+test.skipIf(!tmuxAvailable())("Ctrl+D on an empty query closes each menu that borrows the composer instead of exiting junket", async () => {
   const current = await launch({ prepare: prepareComposerMenus });
   const { session } = current;
   await session.sendText("hello");

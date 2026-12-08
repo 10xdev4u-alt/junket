@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, HAS_API_KEY, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, HAS_API_KEY, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -34,7 +34,7 @@ import {
 const HAS_TMUX = tmuxAvailable();
 const tmuxTest = test.skipIf(!HAS_TMUX);
 const liveTmuxTest = test.skipIf(
-  !HAS_TMUX || !HAS_API_KEY || process.env.FX_E2E_REAL_API !== "1",
+  !HAS_TMUX || !HAS_API_KEY || process.env.JUNKET_E2E_REAL_API !== "1",
 );
 const TIMEOUT = 60_000;
 const LIFECYCLE_FILE_COUNT = 12_024;
@@ -44,13 +44,13 @@ const LIFECYCLE_CANDIDATE_COUNT = PART4_STRESS
   ? PART4_STRESS_CANDIDATE_COUNT
   : LIFECYCLE_FILE_COUNT + 1;
 const LIFECYCLE_CYCLES = boundedEnvInt(
-  "FX_FILE_PICKER_LIFECYCLE_CYCLES",
+  "JUNKET_FILE_PICKER_LIFECYCLE_CYCLES",
   PART4_STRESS ? 100 : 25,
   PART4_STRESS ? 100 : 2,
   10_000,
 );
 const LIFECYCLE_MEASURED_CYCLES = boundedEnvInt(
-  "FX_FILE_PICKER_MEASURED_CYCLES",
+  "JUNKET_FILE_PICKER_MEASURED_CYCLES",
   PART4_STRESS ? 120 : 12,
   PART4_STRESS ? 100 : 2,
   1_000,
@@ -63,12 +63,12 @@ const PROVISIONAL_STRESS_P95_MS = 500;
 const PROVISIONAL_STRESS_MAX_MS = 1_000;
 
 function stressCandidateCount(): number {
-  const raw = process.env.FX_FILE_PICKER_PART4_CANDIDATE_COUNT;
+  const raw = process.env.JUNKET_FILE_PICKER_PART4_CANDIDATE_COUNT;
   if (raw === undefined || raw === "0") return 0;
   const value = Number.parseInt(raw, 10);
   if (!Number.isSafeInteger(value) || value < 50_000 || value > 100_000) {
     throw new Error(
-      "FX_FILE_PICKER_PART4_CANDIDATE_COUNT must be 0 or an integer in [50000, 100000]",
+      "JUNKET_FILE_PICKER_PART4_CANDIDATE_COUNT must be 0 or an integer in [50000, 100000]",
     );
   }
   return value;
@@ -187,7 +187,7 @@ function createFixture(prefix: string): Fixture {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   const created = {
     root,
@@ -222,7 +222,7 @@ async function startMockFx(
 ): Promise<TmuxSession> {
   gateway = startFakeGateway(responses);
   session = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: current.workspace,
     env: mockFxEnvironment(current, gateway, extraEnv),
     width: 112,
@@ -243,13 +243,13 @@ function mockFxEnvironment(
     HOME: current.home,
     AI_GATEWAY_API_KEY: "fake-file-picker-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_TRACE_LOG: current.tracePath,
-    FX_TRACE_SCOPES: "input,core,prompt,gateway,resize",
-    FX_RECORD: current.tapePath,
-    FX_RECORD_INPUT: "1",
+    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_TRACE_LOG: current.tracePath,
+    JUNKET_TRACE_SCOPES: "input,core,prompt,gateway,resize",
+    JUNKET_RECORD: current.tapePath,
+    JUNKET_RECORD_INPUT: "1",
     ...extraEnv,
   };
 }
@@ -496,7 +496,7 @@ describe("@ file picker", () => {
       for (const name of names) writeFileSync(join(current.workspace, name), "x");
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
         isolated: true, width: 112, height: 40, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -548,7 +548,7 @@ describe("@ file picker", () => {
       expect(await active.waitForSessionEnd(TIMEOUT)).toBe(true);
       session = null;
 
-      // Every frame fx wrote, interleaved with the keystrokes that caused them.
+      // Every frame junket wrote, interleaved with the keystrokes that caused them.
       const framesDir = join(current.root, "frames");
       const replay = await runFx(["replay", current.tapePath, "--frames-dir", framesDir], {
         cwd: current.workspace, env: { HOME: current.home }, timeoutMs: TIMEOUT,
@@ -633,7 +633,7 @@ describe("@ file picker", () => {
     "keeps the completed result visible through rapid large-index refreshes",
     async () => {
       const current = createFixture("fx-file-picker-stable-refresh-");
-      const artifactDir = process.env.FX_FILE_PICKER_LIFECYCLE_ARTIFACT_DIR;
+      const artifactDir = process.env.JUNKET_FILE_PICKER_LIFECYCLE_ARTIFACT_DIR;
       const fixtureStartedAt = performance.now();
       let fixtureFileCount = 0;
       let fixtureFileBytes = 0;
@@ -802,8 +802,8 @@ describe("@ file picker", () => {
         }
       };
       stressSamplerCleanup = () => stopSamplers(true);
-      const profileReadyPath = process.env.FX_FILE_PICKER_PROFILE_READY;
-      const profileGoPath = process.env.FX_FILE_PICKER_PROFILE_GO;
+      const profileReadyPath = process.env.JUNKET_FILE_PICKER_PROFILE_READY;
+      const profileGoPath = process.env.JUNKET_FILE_PICKER_PROFILE_GO;
       if (profileReadyPath && profileGoPath) {
         writeFileSync(profileReadyPath, `${targetPid}\n`);
         await waitForFile(profileGoPath);
@@ -1849,7 +1849,7 @@ describe("@ file picker", () => {
       writeFileSync(join(current.workspace, "second", "beta.txt"), "second");
       gateway = startFakeGateway([]);
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
         isolated: true, width: 112, height: 32, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -1906,7 +1906,7 @@ describe("@ file picker", () => {
       git(current.workspace, "add", "b.txt", "c.txt");
       gateway = startFakeGateway([fakeGatewayFinalText("PRESENTED_PICKER_OK")]);
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
         isolated: true, width: 112, height: 32, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -2001,7 +2001,7 @@ describe("@ file picker", () => {
       writeFileSync(join(current.home, "other", "ktop.txt"), "not an immediate child");
       gateway = startFakeGateway([fakeGatewayFinalText("FUZZY_HOME_OK")]);
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
         isolated: true, width: 112, height: 32, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -2050,7 +2050,7 @@ describe("@ file picker", () => {
       git(current.workspace, "add", "local-target.txt", ".gitignore");
       gateway = startFakeGateway([fakeGatewayFinalText("SHORTCUT_FLOW_OK")]);
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: current.workspace,
         env: mockFxEnvironment(current, gateway),
         isolated: true,
@@ -2095,7 +2095,7 @@ describe("@ file picker", () => {
       await clearComposer(active);
       await active.sendLiteral("@~");
       await active.waitForText("~/home-target.txt", TIMEOUT);
-      // Rows: the home folder itself, ~/.fx/, then ~/home-target.txt.
+      // Rows: the home folder itself, ~/.junket/, then ~/home-target.txt.
       await active.sendKeys("Down Down Enter");
       await active.waitForPane((pane) => composerTextFromPane(pane) === "@~/home-target.txt", TIMEOUT);
       expect(await composerPlainText(active)).toBe("@~/home-target.txt");
@@ -2384,10 +2384,10 @@ describe("@ file picker", () => {
         writeFileSync(current.stderrPath, "");
         const activeGateway = gateway!;
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --resume last`,
+          cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: current.workspace,
           env: mockFxEnvironment(current, activeGateway, {
-            FX_RECORD: join(current.root, `resume-${cycle}.fxtape`),
+            JUNKET_RECORD: join(current.root, `resume-${cycle}.fxtape`),
           }),
           width: cycle === 1 ? 48 : 160,
           height: cycle === 1 ? 12 : 50,
@@ -2440,16 +2440,16 @@ describe("@ file picker", () => {
       );
 
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: current.workspace,
         env: {
           HOME: current.home,
           AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
           VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
-          FX_MODEL: process.env.FX_FILE_PICKER_LIVE_MODEL ?? "anthropic/claude-sonnet-4.6",
-          FX_TRACE_LOG: current.tracePath,
-          FX_TRACE_SCOPES: "input,prompt,gateway",
-          FX_RECORD: current.tapePath,
+          JUNKET_MODEL: process.env.JUNKET_FILE_PICKER_LIVE_MODEL ?? "anthropic/claude-sonnet-4.6",
+          JUNKET_TRACE_LOG: current.tracePath,
+          JUNKET_TRACE_SCOPES: "input,prompt,gateway",
+          JUNKET_RECORD: current.tapePath,
         },
         isolated: true,
         width: 112,
@@ -2523,7 +2523,7 @@ function writeSearchFiles(workspace: string, files: string[]): void {
 }
 
 function fileIndexDir(current: Fixture): string {
-  return join(current.home, ".fx", "file-index");
+  return join(current.home, ".junket", "file-index");
 }
 
 function savedSnapshot(current: Fixture): string | null {
@@ -2537,9 +2537,9 @@ function savedSnapshot(current: Fixture): string | null {
 async function launchFileIndex(current: Fixture): Promise<TmuxSession> {
   gateway = startFakeGateway([]);
   session = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: current.workspace,
-    env: mockFxEnvironment(current, gateway, { FX_HOME: join(current.home, ".fx") }),
+    env: mockFxEnvironment(current, gateway, { JUNKET_HOME: join(current.home, ".junket") }),
     width: 112,
     height: 32,
     stderrPath: current.stderrPath,
@@ -2548,7 +2548,7 @@ async function launchFileIndex(current: Fixture): Promise<TmuxSession> {
   return session;
 }
 
-/// The process group of the fx process under `pane`, once fx has started.
+/// The process group of the junket process under `pane`, once junket has started.
 async function fxProcessGroup(pane: number): Promise<number> {
   const started = Date.now();
   while (Date.now() - started < TIMEOUT) {
@@ -2560,7 +2560,7 @@ async function fxProcessGroup(pane: number): Promise<number> {
       try {
         name = execFileSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
       } catch {}
-      if (name.split("/").pop() === "fx") {
+      if (name.split("/").pop() === "junket") {
         return Number(execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim());
       }
       try {
@@ -2570,10 +2570,10 @@ async function fxProcessGroup(pane: number): Promise<number> {
     }
     await Bun.sleep(5);
   }
-  throw new Error("fx never started in the tmux pane");
+  throw new Error("junket never started in the tmux pane");
 }
 
-/// Kills everything in the pane's process group with SIGKILL, fx included,
+/// Kills everything in the pane's process group with SIGKILL, junket included,
 /// as a crash would, and waits until none of it is left.
 async function crashPane(pane: number): Promise<void> {
   process.kill(-pane, "SIGKILL");
@@ -2639,8 +2639,8 @@ function toolResultText(body: string, callId: string): string {
   return text(result.output);
 }
 
-/// One `fx ask` turn that runs each search, with the tool results and
-/// whether each listing reused the snapshot, from fx's trace log.
+/// One `junket ask` turn that runs each search, with the tool results and
+/// whether each listing reused the snapshot, from junket's trace log.
 async function runSearches(
   current: Fixture,
   label: string,
@@ -2655,16 +2655,16 @@ async function runSearches(
       cwd: current.workspace,
       env: {
         HOME: current.home,
-        FX_HOME: join(current.home, ".fx"),
+        JUNKET_HOME: join(current.home, ".junket"),
         AI_GATEWAY_API_KEY: "fake-file-picker-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: searchGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${searchGateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "core",
+        JUNKET_GATEWAY_BASE_URL: searchGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: searchGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${searchGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "core",
       },
       timeoutMs: TIMEOUT,
     });
@@ -2755,7 +2755,7 @@ describe("glob_files and grep_files with the @ snapshot", () => {
         `[glob] count 800 matches for **/*.py\n${note}`,
       ]);
       const first = "... skipped 2400 entries named build, dist, node_modules outside a git repository; pass path to search one\n";
-      // fx runs in its pane's process group, so killing the group kills fx.
+      // junket runs in its pane's process group, so killing the group kills junket.
       const probe = (await launchFileIndex(current)).panePid();
       expect(await fxProcessGroup(probe)).toBe(probe);
       await closeFileIndex();

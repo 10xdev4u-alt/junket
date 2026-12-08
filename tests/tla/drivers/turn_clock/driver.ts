@@ -1,4 +1,4 @@
-// Walks fx's thinking-row clocks (src/core/output/turn_clock.zig, with the
+// Walks junket's thinking-row clocks (src/core/output/turn_clock.zig, with the
 // compaction_activity.State it reads) along their model,
 // tests/tla/turn_clock/TurnClock.tla.
 //

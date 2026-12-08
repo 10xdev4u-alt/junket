@@ -16,10 +16,10 @@
 // (sdk/tests/restarted-world.mjs). A crash child is killed with SIGKILL
 // mid-turn. A fake clock in each restarted child lets world-local make every
 // redelivery it would make, so the trace holds them all. Nothing here starts
-// fx or reaches the network.
+// junket or reaches the network.
 //
 // Each scenario's events, observed module, and TLC log go to a folder under
-// FX_TLA_OUT or the system temp folder. Exits 1 when TLC rejects a trace.
+// JUNKET_TLA_OUT or the system temp folder. Exits 1 when TLC rejects a trace.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -126,9 +126,9 @@ async function runProcess(plan: Plan & Record<string, unknown>, log: string): Pr
     PATH: process.env.PATH ?? "",
     HOME: home,
     TMPDIR: process.env.TMPDIR ?? tmpdir(),
-    FX_HOME: home,
-    FX_SOUND: "0",
-    FX_DISABLE_KEYCHAIN: "1",
+    JUNKET_HOME: home,
+    JUNKET_SOUND: "0",
+    JUNKET_DISABLE_KEYCHAIN: "1",
   };
   const proc = Bun.spawn([node as string, child, planFile], { env, stdout: "pipe", stderr: Bun.file(log) });
   const events: Event[] = [];

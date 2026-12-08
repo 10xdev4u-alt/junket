@@ -5,7 +5,7 @@
 # compaction-progress.cfg and compaction-progress-deep.cfg are the design and
 # must pass. The other configs must each break the rule they name:
 #
-#   compaction-progress-today                fx before: the row is 0% while the model reads  WaitingMoves
+#   compaction-progress-today                junket before: the row is 0% while the model reads  WaitingMoves
 #   compaction-progress-mutation-ask-resets  a new request starts the row again from zero    CountNeverFalls
 #   compaction-progress-mutation-no-rebase   a new request counts notes already shown        AskKeepsTheCount
 #   compaction-progress-mutation-thaw        the wait earns after the notes arrive           OnlyNotesMoveAfterNotes

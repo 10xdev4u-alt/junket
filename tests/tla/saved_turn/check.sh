@@ -5,14 +5,14 @@
 #
 # saved-turn.cfg must pass: the next turn's request starts with the turn's last
 # request, and so does each request of a turn with the one before it. It is the
-# design fx implements: a tool's notice joins once its step's results and
-# feedback are in, the notice and a Stop hook's message are marked as fx's own
+# design junket implements: a tool's notice joins once its step's results and
+# feedback are in, the notice and a Stop hook's message are marked as junket's own
 # steering so the save keeps them, and a boundary's notes join before the
-# steering the last step ended with. A UserPromptSubmit hook's context is fx's own
+# steering the last step ended with. A UserPromptSubmit hook's context is junket's own
 # steering too: it joins the first request, and the save keeps it at boundary 0.
-# saved-turn-today.cfg is fx before a boundary's notes joined ahead of that
+# saved-turn-today.cfg is junket before a boundary's notes joined ahead of that
 # steering, where a changed runtime context joined after it (NotesFirst).
-# saved-turn-hook-context-today.cfg is fx before the turn-start context was
+# saved-turn-hook-context-today.cfg is junket before the turn-start context was
 # marked: the context joined the prompt with no marker, so the save drops it and
 # the next turn's request does not start with the last one (NextExtendsLast).
 # saved-turn-double-trail.cfg is a known limit, not a defect: when a reply adds
@@ -29,7 +29,7 @@
 #   steering-first    a restore that puts steering before notes          RoundTrip
 #   prefix-dropped    the save forgets the assistant message before steering  NothingDropped
 #
-# SavedTurnTrace.tla checks turns of the built fx binary against the model;
+# SavedTurnTrace.tla checks turns of the built junket binary against the model;
 # tests/tla/drivers/saved_turn/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

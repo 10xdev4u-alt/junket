@@ -1,16 +1,16 @@
-// Opening a saved session from the session picker (`fx -r`, `/resume`) runs
+// Opening a saved session from the session picker (`junket -r`, `/resume`) runs
 // off the UI thread: the selected row shows it opening, a second Enter opens
 // nothing extra, Esc drops the open and keeps the picker, and other keys
 // stay responsive (`tests/tla/session_picker/SessionOpen.tla`). The open
-// is held with FX_TEST_SESSION_OPEN_HELD and FX_TEST_SESSION_OPEN_RELEASE
+// is held with JUNKET_TEST_SESSION_OPEN_HELD and JUNKET_TEST_SESSION_OPEN_RELEASE
 // (`src/core/session/session_open_test_controls.zig`), once the session is open
 // and its writer lock is taken, and its finalize with
-// FX_TEST_SESSION_FINALIZE_HELD and FX_TEST_SESSION_FINALIZE_RELEASE.
+// JUNKET_TEST_SESSION_FINALIZE_HELD and JUNKET_TEST_SESSION_FINALIZE_RELEASE.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { startFakeIssuer, unauthorized, writeFxLogin } from "./fx-login-fakes";
 import { stdoutFrames } from "./render-lab/tape";
 import { copyV1Fixture, rootSessionIds } from "./saved-sessions";
@@ -32,7 +32,7 @@ const TIMEOUT = 30_000;
 const NEWER = "CONV_FIRST 2";
 const OLDER = "CONV_FIRST 1";
 const OPENING = "Opening…";
-// fx's loading marker, the `•` of `• Thinking`, blinks before the label.
+// junket's loading marker, the `•` of `• Thinking`, blinks before the label.
 const MARKER_ON = "• Opening…";
 
 function stripAnsi(text: string): string {
@@ -62,7 +62,7 @@ async function waitForTrace(tracePath: string, text: string, timeout = TIMEOUT):
   throw new Error(`Timed out waiting for trace text ${text}`);
 }
 
-/// The terminal turns light, as a real one reports it: tmux answers fx's
+/// The terminal turns light, as a real one reports it: tmux answers junket's
 /// background query from the pane's style, after the theme notification.
 function turnTerminalLight(session: TmuxSession): void {
   session.run(["set-option", "-p", "-t", session.name, "window-style", "bg=#ffffff"]);
@@ -72,7 +72,7 @@ function turnTerminalLight(session: TmuxSession): void {
 }
 
 function setup() {
-  // macOS temp folders are links (/var to /private/var); fx keys sessions by the resolved workspace.
+  // macOS temp folders are links (/var to /private/var); junket keys sessions by the resolved workspace.
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-resume-open-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
@@ -89,20 +89,20 @@ function setup() {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tui-resume-open-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_TEST_SESSION_OPEN_HELD: held,
-    FX_TEST_SESSION_OPEN_RELEASE: release,
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "frame_commit,session",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_TEST_SESSION_OPEN_HELD: held,
+    JUNKET_TEST_SESSION_OPEN_RELEASE: release,
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "frame_commit,session",
   };
   return { root, home, workspace, v1Ids, held, release, stderrPath, tracePath, gateway, env };
 }
 
 async function openPicker(fixture: ReturnType<typeof setup>): Promise<TmuxSession> {
   const active = await TmuxSession.create({
-    cmd: `"${FX_BIN}" -r`,
+    cmd: `"${JUNKET_BIN}" -r`,
     cwd: fixture.workspace,
     env: fixture.env,
     stderrPath: fixture.stderrPath,
@@ -127,7 +127,7 @@ async function waitForFrameAfter(tracePath: string, seen: number, timeout = TIME
   throw new Error(`no frame after the ${seen} written`);
 }
 
-/// The frames fx writes over one second once nothing on screen changes: none,
+/// The frames junket writes over one second once nothing on screen changes: none,
 /// since the opening row's marker stopped with its open.
 async function framesWhileIdle(tracePath: string): Promise<number> {
   // The screen's last change, such as the switch's second frame, lands first.
@@ -267,7 +267,7 @@ test.skipIf(!tmuxAvailable())(
       // A conversion leaves out a file that is not a file or folder, and
       // says so (D56, D62).
       for (const id of fixture.v1Ids) {
-        const terminal = join(fixture.home, ".fx", "sessions", id, "terminal");
+        const terminal = join(fixture.home, ".junket", "sessions", id, "terminal");
         mkdirSync(terminal, { recursive: true });
         symlinkSync("/etc/hosts", join(terminal, "badlink"));
       }
@@ -322,9 +322,9 @@ test.skipIf(!tmuxAvailable())(
       const finalizeHeld = join(fixture.root, "finalize-held");
       const finalizeRelease = join(fixture.root, "finalize-release");
       Object.assign(fixture.env, {
-        FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-        FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-        FX_TRACE_SCOPES: "frame_commit,session,theme",
+        JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+        JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+        JUNKET_TRACE_SCOPES: "frame_commit,session,theme",
       });
       active = await openPicker(fixture);
       await active.sendKeys("Enter");
@@ -368,12 +368,12 @@ test.skipIf(!tmuxAvailable())(
       const finalizeHeld = join(fixture.root, "finalize-held");
       const finalizeRelease = join(fixture.root, "finalize-release");
       Object.assign(fixture.env, {
-        FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-        FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-        FX_TRACE_SCOPES: "frame_commit,session,theme",
+        JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+        JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+        JUNKET_TRACE_SCOPES: "frame_commit,session,theme",
       });
       active = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --instances 2`,
+        cmd: `"${JUNKET_BIN}" --instances 2`,
         cwd: fixture.workspace,
         env: fixture.env,
         stderrPath: fixture.stderrPath,
@@ -399,7 +399,7 @@ test.skipIf(!tmuxAvailable())(
       await active.waitForPane((pane) => pane.includes("Agents 2"), TIMEOUT);
       await active.sendKeys("Down");
       await active.sendKeys("Enter");
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       writeFileSync(finalizeRelease, "");
       turnTerminalLight(active);
@@ -407,7 +407,7 @@ test.skipIf(!tmuxAvailable())(
       // No poll of the hidden instance freed the open first.
       expect(settled).not.toContain("event=picker_open_dropped");
       // The redraw in the new theme still shows instance 2.
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       await active.sendText("/quit");
       expect(await active.waitForSessionEnd()).toBe(true);
@@ -436,12 +436,12 @@ test.skipIf(!tmuxAvailable())(
       const finalizeHeld = join(fixture.root, "finalize-held");
       const finalizeRelease = join(fixture.root, "finalize-release");
       Object.assign(fixture.env, {
-        FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-        FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-        FX_TRACE_SCOPES: "frame_commit,session,theme",
+        JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+        JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+        JUNKET_TRACE_SCOPES: "frame_commit,session,theme",
       });
       active = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --instances 2`,
+        cmd: `"${JUNKET_BIN}" --instances 2`,
         cwd: fixture.workspace,
         env: fixture.env,
         stderrPath: fixture.stderrPath,
@@ -462,14 +462,14 @@ test.skipIf(!tmuxAvailable())(
       await waitForTrace(fixture.tracePath, "event=picker_open_cancelled reason=picker_closed stage=finalize");
       await active.sendKeys("Down");
       await active.sendKeys("Enter");
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       writeFileSync(finalizeRelease, "");
       turnTerminalLight(active);
       const settled = await waitForTrace(fixture.tracePath, "theme_update_settled light=true");
       // No poll of the hidden instance freed the open first.
       expect(settled).not.toContain("event=picker_open_dropped");
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       await active.sendText("/quit");
       expect(await active.waitForSessionEnd()).toBe(true);
@@ -556,15 +556,15 @@ async function withWaitCardOverOpeningRow(
     const finalizeHeld = join(fixture.root, "finalize-held");
     const finalizeRelease = join(fixture.root, "finalize-release");
     Object.assign(fixture.env, {
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
-      FX_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
-      FX_TRACE_SCOPES: "frame_commit,session,theme,host,input",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_SESSION_FINALIZE_HELD: finalizeHeld,
+      JUNKET_TEST_SESSION_FINALIZE_RELEASE: finalizeRelease,
+      JUNKET_TRACE_SCOPES: "frame_commit,session,theme,host,input",
       ...prepare(fixture.home),
     });
     active = await TmuxSession.create({
-      cmd: FX_BIN,
+      cmd: JUNKET_BIN,
       cwd: fixture.workspace,
       env: fixture.env,
       stderrPath: fixture.stderrPath,
@@ -641,9 +641,9 @@ test.skipIf(!tmuxAvailable())(
           writeFxLogin(home, issuer.issuerUrl, "seeded-token");
           return {
             AI_GATEWAY_API_KEY: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_NO_OPEN_BROWSER: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_NO_OPEN_BROWSER: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
           };
         },
       );
@@ -655,21 +655,21 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "fx --resume of a v1 session shows a left-out file name's escape bytes as text",
+  "junket --resume of a v1 session shows a left-out file name's escape bytes as text",
   async () => {
     const fixture = setup();
     let active: TmuxSession | null = null;
     let passed = false;
     try {
       const name = "bad\x1b[31m\x1b]999;owned\x07link";
-      const terminal = join(fixture.home, ".fx", "sessions", fixture.v1Ids[1]!, "terminal");
+      const terminal = join(fixture.home, ".junket", "sessions", fixture.v1Ids[1]!, "terminal");
       mkdirSync(terminal, { recursive: true });
       symlinkSync("/etc/hosts", join(terminal, name));
       const tapePath = join(fixture.root, "resume.fxtape");
       active = await TmuxSession.create({
-        cmd: `"${FX_BIN}" --resume ${fixture.v1Ids[1]}`,
+        cmd: `"${JUNKET_BIN}" --resume ${fixture.v1Ids[1]}`,
         cwd: fixture.workspace,
-        env: { ...fixture.env, FX_TEST_SESSION_OPEN_HELD: undefined, FX_TEST_SESSION_OPEN_RELEASE: undefined, FX_RECORD: tapePath },
+        env: { ...fixture.env, JUNKET_TEST_SESSION_OPEN_HELD: undefined, JUNKET_TEST_SESSION_OPEN_RELEASE: undefined, JUNKET_RECORD: tapePath },
         stderrPath: fixture.stderrPath,
         width: 100,
         height: 30,
@@ -718,7 +718,7 @@ test.skipIf(!tmuxAvailable())(
       active = null;
       expect(readFileSync(fixture.stderrPath, "utf8")).toBe("");
 
-      // Nothing of the dropped open holds the session: the next fx opens it.
+      // Nothing of the dropped open holds the session: the next junket opens it.
       rmSync(`${fixture.held}.1`, { force: true });
       writeFileSync(fixture.release, "");
       active = await openPicker(fixture);

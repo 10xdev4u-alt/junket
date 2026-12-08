@@ -18,10 +18,10 @@ export const CANONICAL_BUILTIN_NAMES = [
   "toolbox",
 ] as const;
 
-// The built-in tools fx sends by default, in order. The rest of the registry
+// The built-in tools junket sends by default, in order. The rest of the registry
 // is reached through toolbox: skills and install_skill from its menu. The
 // names capability_search, mcp_select_tool, and skill stay in the canonical
-// list above so fx text naming those removed tools is still caught.
+// list above so junket text naming those removed tools is still caught.
 export const DEFAULT_SERIALIZED_BUILTIN_NAMES = [
   "read_file",
   "glob_files",
@@ -38,7 +38,7 @@ export const DEFAULT_SERIALIZED_BUILTIN_NAMES = [
   "vision",
 ] as const;
 
-// What a request that sends toolbox can reach through it, so fx text naming
+// What a request that sends toolbox can reach through it, so junket text naming
 // them refers to something available.
 export const TOOLBOX_REACHABLE_NAMES = ["install_skill", "skill"] as const;
 
@@ -163,7 +163,7 @@ function isCanonicalBuiltin(name: string): boolean {
 
 function isFxOwnedSystemText(text: string): boolean {
   return text.startsWith("# Identity and context\n") ||
-    /^You are a (?:read-only )?(?:Explore|Plan|Verify|Web) subagent inside fx\./.test(text) ||
+    /^You are a (?:read-only )?(?:Explore|Plan|Verify|Web) subagent inside junket\./.test(text) ||
     text === WEB_SEARCH_GUIDANCE ||
     text.startsWith("<fx-turn-context>") ||
     text.startsWith("Runtime context:");

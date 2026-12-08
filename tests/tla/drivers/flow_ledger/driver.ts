@@ -1,10 +1,10 @@
-// Walks the real fx TUI along tests/tla/flow_ledger/FlowLedger.tla's actions
+// Walks the real junket TUI along tests/tla/flow_ledger/FlowLedger.tla's actions
 // and checks the model's laws at every frame end.
 //
 // Each walk resumes a saved session with a numbered history and a live turn,
 // as `tests/e2e/tui-resume-history-fill.test.ts` does, and takes a seeded
 // random path through the model's actions while the history is still owed:
-//   Submit         a prompt passed to `fx --resume`, typed once the composer
+//   Submit         a prompt passed to `junket --resume`, typed once the composer
 //                  shows, or typed after the session picker opens the session
 //                  (SessionSwitch);
 //   LiveAppend,    the turn's first step reads a file, or runs a command
@@ -18,7 +18,7 @@
 //                  model treats as a frame with nothing owed changing;
 //   Esc            the turn stopped with Esc, then a second prompt.
 // The turn's reply comes once every history row is written (Completes).
-// From fx's own terminal tape (`FX_RECORD`) and the final scrollback the
+// From junket's own terminal tape (`JUNKET_RECORD`) and the final scrollback the
 // driver then checks: LiveShown (the prompt row is on screen after every
 // complete frame from its first until the reply, except while Ctrl+O's view
 // covers it), ScrollbackOrdered (every history row once, in order, and each
@@ -35,10 +35,10 @@
 //   bun tests/tla/drivers/flow_ledger/driver.ts --bin /path/to/main/fx
 //   bun tests/tla/drivers/flow_ledger/driver.ts --busy
 //
-// --busy starts fx on a terminal whose writes do not wait (O_NONBLOCK), so
+// --busy starts junket on a terminal whose writes do not wait (O_NONBLOCK), so
 // they stop part way whenever tmux reads too slowly (FramePartial). A resize
 // or a theme change redraws the whole flow in one frame, which such a
-// terminal takes only part of, so in those walks fx must end with its busy
+// terminal takes only part of, so in those walks junket must end with its busy
 // redraw message (ResizeCut) instead of redrawing again and again.
 //
 // --self-check also reruns the first walk with LiveShown's expectation
@@ -47,7 +47,7 @@
 // Exit codes: 0 every walk matched, 1 a mismatch, 2 a setup failure.
 
 import { existsSync } from "node:fs";
-import { FX_BIN } from "../../../evals/eval-helpers";
+import { JUNKET_BIN } from "../../../evals/eval-helpers";
 import { BUSY_REDRAW_MESSAGE, FRAME_BYTES, TIMEOUT, TRANSCRIPT_VIEW_HINT, resetFrames, resumeWithLiveTurn, waitFor, type Scenario } from "../../../e2e/resume-fill-harness";
 import type { TmuxSession } from "../../../e2e/tmux-helpers";
 import type { FillSteps } from "../../../e2e/resume-fill-harness";
@@ -76,12 +76,12 @@ function option(name: string, fallback: number): number {
 const walks = option("--walks", 12);
 const seed = option("--seed", 1);
 // Under 1 MiB of history, so the frame a resize writes can be replayed
-// and checked too (`fx replay` refuses a larger synchronized update).
+// and checked too (`junket replay` refuses a larger synchronized update).
 const lines = option("--lines", 2000);
 // Only this walk (1-based), to run one again by its seed.
 const only = option("--only", 0);
 const selfCheck = process.argv.includes("--self-check");
-// Another fx build to walk, such as main's; the tape is read with this checkout's build.
+// Another junket build to walk, such as main's; the tape is read with this checkout's build.
 const bin = process.argv.includes("--bin") ? process.argv[process.argv.indexOf("--bin") + 1] : undefined;
 // Every walk on a terminal that takes only part of a write when tmux does
 // not read fast enough (FramePartial).
@@ -155,7 +155,7 @@ async function runAction(terminal: TmuxSession, trace: () => string, steps: Fill
 /// The actions that redraw the whole flow in one frame.
 const redraws: readonly Action[] = ["resize", "theme"];
 
-/// Starts `action`'s redraw on a busy terminal, without waiting for it: fx
+/// Starts `action`'s redraw on a busy terminal, without waiting for it: junket
 /// ends while it writes it.
 async function startRedraw(terminal: TmuxSession, steps: FillSteps, action: Action) {
   await terminal.waitForComposer(TIMEOUT);
@@ -164,7 +164,7 @@ async function startRedraw(terminal: TmuxSession, steps: FillSteps, action: Acti
 }
 
 /// On a busy terminal, a walk with a redraw: its steps up to the first
-/// redraw, then fx must end with its busy redraw message.
+/// redraw, then junket must end with its busy redraw message.
 async function checkBusyRedrawWalk(walk: Walk): Promise<string[]> {
   const result = await resumeWithLiveTurn({
     bin,
@@ -181,10 +181,10 @@ async function checkBusyRedrawWalk(walk: Walk): Promise<string[]> {
     },
   });
   const problems: string[] = [];
-  if (result.exit?.ended !== true) problems.push("ResizeCut: fx did not end after a redraw the busy terminal cut");
+  if (result.exit?.ended !== true) problems.push("ResizeCut: junket did not end after a redraw the busy terminal cut");
   if ((result.exit?.reset_cuts ?? 0) === 0) problems.push("ResizeCut: no redraw was cut");
-  if (!result.exit?.stderr.startsWith(`fx: ${BUSY_REDRAW_MESSAGE}\n`)) {
-    problems.push(`ResizeCut: fx said ${JSON.stringify(result.exit?.stderr.slice(0, 200))}`);
+  if (!result.exit?.stderr.startsWith(`junket: ${BUSY_REDRAW_MESSAGE}\n`)) {
+    problems.push(`ResizeCut: junket said ${JSON.stringify(result.exit?.stderr.slice(0, 200))}`);
   }
   return problems;
 }
@@ -224,7 +224,7 @@ async function checkWalk(walk: Walk, hiddenExpected: number): Promise<string[]> 
   return problems;
 }
 
-if (!existsSync(FX_BIN)) fail(2, `no fx build at ${FX_BIN}; run zig build first`);
+if (!existsSync(JUNKET_BIN)) fail(2, `no junket build at ${JUNKET_BIN}; run zig build first`);
 
 const next = generator(seed);
 let mismatches = 0;
@@ -250,7 +250,7 @@ for (const [index, walk] of planned.entries()) {
 }
 
 // The first walk whose frames are checked: on a busy terminal a walk with a
-// redraw ends fx instead.
+// redraw ends junket instead.
 const selfCheckWalk = planned.find((walk) => !(busy && walk.during.some((action) => redraws.includes(action))));
 if (selfCheck && selfCheckWalk) {
   // The same walk again, expecting one hidden frame that the design never

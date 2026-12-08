@@ -1,10 +1,10 @@
-// StoreLockBudget: real fx processes take the MCP credential store's lock on
+// StoreLockBudget: real junket processes take the MCP credential store's lock on
 // the macOS Keychain backend while the harness slows their Keychain calls,
 // lets one hang past its budget or stop reading its stdin, freezes or kills
-// a holder, holds the lock itself with no stamp as an older fx does, or
-// writes garbage into the lock file. Most processes are `fx mcp list --json`,
+// a holder, holds the lock itself with no stamp as an older junket does, or
+// writes garbage into the lock file. Most processes are `junket mcp list --json`,
 // which reads the store once under the lock and contacts no server; the
-// others are `fx mcp logout web`, which also writes it. Their "MCP store
+// others are `junket mcp logout web`, which also writes it. Their "MCP store
 // lock" trace lines, a stamp when taken and before each Keychain call, and
 // the harness's steps are checked by TLC against StoreLockBudgetTrace.tla,
 // the rules of StoreLockBudget.tla on the real clock, and each run asserts
@@ -14,7 +14,7 @@
 // ~/Library/Keychains and a throwaway USER, so no real account is read or
 // written; the logouts write only that account's item.
 //
-// FX_TLA_REPEAT repeats the turns schedule with fresh seeds.
+// JUNKET_TLA_REPEAT repeats the turns schedule with fresh seeds.
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { randomUUID } from "node:crypto";
@@ -26,7 +26,7 @@ import { artifacts, binary, repetitions } from "../lib/context";
 import { fixture, save, writeProfile, type Fixture } from "./driver";
 import { checkTrace, type TraceRecord, type Verdict } from "./trace";
 
-const SERVICE = "FX_MCP_OAUTH_CREDENTIALS_V3";
+const SERVICE = "JUNKET_MCP_OAUTH_CREDENTIALS_V3";
 const ACCOUNT_PREFIX = "fx-tla-mcp-lock-";
 /** credentials.zig hold_budget_ms and hold_slack_ms. */
 const BUDGET = 10_000;
@@ -35,9 +35,9 @@ const SLACK = 2_000;
 const TOLERANCE = 600;
 const darwin = process.platform === "darwin";
 
-// fx's stamps are on Zig's awake clock, CLOCK_UPTIME_RAW on macOS, which
+// junket's stamps are on Zig's awake clock, CLOCK_UPTIME_RAW on macOS, which
 // stops while the machine sleeps; Bun's hrtime doesn't. libproc finds each
-// fx's Keychain calls among its children within a millisecond, before a
+// junket's Keychain calls among its children within a millisecond, before a
 // ~100 ms call ends.
 const libSystem = darwin
   ? dlopen("/usr/lib/libSystem.B.dylib", {
@@ -69,20 +69,20 @@ function scene(name: string): Scene {
   mkdirSync(join(f.home, "Library"), { recursive: true });
   symlinkSync(join(homedir(), "Library", "Keychains"), join(f.home, "Library", "Keychains"), "dir");
   const account = `${ACCOUNT_PREFIX}${process.pid}-${randomUUID()}`;
-  return { f, account, lock: join(f.home, ".fx", "mcp-credentials", "credentials-v3.lock"), t0: awakeMs(), records: [], procs: [], paused: new Set(), timers: [] };
+  return { f, account, lock: join(f.home, ".junket", "mcp-credentials", "credentials-v3.lock"), t0: awakeMs(), records: [], procs: [], paused: new Set(), timers: [] };
 }
 
 function note(s: Scene, event: string, data: Record<string, string | number>) {
   s.records.push({ event, data: { ...data, at: (data.at as number | undefined) ?? awakeMs() - s.t0 }, at: (data.at as number | undefined) ?? awakeMs() - s.t0 });
 }
 
-/** One `fx mcp list --json` (or `args`) against the scene's store, traced to its own file. */
+/** One `junket mcp list --json` (or `args`) against the scene's store, traced to its own file. */
 function start(s: Scene, label: string, args = ["mcp", "list", "--json"]): Proc {
   const trace = join(s.f.base, `${label}.trace`);
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: s.f.home, USER: s.account, TMPDIR: process.env.TMPDIR ?? "/tmp",
-    FX_NO_OPEN_BROWSER: "1", FX_SOUND: "0", FX_TEST_SKIP_ONBOARDING: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mcp,keychain", AI_GATEWAY_API_KEY: "fake-store-lock-key",
+    JUNKET_NO_OPEN_BROWSER: "1", JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mcp,keychain", AI_GATEWAY_API_KEY: "fake-store-lock-key",
   };
   const started = awakeMs();
   const child = Bun.spawn([binary, ...args], { cwd: s.f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -94,12 +94,12 @@ function start(s: Scene, label: string, args = ["mcp", "list", "--json"]): Proc 
 }
 
 /**
- * Slows each Keychain call the scene's fx processes make, each an
+ * Slows each Keychain call the scene's junket processes make, each an
  * `osascript` child, by `pauseFor(n)` ms, n counting calls from 0, until
  * `stop`; with `only`, just the calls of that kind ("load" or "store"), the
- * others let go at once. `fx mcp list` makes one read per hold of the store
+ * others let go at once. `junket mcp list` makes one read per hold of the store
  * lock; other children, such as `security`'s Keychain check, go untouched.
- * Resolves `first` with the first slowed call's pid and its fx parent.
+ * Resolves `first` with the first slowed call's pid and its junket parent.
  */
 function slowReads(s: Scene, pauseFor: (n: number) => number, only?: "load" | "store") {
   const seen = new Set<number>();
@@ -113,7 +113,7 @@ function slowReads(s: Scene, pauseFor: (n: number) => number, only?: "load" | "s
         for (const pid of children(p.child.pid)) {
           if (seen.has(pid)) continue;
           const exe = executable(pid);
-          // Forked but not yet exec'd: still fx; look again next time.
+          // Forked but not yet exec'd: still junket; look again next time.
           if (exe === null || exe === binary || exe.endsWith("/fx")) continue;
           seen.add(pid);
           if (exe !== "/usr/bin/osascript") continue;
@@ -162,9 +162,9 @@ function stopLanded(state: string): "stopped" | "missed" | "pending" {
 
 /**
  * Pure: why a process is not stopped inside its Keychain call, or null when
- * it is. `state` is the `ps` state of the process the harness stopped, fx
- * itself or only the call's child; `listed` is whether fx still lists that
- * child. fx reaps the child before the call returns, and lets the store lock
+ * it is. `state` is the `ps` state of the process the harness stopped, junket
+ * itself or only the call's child; `listed` is whether junket still lists that
+ * child. junket reaps the child before the call returns, and lets the store lock
  * go only after that.
  */
 function notInKeychainCall(state: string, listed: boolean): string | null {
@@ -190,7 +190,7 @@ function waitForStop(pid: number): string {
  * child for `pauseMs` and, with `freeze`, stops `p` itself. On a busy machine
  * the harness can find the child only after its call is done, and then the
  * stop holds nothing. So in the same step, before a timer can resume the
- * child, it checks that the stop landed while fx still lists the child, and
+ * child, it checks that the stop landed while junket still lists the child, and
  * otherwise throws the reason; such a run never reaches TLC. Returns the
  * child's pid.
  */
@@ -201,7 +201,7 @@ async function stopInKeychainCall(s: Scene, p: Proc, opts: { pauseMs: number; fr
     for (const pid of children(p.child.pid)) {
       if (passed.has(pid)) continue;
       const exe = executable(pid);
-      // Forked but not yet exec'd: still fx; look again next time.
+      // Forked but not yet exec'd: still junket; look again next time.
       if (exe === null || exe === binary || exe.endsWith("/fx")) continue;
       passed.add(pid);
       if (exe !== "/usr/bin/osascript") continue;
@@ -220,10 +220,10 @@ async function stopInKeychainCall(s: Scene, p: Proc, opts: { pauseMs: number; fr
 }
 
 test("a stop counts only when it landed while the Keychain call still ran", () => {
-  // Stopped with the call's child still listed: fx is inside its hold.
+  // Stopped with the call's child still listed: junket is inside its hold.
   expect(notInKeychainCall("T", true)).toBeNull();
   expect(notInKeychainCall("T+", true)).toBeNull();
-  // fx stopped after it reaped the child, so it may be letting the lock go:
+  // junket stopped after it reaped the child, so it may be letting the lock go:
   // the order behind "VIOLATES broken=NoGiveUpOnLiveHolder" in a frozen run.
   expect(notInKeychainCall("T", false)).toBe("the call ended before the stop");
   // A stop sent to a child that had already ended its call.
@@ -234,7 +234,7 @@ test("a stop counts only when it landed while the Keychain call still ran", () =
   expect(notInKeychainCall("S", true)).toBe('the stop never landed (ps state "S")');
 });
 
-// The same Security calls fx's osascript helper makes, for the throwaway account.
+// The same Security calls junket's osascript helper makes, for the throwaway account.
 const KEYCHAIN_SCRIPT = `
 ObjC.import("Security");
 ObjC.import("Foundation");
@@ -291,9 +291,9 @@ function seedLogin(s: Scene, big = false) {
 }
 const webSaved = (s: Scene) => keychainItem(s, "load").includes('"name":"web"');
 
-/** Holds the lock from another process with no stamp, as an older fx does, for `seconds`. */
+/** Holds the lock from another process with no stamp, as an older junket does, for `seconds`. */
 async function holdWithoutStamp(s: Scene, seconds: number) {
-  mkdirSync(join(s.f.home, ".fx", "mcp-credentials"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(s.f.home, ".junket", "mcp-credentials"), { recursive: true, mode: 0o700 });
   const holder = Bun.spawn(["perl", "-e", 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\\n"; sleep $ARGV[1];', s.lock, String(seconds)], { stdout: "pipe" });
   const { value } = await holder.stdout.getReader().read();
   expect(new TextDecoder().decode(value)).toBe("held\n");
@@ -448,7 +448,7 @@ test.skipIf(!darwin)("eight waiters behind slowed reads all get the lock", async
   } finally { cleanup(s); }
 }, 120_000);
 
-test.skipIf(!darwin)("a hundred fx reading the store at once all get the lock", async () => {
+test.skipIf(!darwin)("a hundred junket reading the store at once all get the lock", async () => {
   const s = scene("slb-hundred");
   try {
     // As many windows refreshing their logins together; none is slowed.
@@ -491,7 +491,7 @@ test.skipIf(!darwin)("a holder killed mid-hold: the next waiter takes the lock a
     for (const k of [1, 2]) start(s, `waiter${k}`);
     await Bun.sleep(2_000);
     // Its Keychain child stays behind, still paused, as after a crash: the
-    // lock must go with fx itself, not wait for the child.
+    // lock must go with junket itself, not wait for the child.
     holder.child.kill("SIGKILL");
     note(s, "kill", { p: "holder" });
     const killedAt = awakeMs() - s.t0;
@@ -510,7 +510,7 @@ test.skipIf(!darwin)("a holder killed mid-hold: the next waiter takes the lock a
   }
 }, 90_000);
 
-test.skipIf(!darwin)("an older fx holds the lock with no stamp: waiters give up 12 s after their own start", async () => {
+test.skipIf(!darwin)("an older junket holds the lock with no stamp: waiters give up 12 s after their own start", async () => {
   const s = scene("slb-older");
   try {
     // A stamp from earlier, before the waiters start.
@@ -531,7 +531,7 @@ test.skipIf(!darwin)("an older fx holds the lock with no stamp: waiters give up 
 test.skipIf(!darwin)("garbage in the lock file counts as no stamp", async () => {
   const s = scene("slb-garbage");
   try {
-    mkdirSync(join(s.f.home, ".fx", "mcp-credentials"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(s.f.home, ".junket", "mcp-credentials"), { recursive: true, mode: 0o700 });
     // Read as a stamp, these bytes lie far in the future.
     writeFileSync(s.lock, "garbage!", { mode: 0o600 });
     note(s, "scribble", { p: "harness" });
@@ -549,7 +549,7 @@ test.skipIf(!darwin)("garbage in the lock file counts as no stamp", async () => 
   } finally { cleanup(s); }
 }, 90_000);
 
-test.skipIf(!darwin)("a lone fx whose Keychain read and write take 6 s each signs out", async () => {
+test.skipIf(!darwin)("a lone junket whose Keychain read and write take 6 s each signs out", async () => {
   const s = scene("slb-lone");
   try {
     // web's login is saved, so signing out reads the store and writes it back.

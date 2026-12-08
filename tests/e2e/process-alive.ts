@@ -15,7 +15,7 @@ export function processAlive(pid: number): boolean {
   }
 }
 
-// Whether any process in the group `pid` leads still runs. A hook that fx starts leads its own group, so its
+// Whether any process in the group `pid` leads still runs. A hook that junket starts leads its own group, so its
 // pid is the group id. A pid that is not a number throws, as `processAlive` does.
 export function processGroupAlive(pid: number): boolean {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`not a process id: ${pid}`);

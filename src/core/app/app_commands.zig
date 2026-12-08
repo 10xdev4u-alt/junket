@@ -214,7 +214,7 @@ fn handleSandboxCommand(app: anytype, rest: []const u8) !void {
     }
     // fx in WebAssembly has no remote runner, so it carries none of the setup code.
     if (comptime host_target.is_wasm) {
-        try app.writeDomainNotice(.{ .topic = "sandbox", .tone = .neutral, .body = "Remote commands are not available in this build of fx." }, true);
+        try app.writeDomainNotice(.{ .topic = "sandbox", .tone = .neutral, .body = "Remote commands are not available in this build of junket." }, true);
         return;
     }
     const App = @TypeOf(app.*);
@@ -226,7 +226,7 @@ fn handleSandboxCommand(app: anytype, rest: []const u8) !void {
         try app.writeDomainNotice(.{
             .topic = "sandbox",
             .tone = .@"error",
-            .body = "fx could not read its settings, so /sandbox setup did not run.",
+            .body = "junket could not read its settings, so /sandbox setup did not run.",
         }, true);
         return;
     };
@@ -235,7 +235,7 @@ fn handleSandboxCommand(app: anytype, rest: []const u8) !void {
         try app.writeDomainNotice(.{
             .topic = "sandbox",
             .tone = .neutral,
-            .body = "Remote commands are off. Turn them on with `fx config set experimental.sandbox_execution true`.",
+            .body = "Remote commands are off. Turn them on with `junket config set experimental.sandbox_execution true`.",
         }, true);
         return;
     }
@@ -523,14 +523,14 @@ pub fn Handlers(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "",
                     .tone = .neutral,
-                    .body = "Opened https://fx.sh/feedback.",
+                    .body = "Opened https://github.com/10xdev4u-alt/junket",
                 }, true);
                 return;
             }
             try app.writeDomainNotice(.{
                 .topic = "",
                 .tone = .@"error",
-                .body = "Could not open https://fx.sh/feedback. Open it manually.",
+                .body = "Could not open https://github.com/10xdev4u-alt/junket Open it manually.",
             }, true);
         }
 
@@ -1170,7 +1170,7 @@ pub fn Handlers(comptime App: type) type {
                     try app.writeDomainNotice(.{
                         .topic = "hook",
                         .tone = .warning,
-                        .body = "/hook: that command line has an unmatched quote or a character fx doesn't take here.",
+                        .body = "/hook: that command line has an unmatched quote or a character junket doesn't take here.",
                     }, true);
                     return;
                 },
@@ -1782,7 +1782,7 @@ pub fn Handlers(comptime App: type) type {
                 return app.writeDomainNotice(.{
                     .topic = "credits",
                     .tone = .@"error",
-                    .body = "fx could not start a background task to check credits. Try again.",
+                    .body = "junket could not start a background task to check credits. Try again.",
                 }, true);
             };
             try app.writeDomainNotice(.{
@@ -2383,12 +2383,12 @@ fn handleThemeCommand(app: anytype, rest: []const u8) !void {
         defer body.deinit();
         const active = themes.activeValue();
         if (try themes.shownValue(app.alloc, ui_render.themeModeLight()) == null) {
-            try body.writer.print("{f} does not load, so fx uses its own colors · choose ", .{text_utils.terminalSafe(active)});
+            try body.writer.print("{f} does not load, so junket uses its own colors · choose ", .{text_utils.terminalSafe(active)});
         } else {
             try body.writer.print("{f}{s} · choose ", .{ text_utils.terminalSafe(active), if (std.mem.eql(u8, active, "fx")) " (follows the terminal)" else "" });
         }
         try themes.writeChoices(&body.writer, try themeCatalog(app, &held));
-        if (terminal_env.noColor()) try body.writer.writeAll(" · NO_COLOR is set, so fx shows no colors");
+        if (terminal_env.noColor()) try body.writer.writeAll(" · NO_COLOR is set, so junket shows no colors");
         try app.writeDomainNotice(.{ .topic = "theme", .tone = .neutral, .body = body.written() }, true);
         return;
     };
@@ -2434,13 +2434,13 @@ fn handleThemeCommand(app: anytype, rest: []const u8) !void {
     }
 
     if (terminal_env.noColor()) {
-        try app.writeDomainNotice(.{ .topic = "theme", .tone = .warning, .body = "NO_COLOR is set, so fx shows no colors until it is unset" }, true);
+        try app.writeDomainNotice(.{ .topic = "theme", .tone = .warning, .body = "NO_COLOR is set, so junket shows no colors until it is unset" }, true);
     }
 
-    // FX_THEME wins over the setting at startup; say so, or the next launch
+    // JUNKET_THEME wins over the setting at startup; say so, or the next launch
     // would contradict what this command just reported.
-    if (io_mod.getenv("FX_THEME")) |env_theme| if (env_theme.len > 0) {
-        const env_body = try app.alloc.print("FX_THEME={f} is set, so fx starts with it instead of this setting", .{text_utils.terminalSafe(env_theme)});
+    if (io_mod.getenv("JUNKET_THEME")) |env_theme| if (env_theme.len > 0) {
+        const env_body = try app.alloc.print("JUNKET_THEME={f} is set, so junket starts with it instead of this setting", .{text_utils.terminalSafe(env_theme)});
         defer app.alloc.free(env_body);
         try app.writeDomainNotice(.{ .topic = "theme", .tone = .warning, .body = env_body }, true);
     };
@@ -2448,7 +2448,7 @@ fn handleThemeCommand(app: anytype, rest: []const u8) !void {
     if (parsed == .named and !named_applied) {
         // fx applies a named theme only in a terminal of its own mode.
         const mode = if (shared_theme.current().light) "light" else "dark";
-        const body = try app.alloc.print("{f} · not a {s} theme, so fx shows its own colors in this {s} terminal", .{ text_utils.terminalSafe(value), mode, mode });
+        const body = try app.alloc.print("{f} · not a {s} theme, so junket shows its own colors in this {s} terminal", .{ text_utils.terminalSafe(value), mode, mode });
         defer app.alloc.free(body);
         try app.writeDomainNotice(.{ .topic = "theme", .tone = .warning, .body = body }, true);
         return;
@@ -3424,12 +3424,12 @@ test "skills remove prefers a managed match after a workspace duplicate" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try writeTempSkillFile(&tmp, "home/.fx/skills/review/SKILL.md", "---\nname: review\n---\nmanaged body\n");
+    try writeTempSkillFile(&tmp, "home/.junket/skills/review/SKILL.md", "---\nname: review\n---\nmanaged body\n");
     try writeTempSkillFile(&tmp, "home/workspace/.agents/skills/review/SKILL.md", "---\nname: review\n---\nworkspace body\n");
 
-    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills");
+    const managed_root = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills");
     defer alloc.free(managed_root);
-    const managed_skill = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/skills/review");
+    const managed_skill = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/skills/review");
     defer alloc.free(managed_skill);
     const workspace_skill = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/workspace/.agents/skills/review");
     defer alloc.free(workspace_skill);
@@ -3461,7 +3461,7 @@ test "skills remove prefers a managed match after a workspace duplicate" {
     try std.testing.expectEqual(@as(usize, 1), app.reload_count);
     try std.testing.expectError(
         error.FileNotFound,
-        tmp.dir.access(io_mod.getIo(), "home/.fx/skills/review", .{}),
+        tmp.dir.access(io_mod.getIo(), "home/.junket/skills/review", .{}),
     );
     try tmp.dir.access(io_mod.getIo(), "home/workspace/.agents/skills/review/SKILL.md", .{});
 }
@@ -3656,7 +3656,7 @@ test "trustFolder reloads host and writes neutral notice on success, and warning
     try std.testing.expectEqualStrings("mcp", app.notice_topic.?);
     try std.testing.expectEqual(types.NoticeTone.neutral, app.notice_tone.?);
     try std.testing.expectEqualStrings(
-        "Trusted this folder. fx starts the servers in its .mcp.json now, and servers added later when fx next starts.",
+        "Trusted this folder. junket starts the servers in its .mcp.json now, and servers added later when junket next starts.",
         app.notice_body.items,
     );
 
@@ -3665,7 +3665,7 @@ test "trustFolder reloads host and writes neutral notice on success, and warning
     try std.testing.expectEqualStrings("mcp", app.notice_topic.?);
     try std.testing.expectEqual(types.NoticeTone.warning, app.notice_tone.?);
     try std.testing.expectEqualStrings(
-        "Couldn't trust this folder: permission denied. Check that ~/.fx/settings.json is writable, then run /trust again.",
+        "Couldn't trust this folder: permission denied. Check that ~/.junket/settings.json is writable, then run /trust again.",
         app.notice_body.items,
     );
 
@@ -3674,7 +3674,7 @@ test "trustFolder reloads host and writes neutral notice on success, and warning
     try std.testing.expectEqualStrings("mcp", app.notice_topic.?);
     try std.testing.expectEqual(types.NoticeTone.neutral, app.notice_tone.?);
     try std.testing.expectEqualStrings(
-        "fx doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.",
+        "junket doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.",
         app.notice_body.items,
     );
 
@@ -3692,7 +3692,7 @@ test "trustRefusal blocks root, home parents, and profile folders, and requires 
     const ws_only = [_]test_mcp_config.Server{testServer(.workspace, .waiting_for_approval)};
     const profile_only = [_]test_mcp_config.Server{testServer(.profile, null)};
     const home = "/Users/example";
-    const profile = "/Users/example/.fx";
+    const profile = "/Users/example/.junket";
 
     try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("/", home, profile, &ws_only).?);
     try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("///", home, profile, &ws_only).?);
@@ -3700,8 +3700,8 @@ test "trustRefusal blocks root, home parents, and profile folders, and requires 
     try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("/Users/", "/Users/example/", profile, &ws_only).?);
     try std.testing.expectEqual(@as(?app_mcp_runtime.TrustRefusal, null), app_mcp_runtime.trustRefusal("/Users/example", home, profile, &ws_only));
     try std.testing.expectEqual(@as(?app_mcp_runtime.TrustRefusal, null), app_mcp_runtime.trustRefusal("/Users/example/", home, profile, &ws_only));
-    try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("/Users/example/.fx", home, profile, &ws_only).?);
-    try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("/Users/example/.fx/x", home, profile, &ws_only).?);
+    try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("/Users/example/.junket", home, profile, &ws_only).?);
+    try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.special_folder, app_mcp_runtime.trustRefusal("/Users/example/.junket/x", home, profile, &ws_only).?);
     try std.testing.expectEqual(@as(?app_mcp_runtime.TrustRefusal, null), app_mcp_runtime.trustRefusal("/Users/example2", home, profile, &ws_only));
     try std.testing.expectEqual(app_mcp_runtime.TrustRefusal.no_servers, app_mcp_runtime.trustRefusal("/Users/example/repo", home, profile, &profile_only).?);
     try std.testing.expectEqual(@as(?app_mcp_runtime.TrustRefusal, null), app_mcp_runtime.trustRefusal("/Users/example/repo", home, profile, &ws_only));
@@ -3749,7 +3749,7 @@ test "takeStartupTrustNotice emits once on first load and never repeats on reloa
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -3798,7 +3798,7 @@ test "takeStartupTrustNotice stays silent in a special folder" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -3834,19 +3834,19 @@ test "takeStartupTrustNotice stays silent in a special folder" {
     try std.testing.expectEqual(@as(?[]const u8, null), try state.takeStartupTrustNotice(alloc, "/"));
 }
 
-test "sandbox setup command builds prompt with live settings, last remote destination, and fx binary path" {
+test "sandbox setup command builds prompt with live settings, last remote destination, and junket binary path" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/sandbox");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/sandbox");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "home/.fx/settings.json",
+        .sub_path = "home/.junket/settings.json",
         .data = "{\"experimental\":{\"sandbox_execution\":true},\"sandbox_team\":\"acme\",\"sandbox_project\":\"web\"}",
     });
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "home/.fx/sandbox/config.json",
-        .data = "{\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"old-team\",\"project_id\":\"prj_1\",\"project_name\":\"fx-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-28T10:00:00Z\"}}",
+        .sub_path = "home/.junket/sandbox/config.json",
+        .data = "{\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"old-team\",\"project_id\":\"prj_1\",\"project_name\":\"junket-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-28T10:00:00Z\"}}",
     });
     const home_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_dir);
@@ -3883,22 +3883,22 @@ test "sandbox setup command builds prompt with live settings, last remote destin
     const submitted = app.submitted orelse return error.TestUnexpectedResult;
     try std.testing.expect(std.mem.find(u8, submitted, "sandbox_team: acme") != null);
     try std.testing.expect(std.mem.find(u8, submitted, "sandbox_project: web") != null);
-    try std.testing.expect(std.mem.find(u8, submitted, "Last destination used: old-team / fx-sandbox") != null);
+    try std.testing.expect(std.mem.find(u8, submitted, "Last destination used: old-team / junket-sandbox") != null);
     try std.testing.expect(std.mem.find(u8, submitted, "/custom/fx config set sandbox_team <slug>") != null);
 }
 
-test "sandbox setup command ignores malformed workspace .fx.json" {
+test "sandbox setup command ignores malformed workspace .junket.json" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/sandbox");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/sandbox");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "home/.fx/settings.json",
+        .sub_path = "home/.junket/settings.json",
         .data = "{\"experimental\":{\"sandbox_execution\":true},\"sandbox_team\":\"acme\"}",
     });
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "workspace/.fx.json",
+        .sub_path = "workspace/.junket.json",
         .data = "{not valid json}",
     });
     const home_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -3957,11 +3957,11 @@ const ThemeCommandTestApp = struct {
     }
 };
 
-test "/theme quotes the typed name, FX_THEME, and the saved theme as text" {
+test "/theme quotes the typed name, JUNKET_THEME, and the saved theme as text" {
     const alloc = std.testing.allocator;
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
-    try env.put("FX_THEME", "\x1b[31mINJECTED_ENV\x1b[0m");
+    try env.put("JUNKET_THEME", "\x1b[31mINJECTED_ENV\x1b[0m");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
     defer shared_theme.setSource(null, .none);
@@ -3975,8 +3975,8 @@ test "/theme quotes the typed name, FX_THEME, and the saved theme as text" {
 
     try std.testing.expect(text_utils.isTerminalSafeText(app.notices.items));
     try std.testing.expect(std.mem.find(u8, app.notices.items, "no theme named \\x1b[31mtyped") != null);
-    try std.testing.expect(std.mem.find(u8, app.notices.items, "FX_THEME=\\x1b[31mINJECTED_ENV") != null);
-    try std.testing.expect(std.mem.find(u8, app.notices.items, "\\x1b[2Jsaved does not load, so fx uses its own colors · choose") != null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items, "JUNKET_THEME=\\x1b[31mINJECTED_ENV") != null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items, "\\x1b[2Jsaved does not load, so junket uses its own colors · choose") != null);
 }
 
 test "/theme on a light terminal refuses a dark theme whose light file is broken" {
@@ -3986,9 +3986,9 @@ test "/theme on a light terminal refuses a dark theme whose light file is broken
     const io = io_mod.getIo();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/pair-dark.json", .data = "{\"type\":\"dark\"}" });
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/pair-light.json", .data = "{\"type\": \"light\", \"colors\": " });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/pair-dark.json", .data = "{\"type\":\"dark\"}" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/pair-light.json", .data = "{\"type\": \"light\", \"colors\": " });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
@@ -4001,18 +4001,18 @@ test "/theme on a light terminal refuses a dark theme whose light file is broken
     var app = ThemeCommandTestApp{ .alloc = alloc };
     defer app.deinit();
     try handleThemeCommand(&app, "pair-dark");
-    try std.testing.expect(std.mem.find(u8, app.notices.items, "~/.fx/themes/pair-light.json is not valid JSON") != null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items, "~/.junket/themes/pair-light.json is not valid JSON") != null);
 }
 
-test "/theme says fx shows its own colors while the active name does not load" {
+test "/theme says junket shows its own colors while the active name does not load" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const io = io_mod.getIo();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/half.json", .data = "{ \"type\": \"dark\", \"colors\": " });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/half.json", .data = "{ \"type\": \"dark\", \"colors\": " });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
@@ -4026,9 +4026,9 @@ test "/theme says fx shows its own colors while the active name does not load" {
     defer app.deinit();
     try handleThemeCommand(&app, "half");
     try handleThemeCommand(&app, "");
-    try std.testing.expect(std.mem.find(u8, app.notices.items, "~/.fx/themes/half.json is not valid JSON, so fx uses its own colors · fix the file") != null);
-    try std.testing.expect(std.mem.find(u8, app.notices.items, "nope does not load, so fx uses its own colors · choose") != null);
-    try std.testing.expect(std.mem.find(u8, app.notices.items, "fx keeps nope") == null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items, "~/.junket/themes/half.json is not valid JSON, so junket uses its own colors · fix the file") != null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items, "nope does not load, so junket uses its own colors · choose") != null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items, "junket keeps nope") == null);
 }
 
 test "/theme accepts a theme from an enabled mod" {

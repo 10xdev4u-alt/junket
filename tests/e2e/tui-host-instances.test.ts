@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN } from "../evals/eval-helpers";
 import { endedLogLines, parseCompleteJsonlLines } from "./saved-sessions";
 import { startFakeIssuer, writeFxLogin } from "./fx-login-fakes";
 import {
@@ -18,7 +18,7 @@ import {
   shellQuote,
 } from "./tmux-helpers";
 
-// One fx process hosting several identical fx instances: each has its own
+// One junket process hosting several identical junket instances: each has its own
 // session and conversation, the agent list switches between them, and every
 // instance takes prompts and session commands the same way, the first one
 // included.
@@ -29,7 +29,7 @@ const LIST_HINT = "enter switch";
 // The agent list's row for instance `number`, and for subagent `name`, which
 // sits under its instance behind a branch.
 function instanceRow(number: number): RegExp {
-  return new RegExp(`^ {2}fx ${number} {2,}`, "m");
+  return new RegExp(`^ {2}junket ${number} {2,}`, "m");
 }
 
 function subagentRow(name: string): RegExp {
@@ -37,13 +37,13 @@ function subagentRow(name: string): RegExp {
 }
 
 // The agent list's rows, top to bottom, from a capture with its escapes: each
-// one's name, such as "fx 2" or a subagent's own, and whether it is the
+// one's name, such as "junket 2" or a subagent's own, and whether it is the
 // selected row, which the list draws bold and the others dim.
 function agentRows(paneEscapes: string): Array<{ name: string; selected: boolean }> {
   const rows: Array<{ name: string; selected: boolean }> = [];
   for (const line of paneEscapes.split("\n")) {
     const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
-    const row = /^ {2}(?:(fx \d+|main)|(?:[\u2502 ] )?[\u251c\u2514] (\S+)) {2,}\S/.exec(plain);
+    const row = /^ {2}(?:(junket \d+|main)|(?:[\u2502 ] )?[\u251c\u2514] (\S+)) {2,}\S/.exec(plain);
     if (row) rows.push({ name: (row[1] ?? row[2])!, selected: line.includes("\x1b[1m") });
   }
   return rows;
@@ -62,7 +62,7 @@ async function waitForSelected(session: TmuxSession, name: string, ms = 10_000):
 }
 
 // Directions follow the list's order: the instances as they started, each
-// followed by its own subagents. A number selects that fx instance.
+// followed by its own subagents. A number selects that junket instance.
 // Opens the agent list and selects `name`, an instance's or a subagent's row.
 // A subagent's row appears once its parent has started it, which can be a
 // moment after the parent's turn shows it did.
@@ -116,7 +116,7 @@ function sentRow(name: string): RegExp {
 // The person types the task on the subagent's own screen, so its turn is theirs
 // and its approval is answered there. The parent on screen starts `agent` a
 // moment after the prompt that asks it to, and until then Ctrl+X opens no
-// list: fx drops the key while only one agent is open.
+// list: junket drops the key while only one agent is open.
 async function typeChildTask(session: TmuxSession, agent: string, ready: string, task: string) {
   await waitShows(session, `the parent's message to ${agent}`, (pane) => sentRow(agent).test(pane));
   await showNamedAgent(session, agent);
@@ -132,9 +132,9 @@ async function switchAgent(session: TmuxSession, target: "next" | "previous" | n
   const from = rows.findIndex((row) => row.selected);
   if (from < 0 || rows.length < 2) throw new Error(`no agent list in:\n${pane}`);
   const to = typeof target === "number"
-    ? rows.findIndex((row) => row.name === `fx ${target}`)
+    ? rows.findIndex((row) => row.name === `junket ${target}`)
     : target === "next" ? (from + 1) % rows.length : (from + rows.length - 1) % rows.length;
-  if (to < 0) throw new Error(`no fx ${target} row in:\n${pane}`);
+  if (to < 0) throw new Error(`no junket ${target} row in:\n${pane}`);
   for (let step = 0; step < Math.abs(to - from); step += 1) await session.sendKeys(to > from ? "Down" : "Up");
   await session.sendKeys("Enter");
   await session.waitForPane((value) => !value.includes(LIST_HINT), 10_000);
@@ -147,13 +147,13 @@ function text(id: string, delta: string): Response {
   ]);
 }
 
-/** `text` without the runtime context updates fx adds to the end of a user
+/** `text` without the runtime context updates junket adds to the end of a user
  * message, such as main's list of subagents, which quotes each one's task. */
 function withoutContextUpdates(text: string): string {
   return text.replace(/\s*<fx-context-update>[\s\S]*?<\/fx-context-update>/g, "");
 }
 
-// Each user message's text, without the runtime context updates fx adds.
+// Each user message's text, without the runtime context updates junket adds.
 function userTexts(body: string): string[] {
   const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
   return (request.prompt ?? []).filter((message) => message.role === "user").map((message) => {
@@ -168,7 +168,7 @@ function letterOf(body: string): string {
   return userTexts(body).at(-1)?.match(/HOST_([A-Z])/)?.[1] ?? "X";
 }
 
-// A provider refusal fx can't retry on its own, so the request waits for
+// A provider refusal junket can't retry on its own, so the request waits for
 // the user.
 function rejected(): Response {
   const message = "Your team has restricted access to this provider.";
@@ -197,7 +197,7 @@ async function withHost(
   options: {
     args?: string;
     instances?: number;
-    // A value of undefined removes the variable, such as FX_MODEL.
+    // A value of undefined removes the variable, such as JUNKET_MODEL.
     env?: Record<string, string | undefined>;
     // The fake gateway's model catalog.
     models?: unknown[];
@@ -206,7 +206,7 @@ async function withHost(
     remainOnExit?: boolean;
     // Reuse a profile and workspace across runs; the caller removes them.
     reuse?: { home: string; workspace: string };
-    // Settings beside `sandbox`, written to the profile before fx starts.
+    // Settings beside `sandbox`, written to the profile before junket starts.
     settings?: Record<string, unknown>;
   },
   run: (host: Host) => Promise<void>,
@@ -214,23 +214,23 @@ async function withHost(
   const gateway = startDynamicFakeGateway(respond, options.models ? { models: options.models as never } : {});
   const home = options.reuse?.home ?? createIsolatedTestHome();
   const workspace = options.reuse?.workspace ?? realpathSync(mkdtempSync(join(tmpdir(), "fx-host-instances-")));
-  mkdirSync(join(home, ".fx"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", ...options.settings }));
+  mkdirSync(join(home, ".junket"), { recursive: true });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", ...options.settings }));
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({
-      cmd: options.args ? `${JSON.stringify(FX_BIN)} ${options.args}` : shellQuote(FX_BIN),
+      cmd: options.args ? `${JSON.stringify(JUNKET_BIN)} ${options.args}` : shellQuote(JUNKET_BIN),
       cwd: workspace,
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-host-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "auto",
-        FX_SOUND: "0",
-        ...(options.instances ? { FX_TEST_INSTANCES: String(options.instances) } : {}),
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_SOUND: "0",
+        ...(options.instances ? { JUNKET_TEST_INSTANCES: String(options.instances) } : {}),
         ...options.env,
       },
       width: 120,
@@ -310,9 +310,9 @@ function preferencesOf(requests: Array<{ body: string; headers: Headers }>, mark
   };
 }
 
-// Saves agent profile `name` under the test home's `~/.fx/agents`.
+// Saves agent profile `name` under the test home's `~/.junket/agents`.
 function writeProfile(home: string, name: string, profile: object) {
-  const dir = join(home, ".fx", "agents", name);
+  const dir = join(home, ".junket", "agents", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "profile.json"), JSON.stringify(profile));
 }
@@ -325,7 +325,7 @@ function sessionHolding(home: string, marker: string): string | null {
     const full = join(path, entry);
     return statSync(full).isDirectory() ? holds(full) : readFileSync(full, "latin1").includes(marker);
   });
-  const dir = join(home, ".fx", "sessions", "v2");
+  const dir = join(home, ".junket", "sessions", "v2");
   if (!existsSync(dir)) return null;
   const ids = readdirSync(dir).filter((id) => !id.startsWith(".") && statSync(join(dir, id)).isDirectory());
   return ids.find((id) => holds(join(dir, id))) ?? null;
@@ -333,7 +333,7 @@ function sessionHolding(home: string, marker: string): string | null {
 
 // The host records in `home`, each as its file's session ids.
 function hostRecords(home: string): string[][] {
-  const dir = join(home, ".fx", "hosts");
+  const dir = join(home, ".junket", "hosts");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
@@ -342,7 +342,7 @@ function hostRecords(home: string): string[][] {
 
 // The host records in `home`, each as the profile of each listed session.
 function hostProfiles(home: string): Array<Array<string | null>> {
-  const dir = join(home, ".fx", "hosts");
+  const dir = join(home, ".junket", "hosts");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
@@ -356,7 +356,7 @@ async function saveGroup(home: string, workspace: string): Promise<string[]> {
     for (const [index, letter] of ["A", "B", "C"].entries()) {
       if (index > 0) {
         await switchAgent(session, index + 1);
-        await session.waitForPane((pane) => pane.includes(`fx ${index + 1}/3`), 15_000);
+        await session.waitForPane((pane) => pane.includes(`junket ${index + 1}/3`), 15_000);
         await session.waitForComposer(15_000);
       }
       await session.sendText(`HOST_${letter} first run`);
@@ -367,12 +367,12 @@ async function saveGroup(home: string, workspace: string): Promise<string[]> {
   return ["A", "B", "C"].map((letter) => sessionHolding(home, `HOST_ANSWER_${letter}`)!);
 }
 
-// Waits for fx to exit after `command` and returns what it printed last.
+// Waits for junket to exit after `command` and returns what it printed last.
 async function quitWith(session: TmuxSession, command: string): Promise<string> {
   await session.sendText(command);
   const deadline = Date.now() + 15_000;
   while (!session.paneStatus().dead) {
-    if (Date.now() > deadline) throw new Error(`fx did not exit after ${command}`);
+    if (Date.now() > deadline) throw new Error(`junket did not exit after ${command}`);
     await Bun.sleep(50);
   }
   return (await session.captureFullScrollback()).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
@@ -496,7 +496,7 @@ function releaseOpenHolds() {
 // over `grantRuns`. The first word names how, `RUN[...]`, `FILE[...]`, `MCP[]`
 // or `MCPCALL[]` what, and `GRANT_<n>` the turn. For `MCPCALL[]` the subagent
 // runs the fixture's MCP tool, and main's work is two commands that each end in
-// `fx mcp call` of that tool (`mcpCallCommand`): the first waits for the file
+// `junket mcp call` of that tool (`mcpCallCommand`): the first waits for the file
 // `go` in the workspace, the second does not.
 // - LATER[name]: main starts `name`, waits for `gates.later`, then does the
 //   work itself, in that same turn, and a second command `THEN[...]` when the
@@ -511,7 +511,7 @@ function releaseOpenHolds() {
 //   starts `inner` to do it.
 // - TYPED: main starts giver, task 1, and waits for `gates.later`, then ends
 //   its turn. The test types the next prompt, which names the work, while that
-//   turn runs, so fx takes it into the turn.
+//   turn runs, so junket takes it into the turn.
 function sameTurn(base: (body: string) => Response, gates: { later?: Gate; child?: Gate; childTask?: string; boss?: Gate; typed?: boolean }) {
   // A typed harness answers the ready token, so its fake must be typed too.
   if (gates.typed && (base as { typed_child?: boolean }).typed_child !== true) {
@@ -625,25 +625,25 @@ async function mainGoesOn(session: TmuxSession, gate: Gate, done: string) {
   expect(pane).toContain(done);
 }
 
-// A command of main's that calls the fixture's MCP tool through `fx mcp call`
+// A command of main's that calls the fixture's MCP tool through `junket mcp call`
 // and records how the call ended in `mcp-exit-<n>.txt`. With `wait` it first
 // waits for the file `go` in the workspace, so the test decides when the call is
 // made.
 function mcpCallCommand(n: number, wait: boolean): string {
   const hold = wait ? "until [ -f go ]; do sleep 0.1; done; " : "";
-  return `${hold}"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
+  return `${hold}"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
 }
 
-// One `fx mcp call` of the fixture's tool that records how it ended in
+// One `junket mcp call` of the fixture's tool that records how it ended in
 // `mcp-exit-<n>.txt`, after it waits for the file `go<n>` when `wait` names it.
 // It holds no bracket, so a task's `[...]` never cuts it.
 function mcpCallStep(n: number, wait?: string): string {
   const hold = wait ? `until test -f ${wait}; do sleep 0.1; done; ` : "";
-  return `${hold}"${FX_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
+  return `${hold}"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > mcp-out-${n}.txt 2> mcp-err-${n}.txt; echo "exit=$?" > mcp-exit-${n}.txt`;
 }
 
 // The model for a subagent of main's whose command calls the fixture's MCP
-// tool with `fx mcp call`. The person types SUBCALL_1, and main starts alpha
+// tool with `junket mcp call`. The person types SUBCALL_1, and main starts alpha
 // with the `caller` profile and the task SUBCALL_TASK_1. Alpha runs `command`
 // with a short yield, so its run call returns while the command goes on, and
 // its next request waits for `hold`, so its run stays in flight until the test
@@ -671,11 +671,11 @@ function subagentCalls(command: string, hold: Gate, seen: { childDone: boolean; 
 }
 
 // Registers the fixture MCP server, and a subagent profile whose commands call
-// it with `fx mcp call`.
+// it with `junket mcp call`.
 function useMcpCallFixture(home: string) {
   const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
   }));
   writeProfile(home, "caller", { description: "Calls the fixture from a command", tools: ["shell"], mcp_servers: ["fixture"], permission_mode: "auto" });
 }
@@ -718,8 +718,8 @@ async function answerMainCommands(session: TmuxSession, done: string): Promise<{
 // Registers the fixture MCP server for the instance, and a subagent profile that uses it.
 function useMcpFixture(home: string) {
   const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+    mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
   }));
   writeProfile(home, "runner", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"], permission_mode: "ask" });
 }
@@ -736,7 +736,7 @@ async function sessionGrantsNow(session: TmuxSession): Promise<string> {
 }
 
 // Types `/permissions reset` while main's turn runs, and returns the grants line
-// before it and the one after it. fx takes typed commands in order, so the panel
+// before it and the one after it. junket takes typed commands in order, so the panel
 // the second look opens shows the list after the reset.
 async function resetSessionGrants(session: TmuxSession): Promise<{ before: string; after: string }> {
   const before = await sessionGrantsNow(session);
@@ -852,7 +852,7 @@ describe.skipIf(!tmuxAvailable())("shell approval grants across instances", () =
   test(
     "a shell refresh retires the grant for every instance: another instance's later grant does not revive the first's",
     async () => {
-      await withHost(runThenAnswer, { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(runThenAnswer, { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         const marker = join(workspace, "m1");
         expect(await runTurn(session, 1, "touch m1")).toBe("asked");
         await approve(session, 1, "2");
@@ -864,13 +864,13 @@ describe.skipIf(!tmuxAvailable())("shell approval grants across instances", () =
         rmSync(marker);
         await reloadShell(session);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         expect(await runTurn(session, 3, "touch m1")).toBe("asked");
         await approve(session, 3, "2");
         expect(existsSync(marker)).toBe(true);
         rmSync(marker);
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(await runTurn(session, 4, "touch m1")).toBe("asked");
         expect(existsSync(marker)).toBe(false);
         await approve(session, 4, "1");
@@ -888,7 +888,7 @@ describe.skipIf(!tmuxAvailable())("monitors and host instances", () => {
       const bodies = await withHost(echoMarker, { instances: 2, settings: { experimental: { monitor: true } } }, async ({ session }) => {
         await promptMarker(session, "MONITOR_FIRST");
         await switchAgent(session, 2);
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await promptMarker(session, "MONITOR_SECOND");
       });
@@ -912,13 +912,13 @@ describe.skipIf(!tmuxAvailable())("monitors and host instances", () => {
       await withHost(startThenAnswer, {
         instances: 2,
         settings: { experimental: { monitor: true } },
-        env: { FX_PERMISSION_MODE: "full-access" },
+        env: { JUNKET_PERMISSION_MODE: "full-access" },
       }, async ({ home, session }) => {
         await session.sendText("MONITOR_CLOSE start it");
         await session.waitForReplyAndTurnEnd("MONITOR_CLOSE_STARTED", 30_000);
         const id = sessionHolding(home, "MONITOR_CLOSE_STARTED");
         expect(id).not.toBeNull();
-        const record = join(home, ".fx", "monitors", `${id}.json`);
+        const record = join(home, ".junket", "monitors", `${id}.json`);
         const deadline = Date.now() + 15_000;
         while (!existsSync(record)) {
           if (Date.now() > deadline) throw new Error(`no monitor record at ${record}`);
@@ -928,7 +928,7 @@ describe.skipIf(!tmuxAvailable())("monitors and host instances", () => {
         await session.waitForPane((pane) => !/fx 1\/2/.test(pane) && !pane.includes("1 monitor"), 15_000);
         await session.waitForComposer(15_000);
         expect(existsSync(record)).toBe(false);
-        expect(existsSync(join(home, ".fx", "monitors", id!))).toBe(false);
+        expect(existsSync(join(home, ".junket", "monitors", id!))).toBe(false);
       });
     },
     120_000,
@@ -943,27 +943,27 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         for (const [index, letter] of ["A", "B", "C"].entries()) {
           if (index > 0) {
             await switchAgent(session, index + 1);
-            await session.waitForPane((pane) => pane.includes(`fx ${index + 1}/3`), 15_000);
+            await session.waitForPane((pane) => pane.includes(`junket ${index + 1}/3`), 15_000);
           } else {
-            await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+            await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
           }
           await session.waitForComposer(15_000);
           await session.sendText(`HOST_${letter} hello`);
           const pane = await session.waitForPane((value) => value.includes(`HOST_ANSWER_${letter}`), 30_000);
-          // Each instance opens with fx's welcome, on the model the launch
+          // Each instance opens with junket's welcome, on the model the launch
           // chose, and shows only its own turn.
           expect(pane).toContain("Run /help for commands");
           expect(pane).toContain("auto · gpt-5");
-          expect(pane).toContain(`fx ${index + 1}/3 \u2193`);
+          expect(pane).toContain(`junket ${index + 1}/3 \u2193`);
           expect(shownAnswers(pane)).toEqual([`HOST_ANSWER_${letter}`]);
         }
         // The first instance is still as it was.
         await switchAgent(session, 1);
-        const first = await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        const first = await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         expect(shownAnswers(first)).toEqual(["HOST_ANSWER_A"]);
         // The last instance still has its own conversation.
         await switchAgent(session, 3);
-        const last = await session.waitForPane((pane) => pane.includes("fx 3/3"), 15_000);
+        const last = await session.waitForPane((pane) => pane.includes("junket 3/3"), 15_000);
         expect(shownAnswers(last)).toEqual(["HOST_ANSWER_C"]);
       });
       // Every request carries one instance's conversation and nothing else.
@@ -981,35 +981,35 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
     "--instances starts several, /launch adds one and shows it, /close closes it",
     async () => {
       await withHost(answerByLetter, { args: "--instances 2" }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForText("HOST_ANSWER_A", 30_000);
 
         await session.sendText("/launch");
-        const launched = await session.waitForPane((pane) => pane.includes("fx 3/3"), 15_000);
+        const launched = await session.waitForPane((pane) => pane.includes("junket 3/3"), 15_000);
         expect(launched).toContain("Run /help for commands");
         expect(shownAnswers(launched)).toEqual([]);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_D launched");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_D", 30_000);
 
-        // Closing it leaves the others running; the row above it, fx 2,
+        // Closing it leaves the others running; the row above it, junket 2,
         // comes on screen, not the first.
         await session.sendText("/close");
-        const after = await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        const after = await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         expect(shownAnswers(after)).toEqual([]);
         await switchAgent(session, "previous");
-        const first = await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        const first = await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(shownAnswers(first)).toEqual(["HOST_ANSWER_A"]);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
 
         // A profile that won't load says why and opens nothing.
         await session.sendText("/launch nosuch");
         const refused = await session.waitForPane((pane) => pane.includes("no profile named 'nosuch'"), 15_000);
-        expect(refused).toContain("Couldn't start another fx instance: no profile named 'nosuch'. Profiles:");
+        expect(refused).toContain("Couldn't start another junket instance: no profile named 'nosuch'. Profiles:");
         expect(refused).not.toContain("ProfileNotFound");
-        expect(refused).toContain("fx 2/2");
+        expect(refused).toContain("junket 2/2");
       });
     },
     TIMEOUT,
@@ -1022,13 +1022,13 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
       let exit: { dead: boolean; status: number | null } = { dead: false, status: null };
       const bodies = await withHost(answerByLetter, { settings: { provider_order: order }, remainOnExit: true }, async ({ session }) => {
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_B launched");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_B", 30_000);
         // The close frees the launched instance's worker, with its list.
         await session.sendText("/close");
-        await session.waitForPane((pane) => !pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => !pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_C after the close");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_C", 30_000);
@@ -1064,14 +1064,14 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         const head = git("rev-parse", "HEAD");
 
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_D launched");
         await session.waitForText("HOST_ANSWER_D", 30_000);
 
         // Only the launched instance was prompted, so its session is the
         // one saved; its turn commits after the answer shows.
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         const captures = async () => {
           for (let attempt = 0; attempt < 100; attempt += 1) {
             const ids = existsSync(sessions) ? readdirSync(sessions).filter((name) => existsSync(join(sessions, name, "log.jsonl"))) : [];
@@ -1101,12 +1101,12 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
     "/launch lists the profiles it can start, and Enter on one launches it",
     async () => {
       await withHost(answerByLetter, {}, async ({ home, session }) => {
-        // Saved after fx started: the list reads the profiles when it opens.
+        // Saved after junket started: the list reads the profiles when it opens.
         writeProfile(home, "reviewer", { description: "Reviews code for bugs", model: "anthropic/claude-opus-4-7", effort: "high", tools: ["*"] });
         writeProfile(home, "installer", { description: "Installs skills", tools: ["install_skill"] });
         await session.sendLiteral("/launch ");
         // Each row shows the model and effort the instance would start with, as the agent list does, not its
-        // description. FX_MODEL wins over the profile's model, as it does at launch; the effort stays the profile's.
+        // description. JUNKET_MODEL wins over the profile's model, as it does at launch; the effort stays the profile's.
         const listed = await session.waitForPane((pane) => /reviewer\s+gpt-5\s+high/.test(pane), 15_000);
         expect(listed).not.toContain("Reviews code for bugs");
         expect(listed).toMatch(/^\s*main\b/m);
@@ -1115,13 +1115,13 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         await session.sendLiteral("rev");
         await session.waitForPane((pane) => /reviewer\s+gpt-5\s+high/.test(pane) && !/^\s*main\b/m.test(pane), 10_000);
         await session.sendKeys("Enter");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         // The agent list names each instance's profile, and opens on the
         // launched one, which is on screen.
         await session.sendKeys("C-x");
         const list = await session.waitForText(LIST_HINT, 10_000);
-        expect(list).toMatch(/^ {2}fx 2 {2,}.* {2,}reviewer(?: {2,}|$)/m);
-        expect(agentRows(await session.capturePaneEscapes()).find((row) => row.selected)?.name).toBe("fx 2");
+        expect(list).toMatch(/^ {2}junket 2 {2,}.* {2,}reviewer(?: {2,}|$)/m);
+        expect(agentRows(await session.capturePaneEscapes()).find((row) => row.selected)?.name).toBe("junket 2");
       });
     },
     TIMEOUT,
@@ -1131,22 +1131,22 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
     "Delete, then Delete again, in the agent list closes an instance, but never the last one",
     async () => {
       await withHost(answerByLetter, { instances: 2 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
 
-        // Down shows fx 2, which has no conversation yet.
+        // Down shows junket 2, which has no conversation yet.
         await session.sendKeys("C-x");
         await session.waitForText(LIST_HINT, 10_000);
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 2");
+        await waitForSelected(session, "junket 2");
         expect(await waitForAnswers(session, [])).toContain("delete close");
         await session.sendKeys("BSpace");
         await session.waitForText("press delete again to close this instance", 10_000);
         await session.sendKeys("BSpace");
-        // fx 2 closes, and the row above it, the first, comes back on screen.
+        // junket 2 closes, and the row above it, the first, comes back on screen.
         // The list stays open on it, and Delete no longer offers to close it:
-        // that would end fx.
+        // that would end junket.
         const closed = await session.waitForPane((pane) => !/\bfx 2\b/.test(pane) && pane.includes("esc back"), 15_000);
         expect(shownAnswers(await waitForAnswers(session, ["HOST_ANSWER_A"]))).toEqual(["HOST_ANSWER_A"]);
         expect(closed).not.toContain("delete close");
@@ -1166,7 +1166,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
     "Delete, then Delete again, on the first instance's row closes it, and the next one takes over",
     async () => {
       await withHost(answerByLetter, { instances: 2 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
 
@@ -1199,21 +1199,21 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         await session.sendText("HOST_A first");
         await session.waitForText("HOST_ANSWER_A", 30_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_B before new");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_B", 30_000);
 
         // A session command runs on any instance, as on the first.
         await session.sendText("/new");
-        await session.waitForPane((pane) => !pane.includes("HOST_ANSWER_B") && pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => !pane.includes("HOST_ANSWER_B") && pane.includes("junket 2/2"), 15_000);
         expect(await session.capturePane()).not.toContain("works on main's screen");
         await session.waitForComposer(15_000);
         await session.sendText("HOST_C after new");
         await session.waitForText("HOST_ANSWER_C", 30_000);
 
         await switchAgent(session, "previous");
-        const first = await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        const first = await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(shownAnswers(first)).toEqual(["HOST_ANSWER_A"]);
       });
       // The turn after /new starts a new conversation: it carries only itself.
@@ -1240,7 +1240,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         await session.sendText("HOST_A slow");
         // Switch while the first instance's answer is still outstanding.
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_B fast");
         await session.waitForText("HOST_ANSWER_B", 30_000);
@@ -1259,10 +1259,10 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   test(
     "each instance keeps its own permission mode",
     async () => {
-      await withHost(runThenAnswer, { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(runThenAnswer, { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         // Full access on the second instance only.
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("/permissions full-access");
         await session.waitForText("mode set to full access", 15_000);
@@ -1271,7 +1271,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
 
         // The first is still in ask: the same kind of command asks first.
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(await runTurn(session, 2, "touch first-ran")).toBe("asked");
         expect(existsSync(join(workspace, "first-ran"))).toBe(false);
         await approve(session, 2, "1");
@@ -1284,7 +1284,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   test(
     "an always approval belongs to its own instance and outlives another's /new",
     async () => {
-      await withHost(runThenAnswer, { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(runThenAnswer, { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         const marker = join(workspace, "shared-marker");
         // Always on the first instance.
         expect(await runTurn(session, 1, "touch shared-marker")).toBe("asked");
@@ -1297,7 +1297,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
 
         // The second instance never approved it, so it asks.
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         expect(await runTurn(session, 3, "touch shared-marker")).toBe("asked");
         await approve(session, 3, "1");
         rmSync(marker);
@@ -1305,9 +1305,9 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
         // A new session on the second ends only its own approvals.
         await session.waitForComposer(15_000);
         await session.sendText("/new");
-        await session.waitForPane((pane) => !pane.includes("PERM_DONE_3") && pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => !pane.includes("PERM_DONE_3") && pane.includes("junket 2/2"), 15_000);
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(await runTurn(session, 4, "touch shared-marker")).toBe("done");
         expect(existsSync(marker)).toBe(true);
       });
@@ -1319,7 +1319,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
     "a subagent's always approval of a command is kept: it is not asked again, nor is its sibling or main",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "grant.log");
         await session.waitForComposer(15_000);
@@ -1356,7 +1356,7 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   test(
     "a subagent's always approval of a file change is kept: it is not asked again, nor is its sibling or main",
     async () => {
-await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Writes files", tools: ["write_file"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 SUB[alpha] FILE[grant-a]");
@@ -1392,9 +1392,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
       const finished = new Set<string>();
-      await withHost(grantRuns(finished, true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
-        writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+      await withHost(grantRuns(finished, true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
+        writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
         }));
         writeProfile(home, "runner", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
@@ -1424,7 +1424,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a nested subagent's always approval is kept: its parent subagent and main are not asked again",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         // `boss` may start subagents; `inner` runs the command.
         writeProfile(home, "lead", { description: "Starts a subagent and runs a command", tools: ["shell", "subagent"], permission_mode: "ask" });
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
@@ -1468,7 +1468,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a subagent's always approval stays in its instance: another instance's subagent still asks",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { instances: 2, env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { instances: 2, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "grant.log");
         await session.waitForComposer(15_000);
@@ -1480,10 +1480,10 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
 
         // The second instance is another session: its subagent asks.
         await switchAgent(session, 2);
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText(`GRANT_2 SUB[alpha] RUN[${command}]`);
-        await showAgentAfter(session, "fx 2", "alpha");
+        await showAgentAfter(session, "junket 2", "alpha");
         await session.waitForPane((pane) => pane.includes("GRANT_CHILD_READY_2"), 30_000);
         await session.sendText(`GRANT_TASK_2 RUN[${command}]`);
         await waitShows(session, "alpha's command prompt", (pane) => pane.includes("Subagent alpha needs permission") && pane.includes(COMMAND_APPROVAL_PROMPT));
@@ -1503,7 +1503,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a subagent's one-time approval is not kept: its next run, and main's, ask again",
     async () => {
       const command = "echo RAN >> grant.log";
-      await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "grant.log");
         const asking = (pane: string, who: string) => pane.includes(who) && pane.includes(COMMAND_APPROVAL_PROMPT);
@@ -1539,7 +1539,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1566,7 +1566,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const other = "echo OTHER >> other.log";
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "auto" } }, async ({ home, workspace, session, classifierRequests }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "auto" } }, async ({ home, workspace, session, classifierRequests }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1600,7 +1600,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1635,7 +1635,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const command = "echo RAN >> same.log";
       const gates = { later: held() };
-      await withHost(sameTurn(grantRuns(new Set()), gates), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set()), gates), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ workspace, session }) => {
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
         await session.sendText(`GRANT_1 TWICE RUN[${command}]`);
@@ -1659,7 +1659,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Writes files", tools: ["write_file"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 LATER[alpha] FILE[same-a]");
@@ -1685,9 +1685,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const finished = new Set<string>();
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
-        writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, session }) => {
+        writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
         }));
         writeProfile(home, "runner", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"], permission_mode: "ask" });
         await session.waitForComposer(15_000);
@@ -1707,12 +1707,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "a subagent's always approval of an MCP tool reaches main's running turn: main's command calls it with fx mcp call later in that turn with no prompt",
+    "a subagent's always approval of an MCP tool reaches main's running turn: main's command calls it with junket mcp call later in that turn with no prompt",
     async () => {
       const finished = new Set<string>();
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         useMcpFixture(home);
         // Main's commands do not wait: the call is made as soon as they start.
         writeFileSync(join(workspace, "go"), "");
@@ -1738,11 +1738,11 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "a subagent's always approval given while main's command runs reaches that command's later fx mcp call, which runs with no prompt, and main's next command's call too",
+    "a subagent's always approval given while main's command runs reaches that command's later junket mcp call, which runs with no prompt, and main's next command's call too",
     async () => {
       const finished = new Set<string>();
       const gates = { child: held(), childTask: "2" };
-      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         useMcpFixture(home);
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 BEFORE[alpha] MCPCALL[]");
@@ -1773,12 +1773,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/permissions reset while main's command runs reaches that command's later fx mcp call, which asks, and main's next command's call asks too",
+    "/permissions reset while main's command runs reaches that command's later junket mcp call, which asks, and main's next command's call asks too",
     async () => {
       const finished = new Set<string>();
       const gates = { later: held() };
       const child = held();
-      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         useMcpFixture(home);
         await session.waitForComposer(15_000);
         await session.sendText("GRANT_1 LATER[alpha] MCPCALL[]");
@@ -1810,7 +1810,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "a subagent's command's fx mcp call asks the person on main's screen in a run main started and after it ends, and Allow for this session lets its next call run with no prompt",
+    "a subagent's command's junket mcp call asks the person on main's screen in a run main started and after it ends, and Allow for this session lets its next call run with no prompt",
     async () => {
       const hold = held();
       const seen = { childDone: false, reported: false };
@@ -1850,7 +1850,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "a subagent that shares main's sign-in reviews its command's fx mcp call with main's credential, and the call runs with no prompt",
+    "a subagent that shares main's sign-in reviews its command's junket mcp call with main's credential, and the call runs with no prompt",
     async () => {
       const hold = held();
       const seen = { childDone: false, reported: false };
@@ -1878,7 +1878,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const finished = new Set<string>();
       const gates = { child: held(), childTask: "2" };
-      await withHost(sameTurn(grantRuns(finished), gates), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished), gates), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1903,7 +1903,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const command = "echo RAN >> same.log";
       const finished = new Set<string>();
       const gates = { child: held(), childTask: "2" };
-      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(finished, true), { ...gates, typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
         await session.waitForComposer(15_000);
@@ -1929,7 +1929,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const command = "echo RAN >> same.log";
       const backOnMain = held();
-      await withHost(sameTurn(grantRuns(new Set(), true), { boss: backOnMain, typed: true }), { env: { FX_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
+      await withHost(sameTurn(grantRuns(new Set(), true), { boss: backOnMain, typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ home, workspace, session }) => {
         writeProfile(home, "lead", { description: "Runs a command and starts a subagent", tools: ["shell", "subagent"], permission_mode: "ask" });
         writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
         const log = join(workspace, "same.log");
@@ -1957,7 +1957,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const gates = { later: held() };
       const child = held();
       try {
-        await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { FX_PERMISSION_MODE: "ask", FX_TRACE_LOG: trace } }, async ({ home, workspace, session }) => {
+        await withHost(sameTurn(grantRuns(new Set(), true), { later: gates.later, child, childTask: "1", typed: true }), { env: { JUNKET_PERMISSION_MODE: "ask", JUNKET_TRACE_LOG: trace } }, async ({ home, workspace, session }) => {
           writeProfile(home, "runner", { description: "Runs one thing", tools: ["shell"], permission_mode: "ask" });
           const log = join(workspace, "same.log");
           await session.waitForComposer(15_000);
@@ -1988,34 +1988,34 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "/close on the first instance hands over to the next, and the host keeps running",
     async () => {
       await withHost(answerByLetter, { instances: 3 }, async ({ home, session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/3"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_B second");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_B", 30_000);
 
-        // Close the first: the second takes over as fx 1, as it was.
+        // Close the first: the second takes over as junket 1, as it was.
         await switchAgent(session, 1);
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("/close");
-        const after = await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        const after = await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(shownAnswers(after)).toEqual(["HOST_ANSWER_B"]);
         // The closed one is gone from the switch list.
         await switchAgent(session, "next");
-        const third = await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        const third = await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         expect(shownAnswers(third)).toEqual([]);
         await switchAgent(session, "next");
-        const wrapped = await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        const wrapped = await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         expect(shownAnswers(wrapped)).toEqual(["HOST_ANSWER_B"]);
 
         // Launching still works, from the settings the host started with.
         await session.waitForComposer(15_000);
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 3/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 3/3"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_C launched");
         await session.waitForText("HOST_ANSWER_C", 30_000);
@@ -2035,7 +2035,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         await session.sendText("HOST_A first");
         await session.waitForText("HOST_ANSWER_A", 30_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_B second");
         await session.waitForText("HOST_ANSWER_B", 30_000);
@@ -2043,7 +2043,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         const second = sessionHolding(home, "HOST_ANSWER_B");
         expect(second).not.toBeNull();
         expect(printed).toContain(`Resume this session with:\nfx --resume ${second}\n`);
-        expect(printed).not.toContain(`fx --resume ${sessionHolding(home, "HOST_ANSWER_A")}`);
+        expect(printed).not.toContain(`junket --resume ${sessionHolding(home, "HOST_ANSWER_A")}`);
       });
     },
     TIMEOUT,
@@ -2061,17 +2061,17 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           await session.waitForText("HOST_ANSWER_A", 30_000);
           await session.waitForComposer(15_000);
           await Bun.sleep(500);
-          // Only fx 1 saved a session, so there is no group to record.
+          // Only junket 1 saved a session, so there is no group to record.
           expect(hostRecords(home)).toEqual([]);
           await switchAgent(session, "next");
-          await session.waitForPane((pane) => pane.includes("fx 2/3"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/3"), 15_000);
           await session.waitForComposer(15_000);
           printed = await quitWith(session, "/exit");
         });
         const saved = sessionHolding(home, "HOST_ANSWER_A");
         expect(saved).not.toBeNull();
         expect(printed).toContain(`Resume this session with:\nfx --resume ${saved}\n`);
-        // Resuming it brings back fx 1 alone, with no notice about the others.
+        // Resuming it brings back junket 1 alone, with no notice about the others.
         await withHost(answerByLetter, { args: `--resume ${saved}`, reuse: { home, workspace } }, async ({ session }) => {
           const pane = await session.waitForPane((value) => value.includes("HOST_ANSWER_A"), 30_000);
           expect(pane).not.toMatch(/fx \d+\/\d+/);
@@ -2086,7 +2086,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/close on the only open instance ends fx with its resume command",
+    "/close on the only open instance ends junket with its resume command",
     async () => {
       await withHost(answerByLetter, { instances: 2, remainOnExit: true }, async ({ home, session }) => {
         await session.sendText("/close");
@@ -2113,7 +2113,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           for (const [index, letter] of ["A", "B", "C"].entries()) {
             if (index > 0) {
               await switchAgent(session, index + 1);
-              await session.waitForPane((pane) => pane.includes(`fx ${index + 1}/3`), 15_000);
+              await session.waitForPane((pane) => pane.includes(`junket ${index + 1}/3`), 15_000);
               await session.waitForComposer(15_000);
             }
             await session.sendText(`HOST_${letter} first run`);
@@ -2127,17 +2127,17 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         // Resume the second: it comes back first and on screen, the others
         // after it in their saved order, each with its own conversation.
         const bodies = await withHost(answerByLetter, { args: `--resume ${b}`, reuse: { home, workspace } }, async ({ session }) => {
-          const first = await session.waitForPane((pane) => pane.includes("fx 1/3") && pane.includes("HOST_ANSWER_B"), 30_000);
+          const first = await session.waitForPane((pane) => pane.includes("junket 1/3") && pane.includes("HOST_ANSWER_B"), 30_000);
           expect(shownAnswers(first)).toEqual(["HOST_ANSWER_B"]);
           await switchAgent(session, 2);
-          const second = await session.waitForPane((pane) => pane.includes("fx 2/3") && pane.includes("HOST_ANSWER_A"), 15_000);
+          const second = await session.waitForPane((pane) => pane.includes("junket 2/3") && pane.includes("HOST_ANSWER_A"), 15_000);
           expect(shownAnswers(second)).toEqual(["HOST_ANSWER_A"]);
           await switchAgent(session, 3);
-          const third = await session.waitForPane((pane) => pane.includes("fx 3/3") && pane.includes("HOST_ANSWER_C"), 15_000);
+          const third = await session.waitForPane((pane) => pane.includes("junket 3/3") && pane.includes("HOST_ANSWER_C"), 15_000);
           expect(shownAnswers(third)).toEqual(["HOST_ANSWER_C"]);
           // A restored instance carries on its own conversation.
           await switchAgent(session, 2);
-          await session.waitForPane((pane) => pane.includes("fx 2/3"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/3"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_D carries on A");
           await session.waitForText("HOST_ANSWER_D", 30_000);
@@ -2166,9 +2166,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
           expect(hostRecords(home)).toEqual([]);
           await session.sendText("/launch");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
-          // fx 2 joins the record once its first turn saves its session.
+          // junket 2 joins the record once its first turn saves its session.
           await Bun.sleep(500);
           expect(hostRecords(home)).toEqual([]);
           await session.sendText("HOST_B second");
@@ -2208,10 +2208,10 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           await session.sendLiteralText("HOST_B");
           await session.waitForPane((pane) => pane.includes("Sessions 1"), 15_000);
           await session.sendKeys("Enter");
-          const first = await session.waitForPane((pane) => pane.includes("fx 1/3") && pane.includes("HOST_ANSWER_B"), 30_000);
+          const first = await session.waitForPane((pane) => pane.includes("junket 1/3") && pane.includes("HOST_ANSWER_B"), 30_000);
           expect(shownAnswers(first)).toEqual(["HOST_ANSWER_B"]);
           await switchAgent(session, 2);
-          await session.waitForPane((pane) => pane.includes("fx 2/3") && pane.includes("HOST_ANSWER_A"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/3") && pane.includes("HOST_ANSWER_A"), 15_000);
           await quitWith(session, "/exit").catch(() => "");
         });
 
@@ -2231,12 +2231,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
 
         // A member whose session is gone is left out without a notice, the
         // rest come back, and the record follows.
-        rmSync(join(home, ".fx", "sessions", "v2", a), { recursive: true, force: true });
+        rmSync(join(home, ".junket", "sessions", "v2", a), { recursive: true, force: true });
         await withHost(answerByLetter, { args: `--resume ${b}`, reuse: { home, workspace } }, async ({ session }) => {
-          const pane = await session.waitForPane((value) => value.includes("fx 1/2") && value.includes("HOST_ANSWER_B"), 30_000);
+          const pane = await session.waitForPane((value) => value.includes("junket 1/2") && value.includes("HOST_ANSWER_B"), 30_000);
           expect(pane).not.toContain("Couldn't bring back");
           await switchAgent(session, "next");
-          await session.waitForPane((value) => value.includes("fx 2/2") && value.includes("HOST_ANSWER_C"), 15_000);
+          await session.waitForPane((value) => value.includes("junket 2/2") && value.includes("HOST_ANSWER_C"), 15_000);
           await session.waitForPane(() => hostRecords(home).some((ids) => ids.length === 2 && !ids.includes(a!)), 15_000);
         });
         expect(c).not.toBeNull();
@@ -2253,8 +2253,8 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-picker-esc-")));
-      const sessions = join(home, ".fx", "sessions");
-      const aside = join(home, ".fx", "sessions-aside");
+      const sessions = join(home, ".junket", "sessions");
+      const aside = join(home, ".junket", "sessions-aside");
       try {
         await saveGroup(home, workspace);
         await withHost(answerByLetter, { args: "-r", reuse: { home, workspace } }, async ({ session }) => {
@@ -2292,7 +2292,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         for (const [index, letter] of ["A", "B", "C"].entries()) {
           if (index > 0) {
             await switchAgent(session, index + 1);
-            await session.waitForPane((pane) => pane.includes(`fx ${index + 1}/3`), 15_000);
+            await session.waitForPane((pane) => pane.includes(`junket ${index + 1}/3`), 15_000);
             await session.waitForComposer(15_000);
           }
           await session.sendText(`HOST_${letter} saved`);
@@ -2300,7 +2300,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         }
         await session.sendText("/exit");
         await session.waitForSessionEnd(15_000);
-        const sessions = join(home, ".fx", "sessions", "v2");
+        const sessions = join(home, ".junket", "sessions", "v2");
         expect(existsSync(sessions)).toBe(true);
         expect(readdirSync(sessions).filter((id) => !id.startsWith(".") && statSync(join(sessions, id)).isDirectory()).length).toBe(3);
       });
@@ -2327,14 +2327,14 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("tree_sub", "subagent", { request });
         }
         return answerByLetter(body);
-      }, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" } }, async ({ workspace, session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+      }, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ workspace, session }) => {
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("TREE_USER start a helper");
         await session.waitForText("TREE_MAIN_FINAL", 45_000);
-        // The report comes once the subagent's command ran, under fx 2's
+        // The report comes once the subagent's command ran, under junket 2's
         // authority rather than none.
         await session.waitForText("TREE_MAIN_REPORTED", 45_000);
         expect(existsSync(join(workspace, "tree-marker"))).toBe(true);
@@ -2371,13 +2371,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       };
       try {
         let closedId = "";
-        await withHost(respond, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
-          await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await withHost(respond, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+          await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_A saved");
           await session.waitForText("HOST_ANSWER_A", 30_000);
           await switchAgent(session, "next");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("CLOSE_USER start a slow helper");
           await session.waitForReplyAndTurnEnd("CLOSE_MAIN_FINAL", 45_000);
@@ -2439,25 +2439,25 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       };
       try {
         let oldId = "";
-        await withHost(respond, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
-          await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await withHost(respond, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+          await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_A saved");
           await session.waitForText("HOST_ANSWER_A", 30_000);
           await switchAgent(session, "next");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("SWITCH_USER start a slow helper");
           await session.waitForReplyAndTurnEnd("SWITCH_MAIN_FINAL", 45_000);
           await session.waitForPane(() => releases.length > 0 && hostRecords(home).some((ids) => ids.length === 2), 15_000);
           oldId = hostRecords(home).find((ids) => ids.length === 2)![1]!;
-          // A new session in fx 2 while slowpoke still works.
+          // A new session in junket 2 while slowpoke still works.
           await session.sendText("/new");
           await session.waitForText("stopped 1 running subagent task", 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("AFTER_NEW go on");
           await session.waitForReplyAndTurnEnd("AFTER_NEW_ANSWER", 30_000);
-          // fx 2 moved to its new session, and fx 1 kept its own.
+          // junket 2 moved to its new session, and junket 1 kept its own.
           await session.waitForPane(() => hostRecords(home).some((ids) => ids.length === 2 && ids[1] !== oldId), 15_000);
           await session.sendText("/exit");
           await session.waitForSessionEnd(15_000);
@@ -2494,13 +2494,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         return answerByLetter(body);
       };
       try {
-        await withHost(respond, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
-          await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await withHost(respond, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+          await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_A saved");
           await session.waitForText("HOST_ANSWER_A", 30_000);
           await switchAgent(session, "next");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("KEEP_USER start a keeper");
           await session.waitForReplyAndTurnEnd("KEEP_MAIN_REPORTED", 45_000);
@@ -2510,14 +2510,14 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         const group = hostRecords(home).find((ids) => ids.length === 2);
         expect(group).toBeDefined();
 
-        // Resuming the first instance's session brings back fx 2 as a later
+        // Resuming the first instance's session brings back junket 2 as a later
         // instance, and keeper comes back under it, idle, with its turn.
         await withHost(respond, { args: `--resume ${group![0]}`, reuse: { home, workspace } }, async ({ session }) => {
-          await session.waitForPane((pane) => pane.includes("fx 1/2") && pane.includes("HOST_ANSWER_A"), 30_000);
+          await session.waitForPane((pane) => pane.includes("junket 1/2") && pane.includes("HOST_ANSWER_A"), 30_000);
           await switchAgent(session, "next");
-          await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes("KEEP_MAIN_REPORTED"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2") && pane.includes("KEEP_MAIN_REPORTED"), 15_000);
           await switchAgent(session, "next");
-          const keeper = await session.waitForPane((pane) => pane.includes("KEEP_CHILD_DONE") && !pane.includes("fx 1/2"), 15_000);
+          const keeper = await session.waitForPane((pane) => pane.includes("KEEP_CHILD_DONE") && !pane.includes("junket 1/2"), 15_000);
           expect(keeper).toContain("KEEP_TASK");
         });
       } finally {
@@ -2550,12 +2550,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("builder_sub", "subagent", { request: { action: "message", agent: "builder", profile: "builder", message: "TREE_BUILDER_TASK" } });
         }
         return answerByLetter(body);
-      }, { env: { FX_PERMISSION_MODE: "full-access" } }, async ({ home: testHome, session }) => {
+      }, { env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ home: testHome, session }) => {
         home = testHome;
         writeProfile(home, "noshell", { description: "Everything but the shell", tools: ["*", "!shell"] });
         writeProfile(home, "builder", { description: "Builds things with every tool", tools: ["*"] });
         await session.sendText("/launch noshell");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("TREE_USER_PLAIN start a plain helper");
         await session.waitForReplyAndTurnEnd("TREE_PLAIN_FINAL", 45_000);
@@ -2568,7 +2568,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         while (!builderAsked && Date.now() < deadline) await Bun.sleep(25);
       });
       const holding = (marker: string) => bodies.filter((body) => userTexts(body).join("\n").includes(marker));
-      // fx 2 runs in its profile, without the shell.
+      // junket 2 runs in its profile, without the shell.
       const instance = holding("TREE_USER_PLAIN").filter((body) => !userTexts(body).join("\n").includes("TREE_PLAIN_TASK"));
       expect(instance.length).toBeGreaterThan(0);
       expect(toolNames(instance[0])).not.toContain("shell");
@@ -2577,7 +2577,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       expect(plain.length).toBeGreaterThan(0);
       expect(toolNames(plain[0])).not.toContain("shell");
       expect(toolNames(plain[0])).toContain("read_file");
-      // With a profile, the profile decides, even past fx 2's tools.
+      // With a profile, the profile decides, even past junket 2's tools.
       const builder = holding("TREE_BUILDER_TASK");
       expect(builder.length).toBeGreaterThan(0);
       expect(toolNames(builder[0])).toContain("shell");
@@ -2604,7 +2604,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("finder_sub", "subagent", { request: { action: "message", agent: "finder", profile: "finder", message: "TREE_FINDER_TASK" } });
         }
         return answerByLetter(body);
-      }, { args: "--tool-placement glob_files=toolbox", env: { FX_PERMISSION_MODE: "full-access" } }, async ({ home, session }) => {
+      }, { args: "--tool-placement glob_files=toolbox", env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ home, session }) => {
         writeProfile(home, "finder", { description: "Finds files", tools: ["glob_files"] });
         await session.sendText("TREE_USER_FINDER start a finder");
         await session.waitForText("TREE_FINDER_FINAL", 45_000);
@@ -2649,16 +2649,16 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         return answerByLetter(body);
       }, { instances: 2 }, async ({ home, workspace, session }) => {
         writeProfile(home, "writer", { description: "Writes one file", tools: ["read_file", "write_file"], permission_mode: "ask" });
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         // Main's conversation gets its own marker, so each request can be
         // classified by whose conversation it belongs to.
         await session.waitForComposer(15_000);
         await session.sendText("RULE_A_FIRST hello");
         await session.waitForComposer(30_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
-        // fx 2's agent starts the child with its real task, so the request is
+        // junket 2's agent starts the child with its real task, so the request is
         // parent-routed: its agent answers, and no screen shows it.
         await session.sendText("RULE_A_USER write the file");
         await waitUntil("the child's write", () => existsSync(join(workspace, "rule-a.txt")), 30_000, session);
@@ -2668,7 +2668,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         // The first instance never sees the request either.
         await switchAgent(session, 1);
         const first = await session.capturePane();
-        expect(first).toContain("fx 1/2");
+        expect(first).toContain("junket 1/2");
         expect(first).not.toContain("needs permission");
         expect(first).not.toContain("Subagent writer needs permission");
         // The note went to the instance's agent: some request carries it, and the
@@ -2700,27 +2700,27 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         return answerByLetter(body);
       }, { instances: 2 }, async ({ home, workspace, session }) => {
         writeProfile(home, "writer", { description: "Writes one file", tools: ["read_file", "write_file"], permission_mode: "ask" });
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("TREE_LEND_USER write the file");
         // The writer's turn is the person's, typed on its own screen; its
         // approval is then lent to the launched instance's screen.
-        await showAgentAfter(session, "fx 2", "writer");
+        await showAgentAfter(session, "junket 2", "writer");
         await session.waitForPane((pane) => pane.includes("TREE_CHILD_READY"), 30_000);
         await session.sendText("TREE_LEND_TASK write the file");
-        await showNamedAgent(session, "fx 2");
-        // fx 2's own screen, shown by its conversation, holds its subagent's
+        await showNamedAgent(session, "junket 2");
+        // junket 2's own screen, shown by its conversation, holds its subagent's
         // approval, which replaces the footer while it waits.
         await session.waitForPane((pane) => pane.includes("TREE_LEND_USER") && pane.includes("Subagent writer needs permission"), 30_000);
 
         // The first instance shows only the note that it waits.
         await switchAgent(session, 1);
-        const first = await session.waitForPane((pane) => pane.includes("fx 1/2") && pane.includes("writer needs approval"), 15_000);
+        const first = await session.waitForPane((pane) => pane.includes("junket 1/2") && pane.includes("writer needs approval"), 15_000);
         expect(first).not.toContain("Subagent writer needs permission");
 
-        // Back on fx 2, the answer there reaches the subagent.
+        // Back on junket 2, the answer there reaches the subagent.
         expect(first).not.toContain("TREE_LEND_USER");
         await switchAgent(session, 2);
         await session.waitForPane((pane) => pane.includes("TREE_LEND_USER") && pane.includes("Subagent writer needs permission"), 15_000);
@@ -2755,15 +2755,15 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         const home = createIsolatedTestHome();
         const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-mcp-")));
         try {
-          mkdirSync(join(home, ".fx"), { recursive: true });
-          writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
+          mkdirSync(join(home, ".junket"), { recursive: true });
+          writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
             // The shell can ask a server for input, and the fixture checks it says so.
-            mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+            mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
           }));
           writeProfile(home, profile, { description: "Checks MCP access", mcp_servers: servers });
           const bodies = await withHost(respond(direct), {
             args: `--profile ${profile}`,
-            env: { FX_PERMISSION_MODE: "full-access" },
+            env: { JUNKET_PERMISSION_MODE: "full-access" },
             reuse: { home, workspace },
           }, async ({ session }) => {
             await session.sendText("TREE_MCP_USER call the fixture");
@@ -2785,12 +2785,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
 
 
   test(
-    "fx --profile whose tools list one placed behind toolbox starts with toolbox to reach it",
+    "junket --profile whose tools list one placed behind toolbox starts with toolbox to reach it",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-placed-")));
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         writeProfile(home, "finder", { description: "Finds files", tools: ["glob_files"] });
         // The profile is read before the flag places glob_files behind
         // toolbox, so main's tools must be decided again once it is.
@@ -2820,7 +2820,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         const requests: Array<{ body: string; headers: Headers }> = [];
         await withHost(echoMarker, {
           args: `${launch === "instances" ? "--instances 2 " : ""}--model openai/gpt-5 --effort high --fast`,
-          env: { FX_MODEL: undefined },
+          env: { JUNKET_MODEL: undefined },
           models: PREFERENCE_MODELS,
           requests,
         }, async ({ session }) => {
@@ -2830,14 +2830,14 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           } else {
             await session.sendText("/launch");
           }
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("/model other/model low normal");
           await session.waitForText("Switched to other/model", 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "SECOND_AFTER");
           await switchAgent(session, "previous");
-          await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "FIRST_AFTER");
         });
@@ -2854,19 +2854,19 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const requests: Array<{ body: string; headers: Headers }> = [];
       await withHost(echoMarker, {
         args: "--instances 2 --model openai/gpt-5 --effort high",
-        env: { FX_MODEL: undefined },
+        env: { JUNKET_MODEL: undefined },
         models: PREFERENCE_MODELS,
         requests,
       }, async ({ session }) => {
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("/effort low");
         await session.waitForText("Reasoning effort set to", 15_000);
         await session.waitForComposer(15_000);
         await promptMarker(session, "EFFORT_SECOND");
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await session.waitForComposer(15_000);
         await promptMarker(session, "EFFORT_FIRST");
       });
@@ -2881,10 +2881,10 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     async () => {
       for (const [fxModel, expected] of [[undefined, "profile/model"], ["openai/gpt-5", "openai/gpt-5"]] as const) {
         const requests: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: fxModel }, models: PREFERENCE_MODELS, requests }, async ({ home, session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: fxModel }, models: PREFERENCE_MODELS, requests }, async ({ home, session }) => {
           writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
           await session.sendText("/launch chooser");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "PROFILE_LAUNCH");
         });
@@ -2897,7 +2897,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/launch <profile> under fx --profile starts in the launched profile's model and effort",
+    "/launch <profile> under junket --profile starts in the launched profile's model and effort",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-launch-in-profile-")));
@@ -2906,7 +2906,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
         writeProfile(home, "plain", { description: "Sets no model or effort" });
         const requests: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: "--profile first", env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: "--profile first", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "FIRST_PROFILE");
           for (const [command, count, marker] of [
             ["/launch chooser", 2, "CHOOSER_LAUNCH"],
@@ -2914,7 +2914,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
             ["/launch", 4, "SAME_LAUNCH"],
           ] as const) {
             await session.sendText(command);
-            await session.waitForPane((pane) => pane.includes(`fx ${count}/${count}`), 15_000);
+            await session.waitForPane((pane) => pane.includes(`junket ${count}/${count}`), 15_000);
             await session.waitForComposer(15_000);
             await promptMarker(session, marker);
           }
@@ -2945,10 +2945,10 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         writeProfile(home, "first", { description: "The launch profile", model: "other/model", effort: "low" });
         writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: "--profile first --effort medium", env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: "--profile first --effort medium", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "SAVED_FIRST");
           await session.sendText("/launch chooser");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "SAVED_CHOOSER");
           await quitWith(session, "/exit");
@@ -2957,7 +2957,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "SAVED_CHOOSER")).toMatchObject({ model: "profile/model", reasoning: "medium" });
         const first = sessionHolding(home, "DONE_SAVED_FIRST")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${first}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${first}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_SAVED_FIRST"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_FIRST");
@@ -3007,11 +3007,11 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return echoMarker(body);
         };
         // Main saves a turn. Instance 2 saves its rows, then opens a request
-        // the gateway holds open, and fx quits with that request unfinished.
+        // the gateway holds open, and junket quits with that request unfinished.
         await withHost(respond, { remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "MAIN_FIRST");
           await session.sendText("/launch");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("INST_ROW_TASK write the rows");
           await session.waitForText("INST-ROW-0300", 60_000);
@@ -3020,7 +3020,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           await waitUntil("the held request to reach the gateway", () => followHeld, 60_000, session);
           // A crash leaves the request unfinished, so the next --resume sends it again.
           process.kill(session.processPid(), "SIGKILL");
-          await waitUntil("fx to exit after SIGKILL", () => session.paneStatus().dead, 15_000, session);
+          await waitUntil("junket to exit after SIGKILL", () => session.paneStatus().dead, 15_000, session);
         });
         const mainId = sessionHolding(home, "DONE_MAIN_FIRST")!;
         const instanceId = sessionHolding(home, "INST-ROW-0300")!;
@@ -3050,14 +3050,14 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/new under fx --profile keeps a /model choice, and its session resumes in it",
+    "/new under junket --profile keeps a /model choice, and its session resumes in it",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-new-in-profile-")));
       try {
         writeProfile(home, "first", { description: "The launch profile", model: "other/model", effort: "low" });
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: "--profile first", env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: "--profile first", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "PROFILE_TURN");
           await session.sendText("/model profile/model medium normal");
           await session.waitForText("Switched to profile/model", 15_000);
@@ -3072,7 +3072,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "NEW_TURN")).toMatchObject({ model: "profile/model", reasoning: "medium" });
         const id = sessionHolding(home, "DONE_NEW_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_NEW_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
@@ -3096,13 +3096,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       try {
         writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/launch chooser");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "LAUNCHED_TURN");
           await session.sendText("/new");
-          await session.waitForPane((pane) => !pane.includes("DONE_LAUNCHED_TURN") && pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => !pane.includes("DONE_LAUNCHED_TURN") && pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "NEW_TURN");
           await quitWith(session, "/exit");
@@ -3111,7 +3111,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "NEW_TURN")).toMatchObject({ model: "profile/model", reasoning: "high" });
         const id = sessionHolding(home, "DONE_NEW_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_NEW_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
@@ -3126,15 +3126,15 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/effort in a launched instance under FX_MODEL saves the effort but not the run's model",
+    "/effort in a launched instance under JUNKET_MODEL saves the effort but not the run's model",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-effort-env-model-")));
       try {
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/launch");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("/effort low");
           await session.waitForText("Reasoning effort set to", 15_000);
@@ -3145,12 +3145,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "SAVED_TURN")).toMatchObject({ model: "other/model", reasoning: "low" });
         const id = sessionHolding(home, "DONE_SAVED_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_SAVED_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
         });
-        // FX_MODEL shaped only the run that set it.
+        // JUNKET_MODEL shaped only the run that set it.
         expect(preferencesOf(after, "RESUMED_TURN")?.model).not.toBe("other/model");
       } finally {
         cleanupIsolatedTestHome(home);
@@ -3161,13 +3161,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/fast under FX_MODEL changes the run without saving the run's model to settings",
+    "/fast under JUNKET_MODEL changes the run without saving the run's model to settings",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-fast-env-model-")));
       try {
         const requests: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/fast on");
           await session.waitForText("fast: on", 15_000);
           await session.waitForComposer(15_000);
@@ -3176,7 +3176,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         });
         expect(preferencesOf(requests, "FAST_TURN")).toMatchObject({ model: "other/model", speed: "fast" });
         // fast mode is saved with its model, so neither outlives this run.
-        const settings = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        const settings = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(settings).not.toHaveProperty("models");
         expect(settings).not.toHaveProperty("fast_mode");
       } finally {
@@ -3188,19 +3188,19 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "/new in a launched instance keeps FX_MODEL for the run without saving it",
+    "/new in a launched instance keeps JUNKET_MODEL for the run without saving it",
     async () => {
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-new-env-model-")));
       try {
         const before: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { env: { FX_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/launch");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "LAUNCHED_TURN");
           await session.sendText("/new");
-          await session.waitForPane((pane) => !pane.includes("DONE_LAUNCHED_TURN") && pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => !pane.includes("DONE_LAUNCHED_TURN") && pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "NEW_TURN");
           await quitWith(session, "/exit");
@@ -3209,12 +3209,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(preferencesOf(before, "NEW_TURN")?.model).toBe("other/model");
         const id = sessionHolding(home, "DONE_NEW_TURN")!;
         const after: Array<{ body: string; headers: Headers }> = [];
-        await withHost(echoMarker, { args: `--resume ${id}`, env: { FX_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(echoMarker, { args: `--resume ${id}`, env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: after, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForPane((pane) => pane.includes("DONE_NEW_TURN"), 30_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "RESUMED_TURN");
         });
-        // FX_MODEL shaped only the run that set it.
+        // JUNKET_MODEL shaped only the run that set it.
         expect(preferencesOf(after, "RESUMED_TURN")?.model).not.toBe("other/model");
       } finally {
         cleanupIsolatedTestHome(home);
@@ -3225,20 +3225,20 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "fx --profile <name> uses the profile's model unless the process chose one",
+    "junket --profile <name> uses the profile's model unless the process chose one",
     async () => {
       for (const [args, fxModel, expected] of [
         ["--profile chooser", undefined, "profile/model"],
         ["--profile chooser", "openai/gpt-5", "openai/gpt-5"],
         ["--profile chooser --model other/model", "openai/gpt-5", "other/model"],
       ] as const) {
-        const label = `${args} FX_MODEL=${fxModel}`;
+        const label = `${args} JUNKET_MODEL=${fxModel}`;
         const home = createIsolatedTestHome();
         const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-profile-model-")));
         try {
           writeProfile(home, "chooser", { description: "Chooses a model", model: "profile/model", effort: "high" });
           const requests: Array<{ body: string; headers: Headers }> = [];
-          await withHost(echoMarker, { args, env: { FX_MODEL: fxModel }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
+          await withHost(echoMarker, { args, env: { JUNKET_MODEL: fxModel }, models: PREFERENCE_MODELS, requests, reuse: { home, workspace } }, async ({ session }) => {
             await promptMarker(session, "PROFILE_START");
           });
           const started = preferencesOf(requests, "PROFILE_START");
@@ -3260,9 +3260,9 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-mcp-child-")));
       try {
-        mkdirSync(join(home, ".fx"), { recursive: true });
-        writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({
-          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } },
+        mkdirSync(join(home, ".junket"), { recursive: true });
+        writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({
+          mcp: { fixture: { type: "local", command: [process.execPath, fixture], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } },
         }));
         writeProfile(home, "mcp-child", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"] });
         const bodies = await withHost((body) => {
@@ -3277,7 +3277,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           if (userTexts(body).join("\n").includes("CHILD_MCP_DONE")) return text("parent_mcp_done", "PARENT_MCP_DONE");
           if (results === 0) return call("start_child", "subagent", { request: { action: "message", agent: "fixer", profile: "mcp-child", message: "CHILD_MCP_TASK" } });
           return text("parent_mcp_started", "PARENT_MCP_STARTED");
-        }, { env: { FX_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
+        }, { env: { JUNKET_PERMISSION_MODE: "full-access" }, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("PARENT_MCP start the child");
           await session.waitForText("PARENT_MCP_DONE", 45_000);
         });
@@ -3301,23 +3301,23 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const home = createIsolatedTestHome();
       const fxHome = join(home, "profile");
       mkdirSync(fxHome, { mode: 0o700 });
-      // $FX_HOME/sessions is a symlink, so the store refuses to open (D67).
+      // $JUNKET_HOME/sessions is a symlink, so the store refuses to open (D67).
       mkdirSync(join(home, "elsewhere"));
       symlinkSync(join(home, "elsewhere"), join(fxHome, "sessions"));
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-unsaved-")));
-      const notice = "Sessions are not saved: fx could not open $FX_HOME/sessions (SessionPathUnsafe)";
+      const notice = "Sessions are not saved: junket could not open $JUNKET_HOME/sessions (SessionPathUnsafe)";
       const shownOnce = (pane: string) => pane.split(notice).length - 1 === 1;
       try {
-        await withHost(answerByLetter, { instances: 2, remainOnExit: true, env: { FX_HOME: fxHome }, reuse: { home, workspace } }, async ({ session }) => {
+        await withHost(answerByLetter, { instances: 2, remainOnExit: true, env: { JUNKET_HOME: fxHome }, reuse: { home, workspace } }, async ({ session }) => {
           await session.waitForText(notice, 30_000);
           await switchAgent(session, 2);
-          const second = await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes(notice), 15_000);
+          const second = await session.waitForPane((pane) => pane.includes("junket 2/2") && pane.includes(notice), 15_000);
           expect(shownOnce(second)).toBe(true);
           // Back to the first instance and again to the second: its view is built once, so the notice is not repeated.
           await switchAgent(session, 1);
-          await session.waitForPane((pane) => pane.includes("fx 1/2") && pane.includes(notice), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 1/2") && pane.includes(notice), 15_000);
           await switchAgent(session, 2);
-          const again = await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes(notice), 15_000);
+          const again = await session.waitForPane((pane) => pane.includes("junket 2/2") && pane.includes(notice), 15_000);
           expect(shownOnce(again)).toBe(true);
         });
       } finally {
@@ -3335,13 +3335,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-profiles-")));
       try {
         writeProfile(home, "limited", { description: "Reads only", tools: ["read_file"] });
-        // fx 1 runs in main, and fx 2 is launched in `limited`.
+        // junket 1 runs in main, and junket 2 is launched in `limited`.
         await withHost(answerByLetter, { remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("HOST_A first run");
           await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
           await session.waitForComposer(15_000);
           await session.sendText("/launch limited");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_B first run");
           await session.waitForText("HOST_ANSWER_B", 30_000);
@@ -3354,13 +3354,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         // Resuming the limited one brings it back first and still limited,
         // and the other in main.
         const bodies = await withHost(answerByLetter, { args: `--resume ${b}`, reuse: { home, workspace } }, async ({ session }) => {
-          await session.waitForPane((pane) => pane.includes("fx 1/2") && pane.includes("HOST_ANSWER_B"), 30_000);
+          await session.waitForPane((pane) => pane.includes("junket 1/2") && pane.includes("HOST_ANSWER_B"), 30_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_C on the limited one");
           await session.waitForText("HOST_ANSWER_C", 30_000);
           await session.waitForComposer(15_000);
           await switchAgent(session, "next");
-          await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes("HOST_ANSWER_A"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2") && pane.includes("HOST_ANSWER_A"), 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("HOST_D on the main one");
           await session.waitForText("HOST_ANSWER_D", 30_000);
@@ -3418,23 +3418,23 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
       await withHost((body) => {
         if (answered(body)) return text("note_done", "NOTE_DONE");
         return call("note_shell", "shell", { request: { action: "run", command: "rm -rf ./nothing-here" } });
-      }, { instances: 3, env: { FX_PERMISSION_MODE: "ask" } }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+      }, { instances: 3, env: { JUNKET_PERMISSION_MODE: "ask" } }, async ({ session }) => {
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 3/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 3/3"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("NOTE_THREE go");
         await session.waitForPane((pane) => pane.includes("rm -rf"), 15_000);
-        // fx 3 waits; on fx 1 the note names it, then the indicator.
+        // junket 3 waits; on junket 1 the note names it, then the indicator.
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 3 needs approval · fx 1/3 \u2193"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 3 needs approval · junket 1/3 \u2193"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("NOTE_ONE go");
         await session.waitForPane((pane) => pane.includes("rm -rf"), 15_000);
-        // From fx 2, the note counts the two waiting instances.
+        // From junket 2, the note counts the two waiting instances.
         await switchAgent(session, "next");
-        const pane = await session.waitForPane((value) => value.includes("fx 2/3") && value.includes("require attention"), 15_000);
-        expect(pane).toContain("2 agents require attention · fx 2/3 \u2193");
+        const pane = await session.waitForPane((value) => value.includes("junket 2/3") && value.includes("require attention"), 15_000);
+        expect(pane).toContain("2 agents require attention · junket 2/3 \u2193");
         expect(pane).not.toContain("main");
       });
     },
@@ -3446,7 +3446,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "/agents lists the open agents, and Enter keeps the one shown",
     async () => {
       await withHost(answerByLetter, { instances: 3 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         // Ctrl+X opens the list in place of an open panel, which holds
         // typed keys.
         await session.sendText("/status");
@@ -3456,25 +3456,25 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         expect(list).not.toContain("Step limit");
         expect(list).toContain("Agents 3");
         expect(list).toMatch(instanceRow(1));
-        expect(list).toMatch(/^ {2}fx 2 {2,}new session {2,}idle {2,}\S+\s*$/m);
-        expect(list).toMatch(/^ {2}fx 3 {2,}new session {2,}idle {2,}\S+\s*$/m);
+        expect(list).toMatch(/^ {2}junket 2 {2,}new session {2,}idle {2,}\S+\s*$/m);
+        expect(list).toMatch(/^ {2}junket 3 {2,}new session {2,}idle {2,}\S+\s*$/m);
         expect(list).toContain(LIST_HINT);
         // The list opens on the agent on screen.
         expect(agentRows(await session.capturePaneEscapes())).toEqual([
-          { name: "fx 1", selected: true },
-          { name: "fx 2", selected: false },
-          { name: "fx 3", selected: false },
+          { name: "junket 1", selected: true },
+          { name: "junket 2", selected: false },
+          { name: "junket 3", selected: false },
         ]);
         // Esc closes it.
         await session.sendKeys("Escape");
         await session.waitForPane((pane) => !instanceRow(3).test(pane), 15_000);
-        // ↓↓ shows fx 3, and Enter keeps it.
+        // ↓↓ shows junket 3, and Enter keeps it.
         await session.sendText("/agents");
         await session.waitForPane((pane) => instanceRow(3).test(pane), 15_000);
         await session.sendKeys("Down");
         await session.sendKeys("Down");
         await session.sendKeys("Enter");
-        await session.waitForPane((pane) => pane.includes("fx 3/3") && !instanceRow(3).test(pane), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 3/3") && !instanceRow(3).test(pane), 15_000);
         await session.waitForComposer(15_000);
       });
     },
@@ -3485,55 +3485,55 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "moving through the agent list shows each agent at once, Esc goes back to the agent it opened on, and Enter keeps the one shown for typing",
     async () => {
       const bodies = await withHost(answerByLetter, { instances: 3 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
         await switchAgent(session, 2);
-        await session.waitForPane((pane) => pane.includes("fx 2/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/3"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_B second");
         await session.waitForReplyAndTurnEnd("HOST_ANSWER_B", 30_000);
         await switchAgent(session, 1);
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await session.waitForComposer(15_000);
         await waitForAnswers(session, ["HOST_ANSWER_A"]);
 
-        // Down opens the list on fx 1. Each move shows the agent it lands on
+        // Down opens the list on junket 1. Each move shows the agent it lands on
         // at once, with no Enter, and the list stays open; Down on the last
         // row stays there.
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         for (const [key, name, answers] of [
-          ["Down", "fx 2", ["HOST_ANSWER_B"]],
-          ["Down", "fx 3", []],
-          ["Up", "fx 2", ["HOST_ANSWER_B"]],
-          ["Down", "fx 3", []],
-          ["Down", "fx 3", []],
+          ["Down", "junket 2", ["HOST_ANSWER_B"]],
+          ["Down", "junket 3", []],
+          ["Up", "junket 2", ["HOST_ANSWER_B"]],
+          ["Down", "junket 3", []],
+          ["Down", "junket 3", []],
         ] as const) {
           await session.sendKeys(key);
           await waitForSelected(session, name);
           expect(await waitForAnswers(session, answers)).toContain(LIST_HINT);
         }
 
-        // Esc goes back to fx 1, the agent the list opened on.
+        // Esc goes back to junket 1, the agent the list opened on.
         await session.sendKeys("Escape");
-        const back = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("fx 1/3"), 10_000);
+        const back = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("junket 1/3"), 10_000);
         expect(shownAnswers(back)).toEqual(["HOST_ANSWER_A"]);
 
         // Enter keeps the agent shown, and its composer takes what is typed next.
         await session.sendKeys("C-x");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 2");
+        await waitForSelected(session, "junket 2");
         await waitForAnswers(session, ["HOST_ANSWER_B"]);
         await session.sendKeys("Enter");
-        await session.waitForPane((pane) => pane.includes("fx 2/3") && !pane.includes(LIST_HINT), 10_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/3") && !pane.includes(LIST_HINT), 10_000);
         await session.waitForComposer(15_000);
-        await session.sendText("HOST_C typed on fx 2");
+        await session.sendText("HOST_C typed on junket 2");
         const typed = await session.waitForText("HOST_ANSWER_C", 30_000);
         expect(shownAnswers(typed)).toEqual(["HOST_ANSWER_B", "HOST_ANSWER_C"]);
       });
-      // fx 2 sent it, with its own conversation and not fx 1's.
+      // junket 2 sent it, with its own conversation and not junket 1's.
       const sent = bodies.find((body) => letterOf(body) === "C")!;
       expect(userTexts(sent).join("\n")).toContain("HOST_B second");
       expect(userTexts(sent).join("\n")).not.toContain("HOST_A first");
@@ -3545,27 +3545,27 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "after the terminal shrinks, Up moves the agent list's highlight within the rows it draws",
     async () => {
       await withHost(answerByLetter, { instances: 6 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/6"), 30_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/6"), 30_000);
         await session.sendKeys("C-x");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         for (let step = 2; step <= 5; step += 1) {
           await session.sendKeys("Down");
-          await waitForSelected(session, `fx ${step}`);
+          await waitForSelected(session, `junket ${step}`);
         }
 
         // A short terminal draws only the rows up to the highlighted one.
         await session.resizeWindow(120, 15);
         await session.waitForPane((pane) => !instanceRow(1).test(pane) && instanceRow(5).test(pane), 10_000);
-        await waitForSelected(session, "fx 5");
+        await waitForSelected(session, "junket 5");
         const short = agentRows(await session.capturePaneEscapes());
         expect(short.length).toBeGreaterThanOrEqual(2);
         expect(short.length).toBeLessThan(6);
-        expect(short.at(-1)).toEqual({ name: "fx 5", selected: true });
+        expect(short.at(-1)).toEqual({ name: "junket 5", selected: true });
 
-        // Up highlights fx 4 among the same rows: the list does not scroll.
+        // Up highlights junket 4 among the same rows: the list does not scroll.
         // The list draws the move and its window in one frame.
         await session.sendKeys("Up");
-        await waitForSelected(session, "fx 4");
+        await waitForSelected(session, "junket 4");
         const after = agentRows(await session.capturePaneEscapes());
         expect(after.map((row) => row.name)).toEqual(short.map((row) => row.name));
       });
@@ -3577,43 +3577,43 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "Up on the agent list's first row closes it and keeps the agent shown, and Down on the last row stays there",
     async () => {
       await withHost(answerByLetter, { instances: 3 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForPane((pane) => pane.includes("HOST_ANSWER_A") && hasEmptyComposer(pane) && turnSettled(pane), 30_000);
 
-        // Down opens the list on fx 1, its first row. Nothing is above it, so
-        // Up closes the list, and fx 1 stays on screen.
+        // Down opens the list on junket 1, its first row. Nothing is above it, so
+        // Up closes the list, and junket 1 stays on screen.
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         await session.sendKeys("Up");
-        const closed = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("fx 1/3 \u2193"), 10_000);
+        const closed = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("junket 1/3 \u2193"), 10_000);
         expect(shownAnswers(closed)).toEqual(["HOST_ANSWER_A"]);
 
-        // Down and then Up come back to fx 1's row with the list still open;
+        // Down and then Up come back to junket 1's row with the list still open;
         // one more Up closes it.
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 2");
+        await waitForSelected(session, "junket 2");
         await session.sendKeys("Up");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         expect(await waitForAnswers(session, ["HOST_ANSWER_A"])).toContain(LIST_HINT);
         await session.sendKeys("Up");
-        await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("fx 1/3 \u2193"), 10_000);
+        await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("junket 1/3 \u2193"), 10_000);
 
-        // Down on the last row stays there: the Up after it lands on fx 2,
+        // Down on the last row stays there: the Up after it lands on junket 2,
         // where a wrap to the top would have closed the list.
         await session.sendKeys("C-x");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 2");
+        await waitForSelected(session, "junket 2");
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 3");
+        await waitForSelected(session, "junket 3");
         await session.sendKeys("Down");
         await session.sendKeys("Up");
-        expect(await waitForSelected(session, "fx 2")).toContain(LIST_HINT);
+        expect(await waitForSelected(session, "junket 2")).toContain(LIST_HINT);
         await session.sendKeys("Escape");
-        const back = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("fx 1/3"), 10_000);
+        const back = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("junket 1/3"), 10_000);
         expect(shownAnswers(back)).toEqual(["HOST_ANSWER_A"]);
       });
     },
@@ -3624,25 +3624,25 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "a search edit in the middle of the search keeps the cursor there when the list shows the new match",
     async () => {
       await withHost(answerByLetter, { instances: 3 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/3"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/3"), 15_000);
         await session.sendText("HOST_A first");
         await session.waitForPane((pane) => pane.includes("HOST_ANSWER_A") && hasEmptyComposer(pane) && turnSettled(pane), 30_000);
 
-        // "f 3" matches no row, so fx 1 stays shown.
+        // "f 3" matches no row, so junket 1 stays shown.
         await session.sendKeys("C-x");
-        await waitForSelected(session, "fx 1");
+        await waitForSelected(session, "junket 1");
         await session.sendLiteral("f 3");
         await session.waitForPane((pane) => pane.includes("Agents 0") && composerContains(pane, "f 3"), 10_000);
 
-        // Left twice puts the cursor after the f, and an x there makes "fx 3",
+        // Left twice puts the cursor after the f, and an x there makes "junket 3",
         // whose one match the list shows at once. The cursor stays after the
         // x, so the Z typed next lands there and not at the end.
         await session.sendKeys("Left");
         await session.sendKeys("Left");
         await session.sendLiteral("x");
-        await session.waitForPane((pane) => pane.includes("Agents 1") && composerContains(pane, "fx 3") && shownAnswers(pane).length === 0, 10_000);
+        await session.waitForPane((pane) => pane.includes("Agents 1") && composerContains(pane, "junket 3") && shownAnswers(pane).length === 0, 10_000);
         await session.sendLiteral("Z");
-        const typed = await session.waitForPane((pane) => composerContains(pane, "fxZ 3") || composerContains(pane, "fx 3Z"), 10_000);
+        const typed = await session.waitForPane((pane) => composerContains(pane, "fxZ 3") || composerContains(pane, "junket 3Z"), 10_000);
         expect(composerContains(typed, "fxZ 3")).toBe(true);
       });
     },
@@ -3667,46 +3667,46 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           reuse: { home, workspace },
           settings: { credential_source: "fx_login" },
           env: {
-            // Empty counts as unset, so the saved fx login is the credential.
+            // Empty counts as unset, so the saved junket login is the credential.
             AI_GATEWAY_API_KEY: "",
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-            FX_TRACE_LOG: trace,
-            FX_TRACE_SCOPES: "input",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_TRACE_LOG: trace,
+            JUNKET_TRACE_SCOPES: "input",
           },
         }, async ({ session }) => {
-          // One answered prompt first takes the credential fx refreshed at
+          // One answered prompt first takes the credential junket refreshed at
           // startup, so the prompts below refresh the saved login again.
           await session.sendText("HOST_A warm up");
           await session.waitForReplyAndTurnEnd("HOST_ANSWER_A", 30_000);
           await session.sendText("/launch");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
           await switchAgent(session, 1);
-          await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
 
           // The saved login is past its refresh deadline, and the issuer
-          // cannot refresh it: fx 1 and then fx 2 each show the failure.
+          // cannot refresh it: junket 1 and then junket 2 each show the failure.
           writeFxLogin(home, issuer.issuerUrl, "seeded-token", { expiresAtMs: Date.now() - 120_000 });
           let before = awaiting();
           await session.sendText("NOTICE_ON_FX1");
-          await until("fx 1's prompt waits", () => awaiting() > before);
+          await until("junket 1's prompt waits", () => awaiting() > before);
           expect(notices(await session.waitForPane((pane) => notices(pane) > 0, 15_000))).toBe(1);
           await session.sendKeys("C-c");
 
           await switchAgent(session, 2);
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           before = awaiting();
           await session.sendText("NOTICE_ON_FX2");
-          await until("fx 2's prompt waits", () => awaiting() > before);
+          await until("junket 2's prompt waits", () => awaiting() > before);
           expect(notices(await session.waitForPane((pane) => notices(pane) > 0, 15_000))).toBe(1);
           await session.sendKeys("C-c");
           await session.waitForComposer(15_000);
 
-          // Close fx 2 from the agent list, then launch a new one while the
+          // Close junket 2 from the agent list, then launch a new one while the
           // same failure is still recorded.
           await session.sendKeys("Down");
-          await waitForSelected(session, "fx 2");
+          await waitForSelected(session, "junket 2");
           await session.sendKeys("BSpace");
           await session.waitForText("press delete again to close this instance", 10_000);
           await session.sendKeys("BSpace");
@@ -3714,12 +3714,12 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           await session.sendKeys("Escape");
           await session.waitForPane((pane) => !pane.includes(LIST_HINT), 10_000);
           await session.sendText("/launch");
-          await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+          await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
 
           before = awaiting();
           await session.sendText("NOTICE_ON_NEW_FX2");
-          await until("the new fx 2's prompt waits", () => awaiting() > before);
+          await until("the new junket 2's prompt waits", () => awaiting() > before);
           const shown = await session.waitForPane((pane) => pane.includes("NOTICE_ON_NEW_FX2") && notices(pane) > 0, 15_000);
           expect(notices(shown)).toBe(1);
           expect(shown).toContain("press enter to retry. Your prompt is saved.");
@@ -3737,43 +3737,43 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
     "closing the shown instance from the agent list shows the row above it, one row at a time",
     async () => {
       await withHost(answerByLetter, { instances: 4 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/4"), 15_000);
-        // fx 1, fx 2, and fx 3 each answer once, so each shows its own answer.
+        await session.waitForPane((pane) => pane.includes("junket 1/4"), 15_000);
+        // junket 1, junket 2, and junket 3 each answer once, so each shows its own answer.
         for (const [number, letter] of [[1, "A"], [2, "B"], [3, "C"]] as const) {
           if (number > 1) {
             await switchAgent(session, number);
-            await session.waitForPane((pane) => pane.includes(`fx ${number}/4`), 15_000);
+            await session.waitForPane((pane) => pane.includes(`junket ${number}/4`), 15_000);
           }
           await session.waitForComposer(15_000);
           await session.sendText(`HOST_${letter} hello`);
           await session.waitForReplyAndTurnEnd(`HOST_ANSWER_${letter}`, 30_000);
         }
         await switchAgent(session, 4);
-        await session.waitForPane((pane) => pane.includes("fx 4/4"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 4/4"), 15_000);
         await session.waitForComposer(15_000);
 
-        // The list opens on fx 4, its last row. Closing it shows the row
-        // above it, fx 3, and not the first instance.
+        // The list opens on junket 4, its last row. Closing it shows the row
+        // above it, junket 3, and not the first instance.
         await session.sendKeys("Down");
-        await waitForSelected(session, "fx 4");
+        await waitForSelected(session, "junket 4");
         await session.sendKeys("BSpace");
         await session.waitForText("press delete again to close this instance", 10_000);
         await session.sendKeys("BSpace");
         await session.waitForPane((pane) => !instanceRow(4).test(pane) && pane.includes(LIST_HINT), 15_000);
-        await waitForSelected(session, "fx 3");
+        await waitForSelected(session, "junket 3");
         await waitForAnswers(session, ["HOST_ANSWER_C"]);
 
-        // Closing fx 3 then shows fx 2.
+        // Closing junket 3 then shows junket 2.
         await session.sendKeys("BSpace");
         await session.waitForText("press delete again to close this instance", 10_000);
         await session.sendKeys("BSpace");
         await session.waitForPane((pane) => !instanceRow(3).test(pane) && pane.includes(LIST_HINT), 15_000);
-        await waitForSelected(session, "fx 2");
+        await waitForSelected(session, "junket 2");
         await waitForAnswers(session, ["HOST_ANSWER_B"]);
 
-        // The list opened on fx 4, which is gone, so Esc keeps fx 2.
+        // The list opened on junket 4, which is gone, so Esc keeps junket 2.
         await session.sendKeys("Escape");
-        const kept = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("fx 2/2"), 10_000);
+        const kept = await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("junket 2/2"), 10_000);
         expect(shownAnswers(kept)).toEqual(["HOST_ANSWER_B"]);
       });
     },
@@ -3788,7 +3788,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         await Bun.sleep(500);
         expect(await session.capturePane()).not.toContain(LIST_HINT);
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2 \u2193"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2 \u2193"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendKeys("Down");
         const list = await session.waitForPane((pane) => instanceRow(2).test(pane), 15_000);
@@ -3801,7 +3801,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         await session.sendLiteral("first");
         await session.sendKeys("M-Enter");
         await session.sendLiteral("second");
-        await session.waitForPane((pane) => pane.includes("second") && pane.includes("fx 2/2 · ctrl+x"), 10_000);
+        await session.waitForPane((pane) => pane.includes("second") && pane.includes("junket 2/2 · ctrl+x"), 10_000);
         await session.sendKeys("Down");
         await session.sendKeys("M-Up");
         await session.sendLiteral("Z");
@@ -3824,24 +3824,24 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           return call("list_sub", "subagent", { request: { action: "message", agent: "helper", message: "LIST_TASK look" } });
         }
         return answerByLetter(body);
-      }, { instances: 2, env: { FX_PERMISSION_MODE: "full-access" } }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+      }, { instances: 2, env: { JUNKET_PERMISSION_MODE: "full-access" } }, async ({ session }) => {
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("LIST_USER start a helper");
         await session.waitForReplyAndTurnEnd("LIST_MAIN_FINAL", 30_000);
         await session.waitForComposer(15_000);
-        // fx 1's subagent comes right after it when switching.
+        // junket 1's subagent comes right after it when switching.
         await switchAgent(session, "next");
         await session.waitForPane((pane) => pane.includes("helper \u00b7 "), 15_000);
         await session.sendKeys("C-x");
         const list = await session.waitForPane((pane) => subagentRow("helper").test(pane) && pane.includes(LIST_HINT), 15_000);
         expect(list).toContain("Agents 3");
-        // The helper's branch ends at it: fx 1 has no other subagent.
+        // The helper's branch ends at it: junket 1 has no other subagent.
         expect(list).toMatch(/^ {2}\u2514 helper {2,}/m);
         expect(agentRows(await session.capturePaneEscapes())).toEqual([
-          { name: "fx 1", selected: false },
+          { name: "junket 1", selected: false },
           { name: "helper", selected: true },
-          { name: "fx 2", selected: false },
+          { name: "junket 2", selected: false },
         ]);
         await session.sendKeys("Escape");
         await session.waitForPane((pane) => !pane.includes(LIST_HINT) && pane.includes("helper \u00b7 "), 15_000);
@@ -3857,23 +3857,23 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         if (userTexts(body).join("\n").includes("HOST_S")) await Bun.sleep(1500);
         return answerByLetter(body);
       }, { instances: 2 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_S slow work");
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
-        await session.waitForPane((pane) => pane.includes("fx 2 finished · fx 1/2 \u2193"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2 finished · junket 1/2 \u2193"), 15_000);
         await session.sendText("/agents");
         const list = await session.waitForPane((pane) => instanceRow(2).test(pane), 15_000);
-        expect(list).toMatch(/^ {2}fx 2 {2,}.* {2,}finished {2,}\S+\s*$/m);
+        expect(list).toMatch(/^ {2}junket 2 {2,}.* {2,}finished {2,}\S+\s*$/m);
         await session.sendKeys("Escape");
         // Showing it clears the note.
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes("HOST_ANSWER_S"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2") && pane.includes("HOST_ANSWER_S"), 15_000);
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await Bun.sleep(300);
         expect(await session.capturePane()).not.toContain("finished ·");
       });
@@ -3888,26 +3888,26 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
         if (userTexts(body).join("\n").includes("HOST_R")) return rejected();
         return answerByLetter(body);
       }, { instances: 2 }, async ({ session }) => {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
         await session.sendText("HOST_R refused");
-        // The provider refuses it, so it waits on fx 2's screen for Esc.
+        // The provider refuses it, so it waits on junket 2's screen for Esc.
         await session.waitForText("The provider rejected this request · press Esc", 30_000);
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2") && pane.includes("fx 2 needs you · fx 1/2 \u2193"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2") && pane.includes("junket 2 needs you · junket 1/2 \u2193"), 15_000);
         await session.sendText("/agents");
         const list = await session.waitForPane((pane) => instanceRow(2).test(pane), 15_000);
-        expect(list).toMatch(/^ {2}fx 2 {2,}.* {2,}needs you {2,}\S+\s*$/m);
+        expect(list).toMatch(/^ {2}junket 2 {2,}.* {2,}needs you {2,}\S+\s*$/m);
         await session.sendKeys("Escape");
         // Esc on its own screen ends the request, and the note goes.
         await switchAgent(session, "next");
-        await session.waitForPane((pane) => pane.includes("fx 2/2") && pane.includes("press Esc"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 2/2") && pane.includes("press Esc"), 15_000);
         await session.sendKeys("Escape");
         await session.waitForPane((pane) => !pane.includes("The provider rejected this request"), 15_000);
         await switchAgent(session, "previous");
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), 15_000);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), 15_000);
         await Bun.sleep(300);
         expect(await session.capturePane()).not.toContain("needs you");
       });
@@ -3916,7 +3916,7 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "FX_SESSION_ID identifies the calling session in user and clean shells",
+    "JUNKET_SESSION_ID identifies the calling session in user and clean shells",
     async () => {
       let step = 0;
       const results: string[] = [];
@@ -3927,13 +3927,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
             const profile = step++ === 0 ? "user" : "clean";
             return call(`session_env_${step}`, "shell", {
               action: "run",
-              command: "printf 'SESSION_ENV_ID=%s' \"$FX_SESSION_ID\"",
+              command: "printf 'SESSION_ENV_ID=%s' \"$JUNKET_SESSION_ID\"",
               profile,
             });
           }
           return text("session_env_done", "SESSION_ENV_VERIFIED");
         },
-        { env: { FX_PERMISSION_MODE: "full-access" } },
+        { env: { JUNKET_PERMISSION_MODE: "full-access" } },
         async ({ home, session }) => {
           await session.sendText("CHECK_CALLING_SESSION_ENV");
           await session.waitForReplyAndTurnEnd("SESSION_ENV_VERIFIED", 30_000);
@@ -3948,13 +3948,13 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
   );
 
   test(
-    "a subagent's commands name the chat in FX_SESSION_ID, the subagent in FX_AGENT, and the outer chat in FX_PARENT_SESSION_ID, at every depth",
+    "a subagent's commands name the chat in JUNKET_SESSION_ID, the subagent in JUNKET_AGENT, and the outer chat in JUNKET_PARENT_SESSION_ID, at every depth",
     async () => {
-      // Prints `<label>=<FX_SESSION_ID>/<FX_AGENT>/<FX_PARENT_SESSION_ID>`, with `unset` for each one the command lacks.
+      // Prints `<label>=<JUNKET_SESSION_ID>/<JUNKET_AGENT>/<JUNKET_PARENT_SESSION_ID>`, with `unset` for each one the command lacks.
       const report = (label: string, options: object = { profile: "clean" }) => ({
         action: "run",
         command:
-          "printf '" + label + "=%s/%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_AGENT-unset}\" \"${FX_PARENT_SESSION_ID-unset}\"",
+          "printf '" + label + "=%s/%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
         ...options,
       });
       const results: string[] = [];
@@ -3985,20 +3985,20 @@ await withHost(grantRuns(new Set(), true), { env: { FX_PERMISSION_MODE: "ask" } 
           }
           return text("root_ids_done", "ROOT_IDS_SENT");
         },
-        // The outer fx's values: its chat reaches every command only as
-        // FX_PARENT_SESSION_ID, and its subagent's names reach none.
+        // The outer junket's values: its chat reaches every command only as
+        // JUNKET_PARENT_SESSION_ID, and its subagent's names reach none.
         {
           env: {
-            FX_PERMISSION_MODE: "full-access",
-            FX_SESSION_ID: "outer-session",
-            FX_AGENT: "outer-agent",
-            FX_PARENT_SESSION_ID: "outer-parent",
+            JUNKET_PERMISSION_MODE: "full-access",
+            JUNKET_SESSION_ID: "outer-session",
+            JUNKET_AGENT: "outer-agent",
+            JUNKET_PARENT_SESSION_ID: "outer-parent",
           },
         },
         async ({ home, session }) => {
           await session.sendText("CHECK_IDS_AT_EVERY_DEPTH");
           await waitUntil("the helper's terminal command", () => results.some((result) => result.includes("HELPER_TTY_IDS=")), 60_000, session);
-          const v2Dir = join(home, ".fx", "sessions", "v2");
+          const v2Dir = join(home, ".junket", "sessions", "v2");
           const sessionIds = readdirSync(v2Dir).filter(
             (id) => !id.startsWith(".") && statSync(join(v2Dir, id)).isDirectory(),
           );

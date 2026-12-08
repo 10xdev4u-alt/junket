@@ -138,7 +138,7 @@ export type FxBrowserTerminalOptions = FxTerminalOptions & FxBrowserBackendOptio
  */
 export declare function createFxAgent(options?: FxBrowserAgentOptions): FxAgent;
 
-/** One fx session on WebAssembly, with no durability of its own. `apiKey` is required. */
+/** One junket session on WebAssembly, with no durability of its own. `apiKey` is required. */
 export declare function createFxEngine(options: FxBrowserEngineOptions): Promise<FxEngine>;
 
 /** The interactive terminal harness. Connect it to xterm.js with `xtermAdapter()`. */

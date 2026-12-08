@@ -357,7 +357,7 @@ fn money(value: std.json.Value) ParseError!f64 {
 
 const testing = std.testing;
 
-test "paths pick the filter for how fx is signed in" {
+test "paths pick the filter for how junket is signed in" {
     var buf: [256]u8 = undefined;
     const day = utcDay(1_791_676_800_000); // 2026-10-11
     try testing.expectEqualStrings(

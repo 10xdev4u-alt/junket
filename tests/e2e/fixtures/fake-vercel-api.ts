@@ -1,4 +1,4 @@
-// A fake Vercel REST API for fx's built-in remote runner and its in-chat
+// A fake Vercel REST API for junket's built-in remote runner and its in-chat
 // setup (src/core/runner/): the account, team and
 // project reads and the project create that setup makes, persistent and
 // isolated sandboxes, and the session calls of one run. Routes and bodies
@@ -154,7 +154,7 @@ export type FakeVercelFaults = {
   setupStatus?: Partial<Record<"user" | "teams" | "teamBySlug" | "projects" | "project" | "createProject", number>>;
   // Every create of a taken name answers 400 `bad_request` with the real API's body, not 409.
   takenNameAs400?: boolean;
-  // The next create answers 200 with this raw body, once: a body fx cannot read.
+  // The next create answers 200 with this raw body, once: a body junket cannot read.
   createBody?: string;
   // The next command whose arguments contain `contains` answers `status` with an error body, once, before any command line.
   commandStatus?: { contains: string; status: number };
@@ -448,7 +448,7 @@ export function tarEntries(gz: Uint8Array): Array<{ name: string; type: string }
 function classify(body: CommandBody, args: string[]): FakeVercelCommandKind {
   if (body.sudo === true) return "setup";
   const text = args.join(" ");
-  // The built-in runner's exec: `bash -c W fx STAMP C cmd`, where W deletes from `.git/fx-delete-*`.
+  // The built-in runner's exec: `bash -c W junket STAMP C cmd`, where W deletes from `.git/fx-delete-*`.
   if (args[0] === "-c" && args[1]?.includes("fx-delete-")) return "exec";
   if (text.includes("fx-stamp-") && /\btar\b/.test(text)) return "bring_back";
   if (text.includes("fx-stamp-")) return "stamp";
@@ -1208,12 +1208,12 @@ async function selfTest(): Promise<number> {
     check("a project route without teamId is 403", (await call("/v10/projects?limit=50")).status === 403);
     check("a project found by name", (await call("/v9/projects/web?teamId=team_1")).status === 200);
     check("a missing project is 404", (await call("/v9/projects/nope?teamId=team_1")).status === 404);
-    const created = await post("/v11/projects?teamId=team_1", { name: "fx-sandbox" });
+    const created = await post("/v11/projects?teamId=team_1", { name: "junket-sandbox" });
     const createdProject = await created.json() as any;
-    check("a project create", created.status === 200 && createdProject.name === "fx-sandbox");
-    check("a second create of the same name is 409", (await post("/v11/projects?teamId=team_1", { name: "fx-sandbox" })).status === 409);
+    check("a project create", created.status === 200 && createdProject.name === "junket-sandbox");
+    check("a second create of the same name is 409", (await post("/v11/projects?teamId=team_1", { name: "junket-sandbox" })).status === 409);
     const listed = await (await call("/v10/projects?teamId=team_1&limit=50")).json() as any;
-    check("projects list newest first", listed.projects[0].name === "fx-sandbox" && listed.projects[1].name === "web", listed);
+    check("projects list newest first", listed.projects[0].name === "junket-sandbox" && listed.projects[1].name === "web", listed);
 
     // Sandbox create, with the create fault.
     const sandboxBody = { name: "fx-0123456789abcdef", projectId: "prj_1", persistent: true, timeout: 2_700_000 };

@@ -102,7 +102,7 @@ const cancel_poll_ms: i64 = 10;
 pub const Context = struct {
     session: *Session,
     /// The home the session store uses; captures go under fx's folder in it,
-    /// `~/.fx` or `$FX_HOME` (`profile_paths.rootDir`).
+    /// `~/.junket` or `$JUNKET_HOME` (`profile_paths.rootDir`).
     home: []const u8,
     /// The folder the session works in; its repository is captured.
     path: []const u8,
@@ -1614,7 +1614,7 @@ const SavingRecorder = struct {
 /// `home`; 0 when none does. A turn closed by `turn_interrupted`, as a
 /// superseded one is, holds nothing, since readers drop it whole.
 fn committedTurnOf(home: []const u8, id: []const u8, name: []const u8, phase: capture_store.Phase) !usize {
-    const path = try std.Io.Dir.path.join(std.testing.allocator, &.{ home, ".fx", "sessions", "v2", id, "log.jsonl" });
+    const path = try std.Io.Dir.path.join(std.testing.allocator, &.{ home, ".junket", "sessions", "v2", id, "log.jsonl" });
     defer std.testing.allocator.free(path);
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, std.testing.allocator, .limited(1 << 20));
     defer std.testing.allocator.free(bytes);
@@ -1795,7 +1795,7 @@ const TestGit = struct {
 
     fn runGit(self: TestGit, cwd: []const u8, args: []const []const u8) ![]const u8 {
         var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(self.arena, &.{ "/usr/bin/git", "-c", "user.name=fx", "-c", "user.email=fx@example.com", "-c", "commit.gpgsign=false" });
+        try argv.appendSlice(self.arena, &.{ "/usr/bin/git", "-c", "user.name=junket", "-c", "user.email=fx@example.com", "-c", "commit.gpgsign=false" });
         try argv.appendSlice(self.arena, args);
         const result = try std.process.run(self.arena, std.testing.io, .{
             .argv = argv.items,
@@ -1893,7 +1893,7 @@ test "a fork keeps the source's and a copied subagent's captures, even once the 
     const store = try capture_store.storeGitDir(arena, stores[0]);
     const prefix = struct {
         fn of(a: Allocator, id: []const u8) ![]const u8 {
-            return a.print("refs/fx/sessions/{s}/", .{try capture_store.sessionKey(a, id)});
+            return a.print("refs/junket/sessions/{s}/", .{try capture_store.sessionKey(a, id)});
         }
     }.of;
     const pairs = [_]struct { []const u8, []const u8, []const u8 }{

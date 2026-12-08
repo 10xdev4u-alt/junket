@@ -33,7 +33,7 @@ from scripts.pgso.macos import (
 )
 from scripts.pgso.pipeline import (
     BENCHMARK_USE_FLAGS,
-    FX_CODEGEN_FLAGS,
+    JUNKET_CODEGEN_FLAGS,
     GENERATION_FLAGS,
     IR_OUTLINER_FLAGS,
     IR_OUTLINER_ROUNDS,
@@ -198,7 +198,7 @@ class PgsoPipelineTests(unittest.TestCase):
     def test_llvm_function_name_round_trips_through_real_llvm_dis(self) -> None:
         from scripts.pgso.pipeline import parse_llvm_function_name
 
-        llvm_bin = pathlib.Path(os.environ.get("FX_PGSO_LLVM_BIN", "/opt/homebrew/opt/llvm@22/bin"))
+        llvm_bin = pathlib.Path(os.environ.get("JUNKET_PGSO_LLVM_BIN", "/opt/homebrew/opt/llvm@22/bin"))
         llvm_as = llvm_bin / "llvm-as"
         llvm_dis = llvm_bin / "llvm-dis"
         if not llvm_as.is_file() or not llvm_dis.is_file():
@@ -969,7 +969,7 @@ print('{{}}')""",
                 "-machine-outliner-reruns=1",
                 "-homogeneous-prolog-epilog",
             ),
-            FX_CODEGEN_FLAGS,
+            JUNKET_CODEGEN_FLAGS,
         )
         self.assertEqual(
             (
@@ -1180,7 +1180,7 @@ print('{{}}')""",
             ),
             candidate,
         )
-        for flag in FX_CODEGEN_FLAGS:
+        for flag in JUNKET_CODEGEN_FLAGS:
             self.assertIn(flag, candidate_object)
             self.assertNotIn(flag, benchmark_object)
             self.assertIn(flag, measured_benchmark_object)
@@ -1372,7 +1372,7 @@ pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_bytes(b'artifact')""",
     def test_measured_benchmark_candidate_builds_with_the_production_flags(self) -> None:
         for production_flags, use_flags, codegen_flags in (
             (False, BENCHMARK_USE_FLAGS, ()),
-            (True, USE_FLAGS, FX_CODEGEN_FLAGS),
+            (True, USE_FLAGS, JUNKET_CODEGEN_FLAGS),
         ):
             with self.subTest(production_flags=production_flags):
                 actions = self.root / f"measured-actions-{production_flags}"

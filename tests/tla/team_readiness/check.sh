@@ -1,11 +1,11 @@
 #!/bin/sh
-# Model-check TeamPick, choosing a Vercel team for an fx login, and require
+# Model-check TeamPick, choosing a Vercel team for an junket login, and require
 # each config's expected verdict.
 #
 # design-a (checks every team when the list loads) and design-b (checks the
 # picked team, retries passing failures, moves the default off a refused
 # team) must pass. design-b-knowable shows the rule design B cannot keep: a
-# default row fx had time to check is refused. Each current-*.cfg shows a rule
+# default row junket had time to check is refused. Each current-*.cfg shows a rule
 # the code on main breaks, and each mutant-*.cfg plants a bug in design A that
 # its rule must catch. design-*-n3 check both designs with three teams
 # (about 2 minutes on 8 CPUs). simulate-* run random behaviors; SIM_RUNS sets how many

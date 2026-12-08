@@ -2,8 +2,8 @@
 // each mutant must violate the property it names, checked alone, which shows
 // that property catches that mistake. The rules have not landed in src/acp/
 // yet, and following needs a session open on two connections, which needs
-// the leader's socket, so there is no driver of fx here; the model's Today
-// configs, in tests/tla/acp/check.sh, show fx now.
+// the leader's socket, so there is no driver of junket here; the model's Today
+// configs, in tests/tla/acp/check.sh, show junket now.
 //
 //   bun tests/tla/drivers/acp/follow/check-spec.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -85,14 +85,14 @@ const MUTANTS: Mutant[] = [
   },
   {
     id: "replay-always-after-position",
-    note: "fx answers after_position even when it replays the whole session, so the client keeps its copy and gets the turns twice",
+    note: "junket answers after_position even when it replays the whole session, so the client keeps its copy and gets the turns twice",
     from: `label == IF ~Rules THEN "none" ELSE IF known THEN "after_position" ELSE "full"`,
     to: `label == IF ~Rules THEN "none" ELSE "after_position"`,
     expect: "InSync",
   },
   {
     id: "forget-sends-old-position",
-    note: "a client that lost its messages sends its old position anyway, so fx replays only the turns after it",
+    note: "a client that lost its messages sends its old position anyway, so junket replays only the turns after it",
     from: `(withPos => ~client[c].lost)`,
     to: `TRUE`,
     expect: "InSync",

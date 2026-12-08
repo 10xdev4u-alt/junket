@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, runFx } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -56,7 +56,7 @@ afterAll(() => {
 });
 
 // The `shell` schema a surface advertises, as property names in order.
-// `fx ask --no-save` gets the process-only form; the TUI and ACP get the full form.
+// `junket ask --no-save` gets the process-only form; the TUI and ACP get the full form.
 // The runner field comes last in both when it is on.
 const ASK_KEYS = ["action", "command", "cwd", "profile", "yield_time_ms", "timeout_ms", "session_id", "force"];
 const FULL_KEYS = [
@@ -86,13 +86,13 @@ const FOO_RESULT =
   '{"error":{"code":"invalid_shell_request","executed":false,"problems":["foo is not accepted for run."]}}';
 
 // The refusals of the runner field, with the spec's message for each.
-const REFUSAL_PREFIX = "fx did not run this command: ";
+const REFUSAL_PREFIX = "junket did not run this command: ";
 const E1 = 'runner must be "local" or "remote"';
 const E2_STOP = "runner is not accepted for stop.";
 const E3_SHELL = "shell applies only to local runs";
 const E3_RELOAD = "reload applies only to local runs";
 const E3_PROFILE = "profile applies only to local runs";
-const E12 = `${REFUSAL_PREFIX}a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.fx/sandbox/config.json.`;
+const E12 = `${REFUSAL_PREFIX}a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.junket/sandbox/config.json.`;
 
 type ShellSchema = { properties: Record<string, unknown>; required: string[] };
 type Gateway = ReturnType<typeof startFakeGateway>;
@@ -122,8 +122,8 @@ function createDir(): string {
 function createProfile(sandboxOn: boolean): Profile {
   const home = createDir();
   const workspace = createDir();
-  mkdirSync(join(home, ".fx"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
+  mkdirSync(join(home, ".junket"), { recursive: true });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
   return { home, workspace };
 }
 
@@ -133,14 +133,14 @@ function gatewayEnv(home: string, gateway: Gateway): Record<string, string | und
     AI_GATEWAY_API_KEY: "fake-runner-key",
     VERCEL_OIDC_TOKEN: undefined,
     VERCEL_TOKEN: undefined,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "auto",
-    FX_SOUND: "0",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
 }
 
@@ -187,7 +187,7 @@ function toolResultsIn(body: string): string[] {
   return texts;
 }
 
-// Every distinct tool result text fx sent back to the model, in order. Each
+// Every distinct tool result text junket sent back to the model, in order. Each
 // request carries the whole history, so a result is listed once.
 function toolResults(gateway: Gateway): string[] {
   const results: string[] = [];
@@ -217,7 +217,7 @@ function callsWithResult(gateway: Gateway, text: string): number {
   return [...byCall.values()].filter((value) => value === text).length;
 }
 
-// Every tool result text fx sent back to the model, in order.
+// Every tool result text junket sent back to the model, in order.
 function toolTexts(gateway: Gateway): string {
   return toolResults(gateway).join("\n");
 }
@@ -250,7 +250,7 @@ async function tuiShellSchema(runnerOn: boolean): Promise<ShellSchema> {
   const gateway = startFakeGateway([fakeGatewayFinalText("Schema checked.\n"), fakeGatewayFinalText("Schema checked.\n")]);
   gateways.push(gateway);
   const session = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: workspace,
     env: gatewayEnv(home, gateway),
     width: 112,
@@ -264,7 +264,7 @@ async function tuiShellSchema(runnerOn: boolean): Promise<ShellSchema> {
   return firstShellSchema(gateway);
 }
 
-// The text fx sent back for one shell call, with the runner field off or on.
+// The text junket sent back for one shell call, with the runner field off or on.
 async function askShellResult(sandboxOn: boolean, input: object): Promise<string> {
   const { home, workspace } = createProfile(sandboxOn);
   const gateway = startFakeGateway([fakeGatewayToolCall("call-1", "shell", input), fakeGatewayFinalText("done\n")]);
@@ -285,9 +285,9 @@ function git(cwd: string, args: string[]) {
     cwd,
     env: {
       ...process.env,
-      GIT_AUTHOR_NAME: "fx test",
+      GIT_AUTHOR_NAME: "junket test",
       GIT_AUTHOR_EMAIL: "test@example.com",
-      GIT_COMMITTER_NAME: "fx test",
+      GIT_COMMITTER_NAME: "junket test",
       GIT_COMMITTER_EMAIL: "test@example.com",
     },
     stdio: "ignore",
@@ -319,20 +319,20 @@ async function withSandboxFixture(
     mkdirSync(join(root, "real-home"));
     symlinkSync(join(root, "real-home"), home);
   }
-  mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
+  mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
   mkdirSync(repo);
   writeFileSync(join(repo, "a.txt"), "hello\n");
   git(repo, ["init", "-q"]);
   git(repo, ["add", "a.txt"]);
   git(repo, ["commit", "-q", "-m", "initial"]);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
-  const defaultRemote = active.remoteFor(fakeTeam, { id: fakeTeam.projects[0]!.id, name: "fx-sandbox" });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: sandboxOn } }));
+  const defaultRemote = active.remoteFor(fakeTeam, { id: fakeTeam.projects[0]!.id, name: "junket-sandbox" });
   const configBody = {
     rules: [],
     remote: defaultRemote,
     ...config(repo),
   } as Record<string, unknown>;
-  writeFileSync(join(home, ".fx", "sandbox", "config.json"), JSON.stringify(configBody));
+  writeFileSync(join(home, ".junket", "sandbox", "config.json"), JSON.stringify(configBody));
   const remoteSection = configBody.remote as Record<string, string> | undefined;
   if (remoteSection?.user_id && remoteSection.team_id && remoteSection.project_id) {
     seedConsent(home, remoteSection.user_id, repo, remoteSection.team_id, remoteSection.project_id);
@@ -378,7 +378,7 @@ function execEvents(fixture: Fixture): Array<Record<string, unknown>> {
   return apiSince(fixture).filter((entry) => entry.route === "createSandbox" || (entry.route === "cmd" && entry.kind === "exec"));
 }
 
-// One fx ask in the sandbox fixture. The model's responses already carry the call.
+// One junket ask in the sandbox fixture. The model's responses already carry the call.
 async function askSandbox(fixture: Fixture): Promise<string> {
   const result = await runFx(["ask", "--json", "--permission-mode", "full-access", "Run it."], {
     cwd: fixture.workspace,
@@ -450,7 +450,7 @@ function acpClient(proc: ChildProcess) {
 
 // ---- the cases ----
 
-describe("fx ask advertises the shell runner field only with sandbox execution on", () => {
+describe("junket ask advertises the shell runner field only with sandbox execution on", () => {
   test("setting off: the process-only shell schema has no runner field", async () => {
     expectShellSchema(await askShellSchema(false), ASK_KEYS, false);
   }, TIMEOUT * 2);
@@ -475,7 +475,7 @@ describe("ACP advertises the shell runner field only with sandbox execution on",
     const { home, workspace } = createProfile(true);
     const gateway = startFakeGateway([fakeGatewayFinalText("Schema checked.\n"), fakeGatewayFinalText("Schema checked.\n")]);
     gateways.push(gateway);
-    const proc = spawn(FX_BIN, ["acp"], { cwd: workspace, env: gatewayEnv(home, gateway), stdio: ["pipe", "pipe", "pipe"] });
+    const proc = spawn(JUNKET_BIN, ["acp"], { cwd: workspace, env: gatewayEnv(home, gateway), stdio: ["pipe", "pipe", "pipe"] });
     children.push(proc);
     const client = acpClient(proc);
     await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
@@ -590,7 +590,7 @@ describe("phase 2 attacks on the runner field", () => {
         const text = await askSandbox(fixture);
         expect(text).toContain("hi");
         expect(execEvents(fixture).length).toBeGreaterThan(0);
-        expect(text.endsWith('"notice":"fx: ran on remote because of your rule for echo*"}')).toBe(true);
+        expect(text.endsWith('"notice":"junket: ran on remote because of your rule for echo*"}')).toBe(true);
       },
       () => ({ rules: [{ command: "echo*", runner: "remote" }] }),
     );
@@ -609,7 +609,7 @@ describe("phase 2 attacks on the runner field", () => {
       async (fixture) => {
         const text = await askSandbox(fixture);
         expect(text).toContain("hi");
-        expect(text.endsWith('"notice":"fx: ran on local because of your rule for echo*"}')).toBe(true);
+        expect(text.endsWith('"notice":"junket: ran on local because of your rule for echo*"}')).toBe(true);
         expect(execEvents(fixture)).toEqual([]);
       },
       () => ({ rules: [{ command: "echo*", runner: "local" }] }),
@@ -690,14 +690,14 @@ describe("phase 2 attacks on the runner field", () => {
   }, TIMEOUT * 2);
 });
 
-describe("a home folder reached through a symlink still runs commands (the fx home is resolved)", () => {
+describe("a home folder reached through a symlink still runs commands (the junket home is resolved)", () => {
   test("a remote run goes through the sandbox", async () => {
     await withSandboxFixture(
       shellCall({ command: "echo linked-remote", runner: "remote" }),
       async (fixture) => {
         const text = await askSandbox(fixture);
         expect(text).toContain("linked-remote");
-        expect(text).not.toContain("fx did not run");
+        expect(text).not.toContain("junket did not run");
         expect(execEvents(fixture).length).toBeGreaterThan(0);
       },
       () => ({}),
@@ -713,7 +713,7 @@ describe("a home folder reached through a symlink still runs commands (the fx ho
       async (fixture) => {
         const text = await askSandbox(fixture);
         expect(text).toContain("linked-local");
-        expect(text).not.toContain("fx did not run");
+        expect(text).not.toContain("junket did not run");
         expect(execEvents(fixture)).toEqual([]);
       },
       () => ({}),
@@ -731,7 +731,7 @@ describe("a run that goes somewhere other than the request says why (D2, D3, D7)
       async (fixture) => {
         const text = await askSandbox(fixture);
         expect(text).toContain("hi");
-        expect(text.endsWith('"notice":"fx: ran on local because of your rule for echo*"}')).toBe(true);
+        expect(text.endsWith('"notice":"junket: ran on local because of your rule for echo*"}')).toBe(true);
         expect(text.match(/fx: ran/g)).toHaveLength(1);
         expect(execEvents(fixture)).toEqual([]);
       },
@@ -745,7 +745,7 @@ describe("a run that goes somewhere other than the request says why (D2, D3, D7)
       async (fixture) => {
         const text = await askSandbox(fixture);
         expect(text).toContain("hi");
-        expect(text.endsWith(`"notice":"fx: ran isolated because of your folder rule for ${fixture.workspace}"}`)).toBe(true);
+        expect(text.endsWith(`"notice":"junket: ran isolated because of your folder rule for ${fixture.workspace}"}`)).toBe(true);
         expect(execEvents(fixture).length).toBeGreaterThan(0);
       },
       (repo) => ({ workspaces: { [repo]: "isolated" } }),
@@ -758,7 +758,7 @@ describe("a run that goes somewhere other than the request says why (D2, D3, D7)
       async (fixture) => {
         const text = await askSandbox(fixture);
         expect(text).toContain("hi");
-        expect(text).not.toContain("fx: ran");
+        expect(text).not.toContain("junket: ran");
         expect(execEvents(fixture)).toEqual([]);
       },
       () => ({ rules: [{ command: "echo*", runner: "local" }] }),
@@ -770,7 +770,7 @@ describe("a run that goes somewhere other than the request says why (D2, D3, D7)
       const text = await askSandbox(fixture);
       expect(text).toContain("local-output");
       expect(text).not.toContain('"notice":');
-      expect(text).not.toContain("fx: ran");
+      expect(text).not.toContain("junket: ran");
       expect(apiSince(fixture)).toEqual([]);
     });
   }, TIMEOUT * 2);
@@ -826,9 +826,9 @@ describe("a run that goes somewhere other than the request says why (D2, D3, D7)
         await askSandbox(fixture);
         const results = toolResults(fixture.gateway);
         expect(results[0]).toContain('"state":"running"');
-        expect(results[0].endsWith('"notice":"fx: ran on local because of your rule for sleep*"}')).toBe(true);
+        expect(results[0].endsWith('"notice":"junket: ran on local because of your rule for sleep*"}')).toBe(true);
         expect(results[1]).toContain("done");
-        expect(results[1]).not.toContain("fx: ran");
+        expect(results[1]).not.toContain("junket: ran");
       },
       () => ({ rules: [{ command: "sleep*", runner: "local" }] }),
     );
@@ -838,15 +838,15 @@ describe("a run that goes somewhere other than the request says why (D2, D3, D7)
 // ---- remote setup: the prompts, the refusals and the first run (spec AC-5 to AC-7, AC-18, AC-20, AC-25, AC-30) ----
 
 // The setup refusals, word for word from src/core/runner/setup_host.zig.
-const E5_NO_LOGIN = "fx did not run this command: no Vercel login. Ask the person to run `vercel login` or set VERCEL_TOKEN.";
+const E5_NO_LOGIN = "junket did not run this command: no Vercel login. Ask the person to run `vercel login` or set VERCEL_TOKEN.";
 const E6_LOGIN_REJECTED =
-  "fx did not run this command: the Vercel login has expired or was rejected. Ask the person to run `vercel whoami` to refresh it, or run `vercel login`.";
+  "junket did not run this command: the Vercel login has expired or was rejected. Ask the person to run `vercel whoami` to refresh it, or run `vercel login`.";
 const E7_NO_CHANNEL =
-  "fx did not run this command: this repository needs remote consent, and fx cannot ask here. Run the first remote command in the fx TUI or `fx ask` in a terminal.";
+  "junket did not run this command: this repository needs remote consent, and junket cannot ask here. Run the first remote command in the junket TUI or `junket ask` in a terminal.";
 const E8_DECLINED =
-  "fx did not run this command: the person declined copying this repository to Vercel. Do not retry in this turn.";
+  "junket did not run this command: the person declined copying this repository to Vercel. Do not retry in this turn.";
 const E10_SUB_AGENT =
-  "fx did not run this command: this repository is not set up for remote commands. Set it up from the main conversation first.";
+  "junket did not run this command: this repository is not set up for remote commands. Set it up from the main conversation first.";
 const INTERIM_TEXT = "the sandbox provider cannot be used: ";
 const NO_REMOTE = (): object => ({ remote: undefined });
 // The setup lists, which no model request may carry (AC-5, spec line 370): the ids of
@@ -855,15 +855,15 @@ const NO_REMOTE = (): object => ({ remote: undefined });
 // so their names are not in this list.
 const SETUP_NAMES = [
   "team_fx_test", "prj_fx_test", "team_fx_second", "prj_fx_second",
-  "fx-second-team", "fx second team", "fx-second-project",
+  "fx-second-team", "junket second team", "fx-second-project",
 ];
 
 function copyMessage(teamName: string, projectName: string): string {
-  return `fx asks: Copy this repository to Vercel team ${teamName}, project ${projectName}? fx copies its tracked and unignored files to a sandbox there for remote commands.`;
+  return `junket asks: Copy this repository to Vercel team ${teamName}, project ${projectName}? junket copies its tracked and unignored files to a sandbox there for remote commands.`;
 }
 
 function teamWithSandbox(team: SetupTeam, sandboxId = `prj_sandbox_${team.id}`): SetupTeam {
-  return { ...team, projects: [...team.projects, { id: sandboxId, name: "fx-sandbox" }] };
+  return { ...team, projects: [...team.projects, { id: sandboxId, name: "junket-sandbox" }] };
 }
 
 async function withSetup(
@@ -880,11 +880,11 @@ async function withSetup(
 }
 
 function sandboxConfigText(fixture: Fixture): string {
-  return readFileSync(join(fixture.home, ".fx", "sandbox", "config.json"), "utf8");
+  return readFileSync(join(fixture.home, ".junket", "sandbox", "config.json"), "utf8");
 }
 
 function consentFilePath(home: string, userId: string, repoRoot: string): string {
-  return join(realpathSync(home), ".fx", "sandbox", "state", repoKeyFor(userId, repoRoot), "consent.json");
+  return join(realpathSync(home), ".junket", "sandbox", "state", repoKeyFor(userId, repoRoot), "consent.json");
 }
 
 function expectRemoteWritten(fixture: Fixture, team: SetupTeam, project: SetupProject, userId: string) {
@@ -925,7 +925,7 @@ function answerCopy(choice: "Yes" | "No" = "Yes"): AcpAnswer {
   return () => ({ action: "accept", content: { copy: choice } });
 }
 
-/// One `fx acp` process with one session. Each prompt is one turn, and the
+/// One `junket acp` process with one session. Each prompt is one turn, and the
 /// client answers every `elicitation/create` with `answer` and allows every
 /// permission. The fake setup API and the login come from `fixture.setup`.
 async function acpRun(
@@ -949,12 +949,12 @@ async function acpRun(
   const merged = {
     ...gatewayEnv(fixture.home, fixture.gateway),
     ...fixture.setup.env,
-    FX_PERMISSION_MODE: options.permissionMode ?? "full-access",
+    JUNKET_PERMISSION_MODE: options.permissionMode ?? "full-access",
     PATH: process.env.PATH,
     ...options.env,
   };
   for (const [key, value] of Object.entries(merged)) if (value !== undefined) env[key] = value;
-  const proc = spawn(FX_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(JUNKET_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
   children.push(proc);
   const pending = new Map<number, (message: any) => void>();
   const elicitations: AcpElicitation[] = [];
@@ -1050,7 +1050,7 @@ function jsonText(text: string): string {
 }
 
 // The display items of the one saved session under the fixture's home: the
-// plain text fx saved for the person, by call. The run has exited, so its log
+// plain text junket saved for the person, by call. The run has exited, so its log
 // is read strictly.
 function savedDisplayOutputs(home: string): Array<{ call_id: string; display_output: string }> {
   return (endedLogLines(home, onlySessionId(home)) as any[])
@@ -1058,17 +1058,17 @@ function savedDisplayOutputs(home: string): Array<{ call_id: string; display_out
     .map((record) => record.data);
 }
 
-// `session/load` in a new `fx acp` process: the session/update notifications it replays.
+// `session/load` in a new `junket acp` process: the session/update notifications it replays.
 async function acpLoadUpdates(fixture: Fixture, sessionId: string): Promise<Array<Record<string, any>>> {
   const merged = {
     ...gatewayEnv(fixture.home, fixture.gateway),
     ...fixture.setup.env,
-    FX_PERMISSION_MODE: "full-access",
+    JUNKET_PERMISSION_MODE: "full-access",
     PATH: process.env.PATH,
   };
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(merged)) if (value !== undefined) env[key] = value;
-  const proc = spawn(FX_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(JUNKET_BIN, ["acp"], { cwd: fixture.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
   children.push(proc);
   const received: Array<Record<string, any>> = [];
   const waiting = new Map<number, () => void>();
@@ -1103,7 +1103,7 @@ async function acpLoadUpdates(fixture: Fixture, sessionId: string): Promise<Arra
   return received.filter((message) => message.method === "session/update");
 }
 
-// One refused shell run, in the sandbox fixture. `fx ask --json` gets the encoded model text
+// One refused shell run, in the sandbox fixture. `junket ask --json` gets the encoded model text
 // and saves the plain text; ACP shows the plain text live and after session/load.
 async function expectHostileRefusal(options: {
   call: string;
@@ -1164,8 +1164,8 @@ describe("FXC-2596: a hostile sandbox config or provider refusal shows plain tex
       input: { command: "echo hostile-config" },
       config: () => ({ rules: [{ command: "echo hostile*", runner: "sandbox" }] }),
       homeName: 'bad\x1b[31m\x07\n"cfg',
-      encoded: "bad&#x1b;[31m&#x07;&#x0a;&quot;cfg/.fx/sandbox/config.json",
-      plain: 'bad\\x1b[31m\\x07\\x0a"cfg/.fx/sandbox/config.json',
+      encoded: "bad&#x1b;[31m&#x07;&#x0a;&quot;cfg/.junket/sandbox/config.json",
+      plain: 'bad\\x1b[31m\\x07\\x0a"cfg/.junket/sandbox/config.json',
     });
   }, TIMEOUT * 3);
 
@@ -1197,22 +1197,22 @@ describe("FXC-2621: a hostile remote cwd refusal shows plain text to the person"
 });
 
 describe("an isolated folder with nothing set up, and a missing login (A1, E5)", () => {
-  test("an isolated folder with nothing set up asks the copy question, creates fx-sandbox after Yes, then runs isolated", async () => {
+  test("an isolated folder with nothing set up asks the copy question, creates junket-sandbox after Yes, then runs isolated", async () => {
     await withSetup({}, async (setup) => {
       await withSandboxFixture(
         shellCall({ command: "echo isolated-one" }),
         async (fixture) => {
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
-          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
+          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
           const created = setup.api.log.filter((entry) => entry.route === "createProject");
           expect(created).toHaveLength(1);
           const remote = JSON.parse(sandboxConfigText(fixture)).remote;
           expect(remote.team_id).toBe(fakeTeam.id);
-          expect(remote.project_name).toBe("fx-sandbox");
-          expectRemoteWritten(fixture, fakeTeam, { id: remote.project_id, name: "fx-sandbox" }, fakeUser.id);
+          expect(remote.project_name).toBe("junket-sandbox");
+          expectRemoteWritten(fixture, fakeTeam, { id: remote.project_id, name: "junket-sandbox" }, fakeUser.id);
           const texts = toolTexts(fixture.gateway);
           expect(texts).toContain("isolated-one");
-          expect(texts).toContain(`fx: ran isolated on vercel:${fakeTeam.slug}/fx-sandbox`);
+          expect(texts).toContain(`junket: ran isolated on vercel:${fakeTeam.slug}/junket-sandbox`);
           expectNoSetupNames(fixture.gateway);
         },
         () => ({ remote: undefined, rules: [{ command: "echo isolated-one", runner: "isolated" }] }),
@@ -1252,11 +1252,11 @@ describe("remote setup with the sizes of a real account (U5, U6)", () => {
     ...fakeTeam,
     projects: [
       ...Array.from({ length: 24 }, (_, index): SetupProject => ({ id: `prj_big_${index}`, name: `project-${index}` })),
-      { id: "prj_sandbox", name: "fx-sandbox" },
+      { id: "prj_sandbox", name: "junket-sandbox" },
     ],
   };
 
-  test("setup reads padded team and fx-sandbox replies, asks one copy question, and runs", async () => {
+  test("setup reads padded team and junket-sandbox replies, asks one copy question, and runs", async () => {
     await withSetup({ teams: [bigTeam], padding: { team: 40 * 1024, project: 200 * 1024 } }, async (setup) => {
       await withSandboxFixture(
         [fakeGatewayToolCall("call-1", "shell", { command: "echo sized", runner: "remote" }), fakeGatewayFinalText("done\n")],
@@ -1264,8 +1264,8 @@ describe("remote setup with the sizes of a real account (U5, U6)", () => {
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           const texts = toolTexts(fixture.gateway);
           expect(texts).not.toContain("too large");
-          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(bigTeam.name, "fx-sandbox")]);
-          expectRemoteWritten(fixture, bigTeam, { id: "prj_sandbox", name: "fx-sandbox" }, fakeUser.id);
+          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(bigTeam.name, "junket-sandbox")]);
+          expectRemoteWritten(fixture, bigTeam, { id: "prj_sandbox", name: "junket-sandbox" }, fakeUser.id);
           expect(texts).toContain("sized");
         },
         NO_REMOTE,
@@ -1287,8 +1287,8 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         ],
         async (fixture) => {
           const run = await acpRun(fixture, ["Run two commands."], answerCopy("Yes"));
-          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           const texts = toolTexts(fixture.gateway);
           expect(texts).toContain("first");
           expect(texts).toContain("second");
@@ -1347,13 +1347,13 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
             return prompts === 1 ? { action: "decline" } : { action: "accept", content: { copy: "Yes" } };
           });
           expect(run.elicitations.map((e) => [e.turn, e.message])).toEqual([
-            [1, copyMessage(fakeTeam.name, "fx-sandbox")],
-            [2, copyMessage(fakeTeam.name, "fx-sandbox")],
+            [1, copyMessage(fakeTeam.name, "junket-sandbox")],
+            [2, copyMessage(fakeTeam.name, "junket-sandbox")],
           ]);
           const texts = toolTexts(fixture.gateway);
           expect(callsWithResult(fixture.gateway, E8_DECLINED)).toBe(2);
           expect(texts).toContain("three");
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           expectNoInterimText(texts, JSON.stringify(run.elicitations));
         },
         NO_REMOTE,
@@ -1380,7 +1380,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
             expect(run.elicitations[0]!.message).toContain("evil\\x1b[2Jteam");
             expect(run.elicitations[0]!.message).not.toContain("\x1b");
             expect(JSON.stringify(run.elicitations)).not.toContain("\\u001b");
-            expectRemoteWritten(fixture, escaped, { id: `prj_sandbox_${escaped.id}`, name: "fx-sandbox" }, fakeUser.id);
+            expectRemoteWritten(fixture, escaped, { id: `prj_sandbox_${escaped.id}`, name: "junket-sandbox" }, fakeUser.id);
           },
           NO_REMOTE,
           true,
@@ -1396,13 +1396,13 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         shellCall({ command: "echo cfg", runner: "remote" }),
         async (fixture) => {
           const broken = '{"provider_args": [';
-          writeFileSync(join(fixture.home, ".fx", "sandbox", "config.json"), broken);
+          writeFileSync(join(fixture.home, ".junket", "sandbox", "config.json"), broken);
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           expect(sandboxConfigText(fixture)).toBe(broken);
           expect(existsSync(consentFilePath(fixture.home, fakeUser.id, fixture.workspace))).toBe(false);
           expect(execEvents(fixture)).toEqual([]);
           const texts = toolTexts(fixture.gateway);
-          expect(texts).toContain("fx did not run this command: ");
+          expect(texts).toContain("junket did not run this command: ");
           expectNoInterimText(texts, JSON.stringify(run.elicitations));
         },
         NO_REMOTE,
@@ -1418,8 +1418,8 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         shellCall({ command: "echo again", runner: "remote" }),
         async (fixture) => {
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
-          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeOtherUser.id);
+          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeOtherUser.id);
           const texts = toolTexts(fixture.gateway);
           expect(texts).toContain("again");
           expectNoInterimText(texts, JSON.stringify(run.elicitations));
@@ -1446,8 +1446,8 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
             const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"), {
               env: { VERCEL_TOKEN: undefined, XDG_DATA_HOME: undefined },
             });
-            expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "fx-sandbox")]);
-            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+            expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "junket-sandbox")]);
+            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
             expect(toolTexts(fixture.gateway)).toContain("cli-team");
           },
           NO_REMOTE,
@@ -1468,8 +1468,8 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
           shellCall({ command: "echo default-team", runner: "remote" }),
           async (fixture) => {
             const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
-            expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "fx-sandbox")]);
-            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+            expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "junket-sandbox")]);
+            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
             expect(toolTexts(fixture.gateway)).toContain("default-team");
           },
           NO_REMOTE,
@@ -1488,12 +1488,12 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
           async (fixture) => {
             writeCliLoginAndTeam(fixture.home, { currentTeam: fakeTeam.id });
             writeFileSync(
-              join(fixture.home, ".fx", "settings.json"),
+              join(fixture.home, ".junket", "settings.json"),
               JSON.stringify({ experimental: { sandbox_execution: true }, sandbox_team: fakeSecondTeam.slug }),
             );
             const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
-            expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "fx-sandbox")]);
-            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+            expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "junket-sandbox")]);
+            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
             expect(toolTexts(fixture.gateway)).toContain("setting-team");
           },
           NO_REMOTE,
@@ -1510,14 +1510,14 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         shellCall({ command: "echo missing-proj", runner: "remote" }),
         async (fixture) => {
           writeFileSync(
-            join(fixture.home, ".fx", "settings.json"),
+            join(fixture.home, ".junket", "settings.json"),
             JSON.stringify({ experimental: { sandbox_execution: true }, sandbox_project: "does-not-exist" }),
           );
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           expect(run.elicitations).toEqual([]);
           const texts = toolTexts(fixture.gateway);
           expect(texts).toContain("does-not-exist");
-          expect(texts).toContain(`${realpathSync(FX_BIN)} config set sandbox_project <name>`);
+          expect(texts).toContain(`${realpathSync(JUNKET_BIN)} config set sandbox_project <name>`);
           expect(setup.api.log.filter((entry) => entry.route === "createProject")).toEqual([]);
           expect(execEvents(fixture)).toEqual([]);
         },
@@ -1528,7 +1528,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
     });
   }, TIMEOUT * 3);
 
-  test("fx-sandbox is created only after Yes, never before", async () => {
+  test("junket-sandbox is created only after Yes, never before", async () => {
     await withSetup({ teams: [fakeTeam] }, async (setup) => {
       await withSandboxFixture(
         [
@@ -1579,7 +1579,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
     });
   }, TIMEOUT * 3);
 
-  test("a create of fx-sandbox answered 503 is sent once and refused, and nothing runs", async () => {
+  test("a create of junket-sandbox answered 503 is sent once and refused, and nothing runs", async () => {
     await withSetup({ teams: [fakeTeam] }, async (setup) => {
       setup.api.faults.setupStatus = { createProject: 503 };
       await withSandboxFixture(
@@ -1587,7 +1587,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
         async (fixture) => {
           await acpRun(fixture, ["Run it."], answerCopy("Yes"));
           expect(setup.api.log.filter((entry) => entry.route === "createProject")).toHaveLength(1);
-          expect(toolTexts(fixture.gateway)).toContain("could not create project `fx-sandbox` (HTTP 503)");
+          expect(toolTexts(fixture.gateway)).toContain("could not create project `junket-sandbox` (HTTP 503)");
           expect(execEvents(fixture)).toEqual([]);
         },
         NO_REMOTE,
@@ -1627,17 +1627,17 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
             ["Run in B."],
             answerCopy("Yes"),
           );
-          expect(runB.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
+          expect(runB.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
           expect(toolTexts(gatewayB)).toContain("repo-b");
 
           // Destination change in repo A asks again.
           writeFileSync(
-            join(fixture.home, ".fx", "settings.json"),
+            join(fixture.home, ".junket", "settings.json"),
             JSON.stringify({ experimental: { sandbox_execution: true }, sandbox_team: fakeSecondTeam.slug }),
           );
           const runA2 = await acpRun(fixture, ["Run in A again."], answerCopy("Yes"));
-          expect(runA2.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "fx-sandbox")]);
-          expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expect(runA2.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "junket-sandbox")]);
+          expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
         },
         NO_REMOTE,
         true,
@@ -1646,7 +1646,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
     });
   }, TIMEOUT * 4);
 
-  test("fx config set sandbox_project then unset returns to fx-sandbox and asks again", async () => {
+  test("junket config set sandbox_project then unset returns to junket-sandbox and asks again", async () => {
     await withSetup({ teams: [teamWithSandbox(fakeTeam)] }, async (setup) => {
       await withSandboxFixture(
         [
@@ -1675,8 +1675,8 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
           expect(unsetRes.code).toBe(0);
 
           const run2 = await acpRun(fixture, ["Run after unset."], answerCopy("Yes"));
-          expect(run2.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expect(run2.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           expect(toolTexts(fixture.gateway)).toContain("default-proj");
         },
         NO_REMOTE,
@@ -1705,15 +1705,15 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
             const run1 = await acpRun(fixture, ["First team."], answerCopy("Yes"), {
               env: { VERCEL_TOKEN: undefined, XDG_DATA_HOME: undefined },
             });
-            expect(run1.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
-            expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+            expect(run1.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
+            expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
 
             writeCliLoginAndTeam(fixture.home, { currentTeam: fakeSecondTeam.id });
             const run2 = await acpRun(fixture, ["Second team."], answerCopy("Yes"), {
               env: { VERCEL_TOKEN: undefined, XDG_DATA_HOME: undefined },
             });
-            expect(run2.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "fx-sandbox")]);
-            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+            expect(run2.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeSecondTeam.name, "junket-sandbox")]);
+            expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
             expect(toolTexts(fixture.gateway)).toContain("team-2");
           },
           NO_REMOTE,
@@ -1742,7 +1742,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
     });
   }, TIMEOUT * 3);
 
-  test("fx ask --config refuses sandbox_team and sandbox_project with exit 2 and no gateway request", async () => {
+  test("junket ask --config refuses sandbox_team and sandbox_project with exit 2 and no gateway request", async () => {
     await withSetup({}, async (setup) => {
       await withSandboxFixture(
         [],
@@ -1756,14 +1756,14 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
                 env: {
                   HOME: fixture.home,
                   AI_GATEWAY_API_KEY: "fake-gateway-key",
-                  FX_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
-                  FX_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
-                  FX_MODEL: "openai/gpt-5",
+                  JUNKET_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
+                  JUNKET_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
+                  JUNKET_MODEL: "openai/gpt-5",
                 },
               },
             );
             expect(res.code).toBe(2);
-            expect(res.stderr).toContain("the sandbox destination is saved with fx config set, never for one run");
+            expect(res.stderr).toContain("the sandbox destination is saved with junket config set, never for one run");
           }
           expect(fixture.gateway.requests).toHaveLength(0);
         },
@@ -1792,7 +1792,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
               expect(run.elicitations).toEqual([]);
               expect(setup.api.log.filter((entry) => entry.path.startsWith("/v2/teams/."))).toEqual([]);
               expect(setup.api.log.map((entry) => entry.route)).toEqual(["user"]);
-              expect(toolTexts(fixture.gateway)).toContain("fx did not run this command:");
+              expect(toolTexts(fixture.gateway)).toContain("junket did not run this command:");
               expect(execEvents(fixture)).toEqual([]);
             },
             NO_REMOTE,
@@ -1806,7 +1806,7 @@ describe("remote setup over ACP: destination defaults, copy question, and consen
 });
 
 describe("remote setup without a channel, and the login refusals (AC-7, AC-18, AC-30, E10)", () => {
-  test("AC-7: plain fx ask and fx ask --json with no consent and no channel refuse with E7 within 5 s, ask nothing, and write no config", async () => {
+  test("AC-7: plain junket ask and junket ask --json with no consent and no channel refuse with E7 within 5 s, ask nothing, and write no config", async () => {
     await withSetup({}, async (setup) => {
       for (const extraArgs of [["--json"], []] as const) {
         await withSandboxFixture(
@@ -1848,7 +1848,7 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
             timeoutMs: TIMEOUT,
             env: {
               ...gatewayEnv(fixture.home, fixture.gateway),
-              FX_TEST_VERCEL_API_URL: setup.api.url,
+              JUNKET_TEST_VERCEL_API_URL: setup.api.url,
               XDG_DATA_HOME: undefined,
             },
           });
@@ -1883,7 +1883,7 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
             timeoutMs: TIMEOUT,
             env: {
               ...gatewayEnv(fixture.home, fixture.gateway),
-              FX_TEST_VERCEL_API_URL: setup.api.url,
+              JUNKET_TEST_VERCEL_API_URL: setup.api.url,
               XDG_DATA_HOME: undefined,
             },
           });
@@ -1911,7 +1911,7 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
             timeoutMs: TIMEOUT,
             env: {
               ...gatewayEnv(fixture.home, fixture.gateway),
-              FX_TEST_VERCEL_API_URL: "http://example.com:9",
+              JUNKET_TEST_VERCEL_API_URL: "http://example.com:9",
             },
           });
           expect(result.code).toBe(0);
@@ -1930,8 +1930,8 @@ describe("remote setup without a channel, and the login refusals (AC-7, AC-18, A
   test("E10: a sub-agent's remote call with no remote is refused, and the fake sees no request", async () => {
     await withSetup({}, async (setup) => {
       const { home, workspace } = createProfile(true);
-      mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
-      writeFileSync(join(home, ".fx", "sandbox", "config.json"), JSON.stringify({ rules: [] }));
+      mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
+      writeFileSync(join(home, ".junket", "sandbox", "config.json"), JSON.stringify({ rules: [] }));
       const childBodies: string[] = [];
       const gateway = startDynamicFakeGateway((body) => {
         if (body.includes("call-sub")) return fakeGatewayFinalText("delegated\n");
@@ -2031,10 +2031,10 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
       await withSandboxFixture(
         [fakeGatewayToolCall("call-1", "shell", { command: "echo fresh-profile", runner: "remote" }), fakeGatewayFinalText("done\n")],
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const run = await acpRun(fixture, ["Run it."], answerCopy("Yes"));
-          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "fx-sandbox")]);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expect(run.elicitations.map((e) => e.message)).toEqual([copyMessage(fakeTeam.name, "junket-sandbox")]);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           expect(toolResults(fixture.gateway).some((text) => text.includes("fresh-profile"))).toBe(true);
         },
         NO_REMOTE,
@@ -2079,7 +2079,7 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
           const results = toolResults(fixture.gateway);
           expect(results[0]).toContain("has-env");
           // N17 (spec row 427): the missing include path is named once, in the remote run's result.
-          expect(results[0]).toContain("fx: include path missing.txt was not found");
+          expect(results[0]).toContain("junket: include path missing.txt was not found");
         },
         (repo) => ({ include: { [repo]: [".env", "missing.txt"] } }),
         true,
@@ -2111,25 +2111,25 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
     });
   }, TIMEOUT * 2);
 
-  test.skipIf(!tmuxAvailable())("fx ask in a terminal with a fresh profile: the compact copy form writes the config and consent, and the command runs", async () => {
+  test.skipIf(!tmuxAvailable())("junket ask in a terminal with a fresh profile: the compact copy form writes the config and consent, and the command runs", async () => {
     await withSetup({ teams: [teamWithSandbox(fakeTeam)] }, async (setup) => {
       await withSandboxFixture(
         shellCall({ command: "printf 'fresh-tmux\\n'", runner: "remote" }),
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const session = await TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} ask --permission-mode full-access "Run it."`,
+            cmd: `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access "Run it."`,
             cwd: fixture.workspace,
             width: 200,
             env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env },
           });
           sessions.push(session);
-          expect(await session.waitForText("Choose an option to submit.", TIMEOUT)).toContain("fx asks");
+          expect(await session.waitForText("Choose an option to submit.", TIMEOUT)).toContain("junket asks");
           expect(await session.captureFullScrollback()).not.toContain("Submit, Edit, Decline, or Cancel");
           await session.sendLiteral("1");
           await session.sendKeys("Enter");
           expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           expect(toolResults(fixture.gateway).some((text) => text.includes("fresh-tmux"))).toBe(true);
         },
         NO_REMOTE,
@@ -2149,23 +2149,23 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
           fakeGatewayFinalText("Second done.\n"),
         ],
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
           await session.sendText("Run it.");
-          expect(await session.waitForText("Copy this repository to Vercel team", TIMEOUT)).toContain("fx-sandbox");
+          expect(await session.waitForText("Copy this repository to Vercel team", TIMEOUT)).toContain("junket-sandbox");
           expect(await session.captureFullScrollback()).not.toContain("Submit, Edit, Decline, or Cancel");
           // A digit answers the compact host form at once, with no Enter or review step.
           await session.sendLiteral("1");
           await session.waitForText("First done.", TIMEOUT);
           await session.waitForStableComposer(TIMEOUT);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           const setupRequests = (): number => setup.api.log.filter((entry) => entry.route === "teamBySlug" || entry.route === "project").length;
           const afterFirst = setupRequests();
           await session.sendText("Run again.");
@@ -2180,7 +2180,7 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
     });
   }, TIMEOUT * 3);
 
-  test.skipIf(!tmuxAvailable())("/sandbox setup followed by fx config set sandbox_team makes the next remote call use the new team without restart", async () => {
+  test.skipIf(!tmuxAvailable())("/sandbox setup followed by junket config set sandbox_team makes the next remote call use the new team without restart", async () => {
     await withSetup({ teams: [teamWithSandbox(fakeTeam), teamWithSandbox(fakeSecondTeam)] }, async (setup) => {
       await withSandboxFixture(
         (body) => {
@@ -2190,16 +2190,16 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
           }
           if (body.includes("config-set-call")) return fakeGatewayFinalText("Team set to fx-second-team.\n");
           return fakeGatewayToolCall("config-set-call", "shell", {
-            command: `${shellQuote(FX_BIN)} config set sandbox_team ${fakeSecondTeam.slug}`,
+            command: `${shellQuote(JUNKET_BIN)} config set sandbox_team ${fakeSecondTeam.slug}`,
           });
         },
         async (fixture) => {
-          rmSync(join(fixture.home, ".fx", "sandbox"), { recursive: true, force: true });
+          rmSync(join(fixture.home, ".junket", "sandbox"), { recursive: true, force: true });
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
@@ -2208,10 +2208,10 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
           await session.waitForStableComposer(TIMEOUT);
 
           await session.sendText("Run on new team.");
-          await session.waitForText(`Copy this repository to Vercel team ${fakeSecondTeam.name}, project fx-sandbox?`, TIMEOUT);
+          await session.waitForText(`Copy this repository to Vercel team ${fakeSecondTeam.name}, project junket-sandbox?`, TIMEOUT);
           await session.sendLiteral("1");
           await session.waitForText("Switched remote done.", TIMEOUT);
-          expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeSecondTeam, { id: `prj_sandbox_${fakeSecondTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           expect(toolResults(fixture.gateway).some((text) => text.includes("tui-switched"))).toBe(true);
         },
         NO_REMOTE,
@@ -2223,27 +2223,27 @@ describe("login changes, first use, the model's view and include (V1, R5, AC-5, 
 });
 
 describe("remote setup in a terminal (AC-25)", () => {
-  test.skipIf(!tmuxAvailable())("AC-25: fx ask in a terminal shows fx asks with no review screen, and the command runs after Yes", async () => {
+  test.skipIf(!tmuxAvailable())("AC-25: junket ask in a terminal shows junket asks with no review screen, and the command runs after Yes", async () => {
     await withSetup({ teams: [teamWithSandbox(fakeTeam)] }, async (setup) => {
       await withSandboxFixture(
         shellCall({ command: "printf 'tui%s\\n' ok-42", runner: "remote" }),
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} ask --permission-mode full-access "Run it."`,
+            cmd: `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access "Run it."`,
             cwd: fixture.workspace,
             width: 200,
             env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env },
           });
           sessions.push(session);
           const header = await session.waitForText("Choose an option to submit.", TIMEOUT);
-          expect(header).toContain("fx asks");
+          expect(header).toContain("junket asks");
           expect(header).toContain("1. Yes");
           expect(header).toContain("2. No");
           expect(header).not.toContain("Submit, Edit, Decline, or Cancel");
           await session.sendLiteral("1");
           await session.sendKeys("Enter");
           expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           const started = events(fixture).find((event) => event.ev === "start" && JSON.stringify(event.argv).includes("ok-42"));
           expect(started).toBeDefined();
           expect(events(fixture).some((event) => event.ev === "exit" && event.id === started!.id && event.code === 0)).toBe(true);
@@ -2267,7 +2267,7 @@ describe("remote setup in a terminal (AC-25)", () => {
           },
         ],
         async (fixture) => {
-          const script = `${shellQuote(FX_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+          const script = `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
           const cmd = `/bin/sh -c ${shellQuote(script)}`;
           const session = await TmuxSession.create({
             cmd,
@@ -2282,14 +2282,14 @@ describe("remote setup in a terminal (AC-25)", () => {
           await session.sendKeys("Enter");
           await session.waitForText("__FX_EXIT_0__", TIMEOUT);
 
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           const started = events(fixture).find((event) => event.ev === "start" && JSON.stringify(event.argv).includes("ok-42"));
           expect(started).toBeDefined();
           expect(events(fixture).some((event) => event.ev === "exit" && event.id === started!.id && event.code === 0)).toBe(true);
 
           const scrollback = await session.captureFullScrollback();
           const lines = scrollback.split("\n").map((line) => line.trimEnd());
-          const copyReason = `Reason: Copy this repository to Vercel team ${fakeTeam.name}, project fx-sandbox? fx copies its tracked and unignored files to a sandbox there for remote commands.`;
+          const copyReason = `Reason: Copy this repository to Vercel team ${fakeTeam.name}, project junket-sandbox? junket copies its tracked and unignored files to a sandbox there for remote commands.`;
           const outputText = "remote-out-ok-42";
 
           const reasonStart = lines.findIndex((line) => line.startsWith("Reason: Copy this repository to Vercel team "));
@@ -2331,7 +2331,7 @@ describe("remote setup in a terminal (AC-25)", () => {
         ],
         async (fixture) => {
           const width = 80;
-          const script = `${shellQuote(FX_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+          const script = `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
           const cmd = `/bin/sh -c ${shellQuote(script)}`;
           const session = await TmuxSession.create({
             cmd,
@@ -2346,14 +2346,14 @@ describe("remote setup in a terminal (AC-25)", () => {
           await session.sendKeys("Enter");
           await session.waitForText("__FX_EXIT_0__", TIMEOUT);
 
-          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "fx-sandbox" }, fakeUser.id);
+          expectRemoteWritten(fixture, fakeTeam, { id: `prj_sandbox_${fakeTeam.id}`, name: "junket-sandbox" }, fakeUser.id);
           const started = events(fixture).find((event) => event.ev === "start" && JSON.stringify(event.argv).includes("ok-42"));
           expect(started).toBeDefined();
           expect(events(fixture).some((event) => event.ev === "exit" && event.id === started!.id && event.code === 0)).toBe(true);
 
           const scrollback = await session.captureFullScrollback();
           const lines = scrollback.split("\n").map((line) => line.trimEnd());
-          const copyReason = `Reason: Copy this repository to Vercel team ${fakeTeam.name}, project fx-sandbox? fx copies its tracked and unignored files to a sandbox there for remote commands.`;
+          const copyReason = `Reason: Copy this repository to Vercel team ${fakeTeam.name}, project junket-sandbox? junket copies its tracked and unignored files to a sandbox there for remote commands.`;
           const outputText = "remote-out-ok-42";
 
           const reasonStart = lines.findIndex((line) => line.startsWith("Reason: Copy this repository to Vercel team "));
@@ -2382,7 +2382,7 @@ describe("remote setup in a terminal (AC-25)", () => {
     });
   }, TIMEOUT * 3);
 
-  test.skipIf(!tmuxAvailable())("fx ask --no-save: a decline holds for the second remote call in the same process (U4)", async () => {
+  test.skipIf(!tmuxAvailable())("junket ask --no-save: a decline holds for the second remote call in the same process (U4)", async () => {
     await withSetup({ teams: [teamWithSandbox(fakeTeam)] }, async (setup) => {
       await withSandboxFixture(
         [
@@ -2392,7 +2392,7 @@ describe("remote setup in a terminal (AC-25)", () => {
         ],
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} ask --no-save --permission-mode full-access "Run two commands."`,
+            cmd: `${shellQuote(JUNKET_BIN)} ask --no-save --permission-mode full-access "Run two commands."`,
             cwd: fixture.workspace,
             env: { ...gatewayEnv(fixture.home, fixture.gateway), ...setup.env },
           });
@@ -2421,7 +2421,7 @@ describe("the built-in runner process: command line, contract and login (block 5
     flags: string[] = [],
     mode = "remote",
     repo = "/Users/example/repo",
-    state = `/Users/example/.fx/sandbox/state/${REPO_KEY}`,
+    state = `/Users/example/.junket/sandbox/state/${REPO_KEY}`,
   ) => [
     "__fx_runner__",
     "run",
@@ -2456,7 +2456,7 @@ describe("the built-in runner process: command line, contract and login (block 5
 
   function runRunner(env: Record<string, string>, args: string[]) {
     const home = createDir();
-    const result = Bun.spawnSync([FX_BIN, ...args], {
+    const result = Bun.spawnSync([JUNKET_BIN, ...args], {
       cwd: home,
       env: { PATH: process.env.PATH ?? "", HOME: home, ...env },
       stdout: "pipe",
@@ -2469,7 +2469,7 @@ describe("the built-in runner process: command line, contract and login (block 5
   function runRunnerAsync(env: Record<string, string>, args: string[]): Promise<{ code: number | null; stderr: string }> {
     const home = createDir();
     return new Promise((resolve, reject) => {
-      const child = spawn(FX_BIN, args, {
+      const child = spawn(JUNKET_BIN, args, {
         cwd: home,
         env: { PATH: process.env.PATH ?? "", HOME: home, ...env },
         stdio: ["ignore", "pipe", "pipe"],
@@ -2489,7 +2489,7 @@ describe("the built-in runner process: command line, contract and login (block 5
     await withSetup({}, async (setup) => {
       const result = runRunner(setup.env, runnerLine(digestOf("not-the-login")));
       expect(result.code).toBe(125);
-      expect(result.stderr).toBe("fx: did not run: the Vercel login changed during the call\n");
+      expect(result.stderr).toBe("junket: did not run: the Vercel login changed during the call\n");
       expect(setup.api.log).toEqual([]);
     });
   });
@@ -2519,7 +2519,7 @@ describe("the built-in runner process: command line, contract and login (block 5
         "__fx_runner__", "run", "--contract", "2", "--mode", "remote", "--frozen-flag", "x", "--", "true",
       ]);
       expect(result.code).toBe(125);
-      expect(result.stderr).toBe("fx: did not run: fx was updated while this session ran. Run the command again.\n");
+      expect(result.stderr).toBe("junket: did not run: junket was updated while this session ran. Run the command again.\n");
       expect(setup.api.log).toEqual([]);
     });
   });
@@ -2530,7 +2530,7 @@ describe("the built-in runner process: command line, contract and login (block 5
       const withoutTeam = full.filter((_, index) => index !== full.indexOf("--team") && index !== full.indexOf("--team") + 1);
       const result = runRunner(setup.env, withoutTeam);
       expect(result.code).toBe(125);
-      expect(result.stderr).toBe("fx: did not run: the runner arguments are wrong: --team is missing\n");
+      expect(result.stderr).toBe("junket: did not run: the runner arguments are wrong: --team is missing\n");
       expect(setup.api.log).toEqual([]);
     });
   });
@@ -2605,7 +2605,7 @@ describe("with the runner field on, a run that names runner is refused before an
   }, TIMEOUT * 2);
 });
 
-// The built-in remote runner as a process (spec V5, V6): the real `fx __fx_runner__`
+// The built-in remote runner as a process (spec V5, V6): the real `junket __fx_runner__`
 // pushes a repository and runs one command in the fake sandbox. The fake runs the wrapper
 // and the command with bash under its private root, and maps the runner's Mac paths there.
 // The fake needs a Linux host: it runs the sandbox's scripts with this host's tools (GNU find, stat and head).
@@ -2690,7 +2690,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       command,
     ];
     const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, ...runner.env };
-    const child = spawn(FX_BIN, args, { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(JUNKET_BIN, args, { cwd: repo, env, stdio: ["ignore", "pipe", "pipe"] });
     children.push(child);
     const result = new Promise<RunnerResult>((resolve, reject) => {
       let stdout = "";
@@ -2729,13 +2729,13 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
 
   // The N14 line after a bring-back that finished, with `n` files back (V9).
   const ranLine = (n: number) =>
-    `fx: ran on remote vercel:${fakeTeam.slug}/${fakeTeam.projects[0]!.name}; ${n} ${n === 1 ? "file" : "files"} back\n`;
+    `junket: ran on remote vercel:${fakeTeam.slug}/${fakeTeam.projects[0]!.name}; ${n} ${n === 1 ? "file" : "files"} back\n`;
 
   // The N14 line of an isolated run names its runs folder, which has a new id for each run.
   const expectIsolatedRan = (stderr: string, n: number) =>
     expect(stderr).toMatch(
       new RegExp(
-        `^fx: ran isolated on vercel:${fakeTeam.slug}/${fakeTeam.projects[0]!.name}; ${n} ${n === 1 ? "file" : "files"} saved in .+/runs/[0-9a-f]+\\n$`,
+        `^junket: ran isolated on vercel:${fakeTeam.slug}/${fakeTeam.projects[0]!.name}; ${n} ${n === 1 ? "file" : "files"} saved in .+/runs/[0-9a-f]+\\n$`,
       ),
     );
 
@@ -2842,7 +2842,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     run.child.kill("SIGTERM");
     const result = await run.result;
     expect(result.code).toBe(143);
-    expect(result.stderr).toBe("fx: stopped; the remote command was killed\n");
+    expect(result.stderr).toBe("junket: stopped; the remote command was killed\n");
     expect(runner.api.commands().some((view) => view.status === "killed" && view.signals.includes(15))).toBe(true);
   }, TIMEOUT * 2);
 
@@ -2851,7 +2851,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const before = runner.api.log.length;
     const result = await runRemote(makeRepo("drop-before-line"), "true");
     expect(result.code).toBe(255);
-    expect(result.stderr).toBe("fx: result unknown: the command may have run; fx did not send it again\n");
+    expect(result.stderr).toBe("junket: result unknown: the command may have run; junket did not send it again\n");
     expect(execsSince(before)).toBe(1);
   }, TIMEOUT * 2);
 
@@ -2963,7 +2963,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       const result = await runRemote(repo, writeBigFile("big.bin"));
       expect(result.code).toBe(0);
       expect(existsSync(join(repo, "big.bin"))).toBe(false);
-      expect(result.stderr).toBe(`fx: 1 file not brought back: over 64 MiB\n${ranLine(0)}`);
+      expect(result.stderr).toBe(`junket: 1 file not brought back: over 64 MiB\n${ranLine(0)}`);
     } finally {
       discardRepo(repo);
     }
@@ -2977,7 +2977,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       const result = await spawnRemote(repo, `mkdir -p zig-out/bin && ${writeBigFile("zig-out/bin/app")}`, [], ["zig-out/bin"]).result;
       expect(result.code).toBe(0);
       expect(existsSync(join(repo, "zig-out", "bin", "app"))).toBe(false);
-      expect(result.stderr).toBe(`fx: 1 file not brought back: over 64 MiB\n${ranLine(0)}`);
+      expect(result.stderr).toBe(`junket: 1 file not brought back: over 64 MiB\n${ranLine(0)}`);
     } finally {
       discardRepo(repo);
     }
@@ -2993,7 +2993,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const result = await run.result;
     expect(result.code).toBe(0);
     expect(readFileSync(join(repo, "a.txt"), "utf8")).toBe("mac\n");
-    expect(result.stderr).toBe(`fx: kept your version of 1 file changed on this machine during the run\n${ranLine(0)}`);
+    expect(result.stderr).toBe(`junket: kept your version of 1 file changed on this machine during the run\n${ranLine(0)}`);
   }, TIMEOUT * 2);
 
   test("hostile archive entries are refused, and nothing outside the repository changes (V9, AC-14)", async () => {
@@ -3006,10 +3006,10 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     expect(result.code).toBe(0);
     expect(result.stderr).toBe(
       [
-        "fx: 1 file not brought back: not regular files",
-        "fx: 2 files not brought back: outside the repository",
-        "fx: 4 files not brought back: inside .git",
-        "fx: 1 file not brought back: a folder on this machine is a link or a file",
+        "junket: 1 file not brought back: not regular files",
+        "junket: 2 files not brought back: outside the repository",
+        "junket: 4 files not brought back: inside .git",
+        "junket: 1 file not brought back: a folder on this machine is a link or a file",
         ranLine(0).trimEnd(),
       ].map((line) => `${line}\n`).join(""),
     );
@@ -3027,7 +3027,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       const result = await runRemote(repo, "i=1; while [ $i -le 2005 ]; do echo $i > f$i.txt; i=$((i+1)); done");
       expect(result.code).toBe(0);
       expect(result.stderr).toBe(
-        `fx: 5 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`,
+        `junket: 5 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`,
       );
       const next = await runRemote(repo, "true");
       expect(next.stderr).toBe(ranLine(5));
@@ -3043,7 +3043,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       const result = await runRemote(repo, "i=1; while [ $i -le 2001 ]; do echo $i > f$i.txt; i=$((i+1)); done");
       expect(result.code).toBe(0);
       expect(result.stderr).toBe(
-        `fx: 1 file not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`,
+        `junket: 1 file not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`,
       );
       expect(readdirSync(repo).filter((name) => /^f\d+\.txt$/.test(name))).toHaveLength(2000);
     } finally {
@@ -3058,7 +3058,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       for (let i = 0; i < 10_001; i++) writeFileSync(join(repo, "conf", `f${i}.txt`), "x");
       const result = await spawnRemote(repo, "true", ["conf"]).result;
       expect(result.code).toBe(0);
-      const note = "fx: the file list was cut short, so nothing was deleted in the sandbox\n";
+      const note = "junket: the file list was cut short, so nothing was deleted in the sandbox\n";
       expect(result.stderr.split(note).length - 1).toBe(1);
     } finally {
       discardRepo(repo);
@@ -3088,7 +3088,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const result = await run.result;
     expect(result.code).toBe(0);
     expect(readFileSync(join(repo, "zig-out", "bin", "app"), "utf8")).toBe("mac edit and longer\n");
-    expect(result.stderr).toBe(`fx: kept your version of 1 file changed on this machine during the run\n${ranLine(0)}`);
+    expect(result.stderr).toBe(`junket: kept your version of 1 file changed on this machine during the run\n${ranLine(0)}`);
   }, TIMEOUT * 2);
 
   test("a stopped run's files come back at the next run, and its bring-back outputs do not (V9)", async () => {
@@ -3117,7 +3117,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     runner.api.faults.cutBringBackAfterBytes = 1;
     const cut = await runRemote(repo, "echo made > made.txt");
     expect(cut.code).toBe(0);
-    expect(cut.stderr).toContain("fx: did not bring back the files:");
+    expect(cut.stderr).toContain("junket: did not bring back the files:");
     expect(existsSync(join(repo, "made.txt"))).toBe(false);
     expect(readdirSync(join(stateOf(repo), "pending"))).toHaveLength(1);
 
@@ -3150,7 +3150,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       ["zig-out/bin"],
     ).result;
     expect(result.code).toBe(0);
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("app\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("app\n");
     expect(existsSync(join(repo, "zig-out", "other", "x"))).toBe(false);
     expect(result.stderr).toBe(ranLine(1));
   }, TIMEOUT * 2);
@@ -3161,13 +3161,13 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     writeFileSync(join(repo, ".gitignore"), "zig-out/\n");
     const first = await spawnRemote(repo, "mkdir -p zig-out/bin && echo app > zig-out/bin/fx", [], ["zig-out/bin"]).result;
     expect(first.stderr).toBe(ranLine(1));
-    const app = join(runner.api.remotePath(repo), "zig-out", "bin", "fx");
+    const app = join(runner.api.remotePath(repo), "zig-out", "bin", "junket");
     const next = await spawnRemote(repo, "true", [], ["zig-out/bin"]).result;
     expect(next.code).toBe(0);
     // A delete list that named the file would have removed it from the sandbox. The list's text is inside
     // the push's tar, which the fake does not log, so its effect is what is checked.
     expect(existsSync(app)).toBe(true);
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("app\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("app\n");
     expect(next.stderr).toBe(ranLine(0));
   }, TIMEOUT * 2);
 
@@ -3186,15 +3186,15 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     await waitFor(() => execsSince(before) >= 1);
     const second = await spawnRemote(repo, "mkdir -p zig-out/bin && echo B > zig-out/bin/fx", [], ["zig-out/bin"]).result;
     expect(second.code).toBe(0);
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("B\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("B\n");
     expect(second.stderr).toBe(ranLine(1));
     // A writes after B has brought its file back, so the sandbox holds A's version when A finishes.
     writeFileSync(join(sandboxRoot, ".git", "go"), "");
-    await waitFor(() => readFileSync(join(sandboxRoot, "zig-out", "bin", "fx"), "utf8") === "A\n");
+    await waitFor(() => readFileSync(join(sandboxRoot, "zig-out", "bin", "junket"), "utf8") === "A\n");
     writeFileSync(join(sandboxRoot, ".git", "stop"), "");
     const firstResult = await first.result;
     expect(firstResult.code).toBe(0);
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("A\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("A\n");
     expect(firstResult.stderr).toBe(ranLine(1));
   }, TIMEOUT * 3);
 
@@ -3203,16 +3203,16 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     git(repo, ["init", "-q"]);
     writeFileSync(join(repo, ".gitignore"), "zig-out/\n");
     mkdirSync(join(repo, "zig-out", "bin"), { recursive: true });
-    writeFileSync(join(repo, "zig-out", "bin", "fx"), "before\n");
-    const sandboxApp = join(runner.api.remotePath(repo), "zig-out", "bin", "fx");
+    writeFileSync(join(repo, "zig-out", "bin", "junket"), "before\n");
+    const sandboxApp = join(runner.api.remotePath(repo), "zig-out", "bin", "junket");
     const stopped = spawnRemote(repo, "mkdir -p zig-out/bin && echo from-stopped-run > zig-out/bin/fx && sleep 30", [], ["zig-out/bin"]);
     await waitFor(() => existsSync(sandboxApp));
-    writeFileSync(join(repo, "zig-out", "bin", "fx"), "mac edit\n");
+    writeFileSync(join(repo, "zig-out", "bin", "junket"), "mac edit\n");
     stopped.child.kill("SIGTERM");
     expect((await stopped.result).code).toBe(143);
     const next = await spawnRemote(repo, "true", [], ["zig-out/bin"]).result;
     expect(next.code).toBe(0);
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("mac edit\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("mac edit\n");
   }, TIMEOUT * 3);
 
   test("AC-35 (g): an overlapping run's file, written before that run is stopped, comes back with this run, with no N9", async () => {
@@ -3224,13 +3224,13 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const thisRun = spawnRemote(repo, "while [ ! -e .git/stop ]; do sleep 0.05; done", [], ["zig-out/bin"]);
     await waitFor(() => execsSince(before) >= 1);
     const overlap = spawnRemote(repo, "mkdir -p zig-out/bin && echo O > zig-out/bin/fx && sleep 30", [], ["zig-out/bin"]);
-    await waitFor(() => execsSince(before) >= 2 && existsSync(join(sandboxRoot, "zig-out", "bin", "fx")));
+    await waitFor(() => execsSince(before) >= 2 && existsSync(join(sandboxRoot, "zig-out", "bin", "junket")));
     overlap.child.kill("SIGTERM");
     expect((await overlap.result).code).toBe(143);
     writeFileSync(join(sandboxRoot, ".git", "stop"), "");
     const result = await thisRun.result;
     expect(result.code).toBe(0);
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("O\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("O\n");
     expect(result.stderr).toBe(ranLine(1));
   }, TIMEOUT * 3);
 
@@ -3254,12 +3254,12 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     });
     const timedOut = await run.result;
     expect(timedOut.stderr).not.toContain(ranLine(1));
-    expect(existsSync(join(repo, "zig-out", "bin", "fx"))).toBe(false);
+    expect(existsSync(join(repo, "zig-out", "bin", "junket"))).toBe(false);
     // The bring-back has given up, so the holder lets go of the lock now instead of sleeping on to 75 s.
     holder.kill("SIGKILL");
     await holderExit;
     const next = await spawnRemote(repo, "true", [], ["zig-out/bin"]).result;
-    expect(readFileSync(join(repo, "zig-out", "bin", "fx"), "utf8")).toBe("app\n");
+    expect(readFileSync(join(repo, "zig-out", "bin", "junket"), "utf8")).toBe("app\n");
     expect(next.stderr).toBe(ranLine(1));
   }, TIMEOUT * 5);
 
@@ -3373,7 +3373,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     stopping.child.kill("SIGTERM");
     const stopped = await stopping.result;
     expect(stopped.code).toBe(143);
-    expect(stopped.stderr).toContain("fx: could not record the files this run left in the sandbox: ");
+    expect(stopped.stderr).toContain("junket: could not record the files this run left in the sandbox: ");
     expect(stopped.stderr).toContain("; the next run may not bring them back\n");
   }, TIMEOUT * 4);
 
@@ -3387,7 +3387,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const result = await runRemote(repo, "cat a.txt > seen.txt");
     expect(result.code).toBe(0);
     expect(result.stderr).toBe(
-      `fx: the sync record for this repository could not be read and was reset; all files are sent again\n${ranLine(1)}`,
+      `junket: the sync record for this repository could not be read and was reset; all files are sent again\n${ranLine(1)}`,
     );
     expect(readFileSync(marker, "utf8")).not.toBe(generation);
     expect(readFileSync(join(repo, "seen.txt"), "utf8")).toBe("one\n");
@@ -3553,7 +3553,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     try {
       const result = await spawnRemote(repo, "true", [], [], ["--vcpus", "4"]).result;
       expect(result.code).toBe(0);
-      expect(result.stderr).toBe(`fx: vcpus 4 applies from the next session of this repository's sandbox; it now has 2\n${ranLine(0)}`);
+      expect(result.stderr).toBe(`junket: vcpus 4 applies from the next session of this repository's sandbox; it now has 2\n${ranLine(0)}`);
     } finally {
       runner.api.faults.reportedVcpus = undefined;
     }
@@ -3571,7 +3571,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     try {
       const patched = await spawnRemote(repo, "true", [], [], ["--vcpus", "4"]).result;
       expect(patched.code).toBe(0);
-      expect(patched.stderr).toBe(`fx: vcpus 4 applies from the next session of this repository's sandbox; it now has 8\n${ranLine(0)}`);
+      expect(patched.stderr).toBe(`junket: vcpus 4 applies from the next session of this repository's sandbox; it now has 8\n${ranLine(0)}`);
     } finally {
       runner.api.faults.reportedVcpus = undefined;
     }
@@ -3603,7 +3603,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     try {
       const first = await runRemote(repo, "for i in $(seq 1 3000); do echo $i > f$i.txt; done");
       expect(first.code).toBe(0);
-      expect(first.stderr).toBe(`fx: 1000 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`);
+      expect(first.stderr).toBe(`junket: 1000 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`);
       expect(readdirSync(repo).filter((name) => name.endsWith(".txt"))).toHaveLength(2000);
       const manifest = JSON.parse(readFileSync(join(stateOf(repo), "manifest.json"), "utf8")) as { pending_back: string[] };
       expect(manifest.pending_back).toHaveLength(1000);
@@ -3699,7 +3699,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const before = runner.api.log.length;
     const result = await runRemote(repo, "echo ran > ran.txt");
     expect(result.code).toBe(125);
-    expect(result.stderr).toContain("fx: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n");
+    expect(result.stderr).toContain("junket: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n");
     const later = runner.api.log.slice(before);
     expect(later.filter((entry) => entry.notes.some((note) => note.startsWith("resumed as")))).toHaveLength(1);
     expect(later.filter((entry) => entry.route === "extendTimeout")).toHaveLength(1);
@@ -3716,7 +3716,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const before = runner.api.log.length;
     const result = await runRemote(repo, "echo never > never.txt");
     expect(result.code).toBe(125);
-    expect(result.stderr).toBe("fx: did not run: sending files failed: the sandbox session ended\n");
+    expect(result.stderr).toBe("junket: did not run: sending files failed: the sandbox session ended\n");
     expect(existsSync(join(repo, "never.txt"))).toBe(false);
     const later = runner.api.log.slice(before);
     expect(later.filter((entry) => entry.route === "write")).toHaveLength(2);
@@ -3747,7 +3747,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const before = runner.api.log.length;
     const result = await runRemote(repo, "echo never > never.txt");
     expect(result.code).toBe(125);
-    expect(result.stderr).toBe("fx: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n");
+    expect(result.stderr).toBe("junket: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n");
     expect(existsSync(join(repo, "never.txt"))).toBe(false);
     const refused = runner.api.log.slice(before);
     expect(commandStatuses(refused, "never.txt")).toEqual([410, 410]);
@@ -3770,7 +3770,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     runner.api.faults.createStatus = 500;
     const result = await runRemote(repo, "touch local-marker");
     expect(result.code).toBe(125);
-    expect(result.stderr).toContain("fx: did not run: the Vercel sandbox could not start: 500 ");
+    expect(result.stderr).toContain("junket: did not run: the Vercel sandbox could not start: 500 ");
     expect(existsSync(join(repo, "local-marker"))).toBe(false);
   }, TIMEOUT * 2);
 
@@ -3779,7 +3779,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     runner.api.faults.createStatus = 403;
     const result = await runRemote(repo, "touch local-marker");
     expect(result.code).toBe(125);
-    expect(result.stderr).toBe("fx: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n");
+    expect(result.stderr).toBe("junket: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n");
     expect(existsSync(join(repo, "local-marker"))).toBe(false);
   }, TIMEOUT * 2);
 
@@ -3790,17 +3790,17 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     runner.api.faults.commandStatus = { contains: "touch local-marker", status: 403 };
     const result = await runRemote(repo, "touch local-marker");
     expect(result.code).toBe(125);
-    expect(result.stderr).toBe("fx: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n");
+    expect(result.stderr).toBe("junket: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n");
     expect(existsSync(join(repo, "local-marker"))).toBe(false);
     expect(commandStatuses(runner.api.log.slice(before), "touch local-marker")).toEqual([403]);
   }, TIMEOUT * 2);
 
-  test("a create answer fx cannot read is refused with N1 naming the create step, and the command never runs here (V3)", async () => {
+  test("a create answer junket cannot read is refused with N1 naming the create step, and the command never runs here (V3)", async () => {
     const repo = makeRepo("create-malformed");
     runner.api.faults.createBody = "not json";
     const result = await runRemote(repo, "touch local-marker");
     expect(result.code).toBe(125);
-    expect(result.stderr).toContain("fx: did not run: the Vercel sandbox could not start: 200 create: the answer is malformed: the body is not JSON");
+    expect(result.stderr).toContain("junket: did not run: the Vercel sandbox could not start: 200 create: the answer is malformed: the body is not JSON");
     expect(existsSync(join(repo, "local-marker"))).toBe(false);
   }, TIMEOUT * 2);
 
@@ -3810,7 +3810,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const result = await runRemote(repo, "touch local-marker");
     expect(result.code).toBe(125);
     expect(result.stderr).toContain(
-      "fx: did not run: the Vercel sandbox could not start: 200 create: the answer is malformed: session.startedAt is missing",
+      "junket: did not run: the Vercel sandbox could not start: 200 create: the answer is malformed: session.startedAt is missing",
     );
     expect(existsSync(join(repo, "local-marker"))).toBe(false);
   }, TIMEOUT * 2);
@@ -3838,7 +3838,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     runner.api.faults.sandboxGone = true;
     const result = await runRemote(repo, "true");
     expect(result.code).toBe(0);
-    expect(result.stderr).toBe(`fx: files from 1 earlier stopped run were not brought back, because the sandbox was replaced or its record was reset\n${ranLine(0)}`);
+    expect(result.stderr).toBe(`junket: files from 1 earlier stopped run were not brought back, because the sandbox was replaced or its record was reset\n${ranLine(0)}`);
     expect(existsSync(join(repo, "made.txt"))).toBe(false);
     expect(existsSync(join(stateOf(repo), "pending"))).toBe(false);
   }, TIMEOUT * 4);
@@ -3849,14 +3849,14 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       const folder = "n".repeat(140);
       const first = await runRemote(repo, `mkdir -p "big/${folder}/${folder}" && for i in $(seq 1 12000); do : > "big/${folder}/${folder}/f$i"; done`);
       expect(first.code).toBe(0);
-      expect(first.stderr).toBe(`fx: 10000 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`);
+      expect(first.stderr).toBe(`junket: 10000 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`);
       const manifest = JSON.parse(readFileSync(join(stateOf(repo), "manifest.json"), "utf8")) as { pending_back: string[] };
       expect(manifest.pending_back).toHaveLength(10_000);
       expect(manifest.pending_back[0]!.length).toBeGreaterThan(280);
       const second = await runRemote(repo, "true");
       expect(second.code).toBe(0);
       expect(readdirSync(join(repo, "big", folder, folder))).toHaveLength(4000);
-      expect(second.stderr).toBe(`fx: 8000 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`);
+      expect(second.stderr).toBe(`junket: 8000 files not brought back: past this run's limit of 2,000 files or 64 MiB; the next run brings them back\n${ranLine(2000)}`);
     } finally {
       // The 16,000 files of this test are removed inside the test, under its own timeout. Left to the
       // describe's afterAll, their removal took 5.7 s on CI, past Bun's 5 s hook timeout.
@@ -3876,7 +3876,7 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
       );
       expect(second.code).toBe(0);
       // The link `d` is itself a walked entry that is not a regular file, so it counts once more.
-      expect(second.stderr).toContain(`fx: ${manifest.pending_back.length + 1} files not brought back: not regular files`);
+      expect(second.stderr).toContain(`junket: ${manifest.pending_back.length + 1} files not brought back: not regular files`);
       const after = JSON.parse(readFileSync(join(stateOf(repo), "manifest.json"), "utf8")) as { pending_back: string[] };
       expect(after.pending_back.filter((name) => manifest.pending_back.includes(name))).toEqual([]);
       for (const name of manifest.pending_back) {
@@ -3894,12 +3894,12 @@ describe("the built-in remote runner runs a command through the fake sandbox", (
     const before = runner.api.log.length;
     const result = await spawnRemote(repo, "true", [], [], ["--profile", "media", "--bogus"], "isolated").result;
     expect(result.code).toBe(125);
-    expect(result.stderr).toBe("fx: did not run: profile media has an unknown argument --bogus\n");
+    expect(result.stderr).toBe("junket: did not run: profile media has an unknown argument --bogus\n");
     expect(runner.api.log.slice(before).some((entry) => entry.route === "createSandbox")).toBe(false);
   }, TIMEOUT);
 });
 
-// The host's text for a placed run (spec L6, N7): the runner's `fx:` lines and the exit
+// The host's text for a placed run (spec L6, N7): the runner's `junket:` lines and the exit
 // code reach the model unchanged, and the host adds only its own timeout line.
 describe("a placed run's result through the host: the runner's lines pass through (L6, N7)", () => {
   test("a runner refusal reaches the model with its exact line and exit 125, and the host adds no notice", async () => {
@@ -3918,17 +3918,17 @@ describe("a placed run's result through the host: the runner's lines pass throug
     await withSandboxFixture(responses, async (fixture) => {
       fixtureRef = fixture;
       const texts = await askSandbox(fixture);
-      expect(texts).toContain("fx: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again");
+      expect(texts).toContain("junket: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again");
       expect(texts).toContain('"exit_code":125');
       expect(texts).not.toContain('"notice"');
       expect(existsSync(join(fixture.workspace, "never.txt"))).toBe(false);
     });
   }, TIMEOUT * 2);
 
-  test("a command whose own output starts with fx: reaches the model as output, with exit 125, and the host adds nothing", async () => {
-    await withSandboxFixture(shellCall({ command: 'echo "fx: did not run: fake" >&2; exit 125', runner: "remote" }), async (fixture) => {
+  test("a command whose own output starts with junket: reaches the model as output, with exit 125, and the host adds nothing", async () => {
+    await withSandboxFixture(shellCall({ command: 'echo "junket: did not run: fake" >&2; exit 125', runner: "remote" }), async (fixture) => {
       const texts = await askSandbox(fixture);
-      expect(texts).toContain("fx: did not run: fake");
+      expect(texts).toContain("junket: did not run: fake");
       expect(texts).toContain('"exit_code":125');
       expect(texts).not.toContain('"notice"');
     });
@@ -3939,8 +3939,8 @@ describe("a placed run's result through the host: the runner's lines pass throug
     // longer, so the timeout fires while it runs. The check below still needs exactly one N7 line.
     await withSandboxFixture(shellCall({ command: "sleep 30", runner: "remote", timeout_ms: 5000 }), async (fixture) => {
       const texts = await askSandbox(fixture);
-      expect(texts.split("fx: timed out after 5000 ms").length - 1).toBe(1);
-      expect(texts).toContain("fx: stopped; the remote command was killed");
+      expect(texts.split("junket: timed out after 5000 ms").length - 1).toBe(1);
+      expect(texts).toContain("junket: stopped; the remote command was killed");
       // AC-24: the timeout reaches the remote command as a graceful kill (signal 15) before the runner exits.
       expect(apiSince(fixture).some((entry) => entry.route === "kill" && (entry.body as { signal?: number } | null)?.signal === 15)).toBe(true);
     });
@@ -3969,8 +3969,8 @@ describe("a placed run's result through the host: the runner's lines pass throug
         const texts = await askSandbox(fixture);
         expect(texts).toContain("TimeoutExpired");
         // The later interact reports the same ended command again, and its notice carries no second line.
-        expect(texts.split("fx: timed out after 5000 ms").length - 1).toBe(1);
-        expect(texts).toContain("fx: stopped; the remote command was killed");
+        expect(texts.split("junket: timed out after 5000 ms").length - 1).toBe(1);
+        expect(texts).toContain("junket: stopped; the remote command was killed");
         expect(apiSince(fixture).some((entry) => entry.route === "kill" && (entry.body as { signal?: number } | null)?.signal === 15)).toBe(true);
       },
     );
@@ -3988,7 +3988,7 @@ describe("a placed run's result through the host: the runner's lines pass throug
       ],
       async (fixture) => {
         const texts = await askSandbox(fixture);
-        expect(texts.split("fx: force stop: the remote command may still run in the sandbox").length - 1).toBe(1);
+        expect(texts.split("junket: force stop: the remote command may still run in the sandbox").length - 1).toBe(1);
       },
     );
   }, TIMEOUT * 3);
@@ -4007,8 +4007,8 @@ describe("a placed run's result through the host: the runner's lines pass throug
       async (fixture) => {
         const texts = await askSandbox(fixture);
         expect(texts).toContain("TimeoutExpired");
-        expect(texts).not.toContain("fx: timed out after");
-        expect(texts).not.toContain("fx: force stop");
+        expect(texts).not.toContain("junket: timed out after");
+        expect(texts).not.toContain("junket: force stop");
         expect(execEvents(fixture)).toHaveLength(0);
       },
     );
@@ -4027,26 +4027,26 @@ describe("a placed run's result through the host: the runner's lines pass throug
   }, TIMEOUT * 2);
 });
 
-// `fx ask` as a person runs it in a terminal: its exit code is printed on a line of its
-// own, and the pane stays after fx exits, so the scrollback can be read at the end.
+// `junket ask` as a person runs it in a terminal: its exit code is printed on a line of its
+// own, and the pane stays after junket exits, so the scrollback can be read at the end.
 function askInTerminal(): string {
-  const script = `${shellQuote(FX_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+  const script = `${shellQuote(JUNKET_BIN)} ask --permission-mode full-access ${shellQuote("Run it.")}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
   return `/bin/sh -c ${shellQuote(script)}`;
 }
 
-describe("the notice of a shell run reaches the person in the TUI and in plain fx ask (D7)", () => {
+describe("the notice of a shell run reaches the person in the TUI and in plain junket ask (D7)", () => {
   const UNAME_RULE = { command: "uname -s*", runner: "local" };
-  const UNAME_LINE = "fx: ran on local because of your rule for uname -s*";
+  const UNAME_LINE = "junket: ran on local because of your rule for uname -s*";
 
   test.skipIf(!HAS_TMUX)("the TUI draws the reason line under the uname row, once, and nothing runs in the sandbox", async () => {
     await withSandboxFixture(
       shellCall({ command: "uname -s", runner: "remote" }),
       async (fixture) => {
         const session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: fixture.workspace,
           width: 200,
-          env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, FX_PERMISSION_MODE: "full-access" },
+          env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, JUNKET_PERMISSION_MODE: "full-access" },
         });
         sessions.push(session);
         await session.waitForComposer(TIMEOUT);
@@ -4064,7 +4064,7 @@ describe("the notice of a shell run reaches the person in the TUI and in plain f
     );
   }, TIMEOUT * 2);
 
-  test("plain fx ask writes the reason line to stderr once, and nothing runs in the sandbox", async () => {
+  test("plain junket ask writes the reason line to stderr once, and nothing runs in the sandbox", async () => {
     await withSandboxFixture(
       shellCall({ command: "uname -s", runner: "remote" }),
       async (fixture) => {
@@ -4081,7 +4081,7 @@ describe("the notice of a shell run reaches the person in the TUI and in plain f
     );
   }, TIMEOUT * 2);
 
-  test.skipIf(!HAS_TMUX)("fx ask in a terminal draws the uname reason line under its row once, and nothing runs in the sandbox", async () => {
+  test.skipIf(!HAS_TMUX)("junket ask in a terminal draws the uname reason line under its row once, and nothing runs in the sandbox", async () => {
     await withSandboxFixture(
       shellCall({ command: "uname -s", runner: "remote" }),
       async (fixture) => {
@@ -4120,10 +4120,10 @@ describe("shell rows and group headers name non-local runners (D8)", () => {
         ],
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
@@ -4157,10 +4157,10 @@ describe("shell rows and group headers name non-local runners (D8)", () => {
         ],
         async (fixture) => {
           const session = await TmuxSession.create({
-            cmd: shellQuote(FX_BIN),
+            cmd: shellQuote(JUNKET_BIN),
             cwd: fixture.workspace,
             width: 200,
-            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, FX_PERMISSION_MODE: "full-access" },
+            env: { ...gatewayEnv(fixture.home, fixture.gateway), ...fixture.setup.env, JUNKET_PERMISSION_MODE: "full-access" },
           });
           sessions.push(session);
           await session.waitForComposer(TIMEOUT);
@@ -4177,7 +4177,7 @@ describe("shell rows and group headers name non-local runners (D8)", () => {
     TIMEOUT * 2,
   );
 
-  test("plain fx ask progress lines say Running on remote for a remote run", async () => {
+  test("plain junket ask progress lines say Running on remote for a remote run", async () => {
     await withSandboxFixture(
       shellCall({ command: "uname -a", runner: "remote" }),
       async (fixture) => {
@@ -4193,7 +4193,7 @@ describe("shell rows and group headers name non-local runners (D8)", () => {
   }, TIMEOUT * 2);
 
   test.skipIf(!HAS_TMUX)(
-    "fx ask in a terminal shows Running on remote for the remote row and plain Running for the local row in one run",
+    "junket ask in a terminal shows Running on remote for the remote row and plain Running for the local row in one run",
     async () => {
       await withSandboxFixture(
         [

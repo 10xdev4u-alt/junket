@@ -1,10 +1,10 @@
 // What a read-only footer panel showed, `/status` or `/permissions`, read
-// back through fx's own virtual terminal. A test records the terminal with
-// `FX_RECORD` and `FX_RECORD_INPUT=1`; `fx replay --frames-dir` feeds that
+// back through junket's own virtual terminal. A test records the terminal with
+// `JUNKET_RECORD` and `JUNKET_RECORD_INPUT=1`; `junket replay --frames-dir` feeds that
 // tape to the vt_emulator engine (`src/core/terminal/engine.zig`) and writes
 // the grid after every frame. Each time the tape's input submitted the
-// command, it is matched to the panel fx painted before the next keystroke,
-// to every view of it while keys moved it, and to the shell fx painted
+// command, it is matched to the panel junket painted before the next keystroke,
+// to every view of it while keys moved it, and to the shell junket painted
 // before the command was typed and after the panel closed, so a test can
 // prove the panel left the transcript as it was. The tmux helpers at the end
 // read the same panels from a live pane.
@@ -83,9 +83,9 @@ export type PanelView = InfoPanel & {
 export type PanelReport = PanelView & {
   /// The panel as it opened, then after each keystroke that repainted it.
   views: PanelView[];
-  /// The grid fx painted before the command was typed.
+  /// The grid junket painted before the command was typed.
   before: string[];
-  /// The grid fx painted once the panel closed, before the next keystroke.
+  /// The grid junket painted once the panel closed, before the next keystroke.
   closed: string[];
 };
 
@@ -94,7 +94,7 @@ export type StatusPanelView = PanelView;
 export type StatusReport = PanelReport;
 
 /// A tape's frames. A process killed mid-write leaves its last frame cut
-/// short; it is left out, as `fx replay` leaves it out.
+/// short; it is left out, as `junket replay` leaves it out.
 function frames(tapePath: string) {
   return readTapeFrames(tapePath, { ignoreTruncatedTail: true });
 }
@@ -118,11 +118,11 @@ export function holdsKeystroke(input: string): boolean {
   return false;
 }
 
-/// Every grid `fx replay --frames-dir` wrote for `tapePath`, by tape frame.
+/// Every grid `junket replay --frames-dir` wrote for `tapePath`, by tape frame.
 export function replayGrids(fxBin: string, tapePath: string, framesRoot: string): Map<number, string[]> {
   execFileSync(fxBin, ["replay", tapePath, "--frames-dir", framesRoot], {
     stdio: "pipe",
-    env: fxChildEnv({ FX_SOUND: "0" }),
+    env: fxChildEnv({ JUNKET_SOUND: "0" }),
   });
   const grids = new Map<number, string[]>();
   for (const frame of frames(tapePath)) {
@@ -189,7 +189,7 @@ export function submittedFrames(tapePath: string, command: string): { typed: num
 /// the column ends, the only break that fills the line. A word that exactly
 /// fills its column before a space reads back joined to the next word; no
 /// value the tests read holds one.
-/// `width` is the terminal's; by default the widest row's, since `fx replay`
+/// `width` is the terminal's; by default the widest row's, since `junket replay`
 /// writes every row at the terminal's full width.
 export function infoPanel(grid: string[], title: PanelTitle, width = Math.max(...grid.map((row) => [...row].length))): InfoPanel | null {
   const top = grid.findIndex((row, at) => row.trimEnd() === title && /^(?: *| {2,}\S.*)$/.test(grid[at + 1] ?? ""));
@@ -332,7 +332,7 @@ export function panelReports(fxBin: string, tapePath: string, framesRoot: string
     [...grids.keys()].filter((index) => index > after && index < before).sort((a, b) => b - a);
   return submittedFrames(tapePath, command).map(({ typed, submitted }) => {
     const beforeFrame = paintedBetween(-1, typed)[0];
-    if (beforeFrame === undefined) throw new Error(`${command} typed at tape frame ${typed} before fx painted anything`);
+    if (beforeFrame === undefined) throw new Error(`${command} typed at tape frame ${typed} before junket painted anything`);
     const before = grids.get(beforeFrame)!;
     if (showsPanel(before, title)) throw new Error(`a ${command} panel was already showing when ${command} was typed at tape frame ${typed}`);
 

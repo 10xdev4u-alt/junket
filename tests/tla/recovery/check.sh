@@ -4,20 +4,20 @@
 #
 # recovery.cfg and recovery-deep.cfg are the correct module and must pass.
 # Each recovery-mutation-*.cfg plants one defect, and the rule it names must
-# catch it. Most are bugs fx has shipped:
+# catch it. Most are bugs junket has shipped:
 #
 #   stall-stop          stops a request after repeated quick failures      NeverGivesUp
 #   no-wake             a wait whose deadline never fires                  Heals
 #   stale-socket        a dead pooled connection shown as a failure        NoFalseAlarm
 #   frozen-status       a retry warning left over a streaming answer       StatusHonest
 #   no-closing          a closed window treated as a crash                 ResumesAfterClose
-#   no-guard            a request that crashes fx resumes forever          CrashLoopStops
+#   no-guard            a request that crashes junket resumes forever          CrashLoopStops
 #   hot-retry           resending at once after a failure                  NoHotRetry
 #   send-without-save   a retry sent without saving the record first       SaveBeforeSend
 #   yield-retry-status  a continued turn shown as a retry ("attempt 2")    NoFalseAlarm
 #   filter-unbounded    every blocked reply resent, without a bound        FilterBounded
 #   filter-asks-early   the first blocked reply asks, with no resend       FilterBounded
-#   cannot-ask-resends  fx ask resends a request that needs the user       CannotAskEnds
+#   cannot-ask-resends  junket ask resends a request that needs the user       CannotAskEnds
 #   asking-host-resends the TUI resends without the user's answer          AskingHostWaits
 #   filter-answer-keeps-count  the user's answer keeps the blocks' count  AnswerGivesResends
 #   budget-on-unbudgeted  a non-budgeted host ends on the retry budget     BudgetOnlyForBudgeted
@@ -34,7 +34,7 @@
 #
 # Resume.tla models the app around the module across process exits.
 # resume.cfg and resume-deep.cfg are the design and must pass;
-# resume-today.cfg is fx before it, which leaves an interrupted request for
+# resume-today.cfg is junket before it, which leaves an interrupted request for
 # the user (AutoResumes). Each resume-mutation-*.cfg plants one defect:
 #
 #   no-closing          a closed window counted as a crash                 NoFalseCrash
@@ -43,7 +43,7 @@
 #   reset-on-resume     a resumed request saves a fresh death count        CrashLoopStops
 #   resume-answered     a turn whose final answer was saved sent again     DoneNeverResent
 #   resume-cancelled    a turn the user cancelled sent again               CancelNeverResumes
-#   no-lock             a second fx resuming a session another holds       OneWorker
+#   no-lock             a second junket resuming a session another holds       OneWorker
 #   note-turn           a resumed turn started as a new turn with no work  SameTurn
 #   guard-asks          at the guard, the launch asks                      ResumeNeverAsks
 #   no-guard            the turn continues whatever its count              CrashLoopStops
@@ -56,26 +56,26 @@
 #   tools-run-unsaved-later  the same, only on a step after one that ran  ToolsRunSaved
 #                       tools
 #
-# HeadlessClose.tla models how `fx ask` and `fx acp` end on a signal, or
+# HeadlessClose.tla models how `junket ask` and `junket acp` end on a signal, or
 # on the end of the client's input, in the middle of a turn, with the
 # closer's steps: the handler's take, the save, the mark of each open
-# session under its lock, the stop of every process fx started, then the
+# session under its lock, the stop of every process junket started, then the
 # exit, and the host's claim on its own exit.
 # headless-close-ask.cfg and headless-close-acp.cfg are the design and must
 # pass. headless-close-acp-early-end.cfg is a witness: under the design a
 # turn end can come between the close's save and its mark, and it stands
 # (EarlyEndStands), so it must break NoEarlyEnd.
-# headless-close-*-current-*.cfg are fx before it: `fx ask` cancels on
+# headless-close-*-current-*.cfg are junket before it: `junket ask` cancels on
 # SIGTERM (CloseResumes) and dies on SIGHUP with its send's record
-# (NoFalseCrash); `fx acp` cancels on the end of its input (CloseResumes)
+# (NoFalseCrash); `junket acp` cancels on the end of its input (CloseResumes)
 # and saves no record, so the crash guard never counts its deaths
 # (KillCounts). headless-close-*-design-b.cfg are the smaller change, which
 # each break one rule. Each headless-close-mutation-*.cfg plants one defect:
 #
-#   int-closes          fx ask's Ctrl+C closes instead of cancelling       InterruptCancels
-#   close-skips-save    the closer ends fx without closeActive             NoFalseCrash
-#   eof-cancels         fx acp's end of input still cancels the turn       CloseResumes
-#   no-record           fx acp gets the closer but saves no record         KillCounts
+#   int-closes          junket ask's Ctrl+C closes instead of cancelling       InterruptCancels
+#   close-skips-save    the closer ends junket without closeActive             NoFalseCrash
+#   eof-cancels         junket acp's end of input still cancels the turn       CloseResumes
+#   no-record           junket acp gets the closer but saves no record         KillCounts
 #   no-latch            the turn sends and starts tools after the close's
 #                       save                                               NoStepAfterClose
 #   no-latch-crash      the same, and its send record counts the close as
@@ -97,9 +97,9 @@
 #                       ignores the closer's flag                          CloseResumes
 #   exit-checks-latch-only  the host's exit looks only at the save's
 #                       latch, so a run that ends between the handler and
-#                       the save ends fx itself                            OneEnd
-#   eof-skips-claim     fx acp's end of input closes without the claim,
-#                       so during a signal's close it ends fx with status 0 OneEnd
+#                       the save ends junket itself                            OneEnd
+#   eof-skips-claim     junket acp's end of input closes without the claim,
+#                       so during a signal's close it ends junket with status 0 OneEnd
 #   close-skips-stop    the close's stop reaches only the listed helper
 #                       groups, so a running shell command outlives it     ToolsStopped
 #   stopped-tool-saves  a command the close stopped returns, and its
@@ -107,23 +107,23 @@
 #   chain-skips-hold    only a step's first hook holds, so the next hook
 #                       of a chain starts after the save                   NoStepAfterClose
 #   close-ignores-cancel  a close saves a cancelled turn as closed      CloseKeepsCancel
-#   ack-before-durable  fx says "cancelled" before the mark is synced     CancelKept
+#   ack-before-durable  junket says "cancelled" before the mark is synced     CancelKept
 #   mark-not-synced     the mark is a plain line that is never synced     CancelKept
 #   late-cancel-marks   the marker marks a turn whose cancel came after
 #                       the close's save                                   LateCancelLoses
 #   late-cancel-acked   a session/cancel request after the close was taken
-#                       gets a success answer, though fx took no cancel    CancelKept
-# headless-close-cancel-today.cfg is fx today, with no cancel mark: a close
+#                       gets a success answer, though junket took no cancel    CancelKept
+# headless-close-cancel-today.cfg is junket today, with no cancel mark: a close
 # after a cancel saves the turn as closed (CloseKeepsCancel).
 #   close-kills-launcher  the close's stop kills a terminal's launcher
 #                       before the terminal's own stop, so its command can
-#                       run on after fx ended                              StopsByKind
-#   cancel-stops-process-entry  fx ask's Ctrl+C stops fx's own children,
+#                       run on after junket ended                              StopsByKind
+#   cancel-stops-process-entry  junket ask's Ctrl+C stops junket's own children,
 #                       a terminal's launcher among them                   CancelScope
 #   reserve-then-check  a start checks, then takes its slot later, so a
 #                       child starts after the close's save                NoStepAfterClose
 #   wait-skips-reserved  the close's wait skips a start that took its slot,
-#                       so fx ends while it spawns                         ChildrenStopped
+#                       so junket ends while it spawns                         ChildrenStopped
 #
 # SessionHold.tla splits two of those steps into the steps the session's
 # code takes, with the closer's begin and its scan of the open sessions
@@ -131,7 +131,7 @@
 # list, and only then reads whether the marks began, and a turn end that
 # needs a blob, which Session.admit decides once before any line or blob
 # lands. session-hold-close.cfg and session-hold-write.cfg are the design
-# and must pass. session-hold-*-current.cfg are fx before it: the close read
+# and must pass. session-hold-*-current.cfg are junket before it: the close read
 # the marks before it left the list (NoEndAfterMark), and the write put the
 # turn's start and its blob before it decided (RefusedWritesNothing). Each
 # session-hold-mutation-*.cfg plants one defect:

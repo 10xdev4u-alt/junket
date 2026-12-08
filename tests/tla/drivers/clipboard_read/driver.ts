@@ -1,19 +1,19 @@
-// Drives the built fx along tests/tla/clipboard_read/ClipboardRead.tla.
+// Drives the built junket along tests/tla/clipboard_read/ClipboardRead.tla.
 //
-// Each scenario starts zig-out/bin/fx (or FX_TLA_BIN) in tmux with a stub
-// osascript and a stub pbpaste first on PATH, an isolated HOME and FX_HOME,
+// Each scenario starts zig-out/bin/fx (or JUNKET_TLA_BIN) in tmux with a stub
+// osascript and a stub pbpaste first on PATH, an isolated HOME and JUNKET_HOME,
 // and a local fake gateway. The osascript stub logs its pid, then waits for
 // the driver to release it and writes a PNG or exits 1 as osascript does for
 // an empty clipboard. The pbpaste stub prints CLIPBOARD_TEXT, which Ctrl+V
 // pastes when the read finds no image. Neither reads the real clipboard.
 // The driver presses keys, watches the pane and the stub's log, and records
-// what fx did as steps of the design: the key it sent, the notice a paste
+// what junket did as steps of the design: the key it sent, the notice a paste
 // showed, how osascript ended, and what reached the screen when the read was
-// collected. A key fx does not read within WAIT_MS while osascript runs is
+// collected. A key junket does not read within WAIT_MS while osascript runs is
 // recorded as Stalled.
 //
 // TLC then checks each run with TraceClipboardRead.tla: a run that is not a
-// behavior of the design ends in a deadlock. fx before the clipboard read
+// behavior of the design ends in a deadlock. junket before the clipboard read
 // moved off the input loop fails every scenario: its input loop waits on
 // osascript, so a key typed or a command sent during a read is not read, and
 // /paste shows nothing until osascript exits. Ctrl+V starts its read
@@ -22,8 +22,8 @@
 //   bun tests/tla/drivers/clipboard_read/driver.ts [scenario...]
 //
 // Scenarios: image, no-image (Ctrl+V pastes the text), paste-no-image
-// (/paste shows the notice), timeout, quit. macOS only: fx reads clipboard
-// images only there. Output goes to FX_TLA_OUT or a new temp folder.
+// (/paste shows the notice), timeout, quit. macOS only: junket reads clipboard
+// images only there. Output goes to JUNKET_TLA_OUT or a new temp folder.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_ROOT, TLA_ROOT, fxBin, outDir, runTlc, writeJson } from "../lib/tlc";
@@ -40,7 +40,7 @@ const CLIPBOARD_TEXT = "CLIPBOARD_DRIVER_TEXT";
 type Scenario = (typeof SCENARIOS)[number];
 
 if (process.platform !== "darwin") {
-  console.log("clipboard_read driver: skipped, fx reads clipboard images only on macOS");
+  console.log("clipboard_read driver: skipped, junket reads clipboard images only on macOS");
   process.exit(0);
 }
 
@@ -154,18 +154,18 @@ class Run {
       isolated: true,
       env: {
         HOME: home,
-        FX_HOME: fxHome,
+        JUNKET_HOME: fxHome,
         PATH: `${this.binDir}:/usr/bin:/bin:/usr/sbin:/sbin`,
         TMPDIR: work,
         AI_GATEWAY_API_KEY: "fake-clipboard-driver-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_SOUND: "0",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-        FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-        FX_TRACE_LOG: join(this.dir, "trace.log"),
-        FX_TRACE_SCOPES: "images,input",
+        JUNKET_SOUND: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+        JUNKET_TRACE_LOG: join(this.dir, "trace.log"),
+        JUNKET_TRACE_SCOPES: "images,input",
       },
     });
     await this.session.waitForComposer(15_000);
@@ -343,7 +343,7 @@ async function check(run: Run) {
     join(tlcDir, "ClipboardTraces.tla"),
     [
       "---- MODULE ClipboardTraces ----",
-      `\\* fx ${bin}, scenario ${run.scenario}.`,
+      `\\* junket ${bin}, scenario ${run.scenario}.`,
       `DriverTrace == <<${run.steps.map(tlaValue).join(",\n    ")}>>`,
       "====",
       "",
@@ -361,7 +361,7 @@ for (const name of chosen) {
   if (!SCENARIOS.includes(name)) throw new Error(`unknown scenario ${name}; choose from ${SCENARIOS.join(", ")}`);
 }
 
-console.log(`clipboard_read driver: fx ${bin}, output ${out}`);
+console.log(`clipboard_read driver: junket ${bin}, output ${out}`);
 const summary: Array<Record<string, unknown>> = [];
 let failed = 0;
 for (const name of chosen) {

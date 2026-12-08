@@ -5,7 +5,7 @@
 // another server continues where it stopped.
 //
 // The agent loop itself is a harness the core drives through a small
-// contract (see `createDurableAgentFactory`): fx is one, in fx-harness.js.
+// contract (see `createDurableAgentFactory`): junket is one, in fx-harness.js.
 //
 // A session is one ordered log plus one stream of what the user sees. The
 // log holds three kinds of entry:
@@ -32,7 +32,7 @@ class FencedError extends Error {
   constructor(message) {
     super(message);
     this.name = "FencedError";
-    this.code = "FX_FENCED";
+    this.code = "JUNKET_FENCED";
   }
 }
 
@@ -458,7 +458,7 @@ export function foldSessionLog(entries, { now = 0, alive = () => null } = {}) {
   // An open turn whose harness could not start has ended for its viewers.
   const openFailed = openTurn !== null && failed.has(openTurn.id);
   // The turns waiting to run, each with the steers that join it when it
-  // starts, whether it waited or ran when they came, as the fx CLI's steering
+  // starts, whether it waited or ran when they came, as the junket CLI's steering
   // does: a text steer stored after the open turn's opener joins that turn,
   // and otherwise the turn waiting before it. A steer that cannot join a
   // turn waits as its own, and the turn it came after ends at its next safe
@@ -743,8 +743,8 @@ function createMemoryBackend({ maxDurationMs, reserveMs } = {}) {
   };
 }
 
-// World runs are sessions; `fx.log` steps are its entries.
-const logStep = "fx.log";
+// World runs are sessions; `junket.log` steps are its entries.
+const logStep = "junket.log";
 // A World names streams for its whole project, so each session's stream is
 // named after its run, as Workflow names a run's own streams: `strm_` and
 // the run's id, then `_user_` and the base64url of the namespace
@@ -896,7 +896,7 @@ function leaveGroup(groups, name, group, member) {
 }
 
 function noAgentNamed(name) {
-  return Object.assign(new Error(`no libfx agent named ${JSON.stringify(name)} runs in this process; the queue delivers this again`), { code: "FX_NO_AGENT", agent: name });
+  return Object.assign(new Error(`no libfx agent named ${JSON.stringify(name)} runs in this process; the queue delivers this again`), { code: "JUNKET_NO_AGENT", agent: name });
 }
 
 // The durable agents in this process, by name, from when each is created
@@ -965,7 +965,7 @@ export function wakeHandler() {
 
 const nameInUse = (name) => Object.assign(
   new Error(`an agent named ${JSON.stringify(name)} with another configuration already runs on this store in this process; give each configuration its own name, or each store its own \`store\``),
-  { code: "FX_AGENT_NAME_IN_USE", agent: name },
+  { code: "JUNKET_AGENT_NAME_IN_USE", agent: name },
 );
 
 // Whether two agents' options are one configuration: the same values, and
@@ -1614,7 +1614,7 @@ const runOf = (input) => ({ context: input?.context ?? null, settings: input?.se
 
 const errorSummary = (error) => ({ name: error?.name ?? "Error", message: String(error?.message ?? error), ...(error?.code ? { code: error.code } : {}) });
 // The harness contract: a fenced write rejects with this code.
-const isFenced = (error) => error?.code === "FX_FENCED";
+const isFenced = (error) => error?.code === "JUNKET_FENCED";
 
 // The kinds of message a session's queue carries.
 const messageTypes = new Set(["prompt", "steer", "cancel", "resume"]);
@@ -1661,7 +1661,7 @@ const jsonSnapshot = (value) => {
 };
 const inputTooLarge = (bytes) => Object.assign(
   new RangeError(`a durable input with its context and settings is ${bytes} bytes; the most is ${maxInputBytes}`),
-  { code: "FX_INPUT_TOO_LARGE", bytes, limit: maxInputBytes },
+  { code: "JUNKET_INPUT_TOO_LARGE", bytes, limit: maxInputBytes },
 );
 
 // What a message adds to its session's log: a restored agent's first
@@ -1707,7 +1707,7 @@ function idInUse(state, message) {
 
 const messageIdInUse = (message) => Object.assign(
   new TypeError(`messageId ${JSON.stringify(message.messageId)} already names a ${message.type === "prompt" ? "steer" : "prompt"} in this session`),
-  { code: "FX_MESSAGE_ID_IN_USE" },
+  { code: "JUNKET_MESSAGE_ID_IN_USE" },
 );
 
 // Writes what a message adds to its session, in order, and returns each
@@ -2505,7 +2505,7 @@ class SessionWorker {
     let again = false;
     let stopped = false;
     // A text steer joins the turn. Any other ends it at its next safe point
-    // and, never taken, runs as the next turn, as the fx CLI hands off; the
+    // and, never taken, runs as the next turn, as the junket CLI hands off; the
     // steers after that one join its turn.
     let ending = false;
     const endTurn = () => {
@@ -2576,7 +2576,7 @@ class SessionWorker {
       if (isFenced(error)) return "fenced";
       // The harness stopped under the turn; the next delivery continues it
       // with a new one.
-      if (error?.code === "FX_HARNESS_STOPPED") return { stopped: error };
+      if (error?.code === "JUNKET_HARNESS_STOPPED") return { stopped: error };
       result = { stopReason: "error", error: errorSummary(error) };
     } finally {
       stopped = true;
@@ -2865,7 +2865,7 @@ function turnView({ messageId, resumeRequest = null, start }) {
  *   (`{ end: true }`), which inputs a turn took (`{ accepted: id }`), when
  *   its model request first carries one (`{ placed: id }`), and which it
  *   ended without placing (`{ withdrawn: id }`), which wait for a turn again.
- *   A write another worker's write fenced out rejects with a `FX_FENCED`
+ *   A write another worker's write fenced out rejects with a `JUNKET_FENCED`
  *   code. `ready`, when given, resolves true once the worker's claim on the
  *   session lands and false when it failed: the core may start a turn
  *   before then, and the harness runs no tool until it resolves true. The
@@ -2901,7 +2901,7 @@ function turnView({ messageId, resumeRequest = null, start }) {
  * with an error.
  * `prompt()` and `resume()` throw only when the harness cannot run a turn,
  * and a turn whose harness stopped under it rejects with a
- * `FX_HARNESS_STOPPED` code; either way the same message runs the session
+ * `JUNKET_HARNESS_STOPPED` code; either way the same message runs the session
  * again with a new harness. After 3 stops a turn is resumed and cancelled at
  * once, or ends with an error when it never started; when its harness stops
  * twice more, even to cancel it, the session runs no more turns.
@@ -3440,7 +3440,7 @@ export function createDurableAgentFactory({ harness, defaultDurability, defaultS
          * join a turn: the running one ends at its next safe point and the
          * steer runs next. With `messageId`, a retried call adds nothing;
          * one id names one input of the session, prompt or steer: reusing a
-         * prompt's id throws `FX_MESSAGE_ID_IN_USE`, or, where the queue
+         * prompt's id throws `JUNKET_MESSAGE_ID_IN_USE`, or, where the queue
          * outlives the process and the sender reads no log, the worker drops
          * the steer and emits a `session.error` with that code. Resolves once
          * the steer is stored, with its id, which the stream's events for it

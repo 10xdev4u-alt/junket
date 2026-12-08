@@ -1,12 +1,12 @@
-// Runs the real fx binary through every launch-flag scenario the
+// Runs the real junket binary through every launch-flag scenario the
 // LaunchSelection TLA+ model covers (tests/tla/cli/LaunchSelection.tla), then has TLC
-// replay what fx did through the model. No model calls: a local fake Gateway
+// replay what junket did through the model. No model calls: a local fake Gateway
 // serves the catalog and accepts only models that exist.
 //
 // 1. The binary must conform to exactly one modeled design, current or proposed.
 // 2. Controls: tampered and empty evidence must not be accepted.
-// 3. With FX_TLA_PROPOSED=1: the binary must conform to the proposed design.
-//    This fails until fx validates launch flags.
+// 3. With JUNKET_TLA_PROPOSED=1: the binary must conform to the proposed design.
+//    This fails until junket validates launch flags.
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -53,9 +53,9 @@ function fixture(s: Scenario): Fixture {
   const root = join(artifacts, s.id);
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: CONFIGURED }));
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: CONFIGURED }));
   const catalogRequests: Fixture["catalogRequests"] = [];
   const rejectedModels: string[] = [];
   let served = false;
@@ -86,15 +86,15 @@ function fixture(s: Scenario): Fixture {
   });
   const env: Record<string, string | undefined> = {
     HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "fake-mfv-key", FX_PROVIDER: "gateway",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
+    AI_GATEWAY_API_KEY: "fake-mfv-key", JUNKET_PROVIDER: "gateway",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     // Kept with the scenario evidence so an unexpected outcome can be traced.
-    FX_TRACE_LOG: join(root, "trace.log"), FX_TRACE_SCOPES: "agent,core,gateway,auth,session",
-    // The settings file names the configured model, so an inherited FX_MODEL must not reach fx.
-    FX_MODEL: undefined,
+    JUNKET_TRACE_LOG: join(root, "trace.log"), JUNKET_TRACE_SCOPES: "agent,core,gateway,auth,session",
+    // The settings file names the configured model, so an inherited JUNKET_MODEL must not reach junket.
+    JUNKET_MODEL: undefined,
   };
   return { root, home, workspace, gateway, env, catalogRequests, catalogServed: () => served, rejectedModels };
 }
@@ -234,7 +234,7 @@ function verdict(design: Design): Promise<TraceResult> {
   return verdicts.get(design)!;
 }
 
-test("real fx conforms to exactly one modeled design", async () => {
+test("real junket conforms to exactly one modeled design", async () => {
   const [current, proposed] = await Promise.all([verdict("current"), verdict("proposed")]);
   const accepted = [current, proposed].filter(result => result.verdict === "ACCEPTED").map(result => result.design);
   writeFileSync(join(artifacts, "summary.json"), JSON.stringify({ binary, conforms: accepted, current, proposed }, null, 2));
@@ -253,7 +253,7 @@ test("bridge rejects tampered and empty evidence", async () => {
   assert.equal((await checkTrace([], conforming, reports)).verdict, "TOOL_ERROR");
 }, TIMEOUT);
 
-test.skipIf(process.env.FX_TLA_PROPOSED !== "1")("real fx meets the proposed design", async () => {
+test.skipIf(process.env.JUNKET_TLA_PROPOSED !== "1")("real junket meets the proposed design", async () => {
   const proposed = await verdict("proposed");
   assert.equal(proposed.verdict, "ACCEPTED", proposed.detail);
   assert.equal((await verdict("current")).verdict, "REJECTED");

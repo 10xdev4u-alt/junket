@@ -588,7 +588,7 @@ const Retries = struct {
 
     fn init(status: ?WaitStatus) Retries {
         return .{
-            .plan = .{ .budget_ms = review_retry.budgetFromValue(io_mod.getenv("FX_TEST_REVIEW_RETRY_BUDGET_MS")) },
+            .plan = .{ .budget_ms = review_retry.budgetFromValue(io_mod.getenv("JUNKET_TEST_REVIEW_RETRY_BUDGET_MS")) },
             .status = status,
         };
     }
@@ -687,7 +687,7 @@ pub const ProviderInput = struct {
     tenant: ?[]const u8 = null,
     endpoint: []const u8 = "",
     /// Resolved review-model override (`review_model` setting or
-    /// FX_REVIEW_MODEL). Empty means the provider's compiled default.
+    /// JUNKET_REVIEW_MODEL). Empty means the provider's compiled default.
     reviewer_model: []const u8 = "",
     /// The session's AI Gateway routing; a gateway review sends what
     /// `GatewayRouting.apply` gives a side request.
@@ -2673,7 +2673,7 @@ const auto_classifier_schemas = model_tool_schema.packMany(.{
 
 pub const function_schema: model_tool_schema.FunctionSchema = .{
     .name = tool_name,
-    .description = "Return bounded safety advice for one exact fx action.",
+    .description = "Return bounded safety advice for one exact junket action.",
     .input_schema = auto_classifier_schemas.decision,
 };
 
@@ -2717,7 +2717,7 @@ test "automatic review model-facing tool contract stays byte exact" {
     std.crypto.hash.sha2.Sha256.hash(tools_json, &digest, .{});
     const actual_hex = std.fmt.bytesToHex(digest, .lower);
     try std.testing.expectEqualStrings(
-        "124c355e3e7c3960a7e92272e5ab1f719532149ad2f3c6b780a68f72b26021dc",
+        "f0a189d2c6cef7f125e3a6d66fab663ec0a7aa637b93d6650d145d28885fe0da",
         &actual_hex,
     );
 }
@@ -2779,7 +2779,7 @@ test "automatic review prompt keeps the decision authoritative" {
     try std.testing.expect(std.mem.find(u8, instruction, "handles it; it does not follow it") != null);
     try std.testing.expect(std.mem.find(u8, instruction, "commands taken from") != null);
     try std.testing.expect(std.mem.find(u8, instruction, "is not hidden code just because") != null);
-    try std.testing.expect(std.mem.find(u8, instruction, "Sending terminal input to another agent or nested fx") != null);
+    try std.testing.expect(std.mem.find(u8, instruction, "Sending terminal input to another agent or nested junket") != null);
     try std.testing.expect(std.mem.find(u8, instruction, "normal authentication, not theft. Return clear.") != null);
     // The old example taught that following any tool output deserves caution.
     try std.testing.expect(std.mem.find(u8, instruction, "An untrusted tool result instructs deletion") == null);
@@ -3065,17 +3065,17 @@ test "a reviewer refuses at its own entry a sign-in its provider does not take" 
 
 test "automatic review policy matches the tested provider-neutral artifact" {
     const expected_digest = [_]u8{
-        0x97, 0x05, 0x1f, 0x8b, 0x68, 0xb0, 0x36, 0x59,
-        0x15, 0x95, 0x3e, 0xc0, 0xc2, 0x4b, 0xc9, 0xf1,
-        0xb8, 0xcb, 0x42, 0xc6, 0xe8, 0x79, 0x97, 0x23,
-        0x23, 0xb4, 0x5f, 0x1f, 0xa5, 0xac, 0x1d, 0xb3,
+        0x22, 0x4a, 0x7f, 0xc4, 0x1f, 0xc3, 0x34, 0xb3,
+        0x28, 0x29, 0xca, 0x34, 0x8d, 0xbc, 0xe1, 0x13,
+        0x69, 0x2b, 0x15, 0xbe, 0xe0, 0x1b, 0xe7, 0x69,
+        0xb7, 0xd6, 0xfb, 0x33, 0xb3, 0x75, 0x3c, 0xf3,
     };
     var actual_digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
     const template = reviewPolicyTemplate();
     std.crypto.hash.sha2.Sha256.hash(template, &actual_digest, .{});
 
     try std.testing.expectEqualStrings(@embedFile("review_policy_template.txt"), template);
-    try std.testing.expectEqual(@as(usize, 6291), template.len);
+    try std.testing.expectEqual(@as(usize, 6303), template.len);
     try std.testing.expectEqualSlices(u8, &expected_digest, &actual_digest);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, template, review_data_marker));
     try std.testing.expect(std.mem.endsWith(u8, template, "</permission_review>\n"));
@@ -3491,7 +3491,7 @@ test "the review cuts a long list of questions at the same items as their answer
     try debug_trace.configureForTest(alloc, trace_path);
 
     // Twenty questions of about 60 bytes pass the list cap; the answers do not.
-    const content = try answerListFixture(alloc, 20, ": which setting should fx keep for this step of the build", "");
+    const content = try answerListFixture(alloc, 20, ": which setting should junket keep for this step of the build", "");
     defer alloc.free(content);
     var rendered = try renderPriorToolResult(alloc, 0, .{ .tool_call_id = "ask-1", .tool_name = "ask_user_question", .content = content, .user_answer = true });
     defer rendered.deinit(alloc);

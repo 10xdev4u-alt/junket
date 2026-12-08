@@ -121,7 +121,7 @@ const EmptyText = struct {
 };
 
 fn emptyText(projection: SkillsMenuProjection, buf: []u8) EmptyText {
-    if (projection.items.len == 0) return .{ .message = "no skills.", .hint = "add one to ~/.fx/skills." };
+    if (projection.items.len == 0) return .{ .message = "no skills.", .hint = "add one to ~/.junket/skills." };
     if (projection.query.len > 0) return .{ .message = "no matching skills." };
     if (projection.source_filter == .all) return .{ .message = "no skills." };
     const message = std.mem.print(buf, "no {s} skills.", .{
@@ -132,9 +132,9 @@ fn emptyText(projection: SkillsMenuProjection, buf: []u8) EmptyText {
 
 fn skillSourceScopeLabel(source: skill_runtime.SkillSource) []const u8 {
     return switch (source) {
-        .global_fx => "fx · Global",
-        .workspace_fx => "fx · Workspace",
-        .workspace_shared => "fx · Workspace",
+        .global_fx => "junket · Global",
+        .workspace_fx => "junket · Workspace",
+        .workspace_shared => "junket · Workspace",
         .workspace_opencode => "OpenCode · Workspace",
         .global_opencode => "OpenCode · Global",
         .workspace_codex => "Codex · Workspace",
@@ -154,7 +154,7 @@ fn testSkill(name: []const u8, source: skill_runtime.SkillSource) skill_runtime.
 }
 
 test "skills menu labels native workspace skills with lowercase product name" {
-    try std.testing.expectEqualStrings("fx · Workspace", skillSourceScopeLabel(.workspace_fx));
+    try std.testing.expectEqualStrings("junket · Workspace", skillSourceScopeLabel(.workspace_fx));
 }
 
 test "skills menu shows a plain title, only the active source, and single-line rows" {
@@ -257,7 +257,7 @@ test "skills menu empty states name the reason and the next step" {
     const skills = [_]skill_runtime.Skill{testSkill("managed", .global_fx)};
 
     const cases = [_]struct { projection: SkillsMenuProjection, message: []const u8, hint: []const u8 }{
-        .{ .projection = .{ .active = true, .items = &.{} }, .message = "no skills.", .hint = "add one to ~/.fx/skills." },
+        .{ .projection = .{ .active = true, .items = &.{} }, .message = "no skills.", .hint = "add one to ~/.junket/skills." },
         .{ .projection = .{ .active = true, .items = &skills, .query = "missing" }, .message = "no matching skills.", .hint = "" },
         .{ .projection = .{ .active = true, .items = &skills, .source_filter = .codex }, .message = "no Codex skills.", .hint = "press tab to change the source." },
     };

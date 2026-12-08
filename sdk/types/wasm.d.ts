@@ -101,7 +101,7 @@ export type FxWasmTerminalOptions = FxTerminalOptions & {
   wasm: FxWasmSource;
 };
 
-/** One session on one fx core, with no durability of its own. Requires JSPI. */
+/** One session on one junket core, with no durability of its own. Requires JSPI. */
 export declare function createFxEngine(options: FxWasmEngineOptions): Promise<FxEngine>;
 
 /** The interactive terminal harness on WebAssembly. Requires JSPI. */

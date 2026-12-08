@@ -10,7 +10,7 @@ import { join } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
-  FX_BIN,
+  JUNKET_BIN,
 } from "../evals/eval-helpers";
 import {
   assertSingleFooter,
@@ -146,7 +146,7 @@ describe.skipIf(SKIP)("tui: logical-line deletion", () => {
 
         testHome = createIsolatedTestHome();
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: workDir,
           env: { HOME: testHome },
           stderrPath,
@@ -194,7 +194,7 @@ describe.skipIf(SKIP)("tui: logical-line deletion", () => {
           );
         }
         if (!session.isAlive()) {
-          failures.push(`${route.label}: fx process is not alive`);
+          failures.push(`${route.label}: junket process is not alive`);
         }
         const stderr = readFileSync(stderrPath, "utf8");
         if (stderr.length !== 0) {
@@ -229,7 +229,7 @@ describe.skipIf(SKIP)("tui: logical-line deletion", () => {
 
         testHome = createIsolatedTestHome();
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: workDir,
           env: { HOME: testHome },
           stderrPath,
@@ -286,7 +286,7 @@ describe.skipIf(SKIP)("tui: logical-line deletion", () => {
           );
         }
         if (!session.isAlive()) {
-          failures.push(`${route.label}: fx process is not alive`);
+          failures.push(`${route.label}: junket process is not alive`);
         }
         const stderr = readFileSync(stderrPath, "utf8");
         if (stderr.length !== 0) {
@@ -324,7 +324,7 @@ describe.skipIf(SKIP)("tui: backward word deletion", () => {
       const stderrPath = join(testHome, "stderr.log");
       writeFileSync(stderrPath, "");
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: testHome,
         env: { HOME: testHome },
         stderrPath,

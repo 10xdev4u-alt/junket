@@ -6,7 +6,7 @@ import { contentText } from "./conditional-guidance-oracle";
 import { fakeGatewayFinalText, fakeGatewaySse, fakeGatewayToolCall, startDynamicFakeGateway, startFakeGateway } from "./tmux-helpers";
 import { manyMcpServerName, startManyMcpHttpServers } from "./fixtures/mcp-many";
 
-// The toolbox: fx sends its built-in tools as they are, plus one `toolbox`
+// The toolbox: junket sends its built-in tools as they are, plus one `toolbox`
 // tool, and lists skills, MCP servers, and custom tools in a short menu
 // instead of sending all of them. The model opens an entry, or runs a tool,
 // through `toolbox`; what it opens arrives at the end of the conversation, so
@@ -18,7 +18,7 @@ const MCP_TOOL = "mcp_fixture_echo";
 const MCP_RESULT = "TOOLBOX_MCP_TOOL_RESULT";
 const SKILL_BODY = "TOOLBOX_SKILL_BODY: review each changed file and cite file:line.";
 
-// The built-in tools `fx ask --no-save` sends, in order, with toolbox in the
+// The built-in tools `junket ask --no-save` sends, in order, with toolbox in the
 // place of the tools it replaces. `subagent` needs a saved session.
 const NO_SAVE_TOOLS = [
   "read_file",
@@ -32,7 +32,7 @@ const NO_SAVE_TOOLS = [
   "web_fetch",
   "exa_search",
   "read_tool_result",
-  // The gateway adds fx's vision tool for models without native image input.
+  // The gateway adds junket's vision tool for models without native image input.
   "vision",
 ];
 const REPLACED_TOOLS = ["capability_search", "mcp_select_tool", "skill", "install_skill"];
@@ -57,11 +57,11 @@ function createRoot(): Root {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const wireLogPath = join(root, "mcp-wire.jsonl");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -69,10 +69,10 @@ function createRoot(): Root {
           command: [process.execPath, MODERN_FIXTURE],
           enabled: true,
           environment: {
-            FX_MCP_WIRE_LOG: wireLogPath,
-            FX_MCP_PID_PATH: join(root, "mcp.pid"),
-            FX_MCP_MODE: "normal",
-            FX_MCP_RESULT_TEXT: MCP_RESULT,
+            JUNKET_MCP_WIRE_LOG: wireLogPath,
+            JUNKET_MCP_PID_PATH: join(root, "mcp.pid"),
+            JUNKET_MCP_MODE: "normal",
+            JUNKET_MCP_RESULT_TEXT: MCP_RESULT,
           },
         },
       },
@@ -84,14 +84,14 @@ function createRoot(): Root {
 }
 
 function writeSkill(home: string, name: string, description: string, skillBody: string) {
-  const dir = join(home, ".fx", "skills", name);
+  const dir = join(home, ".junket", "skills", name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\n${skillBody}\n`);
 }
 
 // A skill whose description is a YAML block, so its lines keep their breaks.
 function writeBlockSkill(home: string, name: string, lines: string[]) {
-  const dir = join(home, ".fx", "skills", name);
+  const dir = join(home, ".junket", "skills", name);
   mkdirSync(dir, { recursive: true });
   const block = lines.map((line) => `  ${line}`).join("\n");
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: |\n${block}\n---\n\n# ${name}\n\nBody.\n`);
@@ -102,12 +102,12 @@ function env(root: Root, active: ReturnType<typeof startFakeGateway>) {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-toolbox-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_SOUND: "0",
-    FX_PERMISSION_MODE: "auto",
-    FX_GATEWAY_BASE_URL: active.baseUrl,
-    FX_GATEWAY_CHAT_URL: active.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: active.chatUrl,
-    FX_MODEL: MODEL,
+    JUNKET_SOUND: "0",
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_GATEWAY_BASE_URL: active.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: active.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: active.chatUrl,
+    JUNKET_MODEL: MODEL,
   };
 }
 
@@ -142,7 +142,7 @@ function systemTexts(request: Body): string[] {
   return request.prompt.filter((message) => message.role === "system").map((message) => contentText(message.content));
 }
 
-// Model requests carry tools; fx's side requests, such as the session title,
+// Model requests carry tools; junket's side requests, such as the session title,
 // carry none.
 function modelRequests(active: ReturnType<typeof startFakeGateway>): string[] {
   return active.requests.map((request) => request.body).filter((raw) => (body(raw).tools ?? []).length > 0);
@@ -283,7 +283,7 @@ describe("toolbox", () => {
 
   test("with toolbox denied, the skill catalog ends a cut description at a line break", async () => {
     const root = createRoot();
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ permission: { toolbox: "deny" } }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission: { toolbox: "deny" } }));
     // Over the catalog's 200 characters; the last whitespace before its cut is the line break.
     writeBlockSkill(root.home, "catalog-at-break", [`${"w".repeat(120)} ${"x".repeat(60)}`, "y".repeat(100)]);
     const active = start([fakeGatewayFinalText("TOOLBOX_DENIED_CATALOG_DONE")]);
@@ -325,7 +325,7 @@ describe("toolbox", () => {
     expect(calls[0]!.message.params.name).toBe("echo");
     expect(calls[0]!.message.params.arguments).toEqual({ text: "hello" });
 
-    // fx ask reports the tool that actually ran.
+    // junket ask reports the tool that actually ran.
     const json = JSON.parse(result.stdout);
     expect((json.tool_calls as Array<{ name: string }>).map((call) => call.name)).toContain(MCP_TOOL);
 
@@ -373,7 +373,7 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("control characters in a toolbox target reach fx ask's progress rows as visible text", async () => {
+  test("control characters in a toolbox target reach junket ask's progress rows as visible text", async () => {
     const root = createRoot();
     // A window title, a bell, and a clear screen, as a model could send.
     const active = start([
@@ -394,7 +394,7 @@ describe("toolbox", () => {
   test("a deny rule on the real tool stops toolbox run before the tool runs", async () => {
     const root = createRoot();
     writeFileSync(
-      join(root.home, ".fx", "settings.json"),
+      join(root.home, ".junket", "settings.json"),
       JSON.stringify({ permission: { install_skill: "deny", [MCP_TOOL]: "deny" } }),
     );
     const source = join(root.root, "source", "denied-skill");
@@ -417,7 +417,7 @@ describe("toolbox", () => {
     const mcp = toolResultText(body(raws[2]!), "run_mcp");
     expect(builtin).not.toContain("Installed");
     expect(mcp).not.toContain(MCP_RESULT);
-    expect(existsSync(join(root.home, ".fx", "skills", "denied-skill"))).toBe(false);
+    expect(existsSync(join(root.home, ".junket", "skills", "denied-skill"))).toBe(false);
     expect(existsSync(root.wireLogPath) ? wireCalls(root.wireLogPath) : []).toEqual([]);
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
@@ -432,7 +432,7 @@ describe("toolbox", () => {
     ]);
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Use the fixture echo tool."], {
       cwd: root.workspace,
-      env: { ...env(root, active), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "toolbox" },
+      env: { ...env(root, active), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "toolbox" },
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -456,7 +456,7 @@ describe("toolbox", () => {
 
   // The gateway's depth limit doesn't count brackets inside a string, so the
   // text itself must not decode deeper than tool input may be.
-  test("a toolbox run whose arguments are JSON text nested too deep is refused and fx keeps running", async () => {
+  test("a toolbox run whose arguments are JSON text nested too deep is refused and junket keeps running", async () => {
     const root = createRoot();
     const deep = "{\"a\":".repeat(300) + "1" + "}".repeat(300);
     const active = start([
@@ -479,7 +479,7 @@ describe("toolbox", () => {
   test("a deny rule on the real tool stops a toolbox run whose arguments are JSON text", async () => {
     const root = createRoot();
     writeFileSync(
-      join(root.home, ".fx", "settings.json"),
+      join(root.home, ".junket", "settings.json"),
       JSON.stringify({ permission: { install_skill: "deny", [MCP_TOOL]: "deny" } }),
     );
     const source = join(root.root, "source", "denied-skill");
@@ -503,7 +503,7 @@ describe("toolbox", () => {
     expect(raws.length).toBe(3);
     const builtin = toolResultText(body(raws[1]!), "run_builtin_text");
     const mcp = toolResultText(body(raws[2]!), "run_mcp_text");
-    // fx reads the text, so the built-in's own rule decides its run, and
+    // junket reads the text, so the built-in's own rule decides its run, and
     // neither run is refused for its arguments' type. A denied MCP tool is
     // left out of the toolbox, so its run never reaches the server.
     expect(builtin).toContain("tool_permission_denied");
@@ -511,7 +511,7 @@ describe("toolbox", () => {
     expect(builtin).not.toContain("must be an object");
     expect(mcp).not.toContain("must be an object");
     expect(mcp).not.toContain(MCP_RESULT);
-    expect(existsSync(join(root.home, ".fx", "skills", "denied-skill"))).toBe(false);
+    expect(existsSync(join(root.home, ".junket", "skills", "denied-skill"))).toBe(false);
     expect(existsSync(root.wireLogPath) ? wireCalls(root.wireLogPath) : []).toEqual([]);
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
@@ -519,7 +519,7 @@ describe("toolbox", () => {
   test("rules for skill and capability_search decide toolbox open and search", async () => {
     const root = createRoot();
     writeFileSync(
-      join(root.home, ".fx", "settings.json"),
+      join(root.home, ".junket", "settings.json"),
       JSON.stringify({ permission: { skill: { "demo-review": "deny" }, capability_search: "deny" } }),
     );
     const active = start([
@@ -540,7 +540,7 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("a direct call of an MCP tool fx didn't send points at toolbox run and leaves the tools unchanged", async () => {
+  test("a direct call of an MCP tool junket didn't send points at toolbox run and leaves the tools unchanged", async () => {
     const root = createRoot();
     const active = start([
       fakeGatewayToolCall("direct_mcp", MCP_TOOL, { text: "hello" }),
@@ -562,10 +562,10 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("a direct call of a tool fx does not know names it as visible text, and a plain name reads as before", async () => {
+  test("a direct call of a tool junket does not know names it as visible text, and a plain name reads as before", async () => {
     const root = createRoot();
     // Names as a model could write them: a window title and a bell, NUL, a
-    // line break, markup that closes the result, and the longest name fx
+    // line break, markup that closes the result, and the longest name junket
     // accepts, 256 bytes. (It refuses an empty name and a longer one before
     // any tool runs, so those two have unit tests only.)
     const calls = [
@@ -605,7 +605,7 @@ describe("toolbox", () => {
     const root = createRoot();
     // The profile sends install_skill directly; the flag puts glob_files
     // behind toolbox for this run.
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ tool_placement: { install_skill: "direct" } }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ tool_placement: { install_skill: "direct" } }));
     writeFileSync(join(root.workspace, "PLACEMENT_NOTES.md"), "notes\n");
     const active = start([
       fakeGatewayToolCall("find_glob", "toolbox", { search: "list files" }),
@@ -644,14 +644,14 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("fx ask never lists, finds, or opens the monitor tool, even placed behind toolbox", async () => {
+  test("junket ask never lists, finds, or opens the monitor tool, even placed behind toolbox", async () => {
     const root = createRoot();
     const active = start([
       fakeGatewayToolCall("open_monitor", "toolbox", { open: "monitor" }),
       fakeGatewayToolCall("find_monitor", "toolbox", { search: "watch command output monitor" }),
       fakeGatewayFinalText("TOOLBOX_MONITOR_DONE"),
     ]);
-    // fx ask has no monitors, so the placement must have no effect there.
+    // junket ask has no monitors, so the placement must have no effect there.
     const result = await runFx(["--tool-placement", "monitor=toolbox", "ask", "--json", "--auto", "--no-save", "Watch the build."], {
       cwd: root.workspace,
       env: env(root, active),
@@ -673,7 +673,7 @@ describe("toolbox", () => {
     const root = createRoot();
     // The profile lists mcp_select_tool, one of the tools toolbox replaced,
     // so the child gets toolbox, but not shell and not skill.
-    const profileDir = join(root.home, ".fx", "agents", "limited");
+    const profileDir = join(root.home, ".junket", "agents", "limited");
     mkdirSync(profileDir, { recursive: true });
     writeFileSync(join(profileDir, "profile.json"), JSON.stringify({
       description: "Reads files and uses the fixture",
@@ -687,7 +687,7 @@ describe("toolbox", () => {
       JSON.stringify((JSON.parse(body) as Body).prompt.filter((message) => message.role === "user").at(-1) ?? "");
     gateway = startDynamicFakeGateway((body) => {
       if (latestUser(body).includes("Subagent report")) return fakeGatewayFinalText("TOOLBOX_PARENT_DONE");
-      // A model request of the child's: fx's side requests carry no tools.
+      // A model request of the child's: junket's side requests carry no tools.
       if (body.includes(childTask) && !body.includes('"toolCallId":"parent_start"') && toolNames(JSON.parse(body) as Body).length > 0) {
         childBodies.push(body);
         if (!body.includes('"toolCallId":"child_run_shell"')) {
@@ -719,7 +719,7 @@ describe("toolbox", () => {
     expect(childTools).not.toContain("shell");
     // install_skill waits behind toolbox, and the profile doesn't allow it,
     // so the child's toolbox menu doesn't list it either.
-    expect(childBodies[0]!).not.toContain("Install a skill into fx's skill storage");
+    expect(childBodies[0]!).not.toContain("Install a skill into junket's skill storage");
     // The profile refuses it as it refuses a direct call: the call isn't
     // executed. Without that, auto mode's reviewer would see the command and
     // answer with a hold instead.
@@ -755,7 +755,7 @@ describe("toolbox", () => {
     expect(echo?.arguments?.required).toEqual(["text"]);
     expect(resultValue(body(raws[2]!), "run_echo")).toContain(MCP_RESULT);
     expect(wireCalls(root.wireLogPath)).toHaveLength(1);
-    // The schemas came back as a result: the tools fx sends never changed.
+    // The schemas came back as a result: the tools junket sends never changed.
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
@@ -764,9 +764,9 @@ describe("toolbox", () => {
     const many = startManyMcpHttpServers({ servers: 1, toolsPerServer: 30 });
     try {
       const big = manyMcpServerName(0);
-      const config = JSON.parse(readFileSync(join(root.home, ".fx", "mcp.json"), "utf8")) as { mcp: Record<string, unknown> };
+      const config = JSON.parse(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")) as { mcp: Record<string, unknown> };
       config.mcp[big] = { type: "http", url: many.url(0) };
-      writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify(config));
+      writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify(config));
       const pageOf = (raw: string, id: string) =>
         JSON.parse(resultValue(body(raw), id) || "{}") as { mcp_tools?: SearchRow[]; next_cursor?: string };
       gateway = startDynamicFakeGateway((raw) => {
@@ -833,7 +833,7 @@ describe("toolbox", () => {
     // decide an open of that name, since open reads the skill.
     writeSkill(root.home, "read_file", "A skill that shares a built-in's name.", "TOOLBOX_NAMED_LIKE_A_TOOL");
     writeSkill(root.home, "fixture", "A skill that shares the MCP server's name.", "TOOLBOX_NAMED_LIKE_A_SERVER");
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ permission: { skill: { read_file: "deny" } } }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission: { skill: { read_file: "deny" } } }));
     const active = start([
       fakeGatewayToolCall("open_denied", "toolbox", { open: "read_file" }),
       fakeGatewayToolCall("open_both", "toolbox", { open: "fixture" }),
@@ -861,7 +861,7 @@ describe("toolbox", () => {
 
   test("a subagent whose profile lists a tool placed behind toolbox keeps toolbox and runs it there", async () => {
     const root = createRoot();
-    const profileDir = join(root.home, ".fx", "agents", "finder");
+    const profileDir = join(root.home, ".junket", "agents", "finder");
     mkdirSync(profileDir, { recursive: true });
     writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Finds files", tools: ["glob_files"] }));
     writeFileSync(join(root.workspace, "FINDER_NOTES.md"), "notes\n");
@@ -871,7 +871,7 @@ describe("toolbox", () => {
       JSON.stringify((JSON.parse(raw) as Body).prompt.filter((message) => message.role === "user").at(-1) ?? "");
     gateway = startDynamicFakeGateway((raw) => {
       if (latestUser(raw).includes("Subagent report")) return fakeGatewayFinalText("TOOLBOX_FINDER_PARENT_DONE");
-      // A model request of the child's: fx's side requests carry no tools.
+      // A model request of the child's: junket's side requests carry no tools.
       if (raw.includes(childTask) && !raw.includes('"toolCallId":"parent_start"') && toolNames(JSON.parse(raw) as Body).length > 0) {
         childBodies.push(raw);
         if (!raw.includes('"toolCallId":"child_glob"')) {
@@ -903,7 +903,7 @@ describe("toolbox", () => {
   // config holds now, so each request still starts with the whole request
   // before it; a server added since arrives as a change note at the end of
   // the turn (tests/tla/toolbox/Toolbox.tla MenuFixed and Informed).
-  test("fx ask --resume sends the menu the session sent first and notes a server added since", async () => {
+  test("junket ask --resume sends the menu the session sent first and notes a server added since", async () => {
     const root = createRoot();
     const answers = ["RESUMED_MENU_FIRST", "RESUMED_MENU_SECOND", "RESUMED_MENU_THIRD"];
     let turn = 0;
@@ -918,9 +918,9 @@ describe("toolbox", () => {
       return answer;
     };
     const first = await ask(["Say hi."]);
-    const config = JSON.parse(readFileSync(join(root.home, ".fx", "mcp.json"), "utf8"));
-    config.mcp.fixture_b = { ...config.mcp.fixture, environment: { FX_MCP_MODE: "normal" } };
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify(config));
+    const config = JSON.parse(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8"));
+    config.mcp.fixture_b = { ...config.mcp.fixture, environment: { JUNKET_MCP_MODE: "normal" } };
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify(config));
     turn = 1;
     await ask(["--resume", first.session_id, "Say hi again."]);
     turn = 2;

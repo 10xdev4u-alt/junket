@@ -297,7 +297,7 @@ pub const Options = struct {
 
 /// Where this session's shared servers come from.
 pub const Share = struct {
-    /// The profile's folder: `~/.fx`, or `$FX_HOME`.
+    /// The profile's folder: `~/.junket`, or `$JUNKET_HOME`.
     fx_home: []const u8,
     /// Whether this session may start an owner; a test serves one instead.
     spawn_owner: bool = true,
@@ -975,7 +975,7 @@ pub const Runtime = struct {
         errdefer r.pin_tracker.deinit(gpa);
         const proxies = net_proxy.proxies();
         try r.engine.init(io, gpa, .{ .context = r, .prepare_tls = &tls_roots.prepareAnyClient, .allow = allow, .log = log, .slot_destroyed = onSlotDestroyed, .proxy = .{ .http = proxies.http, .https = proxies.https, .request = net_proxy.open }, .spawner = process_door.spawner }, .{
-            .client = .{ .info = .{ .name = "fx", .version = options.client_version }, .capabilities = declaredCapabilities(options.questions) },
+            .client = .{ .info = .{ .name = "junket", .version = options.client_version }, .capabilities = declaredCapabilities(options.questions) },
             .gate = mcp.core.engine.limitsFor(options.idle_ms),
             .judge = dropped_tools.judge(&r.gpa),
         }, local_engine.items);
@@ -1676,7 +1676,7 @@ pub const Runtime = struct {
                 // The engine waits for its latest revocation only.
                 var last = &held_token;
                 if (saved) |c| if (revokes_saved and try r.engine.adoptCredential(s.name, c)) {
-                    debug_trace.logf("mcp", "MCP logout also revokes server={s} reason=another fx saved a newer login", .{s.name});
+                    debug_trace.logf("mcp", "MCP logout also revokes server={s} reason=another junket saved a newer login", .{s.name});
                     try r.engine.signOut(s.name);
                     last = &saved_token;
                 };
@@ -2038,9 +2038,9 @@ pub const Runtime = struct {
                 const s = r.resolved.servers[index];
                 debug_trace.logf("mcp", "MCP call reply dropped server={s} transport={s} reason=too_large", .{ s.name, @tagName(s.transport) });
                 result.ended.why = if (s.transport == .stdio)
-                    "its reply was larger than fx reads in one message, so fx restarted the server"
+                    "its reply was larger than junket reads in one message, so junket restarted the server"
                 else
-                    "its reply was larger than fx reads in one message, so fx dropped it";
+                    "its reply was larger than junket reads in one message, so junket dropped it";
                 result.ended.too_large = if (s.transport == .stdio) .restarted else .dropped;
             }
             if (result == .ended and result.ended.outcome == .transport_failed) {
@@ -2485,7 +2485,7 @@ pub const Runtime = struct {
             const removed = r.ensureCredentialStore().removeIfSame(r.gpa, s.credentialKey(), own) catch |err| {
                 return debug_trace.logf("mcp", "MCP credential not removed server={s} err={s}", .{ s.name, @errorName(err) });
             };
-            debug_trace.logf("mcp", "MCP login dropped server={s} saved={s}", .{ s.name, if (removed) "removed" else "kept, another fx saved a newer one" });
+            debug_trace.logf("mcp", "MCP login dropped server={s} saved={s}", .{ s.name, if (removed) "removed" else "kept, another junket saved a newer one" });
         }
     }
 
@@ -2670,7 +2670,7 @@ pub const Runtime = struct {
                 .outcome = .cancelled,
                 .maybe_ran = r.callSentOf(waiting.handle),
                 .timed_out = false,
-                .why = "the MCP config changed, and fx stopped the server",
+                .why = "the MCP config changed, and junket stopped the server",
             } } });
         }
         r.requeueToolWaiters(i);
@@ -2707,7 +2707,7 @@ pub const Runtime = struct {
                 k += 1;
                 continue;
             }
-            r.endHeld(req, .{ .call = .{ .ended = .{ .outcome = .cancelled, .maybe_ran = false, .timed_out = false, .why = "the MCP config changed, and fx stopped the server" } } });
+            r.endHeld(req, .{ .call = .{ .ended = .{ .outcome = .cancelled, .maybe_ran = false, .timed_out = false, .why = "the MCP config changed, and junket stopped the server" } } });
         }
         k = 0;
         while (k < r.required.items.len) {
@@ -3247,7 +3247,7 @@ pub const Runtime = struct {
             debug_trace.logf("mcp", "MCP saved login taken again after a refused new login server={s}", .{s.name});
             return true;
         }
-        debug_trace.logf("mcp", "MCP login saved by another fx taken server={s}", .{s.name});
+        debug_trace.logf("mcp", "MCP login saved by another junket taken server={s}", .{s.name});
         r.signInEnded(.{ .signed_in = s.name }, .none);
         return true;
     }
@@ -3273,7 +3273,7 @@ pub const Runtime = struct {
                 f.lock = lock;
             } else if (!store.refreshHolderStopped(s.credentialKey(), f.started_ms, refresh_answer_ms)) {
                 return;
-            } else debug_trace.logf("mcp", "MCP refresh went ahead server={s} reason=another fx stopped refreshing started={d} at={d}", .{ s.name, f.started_ms, r.nowMs() });
+            } else debug_trace.logf("mcp", "MCP refresh went ahead server={s} reason=another junket stopped refreshing started={d} at={d}", .{ s.name, f.started_ms, r.nowMs() });
         } else |err| debug_trace.logf("mcp", "MCP refresh went ahead server={s} reason=no refresh lock err={s}", .{ s.name, @errorName(err) });
         f.sent = true;
         const saved = store.lookup(r.gpa, s.credentialKey()) catch |err| switch (err) {
@@ -3286,13 +3286,13 @@ pub const Runtime = struct {
         };
         if (saved) |c| {
             defer secret.zeroAndFree(r.gpa, c);
-            if (try r.take(f.server, c)) debug_trace.logf("mcp", "MCP refresh replaced server={s} reason=another fx refreshed", .{s.name});
+            if (try r.take(f.server, c)) debug_trace.logf("mcp", "MCP refresh replaced server={s} reason=another junket refreshed", .{s.name});
         } else if (r.flags[f.server].tried != null) {
             // This fx's login was saved and is gone: another fx logged out of
             // it, or removed the server. Refreshing would save it back and
             // undo that, so this fx signs out too
             // (`tests/tla/mcp_host/SharedLogins.tla` LogoutStays).
-            debug_trace.logf("mcp", "MCP login ended server={s} reason=signed out in another fx", .{s.name});
+            debug_trace.logf("mcp", "MCP login ended server={s} reason=signed out in another junket", .{s.name});
             if (f.lock) |*l| l.release();
             f.lock = null;
             try r.engine.signOut(s.name);
@@ -3334,7 +3334,7 @@ pub const Runtime = struct {
             return null;
         };
         const tokens = found orelse {
-            debug_trace.logf("mcp", "MCP sign-out not kept reason=its login has no revocation endpoint fx may use", .{});
+            debug_trace.logf("mcp", "MCP sign-out not kept reason=its login has no revocation endpoint junket may use", .{});
             return null;
         };
         const lease = kept_sign_outs.keep(r.gpa, r.ensureCredentialStore(), tokens) orelse return null;
@@ -3505,15 +3505,15 @@ fn signInEvent(notice: Notice) ?struct { server: []const u8, kind: sign_in_event
 /// it gave some.
 fn signInFailure(buffer: []u8, why: mcp.auth.client.Failure, message: ?[]const u8) []const u8 {
     const what = switch (why) {
-        .discovery => "fx couldn't find how to sign in to it",
-        .registration => "it didn't register fx as a client; set oauth.client_id for it in mcp.json",
+        .discovery => "junket couldn't find how to sign in to it",
+        .registration => "it didn't register junket as a client; set oauth.client_id for it in mcp.json",
         .response => "the sign-in page returned an error",
         .mismatch => "the answer that came back wasn't for this sign-in",
         .redemption => "it didn't accept the sign-in",
         .cancelled => "the sign-in was cancelled",
-        .refused => "fx has tried to sign in to it too many times; restart fx to try again",
+        .refused => "junket has tried to sign in to it too many times; restart junket to try again",
         .insecure_endpoint => "its sign-in server uses plain HTTP, not HTTPS",
-        .internal_endpoint => "its sign-in server points at an internal address fx won't contact",
+        .internal_endpoint => "its sign-in server points at an internal address junket won't contact",
         .metadata_not_json => "its sign-in metadata isn't JSON",
     };
     // Every byte the terminal-safe encoding turns into a space, at either end,
@@ -3626,7 +3626,7 @@ test "a failed sign-in says why in words, with the server's own" {
     var buffer: [512]u8 = undefined;
     try std.testing.expectEqualStrings("it didn't accept the sign-in (invalid_grant: The code expired)", signInFailure(&buffer, .redemption, "invalid_grant: The code expired."));
     try std.testing.expectEqualStrings("the sign-in was cancelled", signInFailure(&buffer, .cancelled, null));
-    try std.testing.expectEqualStrings("it didn't register fx as a client; set oauth.client_id for it in mcp.json", signInFailure(&buffer, .registration, null));
+    try std.testing.expectEqualStrings("it didn't register junket as a client; set oauth.client_id for it in mcp.json", signInFailure(&buffer, .registration, null));
     try std.testing.expectEqualStrings("the sign-in page returned an error", signInFailure(&buffer, .response, " . "));
     // A vertical tab or form feed shows as a space, so it is cut like one.
     try std.testing.expectEqualStrings("it didn't accept the sign-in (invalid_grant: expired)", signInFailure(&buffer, .redemption, "invalid_grant: expired\x0b."));
@@ -3689,15 +3689,15 @@ fn refusalRecent(refused_ms: ?i64, now_ms: i64) bool {
 /// such as an HTTP failure's own text, is shown as it is.
 fn describeFailure(why: []const u8) []const u8 {
     const known = [_]struct { []const u8, []const u8 }{
-        .{ "no_shared_version", "it supports no MCP version fx speaks" },
+        .{ "no_shared_version", "it supports no MCP version junket speaks" },
         .{ "rejected", "it refused fx's MCP version" },
         .{ "went_quiet", "it stopped answering while starting" },
-        .{ "unsupported_version", "it answered with an MCP version fx doesn't support (fx speaks 2025-03-26 and newer)" },
+        .{ "unsupported_version", "it answered with an MCP version junket doesn't support (junket speaks 2025-03-26 and newer)" },
         .{ "initialize_failed", "it refused or never answered fx's initialize request" },
         .{ "session", "its session ended" },
         .{ "initialized_timed_out", "it never answered fx's initialized notification" },
         .{ "needs_auth", "it needs a login" },
-        .{ "auth_unavailable", "its login couldn't be renewed: the sign-in server didn't answer; fx tries again" },
+        .{ "auth_unavailable", "its login couldn't be renewed: the sign-in server didn't answer; junket tries again" },
         .{ "process", "its process exited" },
         .{ "FileNotFound", "its command was not found" },
         .{ "AccessDenied", "its command could not be run (permission denied)" },
@@ -4123,7 +4123,7 @@ const leaving_out_server_script =
     \\
 ;
 
-test "tools fx leaves out of a list show in the status by reason, and a later list that keeps them all clears it" {
+test "tools junket leaves out of a list show in the status by reason, and a later list that keeps them all clears it" {
     var f: Fixture = undefined;
     try f.init();
     defer f.deinit();
@@ -4875,7 +4875,7 @@ test "a reload ends a call on a server it drops, and a call on a server it keeps
     try testing.expectEqual(engine.Outcome.cancelled, gone.ended.?.outcome);
     // It reached the server, so it may have run there.
     try testing.expect(gone.ended.?.maybe_ran);
-    try testing.expectEqualStrings("the MCP config changed, and fx stopped the server", gone.why[0..gone.why_len]);
+    try testing.expectEqualStrings("the MCP config changed, and junket stopped the server", gone.why[0..gone.why_len]);
     // The kept server's call is still out; only its cancel ends it.
     std.Io.sleep(testing.io, .fromMilliseconds(200), .awake) catch {};
     try testing.expect(!kept.done.load(.acquire));
@@ -4950,7 +4950,7 @@ test "a failure says how the process ended, what it wrote instead of MCP, and it
     try testing.expectEqualStrings("its command was not found", w.buffered());
 }
 
-test "a server whose trusted roots did not load says why in the words fx uses for a model request" {
+test "a server whose trusted roots did not load says why in the words junket uses for a model request" {
     var buf: [512]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
     try writeFailure(&w, "SslCertFileUnusable", null, null, null);
@@ -5120,7 +5120,7 @@ test "answer text out of memory: the server still gets a decline and the trace n
         }
         fn log(_: *anyopaque, _: []const u8, _: []const u8) void {}
     };
-    try r.engine.init(testing.io, testing.allocator, .{ .context = &user, .allow = &Refuse.allow, .log = &Refuse.log }, .{ .client = .{ .info = .{ .name = "fx", .version = "test" } } }, &.{});
+    try r.engine.init(testing.io, testing.allocator, .{ .context = &user, .allow = &Refuse.allow, .log = &Refuse.log }, .{ .client = .{ .info = .{ .name = "junket", .version = "test" } } }, &.{});
     defer r.engine.deinit();
     const Answer = struct {
         fn ask(_: *anyopaque, alloc: Allocator, _: Question) anyerror!?[]u8 {
@@ -5494,7 +5494,7 @@ test "stdio-only MCP startup skips credential store detection and snapshot" {
     try testing.expectEqual(State.idle, got[0].state);
     try testing.expect(r.options.credentials == .detect);
 
-    const fx_dir = try std.Io.Dir.path.join(arena.allocator(), &.{ f.home, ".fx" });
+    const fx_dir = try std.Io.Dir.path.join(arena.allocator(), &.{ f.home, ".junket" });
     try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(testing.io, fx_dir, .{}));
 }
 

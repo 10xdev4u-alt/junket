@@ -338,7 +338,7 @@ const CaptureFailure = enum {
                 .{max_capture_bytes / (1024 * 1024)},
             ),
             .incomplete => "the login shell exited before reporting its state",
-            .out_of_memory => "fx ran out of memory",
+            .out_of_memory => "junket ran out of memory",
             .replay_failed => "the captured state could not be restored",
         };
     }
@@ -1531,7 +1531,7 @@ fn expectReplayLacks(generation: *const Generation, needles: []const []const u8)
 fn expectRealCapture(shell_path: []const u8, file_name: []const u8, contents: []const u8) !void {
     const generation = try captureRealShell(shell_path, &.{.{ .path = file_name, .data = contents }});
     defer generation.destroy();
-    try testing.expectEqualStrings("captured-from-startup", generation.environ.get("FX_TEST_SNAPSHOT_MARKER").?);
+    try testing.expectEqualStrings("captured-from-startup", generation.environ.get("JUNKET_TEST_SNAPSHOT_MARKER").?);
     try testing.expect(std.mem.startsWith(u8, generation.environ.get("PATH").?, "/opt/fx-snapshot-marker/bin:"));
     try testing.expect(generation.environ.get("PWD") == null);
     try testing.expect(generation.defines("fxll"));
@@ -1546,7 +1546,7 @@ test "snapshot capture reads a real zsh login shell" {
         "/bin/zsh",
         ".zshrc",
         "print -r -- 'startup chatter'\n" ++
-            "export FX_TEST_SNAPSHOT_MARKER=captured-from-startup\n" ++
+            "export JUNKET_TEST_SNAPSHOT_MARKER=captured-from-startup\n" ++
             "export PATH=\"/opt/fx-snapshot-marker/bin:$PATH\"\n" ++
             "alias fxll='print -r -- alias-ok'\n" ++
             "fx_snapshot_function() { print -r -- function-ok; }\n" ++
@@ -1559,7 +1559,7 @@ test "snapshot capture reads a real bash login shell" {
         "/bin/bash",
         ".bashrc",
         "echo 'startup chatter'\n" ++
-            "export FX_TEST_SNAPSHOT_MARKER=captured-from-startup\n" ++
+            "export JUNKET_TEST_SNAPSHOT_MARKER=captured-from-startup\n" ++
             "export PATH=\"/opt/fx-snapshot-marker/bin:$PATH\"\n" ++
             "alias fxll='echo alias-ok'\n" ++
             "fx_snapshot_function() { echo function-ok; }\n",
@@ -1574,29 +1574,29 @@ test "snapshot capture keeps zsh underscore helpers and skips completion functio
         .{
             .path = ".zshrc",
             .data = "fpath=(\"$HOME/completions\" $fpath)\n" ++
-                "_fx_wrap_helper() { print -r -- \"FX_WRAPPED_HELPER_OK $*\"; }\n" ++
+                "_fx_wrap_helper() { print -r -- \"JUNKET_WRAPPED_HELPER_OK $*\"; }\n" ++
                 "fxwrapped() { _fx_wrap_helper fxwrapped \"$@\"; }\n" ++
-                "eval '_fx_eval_helper() { print -r -- FX_EVAL_HELPER_OK; }'\n" ++
+                "eval '_fx_eval_helper() { print -r -- JUNKET_EVAL_HELPER_OK; }'\n" ++
                 // compinit registers each completion function this way.
                 "autoload -Uz \"$HOME/completions/_fx_comp_stub\"\n" ++
                 "autoload -Uz _fx_comp_unresolved\n" ++
                 "autoload -Uz +X _fx_comp_loaded\n" ++
-                "prompt_fxtheme_setup() { print -r -- FX_PROMPT_THEME_BODY; }\n" ++
-                "__fx_snapshot_probe() { print -r -- FX_SNAPSHOT_PREFIX_BODY; }\n",
+                "prompt_fxtheme_setup() { print -r -- JUNKET_PROMPT_THEME_BODY; }\n" ++
+                "__fx_snapshot_probe() { print -r -- JUNKET_SNAPSHOT_PREFIX_BODY; }\n",
         },
-        .{ .path = "completions/_fx_comp_stub", .data = "print -r -- FX_COMPLETION_STUB_BODY\n" },
-        .{ .path = "completions/_fx_comp_unresolved", .data = "print -r -- FX_COMPLETION_UNRESOLVED_BODY\n" },
-        .{ .path = "completions/_fx_comp_loaded", .data = "print -r -- FX_COMPLETION_LOADED_BODY\n" },
+        .{ .path = "completions/_fx_comp_stub", .data = "print -r -- JUNKET_COMPLETION_STUB_BODY\n" },
+        .{ .path = "completions/_fx_comp_unresolved", .data = "print -r -- JUNKET_COMPLETION_UNRESOLVED_BODY\n" },
+        .{ .path = "completions/_fx_comp_loaded", .data = "print -r -- JUNKET_COMPLETION_LOADED_BODY\n" },
     });
     defer generation.destroy();
-    try expectReplayHas(generation, &.{ "FX_WRAPPED_HELPER_OK", "FX_EVAL_HELPER_OK" });
+    try expectReplayHas(generation, &.{ "JUNKET_WRAPPED_HELPER_OK", "JUNKET_EVAL_HELPER_OK" });
     try expectReplayLacks(generation, &.{
         "_fx_comp_stub",
         "_fx_comp_unresolved",
         "_fx_comp_loaded",
-        "FX_COMPLETION_LOADED_BODY",
-        "FX_PROMPT_THEME_BODY",
-        "FX_SNAPSHOT_PREFIX_BODY",
+        "JUNKET_COMPLETION_LOADED_BODY",
+        "JUNKET_PROMPT_THEME_BODY",
+        "JUNKET_SNAPSHOT_PREFIX_BODY",
     });
     try testing.expect(generation.defines("_fx_comp_stub"));
 }
@@ -1605,19 +1605,19 @@ test "snapshot capture keeps bash underscore helpers and skips completion-file f
     const generation = try captureRealShell("/bin/bash", &.{
         .{
             .path = ".bashrc",
-            .data = "_fx_wrap_helper() { echo \"FX_WRAPPED_HELPER_OK $*\"; }\n" ++
+            .data = "_fx_wrap_helper() { echo \"JUNKET_WRAPPED_HELPER_OK $*\"; }\n" ++
                 "fxwrapped() { _fx_wrap_helper fxwrapped \"$@\"; }\n" ++
                 // The defining file decides, not a name that mentions completion.
-                "_fx_completion_helper() { echo FX_NAMED_HELPER_OK; }\n" ++
+                "_fx_completion_helper() { echo JUNKET_NAMED_HELPER_OK; }\n" ++
                 ". \"$HOME/bash-completion/fx.bash\"\n" ++
                 // Under extdebug, a failing DEBUG trap skips the next command.
                 "trap false DEBUG\n",
         },
-        .{ .path = "bash-completion/fx.bash", .data = "_fx_complete() { echo FX_COMPLETION_FILE_BODY; }\n" ++
+        .{ .path = "bash-completion/fx.bash", .data = "_fx_complete() { echo JUNKET_COMPLETION_FILE_BODY; }\n" ++
             "complete -F _fx_complete fxwrapped\n" },
     });
     defer generation.destroy();
-    try expectReplayHas(generation, &.{ "FX_WRAPPED_HELPER_OK", "FX_NAMED_HELPER_OK" });
-    try expectReplayLacks(generation, &.{"FX_COMPLETION_FILE_BODY"});
+    try expectReplayHas(generation, &.{ "JUNKET_WRAPPED_HELPER_OK", "JUNKET_NAMED_HELPER_OK" });
+    try expectReplayLacks(generation, &.{"JUNKET_COMPLETION_FILE_BODY"});
     try testing.expect(generation.defines("_fx_complete"));
 }

@@ -106,7 +106,7 @@ pub const Seed = struct {
 
     /// What `/launch` shows an instance would start with besides its
     /// profile, as `launchWith` applies the seed: `--model`, `--provider`,
-    /// or `FX_MODEL` pins the model as `initializePersistence` does, and
+    /// or `JUNKET_MODEL` pins the model as `initializePersistence` does, and
     /// `--effort` wins over the profile's. Borrows the seed's slices.
     pub fn launchDefaults(self: *const Seed) app_profile_runtime.LaunchCompletion.Defaults {
         return .{
@@ -190,9 +190,9 @@ pub const State = struct {
 };
 
 /// How many instances the E2E test hook asks startup to open, or 1. The
-/// hook is `FX_TEST_INSTANCES`, like the other `FX_TEST_*` test overrides.
+/// hook is `JUNKET_TEST_INSTANCES`, like the other `JUNKET_TEST_*` test overrides.
 pub fn testHookCount() usize {
-    const raw = io_mod.getenv("FX_TEST_INSTANCES") orelse return 1;
+    const raw = io_mod.getenv("JUNKET_TEST_INSTANCES") orelse return 1;
     const count = std.fmt.parseUnsigned(usize, std.mem.trim(u8, raw, " \t\r\n"), 10) catch return 1;
     return @max(count, 1);
 }
@@ -202,21 +202,21 @@ pub fn testHookCount() usize {
 fn failureText(err: anyerror) []const u8 {
     return switch (err) {
         error.SessionNotFound => "its saved session is gone",
-        error.SessionBusy => "another fx is using that session; close it there and try again",
-        error.SessionStoreUnavailable, error.SessionPersistenceUnavailable => "fx can't open its saved sessions right now",
-        error.OutOfMemory => "fx ran out of memory",
+        error.SessionBusy => "another junket is using that session; close it there and try again",
+        error.SessionStoreUnavailable, error.SessionPersistenceUnavailable => "junket can't open its saved sessions right now",
+        error.OutOfMemory => "junket ran out of memory",
         error.SystemResources,
         error.ThreadQuotaExceeded,
         error.LockedMemoryLimitExceeded,
         => "the system won't start another thread; close an instance and try again",
-        else => "something unexpected went wrong; run fx with FX_TRACE=1 to log why",
+        else => "something unexpected went wrong; run junket with JUNKET_TRACE=1 to log why",
     };
 }
 
 test "instance failures read as sentences, not error names" {
     try std.testing.expectEqualStrings("its saved session is gone", failureText(error.SessionNotFound));
-    try std.testing.expect(std.mem.find(u8, failureText(error.SessionBusy), "another fx") != null);
-    try std.testing.expect(std.mem.find(u8, failureText(error.Unexpected), "FX_TRACE=1") != null);
+    try std.testing.expect(std.mem.find(u8, failureText(error.SessionBusy), "another junket") != null);
+    try std.testing.expect(std.mem.find(u8, failureText(error.Unexpected), "JUNKET_TRACE=1") != null);
     try std.testing.expect(std.mem.find(u8, failureText(error.ThreadQuotaExceeded), "Thread") == null);
 }
 
@@ -299,7 +299,7 @@ pub fn Runtime(comptime App: type) type {
                 try SessionRuntime.beginInstanceSession(app, agent);
                 SessionRuntime.enableSessionStores(app, agent);
                 // A fresh session starts in its profile's model; `--model`,
-                // `--provider`, or `FX_MODEL` still wins for this run.
+                // `--provider`, or `JUNKET_MODEL` still wins for this run.
                 try SessionRuntime.applyProcessModelOverride(app, agent);
             }
             try AgentsRuntime.nameInstance(app, child, SessionRuntime.activeSessionId(agent));
@@ -507,7 +507,7 @@ pub fn Runtime(comptime App: type) type {
         pub fn launchAndShow(app: *App, profile_name: ?[]const u8) !void {
             const child = launch(app, profile_name) catch |err| {
                 debug_trace.logf("host", "instance launch failed profile={s} err={s}", .{ profile_name orelse "default", @errorName(err) });
-                writeFailure(app, .@"error", "Couldn't start another fx instance", profile_name, err);
+                writeFailure(app, .@"error", "Couldn't start another junket instance", profile_name, err);
                 return;
             };
             try AgentsRuntime.show(app, child);
@@ -526,10 +526,10 @@ pub fn Runtime(comptime App: type) type {
                 _ = launch(app, null) catch |err| {
                     debug_trace.logf("host", "startup instance launch failed index={d} err={s}", .{ app.instances.launched, @errorName(err) });
                     var prefix_buf: [128]u8 = undefined;
-                    const prefix = std.mem.print(&prefix_buf, "Started {d} of {d} fx instances", .{
+                    const prefix = std.mem.print(&prefix_buf, "Started {d} of {d} junket instances", .{
                         AgentsRuntime.openInstanceCount(app),
                         app.instances.startup_count + 1,
-                    }) catch "Couldn't start every fx instance";
+                    }) catch "Couldn't start every junket instance";
                     writeFailure(app, .@"error", prefix, null, err);
                     return;
                 };
@@ -543,7 +543,7 @@ pub fn Runtime(comptime App: type) type {
         /// instance ends the host, as `/exit` does.
         pub fn closeOnScreen(app: *App) !void {
             if (app.agent_on_screen) |child| if (child.agent.role == .subagent) {
-                try app.writeDomainNotice(.{ .topic = "instances", .tone = .neutral, .body = "/close closes an fx instance. This screen is a subagent's." }, true);
+                try app.writeDomainNotice(.{ .topic = "instances", .tone = .neutral, .body = "/close closes an junket instance. This screen is a subagent's." }, true);
                 return;
             };
             if (AgentsRuntime.openInstanceCount(app) <= 1) {

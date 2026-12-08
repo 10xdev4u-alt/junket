@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# fx's team readiness module in src/core/team_readiness decides what fx knows
-# about each Vercel team of an fx login, which row the team list offers, and
+# junket's team readiness module in src/core/team_readiness decides what junket knows
+# about each Vercel team of an junket login, which row the team list offers, and
 # what a pick does. It never acts: its callers carry out its answers. Code
 # outside imports only the front door, team_readiness.zig. The module imports
 # only the standard library and its own files, and its production code,

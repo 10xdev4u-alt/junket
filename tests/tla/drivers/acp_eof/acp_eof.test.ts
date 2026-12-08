@@ -1,10 +1,10 @@
-// Spec-to-code driver for tests/tla/acp_eof/AcpEof.tla (design-a.cfg, `fx acp`:
-// the end of input while a prompt runs closes fx).
+// Spec-to-code driver for tests/tla/acp_eof/AcpEof.tla (design-a.cfg, `junket acp`:
+// the end of input while a prompt runs closes junket).
 //
 // Runs TLC on design-a.cfg with `-dump dot,actionlabels graph`, extracts every
 // reachable close/cancel/outbound transition class from graph.dot, drives the
 // built `zig-out/bin/fx acp` binary along every reachable path using a fake
-// gateway and the FX_TEST_ACP_PERMISSION_* seam, and fails if any model
+// gateway and the JUNKET_TEST_ACP_PERMISSION_* seam, and fails if any model
 // transition class is neither executed nor listed in OUT_OF_REACH.
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -75,7 +75,7 @@ function spawnAcp(cwd: string, env: Record<string, string>): AcpProc {
     exitInfo = { code, signal };
     for (const waiter of exitWaiters.splice(0)) waiter(exitInfo);
     for (const waiter of waiters.splice(0)) {
-      waiter.reject(new Error(`fx acp closed before matching line (code=${code}, signal=${signal})`));
+      waiter.reject(new Error(`junket acp closed before matching line (code=${code}, signal=${signal})`));
     }
   });
 
@@ -115,7 +115,7 @@ function spawnAcp(cwd: string, env: Record<string, string>): AcpProc {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           proc.kill("SIGKILL");
-          reject(new Error(`fx acp did not exit within ${timeoutMs}ms`));
+          reject(new Error(`junket acp did not exit within ${timeoutMs}ms`));
         }, timeoutMs);
         exitWaiters.push((info) => {
           clearTimeout(timer);
@@ -167,10 +167,10 @@ function makeGatewayEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "synthetic-acp-eof-driver",
     VERCEL_OIDC_TOKEN: "",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
     ...extra,
   });
@@ -230,7 +230,7 @@ const SCENARIO_FOR_KEY: Record<string, ScenarioId> = {
 };
 
 const OUT_OF_REACH: Record<string, string> = {
-  // libfx outbound kinds (host_tool, journal) only run in libfx hosts; native `fx acp` rejects libfx methods (`server.zig:1673`)
+  // libfx outbound kinds (host_tool, journal) only run in libfx hosts; native `junket acp` rejects libfx methods (`server.zig:1673`)
   // and are pinned by `callHostTool` (`prompt.zig:923`), `flushJournal` (`prompt.zig:3335`), and `server.zig` unit tests.
   "BeginOutbound|close_reap|decided_to_ask|host_tool|none|->|close_reap|finished_cancelled|none|closed=false|cancel=true": "libfx host_tool only runs under libfx; pinned by callHostTool + server.zig unit tests",
   "BeginOutbound|close_reap|decided_to_ask|journal|none|->|close_reap|finished_cancelled|none|closed=false|cancel=true": "libfx journal only runs under libfx; pinned by flushJournal + server.zig unit tests",
@@ -289,9 +289,9 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-acp-eof-${scenario}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
   const permissionReady = join(root, "permission.ready");
   const reapReady = join(root, "permission-reap.ready");
@@ -335,9 +335,9 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
     scenario === "cancel_decide_to_insert_then_prompt";
   const seamEnv = useSeam
     ? {
-        FX_TEST_ACP_PERMISSION_READY: permissionReady,
-        FX_TEST_ACP_PROMPT_REAP_READY: reapReady,
-        FX_TEST_ACP_PERMISSION_RELEASE: release,
+        JUNKET_TEST_ACP_PERMISSION_READY: permissionReady,
+        JUNKET_TEST_ACP_PROMPT_REAP_READY: reapReady,
+        JUNKET_TEST_ACP_PERMISSION_RELEASE: release,
       }
     : {};
 
@@ -366,7 +366,7 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
       case "eof_decide_to_insert": {
         acp.send({ jsonrpc: "2.0", id: 10, method: "session/prompt", params: { sessionId: sid, prompt: [{ type: "text", text: "ASK_FILE" }] } });
         await waitForFile(permissionReady);
-        // The end of input while the prompt runs closes fx at once: it never
+        // The end of input while the prompt runs closes junket at once: it never
         // reaps the prompt, which holds before it asks.
         acp.endStdin();
         const exited = await acp.waitExit();
@@ -379,7 +379,7 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
       }
       case "cancel_then_eof_decide_to_insert": {
         // A prompt the client cancelled closes at the end of input with its
-        // cancel mark: fx ends at once, the prompt never asks, and no later
+        // cancel mark: junket ends at once, the prompt never asks, and no later
         // start continues it (AcpEof.tla CancelledNeverLeftOpen, D108).
         acp.send({ jsonrpc: "2.0", id: 10, method: "session/prompt", params: { sessionId: sid, prompt: [{ type: "text", text: "ASK_FILE" }] } });
         await waitForFile(permissionReady);
@@ -519,7 +519,7 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
 }
 
 test(
-  "fx acp matches every reachable transition of AcpEof design-a.cfg",
+  "junket acp matches every reachable transition of AcpEof design-a.cfg",
   async () => {
     const graphDir = join(artifacts, "acp-eof-graph");
     const tlcRun = await runTlc(

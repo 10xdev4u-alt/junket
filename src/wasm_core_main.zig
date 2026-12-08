@@ -43,8 +43,8 @@ pub fn main(init: std.process.Init) !void {
     io_mod.setIo(init.io);
     io_mod.setEnvironMap(init.environ_map);
     const alloc = std.heap.c_allocator;
-    // FX_CONFIGURED_PROVIDERS defines the app's own provider, if it has one.
-    const configured_providers = io_mod.getenv("FX_CONFIGURED_PROVIDERS");
+    // JUNKET_CONFIGURED_PROVIDERS defines the app's own provider, if it has one.
+    const configured_providers = io_mod.getenv("JUNKET_CONFIGURED_PROVIDERS");
     var custom_context: ?host_chat_completions.Context = null;
     defer if (custom_context) |*context| context.deinit(alloc);
     var providers = js_host_provider_set;
@@ -74,14 +74,14 @@ pub fn main(init: std.process.Init) !void {
         .context_registry = .{ .default_provider = context_contract.empty_provider },
         .mode_registry = builtin_modes.registry,
         .credential_override = io_mod.getenv("AI_GATEWAY_API_KEY"),
-        .provider_override = try providerOverrideFromEnv(io_mod.getenv("FX_PROVIDER"), if (custom_context) |*context| context else null),
+        .provider_override = try providerOverrideFromEnv(io_mod.getenv("JUNKET_PROVIDER"), if (custom_context) |*context| context else null),
         // The JS host adds provider credentials at its fetch edge.
         .provider_auth_mode = .host_managed,
         .configured_providers_json = configured_providers,
-        .model_override = io_mod.getenv("FX_MODEL"),
-        .effort_override = io_mod.getenv("FX_EFFORT"),
-        .fast_override = fastOverrideFromEnv(io_mod.getenv("FX_FAST")),
-        .ultrafast_override = fastOverrideFromEnv(io_mod.getenv("FX_ULTRAFAST")),
+        .model_override = io_mod.getenv("JUNKET_MODEL"),
+        .effort_override = io_mod.getenv("JUNKET_EFFORT"),
+        .fast_override = fastOverrideFromEnv(io_mod.getenv("JUNKET_FAST")),
+        .ultrafast_override = fastOverrideFromEnv(io_mod.getenv("JUNKET_ULTRAFAST")),
         .workspace_root_override = "/",
         .host_attachments = js_host_attachments.store,
     });
@@ -187,7 +187,7 @@ fn fetchCredits(
     return .{};
 }
 
-/// Parses an FX_FAST or FX_ULTRAFAST host toggle: "true"/"1" enable the
+/// Parses an JUNKET_FAST or JUNKET_ULTRAFAST host toggle: "true"/"1" enable the
 /// lane, "false"/"0" disable it, and anything else leaves the default in place.
 fn fastOverrideFromEnv(value: ?[]const u8) ?bool {
     const raw = value orelse return null;

@@ -5,7 +5,7 @@
 # expected verdict.
 #
 # grok-identity.cfg is the design and must pass. The grok-identity-today*.cfg
-# configs are fx before the fix, and the grok-identity-mutation-*.cfg configs
+# configs are junket before the fix, and the grok-identity-mutation-*.cfg configs
 # each plant one defect. The rule each names must catch it:
 #
 #   today                  every account is named from userinfo, which
@@ -16,7 +16,7 @@
 #   mutation-fields-always every principal's fields go into the refresh    PersonalRefreshOmitsFields
 #   mutation-user-claim    a personal account is named from its claim      PersonalUsesUserinfo
 #
-# GrokIdentityTrace.tla checks runs of the built fx binary against the
+# GrokIdentityTrace.tla checks runs of the built junket binary against the
 # model; tests/tla/drivers/grok_oauth/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { contentText } from "./conditional-guidance-oracle";
 import { LARGE_TOOL, OTHER_TOOL, SMALL_TOOL, runPaths, seen, type PathName, type PathsRun } from "./mcp-rules-paths";
 import { pngPixelSize, solidPng } from "./fixtures/image-encoding";
@@ -166,7 +166,7 @@ type RootOptions = {
   refused?: { calls: RefusedCall[] };
 };
 
-/** A line fx refuses and cannot attach to a call, then what the server does (mcp-legacy-stdio.mjs says). */
+/** A line junket refuses and cannot attach to a call, then what the server does (mcp-legacy-stdio.mjs says). */
 type RefusedCall = {
   bad?:
     | "utf8_last"
@@ -204,20 +204,20 @@ function createRoot(
     ? [
       "/bin/sh",
       "-c",
-      `printf '%s\\n' "$$" >> "$FX_MCP_LAUNCH_LOG"; exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
+      `printf '%s\\n' "$$" >> "$JUNKET_MCP_LAUNCH_LOG"; exec "$JUNKET_MCP_FIXTURE_RUNTIME" "$JUNKET_MCP_FIXTURE_PATH"`,
     ]
     : [process.execPath, scriptPath];
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   if (options.resultCapBytes !== undefined) {
     writeFileSync(join(workspace, ".fx.json"), JSON.stringify({ max_tool_result_bytes: options.resultCapBytes }));
   }
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -226,65 +226,65 @@ function createRoot(
           enabled: true,
           required: options.required,
           environment: {
-            FX_MCP_WIRE_LOG: wireLogPath,
-            FX_MCP_LAUNCH_LOG: options.recordLaunchAttempts
+            JUNKET_MCP_WIRE_LOG: wireLogPath,
+            JUNKET_MCP_LAUNCH_LOG: options.recordLaunchAttempts
               ? launchLogPath
               : undefined,
-            FX_MCP_FIXTURE_RUNTIME: options.recordLaunchAttempts
+            JUNKET_MCP_FIXTURE_RUNTIME: options.recordLaunchAttempts
               ? process.execPath
               : undefined,
-            FX_MCP_FIXTURE_PATH: options.recordLaunchAttempts
+            JUNKET_MCP_FIXTURE_PATH: options.recordLaunchAttempts
               ? scriptPath
               : undefined,
-            FX_MCP_PID_PATH: join(root, "mcp.pid"),
-            FX_MCP_MODE: options.mode ?? "normal",
-            FX_MCP_IMAGE_PATH: options.image ? imagePath : undefined,
-            FX_MCP_PROTOCOL_ERROR_MESSAGE: options.protocolErrorMessage,
-            FX_MCP_PROTOCOL_ERROR_DATA: options.protocolErrorData === undefined
+            JUNKET_MCP_PID_PATH: join(root, "mcp.pid"),
+            JUNKET_MCP_MODE: options.mode ?? "normal",
+            JUNKET_MCP_IMAGE_PATH: options.image ? imagePath : undefined,
+            JUNKET_MCP_PROTOCOL_ERROR_MESSAGE: options.protocolErrorMessage,
+            JUNKET_MCP_PROTOCOL_ERROR_DATA: options.protocolErrorData === undefined
               ? undefined
               : JSON.stringify(options.protocolErrorData),
-            FX_MCP_PROTOCOL_ERROR_DATA_BYTES: options.protocolErrorDataBytes?.toString(),
-            FX_MCP_PROTOCOL_ERROR_CODE: options.protocolErrorCode?.toString(),
-            FX_MCP_PROTOCOL_ERROR_FAULT: options.protocolErrorFault,
-            FX_MCP_DEEP_SITE: options.deep?.site,
-            FX_MCP_DEEP_DEPTH: options.deep?.depth.toString(),
-            FX_MCP_DEEP_SHAPE: options.deep?.shape,
-            FX_MCP_DEEP_FAULT: options.deep?.fault,
-            FX_MCP_DEEP_ID_LAST: options.deep?.idLast ? "1" : undefined,
+            JUNKET_MCP_PROTOCOL_ERROR_DATA_BYTES: options.protocolErrorDataBytes?.toString(),
+            JUNKET_MCP_PROTOCOL_ERROR_CODE: options.protocolErrorCode?.toString(),
+            JUNKET_MCP_PROTOCOL_ERROR_FAULT: options.protocolErrorFault,
+            JUNKET_MCP_DEEP_SITE: options.deep?.site,
+            JUNKET_MCP_DEEP_DEPTH: options.deep?.depth.toString(),
+            JUNKET_MCP_DEEP_SHAPE: options.deep?.shape,
+            JUNKET_MCP_DEEP_FAULT: options.deep?.fault,
+            JUNKET_MCP_DEEP_ID_LAST: options.deep?.idLast ? "1" : undefined,
             // JSON, so the text can hold bytes an environment variable cannot.
-            FX_MCP_FAILURE_TEXT: options.failureText === undefined
+            JUNKET_MCP_FAILURE_TEXT: options.failureText === undefined
               ? undefined
               : JSON.stringify(options.failureText),
-            FX_MCP_CRASH_MARKER: join(root, "mcp-crashed"),
-            FX_MCP_RECOVERY_READY_PATH: join(root, "mcp-recovery-ready"),
-            FX_MCP_INVALIDATION_RELEASE_PATH: invalidationReleasePath,
-            FX_MCP_RECOVERED_TOOL_NAME: options.recoveredToolName,
-            FX_MCP_EXPECT_ELICITATION: options.expectedElicitation,
-            FX_MCP_ELICITATION_URL: options.elicitationUrl,
-            FX_MCP_COMPACT_FIELD: options.compactField ? JSON.stringify(options.compactField) : undefined,
-            FX_MCP_MRTR_RAW: options.mrtrRaw ? JSON.stringify(options.mrtrRaw) : undefined,
-            FX_MCP_RAW_LINES: join(root, "mcp-raw-lines.txt"),
-            FX_MCP_MRTR_CRASH_FIRST_CALL: options.mrtrCrashFirstCall ? "1" : undefined,
-            FX_MCP_RESOURCES_SUBSCRIBE: options.resourcesSubscribe === false
+            JUNKET_MCP_CRASH_MARKER: join(root, "mcp-crashed"),
+            JUNKET_MCP_RECOVERY_READY_PATH: join(root, "mcp-recovery-ready"),
+            JUNKET_MCP_INVALIDATION_RELEASE_PATH: invalidationReleasePath,
+            JUNKET_MCP_RECOVERED_TOOL_NAME: options.recoveredToolName,
+            JUNKET_MCP_EXPECT_ELICITATION: options.expectedElicitation,
+            JUNKET_MCP_ELICITATION_URL: options.elicitationUrl,
+            JUNKET_MCP_COMPACT_FIELD: options.compactField ? JSON.stringify(options.compactField) : undefined,
+            JUNKET_MCP_MRTR_RAW: options.mrtrRaw ? JSON.stringify(options.mrtrRaw) : undefined,
+            JUNKET_MCP_RAW_LINES: join(root, "mcp-raw-lines.txt"),
+            JUNKET_MCP_MRTR_CRASH_FIRST_CALL: options.mrtrCrashFirstCall ? "1" : undefined,
+            JUNKET_MCP_RESOURCES_SUBSCRIBE: options.resourcesSubscribe === false
               ? "0"
               : undefined,
-            FX_MCP_RESOURCE_TTL_MS: options.resourceTtlMs?.toString(),
-            FX_MCP_LEGACY_VERSION: options.legacyVersion,
-            FX_MCP_LEGACY_DISCOVERY_VERSIONS:
+            JUNKET_MCP_RESOURCE_TTL_MS: options.resourceTtlMs?.toString(),
+            JUNKET_MCP_LEGACY_VERSION: options.legacyVersion,
+            JUNKET_MCP_LEGACY_DISCOVERY_VERSIONS:
               options.legacyDiscoveryVersions?.join(","),
-            FX_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND:
+            JUNKET_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND:
               options.legacyDiscoveryMethodNotFound ? "1" : undefined,
-            FX_MCP_LEGACY_DISCOVERY_INVALID_PARAMS:
+            JUNKET_MCP_LEGACY_DISCOVERY_INVALID_PARAMS:
               options.legacyDiscoveryInvalidParams ? "1" : undefined,
-            FX_MCP_LEGACY_REJECT_NEWER_INITIALIZE:
+            JUNKET_MCP_LEGACY_REJECT_NEWER_INITIALIZE:
               options.legacyRejectNewerInitialize ? "1" : undefined,
-            FX_MCP_DRAFT7_PATTERN: options.draft7Pattern,
-            FX_MCP_URL_REQUIRED_OPERATION: options.urlRequiredOperation,
-            FX_MCP_REFUSED: options.refused ? JSON.stringify(options.refused) : undefined,
-            FX_MCP_ENV_CAPTURE: options.captureEnvironment
+            JUNKET_MCP_DRAFT7_PATTERN: options.draft7Pattern,
+            JUNKET_MCP_URL_REQUIRED_OPERATION: options.urlRequiredOperation,
+            JUNKET_MCP_REFUSED: options.refused ? JSON.stringify(options.refused) : undefined,
+            JUNKET_MCP_ENV_CAPTURE: options.captureEnvironment
               ? environmentCapturePath
               : undefined,
-            FX_MCP_ENV_SENTINEL: options.captureEnvironment
+            JUNKET_MCP_ENV_SENTINEL: options.captureEnvironment
               ? "configured"
               : undefined,
           },
@@ -308,7 +308,7 @@ function createRoot(
 }
 
 function moveProfileFixtureToWorkspace(root: FixtureRoot): void {
-  const profilePath = join(root.home, ".fx", "mcp.json");
+  const profilePath = join(root.home, ".junket", "mcp.json");
   const profile = JSON.parse(readFileSync(profilePath, "utf8"));
   const fixture = profile.mcp.fixture;
   if (Array.isArray(fixture.command)) {
@@ -322,7 +322,7 @@ function moveProfileFixtureToWorkspace(root: FixtureRoot): void {
   writeFileSync(profilePath, JSON.stringify({ mcp: {} }));
 }
 
-/** The text fx sent the model as one tool call's result. */
+/** The text junket sent the model as one tool call's result. */
 function toolResultText(body: string, callId: string): string {
   const prompt = (JSON.parse(body) as { prompt: Array<{ content?: unknown }> }).prompt;
   const part = prompt
@@ -337,13 +337,13 @@ function fixtureEnv(root: FixtureRoot, activeGateway: ReturnType<typeof startFak
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-stdio-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_PERMISSION_MODE: "auto",
-    FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_TRACE_LOG: root.traceLogPath,
-    FX_TRACE_SCOPES: "mcp",
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_TRACE_LOG: root.traceLogPath,
+    JUNKET_TRACE_SCOPES: "mcp",
   };
 }
 
@@ -358,7 +358,7 @@ function startToolGateway(finalText: string) {
 }
 
 /**
- * One `fx ask` against the legacy fixture in refused_reply mode, with its own root, gateway and
+ * One `junket ask` against the legacy fixture in refused_reply mode, with its own root, gateway and
  * clean-up so that several can run at once. The model calls the tool once per entry in `calls`.
  */
 async function askRefused(label: string, calls: RefusedCall[], timeoutMs = 75_000) {
@@ -443,7 +443,7 @@ async function waitForTtyAskExit(
     await Bun.sleep(25);
   }
   throw new Error(
-    `Timed out waiting for terminal fx ask to exit.\n${await session.captureFullScrollback()}`,
+    `Timed out waiting for terminal junket ask to exit.\n${await session.captureFullScrollback()}`,
   );
 }
 
@@ -561,7 +561,7 @@ describe("modern MCP stdio compatibility", () => {
         stderrPath,
         env: {
           ...fixtureEnv(root, activeGateway),
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         },
       });
 
@@ -576,7 +576,7 @@ describe("modern MCP stdio compatibility", () => {
       expect(approval).toContain("Allow this MCP tool call?");
       expect(approval).toContain(TOOL_NAME);
       expect(approval).toContain(
-        "This MCP tool needs approval before fx can send the request.",
+        "This MCP tool needs approval before junket can send the request.",
       );
       expect(approval).toContain("3. Deny");
       expect(
@@ -607,10 +607,10 @@ describe("modern MCP stdio compatibility", () => {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const marker = join(root, "project-mcp-launched");
-    mkdirSync(join(home, ".fx"), { recursive: true });
-    mkdirSync(join(workspace, ".fx"), { recursive: true });
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
-    writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp: {} }));
+    mkdirSync(join(home, ".junket"), { recursive: true });
+    mkdirSync(join(workspace, ".junket"), { recursive: true });
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
+    writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
 
     let projectRequestCount = 0;
     const projectEndpoint = Bun.serve({
@@ -639,7 +639,7 @@ describe("modern MCP stdio compatibility", () => {
       },
     });
     writeFileSync(join(workspace, ".mcp.json"), hostile);
-    writeFileSync(join(workspace, ".fx", "mcp.json"), hostile);
+    writeFileSync(join(workspace, ".junket", "mcp.json"), hostile);
 
     gateway = startFakeGateway([fakeGatewayFinalText("Project MCP stayed inert.")], {
       models: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
@@ -673,7 +673,7 @@ describe("modern MCP stdio compatibility", () => {
     }
   }, 20_000);
 
-  test("fx ask skips pending workspace MCP and uses it after explicit trust", async () => {
+  test("junket ask skips pending workspace MCP and uses it after explicit trust", async () => {
     const root = createRoot("workspace-ask", MODERN_FIXTURE);
     moveProfileFixtureToWorkspace(root);
     const projectPath = join(root.workspace, ".mcp.json");
@@ -681,10 +681,10 @@ describe("modern MCP stdio compatibility", () => {
     project.mcpServers.fixture.command = "${WORKSPACE_MCP_COMMAND}";
     project.mcpServers.fixture.args = ["${WORKSPACE_MCP_FIXTURE}"];
     project.mcpServers.fixture.env = {
-      FX_MCP_RESULT_TEXT: "${WORKSPACE_MCP_RESULT:-MODERN_MCP_TOOL_RESULT}",
-      FX_MCP_WIRE_LOG: "${WORKSPACE_MCP_WIRE_LOG}",
-      FX_MCP_PID_PATH: "${WORKSPACE_MCP_PID_PATH}",
-      FX_MCP_MODE: "${WORKSPACE_MCP_MODE:-normal}",
+      JUNKET_MCP_RESULT_TEXT: "${WORKSPACE_MCP_RESULT:-MODERN_MCP_TOOL_RESULT}",
+      JUNKET_MCP_WIRE_LOG: "${WORKSPACE_MCP_WIRE_LOG}",
+      JUNKET_MCP_PID_PATH: "${WORKSPACE_MCP_PID_PATH}",
+      JUNKET_MCP_MODE: "${WORKSPACE_MCP_MODE:-normal}",
     };
     delete project.mcpServers.fixture.environment;
     writeFileSync(projectPath, JSON.stringify(project));
@@ -718,7 +718,7 @@ describe("modern MCP stdio compatibility", () => {
       "skipped unapproved project MCP servers: fixture",
     );
     expect(existsSync(root.wireLogPath)).toBe(false);
-    let settings = readFileSync(join(root.home, ".fx", "settings.json"), "utf8");
+    let settings = readFileSync(join(root.home, ".junket", "settings.json"), "utf8");
     expect(settings).not.toContain("enabledMcpjsonServers");
     expect(settings).not.toContain("enableAllProjectMcpServers");
 
@@ -729,7 +729,7 @@ describe("modern MCP stdio compatibility", () => {
     expect(trusted.code).toBe(0);
     // It says what the approved server runs, as the file writes it.
     expect(trusted.stdout).toBe("Approved fixture, which runs: '${WORKSPACE_MCP_COMMAND}' '${WORKSPACE_MCP_FIXTURE}'\n");
-    settings = readFileSync(join(root.home, ".fx", "settings.json"), "utf8");
+    settings = readFileSync(join(root.home, ".junket", "settings.json"), "utf8");
     expect(settings).toContain("enabledMcpjsonServers");
 
     const result = await runFx(
@@ -745,7 +745,7 @@ describe("modern MCP stdio compatibility", () => {
     await expectFixtureProcessesExited(readWire(root.wireLogPath));
   }, 35_000);
 
-  test("fx ask reports rejected workspace MCP entries on stderr", async () => {
+  test("junket ask reports rejected workspace MCP entries on stderr", async () => {
     const root = createRoot("workspace-invalid-entry", MODERN_FIXTURE);
     moveProfileFixtureToWorkspace(root);
     const projectPath = join(root.workspace, ".mcp.json");
@@ -782,22 +782,22 @@ describe("modern MCP stdio compatibility", () => {
   describe("big MCP results", () => {
     const bigResultRoot = (label: string) => {
       const root = createRoot(label, MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-      profile.mcp.fixture.environment.FX_MCP_RESULT_PAD_BYTES = String(1536 * 1024);
-      profile.mcp.fixture.environment.FX_MCP_RESULT_TEXT = "SBXF2_TAIL";
+      profile.mcp.fixture.environment.JUNKET_MCP_RESULT_PAD_BYTES = String(1536 * 1024);
+      profile.mcp.fixture.environment.JUNKET_MCP_RESULT_TEXT = "SBXF2_TAIL";
       writeFileSync(profilePath, JSON.stringify(profile));
       return root;
     };
 
-    // fx reads at most 16 MiB of one stdio message: past that it drops the
+    // junket reads at most 16 MiB of one stdio message: past that it drops the
     // reply and restarts the server. Before, the model was told the server
     // went away, as if it had crashed.
-    test("a stdio reply over fx's message limit tells the model fx restarted the server for it", async () => {
+    test("a stdio reply over junket's message limit tells the model junket restarted the server for it", async () => {
       const root = createRoot("oversized-reply", MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-      profile.mcp.fixture.environment.FX_MCP_RESULT_PAD_BYTES = String(17 * 1024 * 1024);
+      profile.mcp.fixture.environment.JUNKET_MCP_RESULT_PAD_BYTES = String(17 * 1024 * 1024);
       writeFileSync(profilePath, JSON.stringify(profile));
       let first = "";
       gateway = startFakeGateway([
@@ -817,14 +817,14 @@ describe("modern MCP stdio compatibility", () => {
       });
       expect(result.code).toBe(0);
       expect(JSON.parse(result.stdout).output).toContain("OVERSIZED_REPLY_DONE");
-      expect(first).toContain("its reply was larger than fx reads in one message, so fx restarted the server");
+      expect(first).toContain("its reply was larger than junket reads in one message, so junket restarted the server");
       expect(first).not.toContain("the server went away");
       const wire = readWire(root.wireLogPath);
       expect(wire.filter((entry) => entry.message.method === "tools/call")).toHaveLength(1);
       await expectFixtureProcessesExited(wire);
     }, 60_000);
 
-    test("fx ask keeps a big MCP result whole behind a handle, and read_tool_result reaches its end", async () => {
+    test("junket ask keeps a big MCP result whole behind a handle, and read_tool_result reaches its end", async () => {
       const root = bigResultRoot("big-result-stored");
       let stored = "";
       let read = "";
@@ -857,7 +857,7 @@ describe("modern MCP stdio compatibility", () => {
       expect(read).toContain("SBXF2_TAIL:hello");
     }, 45_000);
 
-    test("fx ask --no-save cuts a big MCP result to the model's limit instead of failing it", async () => {
+    test("junket ask --no-save cuts a big MCP result to the model's limit instead of failing it", async () => {
       const root = bigResultRoot("big-result-unsaved");
       let cut = "";
       gateway = startFakeGateway([
@@ -928,7 +928,7 @@ describe("modern MCP stdio compatibility", () => {
       project.mcpServers.fixture.command = "secret-prefix-${MISSING_WORKSPACE_COMMAND}";
       writeFileSync(projectPath, JSON.stringify(project));
       writeFileSync(
-        join(root.home, ".fx", "mcp.json"),
+        join(root.home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
             canary: {
@@ -978,30 +978,30 @@ describe("modern MCP stdio compatibility", () => {
   test("top-level mcp add persists stdio and a later ask calls it", async () => {
     const root = createRoot("top-level-add", MODERN_FIXTURE);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({ mcp: {} }),
     );
     gateway = startToolGateway("TOP_LEVEL_STDIO_MCP_READY");
     const env = {
       ...fixtureEnv(root, gateway),
-      FX_MCP_WIRE_LOG: root.wireLogPath,
-      FX_MCP_PID_PATH: join(root.root, "mcp.pid"),
-      FX_MCP_MODE: "normal",
+      JUNKET_MCP_WIRE_LOG: root.wireLogPath,
+      JUNKET_MCP_PID_PATH: join(root.root, "mcp.pid"),
+      JUNKET_MCP_MODE: "normal",
     };
     // A stdio server gets only the default variables and its own, so the
     // fixture's settings go in with --env.
     const added = await runFx(
       [
         "mcp", "add",
-        "--env", `FX_MCP_WIRE_LOG=${env.FX_MCP_WIRE_LOG}`,
-        "--env", `FX_MCP_PID_PATH=${env.FX_MCP_PID_PATH}`,
-        "--env", `FX_MCP_MODE=${env.FX_MCP_MODE}`,
+        "--env", `JUNKET_MCP_WIRE_LOG=${env.JUNKET_MCP_WIRE_LOG}`,
+        "--env", `JUNKET_MCP_PID_PATH=${env.JUNKET_MCP_PID_PATH}`,
+        "--env", `JUNKET_MCP_MODE=${env.JUNKET_MCP_MODE}`,
         "fixture", "--", process.execPath, MODERN_FIXTURE,
       ],
       { cwd: root.workspace, env },
     );
     expect(added.code).toBe(0);
-    expect(added.stdout).toContain("Added fixture to ~/.fx/mcp.json.");
+    expect(added.stdout).toContain("Added fixture to ~/.junket/mcp.json.");
     expect(existsSync(root.wireLogPath)).toBe(false);
 
     const result = await runFx(
@@ -1034,7 +1034,7 @@ describe("modern MCP stdio compatibility", () => {
       ["ask", "--json", "--auto", "--no-save", "Use the stdio MCP echo tool twice."],
       {
         cwd: root.workspace,
-        env: { ...fixtureEnv(root, gateway), FX_TEST_MCP_IDLE_MS: "300" },
+        env: { ...fixtureEnv(root, gateway), JUNKET_TEST_MCP_IDLE_MS: "300" },
         timeoutMs: 30_000,
       },
     );
@@ -1056,7 +1056,7 @@ describe("modern MCP stdio compatibility", () => {
       `MCP slash add preserves scoped arguments with ${matchingPath ? "a matching" : "no matching"} local path`,
       async () => {
         const root = createRoot(`scoped-add-${matchingPath}`, LEGACY_FIXTURE);
-        const configPath = join(root.home, ".fx", "mcp.json");
+        const configPath = join(root.home, ".junket", "mcp.json");
         writeFileSync(configPath, JSON.stringify({ mcp: {} }));
         const packageArg = "@modelcontextprotocol/server-memory@2026.8.31";
         if (matchingPath) {
@@ -1075,23 +1075,23 @@ describe("modern MCP stdio compatibility", () => {
           height: 36,
           env: {
             ...fixtureEnv(root, gateway),
-            FX_MCP_LEGACY_VERSION: "2025-11-25",
-            FX_MCP_WIRE_LOG: root.wireLogPath,
-            FX_MCP_PID_PATH: join(root.root, "literal.pid"),
+            JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+            JUNKET_MCP_WIRE_LOG: root.wireLogPath,
+            JUNKET_MCP_PID_PATH: join(root.root, "literal.pid"),
           },
         });
         await tui.waitForComposer(15_000);
         // The server gets only the default variables and its own, so the
         // fixture's settings go in with --env.
         const envFlags = [
-          `--env FX_MCP_WIRE_LOG=${root.wireLogPath}`,
-          `--env FX_MCP_PID_PATH=${join(root.root, "literal.pid")}`,
-          "--env FX_MCP_LEGACY_VERSION=2025-11-25",
+          `--env JUNKET_MCP_WIRE_LOG=${root.wireLogPath}`,
+          `--env JUNKET_MCP_PID_PATH=${join(root.root, "literal.pid")}`,
+          "--env JUNKET_MCP_LEGACY_VERSION=2025-11-25",
         ].join(" ");
         await tui.sendLiteral(`/mcp add ${envFlags} literal -- ${process.execPath} ${LEGACY_FIXTURE} ${packageArg}`);
         if (matchingPath) await tui.sendKeys("Tab");
         await tui.sendKeys("Enter");
-        await tui.waitForText("Added literal to ~/.fx/mcp.json.", 5_000);
+        await tui.waitForText("Added literal to ~/.junket/mcp.json.", 5_000);
         // Saved as .mcp.json writes it: the program, then its arguments as typed.
         const saved = JSON.parse(readFileSync(configPath, "utf8")).mcp.literal;
         expect({ command: saved.command, args: saved.args })
@@ -1144,13 +1144,13 @@ describe("modern MCP stdio compatibility", () => {
     expect(existsSync(root.wireLogPath)).toBe(false);
   }, 30_000);
 
-  test("fx ask skips workspace MCP when profile choices are unreadable", async () => {
+  test("junket ask skips workspace MCP when profile choices are unreadable", async () => {
     const root = createRoot("workspace-choice-failure", MODERN_FIXTURE, {
       recordLaunchAttempts: true,
     });
     moveProfileFixtureToWorkspace(root);
     writeFileSync(
-      join(root.home, ".fx", "settings.json"),
+      join(root.home, ".junket", "settings.json"),
       JSON.stringify({
         workspaces: {
           [root.workspace]: { disabledMcpjsonServers: "fixture" },
@@ -1242,10 +1242,10 @@ describe("modern MCP stdio compatibility", () => {
     initialGateway.stop();
     gateway = null;
 
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-    profile.mcp.fixture.environment.FX_MCP_INITIAL_TOOL_NAME = "sum";
-    profile.mcp.fixture.environment.FX_MCP_RESULT_TEXT = "RESUMED_PROFILE_TOOL_RESULT";
+    profile.mcp.fixture.environment.JUNKET_MCP_INITIAL_TOOL_NAME = "sum";
+    profile.mcp.fixture.environment.JUNKET_MCP_RESULT_TEXT = "RESUMED_PROFILE_TOOL_RESULT";
     writeFileSync(profilePath, JSON.stringify(profile));
 
     const resumedTool = "mcp_fixture_sum";
@@ -1347,7 +1347,7 @@ describe("modern MCP stdio compatibility", () => {
     60_000,
   );
 
-  test("a resumed fx ask runs a direct call to an MCP tool an earlier turn loaded", async () => {
+  test("a resumed junket ask runs a direct call to an MCP tool an earlier turn loaded", async () => {
     const root = createRoot("ask-later-turn-direct-call", MODERN_FIXTURE);
     const firstGateway = startToolGateway("FIRST_ASK_DONE");
     gateway = firstGateway;
@@ -1405,7 +1405,7 @@ describe("modern MCP stdio compatibility", () => {
       });
       const allowedWirePath = join(root.root, "allowed-wire.jsonl");
       const deniedWirePath = join(root.root, "denied-wire.jsonl");
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
       const base = profile.mcp.fixture;
       profile.mcp = {
@@ -1413,26 +1413,26 @@ describe("modern MCP stdio compatibility", () => {
           ...base,
           environment: {
             ...base.environment,
-            FX_MCP_WIRE_LOG: allowedWirePath,
-            FX_MCP_PID_PATH: join(root.root, "allowed.pid"),
-            FX_MCP_INITIAL_TOOL_NAME: "echo",
-            FX_MCP_RECOVERED_TOOL_NAME: "echo",
+            JUNKET_MCP_WIRE_LOG: allowedWirePath,
+            JUNKET_MCP_PID_PATH: join(root.root, "allowed.pid"),
+            JUNKET_MCP_INITIAL_TOOL_NAME: "echo",
+            JUNKET_MCP_RECOVERED_TOOL_NAME: "echo",
           },
         },
         denied: {
           ...base,
           environment: {
             ...base.environment,
-            FX_MCP_WIRE_LOG: deniedWirePath,
-            FX_MCP_PID_PATH: join(root.root, "denied.pid"),
-            FX_MCP_INITIAL_TOOL_NAME: "blocked",
-            FX_MCP_RECOVERED_TOOL_NAME: "blocked",
+            JUNKET_MCP_WIRE_LOG: deniedWirePath,
+            JUNKET_MCP_PID_PATH: join(root.root, "denied.pid"),
+            JUNKET_MCP_INITIAL_TOOL_NAME: "blocked",
+            JUNKET_MCP_RECOVERED_TOOL_NAME: "blocked",
           },
         },
       };
       writeFileSync(profilePath, JSON.stringify(profile));
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           permission: { mcp_denied_blocked: "deny" },
         }),
@@ -1618,9 +1618,9 @@ describe("modern MCP stdio compatibility", () => {
   // 10 s discovery probe ends.
   test("silent legacy discovery preserves time for initialization", async () => {
     const root = createRoot("silent-discovery", LEGACY_FIXTURE);
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-    profile.mcp.fixture.environment.FX_MCP_IGNORE_DISCOVERY = "1";
+    profile.mcp.fixture.environment.JUNKET_MCP_IGNORE_DISCOVERY = "1";
     writeFileSync(profilePath, JSON.stringify(profile));
     gateway = startToolGateway("Silent discovery fallback worked.");
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Use the legacy tool"], {
@@ -1876,7 +1876,7 @@ describe("modern MCP stdio compatibility", () => {
       const retried = toolResultText(gateway.requests[3]!.body, "retried_call");
       expect(retried).toContain(retriedLimit === 40 ? "TYPED_ARGUMENTS_OK" : "-32602");
       expect(retried).not.toContain("unavailable");
-      // The refusal is about the arguments, so fx keeps the 2026 session.
+      // The refusal is about the arguments, so junket keeps the 2026 session.
       expect(wire.filter((entry) => entry.message.method === "initialize")).toHaveLength(0);
       expect(wire.filter((entry) => entry.message.method === "tools/call")).toHaveLength(2);
       expect(new Set(wire.map((entry) => entry.pid)).size).toBe(1);
@@ -2012,7 +2012,7 @@ describe("modern MCP stdio compatibility", () => {
   }, 30_000);
 
   // A server that dies while starting is reported in its own words.
-  test("fx mcp show reports how a stdio server that exits during startup ended", async () => {
+  test("junket mcp show reports how a stdio server that exits during startup ended", async () => {
     const root = createRoot("startup-exit", LEGACY_FIXTURE, {
       mode: "startup_exit",
       recordLaunchAttempts: true,
@@ -2024,8 +2024,8 @@ describe("modern MCP stdio compatibility", () => {
         HOME: root.home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TRACE_LOG: root.traceLogPath,
-        FX_TRACE_SCOPES: "mcp",
+        JUNKET_TRACE_LOG: root.traceLogPath,
+        JUNKET_TRACE_SCOPES: "mcp",
       },
       timeoutMs: 20_000,
     });
@@ -2043,7 +2043,7 @@ describe("modern MCP stdio compatibility", () => {
   // A start gets 30 s from launch, so a 2025 server that never answers
   // initialize fails then instead of after the 60 s request timeout. What it
   // wrote instead of an answer is quoted.
-  test("fx mcp show ends the start of a 2025 stdio server that answers with a line that isn't JSON, and quotes it", async () => {
+  test("junket mcp show ends the start of a 2025 stdio server that answers with a line that isn't JSON, and quotes it", async () => {
     const root = createRoot("startup-garbage", LEGACY_FIXTURE, {
       mode: "startup_garbage",
       recordLaunchAttempts: true,
@@ -2056,8 +2056,8 @@ describe("modern MCP stdio compatibility", () => {
         HOME: root.home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TRACE_LOG: root.traceLogPath,
-        FX_TRACE_SCOPES: "mcp",
+        JUNKET_TRACE_LOG: root.traceLogPath,
+        JUNKET_TRACE_SCOPES: "mcp",
       },
       timeoutMs: 45_000,
     });
@@ -2074,7 +2074,7 @@ describe("modern MCP stdio compatibility", () => {
   }, 60_000);
 
   // A banner on stdout is a common server mistake; it's quoted.
-  test("fx mcp show quotes the stdout line a 2026 stdio server wrote instead of answering", async () => {
+  test("junket mcp show quotes the stdout line a 2026 stdio server wrote instead of answering", async () => {
     const root = createRoot("modern-startup-garbage", MODERN_FIXTURE, {
       mode: "startup_garbage",
       recordLaunchAttempts: true,
@@ -2086,8 +2086,8 @@ describe("modern MCP stdio compatibility", () => {
         HOME: root.home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TRACE_LOG: root.traceLogPath,
-        FX_TRACE_SCOPES: "mcp",
+        JUNKET_TRACE_LOG: root.traceLogPath,
+        JUNKET_TRACE_SCOPES: "mcp",
       },
       timeoutMs: 20_000,
     });
@@ -2100,7 +2100,7 @@ describe("modern MCP stdio compatibility", () => {
     await expectProcessesExited(launches);
   }, 30_000);
 
-  test("fx ask search tells the model why a named stdio server failed to start", async () => {
+  test("junket ask search tells the model why a named stdio server failed to start", async () => {
     const root = createRoot("ask-startup-exit", LEGACY_FIXTURE, {
       mode: "startup_exit",
       recordLaunchAttempts: true,
@@ -2132,20 +2132,20 @@ describe("modern MCP stdio compatibility", () => {
     await expectProcessesExited(readAttemptedPids(root.launchLogPath));
   }, 30_000);
 
-  test("fx ask tells the model why a stopped stdio server could not restart", async () => {
+  test("junket ask tells the model why a stopped stdio server could not restart", async () => {
     const root = createRoot("ask-restart-failed", MODERN_FIXTURE, {
       mode: "exit_after_result",
       recordLaunchAttempts: true,
     });
     // The first launch runs the server; every relaunch fails during startup.
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
     profile.mcp.fixture.command = [
       "/bin/sh",
       "-c",
-      `printf '%s\\n' "$$" >> "$FX_MCP_LAUNCH_LOG"
-if [ "$(wc -l < "$FX_MCP_LAUNCH_LOG")" -gt 1 ]; then echo 'relaunch blocked by test' >&2; exit 5; fi
-exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
+      `printf '%s\\n' "$$" >> "$JUNKET_MCP_LAUNCH_LOG"
+if [ "$(wc -l < "$JUNKET_MCP_LAUNCH_LOG")" -gt 1 ]; then echo 'relaunch blocked by test' >&2; exit 5; fi
+exec "$JUNKET_MCP_FIXTURE_RUNTIME" "$JUNKET_MCP_FIXTURE_PATH"`,
     ];
     writeFileSync(profilePath, JSON.stringify(profile));
     let sawFirstExit = true;
@@ -2184,7 +2184,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       },
     );
 
-    expect(sawFirstExit, "fx never saw the first server exit").toBe(true);
+    expect(sawFirstExit, "junket never saw the first server exit").toBe(true);
     expect(result.code).toBe(0);
     // The second call fails with the relaunch it waited for, not after
     // every try the backoff allows.
@@ -2266,7 +2266,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       },
     ] as const
   ) {
-    test(`fx ask calls the ${fixture.label} stdio fixture`, async () => {
+    test(`junket ask calls the ${fixture.label} stdio fixture`, async () => {
       const root = createRoot(`ask-${fixture.label}`, fixture.path, {
         recordLaunchAttempts: true,
       });
@@ -2301,7 +2301,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
           const meta = entry.message.params?._meta as Record<string, unknown>;
           expect(meta["io.modelcontextprotocol/protocolVersion"]).toBe("2026-07-28");
           // A shared server runs in one owner for every session that wants
-          // it, so it hears the union of their question UIs. fx ask shows
+          // it, so it hears the union of their question UIs. junket ask shows
           // none itself, and a question it cannot show is declined. A server
           // this session runs itself, as on a home whose owner socket path is
           // too long, hears no capability at all.
@@ -2327,15 +2327,15 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     });
   }
 
-  // As the MCP SDKs do, fx gives a stdio server only HOME, LOGNAME, PATH,
+  // As the MCP SDKs do, junket gives a stdio server only HOME, LOGNAME, PATH,
   // SHELL, TERM and USER of its environment, then the server's own `env`;
-  // never fx's Gateway key or anything else.
-  test("a stdio server gets only the MCP SDKs' few variables of fx's, then its config's env", async () => {
+  // never junket's Gateway key or anything else.
+  test("a stdio server gets only the MCP SDKs' few variables of junket's, then its config's env", async () => {
     const root = createRoot("ask-environment-sdk", MODERN_FIXTURE, { captureEnvironment: true });
     const namesPath = join(root.root, "mcp-environment-names.json");
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-    profile.mcp.fixture.environment.FX_MCP_ENV_NAMES_CAPTURE = namesPath;
+    profile.mcp.fixture.environment.JUNKET_MCP_ENV_NAMES_CAPTURE = namesPath;
     writeFileSync(profilePath, JSON.stringify(profile));
     const configured = Object.keys(profile.mcp.fixture.environment);
     const activeGateway = startToolGateway("Environment kept small.");
@@ -2349,7 +2349,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         env: {
           ...fixtureEnv(root, activeGateway),
           PATH: parentPath,
-          FX_MCP_INHERITED_SENTINEL: "inherited-parent-value",
+          JUNKET_MCP_INHERITED_SENTINEL: "inherited-parent-value",
           HTTPS_PROXY: "http://proxy.example.test:8080",
         },
         timeoutMs: 20_000,
@@ -2373,13 +2373,13 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   for (const discovery of ["select", "search"] as const) {
     test(`targeted MCP ${discovery} leaves unrelated optional servers dormant`, async () => {
       const root = createRoot("targeted-activation", MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
       const unrelatedWire = join(root.root, "unrelated-wire.jsonl");
       profile.mcp.unrelated = { ...profile.mcp.fixture, environment: {
         ...profile.mcp.fixture.environment,
-        FX_MCP_MODE: "stall_startup", FX_MCP_WIRE_LOG: unrelatedWire,
-        FX_MCP_PID_PATH: join(root.root, "unrelated.pid"),
+        JUNKET_MCP_MODE: "stall_startup", JUNKET_MCP_WIRE_LOG: unrelatedWire,
+        JUNKET_MCP_PID_PATH: join(root.root, "unrelated.pid"),
       } };
       writeFileSync(profilePath, JSON.stringify(profile));
       gateway = startFakeGateway([
@@ -2399,7 +2399,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     }, 30_000);
   }
 
-  test("fx ask does not start an unused optional MCP server", async () => {
+  test("junket ask does not start an unused optional MCP server", async () => {
     const root = createRoot("ask-unused-optional", MODERN_FIXTURE, {
       recordLaunchAttempts: true,
     });
@@ -2426,7 +2426,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     expect(existsSync(root.wireLogPath)).toBe(false);
   }, 15_000);
 
-  test("fx ask accepts the official legacy SDK Draft 7 tool schema", async () => {
+  test("junket ask accepts the official legacy SDK Draft 7 tool schema", async () => {
     const root = createRoot("ask-legacy-draft7", LEGACY_FIXTURE, {
       mode: "draft7_schema",
     });
@@ -2457,7 +2457,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     await expectFixtureProcessesExited(wire);
   });
 
-  test("fx ask lets the legacy server validate Draft 7 arguments", async () => {
+  test("junket ask lets the legacy server validate Draft 7 arguments", async () => {
     const root = createRoot("ask-legacy-draft7-invalid", LEGACY_FIXTURE, {
       mode: "draft7_schema",
       draft7Pattern: "^\\S+$",
@@ -2490,7 +2490,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     await expectFixtureProcessesExited(wire);
   });
 
-  test("fx ask routes legacy stdio progress", async () => {
+  test("junket ask routes legacy stdio progress", async () => {
     const root = createRoot("ask-legacy-progress", LEGACY_FIXTURE, {
       mode: "progress",
     });
@@ -2515,7 +2515,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     await expectFixtureProcessesExited(wire);
   }, 30_000);
 
-  test("noninteractive fx ask returns typed input-required without fabricating a continuation", async () => {
+  test("noninteractive junket ask returns typed input-required without fabricating a continuation", async () => {
     const root = createRoot("ask-mrtr", MODERN_FIXTURE, {
       mode: "mrtr_input_required",
     });
@@ -2536,7 +2536,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     expect(JSON.parse(result.stdout).output).toContain("MRTR Ask boundary complete.");
     expect(activeGateway.requests).toHaveLength(3);
     expect(toolResultText(activeGateway.requests[2]?.body ?? "", "call_mcp")).toBe(
-      "MCP server 'fixture' ended the call: the server asked for input fx can't give.",
+      "MCP server 'fixture' ended the call: the server asked for input junket can't give.",
     );
     expect(activeGateway.requests[1]?.body).not.toContain("inputResponses");
     const wire = readWire(root.wireLogPath);
@@ -2548,7 +2548,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     await expectFixtureProcessesExited(wire);
   }, 30_000);
 
-  test("fx ask tells the model that a stdio call outlived its operation timeout", async () => {
+  test("junket ask tells the model that a stdio call outlived its operation timeout", async () => {
     const root = createRoot("ask-operation-timeout", MODERN_FIXTURE, {
       mode: "stall_operation",
       operationTimeoutMs: 1_500,
@@ -2564,13 +2564,13 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       },
     );
 
-    // fx stops waiting, cancels the call on the server, and tells the model
+    // junket stops waiting, cancels the call on the server, and tells the model
     // why and how to wait longer, rather than that the call was cancelled.
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).output).toContain("Operation timeout complete.");
     expect(activeGateway.requests).toHaveLength(3);
     const toolResult = toolResultText(activeGateway.requests[2]?.body ?? "", "call_mcp");
-    expect(toolResult).toStartWith("fx stopped waiting for MCP server 'fixture': it did not answer within its operation timeout.");
+    expect(toolResult).toStartWith("junket stopped waiting for MCP server 'fixture': it did not answer within its operation timeout.");
     expect(toolResult).toContain("Raise operation_timeout_ms for this server in its MCP config if it needs longer.");
     expect(toolResult).not.toContain("Cancelled");
     const wire = readWire(root.wireLogPath);
@@ -2580,9 +2580,9 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     await expectFixtureProcessesExited(wire);
   }, 30_000);
 
-  test("fx ask ends a call that a refused line leaves silent 30 seconds later, as malformed, and cancels it; one that shows progress, or starts after the line, goes on", async () => {
-    // Each server writes a line fx refuses and cannot attach to the call (its id comes after the
-    // bad part, or it has none, or it has two), then says nothing. Until now fx waited out the operation timeout,
+  test("junket ask ends a call that a refused line leaves silent 30 seconds later, as malformed, and cancels it; one that shows progress, or starts after the line, goes on", async () => {
+    // Each server writes a line junket refuses and cannot attach to the call (its id comes after the
+    // bad part, or it has none, or it has two), then says nothing. Until now junket waited out the operation timeout,
     // 5 minutes by default, and then said that the server did not answer.
     const variants: Array<[string, RefusedCall]> = [
       ["bytes that are not UTF-8, the id after them", { bad: "utf8_last", then: "silent" }],
@@ -2635,8 +2635,8 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     expect(later.seconds).toBeGreaterThan(33);
   }, 90_000);
 
-  test("fx ask ends a call at once when the line fx refused was read as far as its id, and gives no grace for a line that names a call that is not in flight", async () => {
-    // Each server writes the call's id first, then a part fx cannot read, then says nothing. Until now fx dropped the id with the
+  test("junket ask ends a call at once when the line junket refused was read as far as its id, and gives no grace for a line that names a call that is not in flight", async () => {
+    // Each server writes the call's id first, then a part junket cannot read, then says nothing. Until now junket dropped the id with the
     // rest of the line and waited out the 30 second grace.
     const variants: Array<[string, RefusedCall]> = [
       ["bytes that are not UTF-8 after the id", { bad: "utf8_first", then: "silent" }],
@@ -2666,7 +2666,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     expect(stray.seconds).toBeGreaterThan(33);
   }, 90_000);
 
-  test("fx ask still returns a valid reply that follows a refused line inside the grace, and ends at once when the server exits", async () => {
+  test("junket ask still returns a valid reply that follows a refused line inside the grace, and ends at once when the server exits", async () => {
     const [late, notified, cut] = await Promise.all([
       askRefused("refused-valid-late", [{ bad: "utf8_last", slowMs: 3_000 }], 30_000),
       askRefused("refused-notification", [{ bad: "garbage" }], 30_000),
@@ -2781,7 +2781,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       await expectFixtureProcessesExited(wire);
       const resumedStderrPath = join(root.root, "resumed-stderr.log");
       tui = await TmuxSession.create({
-        cmd: `${JSON.stringify(FX_BIN)} --resume last`,
+        cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`,
         isolated: true,
         cwd: root.workspace,
         width: 120,
@@ -2836,7 +2836,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     expect(await tui.waitForSessionEnd(10_000)).toBe(true);
 
     const resumedStderrPath = join(root.root, "resumed-stderr.log");
-    tui = await TmuxSession.create({ cmd: `${JSON.stringify(FX_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
+    tui = await TmuxSession.create({ cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
     await tui.waitForComposer(15_000);
     await tui.waitForText(finalText, 15_000);
     expect(compactRows(await tui.captureFullScrollback())).toEqual(live);
@@ -2872,7 +2872,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       const activeGateway = startToolGateway(finalText);
       gateway = activeGateway;
       await expectUnrunCallRows(root, activeGateway, finalText, `Didn't use ${TOOL_ROW} · denied`, {
-        env: { FX_PERMISSION_MODE: "ask" },
+        env: { JUNKET_PERMISSION_MODE: "ask" },
         answer: async (session) => {
           await session.waitForText("Allow this MCP tool call?", 15_000);
           await session.sendKeys("3");
@@ -2888,7 +2888,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   // name them in every state, live and after a resume, before the server
   // connects again.
   function renameFixtureServer(root: FixtureRoot, name: string): string {
-    const configPath = join(root.home, ".fx", "mcp.json");
+    const configPath = join(root.home, ".junket", "mcp.json");
     const config = JSON.parse(readFileSync(configPath, "utf8")) as { mcp: Record<string, unknown> };
     config.mcp[name] = config.mcp.fixture;
     delete config.mcp.fixture;
@@ -2935,7 +2935,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         expect(await tui.waitForSessionEnd(10_000)).toBe(true);
 
         const resumedStderrPath = join(root.root, "resumed-stderr.log");
-        tui = await TmuxSession.create({ cmd: `${JSON.stringify(FX_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
+        tui = await TmuxSession.create({ cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
         await tui.waitForComposer(15_000);
         await tui.waitForText(finalText, 15_000);
         expect(compactRows(await tui.captureFullScrollback())).toEqual(live);
@@ -2969,7 +2969,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         gateway = activeGateway;
         await expectUnrunCallRows(root, activeGateway, finalText, `Didn't use ${serverName} to echo · denied`, {
           alias,
-          env: { FX_PERMISSION_MODE: "ask" },
+          env: { JUNKET_PERMISSION_MODE: "ask" },
           answer: async (session) => {
             await session.waitForText("Allow this MCP tool call?", 15_000);
             await session.sendKeys("3");
@@ -3005,18 +3005,18 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         await tui.waitForStableComposer(10_000);
         const live = compactRows(await tui.captureFullScrollback());
         expect(live).toContain(`└ Cancelled using ${serverName} to echo`);
-        expect(live).toContain(`▪ Cancelled using ${serverName} to echo · What can fx do differently?`);
+        expect(live).toContain(`▪ Cancelled using ${serverName} to echo · What can junket do differently?`);
         expect(live.filter((line) => line.includes("an MCP tool"))).toEqual([]);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
         await tui.sendText("/quit");
         expect(await tui.waitForSessionEnd(10_000)).toBe(true);
 
         const resumedStderrPath = join(root.root, "resumed-stderr.log");
-        tui = await TmuxSession.create({ cmd: `${JSON.stringify(FX_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
+        tui = await TmuxSession.create({ cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
         await tui.waitForComposer(15_000);
         // A resume shows the call's row as live did, with the server and tool
         // the session recorded.
-        await tui.waitForText(`▪ Cancelled using ${serverName} to echo · What can fx do differently?`, 15_000);
+        await tui.waitForText(`▪ Cancelled using ${serverName} to echo · What can junket do differently?`, 15_000);
         expect(compactRows(await tui.captureFullScrollback())).toEqual(live);
         expect(readFileSync(resumedStderrPath, "utf8")).toBe("");
         await tui.kill();
@@ -3026,7 +3026,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     );
   }
 
-  // The alias of `tool` on `server`, as fx spells it: every byte outside
+  // The alias of `tool` on `server`, as junket spells it: every byte outside
   // letters, digits, "_", and "-" becomes "_", cut at 64 bytes
   // (src/core/mcp/tool_names.zig).
   function aliasOf(server: string, tool: string): string {
@@ -3036,7 +3036,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
 
   // Serves the fixture as `server`, with `environment` added to its own.
   function configureFixtureServer(root: FixtureRoot, server: string, environment: Record<string, string>) {
-    const configPath = join(root.home, ".fx", "mcp.json");
+    const configPath = join(root.home, ".junket", "mcp.json");
     const config = JSON.parse(readFileSync(configPath, "utf8")) as { mcp: Record<string, { environment: Record<string, string> }> };
     const entry = config.mcp.fixture;
     entry.environment = { ...entry.environment, ...environment };
@@ -3077,7 +3077,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     expect(await tui.waitForSessionEnd(10_000)).toBe(true);
 
     const resumedStderrPath = join(root.root, "resumed-stderr.log");
-    tui = await TmuxSession.create({ cmd: `${JSON.stringify(FX_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
+    tui = await TmuxSession.create({ cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`, isolated: true, cwd: root.workspace, width: 120, height: 32, stderrPath: resumedStderrPath, env });
     await tui.waitForComposer(15_000);
     await tui.waitForText(finalText, 15_000);
     expect(compactRows(await tui.captureFullScrollback())).toEqual(live);
@@ -3106,7 +3106,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       `the TUI names the server and tool of a call for ${call.label}, live and after a resume`,
       async () => {
         const root = createRoot("tui-named-call", MODERN_FIXTURE, { expectedElicitation: "both" });
-        configureFixtureServer(root, call.server, { FX_MCP_INITIAL_TOOL_NAME: call.tool });
+        configureFixtureServer(root, call.server, { JUNKET_MCP_INITIAL_TOOL_NAME: call.tool });
         const alias = aliasOf(call.server, call.tool);
         await expectNamedCallRow(root, alias, call.decision, call.row, `${call.decision === "caution" ? "Safety caution" : "Ran MCP"} ${alias}`);
       },
@@ -3121,7 +3121,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       const server = "bad\u001b]0;PWN\u0007srv";
       configureFixtureServer(root, server, {});
       const alias = aliasOf(server, "echo");
-      // fx serves no tool of a server with that name, so the call fails and
+      // junket serves no tool of a server with that name, so the call fails and
       // its row, which no catalog or record names, names no server.
       await expectNamedCallRow(root, alias, "clear", `└ Couldn't use an MCP tool · No tool named ${alias} is in the toolbox`, `Failed ${alias}`);
     },
@@ -3136,7 +3136,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       // in the list is mcp_fixture_get_item_2.
       const tool = (name: string) => ({ name, description: "Echo text", inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } });
       const list = { resultType: "complete", tools: [tool("get.item"), tool("get_item")], ttlMs: 60_000, cacheScope: "public" };
-      configureFixtureServer(root, "fixture", { FX_MCP_LIST_REPLY: `"result":${JSON.stringify(list)}` });
+      configureFixtureServer(root, "fixture", { JUNKET_MCP_LIST_REPLY: `"result":${JSON.stringify(list)}` });
       await expectNamedCallRow(root, "mcp_fixture_get_item_2", "clear", "└ Used Fixture to get item", "Ran MCP mcp_fixture_get_item_2");
       const calls = readWire(root.wireLogPath).filter((entry) => entry.message.method === "tools/call");
       expect(calls.map((entry) => (entry.message.params as { name?: string }).name)).toEqual(["get_item"]);
@@ -3209,9 +3209,9 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     return found.at(-1)!;
   }
 
-  // A 2025 server, as Datadog's is: a 2026 server's -32602 on a call makes fx negotiate the protocol again.
-  // Returns the model's text for the failed call, the trace log (every scope) and standard error fx wrote meanwhile,
-  // and what the TUI showed. With `report`, it also runs /trace and returns the report fx wrote, as text and records.
+  // A 2025 server, as Datadog's is: a 2026 server's -32602 on a call makes junket negotiate the protocol again.
+  // Returns the model's text for the failed call, the trace log (every scope) and standard error junket wrote meanwhile,
+  // and what the TUI showed. With `report`, it also runs /trace and returns the report junket wrote, as text and records.
   async function refusedCall(label: string, options: RootOptions, finalText: string, report = false, rowText?: string) {
     const root = createRoot(label, LEGACY_FIXTURE, { mode: "invalid_params", legacyVersion: "2025-06-18", ...options });
     const activeGateway = startToolGateway(finalText);
@@ -3225,7 +3225,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       height: 32,
       stderrPath,
       // No scope list: the trace log gets every scope. /trace writes its report to TMPDIR.
-      env: { ...fixtureEnv(root, activeGateway), FX_TRACE_LOG: traceLog, FX_TRACE_SCOPES: undefined, TMPDIR: root.root },
+      env: { ...fixtureEnv(root, activeGateway), JUNKET_TRACE_LOG: traceLog, JUNKET_TRACE_SCOPES: undefined, TMPDIR: root.root },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the MCP fixture with a typed argument.");
@@ -3337,7 +3337,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     "an error's data never reaches a trace, a log line, the trace report or the cause line",
     async () => {
       const marker = "leak-marker-7f3a91c2";
-      // Data that tries to forge the cause line: a zod-like list of its own, and eight labels like the one fx
+      // Data that tries to forge the cause line: a zod-like list of its own, and eight labels like the one junket
       // writes before the data. It is long enough that the text is past 8 KiB, so the trace report reads a
       // 4 KiB head of it, and still whole for the model.
       const issues = [{ expected: "string", received: "number", path: [marker] }];
@@ -3537,7 +3537,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     );
   }
 
-  // `std.Uri` alone read a bracketed host that is no IPv6 literal as a good URL, and fx sent it to the server as the
+  // `std.Uri` alone read a bracketed host that is no IPv6 literal as a good URL, and junket sent it to the server as the
   // answer. A typed answer in a `format: "uri"` field is held to the same rule as an MCP server's URL.
   for (const row of [
     { name: "takes a URL", input: "https://example.test/x", refused: false },
@@ -3599,7 +3599,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         const activeGateway = startToolGateway(`${surface} terminal-safe elicitation complete.`);
         gateway = activeGateway;
         const stderrPath = join(root.root, "stderr.log");
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           ...(surface === "Ask"
@@ -3665,14 +3665,14 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     );
   }
 
-  // A form fx refuses (here a field that looks like a secret) is declined, and the user is told why, in fx's
+  // A form junket refuses (here a field that looks like a secret) is declined, and the user is told why, in junket's
   // words alone: the form's own fields and values stay out of the notice.
   for (const surface of ["TUI", "Ask"] as const) {
     test.skipIf(!tmuxAvailable())(
-      `${surface} tells the user that fx declined a form it refuses, and declines it`,
+      `${surface} tells the user that junket declined a form it refuses, and declines it`,
       async () => {
         const sentinel = "S10_SECRET_SENTINEL_7f3c";
-        const declined = "MCP server 'fixture' asked for input, and fx declined it: fx can't show the form: it is invalid, has a field type fx doesn't support, or asks for a secret.";
+        const declined = "MCP server 'fixture' asked for input, and junket declined it: junket can't show the form: it is invalid, has a field type junket doesn't support, or asks for a secret.";
         const root = createRoot(`${surface.toLowerCase()}-secret-form`, MODERN_FIXTURE, {
           mode: "mrtr_secret_required",
           expectedElicitation: "both",
@@ -3680,7 +3680,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         const activeGateway = startToolGateway(`${surface} declined form complete.`);
         gateway = activeGateway;
         const stderrPath = join(root.root, "stderr.log");
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           ...(surface === "Ask"
@@ -3730,7 +3730,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         const activeGateway = startToolGateway(`${surface} collision form complete.`);
         gateway = activeGateway;
         const stderrPath = join(root.root, "stderr.log");
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           ...(surface === "Ask"
@@ -3931,7 +3931,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     gateway = activeGateway;
     const stderrPath = join(root.root, "stderr.log");
-    const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+    const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
     const session = await TmuxSession.create({
       isolated: true,
       ...(surface === "Ask"
@@ -4008,7 +4008,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   );
 
   test.skipIf(!tmuxAvailable())(
-    "a round with a key longer than fx takes is declined whole, and nothing goes back",
+    "a round with a key longer than junket takes is declined whole, and nothing goes back",
     async () => {
       const keys = [`"${"k".repeat(300)}"`];
       const { root, session, activeGateway } = await startRawRound("tui-raw-key-over-limit", "TUI", { mrtrRaw: [{ requests: rawRequests(keys), state: RAW_STATE }] }, "Over limit complete.");
@@ -4020,15 +4020,15 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     45_000,
   );
 
-  // A round is refused whole when a part of a request that fx does not read goes past one of its bounds, or is not
+  // A round is refused whole when a part of a request that junket does not read goes past one of its bounds, or is not
   // JSON that std reads. Where the value sits decides its depth: the round is level 0, a request 1, its params or one
   // more member of it 2, and a member's value 3 or 2. A value, empty or not, may sit at level 32 and no deeper; a
   // string or a number may spell 65536 bytes, a collection may hold 256 members, and a name may be 256 bytes. An
   // object may not repeat a name, however the name is written, and that answer wins over a bound. The words are the
   // ones the user hears, and nothing goes back to the server.
-  const LARGER = "MCP server 'fixture' asked for input, and fx declined it: the form is larger than fx can show.";
+  const LARGER = "MCP server 'fixture' asked for input, and junket declined it: the form is larger than junket can show.";
   const INVALID =
-    "MCP server 'fixture' asked for input, and fx declined it: fx can't show the form: it is invalid, has a field type fx doesn't support, or asks for a secret.";
+    "MCP server 'fixture' asked for input, and junket declined it: junket can't show the form: it is invalid, has a field type junket doesn't support, or asks for a secret.";
   // Half a surrogate pair never reaches the form check: the reader of the reply refuses the whole reply first.
   const BAD_REPLY = "MCP protocol error -32600: invalid reply (it isn't valid JSON-RPC)";
   const limitCases: Array<{ name: string; in: "params" | "request"; value: string; answer: "shown" | typeof LARGER | typeof INVALID | typeof BAD_REPLY }> = [
@@ -4149,7 +4149,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       writeFakeUrlOpeners(fakeBin, "#!/bin/sh\nexit 0\n");
       const activeGateway = startToolGateway("Url and form complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       tui = await TmuxSession.create({
         isolated: true,
         cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Call the raw round fixture.")}`,
@@ -4240,8 +4240,8 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
 
   test("a round whose two keys are one name once decoded is refused, and nothing goes back", async () => {
     const keys = ['"k"', '"\\u006b"'];
-    // fx ask --json declares no questions when it runs the server itself, as it does where the owner's
-    // socket path is too long (macOS temp folders); a shared owner declares both. Either way fx refuses this round.
+    // junket ask --json declares no questions when it runs the server itself, as it does where the owner's
+    // socket path is too long (macOS temp folders); a shared owner declares both. Either way junket refuses this round.
     const root = createRoot("ask-raw-same-name", MODERN_FIXTURE, { mode: "mrtr_raw", mrtrRaw: [{ requests: rawRequests(keys), state: RAW_STATE }] });
     const activeGateway = startToolGateway("Same name complete.");
     gateway = activeGateway;
@@ -4256,7 +4256,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     await expectFixtureProcessesExited(readWire(root.wireLogPath));
   }, 45_000);
 
-  test("fx ask with no terminal declines a round and sends nothing back", async () => {
+  test("junket ask with no terminal declines a round and sends nothing back", async () => {
     const root = createRoot("ask-raw-no-terminal", MODERN_FIXTURE, { mode: "mrtr_raw", expectedElicitation: "none", mrtrRaw: [{ requests: rawRequests(RAW_KEYS), state: RAW_STATE }] });
     const activeGateway = startToolGateway("No terminal complete.");
     gateway = activeGateway;
@@ -4267,7 +4267,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     });
     expect(result.code).toBe(0);
     expect(rawLinesOf(root)).toHaveLength(1);
-    expect(activeGateway.requests[2]?.body).toContain("the server asked for input fx can't give");
+    expect(activeGateway.requests[2]?.body).toContain("the server asked for input junket can't give");
     await expectFixtureProcessesExited(readWire(root.wireLogPath));
   }, 45_000);
 
@@ -4297,7 +4297,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   }, 30_000);
 
   test.skipIf(!tmuxAvailable())(
-    "interactive fx ask validates and submits a modern MCP form elicitation",
+    "interactive junket ask validates and submits a modern MCP form elicitation",
     async () => {
       const root = createRoot("ask-interactive-mrtr", MODERN_FIXTURE, {
         mode: "mrtr_input_required",
@@ -4305,7 +4305,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       });
       const activeGateway = startToolGateway("Interactive Ask elicitation complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       const prompt = "Call the MRTR MCP fixture interactively.";
       tui = await TmuxSession.create({
         isolated: true,
@@ -4349,7 +4349,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   );
 
   test.skipIf(!tmuxAvailable())(
-    "interactive fx ask puts a server's form question to the user",
+    "interactive junket ask puts a server's form question to the user",
     async () => {
       const root = createRoot("ask-interactive-mrtr-v2", MODERN_FIXTURE, {
         mode: "mrtr_input_required",
@@ -4357,7 +4357,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       });
       const activeGateway = startToolGateway("Interactive Ask elicitation complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       const prompt = "Call the MRTR MCP fixture interactively.";
       tui = await TmuxSession.create({
         isolated: true,
@@ -4383,7 +4383,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       expect(calls[1]?.message.params?.inputResponses).toEqual({
         confirm: { action: "accept", content: { confirmed: true } },
       });
-      expect(await tui.captureFullScrollback()).not.toContain("the server asked for input fx can't give");
+      expect(await tui.captureFullScrollback()).not.toContain("the server asked for input junket can't give");
 
       await tui.kill();
       tui = null;
@@ -4393,7 +4393,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
 
   for (const legacyVersion of ["2025-06-18", "2025-11-25"] as const) {
     test.skipIf(!tmuxAvailable())(
-      `interactive fx ask handles negotiated ${legacyVersion} direct elicitation/create`,
+      `interactive junket ask handles negotiated ${legacyVersion} direct elicitation/create`,
       async () => {
         const root = createRoot(`ask-legacy-direct-${legacyVersion}`, LEGACY_FIXTURE, {
           mode: "direct_form",
@@ -4403,7 +4403,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         });
         const activeGateway = startToolGateway(`Legacy ${legacyVersion} elicitation complete.`);
         gateway = activeGateway;
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Call the direct legacy elicitation fixture.")}`,
@@ -4448,11 +4448,11 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     );
   }
 
-  // A server older than 2025-11-25 has no URL questions, so one in its -32042 error is a mode fx cannot take: the user hears
-  // that, and not the words for a form fx cannot show. The call ends with the -32042 error and the server is sent no answer.
+  // A server older than 2025-11-25 has no URL questions, so one in its -32042 error is a mode junket cannot take: the user hears
+  // that, and not the words for a form junket cannot show. The call ends with the -32042 error and the server is sent no answer.
   for (const legacyVersion of ["2025-03-26", "2025-06-18"] as const) {
     test.skipIf(!tmuxAvailable())(
-      `interactive fx ask declines a -32042 URL question from a ${legacyVersion} server as input fx can't take here`,
+      `interactive junket ask declines a -32042 URL question from a ${legacyVersion} server as input junket can't take here`,
       async () => {
         const root = createRoot(`ask-legacy-url-old-${legacyVersion}`, LEGACY_FIXTURE, {
           mode: "url_required_error",
@@ -4463,7 +4463,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         });
         const activeGateway = startToolGateway(`Legacy ${legacyVersion} URL question checked.`);
         gateway = activeGateway;
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Call the legacy URL-required fixture.")}`,
@@ -4474,8 +4474,8 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
           env: fixtureEnv(root, activeGateway),
         });
         const screen = await tui.waitForText(`Legacy ${legacyVersion} URL question checked.`, 25_000);
-        expect(screen).toContain("MCP server 'fixture' asked for input, and fx declined it: it asks for input that fx can't take here.");
-        expect(screen).not.toContain("fx can't show the form");
+        expect(screen).toContain("MCP server 'fixture' asked for input, and junket declined it: it asks for input that junket can't take here.");
+        expect(screen).not.toContain("junket can't show the form");
         expect(screen).not.toContain("Complete URL");
         const wire = readWire(root.wireLogPath);
         expect(wire.filter((entry) => entry.message.method === "tools/call")).toHaveLength(1);
@@ -4510,11 +4510,11 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(
         fakeBin,
-        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$FX_E2E_OPEN_LOG\"\nexit 0\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$JUNKET_E2E_OPEN_LOG\"\nexit 0\n",
       );
       const activeGateway = startToolGateway("Legacy URL-required complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       try {
         tui = await TmuxSession.create({
           isolated: true,
@@ -4526,7 +4526,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
           env: {
             ...fixtureEnv(root, activeGateway),
             PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
-            FX_E2E_OPEN_LOG: openLog,
+            JUNKET_E2E_OPEN_LOG: openLog,
           },
         });
 
@@ -4573,11 +4573,11 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(
         fakeBin,
-        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$FX_E2E_OPEN_LOG\"\nexit 0\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$JUNKET_E2E_OPEN_LOG\"\nexit 0\n",
       );
       const activeGateway = startToolGateway("Legacy multiple URL completion complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       tui = await TmuxSession.create({
         isolated: true,
         cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Call the multiple legacy URL fixture.")}`,
@@ -4588,7 +4588,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         env: {
           ...fixtureEnv(root, activeGateway),
           PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
-          FX_E2E_OPEN_LOG: openLog,
+          JUNKET_E2E_OPEN_LOG: openLog,
         },
       });
 
@@ -4642,11 +4642,11 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(
         fakeBin,
-        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$FX_E2E_OPEN_LOG\"\nexit 0\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$JUNKET_E2E_OPEN_LOG\"\nexit 0\n",
       );
       const activeGateway = startToolGateway("Legacy malformed completion complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       tui = await TmuxSession.create({
         isolated: true,
         cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Call the malformed completion fixture.")}`,
@@ -4657,7 +4657,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         env: {
           ...fixtureEnv(root, activeGateway),
           PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
-          FX_E2E_OPEN_LOG: openLog,
+          JUNKET_E2E_OPEN_LOG: openLog,
         },
       });
 
@@ -4699,7 +4699,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       });
       const activeGateway = startToolGateway("must not complete");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       const fakeBin = join(root.root, "fake-bin");
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(fakeBin, "#!/bin/sh\nexit 0\n");
@@ -4741,7 +4741,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       });
       const activeGateway = startToolGateway("Legacy URL timeout handled.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       const fakeBin = join(root.root, "fake-bin");
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(fakeBin, "#!/bin/sh\nexit 0\n");
@@ -4776,7 +4776,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   );
 
   test.skipIf(!tmuxAvailable())(
-    "interactive fx ask validates Unicode patterns, edits, and submits every form field kind",
+    "interactive junket ask validates Unicode patterns, edits, and submits every form field kind",
     async () => {
       const root = createRoot("ask-interactive-full-form", MODERN_FIXTURE, {
         mode: "mrtr_full_form",
@@ -4784,7 +4784,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       });
       const activeGateway = startToolGateway("Interactive Ask full form complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       tui = await TmuxSession.create({
         isolated: true,
         cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Complete the full MCP form.")}`,
@@ -4890,7 +4890,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   );
 
   test.skipIf(!tmuxAvailable())(
-    "interactive fx ask retries a URL browser failure without prefetching",
+    "interactive junket ask retries a URL browser failure without prefetching",
     async () => {
       let targetRequests = 0;
       const target = Bun.serve({
@@ -4913,11 +4913,11 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(
         fakeBin,
-        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$FX_E2E_OPEN_LOG\"\nif [ ! -e \"$FX_E2E_OPEN_STATE\" ]; then touch \"$FX_E2E_OPEN_STATE\"; exit 1; fi\nexit 0\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$JUNKET_E2E_OPEN_LOG\"\nif [ ! -e \"$JUNKET_E2E_OPEN_STATE\" ]; then touch \"$JUNKET_E2E_OPEN_STATE\"; exit 1; fi\nexit 0\n",
       );
       const activeGateway = startToolGateway("Interactive Ask URL elicitation complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       try {
         tui = await TmuxSession.create({
           isolated: true,
@@ -4929,10 +4929,10 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
           env: {
             ...fixtureEnv(root, activeGateway),
             PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
-            FX_E2E_OPEN_LOG: openLog,
-            FX_E2E_OPEN_STATE: openState,
-            FX_TRACE_LOG: traceLog,
-            FX_TRACE_SCOPES: "core",
+            JUNKET_E2E_OPEN_LOG: openLog,
+            JUNKET_E2E_OPEN_STATE: openState,
+            JUNKET_TRACE_LOG: traceLog,
+            JUNKET_TRACE_SCOPES: "core",
           },
         });
 
@@ -4973,7 +4973,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   );
 
   test.skipIf(!tmuxAvailable())(
-    "interactive fx ask can refuse a URL without launching a browser",
+    "interactive junket ask can refuse a URL without launching a browser",
     async () => {
       let targetRequests = 0;
       const target = Bun.serve({
@@ -4994,11 +4994,11 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       mkdirSync(fakeBin);
       writeFakeUrlOpeners(
         fakeBin,
-        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$FX_E2E_OPEN_LOG\"\nexit 0\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$JUNKET_E2E_OPEN_LOG\"\nexit 0\n",
       );
       const activeGateway = startToolGateway("Interactive Ask URL refusal complete.");
       gateway = activeGateway;
-      const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+      const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
       try {
         tui = await TmuxSession.create({
           isolated: true,
@@ -5010,7 +5010,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
           env: {
             ...fixtureEnv(root, activeGateway),
             PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
-            FX_E2E_OPEN_LOG: openLog,
+            JUNKET_E2E_OPEN_LOG: openLog,
           },
         });
 
@@ -5038,7 +5038,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     35_000,
   );
 
-  // One rule reads the URL of a URL question, in the engine and in core. A URL fx will not open is declined and says why;
+  // One rule reads the URL of a URL question, in the engine and in core. A URL junket will not open is declined and says why;
   // a string that is no URL is refused as unreadable. Neither is shown to the person.
   const urlRuleRows = [
     { url: "http://example.test/x", kind: "unsafe" },
@@ -5054,7 +5054,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   ] as const;
   for (const row of urlRuleRows) {
     test.skipIf(!tmuxAvailable())(
-      `interactive fx ask: a ${row.kind} URL question (${JSON.stringify(row.url)}) is ${row.kind === "unsafe" ? "declined with its true words" : "refused as unreadable"}, and never shown`,
+      `interactive junket ask: a ${row.kind} URL question (${JSON.stringify(row.url)}) is ${row.kind === "unsafe" ? "declined with its true words" : "refused as unreadable"}, and never shown`,
       async () => {
         const root = createRoot("ask-url-rule", MODERN_FIXTURE, {
           mode: "mrtr_url_required",
@@ -5063,7 +5063,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         });
         const activeGateway = startToolGateway("URL rule checked.");
         gateway = activeGateway;
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           cmd: `${JSON.stringify(binary)} ask --auto --no-save ${JSON.stringify("Call the URL elicitation fixture.")}`,
@@ -5076,15 +5076,15 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         const screen = await tui.waitForText("URL rule checked.", 25_000);
         expect(screen).not.toContain("Complete URL");
         if (row.kind === "unsafe") {
-          expect(screen).toContain("MCP server 'fixture' asked for input, and fx declined it: the link in it is not a safe web address.");
+          expect(screen).toContain("MCP server 'fixture' asked for input, and junket declined it: the link in it is not a safe web address.");
         } else {
-          expect(screen).not.toContain("fx declined it");
+          expect(screen).not.toContain("junket declined it");
         }
-        // The server is not answered a round fx did not take.
+        // The server is not answered a round junket did not take.
         const calls = readWire(root.wireLogPath).filter((entry) => entry.message.method === "tools/call");
         expect(calls).toHaveLength(1);
         const heard = toolResultText(activeGateway.requests[2]!.body, "call_mcp");
-        if (row.kind === "unsafe") expect(heard).toContain("the server asked for input fx can't give");
+        if (row.kind === "unsafe") expect(heard).toContain("the server asked for input junket can't give");
         else expect(heard).toContain("the server's answer was malformed");
 
         await tui.kill();
@@ -5096,7 +5096,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   }
 
   // A long tool's progress notes show while it runs.
-  test("fx ask shows a 2026 server's progress notes", async () => {
+  test("junket ask shows a 2026 server's progress notes", async () => {
     const progressRoot = createRoot("ask-progress", MODERN_FIXTURE, {
       mode: "progress",
     });
@@ -5130,7 +5130,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       fakeGatewayToolCall("cancel_startup", "toolbox", { search: "echo", server: "fixture" }),
       fakeGatewayFinalText("Unexpected continuation."),
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
-    const proc = Bun.spawn([join(REPO_ROOT, "zig-out", "bin", "fx"), "ask", "--json", "--auto", "--no-save", "Find the fixture tool"], {
+    const proc = Bun.spawn([join(REPO_ROOT, "zig-out", "bin", "junket"), "ask", "--json", "--auto", "--no-save", "Find the fixture tool"], {
       cwd: root.workspace, env: fxChildEnv(fixtureEnv(root, gateway)), stdout: "ignore", stderr: "ignore",
     });
     try {
@@ -5236,7 +5236,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       gateway = activeGateway;
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
-      const env = { ...fixtureEnv(root, activeGateway), FX_TRACE_SCOPES: "mcp,interrupt" };
+      const env = { ...fixtureEnv(root, activeGateway), JUNKET_TRACE_SCOPES: "mcp,interrupt" };
       const toolRows = (screen: string) =>
         screen
           .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
@@ -5257,7 +5257,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         15_000,
       );
       await tui.sendInterruptEscapePair(10_000);
-      await tui.waitForText("What can fx do differently?", 10_000);
+      await tui.waitForText("What can junket do differently?", 10_000);
       await tui.waitForPane(
         () => existsSync(root.traceLogPath) && readFileSync(root.traceLogPath, "utf8").includes("event=interrupt_persisted"),
         10_000,
@@ -5273,7 +5273,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       const wire = readWire(root.wireLogPath);
 
       tui = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         isolated: true,
         cwd: root.workspace,
         width: 100,
@@ -5282,7 +5282,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
         env,
       });
       await tui.waitForComposer(15_000);
-      await tui.waitForText("What can fx do differently?", 10_000);
+      await tui.waitForText("What can junket do differently?", 10_000);
       // The row, and the notice under it, read as they did live.
       expect(toolRows(await tui.captureFullScrollback())).toEqual(live);
       // Ctrl+O gains the call's line, as it has live.
@@ -5358,10 +5358,10 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
   );
 
   test(
-    "fx mcp show reports a ready stdio server without its environment's values",
+    "junket mcp show reports a ready stdio server without its environment's values",
     async () => {
       const root = createRoot("health-output", MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
       profile.mcp.fixture.environment.S11_SECRET_ENV = "HEALTH_SECRET_SENTINEL";
       writeFileSync(profilePath, JSON.stringify(profile));
@@ -5383,7 +5383,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
       expect({ status: status.status, source: status.source, transport: status.transport, version: status.version })
         .toEqual({ status: "ready", source: "profile", transport: "stdio", version: "2026-07-28" });
       expect(status.tools.map((tool: { name: string }) => tool.name)).toEqual(["echo"]);
-      // The server's environment and fx's Gateway key never show.
+      // The server's environment and junket's Gateway key never show.
       for (const forbidden of ["HEALTH_SECRET_SENTINEL", "S11_SECRET_ENV", "fake-mcp-stdio-key", root.workspace]) {
         expect(result.stdout).not.toContain(forbidden);
       }
@@ -5393,7 +5393,7 @@ exec "$FX_MCP_FIXTURE_RUNTIME" "$FX_MCP_FIXTURE_PATH"`,
     35_000,
   );
 
-  test("fx ask performs one fresh-discovery restart without replaying the failed call", async () => {
+  test("junket ask performs one fresh-discovery restart without replaying the failed call", async () => {
     const root = createRoot("ask-restart", MODERN_FIXTURE, {
       mode: "crash_once",
       restartLimit: 1,
@@ -5459,7 +5459,7 @@ describe("MCP stdio servers", () => {
     ["2026", MODERN_FIXTURE, MODERN_RESULT],
     ["2025", LEGACY_FIXTURE, LEGACY_RESULT],
   ] as const) {
-    test(`fx ask selects and calls a ${era} stdio tool`, async () => {
+    test(`junket ask selects and calls a ${era} stdio tool`, async () => {
       // A 2025-11-25 server, the newest before 2026.
       const root = createRoot(`v2-call-${era}`, fixture, { legacyVersion: "2025-11-25" });
       gateway = startToolGateway(`V2_${era}_DONE`);
@@ -5475,7 +5475,7 @@ describe("MCP stdio servers", () => {
   }
 
   test("a 2025 server that pings before it answers initialize gets its pong, and its tool is called", async () => {
-    // It holds its initialize answer until fx answers the ping, as a server
+    // It holds its initialize answer until junket answers the ping, as a server
     // that blocks on it would (STDIO-09).
     const root = createRoot("v2-ping-before-initialize", LEGACY_FIXTURE, { legacyVersion: "2025-11-25", mode: "ping_before_initialize" });
     gateway = startToolGateway("V2_PING_DONE");
@@ -5503,10 +5503,10 @@ describe("MCP stdio servers", () => {
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(calls(root)).toHaveLength(0);
     expect(modelSaw()).toContain("MCP server 'fixture' is unavailable");
-    expect(modelSaw()).toContain("an MCP version fx doesn't support");
+    expect(modelSaw()).toContain("an MCP version junket doesn't support");
   }, 25_000);
 
-  test("capability_search finds the tool under its fx name and the model calls it", async () => {
+  test("capability_search finds the tool under its junket name and the model calls it", async () => {
     const root = createRoot("v2-search", MODERN_FIXTURE);
     gateway = startFakeGateway([
       fakeGatewayToolCall("search", "toolbox", { search: "echo", server: "fixture" }),
@@ -5612,13 +5612,13 @@ describe("MCP stdio servers", () => {
     await expectFixtureProcessesExited(wire);
   }, 40_000);
 
-  test("fx ask with no way to ask tells the model the server wanted input", async () => {
+  test("junket ask with no way to ask tells the model the server wanted input", async () => {
     const root = createRoot("v2-no-asker", MODERN_FIXTURE, { mode: "mrtr_input_required" });
     gateway = startToolGateway("V2_INPUT_DECLINED_SEEN");
     const result = await ask(root, "Call the MRTR MCP fixture.");
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("V2_INPUT_DECLINED_SEEN");
-    expect(modelSaw()).toContain("the server asked for input fx can't give");
+    expect(modelSaw()).toContain("the server asked for input junket can't give");
   }, 25_000);
 
   test("a search for a server that isn't configured says so", async () => {
@@ -5634,12 +5634,12 @@ describe("MCP stdio servers", () => {
     expect(existsSync(root.wireLogPath)).toBe(false);
   }, 25_000);
 
-  // A server's JSON is written again by `std.json.Stringify`, which holds 256 levels in a safe build, so fx
+  // A server's JSON is written again by `std.json.Stringify`, which holds 256 levels in a safe build, so junket
   // refuses a result or a listed tool nested past 128 levels (`src/core/mcp/server_json_depth.zig`).
-  const DEEP_WORDS = "the server's reply is nested deeper than fx accepts (128 levels)";
+  const DEEP_WORDS = "the server's reply is nested deeper than junket accepts (128 levels)";
   // What the toolbox says of a tool it does not list, and what it shows of one it does (the deep tool's description).
   const NOT_LISTED = "Nothing named mcp_fixture_deep is in the toolbox menu";
-  const DEEP_TOOL_SHOWN = "A tool whose listing is nested deeper than fx accepts";
+  const DEEP_TOOL_SHOWN = "A tool whose listing is nested deeper than junket accepts";
   const deepResultSites = ["structured", "content_meta", "content_annotations"] as const;
   const deepToolSites = ["tool_meta", "tool_annotations", "tool_icons"] as const;
   const trace = (root: FixtureRoot) => readFileSync(root.traceLogPath, "utf8");
@@ -5657,12 +5657,12 @@ describe("MCP stdio servers", () => {
     createRoot(label, LEGACY_FIXTURE, { legacyVersion: "2025-11-25", deep: { site, depth, ...extra } });
 
   for (const site of deepResultSites) {
-    test(`a result nested past the limit in ${site} ends the call with the limit's words, and fx stays up`, async () => {
+    test(`a result nested past the limit in ${site} ends the call with the limit's words, and junket stays up`, async () => {
       for (const depth of [2000, 258, 256, 129]) {
         const root = deepRoot(`deep-${site}-${depth}`, site, depth);
         gateway = deepGateway(`DEEP_${depth}_DONE`, false);
         const result = await ask(root, "Use the stdio MCP echo tool.");
-        // Not a crash: without the limit, a result 257 levels deep or more aborts fx.
+        // Not a crash: without the limit, a result 257 levels deep or more aborts junket.
         expect({ depth, code: result.code, signal: result.signal }).toEqual({ depth, code: 0, signal: null });
         expect(result.stdout).toContain(`DEEP_${depth}_DONE`);
         expect(toolResultText(gateway.requests.at(-1)!.body, "call_mcp")).toContain(`MCP protocol failure: ${DEEP_WORDS}`);
@@ -5698,7 +5698,7 @@ describe("MCP stdio servers", () => {
         const root = deepRoot(`deep-${site}-${depth}`, site, depth);
         gateway = deepGateway(`DEEP_TOOL_${depth}_DONE`, true);
         const result = await ask(root, "Use the stdio MCP echo tool.");
-        // Not a crash at connect: without the limit, a tool listing 258 levels deep or more aborts fx.
+        // Not a crash at connect: without the limit, a tool listing 258 levels deep or more aborts junket.
         expect({ depth, code: result.code, signal: result.signal }).toEqual({ depth, code: 0, signal: null });
         expect(toolResultText(gateway.requests.at(-1)!.body, "select_deep")).toContain(NOT_LISTED);
         expect(toolResultText(gateway.requests.at(-1)!.body, "call_mcp")).toContain(LEGACY_RESULT);
@@ -5756,7 +5756,7 @@ describe("MCP stdio servers", () => {
     expect(refusedLines(root)).toEqual([]);
   }, 25_000);
 
-  test("a reply cut inside deep nesting ends the call, and fx neither crashes nor waits", async () => {
+  test("a reply cut inside deep nesting ends the call, and junket neither crashes nor waits", async () => {
     const root = deepRoot("deep-cut", "structured", 300, { fault: "cut" });
     gateway = deepGateway("DEEP_CUT_DONE", false);
     const started = Date.now();
@@ -5769,9 +5769,9 @@ describe("MCP stdio servers", () => {
   }, 25_000);
 
   test("a result nested past the engine's own limit ends the call after the grace for an unreadable line, as malformed, and cancels it", async () => {
-    // The engine reads a message up to about 2,584 levels deep and drops a deeper one, so fx never sees
+    // The engine reads a message up to about 2,584 levels deep and drops a deeper one, so junket never sees
     // the depth limit's check: the call waits out the grace for a line it cannot read (30 seconds), then
-    // ends as malformed and is cancelled on the server. The id comes after the result here, so fx has no
+    // ends as malformed and is cancelled on the server. The id comes after the result here, so junket has no
     // id to match the line to the call; with the id first the call ends at once (the refused replies above).
     const root = deepRoot("deep-past-engine", "structured", 3000, { idLast: true });
     gateway = deepGateway("DEEP_PAST_ENGINE_DONE", false);
@@ -5800,21 +5800,21 @@ describe("MCP stdio servers", () => {
   }, 90_000);
 });
 
-// `fx mcp call` lets a command fx's shell tool runs call the session's MCP
+// `junket mcp call` lets a command junket's shell tool runs call the session's MCP
 // tools, so a big result can go to a file and only what the command prints
 // reaches the model (`src/core/mcp_host/mcp_call_bridge.zig`).
-describe("fx mcp call", () => {
+describe("junket mcp call", () => {
   const bridgeRoot = (label: string, settings: Record<string, unknown> = {}, options: RootOptions = {}) => {
     const root = createRoot(label, MODERN_FIXTURE, options);
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-    profile.mcp.fixture.environment.FX_MCP_RESULT_PAD_BYTES = String(1536 * 1024);
-    profile.mcp.fixture.environment.FX_MCP_RESULT_TEXT = "BRIDGE_TAIL";
+    profile.mcp.fixture.environment.JUNKET_MCP_RESULT_PAD_BYTES = String(1536 * 1024);
+    profile.mcp.fixture.environment.JUNKET_MCP_RESULT_TEXT = "BRIDGE_TAIL";
     writeFileSync(profilePath, JSON.stringify(profile));
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify(settings));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify(settings));
     return root;
   };
-  const command = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}' > out.txt; echo "exit=$?"; wc -c < out.txt | tr -d ' '; tail -c 18 out.txt`;
+  const command = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}' > out.txt; echo "exit=$?"; wc -c < out.txt | tr -d ' '; tail -c 18 out.txt`;
   const toolCalls = (root: FixtureRoot) =>
     existsSync(root.wireLogPath)
       ? readWire(root.wireLogPath).filter((entry) => entry.message.method === "tools/call")
@@ -5866,7 +5866,7 @@ describe("fx mcp call", () => {
     expect(saved.length).toBeGreaterThan(1536 * 1024);
     expect(saved.trimEnd().endsWith("BRIDGE_TAIL:hello")).toBe(true);
     // Its stderr line tells the model what the file holds.
-    expect(seen).toContain(`fx mcp call: wrote ${Buffer.byteLength(saved)} bytes of text`);
+    expect(seen).toContain(`junket mcp call: wrote ${Buffer.byteLength(saved)} bytes of text`);
     expect(toolCalls(root)).toHaveLength(1);
   }, 60_000);
 
@@ -5893,7 +5893,7 @@ describe("fx mcp call", () => {
         width: 140,
         height: 40,
         stderrPath,
-        env: { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "ask" },
+        env: { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "ask" },
       });
 
       await tui.waitForComposer(15_000);
@@ -5901,7 +5901,7 @@ describe("fx mcp call", () => {
       // The shell command asks first, as any command does in ask mode.
       await tui.waitForText("Would you like to run the following command?", 20_000);
       await tui.sendKeys("1");
-      // Then its `fx mcp call` asks while the command waits, and nothing
+      // Then its `junket mcp call` asks while the command waits, and nothing
       // reaches the server before the answer.
       const approval = await tui.waitForText("Allow this MCP tool call?", 20_000);
       expect(approval).toContain(TOOL_NAME);
@@ -5946,7 +5946,7 @@ describe("fx mcp call", () => {
     const root = bridgeRoot("bridge-unreviewable");
     // Larger than the 64 KiB of one action field the safety review can see.
     writeFileSync(join(root.workspace, "args.json"), JSON.stringify({ text: "x".repeat(70 * 1024) }));
-    const bigCall = `"${FX_BIN}" mcp call ${TOOL_NAME} "$(cat args.json)" > out.txt 2> err.txt; echo "exit=$?"; cat err.txt`;
+    const bigCall = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} "$(cat args.json)" > out.txt 2> err.txt; echo "exit=$?"; cat err.txt`;
     let seen = "";
     gateway = startFakeGateway([
       fakeGatewayToolCall("run_call", "shell", { action: "run", command: bigCall }),
@@ -5996,19 +5996,19 @@ describe("fx mcp call", () => {
     return seen;
   };
   const callTo = (outFile: string, text = "hello") =>
-    `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"${text}"}' > ${outFile} 2> err.txt; echo "exit=$?"; cat err.txt; echo "out=$(wc -c < ${outFile} | tr -d ' ')"`;
+    `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"${text}"}' > ${outFile} 2> err.txt; echo "exit=$?"; cat err.txt; echo "out=$(wc -c < ${outFile} | tr -d ' ')"`;
 
-  // ---- a shell command's `fx mcp call` on a tool whose first answer is an input_required round ----
+  // ---- a shell command's `junket mcp call` on a tool whose first answer is an input_required round ----
   // The round reaches the session's input responder, as any call's does. Without a terminal there is none, so the
-  // host ends the call; with one, the user answers and the call finishes. fx mcp call itself never reports that the
+  // host ends the call; with one, the user answers and the call finishes. junket mcp call itself never reports that the
   // tool asked for input.
   const askingRound = { requests: rawRequests([RAW_KEYS[0]]), state: RAW_STATE };
 
-  test("a tool that asks for input ends the call when fx has no terminal to ask on", async () => {
+  test("a tool that asks for input ends the call when junket has no terminal to ask on", async () => {
     const root = bridgeRoot("bridge-asks-no-terminal", {}, { mode: "mrtr_raw", mrtrRaw: [askingRound] });
     const seen = await runBridgeCommand(root, callTo("out.txt"));
     expect(seen).toContain("exit=1");
-    expect(seen).toContain("fx mcp call: MCP server 'fixture' ended the call: the server asked for input fx can't give.");
+    expect(seen).toContain("junket mcp call: MCP server 'fixture' ended the call: the server asked for input junket can't give.");
     expect(seen).toContain("out=0");
     expect(seen).not.toContain("cannot give");
     expect(rawLinesAt(join(root.root, "mcp-raw-lines.txt"))).toHaveLength(1);
@@ -6027,7 +6027,7 @@ describe("fx mcp call", () => {
           },
         ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
         gateway = activeGateway;
-        const env = { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access" };
+        const env = { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access" };
         if (surface === "TUI") {
           tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 140, height: 40, env });
           await tui.waitForComposer(15_000);
@@ -6035,7 +6035,7 @@ describe("fx mcp call", () => {
         } else {
           tui = await TmuxSession.create({
             isolated: true, cwd: root.workspace, width: 140, height: 40, env, remainOnExit: true,
-            cmd: `${JSON.stringify(FX_BIN)} ask --full-access --no-save ${JSON.stringify("Run the command.")}`,
+            cmd: `${JSON.stringify(JUNKET_BIN)} ask --full-access --no-save ${JSON.stringify("Run the command.")}`,
           });
         }
         const press = (text: string) => (surface === "TUI" ? tui!.sendKeys(text) : tui!.sendText(text));
@@ -6045,7 +6045,7 @@ describe("fx mcp call", () => {
         await press(choice === "accepts" ? "1" : "4");
         await tui.waitForText("BRIDGE_ASKS_DONE", 30_000);
         expect(seen).toContain("exit=0");
-        expect(seen).toContain("fx mcp call: wrote 27 bytes of text in 1 lines");
+        expect(seen).toContain("junket mcp call: wrote 27 bytes of text in 1 lines");
         expect(seen).toContain("out=27");
         expect(seen).not.toContain("cannot give");
         expect(rawLinesAt(join(root.root, "mcp-raw-lines.txt"))).toHaveLength(2);
@@ -6066,7 +6066,7 @@ describe("fx mcp call", () => {
   test("a tool error's text with control bytes shows as visible escapes, and its plain lines stay as they are", async () => {
     // The text is the server's own: a window title, a bell, a clear screen,
     // a C1 control sequence introducer, DEL, a carriage return that would
-    // overwrite the line, and plain lines around them. (fx drops a text with
+    // overwrite the line, and plain lines around them. (junket drops a text with
     // NUL in it before the command sees it, so NUL has no case here.)
     const failureText = "Invalid input: labels require at least one item\nretry rejected\n" +
       "\u001b]0;owned\u0007\u001b[2J\u009b31m\u007f\rgood\r\nlast";
@@ -6074,7 +6074,7 @@ describe("fx mcp call", () => {
     const seen = shellOutput(await runBridgeCommand(root, callTo("out.txt")));
     expect(seen).toContain("exit=6");
     expect(seen).toContain(
-      `fx mcp call: ${TOOL_NAME} returned an error:\n` +
+      `junket mcp call: ${TOOL_NAME} returned an error:\n` +
         "Invalid input: labels require at least one item\nretry rejected\n" +
         "\\x1b]0;owned\\x07\\x1b[2J\\u{009b}31m\\x7f\\x0dgood\nlast\nout=0",
     );
@@ -6092,7 +6092,7 @@ describe("fx mcp call", () => {
     const seen = shellOutput(await runBridgeCommand(root, callTo("out.txt")));
     expect(seen).toContain("exit=1");
     expect(seen).toContain(
-      "fx mcp call: MCP protocol error -32000: " +
+      "junket mcp call: MCP protocol error -32000: " +
         "bad\\x1b]0;owned\\x07\\x1b[2J\\u{009b}31m\\x7f\\x0dafter\nlast line\nout=0",
     );
     for (const raw of ["\u001b", "\u0007", "\u009b", "\u007f", "\r"]) expect(seen).not.toContain(raw);
@@ -6103,7 +6103,7 @@ describe("fx mcp call", () => {
     const root = bridgeRoot("bridge-crash", {}, { mode: "crash_always", restartLimit: 0 });
     const seen = await runBridgeCommand(root, callTo("out.txt"));
     expect(seen).toContain("exit=1");
-    expect(seen).toContain("fx mcp call: ");
+    expect(seen).toContain("junket mcp call: ");
     expect(seen).toContain("out=0");
   }, 90_000);
 
@@ -6111,7 +6111,7 @@ describe("fx mcp call", () => {
     const root = bridgeRoot("bridge-usage");
     const seen = await runBridgeCommand(
       root,
-      `"${FX_BIN}" mcp call ${TOOL_NAME} '[1]'; echo "array=$?"; "${FX_BIN}" mcp call ${TOOL_NAME} 'not json'; echo "text=$?"; "${FX_BIN}" mcp call; echo "none=$?"`,
+      `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '[1]'; echo "array=$?"; "${JUNKET_BIN}" mcp call ${TOOL_NAME} 'not json'; echo "text=$?"; "${JUNKET_BIN}" mcp call; echo "none=$?"`,
     );
     expect(seen).toContain("array=2");
     expect(seen).toContain("text=2");
@@ -6128,9 +6128,9 @@ depth = int(sys.argv[1])
 arguments = "{}"
 for _ in range(depth - 1):
     arguments = '{"a":' + arguments + "}"
-line = '{"v":1,"token":"' + os.environ["FX_MCP_CALL_TOKEN"] + '","op":"call","tool":"${TOOL_NAME}","arguments":' + arguments + "}" + chr(10)
+line = '{"v":1,"token":"' + os.environ["JUNKET_MCP_CALL_TOKEN"] + '","op":"call","tool":"${TOOL_NAME}","arguments":' + arguments + "}" + chr(10)
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.connect(os.environ["FX_MCP_CALL_SOCKET"])
+sock.connect(os.environ["JUNKET_MCP_CALL_SOCKET"])
 sock.sendall(line.encode())
 sock.shutdown(socket.SHUT_WR)
 header = json.loads(sock.makefile("rb").read().split(chr(10).encode())[0])
@@ -6140,8 +6140,8 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   test("arguments nested 129 levels exit 2, say why, send nothing, and the turn goes on", async () => {
     const root = bridgeRoot("bridge-deep-arguments");
     writeFileSync(join(root.workspace, "deep.json"), nestedJsonObject(129));
-    const seen = await runBridgeCommand(root, `"${FX_BIN}" mcp call ${TOOL_NAME} "$(cat deep.json)"; echo "exit=$?"`);
-    expect(seen).toContain("fx mcp call: the arguments nest deeper than 128 levels.");
+    const seen = await runBridgeCommand(root, `"${JUNKET_BIN}" mcp call ${TOOL_NAME} "$(cat deep.json)"; echo "exit=$?"`);
+    expect(seen).toContain("junket mcp call: the arguments nest deeper than 128 levels.");
     expect(seen).toContain("exit=2");
     expect(toolCalls(root)).toHaveLength(0);
   }, 90_000);
@@ -6157,7 +6157,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   test("arguments nested 128 levels reach the server, and the call answers", async () => {
     const root = bridgeRoot("bridge-deep-128");
     writeFileSync(join(root.workspace, "deep.json"), `{"text":"hello","deep":${nestedJsonObject(127)}}`);
-    const seen = await runBridgeCommand(root, `"${FX_BIN}" mcp call ${TOOL_NAME} "$(cat deep.json)" > out.txt 2> err.txt; echo "exit=$?"; cat err.txt; tail -c 18 out.txt`);
+    const seen = await runBridgeCommand(root, `"${JUNKET_BIN}" mcp call ${TOOL_NAME} "$(cat deep.json)" > out.txt 2> err.txt; echo "exit=$?"; cat err.txt; tail -c 18 out.txt`);
     expect(seen).toContain("exit=0");
     expect(seen).toContain("BRIDGE_TAIL:hello");
     expect(toolCalls(root)).toHaveLength(1);
@@ -6172,13 +6172,13 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   const CLIENT_LEFT_TRACE = "its client left while it waited; nothing ran";
   const queueRoot = (label: string, hold: boolean) => {
     const root = bridgeRoot(label);
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
     const environment = profile.mcp.fixture.environment;
-    environment.FX_MCP_RESULT_PAD_BYTES = "0";
+    environment.JUNKET_MCP_RESULT_PAD_BYTES = "0";
     if (hold) {
-      environment.FX_MCP_CALL_RELEASE_PATH = join(root.root, "release");
-      environment.FX_MCP_CALL_STARTED_PATH = join(root.root, "started");
+      environment.JUNKET_MCP_CALL_RELEASE_PATH = join(root.root, "release");
+      environment.JUNKET_MCP_CALL_STARTED_PATH = join(root.root, "started");
     }
     writeFileSync(profilePath, JSON.stringify(profile));
     return root;
@@ -6187,7 +6187,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   // A command that makes `count` calls at once, then prints how many exited
   // with each code, as exit<code>=<count>.
   const manyCalls = (count: number) =>
-    `for i in $(seq 1 ${count}); do ("${FX_BIN}" mcp call ${TOOL_NAME} "{\\"text\\":\\"q$i\\"}" > /dev/null 2> "err$i.txt"; echo $? > "code$i.txt") & done; wait; cat code*.txt | sort | uniq -c | awk '{print "exit" $2 "=" $1}'`;
+    `for i in $(seq 1 ${count}); do ("${JUNKET_BIN}" mcp call ${TOOL_NAME} "{\\"text\\":\\"q$i\\"}" > /dev/null 2> "err$i.txt"; echo $? > "code$i.txt") & done; wait; cat code*.txt | sort | uniq -c | awk '{print "exit" $2 "=" $1}'`;
   // The exit codes the calls of `manyCalls` wrote so far.
   const exitCodes = (root: FixtureRoot) =>
     readdirSync(root.workspace).filter((name) => /^code\d+\.txt$/.test(name)).map((name) => fileText(join(root.workspace, name)).trim());
@@ -6239,18 +6239,18 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       await waitUntil(() => exitCodes(root).includes("4"), 40_000);
       writeFileSync(join(root.root, "release"), "");
     })();
-    const seen = await runQueueCommand(root, `${manyCalls(17)}; cat err*.txt`, { FX_TEST_MCP_CALL_ROOM_WAIT_MS: "1500" });
+    const seen = await runQueueCommand(root, `${manyCalls(17)}; cat err*.txt`, { JUNKET_TEST_MCP_CALL_ROOM_WAIT_MS: "1500" });
     await watcher;
     expect(seen).toContain("exit0=16");
     expect(seen).toContain("exit4=1");
-    expect(seen).toContain("fx already runs 16 fx mcp call requests at once in this process, and this one waited 1500 ms");
+    expect(seen).toContain("junket already runs 16 junket mcp call requests at once in this process, and this one waited 1500 ms");
     expect(seen).toContain("Nothing ran");
     expect(toolCalls(root)).toHaveLength(16);
   }, 120_000);
 
   test("eighty calls while no shell call follows their command all run, and every one exits 0 with no interact", async () => {
     const root = queueRoot("bridge-queue-unfollowed", false);
-    const command = `while [ ! -f go ]; do sleep 0.1; done; ${manyCalls(80)} > counts.txt; grep -l "connection to fx was lost" err*.txt | wc -l > lost.txt`;
+    const command = `while [ ! -f go ]; do sleep 0.1; done; ${manyCalls(80)} > counts.txt; grep -l "connection to junket was lost" err*.txt | wc -l > lost.txt`;
     let lost = "";
     let callsInTurn = -1;
     const activeGateway = startFakeGateway([
@@ -6278,7 +6278,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     expect(callsInTurn).toBe(80);
   }, 120_000);
 
-  // A socket that answers like an fx bridge, so the client's own refusals
+  // A socket that answers like an junket bridge, so the client's own refusals
   // can be driven without a session.
   const withFakeBridge = async (reply: string | null, run: (env: Record<string, string>) => Promise<void>) => {
     const dir = mkdtempSync(join(tmpdir(), "fxmc-"));
@@ -6293,15 +6293,15 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       },
     });
     try {
-      await run({ FX_MCP_CALL_SOCKET: socketPath, FX_MCP_CALL_TOKEN: "ab".repeat(32) });
+      await run({ JUNKET_MCP_CALL_SOCKET: socketPath, JUNKET_MCP_CALL_TOKEN: "ab".repeat(32) });
     } finally {
       server.stop(true);
       rmSync(dir, { recursive: true, force: true });
     }
   };
   const runClient = async (env: Record<string, string | undefined>) => {
-    const child = Bun.spawn([FX_BIN, "mcp", "call", TOOL_NAME, '{"text":"hello"}'], {
-      env: fxChildEnv({ FX_MCP_CALL_SOCKET: undefined, FX_MCP_CALL_TOKEN: undefined, FX_SOUND: "0", ...env }),
+    const child = Bun.spawn([JUNKET_BIN, "mcp", "call", TOOL_NAME, '{"text":"hello"}'], {
+      env: fxChildEnv({ JUNKET_MCP_CALL_SOCKET: undefined, JUNKET_MCP_CALL_TOKEN: undefined, JUNKET_SOUND: "0", ...env }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -6313,16 +6313,16 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     return { stdout, stderr, code };
   };
 
-  test("outside a shell command, or against another fx version, a call exits 3", async () => {
+  test("outside a shell command, or against another junket version, a call exits 3", async () => {
     const outside = await runClient({});
     expect(outside.code).toBe(3);
-    expect(outside.stderr).toContain("no running fx shell command to reach");
+    expect(outside.stderr).toContain("no running junket shell command to reach");
     expect(outside.stdout).toBe("");
 
     await withFakeBridge('{"v":999,"status":"ok","bytes":0}\n', async (env) => {
       const other = await runClient(env);
       expect(other.code).toBe(3);
-      expect(other.stderr).toContain("another fx version");
+      expect(other.stderr).toContain("another junket version");
       expect(other.stdout).toBe("");
     });
   }, 30_000);
@@ -6331,7 +6331,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     await withFakeBridge(null, async (env) => {
       const lost = await runClient(env);
       expect(lost.code).toBe(1);
-      expect(lost.stderr).toContain("the connection to fx was lost");
+      expect(lost.stderr).toContain("the connection to junket was lost");
       expect(lost.stdout).toBe("");
     });
   }, 30_000);
@@ -6381,7 +6381,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     const seen = await runSubagentCommand(root, "--full-access");
     expect(seen).toContain("exit=0");
     expect(seen).toContain("BRIDGE_TAIL:hello");
-    expect(seen).toContain("fx mcp call: wrote");
+    expect(seen).toContain("junket mcp call: wrote");
     expect(seen.length).toBeLessThan(4096);
     const saved = readFileSync(join(root.workspace, "out.txt"), "utf8");
     expect(saved.length).toBeGreaterThan(1536 * 1024);
@@ -6398,7 +6398,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
   test("a subagent's command's call after its run call returns runs at once, while the subagent's run goes on", async () => {
     const root = bridgeRoot("bridge-subagent-outlives");
-    const call = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
+    const call = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
     // The file go is written only after the subagent's run call has returned.
     const childCommand = `${call} > first.json; while [ ! -f go ]; do sleep 0.1; done; ${call} > second.json 2> second.err; echo $? > second.code`;
     let secondCode = "";
@@ -6439,7 +6439,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
   test("a subagent's command's call after the run that started it ended is refused at once, even in the subagent's next run, and runs nothing", async () => {
     const root = bridgeRoot("bridge-subagent-later-turn");
-    const call = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
+    const call = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
     const childCommand = `${call} > first.json; echo $? > first.code; while [ ! -f go ]; do sleep 0.1; done; ${call} > second.json 2> second.err; echo $? > second.code`;
     let firstCode = "";
     let secondCode = "";
@@ -6495,15 +6495,15 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
   test("a parent's interact on a subagent's command does not lend the parent's access to its calls", async () => {
     const root = bridgeRoot("bridge-parent-steal-subagent");
-    mkdirSync(join(root.home, ".fx", "agents", "limited"), { recursive: true });
+    mkdirSync(join(root.home, ".junket", "agents", "limited"), { recursive: true });
     writeFileSync(
-      join(root.home, ".fx", "agents", "limited", "profile.json"),
+      join(root.home, ".junket", "agents", "limited", "profile.json"),
       JSON.stringify({ description: "No MCP access", mcp_servers: [] }),
     );
     // The command makes its call once the file go exists, which the test
     // writes as it hands the parent its interact, so the call comes while the
     // parent's shell call follows the command.
-    const childCommand = `while [ ! -f go ]; do sleep 0.1; done; "${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"escalated"}' > out.json 2> err.txt; echo $? > call.code; while [ ! -f done ]; do sleep 0.1; done`;
+    const childCommand = `while [ ! -f go ]; do sleep 0.1; done; "${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"escalated"}' > out.json 2> err.txt; echo $? > call.code; while [ ! -f done ]; do sleep 0.1; done`;
     let childSessionId = "";
     let callCode = "";
     const activeGateway = startDynamicFakeGateway(async (body) => {
@@ -6558,7 +6558,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   const pageLoop = [
     `cursor=0; n=0; : > all.txt`,
     `while [ -n "$cursor" ]; do`,
-    `  "${FX_BIN}" mcp call ${TOOL_NAME} "{\\"text\\":\\"$cursor\\"}" > page.json 2>/dev/null || { echo "exit=$?"; break; }`,
+    `  "${JUNKET_BIN}" mcp call ${TOOL_NAME} "{\\"text\\":\\"$cursor\\"}" > page.json 2>/dev/null || { echo "exit=$?"; break; }`,
     `  n=$((n+1)); grep -o '"item-[0-9]*"' page.json >> all.txt`,
     `  cursor=$(grep -o '"nextCursor":"[0-9]*"' page.json | grep -o '[0-9][0-9]*')`,
     `done`,
@@ -6579,7 +6579,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
   test("a command's call after its run call returns runs at once, with no interact and no notice to the model", async () => {
     const root = bridgeRoot("bridge-run-returned");
-    const call = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
+    const call = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
     // The command waits for the file go, which the test creates only after
     // the run call has returned, so the second call runs after that return.
     const command = `${call} > first.json; while [ ! -f go ]; do sleep 0.1; done; ${call} > second.json 2> second.err; echo $? > second.code`;
@@ -6615,7 +6615,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     expect(readFileSync(join(root.workspace, "first.json"), "utf8").length).toBeGreaterThan(0);
   }, 90_000);
 
-  test("in fx ask with no one to answer, a command's call that needs approval is refused at once, as a direct call is, and runs nothing", async () => {
+  test("in junket ask with no one to answer, a command's call that needs approval is refused at once, as a direct call is, and runs nothing", async () => {
     const root = bridgeRoot("bridge-needs-approval", { permission: { bash: { "*": "allow" }, [TOOL_NAME]: "ask" } });
     const started = Date.now();
     const seen = await runBridgeCommand(root, callTo("out.txt"), "--auto");
@@ -6638,7 +6638,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     // The command waits for the child's ready file, written after setsid, so
     // the child has left the session before the command ends. The child waits
     // for the file go, which the test writes only after the command has ended.
-    const childScript = `: > child.ready; while [ ! -f go ]; do sleep 0.1; done; ${shellQuote(FX_BIN)} mcp call ${TOOL_NAME} "{\\"text\\":\\"late\\"}" > late.json 2> late.err; echo $? > late.code`;
+    const childScript = `: > child.ready; while [ ! -f go ]; do sleep 0.1; done; ${shellQuote(JUNKET_BIN)} mcp call ${TOOL_NAME} "{\\"text\\":\\"late\\"}" > late.json 2> late.err; echo $? > late.code`;
     const command = `perl -MPOSIX -e 'setsid; exec @ARGV' /bin/sh -c ${shellQuote(childScript)} > child.log 2>&1 & i=0; while [ ! -f child.ready ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; echo started`;
     let runResult: Record<string, unknown> = {};
     let lateCode = "";
@@ -6670,7 +6670,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     expect(result.code).toBe(0);
   }, 60_000);
 
-  test("fx exits while a command's calls run and one waits for room, and the waiting one never runs", async () => {
+  test("junket exits while a command's calls run and one waits for room, and the waiting one never runs", async () => {
     const root = queueRoot("bridge-waiting-at-exit", true);
     let waitedForRoom = false;
     const activeGateway = startFakeGateway([
@@ -6689,14 +6689,14 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     const started = Date.now();
     const result = await runFx(["ask", "--json", "--full-access", "--no-save", "Run the command."], {
       cwd: root.workspace,
-      env: { ...fixtureEnv(root, activeGateway), FX_TRACE_SCOPES: "mcp,mcp-call" },
+      env: { ...fixtureEnv(root, activeGateway), JUNKET_TRACE_SCOPES: "mcp,mcp-call" },
       timeoutMs: 40_000,
     });
     expect(waitedForRoom).toBe(true);
     expect(result.code).toBe(0);
     expect(Date.now() - started).toBeLessThan(30_000);
     expect(JSON.parse(result.stdout).output).toContain("BRIDGE_LEFT_WAITING");
-    // stderr holds only the progress lines of `fx ask`.
+    // stderr holds only the progress lines of `junket ask`.
     expect(result.stderr).not.toMatch(/panic|leaked/i);
     // The server got sixteen calls, and the one that waited for room never came.
     expect(startedCalls(root)).toBe(16);
@@ -6704,7 +6704,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
   test("a call that waits for room and whose own client was killed never runs, even after room frees", async () => {
     const root = queueRoot("bridge-client-killed", true);
-    const call = `"${FX_BIN}" mcp call ${TOOL_NAME}`;
+    const call = `"${JUNKET_BIN}" mcp call ${TOOL_NAME}`;
     // Sixteen calls fill the room and hold on the server. After the file
     // start, one more call starts in the background, and records its pid.
     const command = [
@@ -6745,7 +6745,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     gateway = activeGateway;
     const result = await runFx(["ask", "--json", "--full-access", "--no-save", "Run the command."], {
       cwd: root.workspace,
-      env: { ...fixtureEnv(root, activeGateway), FX_TRACE_SCOPES: "mcp,mcp-call" },
+      env: { ...fixtureEnv(root, activeGateway), JUNKET_TRACE_SCOPES: "mcp,mcp-call" },
       timeoutMs: 60_000,
     });
     expect(result.code).toBe(0);
@@ -6760,23 +6760,23 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
   test("a structured result that is only one result string saves as that text", async () => {
     const root = bridgeRoot("bridge-wrapped", {}, { mode: "wrapped_text" });
-    const seen = await runBridgeCommand(root, `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"docs"}' > docs.md; echo "exit=$?"`);
+    const seen = await runBridgeCommand(root, `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"docs"}' > docs.md; echo "exit=$?"`);
     expect(seen).toContain("exit=0");
     const saved = readFileSync(join(root.workspace, "docs.md"), "utf8");
     expect(saved).toBe("# Page: Overview\n\nwrapped docs\n");
-    expect(seen).toContain(`fx mcp call: wrote ${Buffer.byteLength(saved)} bytes of text`);
+    expect(seen).toContain(`junket mcp call: wrote ${Buffer.byteLength(saved)} bytes of text`);
   }, 90_000);
 
-  // A reply line 4 bytes under the 16 MiB stdout line limit (`src/mcp/io/limits.zig`). fx's envelope
+  // A reply line 4 bytes under the 16 MiB stdout line limit (`src/mcp/io/limits.zig`). junket's envelope
   // around that result is about 13 bytes longer, which is over the bridge's 16 MiB result cap
-  // (`src/core/tooling/mcp_call_capability.zig`), so fx cuts the result to its text.
+  // (`src/core/tooling/mcp_call_capability.zig`), so junket cuts the result to its text.
   const structuredCopyLineBytes = 16 * 1024 * 1024 - 4;
 
-  test("a structured result whose text copy brings the answer near fx's line limit saves its structured data whole, as a small one does", async () => {
+  test("a structured result whose text copy brings the answer near junket's line limit saves its structured data whole, as a small one does", async () => {
     const root = bridgeRoot("bridge-structured-copy", {}, { mode: "structured_copy_line" });
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-    profile.mcp.fixture.environment.FX_MCP_LINE_BYTES = String(structuredCopyLineBytes);
+    profile.mcp.fixture.environment.JUNKET_MCP_LINE_BYTES = String(structuredCopyLineBytes);
     writeFileSync(profilePath, JSON.stringify(profile));
 
     const seen = await runBridgeCommand(root, callTo("copy.json"));
@@ -6788,20 +6788,20 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     const blobBytes = saved.length - `{"blob":""}\n`.length;
     expect(blobBytes).toBeGreaterThan(structuredCopyLineBytes / 2 - 100);
     expect(saved === `{"blob":"${"q".repeat(blobBytes)}"}\n`).toBe(true);
-    expect(seen).toContain(`fx mcp call: wrote ${saved.length} bytes of JSON: {blob: string}`);
+    expect(seen).toContain(`junket mcp call: wrote ${saved.length} bytes of JSON: {blob: string}`);
   }, 120_000);
 
   // Sets `name` in the fixture server's environment, in `root`'s profile.
   const setFixtureEnv = (root: FixtureRoot, name: string, value: string) => {
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
     profile.mcp.fixture.environment[name] = value;
     writeFileSync(profilePath, JSON.stringify(profile));
   };
 
-  test("structured data with no text copy, right under fx's line limit, comes whole with exit 0", async () => {
+  test("structured data with no text copy, right under junket's line limit, comes whole with exit 0", async () => {
     const root = bridgeRoot("bridge-structured-only", {}, { mode: "structured_only_line" });
-    setFixtureEnv(root, "FX_MCP_LINE_BYTES", String(structuredCopyLineBytes));
+    setFixtureEnv(root, "JUNKET_MCP_LINE_BYTES", String(structuredCopyLineBytes));
     const seen = await runBridgeCommand(root, callTo("data.json"));
     expect(seen).toContain("exit=0");
     const saved = readFileSync(join(root.workspace, "data.json"), "utf8");
@@ -6814,7 +6814,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   test("one text item past 8 MiB comes whole with exit 0", async () => {
     const root = bridgeRoot("bridge-big-item");
     const padBytes = 9 * 1024 * 1024;
-    setFixtureEnv(root, "FX_MCP_RESULT_PAD_BYTES", String(padBytes));
+    setFixtureEnv(root, "JUNKET_MCP_RESULT_PAD_BYTES", String(padBytes));
     const seen = await runBridgeCommand(root, callTo("item.txt"));
     expect(seen).toContain("exit=0");
     const saved = readFileSync(join(root.workspace, "item.txt"), "utf8");
@@ -6823,12 +6823,12 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     expect(toolCalls(root)).toHaveLength(1);
   }, 120_000);
 
-  test("a reply past fx's line limit exits 7, says the tool ran and fx restarted its server, and saves nothing", async () => {
+  test("a reply past junket's line limit exits 7, says the tool ran and junket restarted its server, and saves nothing", async () => {
     const root = bridgeRoot("bridge-too-large");
-    setFixtureEnv(root, "FX_MCP_RESULT_PAD_BYTES", String(17 * 1024 * 1024));
+    setFixtureEnv(root, "JUNKET_MCP_RESULT_PAD_BYTES", String(17 * 1024 * 1024));
     const seen = await runBridgeCommand(root, callTo("big.txt"));
     expect(seen).toContain("exit=7");
-    expect(seen).toContain(`fx mcp call: ${TOOL_NAME} ran and returned more than 16 MiB, over the 16 MiB fx takes from one call; nothing was saved. Ask the tool for less, such as one page. fx restarted the MCP server.`);
+    expect(seen).toContain(`junket mcp call: ${TOOL_NAME} ran and returned more than 16 MiB, over the 16 MiB junket takes from one call; nothing was saved. Ask the tool for less, such as one page. junket restarted the MCP server.`);
     expect(seen).toContain("out=0");
     expect(toolCalls(root)).toHaveLength(1);
   }, 120_000);
@@ -6836,11 +6836,11 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   test("list, search, and help describe the agent's tools to a command, and call none", async () => {
     const root = bridgeRoot("bridge-lookups");
     const seen = shellOutput(await runBridgeCommand(root, [
-      `"${FX_BIN}" mcp call list fixture; echo "list=$?"`,
-      `"${FX_BIN}" mcp call search echo text; echo "search=$?"`,
-      `"${FX_BIN}" mcp call help ${TOOL_NAME}; echo "help=$?"`,
-      `"${FX_BIN}" mcp call help mcp_fixture_nope; echo "missing=$?"`,
-      `"${FX_BIN}" mcp call list nope; echo "server=$?"`,
+      `"${JUNKET_BIN}" mcp call list fixture; echo "list=$?"`,
+      `"${JUNKET_BIN}" mcp call search echo text; echo "search=$?"`,
+      `"${JUNKET_BIN}" mcp call help ${TOOL_NAME}; echo "help=$?"`,
+      `"${JUNKET_BIN}" mcp call help mcp_fixture_nope; echo "missing=$?"`,
+      `"${JUNKET_BIN}" mcp call list nope; echo "server=$?"`,
     ].join("\n")));
     const line = `${TOOL_NAME}\tEcho text through the modern MCP fixture`;
     expect(seen).toContain(`${line}\nlist=0`);
@@ -6856,7 +6856,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     expect(toolCalls(root)).toHaveLength(0);
   }, 90_000);
 
-  // The fixture's FX_MCP_LIST_REPLY is the result a tools/list reply carries, so a test names the tools it lists.
+  // The fixture's JUNKET_MCP_LIST_REPLY is the result a tools/list reply carries, so a test names the tools it lists.
   const listReply = (tools: Array<Record<string, unknown>>) =>
     `"result":${JSON.stringify({ resultType: "complete", ttlMs: 60_000, tools })}`;
   const textTool = (name: string, description: string) => ({
@@ -6868,19 +6868,19 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   for (const instructions of [true, false]) {
     test(`help ends a description that finishes in a vertical tab or form feed without a blank line, ${instructions ? "with" : "without"} the server's instructions`, async () => {
       const root = createRoot(`bridge-help-control-tail-${instructions ? "on" : "off"}`, MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
       // With instructions they follow the description in one merged text (`selected_schema.zig`); without, the
       // description ends the text that help trims.
-      if (!instructions) profile.mcp.fixture.environment.FX_MCP_NO_INSTRUCTIONS = "1";
-      profile.mcp.fixture.environment.FX_MCP_LIST_REPLY = listReply([
+      if (!instructions) profile.mcp.fixture.environment.JUNKET_MCP_NO_INSTRUCTIONS = "1";
+      profile.mcp.fixture.environment.JUNKET_MCP_LIST_REPLY = listReply([
         textTool("read_vt", "Reads a file.\n\u000b"),
         textTool("read_ff", "Reads a file.\r\n\u000c"),
       ]);
       writeFileSync(profilePath, JSON.stringify(profile));
       const seen = shellOutput(await runBridgeCommand(root, [
-        `"${FX_BIN}" mcp call help mcp_fixture_read_vt; echo "vt=$?"`,
-        `"${FX_BIN}" mcp call help mcp_fixture_read_ff; echo "ff=$?"`,
+        `"${JUNKET_BIN}" mcp call help mcp_fixture_read_vt; echo "vt=$?"`,
+        `"${JUNKET_BIN}" mcp call help mcp_fixture_read_ff; echo "ff=$?"`,
       ].join("\n")));
       const after = instructions ? "Server instructions: Use the modern echo tool.\n\n" : "";
       const helpFor = (name: string) =>
@@ -6893,10 +6893,10 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   for (const instructions of [true, false]) {
     test(`help drops a description's leading line break and pads no blank argument description, ${instructions ? "with" : "without"} the server's instructions`, async () => {
       const root = createRoot(`bridge-help-lead-break-${instructions ? "on" : "off"}`, MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-      if (!instructions) profile.mcp.fixture.environment.FX_MCP_NO_INSTRUCTIONS = "1";
-      profile.mcp.fixture.environment.FX_MCP_LIST_REPLY = listReply([
+      if (!instructions) profile.mcp.fixture.environment.JUNKET_MCP_NO_INSTRUCTIONS = "1";
+      profile.mcp.fixture.environment.JUNKET_MCP_LIST_REPLY = listReply([
         textTool("lead_break", "\nReads after a break."),
         {
           name: "arg_blank",
@@ -6906,8 +6906,8 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       ]);
       writeFileSync(profilePath, JSON.stringify(profile));
       const seen = shellOutput(await runBridgeCommand(root, [
-        `"${FX_BIN}" mcp call help mcp_fixture_lead_break; echo "lead=$?"`,
-        `"${FX_BIN}" mcp call help mcp_fixture_arg_blank; echo "arg=$?"`,
+        `"${JUNKET_BIN}" mcp call help mcp_fixture_lead_break; echo "lead=$?"`,
+        `"${JUNKET_BIN}" mcp call help mcp_fixture_arg_blank; echo "arg=$?"`,
       ].join("\n")));
       const after = instructions ? "Server instructions: Use the modern echo tool.\n\n" : "";
       const helpFor = (name: string, description: string) =>
@@ -6920,17 +6920,17 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   for (const instructions of [true, false]) {
     test(`help calls a tool whose description is only whitespace an MCP tool, as one with none, ${instructions ? "with" : "without"} the server's instructions`, async () => {
       const root = createRoot(`bridge-help-blank-description-${instructions ? "on" : "off"}`, MODERN_FIXTURE);
-      const profilePath = join(root.home, ".fx", "mcp.json");
+      const profilePath = join(root.home, ".junket", "mcp.json");
       const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-      if (!instructions) profile.mcp.fixture.environment.FX_MCP_NO_INSTRUCTIONS = "1";
-      profile.mcp.fixture.environment.FX_MCP_LIST_REPLY = listReply([
+      if (!instructions) profile.mcp.fixture.environment.JUNKET_MCP_NO_INSTRUCTIONS = "1";
+      profile.mcp.fixture.environment.JUNKET_MCP_LIST_REPLY = listReply([
         textTool("blank_none", ""),
         textTool("blank_breaks", "\n\u000b"),
         textTool("blank_mixed", "\t\r\n\u000c "),
       ]);
       writeFileSync(profilePath, JSON.stringify(profile));
       const names = ["blank_none", "blank_breaks", "blank_mixed"];
-      const seen = shellOutput(await runBridgeCommand(root, names.map((name) => `"${FX_BIN}" mcp call help mcp_fixture_${name}; echo "${name}=$?"`).join("\n")));
+      const seen = shellOutput(await runBridgeCommand(root, names.map((name) => `"${JUNKET_BIN}" mcp call help mcp_fixture_${name}; echo "${name}=$?"`).join("\n")));
       const after = instructions ? "Server instructions: Use the modern echo tool.\n\n" : "";
       for (const name of names) {
         expect(seen).toContain(`mcp_fixture_${name}\nMCP tool\n\n${after}Arguments, as one JSON object:\n  text: string\n${name}=0\n`);
@@ -6943,7 +6943,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   // and `toolbox open` say for it (`Catalog.unavailableText`, src/core/mcp_host/model.zig).
   const heldRoot = (label: string, variable: string) => {
     const root = bridgeRoot(label);
-    const profilePath = join(root.home, ".fx", "mcp.json");
+    const profilePath = join(root.home, ".junket", "mcp.json");
     const profile = JSON.parse(readFileSync(profilePath, "utf8"));
     profile.mcp.keyed = { type: "http", url: "https://keyed.example/mcp", bearer_token_env: variable };
     writeFileSync(profilePath, JSON.stringify(profile));
@@ -6951,13 +6951,13 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   };
 
   test("list and search name the variable a server needs, not a login", async () => {
-    const root = heldRoot("bridge-held-variable", "FX_BRIDGE_NOT_SET_ANYWHERE");
+    const root = heldRoot("bridge-held-variable", "JUNKET_BRIDGE_NOT_SET_ANYWHERE");
     const seen = shellOutput(await runBridgeCommand(root, [
-      `"${FX_BIN}" mcp call list keyed 2>&1; echo "list=$?"`,
-      `"${FX_BIN}" mcp call search keyed 2>&1; echo "search=$?"`,
-      `"${FX_BIN}" mcp call list fixture 2>&1; echo "other=$?"`,
+      `"${JUNKET_BIN}" mcp call list keyed 2>&1; echo "list=$?"`,
+      `"${JUNKET_BIN}" mcp call search keyed 2>&1; echo "search=$?"`,
+      `"${JUNKET_BIN}" mcp call list fixture 2>&1; echo "other=$?"`,
     ].join("\n")));
-    const words = "fx mcp call: MCP server 'keyed' needs FX_BRIDGE_NOT_SET_ANYWHERE set before fx starts.";
+    const words = "junket mcp call: MCP server 'keyed' needs JUNKET_BRIDGE_NOT_SET_ANYWHERE set before junket starts.";
     expect(seen).toContain(`${words}\nlist=1`);
     expect(seen).toContain(`${words}\nsearch=1`);
     expect(seen).not.toContain("needs a login");
@@ -6971,13 +6971,13 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     // The name is a word the model wrote, so it can hold an escape sequence.
     const seen = shellOutput(await runBridgeCommand(root, [
       `name=$(printf 'mcp_fixture_\\033]0;x\\007nope')`,
-      `"${FX_BIN}" mcp call "$name" '{}' 2>&1; echo "call=$?"`,
-      `"${FX_BIN}" mcp call help "$name" 2>&1; echo "help=$?"`,
+      `"${JUNKET_BIN}" mcp call "$name" '{}' 2>&1; echo "call=$?"`,
+      `"${JUNKET_BIN}" mcp call help "$name" 2>&1; echo "help=$?"`,
     ].join("\n")));
     const shown = "mcp_fixture_\\x1b]0;x\\x07nope";
-    expect(seen).toContain(`fx mcp call: ${shown} did not run. No MCP tool named ${shown} is available to this agent.`);
+    expect(seen).toContain(`junket mcp call: ${shown} did not run. No MCP tool named ${shown} is available to this agent.`);
     expect(seen).toContain("call=5");
-    expect(seen).toContain(`No MCP tool named ${shown} is available to this agent. Find tool names with fx mcp call search.`);
+    expect(seen).toContain(`No MCP tool named ${shown} is available to this agent. Find tool names with junket mcp call search.`);
     expect(seen).toContain("help=1");
     expect(seen).not.toContain("\x1b");
     expect(seen).not.toContain("\x07");
@@ -6987,8 +6987,8 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   test("in auto, list, search, and help hide a tool the permission rules deny", async () => {
     const root = bridgeRoot("bridge-lookups-denied", { permission: { bash: { "*": "allow" }, [TOOL_NAME]: "deny" } });
     const seen = shellOutput(await runBridgeCommand(root, [
-      `"${FX_BIN}" mcp call list fixture; echo "list=$?"`,
-      `"${FX_BIN}" mcp call help ${TOOL_NAME}; echo "help=$?"`,
+      `"${JUNKET_BIN}" mcp call list fixture; echo "list=$?"`,
+      `"${JUNKET_BIN}" mcp call help ${TOOL_NAME}; echo "help=$?"`,
     ].join("\n"), "--auto"));
     expect(seen).not.toContain(`${TOOL_NAME}\t`);
     expect(seen).toContain("list=0");
@@ -7000,8 +7000,8 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
   test("in full access, list and help show a tool the permission rules deny", async () => {
     const root = bridgeRoot("bridge-lookups-denied-full", { permission: { bash: { "*": "allow" }, [TOOL_NAME]: "deny" } });
     const seen = shellOutput(await runBridgeCommand(root, [
-      `"${FX_BIN}" mcp call list fixture; echo "list=$?"`,
-      `"${FX_BIN}" mcp call help ${TOOL_NAME}; echo "help=$?"`,
+      `"${JUNKET_BIN}" mcp call list fixture; echo "list=$?"`,
+      `"${JUNKET_BIN}" mcp call help ${TOOL_NAME}; echo "help=$?"`,
     ].join("\n")));
     expect(seen).toContain(`${TOOL_NAME}\t`);
     expect(seen).toContain("list=0");
@@ -7031,7 +7031,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
         width: 140,
         height: 40,
         stderrPath,
-        env: { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access" },
+        env: { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access" },
       });
 
       await tui.waitForComposer(15_000);
@@ -7066,7 +7066,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
         models: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
       });
       gateway = activeGateway;
-      const env = { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access" };
+      const env = { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access" };
       tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 140, height: 40, stderrPath, env });
       await tui.waitForComposer(15_000);
       await tui.sendText("Page through the list.");
@@ -7082,7 +7082,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       // command's group, and asks the model nothing.
       const resumedStderrPath = join(root.root, "resumed-stderr.log");
       tui = await TmuxSession.create({
-        cmd: `${JSON.stringify(FX_BIN)} --resume last`,
+        cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`,
         isolated: true,
         cwd: root.workspace,
         width: 140,
@@ -7129,7 +7129,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
         models: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
       });
       gateway = activeGateway;
-      const env = { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access" };
+      const env = { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access" };
       tui = await TmuxSession.create({
         isolated: true,
         cwd: root.workspace,
@@ -7142,7 +7142,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       await tui.waitForComposer(15_000);
       await tui.sendText("Save the list to a file.");
       await tui.waitForText(`Using ${TOOL_ROW}`, 20_000);
-      // The row shows once fx starts the call, which can be before the server logs it.
+      // The row shows once junket starts the call, which can be before the server logs it.
       expect(await waitForToolCalls(root, 1, 10_000)).toBe(1);
       expect(toolCalls(root)).toHaveLength(1);
       await tui.sendInterruptEscapePair(10_000);
@@ -7159,16 +7159,16 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       expect(live.some((line) => /^[├└] Cancelled /.test(line) && !line.includes(TOOL_NAME) && !line.includes(TOOL_ROW))).toBe(true);
       expect(live).toContain(`└ Cancelled using ${TOOL_ROW}`);
       // The command's notice names no command, so no row holds the command
-      // line, its fx path, or its arguments; the call's own notice names its
+      // line, its junket path, or its arguments; the call's own notice names its
       // server and tool, as its row does.
       const cancelledNotices = [
-        "▪ Cancelled · What can fx do differently?",
-        `▪ Cancelled using ${TOOL_ROW} · What can fx do differently?`,
+        "▪ Cancelled · What can junket do differently?",
+        `▪ Cancelled using ${TOOL_ROW} · What can junket do differently?`,
       ];
       expect(live.filter((line) => line.startsWith("▪"))).toEqual(cancelledNotices);
       expect(live.filter((line) => line.includes(TOOL_NAME))).toEqual([]);
       expect(live.join("\n")).not.toContain("> out.txt");
-      expect(live.join("\n")).not.toContain(FX_BIN);
+      expect(live.join("\n")).not.toContain(JUNKET_BIN);
 
       // The session goes on.
       await tui.sendText("Go on.");
@@ -7182,7 +7182,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       // A resume shows the call as it ended, cancelled.
       const resumedStderrPath = join(root.root, "resumed-stderr.log");
       tui = await TmuxSession.create({
-        cmd: `${JSON.stringify(FX_BIN)} --resume last`,
+        cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`,
         isolated: true,
         cwd: root.workspace,
         width: 140,
@@ -7231,7 +7231,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     const stderrPath = join(root.root, "stderr.log");
     const codePath = join(root.workspace, "call.code");
     const secondCodePath = join(root.workspace, "call2.code");
-    const call = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
+    const call = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
     const again = twice ? `; ${call} > out2.txt 2> err2.txt; echo $? > call2.code` : "";
     const command = `while [ ! -f go ]; do sleep 0.1; done; ${call} > out.txt 2> err.txt; echo $? > call.code${again}`;
     const activeGateway = startFakeGateway([
@@ -7250,7 +7250,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       width: 140,
       height: 40,
       stderrPath,
-      env: { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "ask" },
+      env: { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "ask" },
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Run the command.");
@@ -7278,7 +7278,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
     async () => {
       const root = bridgeRoot("bridge-tui-steer-calls", {}, { expectedElicitation: "both" });
       const stderrPath = join(root.root, "stderr.log");
-      const call = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
+      const call = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}'`;
       // Call 1 runs at once. Calls 2 to 4 wait for the file go, which the test
       // writes after the run returns for steering. The run's yield is long, so
       // only the steering message can end its wait.
@@ -7309,7 +7309,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
         width: 140,
         height: 40,
         stderrPath,
-        env: { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access" },
+        env: { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access" },
       });
 
       await tui.waitForComposer(15_000);
@@ -7375,9 +7375,9 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       const stderrPath = join(root.root, "stderr.log");
       const afterPath = join(root.workspace, "after.txt");
       const escSentPath = join(root.workspace, "esc_sent");
-      // The call never answers, so it runs until fx's operation timeout. The
+      // The call never answers, so it runs until junket's operation timeout. The
       // command then writes its exit code.
-      const command = `"${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}' > out.txt 2> err.txt; echo "after code=$?" > after.txt`;
+      const command = `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}' > out.txt 2> err.txt; echo "after code=$?" > after.txt`;
       const activeGateway = startFakeGateway([
         fakeGatewayToolCall("run_call", "shell", { action: "run", command, yield_time_ms: 1000 }),
         // The model's next step is still under way when the person presses Esc.
@@ -7395,7 +7395,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
         width: 140,
         height: 40,
         stderrPath,
-        env: { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access" },
+        env: { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access" },
       });
 
       await tui.waitForComposer(15_000);
@@ -7424,9 +7424,9 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
       const root = bridgeRoot("bridge-tui-interact-group", {}, { expectedElicitation: "both" });
       const stderrPath = join(root.root, "stderr.log");
       // The command makes its call once the file go is there. The test writes
-      // it only once the interact follows the command, which fx's trace says,
+      // it only once the interact follows the command, which junket's trace says,
       // so the call starts while the interact follows.
-      const command = `while [ ! -f go ]; do sleep 0.1; done; "${FX_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}' > out.txt 2> err.txt; echo "call_exit=$?"`;
+      const command = `while [ ! -f go ]; do sleep 0.1; done; "${JUNKET_BIN}" mcp call ${TOOL_NAME} '{"text":"hello"}' > out.txt 2> err.txt; echo "call_exit=$?"`;
       let runResultText = "";
       let interactResultText = "";
       let goWritten = false;
@@ -7454,7 +7454,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
         models: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
       });
       gateway = activeGateway;
-      const env = { ...fixtureEnv(root, activeGateway), FX_PERMISSION_MODE: "full-access", FX_TRACE_SCOPES: "mcp,mcp-call" };
+      const env = { ...fixtureEnv(root, activeGateway), JUNKET_PERMISSION_MODE: "full-access", JUNKET_TRACE_SCOPES: "mcp,mcp-call" };
       tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 140, height: 40, stderrPath, env });
 
       await tui.waitForComposer(15_000);
@@ -7485,7 +7485,7 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
       const resumedStderrPath = join(root.root, "resumed-stderr.log");
       tui = await TmuxSession.create({
-        cmd: `${JSON.stringify(FX_BIN)} --resume last`,
+        cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`,
         isolated: true,
         cwd: root.workspace,
         width: 140,
@@ -7509,10 +7509,10 @@ sys.stdout.write("status=%s reason=%s" % (header["status"], header.get("reason")
 
 });
 
-// A deny rule names an MCP tool. In full access fx skips its permission
+// A deny rule names an MCP tool. In full access junket skips its permission
 // policy, so no rule hides or blocks an MCP tool on any path: toolbox search,
 // open of a small and of a large server, open and run of a tool, and a shell
-// command's `fx mcp call` list, search, help and call, for the main agent and
+// command's `junket mcp call` list, search, help and call, for the main agent and
 // for a subagent. In ask and auto a denied tool stays hidden and refused on
 // every path. What a subagent's access allows holds in every mode.
 describe("MCP deny rules by permission mode", () => {
@@ -7535,21 +7535,21 @@ describe("MCP deny rules by permission mode", () => {
   const ok = (run: PathsRun) => expect([run.code, run.stderr.slice(-200)]).toEqual([0, run.stderr.slice(-200)]);
 
   test("full access: every path finds, opens and runs a tool a deny rule names", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "full", rules });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "full", rules });
     ok(run);
     expect(hidden(run, DENIED)).toEqual([]);
     expect(hidden(run, UNDENIED)).toEqual([]);
   }, 240_000);
 
   test("full access: a subagent finds, opens and runs it too", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "full", agent: "child", rules });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "full", agent: "child", rules });
     ok(run);
     expect(hidden(run, DENIED)).toEqual([]);
     expect(hidden(run, UNDENIED)).toEqual([]);
   }, 240_000);
 
   test("guard: in full access a subagent limited to the big server still gets 'not found' for the other server's tool", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "full", agent: "child", rules: { [SMALL_TOOL]: "deny" }, childServers: ["big"] });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "full", agent: "child", rules: { [SMALL_TOOL]: "deny" }, childServers: ["big"] });
     ok(run);
     const fixture = DENIED.filter(([, tool]) => tool === SMALL_TOOL);
     expect(shown(run, fixture)).toEqual([]);
@@ -7557,21 +7557,21 @@ describe("MCP deny rules by permission mode", () => {
   }, 240_000);
 
   test("edge: a subagent whose profile sets full access under a host in auto ignores the rule, as the mode it runs in says", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "auto", childMode: "full", agent: "child", rules, label: "child-full-under-auto" });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "auto", childMode: "full", agent: "child", rules, label: "child-full-under-auto" });
     ok(run);
     expect(hidden(run, DENIED)).toEqual([]);
     expect(hidden(run, UNDENIED)).toEqual([]);
   }, 240_000);
 
   test("guard: a subagent whose profile sets auto under a host in full access still gets the rule", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "full", childMode: "auto", agent: "child", rules, label: "child-auto-under-full" });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "full", childMode: "auto", agent: "child", rules, label: "child-auto-under-full" });
     ok(run);
     expect(shown(run, DENIED)).toEqual([]);
     expect(hidden(run, UNDENIED)).toEqual([]);
   }, 240_000);
 
   test("guard: in auto a denied tool stays hidden and refused on every path, in the words it has always had", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "auto", rules });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "auto", rules });
     ok(run);
     expect(shown(run, DENIED)).toEqual([]);
     expect(hidden(run, UNDENIED)).toEqual([]);
@@ -7581,14 +7581,14 @@ describe("MCP deny rules by permission mode", () => {
   }, 240_000);
 
   test("guard: in auto a subagent's denied tool stays hidden and refused too", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "auto", agent: "child", rules });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "auto", agent: "child", rules });
     ok(run);
     expect(shown(run, DENIED)).toEqual([]);
     expect(hidden(run, UNDENIED)).toEqual([]);
   }, 240_000);
 
   test("guard: in ask, search and open hide a denied tool", async () => {
-    const run = await runPaths({ bin: FX_BIN, mode: "ask", rules, readOnly: true });
+    const run = await runPaths({ bin: JUNKET_BIN, mode: "ask", rules, readOnly: true });
     ok(run);
     expect(shown(run, READ_ONLY)).toEqual([]);
     expect(hidden(run, [["open_large", OTHER_TOOL], ["open_tool", OTHER_TOOL]])).toEqual([]);
@@ -7597,10 +7597,10 @@ describe("MCP deny rules by permission mode", () => {
   test("edge: a rule on a whole server hides all of it in auto and nothing of it in full access", async () => {
     const wholeServer = { "mcp_big_*": "deny" };
     const bigTools = DENIED.filter(([, tool]) => tool === LARGE_TOOL);
-    const auto = await runPaths({ bin: FX_BIN, mode: "auto", rules: wholeServer, label: "whole-auto" });
+    const auto = await runPaths({ bin: JUNKET_BIN, mode: "auto", rules: wholeServer, label: "whole-auto" });
     ok(auto);
     expect(shown(auto, [...bigTools, ...UNDENIED.filter(([, tool]) => tool === OTHER_TOOL)])).toEqual([]);
-    const full = await runPaths({ bin: FX_BIN, mode: "full", rules: wholeServer, label: "whole-full" });
+    const full = await runPaths({ bin: JUNKET_BIN, mode: "full", rules: wholeServer, label: "whole-full" });
     ok(full);
     expect(hidden(full, [...bigTools, ...UNDENIED])).toEqual([]);
   }, 400_000);
@@ -7608,10 +7608,10 @@ describe("MCP deny rules by permission mode", () => {
   test("edge: with an allow rule and a deny rule for one tool, auto keeps the deny and full access ignores both", async () => {
     const both = { "mcp_fixture_*": "allow", [SMALL_TOOL]: "deny" };
     const smallTool = DENIED.filter(([, tool]) => tool === SMALL_TOOL);
-    const auto = await runPaths({ bin: FX_BIN, mode: "auto", rules: both, label: "both-auto" });
+    const auto = await runPaths({ bin: JUNKET_BIN, mode: "auto", rules: both, label: "both-auto" });
     ok(auto);
     expect(shown(auto, smallTool)).toEqual([]);
-    const full = await runPaths({ bin: FX_BIN, mode: "full", rules: both, label: "both-full" });
+    const full = await runPaths({ bin: JUNKET_BIN, mode: "full", rules: both, label: "both-full" });
     ok(full);
     expect(hidden(full, smallTool)).toEqual([]);
   }, 400_000);
@@ -7619,15 +7619,15 @@ describe("MCP deny rules by permission mode", () => {
   test("edge: a rule for the bare tool name matches nothing, in every mode", async () => {
     const bare = { echo: "deny", tool_01: "deny" };
     for (const mode of ["auto", "full"] as const) {
-      const run = await runPaths({ bin: FX_BIN, mode, rules: bare, label: `bare-${mode}` });
+      const run = await runPaths({ bin: JUNKET_BIN, mode, rules: bare, label: `bare-${mode}` });
       ok(run);
       expect([mode, hidden(run, DENIED)]).toEqual([mode, []]);
     }
   }, 400_000);
 
   test("fault: a server that is down answers the same in full access and in auto", async () => {
-    const auto = await runPaths({ bin: FX_BIN, mode: "auto", rules: {}, down: true, readOnly: true, label: "down-auto" });
-    const full = await runPaths({ bin: FX_BIN, mode: "full", rules: {}, down: true, readOnly: true, label: "down-full" });
+    const auto = await runPaths({ bin: JUNKET_BIN, mode: "auto", rules: {}, down: true, readOnly: true, label: "down-auto" });
+    const full = await runPaths({ bin: JUNKET_BIN, mode: "full", rules: {}, down: true, readOnly: true, label: "down-full" });
     ok(auto);
     ok(full);
     // A server that exits at start is not in the menu: the same words in both modes.

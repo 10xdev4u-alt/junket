@@ -3,7 +3,7 @@
 # checkout, builds the copy, and runs row-order.ts on it.
 #
 # Usage: row-order-mutant.sh <bug|late>
-#   bug   fx before the fix: a subagent whose turn ended but is not applied
+#   bug   junket before the fix: a subagent whose turn ended but is not applied
 #         shows idle, and hidden agents are visited late, so the gap is wide
 #         enough to draw. row-order.ts must fail (exit 1).
 #   late  the fix with the same late visits. row-order.ts must pass: the row
@@ -32,4 +32,4 @@ for edit in plan["edits"]:
     open(path, "w").write(text.replace(edit["find"], edit["replace"]))
 PY
 (CDPATH='' cd -- "$work" && zig build -Doptimize=ReleaseSafe)
-FX_WORKTREE="$work" bun "$work/tests/tla/drivers/agents_menu/row-order.ts" --runs "${RUNS:-3}"
+JUNKET_WORKTREE="$work" bun "$work/tests/tla/drivers/agents_menu/row-order.ts" --runs "${RUNS:-3}"

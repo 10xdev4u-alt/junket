@@ -23,7 +23,7 @@ def job_key(job: str, key: str) -> str | None:
     return None if found is None else found.group(1)
 
 
-FX_BUILD = "fx-linux-x86_64"
+JUNKET_BUILD = "fx-linux-x86_64"
 
 
 def downloads_fx_build(job: str) -> bool:
@@ -33,7 +33,7 @@ def downloads_fx_build(job: str) -> bool:
         value = re.sub(r"[ \t]+#.*$", "", value).strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        if (key == "name" and value == FX_BUILD) or (key == "pattern" and fnmatch.fnmatchcase(FX_BUILD, value)):
+        if (key == "name" and value == JUNKET_BUILD) or (key == "pattern" and fnmatch.fnmatchcase(JUNKET_BUILD, value)):
             return True
     return False
 

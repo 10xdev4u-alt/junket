@@ -1,4 +1,4 @@
-// HostSwap: the real fx shell in tmux with fixture stdio servers, along HostSwap.tla.
+// HostSwap: the real junket shell in tmux with fixture stdio servers, along HostSwap.tla.
 // A call the harness holds (the fixture's `hold` tool, which answers only once the harness
 // writes a file) keeps the host it leased while `/mcp remove` and `/mcp add` swap hosts. The
 // trace is the fixtures' own log (start, call_start, call_end, eof: one process each, by pid)
@@ -17,10 +17,10 @@ const TOOL = "mcp_s_hold";
 
 // This file's own output folder, so that removing it cannot take the folder the other files of a run share
 // (`artifacts`, made once when `lib/context` loads: a file that runs after this one still writes into it). It stays when
-// FX_TLA_OUT names where output goes, and goes without it.
+// JUNKET_TLA_OUT names where output goes, and goes without it.
 const swapOut = outDir("host-swap");
 afterAll(() => {
-  if (process.env.FX_TLA_OUT) return;
+  if (process.env.JUNKET_TLA_OUT) return;
   rmSync(swapOut, { recursive: true, force: true });
 });
 const log = (f: Fixture, ev: string, name?: string) => serverEvents(f).filter((e) => e.ev === ev && (name === undefined || e.name === name));
@@ -56,7 +56,7 @@ async function holdShell(name: string) {
   ]);
   // The shell loads its first host at the start.
   shell.records.push({ event: "swap", data: { to: "host" }, at: Date.now() });
-  await shell.start({ FX_PERMISSION_MODE: "full-access" });
+  await shell.start({ JUNKET_PERMISSION_MODE: "full-access" });
   return shell;
 }
 

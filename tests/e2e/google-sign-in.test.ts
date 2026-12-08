@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome as createBareTestHome,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   REPO_ROOT,
   runFx,
@@ -24,7 +24,7 @@ import { startFakeGateway, TmuxSession, tmuxAvailable, shellQuote } from "./tmux
 import { endedLogLines } from "./saved-sessions";
 
 /**
- * The Google provider ships dark: fx offers it only when the profile sets
+ * The Google provider ships dark: junket offers it only when the profile sets
  * `experimental.google` (`src/core/config/experiments.zig`), so each test home
  * here turns it on.
  */
@@ -32,13 +32,13 @@ const GOOGLE_ON = { experimental: { google: true } };
 
 function createIsolatedTestHome(_prefix?: string): string {
   const home = createBareTestHome();
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(GOOGLE_ON) + "\n", { mode: 0o600 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(GOOGLE_ON) + "\n", { mode: 0o600 });
   return home;
 }
 
 const HAS_TMUX = tmuxAvailable();
-if (process.env.FX_REQUIRE_TMUX === "1" && !HAS_TMUX) {
+if (process.env.JUNKET_REQUIRE_TMUX === "1" && !HAS_TMUX) {
   throw new Error("tmux is required for google-sign-in.test.ts");
 }
 
@@ -246,13 +246,13 @@ function startFakeGoogleOAuth(options: {
 
   const baseUrl = `http://127.0.0.1:${server.port}`;
   const env: Record<string, string> = {
-    FX_TEST_GOOGLE_AUTH_URL: `${baseUrl}/o/oauth2/v2/auth`,
-    FX_TEST_GOOGLE_TOKEN_URL: `${baseUrl}/token`,
-    FX_TEST_GOOGLE_REVOKE_URL: `${baseUrl}/revoke`,
-    FX_TEST_GOOGLE_CLIENT_ID: CLIENT_ID,
-    FX_TEST_GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
-    FX_NO_OPEN_BROWSER: "1",
-    FX_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_GOOGLE_AUTH_URL: `${baseUrl}/o/oauth2/v2/auth`,
+    JUNKET_TEST_GOOGLE_TOKEN_URL: `${baseUrl}/token`,
+    JUNKET_TEST_GOOGLE_REVOKE_URL: `${baseUrl}/revoke`,
+    JUNKET_TEST_GOOGLE_CLIENT_ID: CLIENT_ID,
+    JUNKET_TEST_GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+    JUNKET_NO_OPEN_BROWSER: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1",
   };
 
   return {
@@ -285,7 +285,7 @@ function spawnFxLoginGoogle(
     if (v === undefined) delete childEnv[k];
     else childEnv[k] = v;
   }
-  const proc = nodeSpawn(FX_BIN, ["login", "google"], {
+  const proc = nodeSpawn(JUNKET_BIN, ["login", "google"], {
     cwd: REPO_ROOT,
     env: childEnv,
     stdio: [options.pipeStdin ? "pipe" : "ignore", "pipe", "pipe"],
@@ -326,7 +326,7 @@ function spawnFxLoginGoogle(
     proc.once("close", (code) => {
       clearTimeout(timer);
       if (rejectUrl) {
-        rejectUrl(new Error(`fx login google exited (${code}) before printing URL. stdout=${stdout} stderr=${stderr}`));
+        rejectUrl(new Error(`junket login google exited (${code}) before printing URL. stdout=${stdout} stderr=${stderr}`));
         resolveUrl = undefined;
         rejectUrl = undefined;
       }
@@ -345,7 +345,7 @@ afterEach(async () => {
   }
 });
 
-test("fx login google completes via loopback callback, verifies PKCE and code-hash DPoP jti, and saves google-auth.json", async () => {
+test("junket login google completes via loopback callback, verifies PKCE and code-hash DPoP jti, and saves google-auth.json", async () => {
   const home = createIsolatedTestHome("fx-google-login-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "ultra@example.com", sub: "sub-ultra-1" });
@@ -374,7 +374,7 @@ test("fx login google completes via loopback callback, verifies PKCE and code-ha
   expect(google.tokenChecks[0]!.dpopHtm).toBe("POST");
   expect(google.tokenChecks[0]!.dpopHtu).toBe(`${google.baseUrl}/token`);
 
-  const authPath = join(home, ".fx", "google-auth.json");
+  const authPath = join(home, ".junket", "google-auth.json");
   expect(existsSync(authPath)).toBe(true);
   const savedAuth = JSON.parse(readFileSync(authPath, "utf8")) as {
     active_account_sub: string;
@@ -385,7 +385,7 @@ test("fx login google completes via loopback callback, verifies PKCE and code-ha
   expect(savedAuth.accounts["sub-ultra-1"]!.email).toBe("ultra@example.com");
   expect(savedAuth.accounts["sub-ultra-1"]!.refresh_token).toBe("1//fake-refresh-1");
 
-  const settings = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8")) as {
+  const settings = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")) as {
     provider: string;
     models: { google: string };
   };
@@ -393,7 +393,7 @@ test("fx login google completes via loopback callback, verifies PKCE and code-ha
   expect(settings.models.google).toBe("gemini-4-neon");
 }, TIMEOUT);
 
-test("fx login google on access_denied prints Sign-in was canceled. and keeps an earlier account", async () => {
+test("junket login google on access_denied prints Sign-in was canceled. and keeps an earlier account", async () => {
   const home = createIsolatedTestHome("fx-google-cancel-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "existing@example.com", sub: "sub-existing" });
@@ -404,7 +404,7 @@ test("fx login google on access_denied prints Sign-in was canceled. and keeps an
   expect((await fetch(firstUrl, { redirect: "follow" })).status).toBe(200);
   expect((await first.closePromise).code).toBe(0);
 
-  const authPath = join(home, ".fx", "google-auth.json");
+  const authPath = join(home, ".junket", "google-auth.json");
   const savedBefore = readFileSync(authPath, "utf8");
 
   google.setAccessDenied(true);
@@ -418,7 +418,7 @@ test("fx login google on access_denied prints Sign-in was canceled. and keeps an
   expect(readFileSync(authPath, "utf8")).toBe(savedBefore);
 }, TIMEOUT);
 
-test("fx login google refuses a callback with a mismatched state", async () => {
+test("junket login google refuses a callback with a mismatched state", async () => {
   const home = createIsolatedTestHome("fx-google-state-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth();
@@ -442,10 +442,10 @@ test("fx login google refuses a callback with a mismatched state", async () => {
   const result = await closePromise;
   expect(result.code).not.toBe(0);
   expect(google.tokenChecks).toHaveLength(0);
-  expect(existsSync(join(home, ".fx", "google-auth.json"))).toBe(false);
+  expect(existsSync(join(home, ".junket", "google-auth.json"))).toBe(false);
 }, TIMEOUT);
 
-test("fx login google accepts manual paste of the full callback URL on stdin", async () => {
+test("junket login google accepts manual paste of the full callback URL on stdin", async () => {
   const home = createIsolatedTestHome("fx-google-manual-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "ssh-user@example.com", sub: "sub-ssh-1" });
@@ -472,7 +472,7 @@ test("fx login google accepts manual paste of the full callback URL on stdin", a
   expect(google.tokenChecks[0]!.dpopJtiMatchesCodeHash).toBe(true);
 }, TIMEOUT);
 
-test("fx logout google --disconnect posts refresh token to /revoke with no DPoP header and queues failed revokes", async () => {
+test("junket logout google --disconnect posts refresh token to /revoke with no DPoP header and queues failed revokes", async () => {
   const home = createIsolatedTestHome("fx-google-disconnect-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "disconnect@example.com", sub: "sub-disconnect" });
@@ -482,7 +482,7 @@ test("fx logout google --disconnect posts refresh token to /revoke with no DPoP 
   expect((await fetch(await login1.urlPromise, { redirect: "follow" })).status).toBe(200);
   expect((await login1.closePromise).code).toBe(0);
 
-  const authPath = join(home, ".fx", "google-auth.json");
+  const authPath = join(home, ".junket", "google-auth.json");
   expect(existsSync(authPath)).toBe(true);
 
   const disconnectOk = await runFx(["logout", "google", "--disconnect"], {
@@ -508,7 +508,7 @@ test("fx logout google --disconnect posts refresh token to /revoke with no DPoP 
   expect(disconnectQueued.code).toBe(0);
   expect(disconnectQueued.stderr).toContain("https://myaccount.google.com/connections");
   expect(existsSync(authPath)).toBe(false);
-  const revocationsPath = join(home, ".fx", "google-revocations.json");
+  const revocationsPath = join(home, ".junket", "google-revocations.json");
   expect(existsSync(revocationsPath)).toBe(true);
 
   google.setRevokeStatus(200);
@@ -521,7 +521,7 @@ test("fx logout google --disconnect posts refresh token to /revoke with no DPoP 
   expect(existsSync(revocationsPath)).toBe(false);
 }, TIMEOUT);
 
-test("fx logout google revokes the Google sign-outs that an earlier disconnect kept", async () => {
+test("junket logout google revokes the Google sign-outs that an earlier disconnect kept", async () => {
   const home = createIsolatedTestHome("fx-google-logout-kept-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "kept@example.com", sub: "sub-kept" });
@@ -537,7 +537,7 @@ test("fx logout google revokes the Google sign-outs that an earlier disconnect k
     timeoutMs: TIMEOUT,
   });
   expect(disconnect.code).toBe(0);
-  const revocationsPath = join(home, ".fx", "google-revocations.json");
+  const revocationsPath = join(home, ".junket", "google-revocations.json");
   expect(existsSync(revocationsPath)).toBe(true);
   const failedCalls = google.revokeCalls.length;
 
@@ -553,7 +553,7 @@ test("fx logout google revokes the Google sign-outs that an earlier disconnect k
   expect(existsSync(revocationsPath)).toBe(false);
 }, TIMEOUT);
 
-test("fx logout google --disconnect with no saved session revokes the Google sign-outs that an earlier disconnect kept", async () => {
+test("junket logout google --disconnect with no saved session revokes the Google sign-outs that an earlier disconnect kept", async () => {
   const home = createIsolatedTestHome("fx-google-disconnect-kept-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "kept-disconnect@example.com", sub: "sub-kept-disconnect" });
@@ -569,7 +569,7 @@ test("fx logout google --disconnect with no saved session revokes the Google sig
     timeoutMs: TIMEOUT,
   });
   expect(failed.code).toBe(0);
-  const revocationsPath = join(home, ".fx", "google-revocations.json");
+  const revocationsPath = join(home, ".junket", "google-revocations.json");
   expect(existsSync(revocationsPath)).toBe(true);
   const failedCalls = google.revokeCalls.length;
 
@@ -598,15 +598,15 @@ tmuxTest(
     cleanups.push(() => google.stop());
 
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "test-gateway-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         ...google.env,
       },
       stderrPath,
@@ -699,13 +699,13 @@ tmuxTest(
 
     await session.sendText("/logout google --disconnect");
     await session.waitForText("Disconnected your Google Account.", TIMEOUT);
-    expect(existsSync(join(home, ".fx", "google-auth.json"))).toBe(false);
+    expect(existsSync(join(home, ".junket", "google-auth.json"))).toBe(false);
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
 );
 
-test("fx ask on Google plan route shows daily-limit CLI hints with fx login google --api-key and no upgrade link", async () => {
+test("junket ask on Google plan route shows daily-limit CLI hints with junket login google --api-key and no upgrade link", async () => {
   const home = createIsolatedTestHome("fx-google-plan-daily-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "daily@example.com", sub: "sub-daily-1" });
@@ -745,7 +745,7 @@ test("fx ask on Google plan route shows daily-limit CLI hints with fx login goog
       cwd: REPO_ROOT,
       env: {
         HOME: home,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       timeoutMs: TIMEOUT,
@@ -755,7 +755,7 @@ test("fx ask on Google plan route shows daily-limit CLI hints with fx login goog
   expect(result.code).not.toBe(0);
   const combined = `${result.stderr}\n${result.stdout}`;
   expect(combined).toContain("Daily limit reached for gemini-4-neon; resets in 5 h 18 min.");
-  expect(combined).toContain("Or use a Gemini API key: fx login google --api-key.");
+  expect(combined).toContain("Or use a Gemini API key: junket login google --api-key.");
   expect(combined).not.toContain("one.google.com");
   expect(combined.toLowerCase()).not.toContain("upgrade");
 }, TIMEOUT);
@@ -824,7 +824,7 @@ test("auto-mode safety review on the Google plan route asks gemini-4-hydrogen wi
       cwd: home,
       env: {
         HOME: home,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       timeoutMs: TIMEOUT,
@@ -887,16 +887,16 @@ tmuxTest(
     expect((await login.closePromise).code).toBe(0);
 
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "test-gateway-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       stderrPath,
@@ -909,7 +909,7 @@ tmuxTest(
     await session.sendText("Trigger TUI daily limit");
     const pane = await session.waitForPane(
       (value) =>
-        value.includes("Daily limit reached for gemini-4-neon. What should fx do?") &&
+        value.includes("Daily limit reached for gemini-4-neon. What should junket do?") &&
         value.includes("Use a Gemini API key"),
       TIMEOUT,
     );
@@ -973,16 +973,16 @@ tmuxTest(
     expect((await login.closePromise).code).toBe(0);
 
     const session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: home,
         AI_GATEWAY_API_KEY: "test-gateway-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GEMINI_BASE_URL: `http://127.0.0.1:${geminiServer.port}`,
         ...google.env,
       },
       stderrPath,
@@ -997,7 +997,7 @@ tmuxTest(
 
     const scrollback = await session.captureFullScrollback();
     expect(scrollback.replace(/\s+/g, " ")).toContain(
-      "Google AI Ultra subscription to use your plan in fx. Upgrade to Google AI Ultra: one.google.com",
+      "Google AI Ultra subscription to use your plan in junket. Upgrade to Google AI Ultra: one.google.com",
     );
     expect(scrollback).not.toContain("https://one.google.com");
     for (const row of scrollback.split("\n")) {
@@ -1019,14 +1019,14 @@ tmuxTest(
   60_000,
 );
 
-test("fx login google announces provider switch when changing from gateway and stays silent when already google", async () => {
+test("junket login google announces provider switch when changing from gateway and stays silent when already google", async () => {
   const home = createIsolatedTestHome("fx-google-login-switch-notice-");
   cleanups.push(() => cleanupIsolatedTestHome(home));
   const google = startFakeGoogleOAuth({ email: "ultra@example.com", sub: "sub-switch-1" });
   cleanups.push(() => google.stop());
 
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "gateway" }) + "\n", {
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "gateway" }) + "\n", {
     mode: 0o600,
   });
 
@@ -1038,7 +1038,7 @@ test("fx login google announces provider switch when changing from gateway and s
   expect(firstResult.stdout).toContain(
     "Google AI Ultra plan connected (ultra@example.com).\n" +
       "Requests follow the Gemini API Unpaid Services Terms: https://ai.google.dev/gemini-api/terms#unpaid-services\n" +
-      "New chats now use Google with gemini-4-neon. To go back, run fx provider gateway.\n",
+      "New chats now use Google with gemini-4-neon. To go back, run junket provider gateway.\n",
   );
 
   // Re-running while settings.provider is already google prints nothing extra.
@@ -1049,7 +1049,7 @@ test("fx login google announces provider switch when changing from gateway and s
   expect(secondResult.stderr).toBe("");
   expect(secondResult.stdout).toContain("Google AI Ultra plan connected (ultra@example.com).\n");
   expect(secondResult.stdout).not.toContain("New chats now use");
-  expect(secondResult.stdout).not.toContain("To go back, run fx provider");
+  expect(secondResult.stdout).not.toContain("To go back, run junket provider");
 }, TIMEOUT);
 
 const notEntitledBody = {
@@ -1135,7 +1135,7 @@ type LogEntry = { kind: string; reason?: string };
 /// Every saved root session's log lines. A home with no saved session has
 /// none.
 function rootSessionLogs(home: string): LogEntry[][] {
-  const store = join(home, ".fx", "sessions", "v2");
+  const store = join(home, ".junket", "sessions", "v2");
   if (!existsSync(store)) return [];
   const logs: LogEntry[][] = [];
   for (const name of readdirSync(store)) {
@@ -1148,7 +1148,7 @@ function rootSessionLogs(home: string): LogEntry[][] {
   return logs;
 }
 
-/// What `fx` and `fx -c` would call an unfinished turn in `home`: one still
+/// What `junket` and `junket -c` would call an unfinished turn in `home`: one still
 /// open, or one a crash or a closed window ended.
 function unfinishedTurns(home: string): string[] {
   const found: string[] = [];
@@ -1198,7 +1198,7 @@ const accountErrorCases: AccountErrorCase[] = [
 
 for (const scenario of accountErrorCases) {
   tmuxTest(
-    `a clean exit after ${scenario.name} leaves no interrupted turn, and fx -c sends nothing again`,
+    `a clean exit after ${scenario.name} leaves no interrupted turn, and junket -c sends nothing again`,
     async () => {
       const home = createIsolatedTestHome("fx-google-account-exit-");
       cleanups.push(() => cleanupIsolatedTestHome(home));
@@ -1216,25 +1216,25 @@ for (const scenario of accountErrorCases) {
         expect((await fetch(await login.urlPromise, { redirect: "follow" })).status).toBe(200);
         expect((await login.closePromise).code).toBe(0);
       } else {
-        mkdirSync(join(home, ".fx"), { recursive: true });
-        writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "google", model: "gemini-4-hydrogen" }));
+        mkdirSync(join(home, ".junket"), { recursive: true });
+        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ ...GOOGLE_ON, provider: "google", model: "gemini-4-hydrogen" }));
       }
 
       const launch = async (fxHome: string, args: string, label: string) => {
         const stderrPath = join(fxHome, `stderr-${label}.log`);
         writeFileSync(stderrPath, "");
         const session = await TmuxSession.create({
-          cmd: args ? `${shellQuote(FX_BIN)} ${args}` : shellQuote(FX_BIN),
+          cmd: args ? `${shellQuote(JUNKET_BIN)} ${args}` : shellQuote(JUNKET_BIN),
           env: {
             HOME: fxHome,
             AI_GATEWAY_API_KEY: "test-gateway-key",
             VERCEL_OIDC_TOKEN: undefined,
             GEMINI_API_KEY: scenario.route === "api-key" ? "AIzaSyFakeBadKey123456" : undefined,
-            FX_TEST_SKIP_ONBOARDING: "1",
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            FX_TEST_GEMINI_BASE_URL: gemini.baseUrl,
+            JUNKET_TEST_SKIP_ONBOARDING: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GEMINI_BASE_URL: gemini.baseUrl,
             ...google.env,
           },
           stderrPath,
@@ -1257,11 +1257,11 @@ for (const scenario of accountErrorCases) {
       // The turn ended on the error, so the log has no turn that a later
       // launch calls interrupted or sends again.
       expect(unfinishedTurns(home)).toEqual([]);
-      cpSync(join(home, ".fx"), join(copiedHome, ".fx"), { recursive: true });
+      cpSync(join(home, ".junket"), join(copiedHome, ".junket"), { recursive: true });
       gemini.succeed();
       const sentBefore = gemini.bodies.length;
 
-      // Plain fx points at no interrupted turn: by the time its own reply
+      // Plain junket points at no interrupted turn: by the time its own reply
       // shows, the hint would have been written after the first frame.
       const plain = await launch(copiedHome, "", "plain");
       await plain.session.sendText("Say hello");
@@ -1271,7 +1271,7 @@ for (const scenario of accountErrorCases) {
       expect(readFileSync(plain.stderrPath, "utf8")).toBe("");
       await plain.session.kill();
 
-      // fx -c opens the session with the failed message and sends nothing
+      // junket -c opens the session with the failed message and sends nothing
       // on its own: a resend would go out at launch, before the message
       // typed after it.
       const sentBeforeContinue = gemini.bodies.length;

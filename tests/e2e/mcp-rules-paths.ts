@@ -1,7 +1,7 @@
 // What each MCP path shows for a tool a deny rule names, by permission mode.
-// One `fx ask` run per mode: a fake gateway scripts the model's calls (toolbox
+// One `junket ask` run per mode: a fake gateway scripts the model's calls (toolbox
 // search, open of a small and of a large server, open and run of a tool, and
-// a shell command's `fx mcp call` list, search, help and call), and each
+// a shell command's `junket mcp call` list, search, help and call), and each
 // answer is read as shown or hidden. A subagent can run the same calls (its
 // run saves the session, which subagents need).
 // Shared by tests/e2e/mcp-stdio.test.ts and the TLA+ driver
@@ -35,7 +35,7 @@ export interface PathsRun {
   fixtureCalls: string[];
 }
 export interface PathsOptions {
-  /** The fx binary under test. */
+  /** The junket binary under test. */
   bin: string;
   mode: Mode;
   /** Who makes the calls: the main agent, or a subagent it starts. */
@@ -68,7 +68,7 @@ export interface PathsOptions {
 }
 
 /** The variable the `keyed` server (see `extraServers`) is held for. */
-export const NOT_SET_VARIABLE = "FX_MCP_RULES_PATHS_NOT_SET";
+export const NOT_SET_VARIABLE = "JUNKET_MCP_RULES_PATHS_NOT_SET";
 
 /** The file, in the workspace, that makes the small server change its tool list (see `listChange`). */
 export const LIST_CHANGE_RELEASE = "list-change-release";
@@ -137,28 +137,28 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const wireLog = join(root, "mcp-wire.jsonl");
-    mkdirSync(join(home, ".fx", "agents", "limited"), { recursive: true });
+    mkdirSync(join(home, ".junket", "agents", "limited"), { recursive: true });
     mkdirSync(workspace, { recursive: true });
     many = startManyMcpHttpServers({ servers: 1, toolsPerServer: 12, resultText: LARGE_RESULT });
     const fixture = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
     locked = options.extraServers?.includes("locked")
       ? Bun.serve({ port: 0, fetch: () => new Response("", { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="locked"' } }) })
       : null;
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ permission: options.rules }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ permission: options.rules }));
     writeFileSync(
-      join(home, ".fx", "mcp.json"),
+      join(home, ".junket", "mcp.json"),
       JSON.stringify({ mcp: {
         fixture: {
           type: "local",
           command: options.down ? [process.execPath, "-e", "process.exit(0)"] : [process.execPath, fixture],
           enabled: true,
           environment: {
-            FX_MCP_WIRE_LOG: wireLog,
+            JUNKET_MCP_WIRE_LOG: wireLog,
             ...(options.listChange
               ? {
-                FX_MCP_MODE: "subscription_cache",
-                FX_MCP_RECOVERED_TOOL_NAME: options.listChange.to,
-                FX_MCP_LIST_CHANGE_RELEASE_PATH: join(workspace, LIST_CHANGE_RELEASE),
+                JUNKET_MCP_MODE: "subscription_cache",
+                JUNKET_MCP_RECOVERED_TOOL_NAME: options.listChange.to,
+                JUNKET_MCP_LIST_CHANGE_RELEASE_PATH: join(workspace, LIST_CHANGE_RELEASE),
               }
               : {}),
           },
@@ -177,7 +177,7 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
       } }),
     );
     writeFileSync(
-      join(home, ".fx", "agents", "limited", "profile.json"),
+      join(home, ".junket", "agents", "limited", "profile.json"),
       JSON.stringify({
         description: "Uses the servers it is limited to",
         mcp_servers: options.childServers ?? ["fixture", "big"],
@@ -195,7 +195,7 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
     ];
     const first = pick(options.parentFirst ?? []);
     const texts: Record<string, string> = {};
-    // The parent's turn waits until the subagent's last step, so fx ask stays alive for it.
+    // The parent's turn waits until the subagent's last step, so junket ask stays alive for it.
     let releaseParent: (response: Response) => void = () => {};
     const parentHold = new Promise<Response>((resolve) => { releaseParent = resolve; });
     gateway = startDynamicFakeGateway(
@@ -233,14 +233,14 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
         HOME: home,
         TMPDIR: process.env.TMPDIR ?? "/tmp",
         AI_GATEWAY_API_KEY: "fake-mcp-rules-key",
-        FX_SOUND: "0",
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_E2E_DISABLE_DOTENV: "1",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        ...(options.mode === "ask" ? { FX_PERMISSION_MODE: "ask" } : {}),
+        JUNKET_SOUND: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_E2E_DISABLE_DOTENV: "1",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        ...(options.mode === "ask" ? { JUNKET_PERMISSION_MODE: "ask" } : {}),
       },
     });
     timer = setTimeout(() => proc.kill(), 150_000);

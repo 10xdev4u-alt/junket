@@ -1,4 +1,4 @@
-// The fx terminal on WebAssembly.
+// The junket terminal on WebAssembly.
 import { instantiate } from "./wasm-runtime.js";
 
 export async function createFxTerminal(options) {
@@ -29,7 +29,7 @@ export async function createFxTerminal(options) {
   emit("runtime.start", { surface: "terminal" });
   const runtime = await instantiate({ ...options, emit, stdout, onTerminalPoll });
   runtime.exited.then((code) => {
-    if (!interactiveScheduled) rejectInteractive(new Error(`fx terminal exited with code ${code} before becoming interactive`));
+    if (!interactiveScheduled) rejectInteractive(new Error(`junket terminal exited with code ${code} before becoming interactive`));
   });
   emit("runtime.ready", { surface: "terminal" });
   const interruptKey = options.interruptKey ?? "\x03";

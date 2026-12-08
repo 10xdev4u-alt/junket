@@ -210,7 +210,7 @@ pub const TurnHooks = struct {
             .{ .key = "permission_label", .value = .{ .string = label } },
         };
         const outcome = (self.dispatch(arena, .permission_request, call.name, &fields, self.mode) catch |err| {
-            debug_trace.logf("hooks", "dropped PermissionRequest hooks: {s}; fx asks the person", .{@errorName(err)});
+            debug_trace.logf("hooks", "dropped PermissionRequest hooks: {s}; junket asks the person", .{@errorName(err)});
             return null;
         }) orelse return null;
         // A cancel wins over every answer: fx never prompts and never allows after a cancel.
@@ -768,7 +768,7 @@ pub const TurnHooks = struct {
                 try applyUpdatedInput(arena, prepared, subject, updated);
             } else {
                 const who = outcome.decided_by orelse "?";
-                const notice = try arena.print("Hook {f} returned updated input that is not a JSON object; fx ignores it", .{text_utils.terminalSafe(who)});
+                const notice = try arena.print("Hook {f} returned updated input that is not a JSON object; junket ignores it", .{text_utils.terminalSafe(who)});
                 self.deps.pushHookNotice(.warning, notice) catch |err| {
                     debug_trace.logf("hooks", "dropped hook notice: {s}", .{@errorName(err)});
                 };
@@ -1027,7 +1027,7 @@ pub fn notification(lifecycle: runtime_lifecycle.LifecycleContext, notification_
 
 /// The chat a subagent's hooks name: its program identity's chat. A subagent
 /// whose chat has none, as in `fx ask --no-save`, names the empty id, which
-/// fx gives as no `FX_SESSION_ID`, not its own session. Null for an agent
+/// fx gives as no `JUNKET_SESSION_ID`, not its own session. Null for an agent
 /// whose own session is the chat.
 fn chatOf(lifecycle: runtime_lifecycle.LifecycleContext) ?[]const u8 {
     const identity = lifecycle.program_identity orelse return null;
@@ -1672,7 +1672,7 @@ fn writeFileList(w: *std.Io.Writer, files: []const []const u8) std.Io.Writer.Err
 fn writeTrustHint(w: *std.Io.Writer, hint: TrustHint, folder: []const u8, slash_ending: []const u8) std.Io.Writer.Error!void {
     switch (hint) {
         .slash_command => try w.writeAll(slash_ending),
-        .command_in_folder => try w.print(": run fx hook trust in {f}.", .{text_utils.terminalSafe(folder)}),
+        .command_in_folder => try w.print(": run junket hook trust in {f}.", .{text_utils.terminalSafe(folder)}),
     }
 }
 
@@ -1786,7 +1786,7 @@ test "applyNotices falls back to a system notice when the host has no hook tone"
 const guard_hooks_text = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"command\":\"true\",\"id\":\"guard\"}]}]}}";
 const two_hooks_text = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"command\":\"true\",\"id\":\"guard\"}]}],\"PostToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"command\":\"true\",\"id\":\"log\"}]}]}}";
 
-/// Runs `turns` session starts of one session in a workspace whose `.fx/hooks.json` is `hooks_text`
+/// Runs `turns` session starts of one session in a workspace whose `.junket/hooks.json` is `hooks_text`
 /// (empty: no file). What the host was shown lands in `capture`; its texts live in `arena`.
 fn sessionStartsWithHooks(
     alloc: std.mem.Allocator,
@@ -1801,11 +1801,11 @@ fn sessionStartsWithHooks(
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
     if (hooks_text.len > 0) {
-        const hooks_path = try std.Io.Dir.path.join(alloc, &.{ workspace, ".fx", "hooks.json" });
+        const hooks_path = try std.Io.Dir.path.join(alloc, &.{ workspace, ".junket", "hooks.json" });
         defer alloc.free(hooks_path);
         try io_mod.writeFileAtomic(alloc, hooks_path, hooks_text);
     }
@@ -1838,7 +1838,7 @@ test "the first interactive turn tells the person once that the folder's hook wa
     try std.testing.expectEqual(@as(usize, 1), capture.hook_count);
     try std.testing.expectEqual(deps_mod.HookNoticeTone.neutral, capture.tones[0]);
     try std.testing.expectEqualStrings(
-        "This folder has 1 hook (.fx/hooks.json). It doesn't run until you trust this folder. Run /trust.",
+        "This folder has 1 hook (.junket/hooks.json). It doesn't run until you trust this folder. Run /trust.",
         capture.hook_texts[0],
     );
     try std.testing.expectEqual(@as(usize, 0), capture.system_count);
@@ -1853,17 +1853,17 @@ test "the held-hooks notice counts several hooks in the plural" {
     try sessionStartsWithHooks(alloc, arena_state.allocator(), &capture, two_hooks_text, true, .interactive, 1);
     try std.testing.expectEqual(@as(usize, 1), capture.hook_count);
     try std.testing.expectEqualStrings(
-        "This folder has 2 hooks (.fx/hooks.json). They don't run until you trust this folder. Run /trust.",
+        "This folder has 2 hooks (.junket/hooks.json). They don't run until you trust this folder. Run /trust.",
         capture.hook_texts[0],
     );
 }
 
-test "fx ask and an ACP session tell the person to run fx hook trust in the folder, and the interactive shell says /trust" {
+test "junket ask and an ACP session tell the person to run junket hook trust in the folder, and the interactive shell says /trust" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const ask_start = "This folder has 1 hook (.fx/hooks.json). It doesn't run until you trust this folder: run fx hook trust in ";
+    const ask_start = "This folder has 1 hook (.junket/hooks.json). It doesn't run until you trust this folder: run junket hook trust in ";
 
     var ask = NoticeCapture{};
     try sessionStartsWithHooks(alloc, arena, &ask, guard_hooks_text, true, .ask, 1);
@@ -1874,7 +1874,7 @@ test "fx ask and an ACP session tell the person to run fx hook trust in the fold
     var acp = NoticeCapture{};
     try sessionStartsWithHooks(alloc, arena, &acp, two_hooks_text, true, .acp, 1);
     try std.testing.expectEqual(@as(usize, 1), acp.hook_count);
-    try std.testing.expect(std.mem.startsWith(u8, acp.hook_texts[0], "This folder has 2 hooks (.fx/hooks.json). They don't run until you trust this folder: run fx hook trust in "));
+    try std.testing.expect(std.mem.startsWith(u8, acp.hook_texts[0], "This folder has 2 hooks (.junket/hooks.json). They don't run until you trust this folder: run junket hook trust in "));
 }
 
 test "a turn with no session still tells the person once that hooks wait for trust" {
@@ -1887,10 +1887,10 @@ test "a turn with no session still tells the person once that hooks wait for tru
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const hooks_path = try std.Io.Dir.path.join(alloc, &.{ workspace, ".fx", "hooks.json" });
+    const hooks_path = try std.Io.Dir.path.join(alloc, &.{ workspace, ".junket", "hooks.json" });
     defer alloc.free(hooks_path);
     try io_mod.writeFileAtomic(alloc, hooks_path, guard_hooks_text);
 
@@ -1914,7 +1914,7 @@ test "a turn with no session still tells the person once that hooks wait for tru
     turn.sessionStart(arena, false);
     turn.sessionStart(arena, false);
     try std.testing.expectEqual(@as(usize, 1), capture.hook_count);
-    const expected = try arena.print("This folder has 1 hook (.fx/hooks.json). It doesn't run until you trust this folder: run fx hook trust in {s}.", .{workspace});
+    const expected = try arena.print("This folder has 1 hook (.junket/hooks.json). It doesn't run until you trust this folder: run junket hook trust in {s}.", .{workspace});
     try std.testing.expectEqualStrings(expected, capture.hook_texts[0]);
     try std.testing.expectEqual(@as(usize, 0), capture.system_count);
 }
@@ -1948,10 +1948,10 @@ test "a change in the held hooks is told again mid-session, and a hook file chan
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const hooks_path = try std.Io.Dir.path.join(alloc, &.{ workspace, ".fx", "hooks.json" });
+    const hooks_path = try std.Io.Dir.path.join(alloc, &.{ workspace, ".junket", "hooks.json" });
     defer alloc.free(hooks_path);
     try io_mod.writeFileAtomic(alloc, hooks_path, guard_hooks_text);
 
@@ -1984,7 +1984,7 @@ test "a change in the held hooks is told again mid-session, and a hook file chan
     turn.sessionStart(arena, false);
     try std.testing.expectEqual(@as(usize, 2), capture.hook_count);
     try std.testing.expectEqualStrings(
-        "This folder has 2 hooks (.fx/hooks.json). They don't run until you trust this folder. Run /trust.",
+        "This folder has 2 hooks (.junket/hooks.json). They don't run until you trust this folder. Run /trust.",
         capture.hook_texts[1],
     );
 
@@ -2002,7 +2002,7 @@ test "a change in the held hooks is told again mid-session, and a hook file chan
     try std.testing.expectEqual(@as(usize, 3), capture.hook_count);
     try std.testing.expectEqual(deps_mod.HookNoticeTone.warning, capture.tones[2]);
     try std.testing.expectEqualStrings(
-        "Hooks in .fx/hooks.json changed since you trusted this folder. Run /trust to review them.",
+        "Hooks in .junket/hooks.json changed since you trusted this folder. Run /trust to review them.",
         capture.hook_texts[2],
     );
 }
@@ -2117,7 +2117,7 @@ const HookFixtures = struct {
     fn init(alloc: std.mem.Allocator) !HookFixtures {
         var tmp = std.testing.tmpDir(.{});
         errdefer tmp.cleanup();
-        try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+        try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
         try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
         errdefer alloc.free(home);
@@ -3089,7 +3089,7 @@ test "a Notification hook runs in the background with its type" {
         .user_hooks = &runtime,
         .trust_required = false,
     };
-    notification(lifecycle, "permission_prompt", "fx needs your permission to continue");
+    notification(lifecycle, "permission_prompt", "junket needs your permission to continue");
     // The run is in the background. deinit cancels a background run at exit (R2.5), so wait for it first.
     runtime.waitDetached();
     runtime.deinit();
@@ -3100,7 +3100,7 @@ test "a Notification hook runs in the background with its type" {
     const written = try io_mod.readFileToEnd(alloc, &file, 65536);
     defer alloc.free(written);
     try std.testing.expect(std.mem.find(u8, written, "\"notification_type\":\"permission_prompt\"") != null);
-    try std.testing.expect(std.mem.find(u8, written, "fx needs your permission to continue") != null);
+    try std.testing.expect(std.mem.find(u8, written, "junket needs your permission to continue") != null);
 }
 
 test "an InstructionsLoaded hook decides each instruction file once per session and stamp" {
@@ -3289,11 +3289,11 @@ test "a PreToolUse deny by a changed hook shows an escaped tool name as text, wi
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "guard"),
-        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     var changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "guard"),
         .notices = changed_notices,
     };
@@ -3302,7 +3302,7 @@ test "a PreToolUse deny by a changed hook shows an escaped tool name as text, wi
     const with_reason = try denyNoticeFor(arena, &changed, tool);
     try std.testing.expect(std.mem.findScalar(u8, with_reason, 0x1b) == null);
     try std.testing.expectEqualStrings(
-        "Call to evil\\x1b[31mtool stopped: hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Call to evil\\x1b[31mtool stopped: hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         with_reason,
     );
 
@@ -3312,7 +3312,7 @@ test "a PreToolUse deny by a changed hook shows an escaped tool name as text, wi
     try std.testing.expectEqualStrings("Call to evil\\x1b[31mtool stopped: a hook changed since you trusted this folder.", without_reason);
 }
 
-test "a compaction stopped by a changed hook says fx stopped it and how to review the hook" {
+test "a compaction stopped by a changed hook says junket stopped it and how to review the hook" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -3322,16 +3322,16 @@ test "a compaction stopped by a changed hook says fx stopped it and how to revie
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "pre-f"),
-        .text = try arena.dupe(u8, "pre-f: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "pre-f: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     const changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook pre-f changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "pre-f"),
         .notices = changed_notices,
     };
     try std.testing.expectEqualStrings(
-        "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         compactionStopNotice(arena, &changed),
     );
 
@@ -3352,7 +3352,7 @@ test "a compaction stopped by a changed hook says fx stopped it and how to revie
     try std.testing.expectEqualStrings("A hook blocked this compaction: repair deny", compactionStopNotice(arena, &ran_wins));
 }
 
-test "a prompt stopped by a changed hook says fx stopped it, and other stops keep the blocked wording" {
+test "a prompt stopped by a changed hook says junket stopped it, and other stops keep the blocked wording" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -3362,16 +3362,16 @@ test "a prompt stopped by a changed hook says fx stopped it, and other stops kee
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "guard"),
-        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     const changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "guard"),
         .notices = changed_notices,
     };
     try std.testing.expectEqualStrings(
-        "Prompt stopped: hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Prompt stopped: hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         promptBlockNotice(arena, &changed),
     );
 
@@ -3392,7 +3392,7 @@ test "a prompt stopped by a changed hook says fx stopped it, and other stops kee
     try std.testing.expectEqualStrings("A hook blocked this prompt: enough", promptBlockNotice(arena, &stopped));
 }
 
-test "a setting or model change stopped by a changed hook says fx stopped it" {
+test "a setting or model change stopped by a changed hook says junket stopped it" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -3402,20 +3402,20 @@ test "a setting or model change stopped by a changed hook says fx stopped it" {
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "guard"),
-        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     const changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "guard"),
         .notices = changed_notices,
     };
     try std.testing.expectEqualStrings(
-        "Setting change stopped: hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Setting change stopped: hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         changeRefusal(arena, .setting, &changed),
     );
     try std.testing.expectEqualStrings(
-        "Model change stopped: hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Model change stopped: hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         changeRefusal(arena, .model, &changed),
     );
 
@@ -3438,18 +3438,18 @@ test "a PreCompact deny by a changed hook marks the compaction as stopped, not b
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "pre-f"),
-        .text = try arena.dupe(u8, "pre-f: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "pre-f: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     const changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook pre-f changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "pre-f"),
         .notices = changed_notices,
     };
     const stopped = preCompactDenied(arena, &changed);
     try std.testing.expect(stopped.stopped_by_changed_hook);
     try std.testing.expectEqualStrings(
-        "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         stopped.blocked_notice.?,
     );
 
@@ -3473,16 +3473,16 @@ test "a PermissionRequest deny by a changed hook stops the request, and a hook's
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "guard"),
-        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     const changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "guard"),
         .notices = changed_notices,
     };
     switch (permissionRequestDenial(&changed)) {
-        .stopped => |reason| try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.", reason),
+        .stopped => |reason| try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.", reason),
         else => return error.ChangedDenyWasNotStopped,
     }
 
@@ -3497,7 +3497,7 @@ test "a PermissionRequest deny by a changed hook stops the request, and a hook's
     }
 }
 
-test "a PreToolUse deny by a changed hook says fx stopped the call, and a hook's own deny keeps its notice" {
+test "a PreToolUse deny by a changed hook says junket stopped the call, and a hook's own deny keeps its notice" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -3507,16 +3507,16 @@ test "a PreToolUse deny by a changed hook says fx stopped the call, and a hook's
     changed_notices[0] = .{
         .kind = .changed,
         .hook_id = try arena.dupe(u8, "guard"),
-        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .text = try arena.dupe(u8, "guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it."),
     };
     const changed: hooks_engine.Outcome = .{
         .decision = .deny,
-        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it."),
+        .reason = try arena.dupe(u8, "hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it."),
         .decided_by = try arena.dupe(u8, "guard"),
         .notices = changed_notices,
     };
     try std.testing.expectEqualStrings(
-        "Call to shell stopped: hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "Call to shell stopped: hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         try denyNoticeFor(arena, &changed, "shell"),
     );
 

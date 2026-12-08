@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
@@ -31,7 +31,7 @@ function createNotificationRoot(
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-notifications-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const profile = join(home, ".fx");
+  const profile = join(home, ".junket");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
   chmodSync(profile, 0o700);
@@ -57,14 +57,14 @@ function notificationEnv(
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-notification-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    // Sound behavior under test: skip the harness-wide FX_SOUND=0 default so
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    // Sound behavior under test: skip the harness-wide JUNKET_SOUND=0 default so
     // the fixture settings and platform default stay authoritative.
-    FX_SOUND: undefined,
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "hooks,notifications",
+    JUNKET_SOUND: undefined,
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "hooks,notifications",
     NO_COLOR: "1",
   };
 }
@@ -122,12 +122,12 @@ test.skipIf(!tmuxAvailable())(
     ]);
     const tracePath = join(fixture.root, "trace.log");
     const stderrPath = join(fixture.root, "stderr.log");
-    const settingsPath = join(fixture.home, ".fx", "settings.json");
+    const settingsPath = join(fixture.home, ".junket", "settings.json");
     writeFileSync(stderrPath, "");
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: notificationEnv(fixture.home, gateway, tracePath),
         stderrPath,
@@ -175,7 +175,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(1);
-      expect(trace).toContain("handler=fx.sound.turn_end");
+      expect(trace).toContain("handler=junket.sound.turn_end");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     } finally {
       if (session) await session.kill();
@@ -199,7 +199,7 @@ test.skipIf(!tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: notificationEnv(fixture.home, gateway, tracePath),
         stderrPath,
@@ -213,7 +213,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(1);
-      expect(trace).toContain("handler=fx.sound.turn_end");
+      expect(trace).toContain("handler=junket.sound.turn_end");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     } finally {
       if (session) await session.kill();
@@ -225,7 +225,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test(
-  "fx ask keeps redirected stdout JSON, stderr, and notifications silent when sound is enabled",
+  "junket ask keeps redirected stdout JSON, stderr, and notifications silent when sound is enabled",
   async () => {
     const fixture = createNotificationRoot();
     const gateway = startFakeGateway([
@@ -239,7 +239,7 @@ test(
           cwd: fixture.workspace,
           env: {
             ...notificationEnv(fixture.home, gateway, tracePath),
-            FX_TRACE_SCOPES: "hooks,notifications,agent",
+            JUNKET_TRACE_SCOPES: "hooks,notifications,agent",
           },
           timeoutMs: TIMEOUT,
         },
@@ -252,7 +252,7 @@ test(
       const trace = readFileSync(tracePath, "utf8");
       expect(trace).toContain("[agent]");
       expect(trace).not.toContain("sound play");
-      expect(trace).not.toContain("fx.sound.");
+      expect(trace).not.toContain("junket.sound.");
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(0);
     } finally {
       gateway.stop();
@@ -263,7 +263,7 @@ test(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "fx ask stays silent on permission prompts and turn end even when sound is enabled",
+  "junket ask stays silent on permission prompts and turn end even when sound is enabled",
   async () => {
     const fixture = createNotificationRoot();
     const marker = join(fixture.workspace, "ask-permission-marker.txt");
@@ -278,14 +278,14 @@ test.skipIf(!tmuxAvailable())(
     writeFileSync(paneOutputPath, "");
     let session: TmuxSession | null = null;
     try {
-      const fxCmd = `${shellQuote(FX_BIN)} ask --no-save "Try the prepared command."`;
+      const fxCmd = `${shellQuote(JUNKET_BIN)} ask --no-save "Try the prepared command."`;
       const script = `${fxCmd}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
       session = await TmuxSession.create({
         cmd: `/bin/sh -c ${shellQuote(script)}`,
         cwd: fixture.workspace,
         env: {
           ...notificationEnv(fixture.home, gateway, tracePath),
-          FX_TRACE_SCOPES: "hooks,notifications,agent",
+          JUNKET_TRACE_SCOPES: "hooks,notifications,agent",
         },
         remainOnExit: true,
       });
@@ -300,7 +300,7 @@ test.skipIf(!tmuxAvailable())(
       const trace = readFileSync(tracePath, "utf8");
       expect(trace).toContain("[agent]");
       expect(trace).not.toContain("sound play");
-      expect(trace).not.toContain("fx.sound.");
+      expect(trace).not.toContain("junket.sound.");
       expect(handlerStartCount(trace, "AttentionRequired")).toBe(0);
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(0);
       expect(bellCount(paneOutputPath)).toBe(0);
@@ -338,7 +338,7 @@ test.skipIf(!tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: notificationEnv(fixture.home, gateway, tracePath),
         stderrPath,
@@ -353,7 +353,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
       expect(handlerStartCount(waitingTrace, "AttentionRequired")).toBe(1);
-      expect(waitingTrace).toContain("handler=fx.sound.attention_required");
+      expect(waitingTrace).toContain("handler=junket.sound.attention_required");
       expect(existsSync(marker)).toBe(false);
       await waitForBellCount(paneOutputPath, 1);
       await Bun.sleep(250);

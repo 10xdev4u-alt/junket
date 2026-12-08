@@ -1,7 +1,7 @@
-// Runs the built fx binary along tests/tla/tool_admission/CommandEnvironment.tla
+// Runs the built junket binary along tests/tla/tool_admission/CommandEnvironment.tla
 // and has TLC check every shell call it observes (CommandEnvironmentTrace.tla).
 //
-// Each case is one `fx ask --auto` against a local fake gateway that asks for
+// Each case is one `junket ask --auto` against a local fake gateway that asks for
 // one shell call and answers its review clear or caution. The profile's
 // startup files define two aliases, `fxprobe` and `git`, that leave a marker
 // when they run, so the driver sees whether the user's startup definitions
@@ -11,13 +11,13 @@
 // that runs without review in both profiles, which this change must leave as
 // it is.
 //
-// For each call it records the environment and shell fx bound into the
+// For each call it records the environment and shell junket bound into the
 // call's permission identity, what the review packet said about the
 // interpreter (`environment:`, `shell:`, `startup_files:`, and
 // `action_evidence_incomplete:`), how many reviews the fake gateway counted,
 // how the call ended, whether the command ran, and whether an alias marker
 // appeared. TLC replays the calls through the model's own actions.
-// --self-check also replays them through the model of fx before the change
+// --self-check also replays them through the model of junket before the change
 // (Bug = "today"), which must reject them. --stress N adds one turn with N
 // reviewed user-profile calls and prints its wall time.
 //
@@ -77,7 +77,7 @@ const options = {
   stress: option("--stress", 0),
 };
 
-// The login shell fx picks for a captured call (shell_resolver.zig
+// The login shell junket picks for a captured call (shell_resolver.zig
 // supportedLoginShell): the passwd shell when it is bash or zsh, otherwise
 // zsh on macOS and bash elsewhere.
 function loginShell(): string {
@@ -162,7 +162,7 @@ function parsePacket(data: string): { packet: Packet; action: string; identity: 
   return { packet, action, identity };
 }
 
-// The environment and shell fx bound into the call's permission identity
+// The environment and shell junket bound into the call's permission identity
 // (command_environment.zig permissionCommandIdentity).
 function identityCall(identity: string): { env: string; shell: string } | null {
   const match = /@fx-terminal-env:(user|clean):(\d+):/.exec(identity);
@@ -220,18 +220,18 @@ async function runTurn(helpers: any, scratch: string, turnId: string, turnCases:
   try {
     const started = performance.now();
     // A TTY call needs a saved session, so every turn saves one in its own
-    // FX_HOME.
+    // JUNKET_HOME.
     const child = Bun.spawn([binary, "ask", "--auto", "--quiet", "Run the shell calls."], {
       cwd: workspace,
       env: testEnvironment({
         HOME: home,
         PATH: "/usr/bin:/bin",
-        FX_HOME: fxHome,
+        JUNKET_HOME: fxHome,
         AI_GATEWAY_API_KEY: "fake-command-environment-driver-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_PERMISSION_MODE: "auto",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
         NO_COLOR: "1",
       }),
       stdin: "ignore",
@@ -410,12 +410,12 @@ async function main(): Promise<number> {
     console.log(`first call the model cannot produce: ${JSON.stringify(mismatch)}`);
     // A binary from before the change should match the model of it.
     const today = await runTrace(observations, "today", out);
-    console.log(`the model of fx before the change: ${today.verdict}`);
+    console.log(`the model of junket before the change: ${today.verdict}`);
     return 1;
   }
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out);
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

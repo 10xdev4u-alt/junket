@@ -230,7 +230,7 @@ pub fn Commands(comptime App: type) type {
                     .topic = "images",
                     .tone = .@"error",
                     .body = if (io_mod.getenv("TMUX") != null)
-                        "tmux can't pass clipboard images to fx; run fx outside tmux, or attach a file with /image <path>"
+                        "tmux can't pass clipboard images to junket; run junket outside tmux, or attach a file with /image <path>"
                     else
                         "this terminal can't send clipboard images; use kitty or Ghostty 1.4+, or attach a file with /image <path>",
                 },
@@ -1246,7 +1246,7 @@ test "managePending reports empty lists populated lists and clear" {
     try std.testing.expectEqual(@as(usize, 0), app.agent().pending_images.items.len);
 }
 
-test "attachClipboard asks the terminal once paste events are proven where fx cannot read the clipboard" {
+test "attachClipboard asks the terminal once paste events are proven where junket cannot read the clipboard" {
     if (image_attachments.nativeClipboardImageReadable()) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;

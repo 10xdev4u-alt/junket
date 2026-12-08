@@ -183,7 +183,7 @@ fn confirm(app: anytype, state: *State) !void {
     var listed = state.take() orelse return notice(app, .neutral, no_list_line);
     const home = io_mod.homeDir() orelse {
         listed.deinit();
-        return notice(app, .warning, "fx can't find your home folder, so /trust changes nothing.");
+        return notice(app, .warning, "junket can't find your home folder, so /trust changes nothing.");
     };
     state.start(home, app.workspace_root, .apply, listed) catch |err| {
         listed.deinit();
@@ -215,7 +215,7 @@ fn showReview(app: anytype, state: *State, listed_value: folder_trust.Review) !v
     defer if (!kept) listed.deinit();
     if (listed.refusal != null) return app_mcp_runtime.writeTrustRefusal(app, .special_folder);
     if (listed.trust_refused) {
-        return notice(app, .warning, "fx can't read its trust file, so /trust changes nothing. Run fx hook list to see why.");
+        return notice(app, .warning, "junket can't read its trust file, so /trust changes nothing. Run junket hook list to see why.");
     }
     if (!listed.isEmpty()) {
         try writeListing(app, &listed, app_mcp_runtime.hasProjectServers(app));
@@ -247,14 +247,14 @@ fn showApply(app: anytype, applied: folder_trust.ApplyError!bool) !void {
     _ = applied catch |err| {
         const body = switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.TrustRefused => "fx can't read its trust file, so /trust changes nothing. Run fx hook list to see why.",
-            error.TrustFileBusy => "Another fx is saving the trust file. Run /trust again.",
+            error.TrustRefused => "junket can't read its trust file, so /trust changes nothing. Run junket hook list to see why.",
+            error.TrustFileBusy => "Another junket is saving the trust file. Run /trust again.",
             error.HooksChanged => changed_line,
             error.TrustFileNotSaved => {
                 const message = try fmt_rt.allocPrint(
                     app.alloc,
                     "Couldn't save the trust file. Check that {s} is writable, then run /trust again.",
-                    .{profile_paths.displayText("~/.fx/hooks-trust.json")},
+                    .{profile_paths.displayText("~/.junket/hooks-trust.json")},
                 );
                 defer app.alloc.free(message);
                 return notice(app, .warning, message);
@@ -321,7 +321,7 @@ const TestApp = struct {
     }
 };
 
-/// A home and a workspace whose `.fx/hooks.json` holds one hook, with HOME set to the home.
+/// A home and a workspace whose `.junket/hooks.json` holds one hook, with HOME set to the home.
 const TestFolder = struct {
     tmp: testing.TmpDir,
     home: []u8,
@@ -331,8 +331,8 @@ const TestFolder = struct {
     fn init(alloc: std.mem.Allocator) !TestFolder {
         var tmp = testing.tmpDir(.{});
         errdefer tmp.cleanup();
-        try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
-        try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+        try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
+        try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
         errdefer alloc.free(home);
         const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
@@ -349,16 +349,16 @@ const TestFolder = struct {
         var text: std.Io.Writer.Allocating = .init(testing.allocator);
         defer text.deinit();
         try fmt_rt.print(&text.writer, "{{\"hooks\":{{\"PreToolUse\":[{{\"matcher\":\"shell\",\"hooks\":[{{\"type\":\"command\",\"id\":\"guard\",\"command\":\"{s}\"}}]}}]}}}}", .{command});
-        try self.tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.fx/hooks.json", .data = text.written() });
+        try self.tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.junket/hooks.json", .data = text.written() });
     }
 
     fn trustFileExists(self: *const TestFolder) bool {
-        self.tmp.dir.access(io_mod.getIo(), "home/.fx/hooks-trust.json", .{}) catch return false;
+        self.tmp.dir.access(io_mod.getIo(), "home/.junket/hooks-trust.json", .{}) catch return false;
         return true;
     }
 
     fn settingsFileExists(self: *const TestFolder) bool {
-        self.tmp.dir.access(io_mod.getIo(), "home/.fx/settings.json", .{}) catch return false;
+        self.tmp.dir.access(io_mod.getIo(), "home/.junket/settings.json", .{}) catch return false;
         return true;
     }
 
@@ -386,7 +386,7 @@ test "/trust lists the folder's hooks and saves nothing, and /trust yes trusts t
     defer alloc.free(heading);
     try testing.expectEqual(@as(usize, 4), app.notices.items.len);
     try testing.expectEqualStrings(heading, app.notices.items[0]);
-    try testing.expectEqualStrings("  .fx/hooks.json", app.notices.items[1]);
+    try testing.expectEqualStrings("  .junket/hooks.json", app.notices.items[1]);
     try testing.expectEqualStrings("    guard  PreToolUse shell: ./guard.sh", app.notices.items[2]);
     try testing.expectEqualStrings(listed_last_line, app.last());
     try testing.expect(!folder.trustFileExists());
@@ -434,7 +434,7 @@ test "/trust inside fx's own agent is refused before it reads a hook file, and o
     const alloc = testing.allocator;
     var folder = try TestFolder.init(alloc);
     defer folder.deinit(alloc);
-    try folder.env.put("AI_AGENT", "fx");
+    try folder.env.put("AI_AGENT", "junket");
     io_mod.setEnvironMap(&folder.env);
     defer io_mod.resetEnvironForTest();
     var app: TestApp = .{ .alloc = alloc, .workspace_root = folder.workspace };
@@ -461,7 +461,7 @@ test "/trust with hooks off inside fx's own agent is refused, and trusts no .mcp
     var folder = try TestFolder.init(alloc);
     defer folder.deinit(alloc);
     try folder.tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.mcp.json", .data = "{\"mcpServers\":{\"docs\":{\"command\":\"true\"}}}" });
-    try folder.env.put("AI_AGENT", "fx");
+    try folder.env.put("AI_AGENT", "junket");
     io_mod.setEnvironMap(&folder.env);
     defer io_mod.resetEnvironForTest();
     var app: TestApp = .{ .alloc = alloc, .workspace_root = folder.workspace };
@@ -494,7 +494,7 @@ test "/trust with hooks on and nothing waiting inside fx's own agent is refused,
     try trustStep(&app, &state, "", true);
     try testing.expectEqualStrings(nothing_line, app.last());
 
-    try folder.env.put("AI_AGENT", "fx");
+    try folder.env.put("AI_AGENT", "junket");
     app.clear();
     try run(&app, &state, "", true);
     try testing.expect(!state.running());
@@ -505,7 +505,7 @@ test "/trust with hooks on and nothing waiting inside fx's own agent is refused,
     _ = folder.env.orderedRemove("AI_AGENT");
     try trustStep(&app, &state, "", true);
     try testing.expectEqualStrings(listed_last_line, app.last());
-    try folder.env.put("AI_AGENT", "fx");
+    try folder.env.put("AI_AGENT", "junket");
     try run(&app, &state, "yes", true);
     try testing.expect(!state.running());
     try testing.expectEqualStrings(agent_line, app.last());

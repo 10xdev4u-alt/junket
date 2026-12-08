@@ -56,7 +56,7 @@ All of these hold at the same commit:
 2. `zig build test` passes with the core's inline tests and the new retention and
    payload-freeing tests.
 3. The binary driver runs the built
-   `zig-out/bin/fx` through compaction cycles, resize, Ctrl+O, and resume, and
+   `zig-out/bin/junket` through compaction cycles, resize, Ctrl+O, and resume, and
    TLC accepts every observed run.
 4. Heavy repro memory census shows reduced RSS/PSS and identical resize reprints.
 5. Every limit that remains is listed under Final design in `DESIGN.md`.

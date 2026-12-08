@@ -62,10 +62,10 @@ pub const Host = struct {
     /// The I/O implementation for files, locks and the worker.
     io_fn: *const fn (ctx: ?*anyopaque) Io,
     /// The folder that holds fx's folder: the user's home directory, or the
-    /// parent of `$FX_HOME`. The cache lives in `<home>/<fx_dir_name>`.
+    /// parent of `$JUNKET_HOME`. The cache lives in `<home>/<fx_dir_name>`.
     home: []const u8,
     /// The name of fx's folder inside `home`.
-    fx_dir_name: []const u8 = ".fx",
+    fx_dir_name: []const u8 = ".junket",
     /// After the provider refuses a sign-in, a newer token for the same
     /// sign-in that another fx process saved since, or null. Allocated with
     /// `alloc`. Runs where the fetch runs, never under the dashboard's lock.
@@ -647,7 +647,7 @@ pub const Dashboard = struct {
         return home.openDir(self.io(), self.host.fx_dir_name, .{}) catch null;
     }
 
-    /// `~/.fx`, created private when missing: `fx usage` with only an API
+    /// `~/.junket`, created private when missing: `fx usage` with only an API
     /// key may run before anything else made it.
     fn openOrCreateFxDir(self: *Dashboard) ?Io.Dir {
         var home = self.openHome() orelse return null;
@@ -927,7 +927,7 @@ fn publishProgress(run: *Run, fetched: cache.Entry, available: view.Availability
 }
 
 /// What a fetch shows when the cache cannot be written (a read-only or
-/// misplaced `~/.fx/usage-cache`): the fetch merged with whatever can still
+/// misplaced `~/.junket/usage-cache`): the fetch merged with whatever can still
 /// be read, or else with what the dashboard holds, kept in memory only.
 fn unsaved(dashboard: *Dashboard, job: *const Job, fetched: cache.Entry, now: i64, held: ?cache.Entry) Outcome {
     var on_disk = dashboard.readCache(job.identity);
@@ -1296,11 +1296,11 @@ const FakeGateway = struct {
     }
 };
 
-const member: Credential = .{ .scope = .member, .bearer = "vca_token", .team = "team_1", .subject = "acct_1", .label = "team-one (fx login)" };
+const member: Credential = .{ .scope = .member, .bearer = "vca_token", .team = "team_1", .subject = "acct_1", .label = "team-one (junket login)" };
 const api_key: Credential = .{ .scope = .api_key, .bearer = "vck_key", .team = null, .subject = "vck_key" };
 
 fn testHome(tmp: *std.testing.TmpDir) ![:0]u8 {
-    try tmp.dir.createDir(testing.io, ".fx", .fromMode(0o700));
+    try tmp.dir.createDir(testing.io, ".junket", .fromMode(0o700));
     return tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
 }
 
@@ -1324,7 +1324,7 @@ test "opening shows the cache at once and fills it from AI Gateway in the backgr
     var snap = try dashboard.snapshot(testing.allocator);
     defer snap.deinit();
     try testing.expect(snap.status == .ready);
-    try testing.expectEqualStrings("team-one (fx login)", snap.label);
+    try testing.expectEqualStrings("team-one (junket login)", snap.label);
     try testing.expectApproxEqAbs(@as(f64, 2.5), snap.of(.today).totals.total_cost, 1e-9);
     try testing.expectApproxEqAbs(@as(f64, 43), snap.of(.days_7).totals.total_cost, 1e-9);
     try testing.expectApproxEqAbs(@as(f64, 43), snap.of(.month).totals.total_cost, 1e-9);
@@ -1395,10 +1395,10 @@ test "a wait for the fetch whose stop stays unset waits for the whole fetch" {
     try testing.expect(snap.status == .ready);
 }
 
-/// What a cancelled fetch leaves: no `~/.fx/usage-cache` and no entry.
+/// What a cancelled fetch leaves: no `~/.junket/usage-cache` and no entry.
 fn expectNothingStored(tmp: *std.testing.TmpDir, dashboard: *const Dashboard) !void {
     try testing.expect(dashboard.entry == null);
-    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, ".fx/" ++ cache.dir_name, .{}));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, ".junket/" ++ cache.dir_name, .{}));
 }
 
 /// Opens `credential`, waits until the request that `gateway.cancel_match`
@@ -1492,7 +1492,7 @@ test "an extra request that fails with no cancel keeps the rest of the fetch and
         try testing.expectEqual(case.requests, gateway.count);
         try testing.expect(dashboard.entry != null);
         try testing.expect(dashboard.failure == null);
-        try tmp.dir.access(testing.io, ".fx/" ++ cache.dir_name, .{});
+        try tmp.dir.access(testing.io, ".junket/" ++ cache.dir_name, .{});
     }
 }
 
@@ -1594,7 +1594,7 @@ test "a fetch queued without a worker thread is freed if it never runs" {
     dashboard.deinit();
 }
 
-test "a dashboard reads what another fx process stored since" {
+test "a dashboard reads what another junket process stored since" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);
@@ -1653,7 +1653,7 @@ test "a dashboard reads what another fx process stored since" {
     try testing.expectEqual(@as(usize, 5), first_gateway.count);
 }
 
-test "a first fetch creates a private ~/.fx for its cache" {
+test "a first fetch creates a private ~/.junket for its cache" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
@@ -1667,7 +1667,7 @@ test "a first fetch creates a private ~/.fx for its cache" {
     var snap = try dashboard.snapshot(testing.allocator);
     defer snap.deinit();
     try testing.expect(snap.status == .ready);
-    const stat = try tmp.dir.statFile(testing.io, ".fx", .{});
+    const stat = try tmp.dir.statFile(testing.io, ".junket", .{});
     try testing.expectEqual(std.Io.File.Kind.directory, stat.kind);
     try testing.expectEqual(@as(u32, 0o700), @as(u32, @intCast(stat.permissions.toMode() & 0o777)));
 }
@@ -1916,7 +1916,7 @@ test "a fetch that cannot connect still shows as a network failure" {
     try testing.expectEqual(Status{ .failed = .network }, snapshot.status);
 }
 
-test "a sign-in another fx renewed is refused once, then fetched with the new token from then on" {
+test "a sign-in another junket renewed is refused once, then fetched with the new token from then on" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);
@@ -2054,7 +2054,7 @@ test "an unreadable cache file keeps the finished days on screen and in the file
     // Something else (garbage, or another fx version's schema) replaces the file.
     const identity = cache.identityOf(.api_key, api_key.subject, "");
     var name_buf: [128]u8 = undefined;
-    const name = try std.mem.print(&name_buf, ".fx/{s}/{s}.json", .{ cache.dir_name, &identity });
+    const name = try std.mem.print(&name_buf, ".junket/{s}/{s}.json", .{ cache.dir_name, &identity });
     try tmp.dir.writeFile(testing.io, .{ .sub_path = name, .data = "{\"schema_version\":3}" });
 
     gateway.now_ms += 2 * std.time.ms_per_min;
@@ -2084,7 +2084,7 @@ test "a cache that cannot be written still shows what was fetched" {
     const home = try testHome(&tmp);
     defer testing.allocator.free(home);
     // `usage-cache` is a file, so nothing can be stored.
-    try tmp.dir.writeFile(testing.io, .{ .sub_path = ".fx/" ++ cache.dir_name, .data = "not a directory" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = ".junket/" ++ cache.dir_name, .data = "not a directory" });
     var gateway: FakeGateway = .{};
     var dashboard = Dashboard.init(testing.allocator, gateway.host(home));
     defer dashboard.deinit();
@@ -2116,7 +2116,7 @@ test "a dashboard never shows less than it had when the file goes back" {
     });
     defer testing.allocator.free(older);
     var name_buf: [128]u8 = undefined;
-    const name = try std.mem.print(&name_buf, ".fx/{s}/{s}.json", .{ cache.dir_name, &identity });
+    const name = try std.mem.print(&name_buf, ".junket/{s}/{s}.json", .{ cache.dir_name, &identity });
     try tmp.dir.writeFile(testing.io, .{ .sub_path = name, .data = older });
 
     var shown = try dashboard.snapshot(testing.allocator);
@@ -2309,7 +2309,7 @@ test "a partial result stays in memory only and is not written to the cache file
         owned.deinit();
         return error.UnexpectedPartialCacheWrite;
     }
-    var fx_dir = try tmp.dir.openDir(testing.io, ".fx", .{});
+    var fx_dir = try tmp.dir.openDir(testing.io, ".junket", .{});
     defer fx_dir.close(testing.io);
     if (cache.read(testing.allocator, testing.io, fx_dir, identity)) |*on_disk| {
         var owned = on_disk.*;
@@ -2920,8 +2920,8 @@ test "2065_U1: resolveSnapshotPartialLocked drops future-day finished month afte
     const home = try testHome(&tmp);
     defer testing.allocator.free(home);
 
-    // Block ~/.fx/usage-cache with a regular file so Day 2 lives only in self.entry.
-    const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".fx" });
+    // Block ~/.junket/usage-cache with a regular file so Day 2 lives only in self.entry.
+    const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".junket" });
     defer testing.allocator.free(dot_fx);
     try std.Io.Dir.cwd().createDirPath(testing.io, dot_fx);
     var dot_fx_dir = try std.Io.Dir.cwd().openDir(testing.io, dot_fx, .{});
@@ -3041,7 +3041,7 @@ test "2125_U1: reloadEntryLocked filters future-day disk cache when self.entry i
     dashboard.waitForFetch();
 
     // Another fx process writes a Day 2 cache entry while its clock is ahead.
-    const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".fx" });
+    const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".junket" });
     defer testing.allocator.free(dot_fx);
     try std.Io.Dir.cwd().createDirPath(testing.io, dot_fx);
     var dot_fx_dir = try std.Io.Dir.cwd().openDir(testing.io, dot_fx, .{});
@@ -3093,7 +3093,7 @@ test "2125_U2: reloadEntryLocked out-of-memory fallback never stores unfiltered 
     try testing.expect(dashboard.entry != null);
 
     // Overwrite the shared cache with a Day 2 entry containing a future month.
-    const dot_fx = try std.Io.Dir.path.join(base_alloc, &.{ home, ".fx" });
+    const dot_fx = try std.Io.Dir.path.join(base_alloc, &.{ home, ".junket" });
     defer base_alloc.free(dot_fx);
     var dot_fx_dir = try std.Io.Dir.cwd().openDir(testing.io, dot_fx, .{});
     defer dot_fx_dir.close(testing.io);
@@ -3171,8 +3171,8 @@ test "2236_U1: view.buildParts drops future-day finished entry when unwritable c
     const home = try testHome(&tmp);
     defer testing.allocator.free(home);
 
-    // Block ~/.fx/usage-cache with a regular file so Day 2 lives only in self.entry.
-    const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".fx" });
+    // Block ~/.junket/usage-cache with a regular file so Day 2 lives only in self.entry.
+    const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".junket" });
     defer testing.allocator.free(dot_fx);
     try std.Io.Dir.cwd().createDirPath(testing.io, dot_fx);
     var dot_fx_dir = try std.Io.Dir.cwd().openDir(testing.io, dot_fx, .{});

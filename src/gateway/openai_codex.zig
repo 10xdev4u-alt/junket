@@ -19,7 +19,7 @@ const provider_set = @import("../core/gateway/provider_set.zig");
 
 const Allocator = std.mem.Allocator;
 const endpoint = "https://chatgpt.com/backend-api/codex/responses";
-const e2e_endpoint_env = "FX_TEST_OPENAI_CODEX_RESPONSES_URL";
+const e2e_endpoint_env = "JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL";
 const max_error_body_bytes: usize = 1024 * 1024;
 const max_sse_line_bytes: usize = 32 * 1024 * 1024;
 const max_sse_aggregate_bytes: usize = 64 * 1024 * 1024;
@@ -955,7 +955,7 @@ test "OpenAI Codex rejects cumulative event and byte limits" {
     );
 }
 
-test "OpenAI Codex gives an oversized call id an fx id and rejects an oversized tool name" {
+test "OpenAI Codex gives an oversized call id an junket id and rejects an oversized tool name" {
     const completion = try consumeOpenAICodexTestSse(
         "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call\",\"name\":\"ok\"}}\n\n" ++
             "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call\",\"name\":\"ok\",\"arguments\":\"{}\"}}\n\n" ++

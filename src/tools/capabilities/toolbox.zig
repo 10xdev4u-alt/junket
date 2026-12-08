@@ -575,7 +575,7 @@ fn lookupError(ctx: tool_dispatch.DispatchContext, target: []const u8, err: anye
         error.Cancelled => error.Cancelled,
         else => tool_dispatch.failureWithScalar(
             ctx,
-            "fx couldn't look up {f} ({s}). Its MCP server may be starting, stopped, or signed out. Find it with toolbox search, or ask the user to check it with fx mcp.",
+            "junket couldn't look up {f} ({s}). Its MCP server may be starting, stopped, or signed out. Find it with toolbox search, or ask the user to check it with junket mcp.",
             .{ model_context_encoding.scalar(target), @errorName(err) },
         ),
     };
@@ -835,13 +835,13 @@ test "a failed toolbox open says why and what to do next, by the name it was giv
     const Case = struct { ctx: tool_dispatch.DispatchContext, args: []const u8, says: []const []const u8 };
     const cases = [_]Case{
         // The server's lookup fails: its cause, and where to go next.
-        .{ .ctx = with_mcp, .args = "{\"open\":\"linear\"}", .says = &.{ "linear", "ServerUnavailable", "toolbox search", "fx mcp" } },
+        .{ .ctx = with_mcp, .args = "{\"open\":\"linear\"}", .says = &.{ "linear", "ServerUnavailable", "toolbox search", "junket mcp" } },
         // A path no skill has is named as given, not as an empty skill.
         .{ .ctx = .{ .allocator = std.testing.allocator }, .args = "{\"open\":\"/nowhere/skill\"}", .says = &.{ "Nothing named /nowhere/skill", "toolbox search" } },
         // A name with control characters stays visible text, so the result
         // is still text the model can read.
         .{ .ctx = .{ .allocator = std.testing.allocator }, .args = "{\"open\":\"bad\\u0000name\\u001b[2J\",\"kind\":\"tool\"}", .says = &.{"No tool named bad&#x00;name&#x1b;[2J"} },
-        .{ .ctx = with_mcp, .args = "{\"open\":\"lin\\u0007ear\"}", .says = &.{"fx couldn't look up lin&#x07;ear"} },
+        .{ .ctx = with_mcp, .args = "{\"open\":\"lin\\u0007ear\"}", .says = &.{"junket couldn't look up lin&#x07;ear"} },
     };
     for (cases) |case| {
         const decoded = try decodeForTest(case.args);

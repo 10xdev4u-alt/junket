@@ -488,7 +488,7 @@ fn refusalOfPage(store: *Store, result: []const u8) !?Refusal {
     return null;
 }
 
-test "a page fx refuses has one of the fixed reasons, whatever the server wrote" {
+test "a page junket refuses has one of the fixed reasons, whatever the server wrote" {
     var store: Store = .{};
     defer store.deinit(testing.allocator);
     // `tools` that is no list, a field written twice (plain and escaped), a list with a missing `tools`, and text that is no JSON.
@@ -792,7 +792,7 @@ test "reads tool call answers" {
     try testing.expectEqualStrings("[1,2]", failed.result.structured.?);
 }
 
-test "what a list leaves out is counted by reason, and every reason has words fx wrote" {
+test "what a list leaves out is counted by reason, and every reason has words junket wrote" {
     var d: Dropped = .{};
     try testing.expectEqual(@as(u32, 0), d.total());
     try testing.expectEqual(@as(?Drop, null), d.single());

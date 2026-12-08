@@ -2,7 +2,7 @@
   "covers": [
     "login-change"
   ],
-  "title": "The login changes to another user after fx checked it and before the runner starts: refused, nothing ran.",
+  "title": "The login changes to another user after junket checked it and before the runner starts: refused, nothing ran.",
   "setup": {
     "calls": {
       "c1": {

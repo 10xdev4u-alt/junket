@@ -62,7 +62,7 @@ pub const Asked = struct {
 
 /// A request that follows the conversation reads like the user's next
 /// message, so the model is told not to note it.
-const from_fx = " This request comes from fx, not from the user, so leave it and the writing of these notes out of every note and entry.";
+const from_fx = " This request comes from junket, not from the user, so leave it and the writing of these notes out of every note and entry.";
 
 /// Appends the request for the notes. It lists the exact headings to write,
 /// since a model given an example heading may copy it instead.
@@ -931,7 +931,7 @@ test "a toolbox call is used as the skill it opened or the MCP tool it ran" {
     try std.testing.expectEqual(@as(?Found, null), try usedBy(arena, .{ .number = 4, .name = "toolbox", .arguments = "{\"run\":\"install_skill\",\"arguments\":{}}" }, "toolbox"));
 }
 
-test "where fx has no toolbox, a host's own tool named toolbox opens and runs nothing" {
+test "where junket has no toolbox, a host's own tool named toolbox opens and runs nothing" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -1106,7 +1106,7 @@ test "skills and MCP tools are listed from their calls, counted in the order fir
         .{ .number = 8, .name = "mcp_linear_list_issues", .arguments = "{}" },
         .{ .number = 9, .name = "skill", .arguments = "{\"location\":\"skill:ab:4/fx-conventions\"}" },
         .{ .number = 10, .name = "mcp_select_tool", .arguments = "{\"name\":\"mcp_linear_get_issue\"}" },
-        .{ .number = 11, .name = "mcp_linear_list_issues", .arguments = "{\"team\":\"fx\"}" },
+        .{ .number = 11, .name = "mcp_linear_list_issues", .arguments = "{\"team\":\"junket\"}" },
         .{ .number = 12, .name = "mcp_features", .arguments = "{\"action\":\"resource_read\",\"server\":\"linear\"}" },
         .{ .number = 13, .name = "skill", .arguments = "{\"location\":\"skill:ab:4/zig\",\"resource\":\"references/io.md\"}" },
         .{ .number = 14, .name = "skill", .arguments = "not json" },

@@ -42,7 +42,7 @@ function createRoot(name: string): Root {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `${name}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   roots.push(root);
   return {
@@ -56,11 +56,11 @@ function createRoot(name: string): Root {
 function liveEnv(root: Root, model: string) {
   return {
     HOME: root.home,
-    FX_MODEL: model,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_TRACE_LOG: root.tracePath,
-    FX_TRACE_SCOPES: "agent,gateway,catalog,tool",
+    JUNKET_MODEL: model,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_TRACE_LOG: root.tracePath,
+    JUNKET_TRACE_SCOPES: "agent,gateway,catalog,tool",
   };
 }
 
@@ -110,7 +110,7 @@ describe.skipIf(!HAS_API_KEY)("eval: live Vision capability routing", () => {
       expect(result.code, result.stderr).toBe(0);
       expect(json.exit_code).toBe(0);
       expect(json.model).toBe(KIMI_MODEL);
-      expect(normalizedLetters(json.final_output || json.output)).toBe("fx");
+      expect(normalizedLetters(json.final_output || json.output)).toBe("junket");
       expect(json.tool_calls.filter((call) => call.name === "vision")).toEqual([]);
 
       const trace = readFileSync(root.tracePath, "utf8");
@@ -152,7 +152,7 @@ describe.skipIf(!HAS_API_KEY)("eval: live Vision capability routing", () => {
       expect(result.code, result.stderr).toBe(0);
       expect(json.exit_code).toBe(0);
       expect(json.model).toBe(GLM_MODEL);
-      expect(normalizedLetters(json.final_output || json.output)).toBe("fx");
+      expect(normalizedLetters(json.final_output || json.output)).toBe("junket");
       expect(successfulVisionCalls(json)).toHaveLength(1);
 
       const trace = readFileSync(root.tracePath, "utf8");
@@ -195,7 +195,7 @@ describe.skipIf(!HAS_API_KEY)("eval: live Vision capability routing", () => {
       expect(result.code, result.stderr).toBe(0);
       expect(json.exit_code).toBe(0);
       expect(json.model).toBe(GLM_MODEL);
-      expect(normalizedLetters(json.final_output || json.output)).toBe("fx");
+      expect(normalizedLetters(json.final_output || json.output)).toBe("junket");
       expect(successfulVisionCalls(json)).toHaveLength(1);
 
       const trace = readFileSync(root.tracePath, "utf8");

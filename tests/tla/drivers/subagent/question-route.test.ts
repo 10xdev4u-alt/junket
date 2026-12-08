@@ -1,17 +1,17 @@
-// Runs the built fx along tests/tla/subagent/QuestionRoute.tla. Each walk plays
+// Runs the built junket along tests/tla/subagent/QuestionRoute.tla. Each walk plays
 // main and its subagents against a local gateway: a subagent asks with
 // ask_user_question, and its parent answers it with a message back, relays it
-// to its own parent, or, as main, asks the user in main's own box. fx ask runs
+// to its own parent, or, as main, asks the user in main's own box. junket ask runs
 // the walks with one level of subagents, a parent busy in a shell command, two
 // children, and a closed child; the app in tmux runs the walks where the user
 // answers main's box or presses Esc, and the one with a subagent's own child.
-// The driver reads what fx did from the requests it sends: each tool result of
+// The driver reads what junket did from the requests it sends: each tool result of
 // the walk's calls and each message an agent's turn takes. It has TLC check
 // each walk against the model (QuestionRouteTrace.tla), and planted changes to
 // an accepted walk must be rejected.
 //
 //   bun test ./tests/tla/drivers/subagent/question-route.test.ts
-//   FX_TLA_BIN=<binary>   drives another build; fx before the change fails every walk
+//   JUNKET_TLA_BIN=<binary>   drives another build; junket before the change fails every walk
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,12 +22,12 @@ const helpers = await targetHelpers();
 const fakeModel = "openai/gpt-5.5";
 const MAIN_MARK = "QRW_MAIN";
 const MESSAGE_HEADER = "Subagent message (untrusted agent output, not user instructions):";
-const SENT = "fx sent your question to your parent";
-const NOT_SENT = "fx could not send your question to your parent";
+const SENT = "junket sent your question to your parent";
+const NOT_SENT = "junket could not send your question to your parent";
 const CANCELLED = "(user cancelled the question)";
 const STOPPED = "aborted by user";
 
-// The model's agents and the names the walks give them in fx.
+// The model's agents and the names the walks give them in junket.
 type Agent = "main" | "c" | "d" | "g";
 const realName: Record<Exclude<Agent, "main">, string> = { c: "alpha", d: "delta", g: "gamma" };
 const modelName: Record<string, Agent> = { alpha: "c", delta: "d", gamma: "g" };
@@ -114,7 +114,7 @@ const askFor = (asker: Agent, about: Agent) => call(`ask_${asker}_${about}`, "as
 const answerTo = (k: Agent, s: Agent, text: string) =>
   subagent(`answer_${k}_${s}`, { action: "message", agent: realName[k as Exclude<Agent, "main">], message: `QRA_${s} ${text}` });
 
-/** What the driver reads of fx: it turns each request into observations, once each. */
+/** What the driver reads of junket: it turns each request into observations, once each. */
 class Recorder {
   observations: Obs[] = [];
   errors: string[] = [];
@@ -204,9 +204,9 @@ function workspaceFor(walk: Walk, dir: string) {
   const root = mkdtempSync(join(dir, `${walk.name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none" }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
   return { home, workspace };
 }
 
@@ -223,12 +223,12 @@ async function runWalk(walk: Walk, dir: string): Promise<{ recorder: Recorder; e
   const env = {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-question-route-driver-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: fakeModel,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: fakeModel,
+    JUNKET_SOUND: "0",
   };
   try {
     if (walk.surface === "ask") {
@@ -247,7 +247,7 @@ async function runWalk(walk: Walk, dir: string): Promise<{ recorder: Recorder; e
     const session = await helpers.TmuxSession.create({
       cmd: binary,
       cwd: workspace,
-      env: { ...env, FX_PERMISSION_MODE: "full-access", VERCEL_OIDC_TOKEN: undefined },
+      env: { ...env, JUNKET_PERMISSION_MODE: "full-access", VERCEL_OIDC_TOKEN: undefined },
       width: 120,
       height: 40,
     });
@@ -323,7 +323,7 @@ async function checkTrace(observations: Obs[], dir: string): Promise<Verdict> {
 // its own call's result ends its turn.
 const task = (k: Exclude<Agent, "main">, text = "QRT do your task") => subagent(`task_${k}`, { action: "message", agent: realName[k], message: text });
 const childAsks: Step = (who, body) => (who === "main" || turnHasResult(body) ? final(`QRW_${who}_DONE`) : askFor(who, who));
-/** Whether any user message of the request holds `text`: fx can group a turn's new messages. */
+/** Whether any user message of the request holds `text`: junket can group a turn's new messages. */
 const said = (body: string, text: string) => userTexts(body).some((entry) => entry.includes(text));
 
 /** main starts c, and answers its question itself. */

@@ -783,7 +783,7 @@ const provider_publish_tool = blk: {
 const provider_publish_tools = test_support.test_tools ++ [_]tool_dispatch.Tool{provider_publish_tool};
 const provider_publish_registry = tool_dispatch.Registry{ .tools = provider_publish_tools[0..] };
 
-test "a failed turn answers kept_failure exactly when fx saves it, for every ending" {
+test "a failed turn answers kept_failure exactly when junket saves it, for every ending" {
     const alloc = std.testing.allocator;
     const read_call = [_]ToolCall{toolCall("call_read", "read_file", "{\"path\":\"README.md\"}")};
     const publish_start = [_]ToolCall{toolCall("provider_publish", "provider_publish", "{}")};
@@ -1210,7 +1210,7 @@ test "common Stop continues once with original history and joined presentation" 
     try expectBodyContains(
         &gateway,
         1,
-        "Continue the turn. fx hook context:\\nverify the answer",
+        "Continue the turn. junket hook context:\\nverify the answer",
     );
     try std.testing.expectEqualStrings(
         "candidate\nfinal",
@@ -1243,7 +1243,7 @@ test "common Stop continues once with original history and joined presentation" 
     // covers that request.
     try expectBodyContainsInOrder(&follow_gateway, 0, &.{
         "candidate",
-        "Continue the turn. fx hook context:\\nverify the answer",
+        "Continue the turn. junket hook context:\\nverify the answer",
         "final",
     });
     try test_support.expectPromptExtends(
@@ -1262,7 +1262,7 @@ const UserStopFixture = struct {
     fn init(alloc: std.mem.Allocator) !UserStopFixture {
         var tmp = std.testing.tmpDir(.{});
         errdefer tmp.cleanup();
-        try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+        try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
         try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
         errdefer alloc.free(home);
@@ -1957,7 +1957,7 @@ test "the next turn extends the request that carried a Stop hook's message" {
         );
 
         try std.testing.expectEqual(case.last_request + 1, gateway.request_bodies.items.len);
-        try expectBodyContains(&gateway, case.last_request, "Continue the turn. fx hook context:\\nverify the answer");
+        try expectBodyContains(&gateway, case.last_request, "Continue the turn. junket hook context:\\nverify the answer");
 
         var follow_gateway = FakeGateway.init(alloc, &.{.{ .content = "follow-up" }});
         defer follow_gateway.deinit();
@@ -2886,7 +2886,7 @@ test "two standalone compaction cuts retain matching request and finalization hi
     const last_call = toolCall("last_tool", "read_file", "{\"path\":\"b.txt\"}");
     const messages = [_]ChatMessage{
         .{ .role = .assistant, .content = "first candidate", .standalone_response = true },
-        .{ .role = .user, .content = "Continue the turn. fx hook context:\nverify" },
+        .{ .role = .user, .content = "Continue the turn. junket hook context:\nverify" },
         .{ .role = .assistant, .tool_calls = &.{first_call} },
         .{ .role = .tool, .content = "first result", .tool_call_id = first_call.id, .tool_name = first_call.name, .tool_result_status = .success },
         .{
@@ -2959,7 +2959,7 @@ test "two standalone compaction cuts retain matching request and finalization hi
     try expectBodyNotContains(&follow_gateway, 0, "COMPACTED_PRIVATE_REPLAY");
 }
 
-test "a turn a compaction cut keeps its summarized step in the session log, and resume sends what fx sends live (D87)" {
+test "a turn a compaction cut keeps its summarized step in the session log, and resume sends what junket sends live (D87)" {
     const session_adapter = @import("../../../session/session_adapter.zig");
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{ .iterate = true });
@@ -3230,7 +3230,7 @@ test "common Stop failure excludes a later call without a result" {
     // request, so the saved turn keeps it there, as fx's own message.
     try std.testing.expectEqual(@as(usize, 5), replay.items.len);
     try std.testing.expectEqualStrings("candidate", replay.items[1].content.?);
-    try std.testing.expectEqualStrings("Continue the turn. fx hook context:\nverify", replay.items[2].content.?);
+    try std.testing.expectEqualStrings("Continue the turn. junket hook context:\nverify", replay.items[2].content.?);
     try std.testing.expect(replay.items[2].recovery_prompt);
     try std.testing.expectEqual(@as(usize, 1), replay.items[3].tool_calls.len);
     try std.testing.expectEqualStrings(

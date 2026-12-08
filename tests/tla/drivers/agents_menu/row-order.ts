@@ -1,9 +1,9 @@
-// Code to spec: runs the built fx and has TLC check that a subagent's row and
+// Code to spec: runs the built junket and has TLC check that a subagent's row and
 // its place in the agent list change together, against tests/tla/agents_menu/
-// spec/TraceRowOrder.tla (the rules of RowOrder.tla, read from the frames fx
+// spec/TraceRowOrder.tla (the rules of RowOrder.tla, read from the frames junket
 // draws).
 //
-// Each run starts one fx with held subagents under the first instance, opens
+// Each run starts one junket with held subagents under the first instance, opens
 // the agent list, and lets the subagents finish one at a time in a seeded
 // order. While one finishes it reads the list as fast as tmux answers and
 // keeps every frame that differs from the one before: each subagent row's
@@ -15,7 +15,7 @@
 //   bun tests/tla/drivers/agents_menu/row-order.ts [--seed 1] [--runs 3] [--subs alpha,beta,gamma]
 //       [--watch-ms 2500] [--quiet-ms 600]
 //
-// FX_TLA_BIN picks the binary. The seed of every run is printed; `--seed S --runs 1`
+// JUNKET_TLA_BIN picks the binary. The seed of every run is printed; `--seed S --runs 1`
 // replays one. TLC's log, TraceRowData.tla, and each run's frame log stay in
 // the printed folder.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";

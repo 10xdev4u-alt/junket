@@ -1010,7 +1010,7 @@ fn approvalResetResult(
         cwd,
         .{ .exit_code = 126 },
         "",
-        "fx did not run this command: the shell startup files changed after it was approved. Request it again to ask for approval.\n",
+        "junket did not run this command: the shell startup files changed after it was approved. Request it again to ask for approval.\n",
         null,
         false,
     );
@@ -2440,7 +2440,7 @@ test "zsh user profile reports natural SIGTERM after alias-safe startup" {
         try zshrc.writeStreamingAll(
             io_mod.getIo(),
             "alias builtin='print -r -- INTERCEPTED'\n" ++
-                "TRAPDEBUG() { print -r -- \"$ZSH_DEBUG_CMD\" >> \"$FX_SIGTERM_DEBUG_LOG\"; }\n",
+                "TRAPDEBUG() { print -r -- \"$ZSH_DEBUG_CMD\" >> \"$JUNKET_SIGTERM_DEBUG_LOG\"; }\n",
         );
     }
     {
@@ -2451,7 +2451,7 @@ test "zsh user profile reports natural SIGTERM after alias-safe startup" {
         );
         defer wrapper.close(io_mod.getIo());
         const source = try arena.print(
-            "#!/bin/sh\nexport HOME={s}\nexport ZDOTDIR={s}\nexport FX_SIGTERM_DEBUG_LOG={s}\nexec /bin/zsh \"$@\"\n",
+            "#!/bin/sh\nexport HOME={s}\nexport ZDOTDIR={s}\nexport JUNKET_SIGTERM_DEBUG_LOG={s}\nexec /bin/zsh \"$@\"\n",
             .{ quoted_home, quoted_home, quoted_debug_log },
         );
         try wrapper.writeStreamingAll(io_mod.getIo(), source);
@@ -3593,7 +3593,7 @@ const ProcessObserver = struct {
     fn statusFromTerm(
         term: std.process.Child.Term,
     ) command_contract.CommandStatus {
-        if (indeterminateAfterExitForced(io_mod.getenv("FX_TEST_COMMAND_INDETERMINATE_AFTER_EXIT"))) {
+        if (indeterminateAfterExitForced(io_mod.getenv("JUNKET_TEST_COMMAND_INDETERMINATE_AFTER_EXIT"))) {
             debug_trace.logf(
                 "core",
                 "command termination became indeterminate reason=injected_after_exit",
@@ -4123,7 +4123,7 @@ fn collectSpawnedProcess(
         process_notified = false;
     }
     var output_incomplete = collected_output.output_incomplete;
-    if (outputIncompleteAfterExitForced(io_mod.getenv("FX_TEST_COMMAND_OUTPUT_INCOMPLETE_AFTER_EXIT"))) {
+    if (outputIncompleteAfterExitForced(io_mod.getenv("JUNKET_TEST_COMMAND_OUTPUT_INCOMPLETE_AFTER_EXIT"))) {
         recordOutputDrainFailure(
             &output_incomplete,
             "injected_after_exit",
@@ -4138,14 +4138,14 @@ fn collectSpawnedProcess(
     };
 }
 
-/// Whether `raw`, the value of `FX_TEST_COMMAND_INDETERMINATE_AFTER_EXIT`,
+/// Whether `raw`, the value of `JUNKET_TEST_COMMAND_INDETERMINATE_AFTER_EXIT`,
 /// makes a finished command's status indeterminate. Only an on value such as
 /// `1` turns it on.
 fn indeterminateAfterExitForced(raw: ?[]const u8) bool {
     return env_settings.testSwitchOn(raw);
 }
 
-/// Whether `raw`, the value of `FX_TEST_COMMAND_OUTPUT_INCOMPLETE_AFTER_EXIT`,
+/// Whether `raw`, the value of `JUNKET_TEST_COMMAND_OUTPUT_INCOMPLETE_AFTER_EXIT`,
 /// makes a finished command's output incomplete. Only an on value such as `1`
 /// turns it on.
 fn outputIncompleteAfterExitForced(raw: ?[]const u8) bool {
@@ -4413,7 +4413,7 @@ test "raw process execution returns foreground output" {
     try std.testing.expect(!command_result.truncated);
 }
 
-test "commands receive fx agent environment" {
+test "commands receive junket agent environment" {
     const result = try executeCommand(
         .{ .max_command_output_bytes = 4096 },
         std.testing.allocator,
@@ -4425,7 +4425,7 @@ test "commands receive fx agent environment" {
     try std.testing.expect(std.mem.find(
         u8,
         result.output,
-        "<stdout>\nfx\n</stdout>",
+        "<stdout>\njunket\n</stdout>",
     ) != null);
 }
 
@@ -4435,65 +4435,65 @@ test "agent environment preserves the supplied environment without mutating it" 
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
     try environment.put("AI_AGENT", "other-agent");
-    try environment.put("FX_AGENT_FIXTURE", "retained");
+    try environment.put("JUNKET_AGENT_FIXTURE", "retained");
 
     var scratch_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer scratch_state.deinit();
     const result = try executeProcessWithScript(
         scratch_state.allocator(),
         .{ .max_command_output_bytes = 4096 },
-        &.{ "/bin/sh", "-c", "printf '%s:%s' \"$AI_AGENT\" \"$FX_AGENT_FIXTURE\"" },
+        &.{ "/bin/sh", "-c", "printf '%s:%s' \"$AI_AGENT\" \"$JUNKET_AGENT_FIXTURE\"" },
         "/tmp",
         "",
         &environment,
     );
 
-    try std.testing.expectEqualStrings("fx:retained", result.stdout);
+    try std.testing.expectEqualStrings("junket:retained", result.stdout);
     try std.testing.expectEqualStrings("", result.stderr);
     try std.testing.expectEqualStrings("other-agent", environment.get("AI_AGENT").?);
 }
 
-test "command environment clears inherited FX_SESSION_ID unless session_id is non-empty" {
+test "command environment clears inherited JUNKET_SESSION_ID unless session_id is non-empty" {
     if (builtin.target.os.tag != .macos and builtin.target.os.tag != .linux) return error.SkipZigTest;
 
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
-    try environment.put("FX_SESSION_ID", "outer-session");
+    try environment.put("JUNKET_SESSION_ID", "outer-session");
 
     var scratch_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer scratch_state.deinit();
     const cleared = try executeProcessWithScript(
         scratch_state.allocator(),
         .{ .max_command_output_bytes = 4096 },
-        &.{ "/bin/sh", "-c", "printf '%s' \"${FX_SESSION_ID-unset}\"" },
+        &.{ "/bin/sh", "-c", "printf '%s' \"${JUNKET_SESSION_ID-unset}\"" },
         "/tmp",
         "",
         &environment,
     );
     try std.testing.expectEqualStrings("unset", cleared.stdout);
-    try std.testing.expectEqualStrings("outer-session", environment.get("FX_SESSION_ID").?);
+    try std.testing.expectEqualStrings("outer-session", environment.get("JUNKET_SESSION_ID").?);
 
     const cleared_empty = try executeProcessWithScript(
         scratch_state.allocator(),
         .{ .max_command_output_bytes = 4096, .identity = .{ .session_id = "" } },
-        &.{ "/bin/sh", "-c", "printf '%s' \"${FX_SESSION_ID-unset}\"" },
+        &.{ "/bin/sh", "-c", "printf '%s' \"${JUNKET_SESSION_ID-unset}\"" },
         "/tmp",
         "",
         &environment,
     );
     try std.testing.expectEqualStrings("unset", cleared_empty.stdout);
-    try std.testing.expectEqualStrings("outer-session", environment.get("FX_SESSION_ID").?);
+    try std.testing.expectEqualStrings("outer-session", environment.get("JUNKET_SESSION_ID").?);
 
     const overridden = try executeProcessWithScript(
         scratch_state.allocator(),
         .{ .max_command_output_bytes = 4096, .identity = .{ .session_id = "inner-subagent" } },
-        &.{ "/bin/sh", "-c", "printf '%s' \"${FX_SESSION_ID-unset}\"" },
+        &.{ "/bin/sh", "-c", "printf '%s' \"${JUNKET_SESSION_ID-unset}\"" },
         "/tmp",
         "",
         &environment,
     );
     try std.testing.expectEqualStrings("inner-subagent", overridden.stdout);
-    try std.testing.expectEqualStrings("outer-session", environment.get("FX_SESSION_ID").?);
+    try std.testing.expectEqualStrings("outer-session", environment.get("JUNKET_SESSION_ID").?);
 }
 
 test "authorized command executes exactly once" {
@@ -7558,8 +7558,8 @@ test "supervisor fallback force remains timeout dominant" {
     // This test asserts that the file is absent, so the trap must write to the
     // absolute path in whatever folder a login shell profile leaves the command.
     // The path travels in the environment, which needs no quoting inside the trap.
-    const environment = [_]EnvironmentVariable{.{ .name = "FX_TEST_TERM", .value = term_path }};
-    const command = "trap 'printf TERM > \"$FX_TEST_TERM\"; exit 130' TERM; printf 'FALLBACK-BLOCK\n'; while :; do sleep 1; done";
+    const environment = [_]EnvironmentVariable{.{ .name = "JUNKET_TEST_TERM", .value = term_path }};
+    const command = "trap 'printf TERM > \"$JUNKET_TEST_TERM\"; exit 130' TERM; printf 'FALLBACK-BLOCK\n'; while :; do sleep 1; done";
 
     const timeout_ms: usize = 2000;
     const started_ms = io_mod.milliTimestamp();

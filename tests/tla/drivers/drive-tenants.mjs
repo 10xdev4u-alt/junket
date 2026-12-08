@@ -240,7 +240,7 @@ async function perform(walk, act) {
         await agent.newSessionId();
         walk.agents[t] = agent;
       } catch (error) {
-        if (error?.code !== "FX_AGENT_NAME_IN_USE") throw error;
+        if (error?.code !== "JUNKET_AGENT_NAME_IN_USE") throw error;
         walk.refused.add(t);
         return "register refused";
       }
@@ -259,7 +259,7 @@ async function perform(walk, act) {
         if (act.k === "prompt") await session.prompt(big).accepted;
         else await session.steer(big);
       } catch (error) {
-        if (error?.code !== "FX_INPUT_TOO_LARGE") throw error;
+        if (error?.code !== "JUNKET_INPUT_TOO_LARGE") throw error;
         return "oversize refused";
       }
       return "oversize stored";
@@ -271,7 +271,7 @@ async function perform(walk, act) {
       message.attempt += 1;
       const { status, body } = await post(message.payload);
       if (status === 200) held.splice(held.indexOf(message), 1);
-      else if (body?.code !== "FX_NO_AGENT") throw new Error(`delivery of ${act.id} failed: ${status} ${JSON.stringify(body)}`);
+      else if (body?.code !== "JUNKET_NO_AGENT") throw new Error(`delivery of ${act.id} failed: ${status} ${JSON.stringify(body)}`);
       return status === 200 ? "delivered" : "missed";
     }
     case "Forge": {

@@ -26,7 +26,7 @@ pub fn pathForPeerReexec(alloc: Allocator) ![]u8 {
     return productionPathForPeerReexec(alloc);
 }
 
-/// The path every program and hook that fx starts gets as `FX_BIN`, so it
+/// The path every program and hook that fx starts gets as `JUNKET_BIN`, so it
 /// reaches this same build: `pathForPeerReexec`, resolved on first use and
 /// kept for the life of the process. Null when fx cannot name its own
 /// executable, and on WASI, which starts no programs.
@@ -105,7 +105,7 @@ pub fn requireInstalledForTest() !void {
     if (comptime !builtin.is_test) return;
     const path = @import("test_paths").product_exe;
     var file = std.Io.Dir.cwd().openFile(io_mod.getIo(), path, .{}) catch |err| {
-        std.debug.print("build fx first: run `zig build` (no fx binary at {s}: {s})\n", .{ path, @errorName(err) });
+        std.debug.print("build junket first: run `zig build` (no junket binary at {s}: {s})\n", .{ path, @errorName(err) });
         return err;
     };
     file.close(io_mod.getIo());
@@ -118,7 +118,7 @@ fn testProductExe(alloc: Allocator) !?[]u8 {
     return try io_mod.realpathAlloc(alloc, @import("test_paths").product_exe);
 }
 
-test "programs get one absolute path to fx, the same on every call" {
+test "programs get one absolute path to junket, the same on every call" {
     try requireInstalledForTest();
     const first = programPath() orelse return error.TestUnexpectedResult;
     try std.testing.expect(std.Io.Dir.path.isAbsolute(first));

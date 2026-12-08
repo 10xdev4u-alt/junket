@@ -1,4 +1,4 @@
-// Connects the requests the real fx binary sent to TLC.
+// Connects the requests the real junket binary sent to TLC.
 //
 // 1. Each captured agent request becomes PromptCache blocks: the tools, then
 //    the stable instruction groups (base, the toolbox menu, project), the turn
@@ -76,10 +76,10 @@ const ORDER = ["base", "menu", "project", "ctx", "rt"] as const;
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const short = (text: string) => sha(text).slice(0, 16);
 
-/** Blocks today's fx inserts ahead of the history mid-session. */
+/** Blocks today's junket inserts ahead of the history mid-session. */
 const INSERTED = ["scoped", "skill"] as const;
 const SKILL_TEXT = "Explicitly invoked skill content for this query:";
-/** Opens the short note an older fx saved in place of a named skill's text (src/core/skills/skill_invocation.zig skill_used_open_tag). */
+/** Opens the short note an older junket saved in place of a named skill's text (src/core/skills/skill_invocation.zig skill_used_open_tag). */
 const SKILL_USED = "<fx-skill-used>";
 
 type SystemKind = (typeof ORDER)[number] | (typeof INSERTED)[number] | "catalog" | "other";
@@ -92,7 +92,7 @@ function systemKind(content: string): SystemKind {
   if (content.startsWith("<project-instructions-guidance>")) return "project";
   // The toolbox menu (src/core/tooling/toolbox.zig renderTo), which lists the skills, MCP servers and tools behind toolbox in place of a skill catalog and an MCP catalog. A skipped skill's warning may lead it.
   if (content.includes("<toolbox>\n")) return "menu";
-  // The catalogs the menu replaced: fx sends them only when toolbox is not advertised, which this driver does not model.
+  // The catalogs the menu replaced: junket sends them only when toolbox is not advertised, which this driver does not model.
   if (content.startsWith("Skills provide task instructions") || content.includes("<available_skills>") || content.startsWith("Configured MCP servers")) return "catalog";
   if (content.includes("<project-rules")) return "project";
   if (content.startsWith("<fx-turn-context>")) return "ctx";
@@ -123,7 +123,7 @@ function noteKind(content: string): "note" | "skilltext" | "skillnote" | null {
 }
 
 /** The note a resumed turn's user message carries when earlier shell handles are gone (src/core/session/session.zig stale_shell_handles_note). */
-export const STALE_SHELL_NOTE = "Runtime context: fx restarted since this session was last active";
+export const STALE_SHELL_NOTE = "Runtime context: junket restarted since this session was last active";
 
 /** Opens the note a changed runtime context rides in (src/core/agent/runtime/runtime_context.zig update_open_tag). */
 export const RUNTIME_UPDATE = "<fx-context-update>";
@@ -174,7 +174,7 @@ export function abstractRequest(body: string, family: Family): Abstraction {
       continue;
     }
     if (kind === "scoped" || kind === "skill") {
-      // Today's fx: rules delivered this turn follow the project rules and
+      // Today's junket: rules delivered this turn follow the project rules and
       // move into them on later turns; a named skill's text comes right
       // before the turn context.
       const after = groups.at(-1)!.kind;
@@ -237,7 +237,7 @@ export function abstractRequest(body: string, family: Family): Abstraction {
     }
     if (role === "user") {
       // A turn's message carries the stale-shell note, a runtime context
-      // update, a named skill's text or the short note an older fx saved in its place:
+      // update, a named skill's text or the short note an older junket saved in its place:
       // PromptCache's message carrier.
       const content = text(prompt[i]);
       const skill = content.includes(SKILL_TEXT);
@@ -248,7 +248,7 @@ export function abstractRequest(body: string, family: Family): Abstraction {
       continue;
     }
     // One model response is one block: an assistant message and the tool
-    // results that follow it. Rules fx delivered ride on a tool result; an
+    // results that follow it. Rules junket delivered ride on a tool result; an
     // escaped tag (&lt;scoped-rules) in tool output is not a block.
     const last = blocks.at(-1)!;
     if ((last.k === "asst" || last.k === "asstc") && role !== "assistant") {
@@ -332,7 +332,7 @@ export function derive(observed: ObservedRequest[]): Derived[] {
 export function coverage(observed: ObservedRequest[]): Record<Property, number> {
   const d = derive(observed);
   // The runtime block changed since the previous request of the session, as
-  // when fx put a notice in the instructions mid-session.
+  // when junket put a notice in the instructions mid-session.
   const rt = (r: ObservedRequest) => r.req.find((b) => b.k === "rt")?.v;
   // The first block holds the request's own effort, which a model that takes
   // effort changes as messages keeps for the session (D106).

@@ -2,7 +2,7 @@
 // back. The keys are raw JSON tokens that a JSON reader would decode: an escape, a non-ASCII character, an astral code
 // point, a quote and a slash. The state holds whitespace, escapes and a JSON text that a normalizing writer would
 // change. The `mrtr_raw` mode of fixtures/mcp-modern-stdio.mjs sends them as written, and writes each tools/call line
-// it gets to FX_MCP_RAW_LINES as it arrived.
+// it gets to JUNKET_MCP_RAW_LINES as it arrived.
 
 import { expect } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ export const RAW_STATE = '"{\\"b\\": 1,  \\"a\\":[2 , 3]}\\t \\u0061 é \\ud83d\
 
 /**
  * An `elicitation/create` request with one boolean field, `field`, as the server writes it. `extra` is one more member,
- * `"x":<extra>`, that fx does not read: in the params, or in the request object itself.
+ * `"x":<extra>`, that junket does not read: in the params, or in the request object itself.
  */
 export const rawForm = (field: string, extra?: { in: "params" | "request"; value: string }) =>
   `{"method":"elicitation/create","params":{"message":"Question ${field}","requestedSchema":{"type":"object","properties":{"${field}":{"type":"boolean"}},"required":["${field}"],"additionalProperties":false}${extra?.in === "params" ? `,"x":${extra.value}` : ""}}${extra?.in === "request" ? `,"x":${extra.value}` : ""}}`;
@@ -21,7 +21,7 @@ export const rawForm = (field: string, extra?: { in: "params" | "request"; value
 export const rawRequests = (keys: string[], extra?: { in: "params" | "request"; value: string }) =>
   `{${keys.map((key, index) => `${key}:${rawForm(`f${index + 1}`, extra)}`).join(",")}}`;
 
-/** JSON values at the edge of what fx reads from a round: `depth` arrays inside one another, a string, an array, an object. */
+/** JSON values at the edge of what junket reads from a round: `depth` arrays inside one another, a string, an array, an object. */
 export const nested = (depth: number) => `${"[".repeat(depth)}0${"]".repeat(depth)}`;
 export const longString = (bytes: number) => `"${"s".repeat(bytes)}"`;
 export const longNumber = (digits: number) => "1".repeat(digits);
@@ -32,7 +32,7 @@ export const arrayOf = (items: number) => `[${Array.from({ length: items }, () =
 export const objectOf = (members: number, distinct = members) =>
   `{${Array.from({ length: members }, (_, index) => `"k${index % distinct}":0`).join(",")}}`;
 
-/** What the retry writes for each answer: the fx wording of an answer, as the server receives it. */
+/** What the retry writes for each answer: the junket wording of an answer, as the server receives it. */
 export const RAW_ANSWER = {
   accept: (field: string) => `{"action":"accept","content":{"${field}":true}}`,
   decline: '{"action":"decline"}',

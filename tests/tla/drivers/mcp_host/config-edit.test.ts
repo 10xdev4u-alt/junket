@@ -1,7 +1,7 @@
-// ConfigEdit: the real `fx mcp add`, `remove` and `list --json`, each scenario
+// ConfigEdit: the real `junket mcp add`, `remove` and `list --json`, each scenario
 // in its own HOME and workspace, over the files the commands edit: the
-// profile's ~/.fx/mcp.json and the workspace's .mcp.json. The harness records
-// what it saw of each command (its outcome from fx's own words, whether the
+// profile's ~/.junket/mcp.json and the workspace's .mcp.json. The harness records
+// what it saw of each command (its outcome from junket's own words, whether the
 // file's bytes changed) and what `list` loads, and checked against
 // ConfigEdit.tla. A test named "guard:" holds on the code before the reader
 // check. "fault:", "crash:" and "stress:" tests drive the same commands at the
@@ -67,7 +67,7 @@ class Scenario {
   readonly paths: Record<File, string>;
   constructor(name: string, profile: Spec, project: Spec) {
     this.f = fixture(artifacts, name);
-    this.paths = { profile: join(this.f.home, ".fx", "mcp.json"), project: join(this.f.workspace, ".mcp.json") };
+    this.paths = { profile: join(this.f.home, ".junket", "mcp.json"), project: join(this.f.workspace, ".mcp.json") };
     const model = (file: File, spec: Spec) => ({
       st: spec.st,
       // What the misspelled key holds, as the model says it: nothing, a server of NAMES, or another one.
@@ -100,7 +100,7 @@ class Scenario {
     const outcome = ran.stdout.startsWith("Removed ") ? "removed" : ran.stderr.startsWith("Couldn't remove ") ? "refused" : ran.stderr.startsWith("No MCP server named ") ? (ran.stderr.trimEnd().includes("\n") ? "hinted" : "missing") : `unexpected: ${ran.stdout}${ran.stderr}`;
     expect(outcome === "removed" ? ran.code === 0 : ran.code === 1).toBe(true);
     // The hint is one more line, and it names the file and the key.
-    if (outcome === "hinted") expect(ran.stderr.trimEnd().split("\n")[1]).toMatch(/^\S+ is in ~\/\.fx\/mcp\.json, but the key (that starts with )?"[^"]*"/);
+    if (outcome === "hinted") expect(ran.stderr.trimEnd().split("\n")[1]).toMatch(/^\S+ is in ~\/\.junket\/mcp\.json, but the key (that starts with )?"[^"]*"/);
     this.records.push({ event: "remove", data: { file, name, outcome, same: sha(this.paths[file]) === before } });
     return ran;
   }
@@ -114,7 +114,7 @@ class Scenario {
     return loaded;
   }
 
-  /** What `fx status --json` lists from the file, and the entries of it that its configuration issues note as skipped. */
+  /** What `junket status --json` lists from the file, and the entries of it that its configuration issues note as skipped. */
   async inspect(file: File) {
     const ran = await this.run(["status", "--json"]);
     expect(ran.code, ran.stderr).toBe(0);
@@ -124,8 +124,8 @@ class Scenario {
     const shown = mcp.servers.filter((server) => server.source === source && NAMES.includes(server.name)).map((server) => server.name).sort();
     const noted = mcp.configuration_issues
       .flatMap((issue) => {
-        const found = /^(~\/\.fx\/mcp\.json|\.mcp\.json) server '([^']+)' was skipped/.exec(issue);
-        return found && (found[1] === "~/.fx/mcp.json") === (file === "profile") ? [found[2]!] : [];
+        const found = /^(~\/\.junket\/mcp\.json|\.mcp\.json) server '([^']+)' was skipped/.exec(issue);
+        return found && (found[1] === "~/.junket/mcp.json") === (file === "profile") ? [found[2]!] : [];
       })
       .sort();
     this.records.push({ event: "inspect", data: { file, shown, noted } });
@@ -133,7 +133,7 @@ class Scenario {
   }
 
   /**
-   * The servers a real `fx acp` session that asks for the profile's servers (`_meta.fx.profileMcpServers`) lists: the
+   * The servers a real `junket acp` session that asks for the profile's servers (`_meta.fx.profileMcpServers`) lists: the
    * names the model's first request holds in its list of MCP servers. The session's project servers are left out, as
    * a project server runs only once the person approves it.
    */
@@ -143,7 +143,7 @@ class Scenario {
     const gateway = startFakeGateway([fakeGatewayFinalText("ACP_LIST_DONE")], { models: [{ id: model, type: "language", tags: ["tool-use"] }] });
     const child = Bun.spawn([binary, "acp"], {
       cwd: this.f.workspace,
-      env: fxEnv(this.f, { VERCEL_OIDC_TOKEN: "", FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_MODEL: model }),
+      env: fxEnv(this.f, { VERCEL_OIDC_TOKEN: "", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: model }),
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -155,7 +155,7 @@ class Scenario {
       while (!buffer.includes("\n")) {
         // A session that never answers ends with the test's own timeout, and the `finally` stops it.
         const next = await reader.read();
-        if (next.done) throw new Error("fx acp ended before it answered");
+        if (next.done) throw new Error("junket acp ended before it answered");
         buffer += decoder.decode(next.value);
       }
       const at = buffer.indexOf("\n");
@@ -173,7 +173,7 @@ class Scenario {
     };
     try {
       expect((await rpc(1, "initialize", { protocolVersion: 1 })).error).toBeUndefined();
-      const created = await rpc(2, "session/new", { cwd: this.f.workspace, mcpServers: [], _meta: { fx: { profileMcpServers: true } } });
+      const created = await rpc(2, "session/new", { cwd: this.f.workspace, mcpServers: [], _meta: { junket: { profileMcpServers: true } } });
       expect(created.error).toBeUndefined();
       const prompt = rpc(3, "session/prompt", { sessionId: created.result.sessionId, prompt: [{ type: "text", text: "List the servers." }] });
       const body = await waitFor("the model's first request", () => gateway.requests[0]?.body, 30_000);
@@ -195,7 +195,7 @@ class Scenario {
     }
   }
 
-  /** The harness edits a file itself, as an editor would, without fx's lock. */
+  /** The harness edits a file itself, as an editor would, without junket's lock. */
   tamper(kind: string, file: File, name = "a", cls: Cls = "ok") {
     const path = this.paths[file];
     // Only the kinds that edit a document read it; the others replace the file.
@@ -314,7 +314,7 @@ test("a misspelled key that appears between two commands, with no lock taken, is
   await s.verify();
 }, 240_000);
 
-test("a misspelled key after 70 others is found, though fx's load scan gives up on that file", async () => {
+test("a misspelled key after 70 others is found, though junket's load scan gives up on that file", async () => {
   const s = new Scenario("config-edit-typo-last", { st: "ok", ent: { a: "ok" }, typo: "last" }, NONE);
   await s.add("profile", "b", "ok");
   await s.remove("profile", "a");
@@ -341,32 +341,32 @@ test("a name that only the misspelled key holds gets a hint with the key, a name
   const hinted = await s.remove("profile", "b");
   expect(hinted.code).toBe(1);
   expect(hinted.stdout).toBe("");
-  expect(hinted.stderr.split("\n")[0]).toBe("No MCP server named b in ~/.fx/mcp.json.");
-  expect(hinted.stderr.split("\n")[1]).toContain('b is in ~/.fx/mcp.json, but the key "mcp_servers" looks like a misspelling of "mcpServers"');
+  expect(hinted.stderr.split("\n")[0]).toBe("No MCP server named b in ~/.junket/mcp.json.");
+  expect(hinted.stderr.split("\n")[1]).toContain('b is in ~/.junket/mcp.json, but the key "mcp_servers" looks like a misspelling of "mcpServers"');
   // An entry of the real key is refused, as before; a name that is nowhere is only "No MCP server named".
   await s.remove("profile", "a");
   const nowhere = await s.remove("profile", "c");
-  expect(nowhere.stderr).toBe("No MCP server named c in ~/.fx/mcp.json.\n");
+  expect(nowhere.stderr).toBe("No MCP server named c in ~/.junket/mcp.json.\n");
   expect(bytes()).toBe(before);
   // The key is fixed by hand: the name is a plain miss. A key that appears between two commands is found by the next one.
   s.tamper("typo_fixed", "profile");
   const plain = await s.remove("profile", "b");
-  expect(plain.stderr).toBe("No MCP server named b in ~/.fx/mcp.json.\n");
+  expect(plain.stderr).toBe("No MCP server named b in ~/.junket/mcp.json.\n");
   s.tamper("typo_appears", "profile", "c");
   const again = await s.remove("profile", "c");
   expect(again.code).toBe(1);
-  expect(again.stderr.split("\n")[1]).toContain('c is in ~/.fx/mcp.json, but the key "mcp_servers"');
+  expect(again.stderr.split("\n")[1]).toContain('c is in ~/.junket/mcp.json, but the key "mcp_servers"');
   await s.list("profile");
   await s.verify();
 }, 240_000);
 
-test("the hint reads every key, though fx's load scan gives up on that file: a misspelled key after 70 others, or after 64 entries that aren't servers", async () => {
+test("the hint reads every key, though junket's load scan gives up on that file: a misspelled key after 70 others, or after 64 entries that aren't servers", async () => {
   for (const typo of ["last", "wide"] as const) {
     const s = new Scenario(`config-edit-typo-hint-${typo}`, { st: "ok", ent: { a: "ok" }, typo, holds: "b" }, NONE);
     const before = readFileSync(s.paths.profile, "utf8");
     const hinted = await s.remove("profile", "b");
     expect(hinted.code).toBe(1);
-    expect(hinted.stderr.split("\n")[1]).toContain("b is in ~/.fx/mcp.json, but the key ");
+    expect(hinted.stderr.split("\n")[1]).toContain("b is in ~/.junket/mcp.json, but the key ");
     expect(readFileSync(s.paths.profile, "utf8")).toBe(before);
     await s.list("profile");
     await s.verify();
@@ -382,7 +382,7 @@ test("a file nested past the limit is read, and refused by add and remove, until
   const added = await s.add("profile", "c", "ok");
   expect(added.stderr).toContain("is nested more than 64 levels deep");
   const removed = await s.remove("profile", "a");
-  expect(removed.stderr).toStartWith("Couldn't remove a from ~/.fx/mcp.json: the file is nested more than 64 levels deep");
+  expect(removed.stderr).toStartWith("Couldn't remove a from ~/.junket/mcp.json: the file is nested more than 64 levels deep");
   // A name the file doesn't hold is a plain miss, as in any file.
   await s.remove("profile", "c");
   await s.add("project", "c", "ok");
@@ -405,7 +405,7 @@ test("fault: add and remove fail cleanly when the project folder is read-only, o
   const s = new Scenario("config-edit-fault", { st: "ok", ent: { a: "ok" } }, { st: "ok", ent: { a: "ok" } });
   const before = sha(s.paths.project);
 
-  // The workspace folder is read-only: the project file can't be replaced. (fx makes ~/.fx private again itself, so only .mcp.json shows this.)
+  // The workspace folder is read-only: the project file can't be replaced. (junket makes ~/.junket private again itself, so only .mcp.json shows this.)
   chmodSync(s.f.workspace, 0o500);
   try {
     const add = await s.run(["mcp", "add", "--no-login", "--project", "web", OK_URL]);
@@ -424,24 +424,24 @@ test("fault: add and remove fail cleanly when the project folder is read-only, o
   const large = sha(s.paths.profile);
   const tooBig = await s.run(["mcp", "add", "--no-login", "web", OK_URL]);
   expect(tooBig.code).toBe(1);
-  expect(tooBig.stderr).toStartWith("Couldn't add web to ~/.fx/mcp.json: ");
+  expect(tooBig.stderr).toStartWith("Couldn't add web to ~/.junket/mcp.json: ");
   expect(sha(s.paths.profile)).toBe(large);
 }, 240_000);
 
 // The shim is built with macOS calls (F_GETPATH, renameatx_np), so this runs on macOS only; CI's TLA job is Linux.
 test.skipIf(process.platform !== "darwin")("fault: a write the system refuses leaves the profile as it was, and an entry the reader skips never reaches the write", async () => {
   const s = new Scenario("config-edit-refused-write", { st: "ok", ent: { a: "ok" } }, NONE);
-  const folder = realpathSync(join(s.f.home, ".fx"));
+  const folder = realpathSync(join(s.f.home, ".junket"));
   const arm = join(s.f.base, "armed");
   const record = join(s.f.base, "hits.txt");
   writeFileSync(arm, "armed");
-  const env = { ...fxEnv(s.f), DYLD_INSERT_LIBRARIES: pathFaultLibrary(), FX_PATH_FAULT_MODE: "refuse", FX_PATH_FAULT_ARM: arm, FX_PATH_FAULT_RECORD: record, FX_PATH_FAULT_TARGETS: folder };
+  const env = { ...fxEnv(s.f), DYLD_INSERT_LIBRARIES: pathFaultLibrary(), JUNKET_PATH_FAULT_MODE: "refuse", JUNKET_PATH_FAULT_ARM: arm, JUNKET_PATH_FAULT_RECORD: record, JUNKET_PATH_FAULT_TARGETS: folder };
   const hits = () => (existsSync(record) ? readFileSync(record, "utf8").split("\n").filter(Boolean).length : 0);
   const before = sha(s.paths.profile);
 
   const refused = await runFx(binary, s.f, ["mcp", "add", "--no-login", "web", OK_URL], env, 60_000);
   expect(refused.code).toBe(1);
-  expect(refused.stderr).toStartWith("Couldn't add web to ~/.fx/mcp.json: ");
+  expect(refused.stderr).toStartWith("Couldn't add web to ~/.junket/mcp.json: ");
   expect(sha(s.paths.profile)).toBe(before);
   const reached = hits();
   expect(reached).toBeGreaterThan(0);
@@ -453,7 +453,7 @@ test.skipIf(process.platform !== "darwin")("fault: a write the system refuses le
   expect(hits()).toBe(reached);
 }, 240_000);
 
-test("fault: twenty fx processes adding at once each keep their entry, and the entries the reader would skip are never written", async () => {
+test("fault: twenty junket processes adding at once each keep their entry, and the entries the reader would skip are never written", async () => {
   const s = new Scenario("config-edit-parallel", EMPTY, NONE);
   const names = Array.from({ length: 20 }, (_, i) => `p${i}`);
   const ran = await Promise.all(names.map((name) => s.run(["mcp", "add", "--no-login", name, ...argsOf("ok")])));
@@ -475,7 +475,7 @@ test("fault: twenty fx processes adding at once each keep their entry, and the e
 const KILLS_AT_LEAST = 5;
 const ADDS_AT_MOST = 240;
 
-test("crash: a kill at any moment of an add leaves the profile as it was or as the add made it, and the next fx takes the lock", async () => {
+test("crash: a kill at any moment of an add leaves the profile as it was or as the add made it, and the next junket takes the lock", async () => {
   const s = new Scenario("config-edit-crash", { st: "ok", ent: { a: "ok" } }, NONE);
   // Seeded, so a failure replays: the kill delays come from this generator.
   let state = 20261110;
@@ -529,7 +529,7 @@ test("crash: a kill at any moment of an add leaves the profile as it was or as t
 test("stress: add and remove on a profile with 1,000 servers stay fast, and the profile keeps every server", async () => {
   const servers = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`s${i}`, { type: "http", url: `https://s${i}.example/mcp` }]));
   const s = new Scenario("config-edit-stress", NONE, NONE);
-  mkdirSync(join(s.f.home, ".fx"), { recursive: true });
+  mkdirSync(join(s.f.home, ".junket"), { recursive: true });
   writeFileSync(s.paths.profile, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
   const timings: Record<string, number> = {};
   const add = await s.run(["mcp", "add", "--no-login", "new", OK_URL]);

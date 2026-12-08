@@ -58,18 +58,18 @@ pub fn setTruecolorSupport(enabled: bool) void {
     truecolor_enabled = enabled;
 }
 
-/// A light|dark pin locks the variant. Startup records the pin that FX_THEME
+/// A light|dark pin locks the variant. Startup records the pin that JUNKET_THEME
 /// or the settings "theme" key chose, and `/theme` replaces it, so the record
-/// decides, not FX_THEME. Custom themes keep the live monitor so terminal
+/// decides, not JUNKET_THEME. Custom themes keep the live monitor so terminal
 /// mode flips re-resolve the theme pair without a restart.
 pub fn themeInputLocked() bool {
     return shared_theme.variantPinned();
 }
 
-test "a theme picked after an FX_THEME pin lets terminal mode updates in" {
+test "a theme picked after an JUNKET_THEME pin lets terminal mode updates in" {
     var env = std.process.Environ.Map.init(std.testing.allocator);
     defer env.deinit();
-    try env.put("FX_THEME", "dark");
+    try env.put("JUNKET_THEME", "dark");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
     defer shared_theme.setSource(null, .none);
@@ -293,7 +293,7 @@ pub fn askHeaderMessage(alloc: std.mem.Allocator, header: AskHeader) ![]u8 {
             try out.writer.writeAll(" · fast");
         }
     }
-    try out.writer.writeAll(" · fx ask --help" ++ reset_style ++ "\n\n");
+    try out.writer.writeAll(" · junket ask --help" ++ reset_style ++ "\n\n");
     return out.toOwnedSlice();
 }
 
@@ -894,13 +894,13 @@ test "terminal title writes the label to the caller's output file" {
 
     // A host that redirects its output keeps the escape sequence off the
     // real stdout, which the Zig test runner owns as its protocol channel.
-    terminalTitleFor(&sink).set("fx v" ++ build_options.app_version ++ " | fx");
+    terminalTitleFor(&sink).set("junket v" ++ build_options.app_version ++ " | junket");
 
     var written_file = try tmp.dir.openFile(io_mod.getIo(), "terminal-title.log", .{});
     defer written_file.close(io_mod.getIo());
     const written = try io_mod.readFileToEnd(alloc, &written_file, 128);
     defer alloc.free(written);
-    try std.testing.expectEqualStrings("\x1b]0;fx v" ++ build_options.app_version ++ " | fx\x1b\\", written);
+    try std.testing.expectEqualStrings("\x1b]0;junket v" ++ build_options.app_version ++ " | junket\x1b\\", written);
 }
 
 test "terminal title sanitizes and bounds untrusted labels" {
@@ -1139,7 +1139,7 @@ test "askHeaderMessage shows white version and muted model settings" {
     });
     defer alloc.free(fast);
     const expected_fast = try alloc.print(
-        "{s}𝒇x{s} {s}{s}{s}{s} · anthropic/claude-sonnet-5.5 · high · fast · fx ask --help{s}\n\n",
+        "{s}𝒇x{s} {s}{s}{s}{s} · anthropic/claude-sonnet-5.5 · high · fast · junket ask --help{s}\n\n",
         .{ bold_style, reset_style, hint_style, build_label, reset_style, dim_style, reset_style },
     );
     defer alloc.free(expected_fast);
@@ -1152,7 +1152,7 @@ test "askHeaderMessage shows white version and muted model settings" {
         .ultrafast_mode = true,
     });
     defer alloc.free(ultrafast);
-    try std.testing.expect(std.mem.find(u8, ultrafast, " · openai/gpt-6-astra · ultrafast · fx ask --help") != null);
+    try std.testing.expect(std.mem.find(u8, ultrafast, " · openai/gpt-6-astra · ultrafast · junket ask --help") != null);
     try std.testing.expect(std.mem.find(u8, ultrafast, " · fast") == null);
 }
 
@@ -1170,7 +1170,7 @@ test "askHeaderMessage shows help hint without empty model separator" {
     const message = try askHeaderMessage(alloc, .{});
     defer alloc.free(message);
     const expected = try alloc.print(
-        "{s}𝒇x{s} {s}{s}{s}{s} · fx ask --help{s}\n\n",
+        "{s}𝒇x{s} {s}{s}{s}{s} · junket ask --help{s}\n\n",
         .{ bold_style, reset_style, hint_style, build_label, reset_style, dim_style, reset_style },
     );
     defer alloc.free(expected);

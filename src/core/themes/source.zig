@@ -1,4 +1,4 @@
-//! Finds a theme by name and loads it: a file under `~/.fx/themes`, the
+//! Finds a theme by name and loads it: a file under `~/.junket/themes`, the
 //! themes of one enabled mod, or a named theme fx ships, in that order. A
 //! session keeps the source it found, and the mod version it pinned, so a
 //! terminal light/dark flip reads the same files.
@@ -57,13 +57,13 @@ pub const Problem = enum {
     pub fn text(self: Problem) []const u8 {
         return switch (self) {
             .not_json => "is not valid JSON",
-            .not_a_theme => "is not a theme fx can read",
+            .not_a_theme => "is not a theme junket can read",
             .too_large => "is over 1 MB",
             .not_a_file => "is not a file",
             .unreadable => "can't be read",
             .dangling_link => "links to a file that is gone",
             .in_two_mods => "is in more than one mod",
-            .reserved_name => "has a name fx keeps for its own values",
+            .reserved_name => "has a name junket keeps for its own values",
             .bad_name => "has a name /theme can't take",
         };
     }
@@ -99,7 +99,7 @@ pub const Broken = struct {
         return self.file_buf[0..self.file_len];
     }
 
-    /// The mod that has the file, or null for a file in `~/.fx/themes`.
+    /// The mod that has the file, or null for a file in `~/.junket/themes`.
     pub fn mod(self: *const Broken) ?[]const u8 {
         return if (self.mod_len == 0) null else self.mod_buf[0..self.mod_len];
     }
@@ -427,7 +427,7 @@ fn resolveFromDir(
 }
 
 /// Resolves the named theme for the terminal's detected mode: checks
-/// `~/.fx/themes/<name>.json` first, then enabled mods' `themes/<name>.json`
+/// `~/.junket/themes/<name>.json` first, then enabled mods' `themes/<name>.json`
 /// in name order, then the themes fx ships, and swaps to a sibling variant
 /// file in the same source when the variant mismatches. Stateless
 /// convenience wrapper; long-lived sessions keep a `PinnedSource` so live
@@ -459,7 +459,7 @@ fn resolveShipped(alloc: std.mem.Allocator, name: []const u8, terminal_light: bo
 }
 
 /// Whether a theme called `name` loads, from where startup and live updates
-/// look: a file under ~/.fx/themes, the themes of one enabled mod, or a
+/// look: a file under ~/.junket/themes, the themes of one enabled mod, or a
 /// named theme fx ships.
 pub const Check = union(enum) {
     /// It loads for one mode at least; fx stands in for the other with its
@@ -491,7 +491,7 @@ pub fn check(gpa: std.mem.Allocator, name: []const u8, terminal_light: bool) err
 
 const max_theme_name_bytes = 64;
 
-/// Whether `name` can name a theme file under ~/.fx/themes: 1 to 64 letters,
+/// Whether `name` can name a theme file under ~/.junket/themes: 1 to 64 letters,
 /// digits, `-`, `_`, or `.`, and not `.` or `..`.
 pub fn validThemeName(name: []const u8) bool {
     if (name.len == 0 or name.len > max_theme_name_bytes) return false;
@@ -584,9 +584,9 @@ test "a check reads the file for the terminal's mode, the sibling included" {
     const io = io_mod.getIo();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/pair-dark.json", .data = "{\"type\":\"dark\"}" });
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/pair-light.json", .data = "{\"type\": \"light\", \"colors\": " });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/pair-dark.json", .data = "{\"type\":\"dark\"}" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/pair-light.json", .data = "{\"type\": \"light\", \"colors\": " });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
@@ -614,7 +614,7 @@ test "named themes are found by exact name and load without a theme file" {
     }
 }
 
-test "a named theme fx ships follows the terminal's mode" {
+test "a named theme junket ships follows the terminal's mode" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     for ([_]bool{ false, true }) |light| {
@@ -754,8 +754,8 @@ test "a pinned source finds each name's own source as /theme switches between th
     defer tmp.cleanup();
     const io = io_mod.getIo();
     const home = try io_mod.dirRealpathAlloc(arena, tmp.dir, ".");
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/userdark.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#101010\"}}" });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/userdark.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#101010\"}}" });
     try tmp.dir.createDirPath(io, "src-ocean/themes");
     try tmp.dir.writeFile(io, .{ .sub_path = "src-ocean/mod.json", .data = "{\"name\":\"oceanpack\",\"version\":\"1.0.0\"}" });
     try tmp.dir.writeFile(io, .{ .sub_path = "src-ocean/themes/modocean.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#202020\"}}" });
@@ -770,7 +770,7 @@ test "a pinned source finds each name's own source as /theme switches between th
 
     for ([_][]const u8{ "geist", "userdark", "modocean" }) |name| try std.testing.expect(try check(alloc, name, false) == .loads);
     for ([_][]const u8{ "missing", "../userdark", "" }) |name| try std.testing.expect(try check(alloc, name, false) == .missing);
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/half.json", .data = "{" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/half.json", .data = "{" });
     try std.testing.expectEqual(Problem.not_json, (try check(alloc, "half", false)).broken.problem);
 
     var source: PinnedSource = .{};

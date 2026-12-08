@@ -1,11 +1,11 @@
 
-// Runs fx on a pseudo-terminal, waits for a line of output, then hangs the
-// terminal up by closing its master, and reports how fx exited. Test helper
-// only: it starts fx in its own session without a controlling terminal, as
+// Runs junket on a pseudo-terminal, waits for a line of output, then hangs the
+// terminal up by closing its master, and reports how junket exited. Test helper
+// only: it starts junket in its own session without a controlling terminal, as
 // cli.test.ts does, so closing the master sends no SIGHUP.
 //
 // Each descriptor can go elsewhere: stdout can be a file the run returns, and
-// stderr can be the terminal, or a terminal that is already hung up before fx
+// stderr can be the terminal, or a terminal that is already hung up before junket
 // starts, so a run shows which descriptor a command waits on.
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,7 +49,7 @@ const SCRIPT = [
   "    if not closed_master: os.close(master)",
   "    if slave > 2: os.close(slave)",
   "    if pipe_r is not None and pipe_r > 2: os.close(pipe_r)",
-  "proc = subprocess.Popen([cfg['fx']] + cfg['argv'], cwd=cfg['cwd'], preexec_fn=preexec, close_fds=False)",
+  "proc = subprocess.Popen([cfg['junket']] + cfg['argv'], cwd=cfg['cwd'], preexec_fn=preexec, close_fds=False)",
   "os.close(slave)",
   "if pipe_r is not None: os.close(pipe_r)",
   "def read_chunk(seconds, buf):",
@@ -94,9 +94,9 @@ const SCRIPT = [
 
 export type HangupRun = {
   status: number | null;
-  /** fx's stderr when it went to a file. */
+  /** junket's stderr when it went to a file. */
   stderr: string;
-  /** fx's stdout when it went to a file. */
+  /** junket's stdout when it went to a file. */
   stdout: string;
   /** Everything read back from the terminal, when stdout or stderr was on it. */
   terminalOutput: string;
@@ -111,13 +111,13 @@ export async function runUntilTerminalHangsUp(opts: {
   cwd: string;
   env: Record<string, string | undefined>;
   needle: string;
-  /** stdin is the terminal (default `pty`), or a terminal that hung up before fx started (`closed`). */
+  /** stdin is the terminal (default `pty`), or a terminal that hung up before junket started (`closed`). */
   stdin: "pty" | "devnull" | "pipe" | "closed";
   /** stdout goes to the terminal (default) or to a file that the run returns. */
   stdout?: "pty" | "file";
-  /** stderr goes to a file (default), to the terminal, or to a terminal that hung up before fx started. */
+  /** stderr goes to a file (default), to the terminal, or to a terminal that hung up before junket started. */
   stderr?: "file" | "pty" | "closed";
-  /** How long fx must keep running on the live terminal after the needle appears. */
+  /** How long junket must keep running on the live terminal after the needle appears. */
   holdMs?: number;
   timeoutMs?: number;
   exitMs?: number;
@@ -127,7 +127,7 @@ export async function runUntilTerminalHangsUp(opts: {
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(opts.env)) if (value !== undefined) env[key] = value;
     const config = {
-      fx: opts.fxBin,
+      junket: opts.fxBin,
       argv: opts.argv,
       cwd: opts.cwd,
       stdout: opts.stdout ?? "pty",

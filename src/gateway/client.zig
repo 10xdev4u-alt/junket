@@ -272,9 +272,9 @@ const gateway_transfer_buffer_bytes: usize = 256 * 1024;
 const provider_failure_detail_max_bytes: usize = 600;
 // Covers a 4 MiB string at worst-case JSON escaping plus SSE framing.
 const max_sse_event_line_bytes: usize = 32 * 1024 * 1024;
-const e2e_gateway_chat_url_env = "FX_TEST_GATEWAY_CHAT_URL";
-const e2e_gateway_models_url_env = "FX_TEST_GATEWAY_MODELS_URL";
-const e2e_gateway_credits_url_env = "FX_TEST_GATEWAY_CREDITS_URL";
+const e2e_gateway_chat_url_env = "JUNKET_TEST_GATEWAY_CHAT_URL";
+const e2e_gateway_models_url_env = "JUNKET_TEST_GATEWAY_MODELS_URL";
+const e2e_gateway_credits_url_env = "JUNKET_TEST_GATEWAY_CREDITS_URL";
 pub const vercel_gateway_extended_time_header = "x-vercel-gateway-extended-time";
 pub const vercel_gateway_extended_time_value = "true";
 /// Identifies fx on every AI Gateway request; the zig std.http default
@@ -956,7 +956,7 @@ pub fn postGatewayCompletion(
         defer secret.zeroAndFree(alloc, auth_header);
 
         const extra_headers = [_]std.http.Header{
-            .{ .name = "X-Title", .value = "fx" },
+            .{ .name = "X-Title", .value = "junket" },
             .{ .name = "Accept", .value = "application/json" },
             .{ .name = vercel_gateway_extended_time_header, .value = vercel_gateway_extended_time_value },
             .{ .name = "ai-gateway-protocol-version", .value = "0.0.1" },
@@ -2623,7 +2623,7 @@ fn gatewayExtraHeaders(
     std.debug.assert(buf.len >= gateway_extra_headers_max);
     _ = team;
     var len: usize = 0;
-    buf[len] = .{ .name = "X-Title", .value = "fx" };
+    buf[len] = .{ .name = "X-Title", .value = "junket" };
     len += 1;
     buf[len] = .{ .name = vercel_gateway_extended_time_header, .value = vercel_gateway_extended_time_value };
     len += 1;
@@ -7770,7 +7770,7 @@ test "Gateway separates provider message items in assistant text" {
         defer payload.deinit();
         try Fixture.message(&payload.writer, .{ .id = "A", .item = .{ .phase = "commentary" }, .fragments = &.{"Searching."} });
         try Fixture.event(&payload.writer, .{ .type = "tool-input-start", .id = "call", .toolName = "exa_search" });
-        try Fixture.event(&payload.writer, .{ .type = "tool-input-delta", .id = "call", .delta = "{\"query\":\"fx\"}" });
+        try Fixture.event(&payload.writer, .{ .type = "tool-input-delta", .id = "call", .delta = "{\"query\":\"junket\"}" });
         try Fixture.event(&payload.writer, .{ .type = "tool-input-end", .id = "call" });
         try Fixture.event(&payload.writer, .{ .type = "tool-call", .toolCallId = "call", .toolName = "exa_search", .input = .{ .query = "fx" }, .providerExecuted = true });
         try Fixture.event(&payload.writer, .{ .type = "tool-result", .toolCallId = "call", .result = .{ .results = .{} } });
@@ -7891,11 +7891,11 @@ test "consumeSseStream traces every SSE event with keyless metadata" {
     const payload =
         "data: {\"type\":\"reasoning-start\",\"id\":\"r1\"}\n" ++
         "\n" ++
-        "data: {\"type\":\"reasoning-delta\",\"id\":\"r1\",\"delta\":\"FX_REASONING_SENTINEL\",\"providerMetadata\":{\"anthropic\":{\"signature\":\"FX_PROVIDER_SIGNATURE\"}}}\n" ++
+        "data: {\"type\":\"reasoning-delta\",\"id\":\"r1\",\"delta\":\"JUNKET_REASONING_SENTINEL\",\"providerMetadata\":{\"anthropic\":{\"signature\":\"JUNKET_PROVIDER_SIGNATURE\"}}}\n" ++
         "\n" ++
         "data: {\"type\":\"reasoning-end\",\"id\":\"r1\"}\n" ++
         "\n" ++
-        "data: {\"type\":\"reasoning-future\",\"FX_DYNAMIC_KEY_SENTINEL\":\"FX_UNKNOWN_REASONING_SENTINEL\"}\n" ++
+        "data: {\"type\":\"reasoning-future\",\"JUNKET_DYNAMIC_KEY_SENTINEL\":\"JUNKET_UNKNOWN_REASONING_SENTINEL\"}\n" ++
         "\n" ++
         "data: {\"type\":\"text-start\",\"id\":\"t1\"}\n" ++
         "\n" ++
@@ -7956,10 +7956,10 @@ test "consumeSseStream traces every SSE event with keyless metadata" {
     try std.testing.expect(std.mem.find(u8, trace, "event type=text-delta bytes=") != null);
     try std.testing.expect(std.mem.find(u8, trace, "preview=<object_fields=") != null);
     try std.testing.expect(std.mem.find(u8, trace, "reasoning-future") == null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_DYNAMIC_KEY_SENTINEL") == null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_REASONING_SENTINEL") == null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_UNKNOWN_REASONING_SENTINEL") == null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_PROVIDER_SIGNATURE") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_DYNAMIC_KEY_SENTINEL") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_REASONING_SENTINEL") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_UNKNOWN_REASONING_SENTINEL") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_PROVIDER_SIGNATURE") == null);
     try std.testing.expect(std.mem.find(u8, trace, "/tmp/input") == null);
     try std.testing.expect(std.mem.find(u8, trace, "answer") == null);
 }
@@ -7979,14 +7979,14 @@ test "consumeSseStream keyless tracing handles oversized CRLF payloads" {
 
     var payload: std.ArrayList(u8) = .empty;
     defer payload.deinit(alloc);
-    try payload.appendSlice(alloc, "data: {\"type\":\"reasoning-start\",\"id\":\"r1\"}\r\n\r\ndata: {\"type\":\"reasoning-delta\",\"id\":\"r1\",\"delta\":\"FX_OVERSIZED_REASONING_HEAD_");
+    try payload.appendSlice(alloc, "data: {\"type\":\"reasoning-start\",\"id\":\"r1\"}\r\n\r\ndata: {\"type\":\"reasoning-delta\",\"id\":\"r1\",\"delta\":\"JUNKET_OVERSIZED_REASONING_HEAD_");
     const reasoning_bytes = try alloc.alloc(u8, 256 * 1024);
     defer alloc.free(reasoning_bytes);
     @memset(reasoning_bytes, 'r');
     try payload.appendSlice(alloc, reasoning_bytes);
     try payload.appendSlice(
         alloc,
-        "FX_OVERSIZED_REASONING_TAIL\",\"providerMetadata\":{\"anthropic\":{\"signature\":\"FX_OVERSIZED_SIGNATURE\"}}}\r\n\r\n" ++
+        "JUNKET_OVERSIZED_REASONING_TAIL\",\"providerMetadata\":{\"anthropic\":{\"signature\":\"JUNKET_OVERSIZED_SIGNATURE\"}}}\r\n\r\n" ++
             "data: {\"type\":\"reasoning-end\",\"id\":\"r1\"}\r\n\r\n" ++
             "data: {\"type\":\"text-delta\",\"id\":\"t1\",\"delta\":\"answer\"}\r\n\r\n" ++
             "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"stop\"},\"usage\":{\"inputTokens\":{\"total\":1},\"outputTokens\":{\"total\":2}}}\r\n\r\n" ++
@@ -8012,9 +8012,9 @@ test "consumeSseStream keyless tracing handles oversized CRLF payloads" {
     defer alloc.free(trace);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, trace, "event type=reasoning-delta"));
     try std.testing.expect(std.mem.find(u8, trace, "preview=<object_fields=") != null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_OVERSIZED_REASONING_HEAD") == null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_OVERSIZED_REASONING_TAIL") == null);
-    try std.testing.expect(std.mem.find(u8, trace, "FX_OVERSIZED_SIGNATURE") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_OVERSIZED_REASONING_HEAD") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_OVERSIZED_REASONING_TAIL") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_OVERSIZED_SIGNATURE") == null);
     try std.testing.expect(std.mem.find(u8, trace, "answer") == null);
 }
 
@@ -8284,10 +8284,10 @@ test "consumeSseStream replaces malformed trailing or duplicate-key serialized f
         failure: types.ToolArgumentDiagnostic.Failure,
     };
     const cases = [_]Case{
-        .{ .input = "{]FX_FINAL_MALFORMED_SENTINEL", .failure = .syntax_error },
-        .{ .input = "{} FX_FINAL_TRAILING_SENTINEL", .failure = .syntax_error },
+        .{ .input = "{]JUNKET_FINAL_MALFORMED_SENTINEL", .failure = .syntax_error },
+        .{ .input = "{} JUNKET_FINAL_TRAILING_SENTINEL", .failure = .syntax_error },
         .{ .input = "{\"depth\":1,\"depth\":2}", .failure = .rejected_value },
-        .{ .input = "{\"request\":{\"task\":\"FX_FINAL_TRUNCATED_SENTINEL", .failure = .truncated },
+        .{ .input = "{\"request\":{\"task\":\"JUNKET_FINAL_TRUNCATED_SENTINEL", .failure = .truncated },
     };
 
     for (cases) |case| {
@@ -8460,7 +8460,7 @@ test "consumeSseStream rejects absent outer input without exact ended fallback" 
 test "consumeSseStream replaces malformed exact-id ended fallback with safe JSON" {
     const payload =
         "data: {\"type\":\"tool-input-start\",\"id\":\"c1\",\"toolName\":\"ask_user_question\"}\n\n" ++
-        "data: {\"type\":\"tool-input-delta\",\"id\":\"c1\",\"delta\":\"{]FX_FALLBACK_MALFORMED_SENTINEL\"}\n\n" ++
+        "data: {\"type\":\"tool-input-delta\",\"id\":\"c1\",\"delta\":\"{]JUNKET_FALLBACK_MALFORMED_SENTINEL\"}\n\n" ++
         "data: {\"type\":\"tool-input-end\",\"id\":\"c1\"}\n\n" ++
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"c1\"}\n\n" ++
         "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"tool-calls\"}}\n\n";
@@ -8482,10 +8482,10 @@ test "consumeSseStream replaces malformed exact-id ended fallback with safe JSON
 }
 
 test "consumeSseStream does not publish labels from malformed streamed arguments" {
-    const sentinel = "FX_MALFORMED_LABEL_SENTINEL";
+    const sentinel = "JUNKET_MALFORMED_LABEL_SENTINEL";
     const payload =
         "data: {\"type\":\"tool-input-start\",\"id\":\"c1\",\"toolName\":\"read_file\"}\n\n" ++
-        "data: {\"type\":\"tool-input-delta\",\"id\":\"c1\",\"delta\":\"{\\\"path\\\":\\\"FX_MALFORMED_LABEL_SENTINEL\\\",\"}\n\n" ++
+        "data: {\"type\":\"tool-input-delta\",\"id\":\"c1\",\"delta\":\"{\\\"path\\\":\\\"JUNKET_MALFORMED_LABEL_SENTINEL\\\",\"}\n\n" ++
         "data: {\"type\":\"tool-input-end\",\"id\":\"c1\"}\n\n" ++
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"c1\"}\n\n" ++
         "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"tool-calls\"}}\n\n";
@@ -8536,7 +8536,7 @@ test "consumeSseStream traces malformed argument metadata without source bytes" 
     defer debug_trace.resetForTest();
     try debug_trace.configureForTestWithScopes(alloc, trace_path, "sse");
 
-    const sentinel = "{]FX_ARGUMENT_PRIVACY_SENTINEL";
+    const sentinel = "{]JUNKET_ARGUMENT_PRIVACY_SENTINEL";
     var event: std.Io.Writer.Allocating = .init(alloc);
     defer event.deinit();
     try event.writer.writeAll("{\"type\":\"tool-call\",\"toolCallId\":\"c1\",\"toolName\":\"ask_user_question\",\"input\":");
@@ -9034,7 +9034,7 @@ test "consumeSseStream keeps unmatched valid finals independent and alias-free" 
     try std.testing.expect(completion.provider_result_identity_failure == null);
 }
 
-test "consumeSseStream gives a call id repeated in one reply an fx id" {
+test "consumeSseStream gives a call id repeated in one reply an junket id" {
     const payload =
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"duplicate\",\"toolName\":\"read_file\",\"input\":{\"path\":\"a\"}}\n\n" ++
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"duplicate\",\"toolName\":\"read_file\",\"input\":{\"path\":\"b\"}}\n\n" ++
@@ -9172,7 +9172,7 @@ test "consumeSseStream gives a cut reply no provider state when the cut left a p
     try std.testing.expect(completion.provider_state_json == null);
 }
 
-test "consumeSseStream gives calls with missing, empty, blank, or oversized ids fx ids" {
+test "consumeSseStream gives calls with missing, empty, blank, or oversized ids junket ids" {
     const alloc = std.testing.allocator;
     const long_id = text_utils.repeat("i", types.ConversationIdentity.max_bytes + 1);
     const payload =
@@ -9210,7 +9210,7 @@ test "consumeSseStream gives calls with missing, empty, blank, or oversized ids 
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(completion));
 }
 
-test "an AI Gateway call id an earlier step, this turn, or the wire already uses gets an fx id" {
+test "an AI Gateway call id an earlier step, this turn, or the wire already uses gets an junket id" {
     const alloc = std.testing.allocator;
     var projection = try tool_call_ids.Projection.init(alloc, &.{.{ .role = .assistant, .tool_calls = &.{.{ .id = "functions.read:0", .name = "read_file", .arguments_json = "{}" }} }});
     defer projection.deinit(alloc);
@@ -9803,7 +9803,7 @@ test "consumeSseStream preview failure is metadata-only and non-fatal" {
     defer test_force_sse_preview_failure = false;
 
     const payload =
-        "data: {\"type\":\"text-delta\",\"id\":\"text\",\"delta\":\"FX_PREVIEW_VALUE_SENTINEL\"}\n\n" ++
+        "data: {\"type\":\"text-delta\",\"id\":\"text\",\"delta\":\"JUNKET_PREVIEW_VALUE_SENTINEL\"}\n\n" ++
         "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"stop\"}}\n\n";
     const Noop = struct {
         fn chunk(_: *anyopaque, _: []const u8) void {}
@@ -9814,11 +9814,11 @@ test "consumeSseStream preview failure is metadata-only and non-fatal" {
     defer deinitGatewayCompletion(alloc, &completion);
     debug_trace.shutdown();
 
-    try std.testing.expectEqualStrings("FX_PREVIEW_VALUE_SENTINEL", completion.content.?);
+    try std.testing.expectEqualStrings("JUNKET_PREVIEW_VALUE_SENTINEL", completion.content.?);
     const trace = try readTraceFileForTest(alloc, trace_path);
     defer alloc.free(trace);
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, trace, "preview=<preview-error>"));
-    try std.testing.expect(std.mem.find(u8, trace, "FX_PREVIEW_VALUE_SENTINEL") == null);
+    try std.testing.expect(std.mem.find(u8, trace, "JUNKET_PREVIEW_VALUE_SENTINEL") == null);
 }
 
 test "consumeSseStream unfiltered trace excludes all payload keys and values" {
@@ -9835,15 +9835,15 @@ test "consumeSseStream unfiltered trace excludes all payload keys and values" {
     try debug_trace.configureForTest(alloc, trace_path);
 
     const payload =
-        "data: {\"type\":\"FX_UNKNOWN_TYPE_SENTINEL\",\"FX_DYNAMIC_KEY_SENTINEL\":\"FX_UNKNOWN_VALUE_SENTINEL\"}\n\n" ++
-        "data: {\"type\":\"text-delta\",\"id\":\"text\",\"delta\":\"FX_MODEL_TEXT_SENTINEL\"}\n\n" ++
+        "data: {\"type\":\"JUNKET_UNKNOWN_TYPE_SENTINEL\",\"JUNKET_DYNAMIC_KEY_SENTINEL\":\"JUNKET_UNKNOWN_VALUE_SENTINEL\"}\n\n" ++
+        "data: {\"type\":\"text-delta\",\"id\":\"text\",\"delta\":\"JUNKET_MODEL_TEXT_SENTINEL\"}\n\n" ++
         "data: {\"type\":\"tool-input-start\",\"id\":\"safe_call\",\"toolName\":\"read_file\"}\n\n" ++
         "data: {\"type\":\"tool-input-start\",\"id\":\"safe_call\",\"toolName\":\"grep_files\"}\n\n" ++
-        "data: {\"type\":\"tool-input-delta\",\"id\":\"safe_call\",\"delta\":\"{\\\"FX_ARGUMENT_KEY_SENTINEL\\\":\\\"FX_PATH_VALUE_SENTINEL\\\"}\"}\n\n" ++
+        "data: {\"type\":\"tool-input-delta\",\"id\":\"safe_call\",\"delta\":\"{\\\"JUNKET_ARGUMENT_KEY_SENTINEL\\\":\\\"JUNKET_PATH_VALUE_SENTINEL\\\"}\"}\n\n" ++
         "data: {\"type\":\"tool-input-end\",\"id\":\"safe_call\"}\n\n" ++
-        "data: {\"type\":\"tool-input-delta\",\"id\":\"safe_call\",\"delta\":\"FX_LATE_PREFIX_SENTINEL\"}\n\n" ++
-        "data: {\"type\":\"tool-call\",\"toolCallId\":\"safe_call\",\"toolName\":\"read_file\",\"input\":{\"FX_FINAL_KEY_SENTINEL\":\"FX_FINAL_VALUE_SENTINEL\"},\"providerExecuted\":true}\n\n" ++
-        "data: {\"type\":\"tool-result\",\"toolCallId\":\"safe_call\",\"result\":{\"FX_RESULT_KEY_SENTINEL\":\"FX_RESULT_VALUE_SENTINEL\"}}\n\n" ++
+        "data: {\"type\":\"tool-input-delta\",\"id\":\"safe_call\",\"delta\":\"JUNKET_LATE_PREFIX_SENTINEL\"}\n\n" ++
+        "data: {\"type\":\"tool-call\",\"toolCallId\":\"safe_call\",\"toolName\":\"read_file\",\"input\":{\"JUNKET_FINAL_KEY_SENTINEL\":\"JUNKET_FINAL_VALUE_SENTINEL\"},\"providerExecuted\":true}\n\n" ++
+        "data: {\"type\":\"tool-result\",\"toolCallId\":\"safe_call\",\"result\":{\"JUNKET_RESULT_KEY_SENTINEL\":\"JUNKET_RESULT_VALUE_SENTINEL\"}}\n\n" ++
         "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"tool-calls\"}}\n\n";
 
     const Noop = struct {
@@ -9855,7 +9855,7 @@ test "consumeSseStream unfiltered trace excludes all payload keys and values" {
     defer deinitGatewayCompletion(alloc, &completion);
     debug_trace.shutdown();
 
-    try std.testing.expectEqualStrings("FX_MODEL_TEXT_SENTINEL", completion.content.?);
+    try std.testing.expectEqualStrings("JUNKET_MODEL_TEXT_SENTINEL", completion.content.?);
     try std.testing.expectEqual(
         types.AuthoritativeToolAdmission.admitted,
         types.authoritativeToolAdmission(completion),
@@ -9878,17 +9878,17 @@ test "consumeSseStream unfiltered trace excludes all payload keys and values" {
         try std.testing.expect(std.mem.find(u8, trace, metadata) != null);
     }
     inline for (.{
-        "FX_UNKNOWN_TYPE_SENTINEL",
-        "FX_DYNAMIC_KEY_SENTINEL",
-        "FX_UNKNOWN_VALUE_SENTINEL",
-        "FX_MODEL_TEXT_SENTINEL",
-        "FX_ARGUMENT_KEY_SENTINEL",
-        "FX_PATH_VALUE_SENTINEL",
-        "FX_LATE_PREFIX_SENTINEL",
-        "FX_FINAL_KEY_SENTINEL",
-        "FX_FINAL_VALUE_SENTINEL",
-        "FX_RESULT_KEY_SENTINEL",
-        "FX_RESULT_VALUE_SENTINEL",
+        "JUNKET_UNKNOWN_TYPE_SENTINEL",
+        "JUNKET_DYNAMIC_KEY_SENTINEL",
+        "JUNKET_UNKNOWN_VALUE_SENTINEL",
+        "JUNKET_MODEL_TEXT_SENTINEL",
+        "JUNKET_ARGUMENT_KEY_SENTINEL",
+        "JUNKET_PATH_VALUE_SENTINEL",
+        "JUNKET_LATE_PREFIX_SENTINEL",
+        "JUNKET_FINAL_KEY_SENTINEL",
+        "JUNKET_FINAL_VALUE_SENTINEL",
+        "JUNKET_RESULT_KEY_SENTINEL",
+        "JUNKET_RESULT_VALUE_SENTINEL",
     }) |sentinel| {
         try std.testing.expect(std.mem.find(u8, trace, sentinel) == null);
     }
@@ -13054,7 +13054,7 @@ test "gateway chat request sends extended time and agent trace headers, without 
     if (fixture.failure) |err| return err;
     try std.testing.expectEqualStrings(user_agent, fixture.capturedHeaderValue("user-agent").?);
     try std.testing.expect(fixture.capturedHeaderValue("http-referer") == null);
-    try std.testing.expectEqualStrings("fx", fixture.capturedHeaderValue("x-title").?);
+    try std.testing.expectEqualStrings("junket", fixture.capturedHeaderValue("x-title").?);
     try std.testing.expectEqualStrings(
         vercel_gateway_extended_time_value,
         fixture.capturedHeaderValue(vercel_gateway_extended_time_header).?,

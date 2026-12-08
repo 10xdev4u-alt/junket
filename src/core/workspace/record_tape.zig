@@ -1,4 +1,4 @@
-//! FX_RECORD tape writer and replay reader.
+//! JUNKET_RECORD tape writer and replay reader.
 
 const std = @import("std");
 const fmt_rt = @import("../shared/fmt_rt.zig");
@@ -150,10 +150,10 @@ pub fn configureFromEnv(
     fx_version: []const u8,
 ) !void {
     const policy = resolve_startup_policy(.{
-        .debug_record = io_mod.getenv("FX_DEBUG_RECORD"),
-        .configured_path = io_mod.getenv("FX_RECORD"),
-        .record_input = io_mod.getenv("FX_RECORD_INPUT"),
-        .silent_banner = io_mod.getenv("FX_DEBUG_RECORD_SILENT_BANNER"),
+        .debug_record = io_mod.getenv("JUNKET_DEBUG_RECORD"),
+        .configured_path = io_mod.getenv("JUNKET_RECORD"),
+        .record_input = io_mod.getenv("JUNKET_RECORD_INPUT"),
+        .silent_banner = io_mod.getenv("JUNKET_DEBUG_RECORD_SILENT_BANNER"),
     });
     switch (policy.destination) {
         .inactive => return,
@@ -762,7 +762,7 @@ test "debug recording request creates a private tape under home" {
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
-    try env.put("FX_DEBUG_RECORD", "1");
+    try env.put("JUNKET_DEBUG_RECORD", "1");
 
     shutdown();
     defer shutdown();
@@ -867,7 +867,7 @@ test "debug recording request uses the temporary fallback when HOME is empty" {
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", "");
-    try env.put("FX_DEBUG_RECORD", "1");
+    try env.put("JUNKET_DEBUG_RECORD", "1");
 
     shutdown();
     defer shutdown();
@@ -907,8 +907,8 @@ test "configureFromEnv enables stdin for the accepted truthy values only" {
 
         var env = std.process.Environ.Map.init(alloc);
         defer env.deinit();
-        try env.put("FX_RECORD", path);
-        try env.put("FX_RECORD_INPUT", value);
+        try env.put("JUNKET_RECORD", path);
+        try env.put("JUNKET_RECORD_INPUT", value);
 
         shutdown();
         io_mod.setEnvironMap(&env);
@@ -932,8 +932,8 @@ test "configureFromEnv enables stdin for the accepted truthy values only" {
     defer alloc.free(path);
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
-    try env.put("FX_RECORD", path);
-    try env.put("FX_RECORD_INPUT", "yes");
+    try env.put("JUNKET_RECORD", path);
+    try env.put("JUNKET_RECORD_INPUT", "yes");
 
     shutdown();
     io_mod.setEnvironMap(&env);
@@ -1028,11 +1028,11 @@ test "an unusable recording path stops a debug recording, and a plain one runs o
 
     var plain = std.process.Environ.Map.init(alloc);
     defer plain.deinit();
-    try plain.put("FX_RECORD", path);
+    try plain.put("JUNKET_RECORD", path);
     var debug = std.process.Environ.Map.init(alloc);
     defer debug.deinit();
-    try debug.put("FX_RECORD", path);
-    try debug.put("FX_DEBUG_RECORD", "1");
+    try debug.put("JUNKET_RECORD", path);
+    try debug.put("JUNKET_DEBUG_RECORD", "1");
 
     shutdown();
     defer shutdown();
@@ -1069,13 +1069,13 @@ test "explicit recording refuses a FIFO with no reader instead of blocking" {
 
     shutdown();
     defer shutdown();
-    // The explicit FX_RECORD path is non-exclusive and not private. Opening a
+    // The explicit JUNKET_RECORD path is non-exclusive and not private. Opening a
     // FIFO with no reader used to block here forever; it must be refused at once.
     try testing.expectError(error.DurablePathUnsafe, configure(alloc, path, 80, 24, "vtest"));
     try testing.expect(!state.enabled);
 }
 
-test "a FIFO named by FX_RECORD fails a strict start as RecordingPathUnsafe" {
+test "a FIFO named by JUNKET_RECORD fails a strict start as RecordingPathUnsafe" {
     const alloc = testing.allocator;
     io_mod.resetEnvironForTest();
     defer io_mod.resetEnvironForTest();
@@ -1095,13 +1095,13 @@ test "a FIFO named by FX_RECORD fails a strict start as RecordingPathUnsafe" {
 
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
-    try env.put("FX_RECORD", path);
-    try env.put("FX_DEBUG_RECORD", "1");
+    try env.put("JUNKET_RECORD", path);
+    try env.put("JUNKET_DEBUG_RECORD", "1");
     io_mod.setEnvironMap(&env);
 
     shutdown();
     defer shutdown();
-    // FX_DEBUG_RECORD makes the start strict, so the refusal reaches the caller.
+    // JUNKET_DEBUG_RECORD makes the start strict, so the refusal reaches the caller.
     // startFailure is what app_lifecycle maps it through for the startup message.
     try testing.expectError(error.DurablePathUnsafe, configureFromEnv(alloc, 80, 24, "vtest"));
     try testing.expect(startFailure(error.DurablePathUnsafe) == error.RecordingPathUnsafe);

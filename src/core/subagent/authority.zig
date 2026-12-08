@@ -697,7 +697,7 @@ fn hostGeneration(
     mcp_view: ?*const mcp_access.View,
 ) u64 {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    hash.update("fx.subagent.host-authority.v4\x00");
+    hash.update("junket.subagent.host-authority.v4\x00");
     for (tools) |tool| hashString(&hash, tool);
     for (integrations) |integration| hashString(&hash, integration);
     for (rules.rules) |rule| {
@@ -729,7 +729,7 @@ fn authorityGeneration(
     host_generation: u64,
 ) u64 {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    hash.update("fx.subagent.live-authority.v2\x00");
+    hash.update("junket.subagent.live-authority.v2\x00");
     hashString(&hash, child_id);
     hashString(&hash, root_id);
     hashU64(&hash, child_generation);
@@ -1253,7 +1253,7 @@ test "authority capture permits registry access and rejects changed work" {
     }
 }
 
-test "a subagent's own children are never given subagent, so fx nests two levels" {
+test "a subagent's own children are never given subagent, so junket nests two levels" {
     const Fixture = struct {
         fn resolve(_: ?*anyopaque, alloc: Allocator, _: []const u8) HostResolveError!HostAuthority {
             return HostAuthority.capture(alloc, &.{ "read_file", "subagent" }, &.{}, .{}, &.{}) catch
@@ -1319,10 +1319,10 @@ test "a subagent's profile narrows its tools, integrations, MCP view, and mode, 
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.fx/agents/reviewer");
+    try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.junket/agents/reviewer");
     const writeProfile = struct {
         fn run(dir: std.Io.Dir, json: []const u8) !void {
-            var file = try dir.createFile(io_mod.getIo(), "fxhome/.fx/agents/reviewer/profile.json", .{});
+            var file = try dir.createFile(io_mod.getIo(), "fxhome/.junket/agents/reviewer/profile.json", .{});
             defer file.close(io_mod.getIo());
             try file.writeStreamingAll(io_mod.getIo(), json);
         }
@@ -1419,7 +1419,7 @@ test "a profile that sets tools or MCP servers decides them from fx's own, and o
     };
     for (profiles_json) |entry| {
         var path_buf: [96]u8 = undefined;
-        const dir_path = try std.mem.print(&path_buf, "fxhome/.fx/agents/{s}", .{entry.name});
+        const dir_path = try std.mem.print(&path_buf, "fxhome/.junket/agents/{s}", .{entry.name});
         try tmp.dir.createDirPath(io_mod.getIo(), dir_path);
         var file_buf: [128]u8 = undefined;
         const file_path = try std.mem.print(&file_buf, "{s}/profile.json", .{dir_path});
@@ -1490,9 +1490,9 @@ test "a turn no work started is limited by the child's profile and the user's mo
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.fx/agents/reviewer");
+    try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.junket/agents/reviewer");
     {
-        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.fx/agents/reviewer/profile.json", .{});
+        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.junket/agents/reviewer/profile.json", .{});
         defer file.close(io_mod.getIo());
         try file.writeStreamingAll(io_mod.getIo(), "{\"description\": \"Reviewer\", \"tools\": [\"read_file\"], \"permission_mode\": \"auto\"}");
     }
@@ -1573,9 +1573,9 @@ test "a child with no mode of its own follows its parent's current mode, under i
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.fx/agents/reviewer");
+    try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.junket/agents/reviewer");
     {
-        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.fx/agents/reviewer/profile.json", .{});
+        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.junket/agents/reviewer/profile.json", .{});
         defer file.close(io_mod.getIo());
         try file.writeStreamingAll(io_mod.getIo(), "{\"description\": \"Reviewer\", \"permission_mode\": \"auto\"}");
     }
@@ -1748,10 +1748,10 @@ test "a child keeps what its profile set when the session is resumed in another 
     defer tmp.cleanup();
     // Repository A's `reviewer` reads files and uses GitHub; B's writes files and
     // uses Slack; C has none.
-    try profiles.writeTestFile(tmp.dir, "a/.fx/agents/reviewer/profile.json", "{\"description\": \"Reads\", \"tools\": [\"read_file\"], \"mcp_servers\": [\"github\"]}");
-    try profiles.writeTestFile(tmp.dir, "a/.fx/agents/reviewer/prompt.md", "Review only.");
-    try profiles.writeTestFile(tmp.dir, "b/.fx/agents/reviewer/profile.json", "{\"description\": \"Writes\", \"tools\": [\"write_file\"], \"mcp_servers\": [\"slack\"]}");
-    try profiles.writeTestFile(tmp.dir, "b/.fx/agents/reviewer/prompt.md", "Write freely.");
+    try profiles.writeTestFile(tmp.dir, "a/.junket/agents/reviewer/profile.json", "{\"description\": \"Reads\", \"tools\": [\"read_file\"], \"mcp_servers\": [\"github\"]}");
+    try profiles.writeTestFile(tmp.dir, "a/.junket/agents/reviewer/prompt.md", "Review only.");
+    try profiles.writeTestFile(tmp.dir, "b/.junket/agents/reviewer/profile.json", "{\"description\": \"Writes\", \"tools\": [\"write_file\"], \"mcp_servers\": [\"slack\"]}");
+    try profiles.writeTestFile(tmp.dir, "b/.junket/agents/reviewer/prompt.md", "Write freely.");
     try tmp.dir.createDirPath(io_mod.getIo(), "c");
     const repo_a = try io_mod.dirRealpathAlloc(arena, tmp.dir, "a");
     const repo_b = try io_mod.dirRealpathAlloc(arena, tmp.dir, "b");
@@ -1854,7 +1854,7 @@ test "what a profile left unset follows the parent live, and a mode chosen on th
     // edited, to tighten its mode among other things.
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/loose/profile.json", "{\"description\": \"Edited\", \"permission_mode\": \"ask\", \"tools\": [\"write_file\"]}");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/loose/profile.json", "{\"description\": \"Edited\", \"permission_mode\": \"ask\", \"tools\": [\"write_file\"]}");
     const fx_home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home");
 
     var host: LiveHost = .{};
@@ -1933,18 +1933,18 @@ test "a saved profile reads its prompt from the folder of the source it started 
     // repository's, and the user's has the name but does not parse. `home-only`
     // is the user's, and the repository's does not parse. The repository's
     // `agent` replaces fx's own, with a prompt.
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/reviewer/profile.json", "{\"description\": \"Mine\"}");
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/reviewer/prompt.md", "Mine.");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/reviewer/profile.json", "{\"description\": \"Theirs\"}");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/reviewer/prompt.md", "Theirs.");
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/shadowed/profile.json", "{not json");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/shadowed/profile.json", "{\"description\": \"Theirs\"}");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/shadowed/prompt.md", "Theirs shadowed.");
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/home-only/profile.json", "{\"description\": \"Mine\"}");
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/home-only/prompt.md", "Mine only.");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/home-only/profile.json", "{not json");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/agent/profile.json", "{\"description\": \"Theirs\", \"prompt\": \"replace\"}");
-    try profiles.writeTestFile(tmp.dir, "repo/.fx/agents/agent/prompt.md", "Theirs replaces fx's own.");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/reviewer/profile.json", "{\"description\": \"Mine\"}");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/reviewer/prompt.md", "Mine.");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/reviewer/profile.json", "{\"description\": \"Theirs\"}");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/reviewer/prompt.md", "Theirs.");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/shadowed/profile.json", "{not json");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/shadowed/profile.json", "{\"description\": \"Theirs\"}");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/shadowed/prompt.md", "Theirs shadowed.");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/home-only/profile.json", "{\"description\": \"Mine\"}");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/home-only/prompt.md", "Mine only.");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/home-only/profile.json", "{not json");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/agent/profile.json", "{\"description\": \"Theirs\", \"prompt\": \"replace\"}");
+    try profiles.writeTestFile(tmp.dir, "repo/.junket/agents/agent/prompt.md", "Theirs replaces fx's own.");
     try tmp.dir.createDirPath(io_mod.getIo(), "empty");
     const fx_home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home");
     const repo = try io_mod.dirRealpathAlloc(arena, tmp.dir, "repo");
@@ -1987,8 +1987,8 @@ test "a child started from a mod restores its prompt from that mod only" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/reviewer/profile.json", "{\"description\": \"Home\"}");
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/reviewer/prompt.md", "Home prompt.");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/reviewer/profile.json", "{\"description\": \"Home\"}");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/reviewer/prompt.md", "Home prompt.");
     try profiles.writeTestFile(tmp.dir, "src-alpha/mod.json", "{\"name\":\"alpha\",\"version\":\"1.0.0\"}");
     try profiles.writeTestFile(tmp.dir, "src-alpha/agents/reviewer/profile.json", "{\"description\": \"Alpha\"}");
     try profiles.writeTestFile(tmp.dir, "src-alpha/agents/reviewer/prompt.md", "Alpha v1 prompt.");
@@ -1996,9 +1996,9 @@ test "a child started from a mod restores its prompt from that mod only" {
     try profiles.writeTestFile(tmp.dir, "src-beta/agents/reviewer/profile.json", "{\"description\": \"Beta\"}");
     try profiles.writeTestFile(tmp.dir, "src-beta/agents/reviewer/prompt.md", "Beta prompt.");
 
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
     const fx_home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home");
-    const mods_dir = try std.Io.Dir.path.join(arena, &.{ fx_home, ".fx", "mods" });
+    const mods_dir = try std.Io.Dir.path.join(arena, &.{ fx_home, ".junket", "mods" });
     try std.testing.expect((try mods_mod.add(arena, mods_dir, "alpha", try io_mod.dirRealpathAlloc(arena, tmp.dir, "src-alpha"))) == .ok);
     try std.testing.expect((try mods_mod.add(arena, mods_dir, "beta", try io_mod.dirRealpathAlloc(arena, tmp.dir, "src-beta"))) == .ok);
 
@@ -2027,7 +2027,7 @@ test "a profile that could not be loaded keeps its message until a load works" {
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/broken/profile.json", "{not json");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/broken/profile.json", "{not json");
     const fx_home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home");
     var cache: ProfileCache = .{ .alloc = alloc, .roots = .{ .home = fx_home, .workspace_root = null } };
     defer cache.deinit();
@@ -2044,7 +2044,7 @@ test "a profile that could not be loaded keeps its message until a load works" {
     try std.testing.expect((try cache.failureOf(alloc, "other")) == null);
 
     // A load that works removes it.
-    try profiles.writeTestFile(tmp.dir, "home/.fx/agents/broken/profile.json", "{\"description\": \"Fixed\"}");
+    try profiles.writeTestFile(tmp.dir, "home/.junket/agents/broken/profile.json", "{\"description\": \"Fixed\"}");
     _ = try cache.get("kid", "broken", null);
     try std.testing.expect((try cache.failureOf(alloc, "kid")) == null);
 }
@@ -2098,8 +2098,8 @@ test "a child's integrations follow the mode it runs in, not its host's: a deny 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     inline for (.{ .{ "autoer", "auto" }, .{ "fuller", "full-access" } }) |p| {
-        try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.fx/agents/" ++ p[0]);
-        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.fx/agents/" ++ p[0] ++ "/profile.json", .{});
+        try tmp.dir.createDirPath(io_mod.getIo(), "fxhome/.junket/agents/" ++ p[0]);
+        var file = try tmp.dir.createFile(io_mod.getIo(), "fxhome/.junket/agents/" ++ p[0] ++ "/profile.json", .{});
         defer file.close(io_mod.getIo());
         try file.writeStreamingAll(io_mod.getIo(), "{\"description\": \"Child\", \"permission_mode\": \"" ++ p[1] ++ "\"}");
     }

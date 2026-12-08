@@ -257,7 +257,7 @@ test "a resume a later one replaced is never sent, so its update counts as not s
     try expectDecision("high", null, &.{ stopped, replaced }, effort("medium"));
 }
 
-test "after a block that keeps a turn with its own update, a new turn decides against that update, in the order fx compacts and sends" {
+test "after a block that keeps a turn with its own update, a new turn decides against that update, in the order junket compacts and sends" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

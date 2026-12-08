@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { endPending, untilStopped } from "./fixtures/held-replies";
 import { LineQueue } from "./line-queue";
 import { commandReplays, onlySessionId, parseCompleteJsonlLines, savedSessionIds, savedText, storeRoot } from "./saved-sessions";
@@ -588,11 +588,11 @@ function createIsolatedRoot(baseDir = tmpdir()): IsolatedRoot {
   const hostileBin = join(root, "hostile-bin");
   const profileMarker = join(root, "hostile-profile-used");
   const commandMarkers: Record<string, string> = {};
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   mkdirSync(hostileBin, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none", permission: {} }),
   );
   writeFileSync(join(home, ".profile"), `printf profile > ${JSON.stringify(profileMarker)}\n`);
@@ -649,10 +649,10 @@ function gatewayEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-command-permission-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_DIRECT_SECRET: "must-not-be-inherited",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_DIRECT_SECRET: "must-not-be-inherited",
     NO_COLOR: "1",
     ...extra,
   };
@@ -666,7 +666,7 @@ function definedEnv(env: Record<string, string | undefined>) {
 
 async function launchPermissionResumeHarness(initialResponses: Response[]) {
   const root = createIsolatedRoot();
-  const settingsPath = join(root.home, ".fx", "settings.json");
+  const settingsPath = join(root.home, ".junket", "settings.json");
   const markerPath = join(root.workspace, "must-not-exist");
   const initialStderrPath = join(root.root, "permission-resume-initial-stderr.log");
   const resumedStderrPath = join(root.root, "permission-resume-resumed-stderr.log");
@@ -675,9 +675,9 @@ async function launchPermissionResumeHarness(initialResponses: Response[]) {
 
   const initialGateway = startFakeGateway(initialResponses);
   const initialSession = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: root.workspace,
-    env: gatewayEnv(root, initialGateway, { FX_PERMISSION_MODE: undefined }),
+    env: gatewayEnv(root, initialGateway, { JUNKET_PERMISSION_MODE: undefined }),
     stderrPath: initialStderrPath,
     width: 120,
     height: 40,
@@ -702,9 +702,9 @@ async function launchPermissionResumeHarness(initialResponses: Response[]) {
 
       const gateway = startFakeGateway(responses);
       const session = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
-        env: gatewayEnv(root, gateway, { FX_PERMISSION_MODE: undefined }),
+        env: gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: undefined }),
         stderrPath: resumedStderrPath,
         width: 120,
         height: 40,
@@ -727,7 +727,7 @@ function expectUserProfileTrace(tracePath: string) {
 }
 
 function expectNoCommandArtifacts(root: IsolatedRoot) {
-  const sessions = join(root.home, ".fx", "sessions");
+  const sessions = join(root.home, ".junket", "sessions");
   if (!existsSync(sessions)) return;
   const files = Bun.spawnSync(["find", sessions, "-type", "f"], {
     stdout: "pipe",
@@ -756,7 +756,7 @@ function largeEffectfulCommand(marker: string) {
       { length: 84 },
       (_, index) => `# large lifecycle ${index.toString().padStart(3, "0")} ${"x".repeat(720)}`,
     ),
-    `printf '%s\\n' FX_LARGE_RUN_COMMAND_DONE > ${marker}`,
+    `printf '%s\\n' JUNKET_LARGE_RUN_COMMAND_DONE > ${marker}`,
   ].join("\n");
   expect(Buffer.byteLength(command)).toBeGreaterThan(57 * 1024);
   return command;
@@ -797,7 +797,7 @@ function normalizeVolatileStatusRows(grid: string[]): string[] {
     /^• Streaming \([^)]*\)$/.test(line) ||
       isVolatileTokenStatusRow(line)
       ? "<status>"
-      : line.replace(/\s+Full access enabled: fx permission checks disabled$/, "")
+      : line.replace(/\s+Full access enabled: junket permission checks disabled$/, "")
   );
 }
 
@@ -805,7 +805,7 @@ test("volatile token status rows normalize before transcript grid comparison", (
   expect(normalizeVolatileStatusRows(["  (↑10 ↓5)"])).toEqual(["<status>"]);
   expect(normalizeVolatileStatusRows(["  0s (↑10 ↓5)"])).toEqual(["<status>"]);
   expect(normalizeVolatileStatusRows([
-    "full access · gpt-5                 Full access enabled: fx permission checks disabled",
+    "full access · gpt-5                 Full access enabled: junket permission checks disabled",
   ])).toEqual(["full access · gpt-5"]);
 });
 
@@ -827,14 +827,14 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "gateway,permission,session,tool",
+          JUNKET_PERMISSION_MODE: "ask",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "gateway,permission,session,tool",
         }),
         stderrPath,
         width: 100,
@@ -844,7 +844,7 @@ describe("effect-aware command permissions", () => {
       await activeSession.sendText("Run the prepared two-command history fixture.");
       await activeSession.waitForText(COMMAND_APPROVAL_PROMPT, TIMEOUT);
       await activeSession.sendKeys("Tab");
-      await activeSession.waitForText("Yes, and tell fx what to do next", TIMEOUT);
+      await activeSession.waitForText("Yes, and tell junket what to do next", TIMEOUT);
       await activeSession.sendLiteralText(feedback);
       await activeSession.waitForText(`Yes, ${feedback}`, TIMEOUT);
       await activeSession.sendKeys("Enter");
@@ -904,7 +904,7 @@ describe("effect-aware command permissions", () => {
       ]);
       writeFileSync(stderrPath, "");
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, pickerGateway),
         stderrPath,
@@ -956,10 +956,10 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 100,
@@ -995,13 +995,13 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "core",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "core",
         }),
         stderrPath,
         width: 120,
@@ -1024,7 +1024,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI --ask launch flag overrides FX_PERMISSION_MODE without saving it",
+    "TUI --ask launch flag overrides JUNKET_PERMISSION_MODE without saving it",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -1033,13 +1033,13 @@ describe("effect-aware command permissions", () => {
       ]);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
-      const settingsPath = join(root.home, ".fx", "settings.json");
+      const settingsPath = join(root.home, ".junket", "settings.json");
       const settingsBefore = readFileSync(settingsPath, "utf8");
 
       activeSession = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --ask`,
+        cmd: `${shellQuote(JUNKET_BIN)} --ask`,
         cwd: root.workspace,
-        env: gatewayEnv(root, gateway, { FX_PERMISSION_MODE: "yolo" }),
+        env: gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: "yolo" }),
         stderrPath,
         width: 120,
         height: 40,
@@ -1089,13 +1089,13 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "core,permission,tool",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "core,permission,tool",
         }),
         stderrPath,
         width: 120,
@@ -1132,7 +1132,7 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "current-command-output-stderr.log");
       const resumedStderrPath = join(root.root, "current-command-output-resumed-stderr.log");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission_mode: "auto",
@@ -1211,12 +1211,12 @@ describe("effect-aware command permissions", () => {
       };
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
-          FX_TRACE_LOG: join(root.root, "minimal-command-output-trace.log"),
-          FX_TRACE_SCOPES: "core,agent,tool,session,command_output",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_TRACE_LOG: join(root.root, "minimal-command-output-trace.log"),
+          JUNKET_TRACE_SCOPES: "core,agent,tool,session,command_output",
         }),
         stderrPath,
         width: 120,
@@ -1266,10 +1266,10 @@ describe("effect-aware command permissions", () => {
       await activeSession.kill();
       activeSession = null;
       activeSession = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
+          JUNKET_PERMISSION_MODE: "auto",
         }),
         stderrPath: resumedStderrPath,
         width: 88,
@@ -1335,9 +1335,9 @@ describe("effect-aware command permissions", () => {
       ]);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
-        env: gatewayEnv(root, gateway, { FX_PERMISSION_MODE: "auto" }),
+        env: gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: "auto" }),
         stderrPath,
         width: 120,
         height: 36,
@@ -1379,10 +1379,10 @@ describe("effect-aware command permissions", () => {
       ]);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "yolo",
+          JUNKET_PERMISSION_MODE: "yolo",
         }),
         stderrPath,
         width: 100,
@@ -1474,13 +1474,13 @@ describe("effect-aware command permissions", () => {
       };
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "core,tool,session,command_output",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "core,tool,session,command_output",
         }),
         stderrPath,
         width: 72,
@@ -1586,7 +1586,7 @@ describe("effect-aware command permissions", () => {
 
       const resumedGateway = startFakeGateway([]);
       activeSession = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
         env: gatewayEnv(root, resumedGateway),
         stderrPath: resumedStderrPath,
@@ -1634,7 +1634,7 @@ describe("effect-aware command permissions", () => {
         toolCall(command, {}, "fxc29_compact_output"),
         finalText(responseRows.join("\n")),
       ]);
-      const settingsPath = join(root.home, ".fx", "settings.json");
+      const settingsPath = join(root.home, ".junket", "settings.json");
       writeFileSync(
         settingsPath,
         JSON.stringify({
@@ -1649,9 +1649,9 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
-        env: gatewayEnv(root, gateway, { FX_PERMISSION_MODE: "yolo" }),
+        env: gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: "yolo" }),
         stderrPath,
         width: 90,
         height: 30,
@@ -1727,11 +1727,11 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
-          FX_PERMISSION_MODE: "yolo",
+          JUNKET_PERMISSION_MODE: "yolo",
         }),
         stderrPath,
         width: 120,
@@ -1803,15 +1803,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -1931,15 +1931,15 @@ describe("effect-aware command permissions", () => {
     });
 
     activeSession = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: root.workspace,
       env: gatewayEnv(root, gateway, {
         PATH: hostilePath(root),
         TMPDIR: root.root,
-        FX_PERMISSION_MODE: "yolo",
-        FX_TRACE: "0",
-        FX_TRACE_LOG: undefined,
-        FX_TRACE_STDERR: "0",
+        JUNKET_PERMISSION_MODE: "yolo",
+        JUNKET_TRACE: "0",
+        JUNKET_TRACE_LOG: undefined,
+        JUNKET_TRACE_STDERR: "0",
       }),
       stderrPath,
       width: 120,
@@ -2050,15 +2050,15 @@ describe("effect-aware command permissions", () => {
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
       const gateway = startDynamicFakeGateway(async () => finalText("nothing to delegate"));
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -2129,15 +2129,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -2250,15 +2250,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -2338,15 +2338,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -2432,15 +2432,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: FX_BIN,
+        cmd: JUNKET_BIN,
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -2518,12 +2518,12 @@ describe("effect-aware command permissions", () => {
       ]);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 120,
@@ -2573,7 +2573,7 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
-      // Fake secrets wider than the 50-column screen, so fx wraps each one
+      // Fake secrets wider than the 50-column screen, so junket wraps each one
       // across rows: in command output, in prose, and in a table cell. Each
       // place has its own secret, and each secret has its own letter, so no
       // piece of one secret can match another place's value.
@@ -2606,15 +2606,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 50,
@@ -2707,15 +2707,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 40,
@@ -2790,15 +2790,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 80,
@@ -2862,15 +2862,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 50,
@@ -2947,15 +2947,15 @@ describe("effect-aware command permissions", () => {
       });
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -3009,7 +3009,7 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
@@ -3045,7 +3045,7 @@ describe("effect-aware command permissions", () => {
       // No record holds the raw request body. The prompt itself is only in
       // the transcript and in the screen rows of the renderer state, so a
       // gateway error, schema diagnostic, or any other record that leaks it
-      // fails. The test does not set FX_TRACE_LOG, so the trace has no debug
+      // fails. The test does not set JUNKET_TRACE_LOG, so the trace has no debug
       // log lines to check.
       const strings = (value: unknown): string[] =>
         typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
@@ -3099,15 +3099,15 @@ describe("effect-aware command permissions", () => {
       gateways.push(gateway);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -3177,20 +3177,20 @@ describe("effect-aware command permissions", () => {
       const clipboardPath = join(root.root, "trace-clipboard-path.txt");
       installClipboardFixture(
         root,
-        '#!/bin/sh\nfor arg in "$@"; do last="$arg"; done\nprintf "%s" "$last" > "$FX_TRACE_CLIPBOARD_OUTPUT"\n',
+        '#!/bin/sh\nfor arg in "$@"; do last="$arg"; done\nprintf "%s" "$last" > "$JUNKET_TRACE_CLIPBOARD_OUTPUT"\n',
       );
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_TRACE_CLIPBOARD_OUTPUT: clipboardPath,
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_TRACE_CLIPBOARD_OUTPUT: clipboardPath,
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -3213,7 +3213,7 @@ describe("effect-aware command permissions", () => {
       const escapes = await activeSession.capturePaneEscapes();
       expect(escapes).not.toContain("Trace:");
       expect(escapes).not.toContain("Report issue");
-      expect(escapes).not.toContain("fx.sh/feedback");
+      expect(escapes).not.toContain("github.com/10xdev4u-alt/junket/feedback");
       expect(escapes).not.toContain("github.com");
       const reportPath = latestTraceReportPath(root.root);
       const report = readTraceReport(reportPath);
@@ -3244,7 +3244,7 @@ describe("effect-aware command permissions", () => {
         const screen = (await activeSession.captureFullScrollback()).replace(/\s+/g, "");
         expect(screen).toContain(`Tracesavedat${reportPath}.`);
       }
-      expect(existsSync(join(root.home, ".fx", "logs", "trace.log"))).toBe(false);
+      expect(existsSync(join(root.home, ".junket", "logs", "trace.log"))).toBe(false);
       expect(statSync(reportPath).mode & 0o077).toBe(0);
       if (process.platform === "darwin") {
         expect(readFileSync(clipboardPath, "utf8")).toBe(reportPath);
@@ -3269,13 +3269,13 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "trace-fault-stderr.log");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
       writeFileSync(stderrPath, "");
-      // Valid JSON that is not the object fx saves when it shuts down.
-      mkdirSync(join(root.home, ".fx", "diagnostics"), { recursive: true });
-      writeFileSync(join(root.home, ".fx", "diagnostics", "last-shutdown.json"), "[1, 2]");
+      // Valid JSON that is not the object junket saves when it shuts down.
+      mkdirSync(join(root.home, ".junket", "diagnostics"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "diagnostics", "last-shutdown.json"), "[1, 2]");
       const tmpDir = join(root.root, "tmp-not-yet");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
@@ -3301,9 +3301,9 @@ describe("effect-aware command permissions", () => {
       expect(report.one("last_shutdown").status).toBe("unreadable");
       expect(report.all("transcript_entry").some((entry) => String(entry.text).includes("TRACE_FAULT_READY"))).toBe(true);
 
-      // A report time past year 9999 is left out instead of stopping fx.
+      // A report time past year 9999 is left out instead of stopping junket.
       writeFileSync(
-        join(root.home, ".fx", "diagnostics", "last-shutdown.json"),
+        join(root.home, ".junket", "diagnostics", "last-shutdown.json"),
         '{"total_ms":42,"recorded_at_ms":9000000000000000000}',
       );
       const before = new Set(traceReportNames(tmpDir));
@@ -3355,12 +3355,12 @@ describe("effect-aware command permissions", () => {
       );
       gateways.push(gateway);
       activeSession = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --effort high`,
+        cmd: `${shellQuote(JUNKET_BIN)} --effort high`,
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           TMPDIR: root.root,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         }),
         stderrPath,
         width: 120,
@@ -3441,12 +3441,12 @@ describe("effect-aware command permissions", () => {
       );
       gateways.push(gateway);
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           TMPDIR: root.root,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         }),
         stderrPath,
         width: 120,
@@ -3494,12 +3494,12 @@ describe("effect-aware command permissions", () => {
       );
       gateways.push(gateway);
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           TMPDIR: root.root,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         }),
         stderrPath,
         width: 120,
@@ -3532,21 +3532,21 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI trace carries the crash report fx saved when it last ended on an error",
+    "TUI trace carries the crash report junket saved when it last ended on an error",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([]);
       const stderrPath = join(root.root, "trace-crash-stderr.log");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
       writeFileSync(stderrPath, "");
-      // The file `writeCrashReport` saves when fx ends on an error: the trace
+      // The file `writeCrashReport` saves when junket ends on an error: the trace
       // header, the fatal error, and one record from the session. It is dated an
       // hour ago, because `/trace` shows a crash report only within 24 hours of it.
       const crashAtMs = Date.now() - 60 * 60 * 1000;
       const crashAt = new Date(crashAtMs).toISOString();
-      mkdirSync(join(root.home, ".fx", "diagnostics"), { recursive: true });
+      mkdirSync(join(root.home, ".junket", "diagnostics"), { recursive: true });
       writeFileSync(
-        join(root.home, ".fx", "diagnostics", "last-crash.jsonl"),
+        join(root.home, ".junket", "diagnostics", "last-crash.jsonl"),
         [
           JSON.stringify({
             type: "fx_trace",
@@ -3571,7 +3571,7 @@ describe("effect-aware command permissions", () => {
       mkdirSync(tmpDir);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
@@ -3621,7 +3621,7 @@ describe("effect-aware command permissions", () => {
       mkdirSync(tmpDir);
       const start = () =>
         TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, { PATH: hostilePath(root), TMPDIR: tmpDir }),
           stderrPath,
@@ -3630,30 +3630,30 @@ describe("effect-aware command permissions", () => {
         });
 
       // The signal goes to the one process the tmux pane runs, found the way the
-      // other terminal tests find it. The check first confirms that process is fx.
+      // other terminal tests find it. The check first confirms that process is junket.
       activeSession = await start();
       await activeSession.waitForComposer(TIMEOUT);
       const fxPid = activeSession.processPid();
       expect(
         execFileSync("ps", ["-ww", "-o", "args=", "-p", String(fxPid)], { encoding: "utf8" }),
-      ).toContain(FX_BIN);
+      ).toContain(JUNKET_BIN);
       process.kill(fxPid, "SIGSEGV");
       expect(await activeSession.waitForSessionEnd(TIMEOUT)).toBe(true);
-      // Zig's handler ends in abort(), so fx exits with 128 + SIGABRT (6).
+      // Zig's handler ends in abort(), so junket exits with 128 + SIGABRT (6).
       expect(activeSession.recordedExitStatus()).toBe(134);
       await activeSession.kill();
       activeSession = null;
 
       // Zig's default output still names the signal before the process aborts.
       expect(readFileSync(stderrPath, "utf8")).toContain("Segmentation fault");
-      const crashPath = join(root.home, ".fx", "diagnostics", "last-crash.jsonl");
+      const crashPath = join(root.home, ".junket", "diagnostics", "last-crash.jsonl");
       expect(statSync(crashPath).mode & 0o777).toBe(0o600);
       const lines = readFileSync(crashPath, "utf8")
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line) as Record<string, unknown>);
       expect(lines[0]).toMatchObject({ type: "fx_trace" });
-      // The signal hits an idle TUI blocked inside libc/libSystem, outside fx's
+      // The signal hits an idle TUI blocked inside libc/libSystem, outside junket's
       // own executable image, so pc_offset is omitted instead of reporting a
       // bogus ASLR-dependent offset.
       expect(lines[1]).toMatchObject({
@@ -3683,7 +3683,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI feedback opens fx.sh without creating a trace or touching the clipboard",
+    "TUI feedback opens github.com/10xdev4u-alt/junket without creating a trace or touching the clipboard",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([]);
@@ -3692,22 +3692,22 @@ describe("effect-aware command permissions", () => {
       const clipboardMarker = join(root.root, "feedback-clipboard-used.txt");
       installUrlOpenerFixture(
         root,
-        '#!/bin/sh\nprintf "%s" "$1" > "$FX_FEEDBACK_OPEN_OUTPUT"\n',
+        '#!/bin/sh\nprintf "%s" "$1" > "$JUNKET_FEEDBACK_OPEN_OUTPUT"\n',
       );
       installClipboardFixture(
         root,
-        '#!/bin/sh\nprintf used > "$FX_FEEDBACK_CLIPBOARD_MARKER"\n',
+        '#!/bin/sh\nprintf used > "$JUNKET_FEEDBACK_CLIPBOARD_MARKER"\n',
       );
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_FEEDBACK_OPEN_OUTPUT: openerPath,
-          FX_FEEDBACK_CLIPBOARD_MARKER: clipboardMarker,
+          JUNKET_FEEDBACK_OPEN_OUTPUT: openerPath,
+          JUNKET_FEEDBACK_CLIPBOARD_MARKER: clipboardMarker,
         }),
         stderrPath,
         width: 120,
@@ -3715,9 +3715,9 @@ describe("effect-aware command permissions", () => {
       });
       await activeSession.waitForComposer(TIMEOUT);
       await activeSession.sendText("/feedback");
-      await activeSession.waitForText("Opened https://fx.sh/feedback.", TIMEOUT);
+      await activeSession.waitForText("Opened https://github.com/10xdev4u-alt/junket", TIMEOUT);
 
-      expect(readFileSync(openerPath, "utf8")).toBe("https://fx.sh/feedback");
+      expect(readFileSync(openerPath, "utf8")).toBe("https://github.com/10xdev4u-alt/junket");
       expect(existsSync(clipboardMarker)).toBe(false);
       expect(
         readdirSync(root.root).filter((entry) => entry.startsWith("fx-trace-")),
@@ -3750,12 +3750,12 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission,tool",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission,tool",
         }),
         stderrPath,
         width: 120,
@@ -3846,11 +3846,11 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
-          FX_RECORD: tapePath,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_RECORD: tapePath,
         }),
         stderrPath,
         width: 120,
@@ -3933,7 +3933,7 @@ describe("effect-aware command permissions", () => {
   test.skipIf(!tmuxAvailable())(
     "TUI isolates approved foreground commands from terminal ownership",
     async () => {
-      const binary = process.env.FX_COMMAND_SESSION_TEST_BIN ?? FX_BIN;
+      const binary = process.env.JUNKET_COMMAND_SESSION_TEST_BIN ?? JUNKET_BIN;
       const sandboxModes = ["legacy-sandbox-key"] as const;
 
       for (const sandbox of sandboxModes) {
@@ -3964,7 +3964,7 @@ describe("effect-aware command permissions", () => {
 
         writeTerminalOwnershipFixture(fixturePath);
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({ sandbox: "os", permission: {} }),
         );
         writeFileSync(join(root.home, ".profile"), "");
@@ -3980,20 +3980,20 @@ describe("effect-aware command permissions", () => {
             DEVELOPER_DIR: process.platform === "darwin"
               ? "/Library/Developer/CommandLineTools"
               : undefined,
-            FX_PERMISSION_MODE: "auto",
-            FX_RECORD: tapePath,
-            FX_RECORD_INPUT: "1",
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "agent,core,gateway,permission,session,tool,worker",
+            JUNKET_PERMISSION_MODE: "auto",
+            JUNKET_RECORD: tapePath,
+            JUNKET_RECORD_INPUT: "1",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "agent,core,gateway,permission,session,tool,worker",
           }),
           width: 120,
           height: 40,
           minimumHistoryLines: 1_000,
         });
         await activeSession.sendText(
-          "export PS1='FX_OUTER_PROMPT> '; printf 'FX_OUTER_SHELL_READY\\n'",
+          "export PS1='JUNKET_OUTER_PROMPT> '; printf 'JUNKET_OUTER_SHELL_READY\\n'",
         );
-        await activeSession.waitForText("FX_OUTER_SHELL_READY", TIMEOUT);
+        await activeSession.waitForText("JUNKET_OUTER_SHELL_READY", TIMEOUT);
         await activeSession.sendText(
           `${shellQuote(binary)} 2>${shellQuote(stderrPath)}; ` +
             `printf '%s' "$?" > ${shellQuote(outerReturnPath)}`,
@@ -4057,7 +4057,7 @@ describe("effect-aware command permissions", () => {
         expect(gateway.requests[1]!.body).not.toContain("\\u001e");
         expect(gateway.requests[1]!.body).not.toContain("\\u0006");
         expect(gateway.requests[1]!.body).not.toContain("\\u0000");
-        expect(gateway.requests[1]!.body).not.toContain("FX_FOREGROUND_EXEC_FAILED");
+        expect(gateway.requests[1]!.body).not.toContain("JUNKET_FOREGROUND_EXEC_FAILED");
         const pwdResult = toolResultValue(
           gateway.requests[3]!.body,
           "terminal_session_pwd",
@@ -4076,7 +4076,7 @@ describe("effect-aware command permissions", () => {
         expect(followupIndex).toBeGreaterThan(finalIndex);
         expect(pwdFinalIndex).toBeGreaterThan(followupIndex);
         expect(scrollback).not.toContain("suspended (tty input)");
-        expect(scrollback).not.toContain("FX_FOREGROUND_EXEC_FAILED");
+        expect(scrollback).not.toContain("JUNKET_FOREGROUND_EXEC_FAILED");
 
         await activeSession.sendKeys("C-o");
         await activeSession.waitForText("esc close · pgup/pgdn scroll", TIMEOUT);
@@ -4127,7 +4127,7 @@ describe("effect-aware command permissions", () => {
         expect(replay.stdout).toContain("TTY_SESSION_STDOUT_BEGIN");
         expect(replay.stdout).toContain("TTY_SESSION_STDOUT_END");
         expect(replay.stdout).toContain(`TTY_SESSION_PWD_FINAL_${sandbox}`);
-        expect(replay.stdout).not.toContain("FX_FOREGROUND_EXEC_FAILED");
+        expect(replay.stdout).not.toContain("JUNKET_FOREGROUND_EXEC_FAILED");
       }
     },
     90_000,
@@ -4151,12 +4151,12 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission",
           TMPDIR: root.root,
         }),
         stderrPath,
@@ -4195,11 +4195,11 @@ describe("effect-aware command permissions", () => {
       activeSession = null;
 
       rmSync(
-        join(root.home, ".fx", "sessions", sessionId, "resume-view.bin"),
+        join(root.home, ".junket", "sessions", sessionId, "resume-view.bin"),
         { force: true },
       );
       activeSession = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume ${sessionId}`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume ${sessionId}`,
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, { TMPDIR: root.root }),
         stderrPath,
@@ -4252,12 +4252,12 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission",
           TMPDIR: root.root,
         }),
         stderrPath,
@@ -4323,20 +4323,20 @@ describe("effect-aware command permissions", () => {
       });
       try {
         activeSession = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             HOME: root.home,
             AI_GATEWAY_API_KEY: "fake-command-permission-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            FX_MODEL: MODEL,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_MODEL: MODEL,
             NO_COLOR: "1",
-            FX_PERMISSION_MODE: "auto",
-            FX_PROVIDER_ORDER: order.join(","),
-            FX_PROVIDER_STRICT: "true",
+            JUNKET_PERMISSION_MODE: "auto",
+            JUNKET_PROVIDER_ORDER: order.join(","),
+            JUNKET_PROVIDER_STRICT: "true",
           },
           width: 160,
           height: 40,
@@ -4379,13 +4379,13 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
-          FX_PERMISSION_MODE: "yolo",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "core",
+          JUNKET_PERMISSION_MODE: "yolo",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "core",
         }),
         stderrPath,
         width: 120,
@@ -4430,12 +4430,12 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "auto",
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission,interrupt",
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission,interrupt",
         }),
         stderrPath,
         width: 120,
@@ -4481,7 +4481,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test(
-    "default fx ask defaults missing permission mode to auto",
+    "default junket ask defaults missing permission mode to auto",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "ask-turn-default-auto.txt");
@@ -4508,7 +4508,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test(
-    "fx ask yolo returns repeated user-profile command results to the model",
+    "junket ask yolo returns repeated user-profile command results to the model",
     async () => {
       const root = createIsolatedRoot();
       const callIds = ["direct_1", "direct_2", "direct_3"];
@@ -4539,7 +4539,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test(
-    "fx ask yolo completes more than ten serial user-profile commands when unlimited",
+    "junket ask yolo completes more than ten serial user-profile commands when unlimited",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -4584,12 +4584,12 @@ describe("effect-aware command permissions", () => {
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: undefined,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "scroll,frame_commit",
+          JUNKET_PERMISSION_MODE: undefined,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "scroll,frame_commit",
         }),
         stderrPath,
         width: 120,
@@ -4676,7 +4676,7 @@ describe("effect-aware command permissions", () => {
       expect(dismissalPlan).toContain("semantic_rows=0 planned_rows=0");
       expect(dismissalPlan).toContain("geometry_rebase=true");
       expect(commandTrace).toContain("transcript_projection_history_floor");
-      expect(JSON.parse(readFileSync(join(root.home, ".fx", "settings.json"), "utf8")).permission_mode)
+      expect(JSON.parse(readFileSync(join(root.home, ".junket", "settings.json"), "utf8")).permission_mode)
         .toBe("ask");
       expect(gateway.requests).toHaveLength(1);
       expect(activeSession.isAlive()).toBe(true);
@@ -4738,7 +4738,7 @@ function sentRow(name: string): RegExp {
 // main's screen, which is the path these tests keep
 // (`tests/tla/subagent/TuiParentApproval.tla` NoStaleLent). Main starts `agent`
 // a moment after the prompt that asks it to, and until then Ctrl+X opens no
-// list: fx drops the key while only one agent is open.
+// list: junket drops the key while only one agent is open.
 async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: string, task: string) {
   await session.waitForPane((pane) => sentRow(agent).test(pane), 30_000);
   await showAgent(session, agent);
@@ -4790,7 +4790,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           return finalText("PARENT_TURN_DONE");
         }
         if (currentUserText(body).includes(childPrompt)) {
-          // fx's agent profile has every tool, so the subagent may start
+          // junket's agent profile has every tool, so the subagent may start
           // its own.
           expect(body).toContain('"name":"subagent"');
           await backOnMain;
@@ -4806,10 +4806,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       gateways.push(gateway);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 120,
@@ -4889,7 +4889,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           return finalText("PARENT_TURN_DONE");
         }
         if (currentUserText(body).includes(childPrompt)) {
-          // fx's agent profile has every tool, so the subagent may start
+          // junket's agent profile has every tool, so the subagent may start
           // its own.
           expect(body).toContain('"name":"subagent"');
           return toolCall(command, {}, commandId);
@@ -4904,10 +4904,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       gateways.push(gateway);
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 120,
@@ -5010,10 +5010,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 120,
@@ -5054,10 +5054,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 120,
@@ -5094,10 +5094,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       writeFileSync(foregroundStderr, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: foregroundRoot.workspace,
         env: gatewayEnv(foregroundRoot, foregroundGateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath: foregroundStderr,
         width: 120,
@@ -5152,10 +5152,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       writeFileSync(stderrPath, "");
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_PERMISSION_MODE: "ask",
+          JUNKET_PERMISSION_MODE: "ask",
         }),
         stderrPath,
         width: 120,
@@ -5196,7 +5196,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask forwards agent identity to clean, user, and TTY commands",
+    "junket ask forwards agent identity to clean, user, and TTY commands",
     async () => {
       for (const options of [{ profile: "clean" }, { profile: "user" }, { tty: true }]) {
         const root = createIsolatedRoot();
@@ -5211,8 +5211,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
             cwd: root.workspace,
             env: gatewayEnv(root, gateway, {
               AI_AGENT: "other-agent",
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "core",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "core",
             }),
             timeoutMs: TIMEOUT,
           },
@@ -5223,7 +5223,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         JSON.parse(result.stdout.trim());
         const toolResult = JSON.parse(toolResultText(gateway.requests[1].body, "command_1"));
         expect(toolResult).toMatchObject({ state: "completed", exit_code: 0 });
-        expect(toolResult.output_delta).toContain("agent=fx");
+        expect(toolResult.output_delta).toContain("agent=junket");
         if (options.profile === "user") {
           expect(readFileSync(tracePath, "utf8")).toContain("command runner snapshot generation=");
         }
@@ -5233,7 +5233,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask yolo executes pwd through the default user profile with process-scoped replay",
+    "junket ask yolo executes pwd through the default user profile with process-scoped replay",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([toolCall("pwd"), finalText("ask direct complete")]);
@@ -5244,8 +5244,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
             PATH: hostilePath(root),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "core",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "core",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5277,7 +5277,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask defaults missing permission mode to auto through the classifier",
+    "junket ask defaults missing permission mode to auto through the classifier",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-accepted.txt");
@@ -5293,8 +5293,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         {
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5377,8 +5377,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN), cwd: root.workspace,
-        env: gatewayEnv(root, gateway, { FX_PERMISSION_MODE: "auto" }),
+        cmd: shellQuote(JUNKET_BIN), cwd: root.workspace,
+        env: gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: "auto" }),
         stderrPath, width: 120, height: 40,
       });
       await activeSession.waitForComposer(TIMEOUT);
@@ -5402,7 +5402,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask review response recovery executes only once after malformed text",
+    "junket ask review response recovery executes only once after malformed text",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "recovered-action.txt");
@@ -5426,7 +5426,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask safely replans after bounded malformed classifier recovery",
+    "junket ask safely replans after bounded malformed classifier recovery",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-malformed-must-not-run.txt");
@@ -5452,8 +5452,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         {
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5474,7 +5474,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask returns persistent malformed classifier output without execution",
+    "junket ask returns persistent malformed classifier output without execution",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-fallback-must-not-exist.txt");
@@ -5498,8 +5498,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         {
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5521,7 +5521,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask provider failure never executes or enters malformed recovery",
+    "junket ask provider failure never executes or enters malformed recovery",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-provider-must-not-exist.txt");
@@ -5549,11 +5549,11 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         {
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
             // One wait fits this budget and the next does not, so the
             // review sends twice.
-            FX_TEST_REVIEW_RETRY_BUDGET_MS: "1500",
+            JUNKET_TEST_REVIEW_RETRY_BUDGET_MS: "1500",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5578,7 +5578,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask SIGINT during classifier wait terminates before decision or execution",
+    "junket ask SIGINT during classifier wait terminates before decision or execution",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-cancel-must-not-exist.txt");
@@ -5593,13 +5593,13 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       );
       const tracePath = join(root.root, "trace.log");
       const child = nodeSpawn(
-        FX_BIN,
+        JUNKET_BIN,
         ["ask", "--quiet", "--json", "--no-save", "Run the classifier cancellation fixture."],
         {
           cwd: root.workspace,
           env: definedEnv(gatewayEnv(root, gateway, {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission,stream",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission,stream",
           })),
           stdio: ["pipe", "pipe", "pipe"],
         },
@@ -5624,7 +5624,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         const result = await Promise.race([
           closed,
           Bun.sleep(2_000).then(() => {
-            throw new Error("fx did not exit on SIGINT while the classifier remained blocked");
+            throw new Error("junket did not exit on SIGINT while the classifier remained blocked");
           }),
         ]);
         expect(result).toEqual({ code: null, signal: "SIGINT" });
@@ -5655,7 +5655,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask automatic review receives the exact delegated command",
+    "junket ask automatic review receives the exact delegated command",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "delegated-agent-ran.txt");
@@ -5679,8 +5679,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
             PATH: hostilePath(root),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5712,7 +5712,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test.skipIf(!tmuxAvailable())(
-    "fx ask terminal automatic caution returns advice without prompting",
+    "junket ask terminal automatic caution returns advice without prompting",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "fx-ask-prompt-approved.txt");
@@ -5720,25 +5720,25 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const gateway = startFakeGateway(
         [
           toolCall(command),
-          finalText("fx ask prompt complete"),
+          finalText("junket ask prompt complete"),
         ],
         { classifierDecision: "caution" },
       );
       const tracePath = join(root.root, "trace.log");
 
       activeSession = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} ask --auto --no-save ${shellQuote("Run the one-shot prompt fixture.")}`,
+        cmd: `${shellQuote(JUNKET_BIN)} ask --auto --no-save ${shellQuote("Run the one-shot prompt fixture.")}`,
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission",
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission",
           TMPDIR: root.root,
         }),
         width: 120,
         height: 40,
         remainOnExit: true,
       });
-      const finalPane = await activeSession.waitForText("fx ask prompt complete", TIMEOUT);
+      const finalPane = await activeSession.waitForText("junket ask prompt complete", TIMEOUT);
       expect(finalPane).not.toContain("Approve? [y/N]");
       expect(finalPane).not.toContain("Auto agent denied");
       expect(existsSync(marker)).toBe(false);
@@ -5758,7 +5758,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask and ACP send large automatic review packets before execution",
+    "junket ask and ACP send large automatic review packets before execution",
     async () => {
       const cliRoot = createIsolatedRoot();
       const cliMarker = "large-cli-marker";
@@ -5834,7 +5834,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask projects hostile ls filenames through the default user profile",
+    "junket ask projects hostile ls filenames through the default user profile",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([toolCall("ls"), finalText("ask ls complete")]);
@@ -5844,8 +5844,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         {
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "core",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "core",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5867,7 +5867,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask preserves quoted shell metacharacters through the user profile",
+    "junket ask preserves quoted shell metacharacters through the user profile",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -5881,8 +5881,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
             PATH: hostilePath(root),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "core",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "core",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5905,7 +5905,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask keeps parser hardening cases approval-bearing",
+    "junket ask keeps parser hardening cases approval-bearing",
     async () => {
       const commands = [
         "wc -c < input.txt",
@@ -5923,7 +5923,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
             cwd: root.workspace,
             env: gatewayEnv(root, gateway, {
               PATH: hostilePath(root),
-              FX_PERMISSION_MODE: "ask",
+              JUNKET_PERMISSION_MODE: "ask",
             }),
             timeoutMs: TIMEOUT,
           },
@@ -5942,7 +5942,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask blocks approval-bearing commands before side effects",
+    "junket ask blocks approval-bearing commands before side effects",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "must-not-exist");
@@ -5953,7 +5953,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
             PATH: hostilePath(root),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -5970,7 +5970,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask blocks hostile git before any executable or repository access",
+    "junket ask blocks hostile git before any executable or repository access",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -5983,7 +5983,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           cwd: root.workspace,
           env: gatewayEnv(root, gateway, {
             PATH: hostilePath(root),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
           }),
           timeoutMs: TIMEOUT,
         },
@@ -6004,7 +6004,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     async () => {
       const root = createIsolatedRoot();
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { pwd: "allow" } },
@@ -6070,7 +6070,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
-      // The repository is made with the real git; fx must not run the
+      // The repository is made with the real git; junket must not run the
       // hostile git that PATH puts first.
       const git = (...args: string[]) => {
         const result = Bun.spawnSync(["git", ...args], {
@@ -6090,7 +6090,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       writeFileSync(join(root.workspace, "tracked.txt"), "two\n");
       writeFileSync(join(root.workspace, "new-file.txt"), "new\n");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: {},
@@ -6105,14 +6105,14 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
 
       const gateway = startDynamicFakeGateway(async () => finalText("setup traced"));
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway, {
           PATH: hostilePath(root),
           TMPDIR: root.root,
-          FX_TRACE: "0",
-          FX_TRACE_LOG: undefined,
-          FX_TRACE_STDERR: "0",
+          JUNKET_TRACE: "0",
+          JUNKET_TRACE_LOG: undefined,
+          JUNKET_TRACE_STDERR: "0",
         }),
         stderrPath,
         width: 120,
@@ -6144,8 +6144,8 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(report.text).not.toContain("\x1b");
       expect(existsSync(root.commandMarkers.git!)).toBe(false);
 
-      // Settings from ~/.fx/settings.json, its override for this workspace,
-      // .fx.json, and FX_MODEL.
+      // Settings from ~/.junket/settings.json, its override for this workspace,
+      // .fx.json, and JUNKET_MODEL.
       const settings = report.all("setting");
       const described = settings.map((setting) =>
         `${setting.origin}${setting.variable === undefined ? "" : `:${setting.variable}`} ${setting.key}=${setting.value}`);
@@ -6153,7 +6153,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         "global collapse_tool_calls=false",
         "workspace auto_compact_percent=50",
         "project max_agent_steps=40",
-        `env:FX_MODEL models.gateway=${MODEL}`,
+        `env:JUNKET_MODEL models.gateway=${MODEL}`,
       ]));
       expect(settings.find((setting) => setting.key === "auto_compact_percent")).toMatchObject({
         file: expect.stringMatching(/settings\.json$/),
@@ -6222,14 +6222,14 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     const gateway = startDynamicFakeGateway(async (body) =>
       finalText(currentUserText(body).includes("again") ? "answered after trace" : "answered before trace"));
     activeSession = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: root.workspace,
       env: gatewayEnv(root, gateway, {
         PATH: hostilePath(root),
         TMPDIR: root.root,
-        FX_TRACE: "0",
-        FX_TRACE_LOG: undefined,
-        FX_TRACE_STDERR: "0",
+        JUNKET_TRACE: "0",
+        JUNKET_TRACE_LOG: undefined,
+        JUNKET_TRACE_STDERR: "0",
       }),
       stderrPath,
       width: 120,
@@ -6241,7 +6241,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     return activeSession;
   }
 
-  // Waits for the trace that `/trace` writes, and says what fx printed to
+  // Waits for the trace that `/trace` writes, and says what junket printed to
   // stderr when none comes.
   async function waitForFifoTrace(root: IsolatedRoot, before: Set<string>, stderrPath: string) {
     return waitForNewTraceReport(root.root, before, 10_000).catch((error: Error) => {
@@ -6287,7 +6287,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         expect(gitRecord.commits).toEqual([expect.stringMatching(/^[0-9a-f]+ Add nothing$/)]);
         expect(gitRecord.status).toBeUndefined();
         expect(gitRecord.signal).toBeUndefined();
-        // fx reaped the git it ended, and the hostile git on PATH never ran.
+        // junket reaped the git it ended, and the hostile git on PATH never ran.
         expect(safeGitChildren(session.processPid())).toEqual([]);
         expect(existsSync(root.commandMarkers.git!)).toBe(false);
         await expectFxStillAnswers(session, stderrPath);
@@ -6308,7 +6308,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const index = makeFifoIndexRepo(root);
       try {
         const session = await startFifoTraceSession(root, stderrPath);
-        const fx = session.processPid();
+        const junket = session.processPid();
         const before = new Set(traceReportNames(root.root));
         await session.sendText("/trace");
         // Each git status or diff that waits on the index is killed as soon as
@@ -6317,7 +6317,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         let tracing = true;
         const killer = (async () => {
           while (tracing) {
-            for (const pid of safeGitChildren(fx, "no-optional-locks.* (status|diff) ")) {
+            for (const pid of safeGitChildren(junket, "no-optional-locks.* (status|diff) ")) {
               try {
                 process.kill(pid, "SIGKILL");
                 killed.push(pid);
@@ -6338,7 +6338,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         expect(["signal", "timeout"]).toContain(gitRecord.error as string);
         expect((gitRecord.unfinished as Record<string, string>).status).toBe("signal");
         expect(gitRecord.commits).toEqual([expect.stringMatching(/^[0-9a-f]+ Add nothing$/)]);
-        expect(safeGitChildren(fx)).toEqual([]);
+        expect(safeGitChildren(junket)).toEqual([]);
         await expectFxStillAnswers(session, stderrPath);
       } finally {
         releaseFifoReaders(index);
@@ -6372,7 +6372,7 @@ class AcpClient {
   }
 
   static create(cwd: string, env: Record<string, string | undefined>) {
-    return new AcpClient(nodeSpawn(FX_BIN, ["acp"], {
+    return new AcpClient(nodeSpawn(JUNKET_BIN, ["acp"], {
       cwd,
       env: definedEnv(fxChildEnv({ ...env, NO_COLOR: "1" })),
       stdio: ["pipe", "pipe", "pipe"],
@@ -6466,7 +6466,7 @@ async function runAcpPrompt(client: AcpClient, text: string) {
 
 describe("the ACP test client's reader", () => {
   test("a read that timed out does not take the next line", async () => {
-    // A stand-in for `fx acp`: no fx runs.
+    // A stand-in for `junket acp`: no junket runs.
     const proc = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),

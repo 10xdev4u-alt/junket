@@ -8,7 +8,7 @@ import { endedLogLines, logLines, onlySessionId, parseCompleteJsonlLines, savedS
 import { bearer, rotateFxLogin, startFakeIssuer, writeFxLogin } from "./fx-login-fakes";
 
 // The shared tmux helper imports eval helpers; do not load repository dotenv files.
-process.env.FX_E2E_DISABLE_DOTENV = "1";
+process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const {
   FAKE_GATEWAY_MODEL, TmuxSession, fakeGatewayFinalText, fakeGatewaySse, fakeGatewayToolCall,
   fakeShellRun, heldFakeGatewayFinalText, shellQuote, startDynamicFakeGateway,
@@ -111,10 +111,10 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
   const root = mkdtempSync(join(tmpdir(), "fx-activity-"));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
     model: FAKE_GATEWAY_MODEL, }));
   // Failure attempts need an older exchange outside the retained suffix, but
   // must leave the next ordinary request below the automatic pressure threshold.
@@ -151,7 +151,7 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
     const seedRead = `seed-read-${ordinary + 1}`;
     if (phase === "seed" && !raw.includes(`"${seedRead}"`)) return fakeGatewayToolCall(seedRead, "read_file", { path: "seed-notes.txt" });
     ordinary++;
-    // No usage: the resumed fx scales its size estimates by the last usage
+    // No usage: the resumed junket scales its size estimates by the last usage
     // the session saved, and 3 input tokens would hide the seed's size.
     if (phase === "seed") return fakeGatewaySse([
       { type: "text-delta", id: "answer_1", delta: seedReply(ordinary) },
@@ -173,11 +173,11 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-compaction-key",
-    FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let sessionId = "";
   let eventsPath = "";
@@ -200,19 +200,19 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
     const stderr = join(root, `terminal-${launchIndex}.stderr`);
     tapes.push(tape);
     stderrPaths.push(stderr);
-    const terminalEnv: Record<string, string> = { ...env, FX_RECORD: tape, FX_DEBUG_RECORD_SILENT_BANNER: "1",
-      FX_TRACE_LOG: join(root, `terminal-${launchIndex}.trace`),
-      FX_TRACE_SCOPES: "input,worker,session,scroll,agent,gateway,compaction",
+    const terminalEnv: Record<string, string> = { ...env, JUNKET_RECORD: tape, JUNKET_DEBUG_RECORD_SILENT_BANNER: "1",
+      JUNKET_TRACE_LOG: join(root, `terminal-${launchIndex}.trace`),
+      JUNKET_TRACE_SCOPES: "input,worker,session,scroll,agent,gateway,compaction",
     };
     if (withoutCredential) delete terminalEnv.AI_GATEWAY_API_KEY;
     if (!withTraceLog) {
-      delete terminalEnv.FX_TRACE_LOG;
-      delete terminalEnv.FX_TRACE_SCOPES;
+      delete terminalEnv.JUNKET_TRACE_LOG;
+      delete terminalEnv.JUNKET_TRACE_SCOPES;
     }
     // Do not inherit provider overrides, credentials, shell startup or dotenv state.
     const command = `/usr/bin/env -i ${Object.entries(terminalEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)} --resume ${shellQuote(sessionId)}`;
     terminal = await TmuxSession.create({
-      cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true,
+      cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true,
       stderrPath: stderr, width: 90, height: 32, minimumHistoryLines: 25_000,
       startupWaitMs: 0,
     });
@@ -334,7 +334,7 @@ async function assertLive(terminal: InstanceType<typeof TmuxSession>) {
 /// saves the first read (D87), so a reopened transcript and Ctrl+O show the
 /// turn as it ran, while the model never gets a.txt back: not on the next
 /// turn, and not after the reopen.
-// fx measures a request as a whole, tool catalog included, and compacts when
+// junket measures a request as a whole, tool catalog included, and compacts when
 // that estimate reaches 10% of the usable input: the window less the 8192
 // tokens kept for output. The turn must compact once, after a.txt's preview
 // and before the calls that follow. Measured: a point below about 6.6k
@@ -348,7 +348,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
   const root = mkdtempSync(join(tmpdir(), `fx-folded-read-${trigger}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   // One-letter words count as a token each, so a.txt's preview pushes the
@@ -358,7 +358,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
   writeFileSync(join(workspace, "a.txt"), `${FOLDED} ${letters}\n${`${letters}\n`.repeat(999)}`);
   writeFileSync(join(workspace, "b.txt"), "bravo\n");
   writeFileSync(join(workspace, "c.txt"), "charlie\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
     model: FAKE_GATEWAY_MODEL, ...(trigger === "auto" ? { auto_compact_percent: 10 } : {}),
   }));
   const PROMPT = "Read the three files.";
@@ -377,7 +377,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     if (summary) return fakeGatewayFinalText(handoff);
     if (phase === "seed") {
       if (!raw.includes('"seed-read"')) return fakeGatewayToolCall("seed-read", "read_file", { path: "seed-notes.txt" });
-      // No usage, which would scale fx's later size estimates.
+      // No usage, which would scale junket's later size estimates.
       return fakeGatewaySse([
         { type: "text-delta", id: "answer_1", delta: `${"history alpha beta gamma delta sample line\n".repeat(40)}SEED_DONE` },
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
@@ -400,11 +400,11 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-compaction-key",
-    FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let terminal: InstanceType<typeof TmuxSession> | undefined;
   const stderrPaths: string[] = [];
@@ -413,7 +413,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     stderrPaths.push(stderrPath);
     const command = `/usr/bin/env -i ${Object.entries(env).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)}${resume ? ` --resume ${shellQuote(resume)}` : ""}`;
     terminal = await TmuxSession.create({
-      cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true,
+      cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true,
       stderrPath, width: 100, height: 40, startupWaitMs: 0,
     });
     await terminal.waitForStableComposer(20_000);
@@ -436,7 +436,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     await live.sendText(PROMPT);
     const liveRows = turnRows(await live.waitForPane((pane) => finished(pane, DONE) && /Explored \d files/.test(pane), 30_000));
     expect(bodies.some((entry) => entry.phase === "turn" && entry.summary)).toBe(true);
-    // Live, the compaction's row splits the reads in two. fx saves no such
+    // Live, the compaction's row splits the reads in two. junket saves no such
     // row, so after reopen the reads are one row.
     const liveAt = (row: string) => liveRows.indexOf(row);
     expect(liveAt("● Read a.txt L1-1000")).toBeGreaterThanOrEqual(0);
@@ -472,7 +472,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     await reopened.sendText("Continue after reopening.");
     await reopened.waitForPane((pane) => finished(pane, REOPEN), 20_000);
     await quit();
-    // The log holds the turn once, whole, as `fx session` shows it.
+    // The log holds the turn once, whole, as `junket session` shows it.
     logLines(home, id);
     expect(savedToolCallIds((await savedSession(home, id)).history)).toEqual(["seed-read", "read_a", "read_b", "read_c"]);
 
@@ -521,7 +521,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         if (trigger === "manual") {
           await terminal.waitForPane((pane) => !ACTIVITY.test(pane) && hasEmptyComposer(pane) && compactedSeconds(pane).length === 1, 10_000);
           expect(f.counts().ordinary).toBe(f.seedTurns);
-          // The reply holds only facts, so fx asks once more for the notes
+          // The reply holds only facts, so junket asks once more for the notes
           // of the turn that did work.
           expect(f.counts().summaries).toBe(2);
         } else {
@@ -571,7 +571,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     try {
       const terminal = await f.launch();
       await terminal.sendText("Continue the current turn.");
-      // The first notes hold only facts, so fx asks a follow-up; it is held.
+      // The first notes hold only facts, so junket asks a follow-up; it is held.
       await until(() => f.counts().summaries === 2, "follow-up request in flight");
       await terminal.waitForText(ACTIVITY, 10_000);
       f.phase("followup");
@@ -658,7 +658,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       // The two sections are counted: a wait this short earns far less.
       await terminal.waitForPane((pane) => (record(pane) ?? 0) >= 20, 10_000);
       const before = seen.at(-1)!;
-      // The stream ends before the reply is finished; fx asks another model.
+      // The stream ends before the reply is finished; junket asks another model.
       f.summaryHold.dispose();
       await until(() => f.counts().summaries >= 2, "a second summary request");
       await until(() => f.durable() > 0, "acknowledged checkpoint");
@@ -895,7 +895,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         await reopened.waitForComposer(5000);
         expect(await reopened.captureFullScrollbackEscapes()).not.toMatch(COMPACTION_OUTPUT);
         // Typing /quit while the resumed history is still being written grows
-        // the footer, so fx writes the rest at once, and the quit waits until
+        // the footer, so junket writes the rest at once, and the quit waits until
         // the terminal takes it. That can outlast close's wait on a slow runner.
         await f.waitForResumeHandoff();
         await f.close();
@@ -919,7 +919,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     }, 120_000);
   }
 
-  test("manual failure then success: /trace records compaction decisions and failures without FX_TRACE", async () => {
+  test("manual failure then success: /trace records compaction decisions and failures without JUNKET_TRACE", async () => {
     const f = await fixture("manual", "provider-error");
     let passed = false;
     try {
@@ -936,7 +936,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       await terminal.sendText("/trace");
       const report = await waitForNewTraceReport(f.root, before);
 
-      // No FX_TRACE_LOG was configured, so the opt-in trace log tail is absent
+      // No JUNKET_TRACE_LOG was configured, so the opt-in trace log tail is absent
       // while the always-on compaction records still carry the full story.
       expect(report.all("trace_log")).toEqual([]);
       const compaction = report.one("compaction");
@@ -972,7 +972,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     let passed = false;
     try {
       const terminal = await f.launch(true);
-      const authMessage = "fx needs access to Vercel AI Gateway";
+      const authMessage = "junket needs access to Vercel AI Gateway";
       async function authNotices(label: string) {
         await terminal.sendKeys("C-o");
         await terminal.waitForText("esc close · pgup/pgdn scroll", 5000);
@@ -1026,9 +1026,9 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+    writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
       model: FAKE_GATEWAY_MODEL, }));
     for (let n = 1; n <= 30; n++) {
       writeFileSync(join(workspace, `probe-${n}.txt`), `STEER_PROBE_${n}_8d4 context pressure line\n`.repeat(250));
@@ -1055,11 +1055,11 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
       TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-compaction-key",
-      FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", FX_PERMISSION_MODE: "full-access",
-      FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
     const command = `/usr/bin/env -i ${Object.entries(env)
       .map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)}`;
@@ -1135,9 +1135,9 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     const workspace = join(root, "workspace");
     const stderrPath = join(root, "stderr");
     const tracePath = join(root, "trace.log");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+    writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
       model: FAKE_GATEWAY_MODEL, }));
     const answers = [
       "CTRLO_OLDER_FIRST_5c1",
@@ -1157,12 +1157,12 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
       TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-compaction-key",
-      FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1", FX_E2E_DISABLE_DOTENV: "1",
-      FX_SOUND: "0", NO_COLOR: "1",
-      FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "full_transcript_cache,transcript_window",
+      JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_SOUND: "0", NO_COLOR: "1",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "full_transcript_cache,transcript_window",
     };
     const command = `/usr/bin/env -i ${Object.entries(env)
       .map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)}`;
@@ -1213,14 +1213,14 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     }
   }, 90_000);
 
-  test("manual: a summary the gateway rejects for a login another fx renewed is sent again with the renewed login", async () => {
+  test("manual: a summary the gateway rejects for a login another junket renewed is sent again with the renewed login", async () => {
     const root = mkdtempSync(join(tmpdir(), "fx-compact-renewed-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+    writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
       model: FAKE_GATEWAY_MODEL, }));
     const issuer = startFakeIssuer({ refresh: () => "unexpected-refresh" });
     writeFxLogin(home, issuer.issuerUrl, "launch-token");
@@ -1235,7 +1235,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         const token = bearer(gateway.requests.at(-1)!.headers);
         summaryTokens.push(token);
         if (token === "launch-token") {
-          // Another fx renewed the shared login after /compact read it.
+          // Another junket renewed the shared login after /compact read it.
           rotateFxLogin(home, "rotated-token");
           return Response.json({ error: { message: "token expired" } }, { status: 401 });
         }
@@ -1258,12 +1258,12 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         cwd: workspace,
         isolated: true,
         env: {
-          HOME: home, TMPDIR: root, FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-          FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, FX_OAUTH_CLIENT_ID: "test-client", FX_NO_OPEN_BROWSER: "1",
+          HOME: home, TMPDIR: root, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, JUNKET_OAUTH_CLIENT_ID: "test-client", JUNKET_NO_OPEN_BROWSER: "1",
         },
       });
       await terminal.waitForStableComposer(20_000);
@@ -1303,7 +1303,7 @@ const NOTICE_PROMPT = "Read the three files.";
 const NOTICE_DONE = "NOTICE_ROWS_DONE_7c1a";
 const NOTICE_REJECTION = "REJECTED_9d2e";
 const NOTICE_HANDOFF = "Facts:\nF1: NOTICE_ROWS_HANDOFF_51aa: the user asked to read three files.";
-// fx measures a request as a whole, tool catalog included, and compacts when
+// junket measures a request as a whole, tool catalog included, and compacts when
 // that estimate reaches 10% of the usable input: the window less the 8192
 // tokens kept for output. This turn must compact once, after a.txt's preview
 // and before the calls that follow, so the point sits between them. Measured
@@ -1341,18 +1341,18 @@ async function readAroundNotice(middle: NoticeMiddle) {
   const root = mkdtempSync(join(tmpdir(), "fx-notice-rows-"));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   const oneLetterWords = Array.from({ length: 1000 }, () => "a b c d e f g h i j k l m n o p q r s t").join("\n");
   writeFileSync(join(workspace, "a.txt"), middle === "auto" ? `${oneLetterWords}\n` : "alpha\n");
   writeFileSync(join(workspace, "b.txt"), "bravo\n");
   writeFileSync(join(workspace, "c.txt"), "charlie\n");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
     model: FAKE_GATEWAY_MODEL, ...(middle === "auto" ? { auto_compact_percent: 10 } : {}),
   }));
   // The earlier turn gives compaction something to fold. It reports no
-  // usage, since fx would scale its later size estimates by it.
+  // usage, since junket would scale its later size estimates by it.
   const seedLines = middle === "auto" ? 40 : 1600;
   const seedReply = `${"history alpha beta gamma delta sample line\n".repeat(seedLines)}SEED_DONE`;
   let seeding = compacts;
@@ -1405,11 +1405,11 @@ async function readAroundNotice(middle: NoticeMiddle) {
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-notice-key",
-    FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const stderrPaths: string[] = [];
   let terminal: InstanceType<typeof TmuxSession> | undefined;
@@ -1418,7 +1418,7 @@ async function readAroundNotice(middle: NoticeMiddle) {
     stderrPaths.push(stderrPath);
     const command = `/usr/bin/env -i ${Object.entries(env).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)} ${args}`;
     terminal = await TmuxSession.create({
-      cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true,
+      cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true,
       stderrPath, width: 100, height: 40, startupWaitMs: 0,
     });
     await terminal.waitForStableComposer(20_000);
@@ -1504,7 +1504,7 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
     expect(resumedRows).toEqual([`┃ ${NOTICE_PROMPT}`, "● Read a.txt, b.txt, c.txt", `  ${NOTICE_DONE}`]);
   }, 120_000);
 
-  test("provider error: the calls after the reason fx showed while it waited draw below it, and share one row after resume", async () => {
+  test("provider error: the calls after the reason junket showed while it waited draw below it, and share one row after resume", async () => {
     const { liveRows, livePane, fullRows, resumedRows } = await readAroundNotice("provider-error");
     expect(liveRows).toEqual([
       `┃ ${NOTICE_PROMPT}`,
@@ -1533,7 +1533,7 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
     expect(resumedRows).toEqual([`┃ ${NOTICE_PROMPT}`, "● Read a.txt, b.txt, c.txt", `  ${NOTICE_DONE}`]);
   }, 120_000);
 
-  test("empty reply: the calls after fx asked the model to continue draw below that line, and share one row after resume", async () => {
+  test("empty reply: the calls after junket asked the model to continue draw below that line, and share one row after resume", async () => {
     const { liveRows, fullRows, resumedRows } = await readAroundNotice("empty-reply");
     expect(liveRows).toEqual([
       `┃ ${NOTICE_PROMPT}`,
@@ -1548,10 +1548,10 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
 });
 
 // A real model writes the summary of an automatic compaction that starts in
-// the middle of a turn. Opt in with FX_E2E_REAL_API=1 and an AI Gateway
-// credential; FX_COMPACTION_LIVE_MODEL picks another model.
-const LIVE_MODEL = process.env.FX_COMPACTION_LIVE_MODEL ?? "anthropic/claude-haiku-4.5";
-const LIVE = process.env.FX_E2E_REAL_API === "1" && HAS_API_KEY;
+// the middle of a turn. Opt in with JUNKET_E2E_REAL_API=1 and an AI Gateway
+// credential; JUNKET_COMPACTION_LIVE_MODEL picks another model.
+const LIVE_MODEL = process.env.JUNKET_COMPACTION_LIVE_MODEL ?? "anthropic/claude-haiku-4.5";
+const LIVE = process.env.JUNKET_E2E_REAL_API === "1" && HAS_API_KEY;
 // The turn row names its phase: thinking, running a tool, or generating.
 const LIVE_TURN_CLOCK = /(?:Thinking|Running|Generating) \(((?:\d+h)?(?:\d+m)?\d+s)\)/;
 const LIVE_PROMPT = "Use read_file to read part1.txt, then part2.txt, then part3.txt, one file per step. Then reply with the single word DONE.";
@@ -1561,7 +1561,7 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
     const root = mkdtempSync(join(tmpdir(), "fx-live-compaction-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
     // The earlier turn holds about 5k tokens and each part about 6k, so the
     // turn's first request stays under 10% of the model's usable input and a
@@ -1572,7 +1572,7 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
     for (const part of [1, 2, 3]) {
       writeFileSync(join(workspace, `part${part}.txt`), `${body(`part${part}`, 300)}\n`);
     }
-    writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({
+    writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({
       model: LIVE_MODEL, auto_compact_percent: 10, }));
     // A local gateway plays the earlier turn, so only this turn and its
     // compaction reach the live model.
@@ -1590,10 +1590,10 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
         cwd: workspace, stdin: "ignore", stdout: "pipe", stderr: "pipe",
         env: {
           PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root, AI_GATEWAY_API_KEY: "synthetic-seed-key",
-          FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1", FX_SOUND: "0",
-          FX_MODEL: FAKE_GATEWAY_MODEL, FX_GATEWAY_BASE_URL: seedGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: seedGateway.chatUrl, FX_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0",
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: seedGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: seedGateway.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
         },
       });
       const [seedCode, seedOut] = await Promise.all([seed.exited, new Response(seed.stdout).text()]);
@@ -1607,8 +1607,8 @@ describe.skipIf(!tmuxAvailable() || !LIVE)("tui: compaction activity with a live
           HOME: home, TMPDIR: root,
           AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
           VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
-          FX_E2E_DISABLE_DOTENV: "1", FX_MODEL: LIVE_MODEL,
-          FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "compaction,worker",
+          JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_MODEL: LIVE_MODEL,
+          JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "compaction,worker",
         },
         isolated: true, width: 100, height: 32, stderrPath, startupWaitMs: 0,
       });
@@ -1772,8 +1772,8 @@ type ReopenScenario = {
   project?: Record<string, unknown>;
   /// The widths the terminal takes after the reopening turns, in order.
   resizes?: number[];
-  /// Records each run's terminal output (`FX_RECORD`), so a test can read
-  /// every byte fx wrote.
+  /// Records each run's terminal output (`JUNKET_RECORD`), so a test can read
+  /// every byte junket wrote.
   tapes?: boolean;
 };
 const BULK_TEXT = "history alpha beta gamma delta sample line and some more words here\n".repeat(390);
@@ -1889,14 +1889,14 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
   const root = mkdtempSync(join(tmpdir(), "fx-reopen-rows-"));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(join(workspace, "src"), { recursive: true });
   for (const [path, text] of Object.entries(scenario.files)) writeFileSync(join(workspace, path), text);
   if (scenario.project) writeFileSync(join(workspace, ".fx.json"), JSON.stringify(scenario.project));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Example", "-c", "user.email=example@example.com", ...args], { cwd: workspace, stdio: "ignore" });
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "Add the client");
-  writeFileSync(join(home, ".fx/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL, sandbox: "none" }));
+  writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL, sandbox: "none" }));
   const turns = [scenario.seed, REOPEN_NOTE, ...scenario.turns];
   const gateway = startDynamicFakeGateway((raw) => {
     const request = JSON.parse(raw);
@@ -1918,7 +1918,7 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
         { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" } },
       ]);
     }
-    // No reply reports usage, since fx would scale its size estimates by it
+    // No reply reports usage, since junket would scale its size estimates by it
     // and then find nothing to compact.
     return fakeGatewaySse([
       { type: "text-delta", id: "answer_1", delta: turn.done },
@@ -1930,22 +1930,22 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
     TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-reopen-key",
-    FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1", FX_TEST_SKIP_ONBOARDING: "1",
-    FX_TEST_SKIP_WORKSPACE_TRUST: "1", FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0", FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_TEST_SKIP_WORKSPACE_TRUST: "1", JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const stderrPaths: string[] = [];
   let terminal: InstanceType<typeof TmuxSession> | undefined;
   async function launch(args: string) {
     const stderrPath = join(root, `terminal-${stderrPaths.length + 1}.stderr`);
     stderrPaths.push(stderrPath);
-    const launchEnv = scenario.tapes ? { ...env, FX_RECORD: tapePathOf(stderrPath) } : env;
+    const launchEnv = scenario.tapes ? { ...env, JUNKET_RECORD: tapePathOf(stderrPath) } : env;
     const command = `/usr/bin/env -i ${Object.entries(launchEnv).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)} ${args}`;
     terminal = await TmuxSession.create({
-      cmd: command, cwd: workspace, env: { HOME: home, FX_SOUND: "0" }, isolated: true,
+      cmd: command, cwd: workspace, env: { HOME: home, JUNKET_SOUND: "0" }, isolated: true,
       stderrPath, width: cols, height: 90, startupWaitMs: 0,
     });
     await terminal.waitForStableComposer(20_000);
@@ -2076,7 +2076,7 @@ describe.skipIf(!tmuxAvailable())("tui: saved calls reopened after a compaction"
       expect(rows[index]!.resumed).toEqual(turn.rows);
       for (const line of turn.full) expect(full).toContain(line);
     });
-    // No byte fx wrote, live with Ctrl+O or after resume, is a raw escape
+    // No byte junket wrote, live with Ctrl+O or after resume, is a raw escape
     // from the names.
     expect(tapes).toHaveLength(2);
     const written = tapes.flatMap((tape, run) => ["\x1b[31mboom", "\x1b]8;;https://evil.example"]

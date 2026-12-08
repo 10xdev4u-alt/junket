@@ -2,7 +2,7 @@
 # Model-check the project skill walk (src/core/skills/skill_runtime.zig
 # appendWorkspaceRoots) with TLC and require each config's expected verdict.
 #
-# skill-walk.cfg is the design and must pass. skill-walk-today.cfg is fx
+# skill-walk.cfg is the design and must pass. skill-walk-today.cfg is junket
 # before it, where HOME was the only stop, so a workspace outside HOME scanned
 # every folder up to `/` (NoSkillAboveBoundary). Each
 # skill-walk-mutation-*.cfg plants one defect, and the rule it names must
@@ -14,7 +14,7 @@
 #   skip-repository-root     the repository root itself is not scanned        RepositoryLoaded
 #   string-prefix            /tmp/home counts as above /tmp/home2             NoSkillAboveBoundary
 #
-# SkillWalkTrace.tla checks runs of the built fx binary against the model;
+# SkillWalkTrace.tla checks runs of the built junket binary against the model;
 # tests/tla/drivers/skills/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { waitForRootTurnCommitted } from "./saved-sessions";
 import {
   FAKE_GATEWAY_MODEL,
@@ -19,10 +19,10 @@ const TIMEOUT = 30_000;
 const TEST_TIMEOUT = 90_000;
 const THREE_RUNS_TEST_TIMEOUT = 150_000;
 
-const REQUIRE_LINE = 'require("fx") -- fx resume rule; turn it off with the rex_resume_rule setting';
+const REQUIRE_LINE = 'require("junket") -- junket resume rule; turn it off with the rex_resume_rule setting';
 const REQUIRE_TEXT = `${REQUIRE_LINE}\n`;
-const FX_LUA_FIRST_LINE = "-- Written by fx. fx owns this file and its Rex resume rule.";
-const NOTICE = "fx added its Rex resume rule";
+const JUNKET_LUA_FIRST_LINE = "-- Written by junket. junket owns this file and its Rex resume rule.";
+const NOTICE = "junket added its Rex resume rule";
 const TRACE_OUTCOME = "[rex_rule] outcome=";
 const ADDED_TRACE = "[rex_rule] outcome=added reason=rule added";
 const EXISTING_INIT = 'rex.set("resume.trust.claude.dir", "~/code")\nrex.bind("cmd+d", "pane.split", { direction = "right" })\n';
@@ -63,13 +63,13 @@ function fakeRexScript(dir: string): string {
     `echo "$*" >> ${calls}`,
     'case "$1" in',
     "  block)",
-    `    if [ -e ${reloaded} ] && grep -qF 'require("fx")' "$XDG_CONFIG_HOME/rex/init.lua" 2>/dev/null && [ -e "$XDG_CONFIG_HOME/rex/fx.lua" ]; then tail='"trusted":true,"rule":"fx"'; else tail='"untrusted_reason":"no_rule"'; fi`,
-    `    printf '{"records":[{"owner":{"pid":%s,"name":"fx"},"program":"fx","reported_at":"2026-11-27T12:00:00Z","command":["fx"],%s}]}' "$PPID" "$tail"`,
+    `    if [ -e ${reloaded} ] && grep -qF 'require("junket")' "$XDG_CONFIG_HOME/rex/init.lua" 2>/dev/null && [ -e "$XDG_CONFIG_HOME/rex/fx.lua" ]; then tail='"trusted":true,"rule":"junket"'; else tail='"untrusted_reason":"no_rule"'; fi`,
+    `    printf '{"records":[{"owner":{"pid":%s,"name":"junket"},"program":"junket","reported_at":"2026-11-27T12:00:00Z","command":["junket"],%s}]}' "$PPID" "$tail"`,
     "    exit 0",
     "    ;;",
     "  config)",
     '    case "$2" in',
-    `      check) if grep -q BROKEN "$3"; then exit 1; fi; if [ -e ${rejectMarker} ] && grep -qF 'require("fx")' "$3"; then exit 1; fi; exit 0 ;;`,
+    `      check) if grep -q BROKEN "$3"; then exit 1; fi; if [ -e ${rejectMarker} ] && grep -qF 'require("junket")' "$3"; then exit 1; fi; exit 0 ;;`,
     `      reload) : > ${reloaded}; exit 0 ;;`,
     "    esac",
     "    ;;",
@@ -92,10 +92,10 @@ function createFixtureRoot(label: string): FixtureRoot {
   const workspace = join(root, "workspace");
   const config = join(root, "config");
   const rexBin = join(root, "rexbin");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   mkdirSync(config, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   installFakeRex(rexBin);
   return {
     root,
@@ -124,7 +124,7 @@ function answerGateway(answers: ReadonlyArray<readonly [prompt: string, answer: 
 
 function launchFx(fixture: FixtureRoot, gateway: Gateway, files: RunFiles, rexBin: string): Promise<TmuxSession> {
   return TmuxSession.create({
-    cmd: JSON.stringify(FX_BIN),
+    cmd: JSON.stringify(JUNKET_BIN),
     cwd: fixture.workspace,
     isolated: true,
     stderrPath: files.stderr,
@@ -132,16 +132,16 @@ function launchFx(fixture: FixtureRoot, gateway: Gateway, files: RunFiles, rexBi
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       AI_GATEWAY_API_KEY: "synthetic-rex-resume-rule",
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_PERMISSION_MODE: "full-access",
-      FX_SOUND: "0",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_RECORD: files.tape,
-      FX_TRACE_LOG: files.trace,
-      FX_TRACE_SCOPES: "agent,core,gateway,stream,rex_rule",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_RECORD: files.tape,
+      JUNKET_TRACE_LOG: files.trace,
+      JUNKET_TRACE_SCOPES: "agent,core,gateway,stream,rex_rule",
       OSC7577_TOKEN: TOKEN,
       REX_BIN_DIR: rexBin,
       REX_BLOCK: "block-1",
@@ -192,11 +192,11 @@ function initPath(fixture: FixtureRoot): string {
 }
 
 function fxLuaPath(fixture: FixtureRoot): string {
-  return join(fixture.configRex, "fx.lua");
+  return join(fixture.configRex, "junket.lua");
 }
 
 function statePath(fixture: FixtureRoot): string {
-  return join(fixture.home, ".fx", "rex", "state.json");
+  return join(fixture.home, ".junket", "rex", "state.json");
 }
 
 function callsLog(dir: string): string {
@@ -238,7 +238,7 @@ test.skipIf(!tmuxAvailable())(
       expect(readFileSync(files.stderr, "utf8")).toBe("");
       expect(readFileSync(initPath(fixture), "utf8")).toBe(REQUIRE_TEXT);
       const fxLua = readFileSync(fxLuaPath(fixture), "utf8");
-      expect(fxLua.split("\n")[0]).toBe(FX_LUA_FIRST_LINE);
+      expect(fxLua.split("\n")[0]).toBe(JUNKET_LUA_FIRST_LINE);
       expect(fxLua).toContain("resume.trust.fx");
       expect(fxLua).toContain("rex.match.under(");
       expect(addedFolders(fixture)).toEqual([fixture.configRex]);
@@ -282,7 +282,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "an existing fx.lua comes back when Rex rejects the new one",
+  "an existing junket.lua comes back when Rex rejects the new one",
   async () => {
     const fixture = createFixtureRoot("restore-fx-lua");
     const gateway = answerGateway([[FIRST_PROMPT, FIRST_ANSWER]]);
@@ -290,7 +290,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       await addRuleOnFirstRun(fixture, gateway, runFiles(fixture, "first"));
       const installed = readFileSync(fxLuaPath(fixture), "utf8");
-      const olderFxLua = installed.replaceAll(FX_BIN, OLDER_FX_BIN);
+      const olderFxLua = installed.replaceAll(JUNKET_BIN, OLDER_FX_BIN);
       expect(olderFxLua).not.toBe(installed);
       writeFileSync(fxLuaPath(fixture), olderFxLua);
       writeFileSync(initPath(fixture), "-- mine\n");
@@ -392,7 +392,7 @@ test.skipIf(!tmuxAvailable())(
       expect(readFileSync(initPath(fixture), "utf8")).toBe(REQUIRE_TEXT);
       expect(existsSync(fxLuaPath(fixture))).toBe(true);
 
-      writeFileSync(join(fixture.home, ".fx", "settings.json"), JSON.stringify({ rex_resume_rule: false }));
+      writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({ rex_resume_rule: false }));
       session = await launchFx(fixture, gateway, second, fixture.rexBin);
       await sendPrompt(session, fixture.home, SECOND_PROMPT, SECOND_ANSWER, 1);
       await waitForTrace(second.trace, `${TRACE_OUTCOME}removed reason=rule removed`);
@@ -476,7 +476,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "writes the require line once when three fx run at once",
+  "writes the require line once when three junket run at once",
   async () => {
     const fixture = createFixtureRoot("three");
     const runs = ["alpha", "beta", "gamma"].map((name) => ({
@@ -528,11 +528,11 @@ test.skipIf(!tmuxAvailable())(
       await session.waitForText(NOTICE, TIMEOUT);
       await quit(session);
 
-      expect(filesUnder(fixture.configRex).map((path) => basename(path)).sort()).toEqual(["fx.lua", "init.lua"]);
+      expect(filesUnder(fixture.configRex).map((path) => basename(path)).sort()).toEqual(["junket.lua", "init.lua"]);
       expect(existsSync(statePath(fixture))).toBe(true);
       const searched = [
         ...filesUnder(fixture.configRex),
-        ...filesUnder(join(fixture.home, ".fx", "rex")),
+        ...filesUnder(join(fixture.home, ".junket", "rex")),
         files.trace,
         files.tape,
       ];

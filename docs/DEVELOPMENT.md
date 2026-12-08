@@ -13,7 +13,7 @@ Each command below earns its place by answering a narrow question in seconds or 
 | Command | Question it answers | Cost |
 | --- | --- | --- |
 | `mise exec zig@0.17.1 -- zig fmt --check src/` | Is every source file formatted the way CI requires (`.github/workflows/ci.yml:98-99`)? | Seconds |
-| `mise exec zig@0.17.1 -- zig build` | Does the pinned toolchain compile the tree into `./zig-out/bin/fx`, which is still the binary name (build.zig:88)? | About three minutes from a cold cache, and less when the cache is warm |
+| `mise exec zig@0.17.1 -- zig build` | Does the pinned toolchain compile the tree into `./zig-out/bin/junket` (build.zig:88)? | About three minutes from a cold cache, and less when the cache is warm |
 | `python3 -m scripts.check_cli_shape` | Do commands, flags, settings, and environment variables still follow the one shape the repository enforces (`.github/workflows/ci.yml:116-117`)? | Seconds |
 | `python3 -m unittest scripts.tests.test_commit_messages` | Does the commit message checker still refuse a subject with no type, a subject over 72 bytes, and any attribution footer? | Seconds |
 | `mise exec zig@0.17.1 -- zig build test --summary all -Dtest-filter="<name fragment>"` | Do the tests that cover the changed path pass (`.github/PULL_REQUEST_TEMPLATE.md:16`, build.zig:124)? | Minutes, because the test binary compiles the files the filter reaches |
@@ -24,7 +24,7 @@ For a focused test run, pass fragments of test names through `-Dtest-filter`, wh
 
 Run the boundary script that covers the module you touched, with `bash` and the script path, rather than the whole `scripts/check-*.sh` loop. CI runs that loop in the checks job and skips `scripts/check-provider-versions.sh` for a stated reason (`.github/workflows/ci.yml:104-114`), and the pull request template asks that the boundary scripts still pass (`.github/PULL_REQUEST_TEMPLATE.md:18`). The single script that owns your module answers the same question locally in seconds, while the loop repeats that work for every module you did not touch.
 
-After the narrow checks pass, run the built binary through the changed path (`.github/PULL_REQUEST_TEMPLATE.md:17`). Use `./zig-out/bin/fx` from this checkout, because a bare `fx` runs whichever copy appears first on the path and that copy does not contain your change. Confirm that the process did not abort, that stderr is clean, and that the behavior matches what the pull request will claim.
+After the narrow checks pass, run the built binary through the changed path (`.github/PULL_REQUEST_TEMPLATE.md:17`). Use `./zig-out/bin/junket` from this checkout, because a bare `junket` runs whichever copy appears first on the path and that copy does not contain your change. Confirm that the process did not abort, that stderr is clean, and that the behavior matches what the pull request will claim.
 
 ## What belongs in CI
 

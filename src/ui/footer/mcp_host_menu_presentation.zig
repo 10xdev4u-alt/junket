@@ -119,7 +119,7 @@ pub const Projection = struct {
     fn fileOf(p: Projection, r: menu.Row, buf: *[128]u8) []const u8 {
         return switch (r.status.source) {
             .workspace => p.project_file,
-            .profile, .acp => profile_paths.displayText("~/.fx/mcp.json"),
+            .profile, .acp => profile_paths.displayText("~/.junket/mcp.json"),
             .mod => std.mem.print(buf, "mod {s}", .{r.status.mod_name orelse "unknown"}) catch "mod",
         };
     }
@@ -580,7 +580,7 @@ const Confirm = struct {
         const asked = switch (c) {
             .remove => std.mem.print(&asked_buf, "Remove {s} from {s}?", .{ name, p.fileOf(r, &file_buf) }),
             .approve => std.mem.print(&asked_buf, "Approve {s} for this project? It {s}:", .{ name, if (r.status.transport == .stdio) "runs" else "connects to" }),
-            .reject => std.mem.print(&asked_buf, "Reject {s}? fx won't start it in this project.", .{name}),
+            .reject => std.mem.print(&asked_buf, "Reject {s}? junket won't start it in this project.", .{name}),
             .login, .logout => std.mem.print(&asked_buf, "{s} {s}?", .{ c.label(), name }),
         } catch "Are you sure?";
         out.question = try drawnText(alloc, asked);
@@ -726,7 +726,7 @@ fn question(arena: Allocator, p: Projection, r: menu.Row, c: menu.Choice) ![]con
             arena.print("Remove {s} and its login from {s}?", .{ name, p.fileOf(r, &file_buf) })
         else
             arena.print("Remove {s} from {s}?", .{ name, p.fileOf(r, &file_buf) }),
-        else => arena.print("Reject {s}? fx won't start it in this project.", .{name}),
+        else => arena.print("Reject {s}? junket won't start it in this project.", .{name}),
     };
 }
 
@@ -1040,7 +1040,7 @@ test "a server's screen: facts, choices with their commands, then tools" {
         \\github
         \\
         \\  http      https://api.githubcopilot.com/mcp/
-        \\  file      ~/.fx/mcp.json
+        \\  file      ~/.junket/mcp.json
         \\  status    ready
         \\  protocol  2025-11-25
         \\
@@ -1080,7 +1080,7 @@ test "a tool filter on a server's screen keeps the panel's height" {
     }
 }
 
-test "a server's screen says what fx left out of its tool list, between its status and its protocol" {
+test "a server's screen says what junket left out of its tool list, between its status and its protocol" {
     var gh = testStatus("github", .ready);
     gh.tools = 2;
     gh.version = "2025-11-25";
@@ -1098,7 +1098,7 @@ test "a server's screen says what fx left out of its tool list, between its stat
         \\github
         \\
         \\  http      https://h/mcp
-        \\  file      ~/.fx/mcp.json
+        \\  file      ~/.junket/mcp.json
         \\  status    ready
         \\  left out  1 tool: a field is written twice
         \\  protocol  2025-11-25
@@ -1428,7 +1428,7 @@ test "Remove asks on its own row, at the same size" {
     // the server screen's.
     const text = try render(p, 88);
     defer testing.allocator.free(text);
-    try testing.expect(std.mem.find(u8, text, "  Remove github and its login from ~/.fx/mcp.json?   yes  no\n") != null);
+    try testing.expect(std.mem.find(u8, text, "  Remove github and its login from ~/.junket/mcp.json?   yes  no\n") != null);
     try testing.expect(std.mem.find(u8, text, "  Log out       /mcp logout github\n") != null);
     try testing.expectEqualStrings("↑↓ navigate     enter run     esc back", hintVariants(p)[0]);
     var asked = try composeRow(testing.allocator, p, 7, 88, try menuRowCount(testing.allocator, p, 88, 40));
@@ -1626,7 +1626,7 @@ test "a login under way says so until its address comes" {
         \\linear
         \\
         \\  http      https://mcp.linear.app/mcp
-        \\  file      ~/.fx/mcp.json
+        \\  file      ~/.junket/mcp.json
         \\  status    • needs login
         \\
         \\  Log in        /mcp login linear
@@ -1791,7 +1791,7 @@ test "a loading server's screen blinks the marker on its status and on Loading t
         \\slow
         \\
         \\  http      https://h/mcp
-        \\  file      ~/.fx/mcp.json
+        \\  file      ~/.junket/mcp.json
         \\  status    • connecting
         \\
         \\  Remove        /mcp remove slow
@@ -1887,7 +1887,7 @@ test "a server that needs a login says so, once" {
         \\linear
         \\
         \\  http      https://mcp.linear.app/mcp
-        \\  file      ~/.fx/mcp.json
+        \\  file      ~/.junket/mcp.json
         \\  status    needs login
         \\
         \\  Log in        /mcp login linear

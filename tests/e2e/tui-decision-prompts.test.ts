@@ -12,7 +12,7 @@ import {
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { endPending, untilStopped } from "./fixtures/held-replies";
 import {
   findFooterBlocks,
@@ -43,12 +43,12 @@ const TIMEOUT = 30_000;
 const OUTER_MODEL = "openai/gpt-5";
 const APPROVAL_PROMPT = "Would you like to run the following command?";
 const DEFAULT_COMMAND_APPROVAL_REASON =
-  "Reason: fx needs your approval before running this shell command.";
+  "Reason: junket needs your approval before running this shell command.";
 const COMMAND_ALWAYS_CHOICE = "Yes, and don't ask again for this exact command";
 const COMMAND_YES_CHOICE = "Yes";
 const COMMAND_NO_CHOICE = "No";
-const COMMAND_YES_AMENDMENT = "Yes, and tell fx what to do next";
-const COMMAND_NO_AMENDMENT = "No, and tell fx what to do differently";
+const COMMAND_YES_AMENDMENT = "Yes, and tell junket what to do next";
+const COMMAND_NO_AMENDMENT = "No, and tell junket what to do differently";
 const QUESTION_PROMPT = "Choose next step?";
 const FORBIDDEN_TYPING = "typing a reply";
 const FORBIDDEN_TYPING_SUFFIX = "ping a reply";
@@ -59,11 +59,11 @@ const ARGUMENT_RECOVERY_CALL_ID = "argument_recovery_question_1";
 const ARGUMENT_RECOVERY_TOOL_NAME = "ask_user_question";
 const VALID_QUESTION_PREAMBLE = "I need one detail before continuing.";
 const MALFORMED_ARGUMENTS = "{]";
-const MALFORMED_LABEL_SENTINEL = "FX_MALFORMED_LABEL_SENTINEL";
+const MALFORMED_LABEL_SENTINEL = "JUNKET_MALFORMED_LABEL_SENTINEL";
 const MALFORMED_STREAMED_ARGUMENTS =
   `{"path":"${MALFORMED_LABEL_SENTINEL}",`;
 const LONG_QUESTION =
-  "When you ask fx to ask a question interactively, the question text must remain fully visible even when it wraps.";
+  "When you ask junket to ask a question interactively, the question text must remain fully visible even when it wraps.";
 const LONG_QUESTION_ANSWER =
   "Run the complete verification suite before pushing this branch";
 const LONG_QUESTION_DESCRIPTION =
@@ -362,7 +362,7 @@ const MARKDOWN_QUESTION = [
   "- `offline`: ten minutes of downtime",
   "",
   "```sh",
-  "fx migrate --mode online",
+  "junket migrate --mode online",
   "```",
   "",
   "Which one do you want?",
@@ -382,7 +382,7 @@ function outerMarkdownQuestionCall(question = MARKDOWN_QUESTION) {
                 label: "Online",
                 description: "No downtime.\nWrites are **slow** for `two` hours.",
               },
-              { label: "Offline", description: "Ten minutes of downtime.\n- run `fx migrate`" },
+              { label: "Offline", description: "Ten minutes of downtime.\n- run `junket migrate`" },
             ],
           },
         ],
@@ -401,7 +401,7 @@ function expectMarkdownQuestionRows(rows: string[], first: number, indent: strin
     "",
   ]);
   expect(rows[first + 5]).toMatch(new RegExp(`^${indent}─ sh ─+$`));
-  expect(rows[first + 6]).toBe(`${indent}fx migrate --mode online`);
+  expect(rows[first + 6]).toBe(`${indent}junket migrate --mode online`);
   expect(rows[first + 7]).toMatch(new RegExp(`^${indent}─+$`));
   expect(rows.slice(first + 8, first + 10)).toEqual([
     "",
@@ -548,8 +548,8 @@ function outerText(text: string) {
   ]);
 }
 
-/// A herdr socket that answers every request and keeps the pane states fx
-/// reports, with the environment that points fx at it.
+/// A herdr socket that answers every request and keeps the pane states junket
+/// reports, with the environment that points junket at it.
 async function startFakeHerdr() {
   const socketRoot = createIsolatedRoot();
   const socketPath = join(socketRoot.root, "herdr.sock");
@@ -565,8 +565,8 @@ async function startFakeHerdr() {
       if (newline < 0) return;
       const request = JSON.parse(input.slice(0, newline));
       if (request.method === "pane.report_agent") {
-        expect(request.params.source).toBe("custom:fx");
-        expect(request.params.agent).toBe("fx");
+        expect(request.params.source).toBe("custom:junket");
+        expect(request.params.agent).toBe("junket");
         expect(request.params.pane_id).toBe("w1:p1");
         reports.push(request.params.state);
       }
@@ -579,7 +579,7 @@ async function startFakeHerdr() {
   });
   return {
     reports,
-    env: { FX_HERDR: "1", HERDR_SOCKET_PATH: socketPath, HERDR_PANE_ID: "w1:p1" },
+    env: { JUNKET_HERDR: "1", HERDR_SOCKET_PATH: socketPath, HERDR_PANE_ID: "w1:p1" },
     waitForReports: async (expected: string[]) => {
       const deadline = Date.now() + 5_000;
       while (reports.length < expected.length && Date.now() < deadline) await sleep(25);
@@ -664,10 +664,10 @@ function createIsolatedRoot(
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-decision-e2e-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ permission_mode: permissionMode, permission, ...settings }),
   );
   roots.push(root);
@@ -688,9 +688,9 @@ function fakeGatewayEnv(
   return {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-e2e-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: OUTER_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: OUTER_MODEL,
     NO_COLOR: "1",
     ...extra,
   };
@@ -713,11 +713,11 @@ async function launchScenario(
   writeFileSync(stderrPath, "");
 
   session = await TmuxSession.create({
-    cmd: `env -u VERCEL_OIDC_TOKEN ${shellQuote(FX_BIN)} 2>${stderrPath}`,
+    cmd: `env -u VERCEL_OIDC_TOKEN ${shellQuote(JUNKET_BIN)} 2>${stderrPath}`,
     cwd: root.workspace,
     env: definedStringEnv(fakeGatewayEnv(root, gateway, {
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: traceScopes,
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: traceScopes,
       ...env,
     })),
     width: 120,
@@ -741,7 +741,7 @@ function readFilesRecursively(path: string): string {
   return output;
 }
 
-/** Every OSC 0 title fx wrote, in order. */
+/** Every OSC 0 title junket wrote, in order. */
 function oscTitles(output: string): string[] {
   return [...output.matchAll(/\x1b\]0;([^\x1b]*)\x1b\\/g)].map((match) => match[1]!);
 }
@@ -754,7 +754,7 @@ function oscTitles(output: string): string[] {
 function expectPlainTitles(titles: string[], sessionTitle: string) {
   expect(titles).toContain(sessionTitle);
   const live = titles.slice(0, -1);
-  expect(live.filter((title) => title !== sessionTitle && !title.startsWith("fx v"))).toEqual([]);
+  expect(live.filter((title) => title !== sessionTitle && !title.startsWith("junket v"))).toEqual([]);
   expect(titles.at(-1)).toBe("");
 }
 
@@ -900,13 +900,13 @@ async function answerQuestions(activeSession: TmuxSession, count: number) {
   }
 }
 
-// Quits fx and starts it again on the same profile with `--resume last`.
+// Quits junket and starts it again on the same profile with `--resume last`.
 async function resumeLastSession(ctx: Awaited<ReturnType<typeof launchScenario>>) {
   await ctx.session.sendText("/quit");
   expect(await ctx.session.waitForSessionEnd(TIMEOUT)).toBe(true);
   await ctx.session.kill();
   return TmuxSession.create({
-    cmd: `env -u VERCEL_OIDC_TOKEN ${shellQuote(FX_BIN)} --resume last 2>${ctx.stderrPath}`,
+    cmd: `env -u VERCEL_OIDC_TOKEN ${shellQuote(JUNKET_BIN)} --resume last 2>${ctx.stderrPath}`,
     cwd: ctx.root.workspace,
     env: definedStringEnv(fakeGatewayEnv(ctx.root, ctx.gateway)),
     width: 120,
@@ -1003,7 +1003,7 @@ async function reviewRequestAfterAnswer(
   const reviews = ctx.gateway.classifierRequests.filter((request) => request.body.includes(ANSWER_REVIEWED_COMMAND));
   expect(reviews).toHaveLength(1);
   // The model gets the answer as the result of the call it made, by that
-  // call's name, as it did before fx marked the answer for the review.
+  // call's name, as it did before junket marked the answer for the review.
   const sent = (JSON.parse(ctx.gateway.requests[1]!.body) as { prompt: Array<{ content: unknown }> }).prompt
     .flatMap((message) => Array.isArray(message.content) ? message.content as Array<Record<string, unknown>> : [])
     .filter((part) => part.type === "tool-result" && part.toolCallId === questionCall.id);
@@ -1161,7 +1161,7 @@ async function runStoredAnswersScenario(
   command: string,
   classifier: ClassifierDecision,
   traceScopes = "input",
-  /// The review gives no decision, so fx asks the person at the terminal;
+  /// The review gives no decision, so junket asks the person at the terminal;
   /// answer "3. No".
   rejectUnavailableReview = false,
 ) {
@@ -1186,7 +1186,7 @@ async function runStoredAnswersScenario(
   return ctx;
 }
 
-/// Waits for the prompt fx shows a person when a safety review gives no
+/// Waits for the prompt junket shows a person when a safety review gives no
 /// decision, with `reason` on its reason line, and answers "3. No". A narrow
 /// pane cuts the end of that line.
 async function rejectUnavailableReviewPrompt(session: TmuxSession, reason = "Safety review unavailable: ") {
@@ -1666,7 +1666,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       await ctx.session.sendText("/quit");
       expect(await ctx.session.waitForSessionEnd(TIMEOUT)).toBe(true);
       const trace = readTrace(ctx.tracePath);
-      const sessions = readFilesRecursively(join(ctx.root.home, ".fx", "sessions"));
+      const sessions = readFilesRecursively(join(ctx.root.home, ".junket", "sessions"));
       expect(readFileSync(ctx.stderrPath, "utf8")).toBe("");
       expect(trace).not.toContain(MALFORMED_ARGUMENTS);
       expect(sessions).not.toContain(MALFORMED_ARGUMENTS);
@@ -1738,7 +1738,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       await ctx.session.sendText("/quit");
       expect(await ctx.session.waitForSessionEnd(TIMEOUT)).toBe(true);
       const trace = readTrace(ctx.tracePath);
-      const sessions = readFilesRecursively(join(ctx.root.home, ".fx", "sessions"));
+      const sessions = readFilesRecursively(join(ctx.root.home, ".junket", "sessions"));
       expect(readFileSync(ctx.stderrPath, "utf8")).toBe("");
       expect(trace).not.toContain(MALFORMED_STREAMED_ARGUMENTS);
       expect(trace).not.toContain(MALFORMED_LABEL_SENTINEL);
@@ -1769,11 +1769,11 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         "",
         `The final pre-question paragraph has **bold text**, \`inline code\`, and ${preEnd}.`,
       ].join("\n");
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-question-pacer-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "question.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "question.fxtape");
       const ctx = await launchScenario(
         [
           sse([
@@ -1812,7 +1812,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
           outerText(postAnswer),
         ],
         "input",
-        { FX_RECORD: tapePath },
+        { JUNKET_RECORD: tapePath },
       );
 
       await ctx.session.sendText("Run the question pacing fixture.");
@@ -1888,13 +1888,13 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "generic approval stays inline through resize and denial",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-inline-generic-approval-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await openApprovalPrompt("generic approval denied", {
-        FX_RECORD: tapePath,
+        JUNKET_RECORD: tapePath,
       });
       let pane = await ctx.session.waitForText(APPROVAL_PROMPT, TIMEOUT);
       expect(pane).toContain("touch generic-preview-accepted.txt");
@@ -1937,13 +1937,13 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "approval reports program status until the turn is done and clears it on exit",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-program-status-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await openApprovalPrompt("program status approval", {
-        FX_RECORD: tapePath,
+        JUNKET_RECORD: tapePath,
       });
       await ctx.session.sendLiteralText("1");
       await ctx.session.waitForText("program status approval handled", TIMEOUT);
@@ -1956,11 +1956,11 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       const reports = [...stdout.matchAll(/\x1b\]7501;([^\x1b]*)\x1b\\/g)]
         .map((match) => match[1]!);
       expect(reports.map((report) => report.replace(/:msg=.*$/, ""))).toEqual([
-        "state=idle:app=fx",
-        "state=working:app=fx",
-        "state=blocked:kind=permission:app=fx",
-        "state=working:app=fx",
-        "state=done:app=fx",
+        "state=idle:app=junket",
+        "state=working:app=junket",
+        "state=blocked:kind=permission:app=junket",
+        "state=working:app=junket",
+        "state=done:app=junket",
         "state=clear",
       ]);
       const encodedMessage = reports[2]!.split(":msg=")[1] ?? "";
@@ -1982,20 +1982,20 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "long command approval renders the complete command before a decision",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-long-command-approval-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
-      const traceEnv = process.env.FX_TRACE_LOG
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const traceEnv = process.env.JUNKET_TRACE_LOG
         ? {
-            FX_TRACE_LOG: process.env.FX_TRACE_LOG,
-            FX_TRACE_SCOPES: process.env.FX_TRACE_SCOPES ?? "input,permission",
+            JUNKET_TRACE_LOG: process.env.JUNKET_TRACE_LOG,
+            JUNKET_TRACE_SCOPES: process.env.JUNKET_TRACE_SCOPES ?? "input,permission",
           }
         : {};
       const ctx = await launchScenario([outerLongCommandCall()], "input", {
-        FX_RECORD: tapePath,
-        FX_RECORD_INPUT: "1",
+        JUNKET_RECORD: tapePath,
+        JUNKET_RECORD_INPUT: "1",
         ...traceEnv,
       });
 
@@ -2023,17 +2023,17 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "long command approval keeps fragmented mouse scrolling inside the review",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-fragmented-command-approval-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await launchScenario(
         [outerScrollableLongCommandCall(), outerText("long command fragmented approval complete")],
         "input,permission",
         {
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
       );
       const fragmentedWheel = [
@@ -2098,15 +2098,15 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "wrapped command approval stays inline when its complete footer fits",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-inline-command-approval-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await launchScenario([
         outerFittingCommandCall(),
         outerText("fitting command approval denied handled"),
-      ], "input", { FX_RECORD: tapePath, FX_RECORD_INPUT: "1" });
+      ], "input", { JUNKET_RECORD: tapePath, JUNKET_RECORD_INPUT: "1" });
 
       await ctx.session.resizeWindow(72, 40);
       await ctx.session.sendText("Request the fitting command approval fixture.");
@@ -2142,15 +2142,15 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "vertically overflowing command approval exits review on Escape and recovers",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-overflow-command-approval-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await launchScenario([
         outerFittingCommandCall(),
         outerText("overflow command approval Escape recovered"),
-      ], "input", { FX_RECORD: tapePath });
+      ], "input", { JUNKET_RECORD: tapePath });
 
       await ctx.session.resizeWindow(40, 13);
       await ctx.session.sendText("Request the overflowing command approval fixture.");
@@ -2180,13 +2180,13 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   test(
     "command approval switches between inline and review on resize",
     async () => {
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-command-approval-resize-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await launchScenario([outerFittingCommandCall()], "input", {
-        FX_RECORD: tapePath,
+        JUNKET_RECORD: tapePath,
       });
 
       await ctx.session.resizeWindow(72, 20);
@@ -2220,11 +2220,11 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         (_, index) => `APPROVAL_SCROLLBACK_MARKER_${String(index + 1).padStart(2, "0")}`,
       );
       const finalMarker = "generic approval accepted handled";
-      const tapeRoot = process.env.FX_RECORD
+      const tapeRoot = process.env.JUNKET_RECORD
         ? null
         : mkdtempSync(join(tmpdir(), "fx-accepted-generic-approval-"));
       if (tapeRoot) roots.push(tapeRoot);
-      const tapePath = process.env.FX_RECORD ?? join(tapeRoot!, "approval.fxtape");
+      const tapePath = process.env.JUNKET_RECORD ?? join(tapeRoot!, "approval.fxtape");
       const ctx = await launchScenario(
         [
           outerText(markers.join("\n")),
@@ -2233,8 +2233,8 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         ],
         "input,permission,scroll,frame_diff,frame_commit",
         {
-          FX_RECORD: tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_RECORD: tapePath,
+          JUNKET_RECORD_INPUT: "1",
         },
         "ask",
         () => "clear",
@@ -3014,9 +3014,9 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         await first.requested;
         await herdr.waitForReports(["idle", "working"]);
 
-        // fx 2 answers at once while fx 1's turn is still out.
+        // junket 2 answers at once while junket 1's turn is still out.
         await ctx.session.sendText("/launch");
-        await ctx.session.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+        await ctx.session.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
         await ctx.session.waitForComposer(TIMEOUT);
         await ctx.session.sendText("Answer right away.");
         await ctx.session.waitForText("HERDR_SECOND_DONE", TIMEOUT);
@@ -3024,7 +3024,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         await sleep(500);
         expect(herdr.reports).toEqual(["idle", "working"]);
 
-        // The pane goes idle only once fx 1 is done too.
+        // The pane goes idle only once junket 1 is done too.
         first.release();
         await herdr.waitForReports(["idle", "working", "idle"]);
         await assertProcessAliveAndClean(ctx);
@@ -3672,7 +3672,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         .find((line) => line.startsWith("  fully visible even when it wraps."));
       const questionLead = pane
         .split("\n")
-        .find((line) => line.includes("When you ask fx to ask a question"));
+        .find((line) => line.includes("When you ask junket to ask a question"));
       // "Run the complete verification" fills the label column, so its last
       // word stays on the first row.
       const labelContinuation = pane
@@ -3691,10 +3691,10 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         .split("\n")
         .find((line) => line.includes("Keep the entire explanation"));
       expect(questionContinuation?.indexOf("fully visible even when it wraps.")).toBe(
-        questionLead?.indexOf("When you ask fx to ask a question"),
+        questionLead?.indexOf("When you ask junket to ask a question"),
       );
       expect(questionLead?.trimEnd()).toBe(
-        "  When you ask fx to ask a question interactively, the question text must remain",
+        "  When you ask junket to ask a question interactively, the question text must remain",
       );
       expect(labelLead).toContain("Run the complete verification");
       expect(labelContinuation?.indexOf("suite before pushing this")).toBe(
@@ -3718,7 +3718,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       // in the transcript instead of trailing off with an ellipsis.
       const resolvedRows = stripAnsi(await ctx.session.captureFullScrollbackEscapes()).split("\n");
       const resolvedQuestionRow = resolvedRows.find((line) =>
-        line.includes("1) When you ask fx to ask a question"),
+        line.includes("1) When you ask junket to ask a question"),
       );
       expect(resolvedQuestionRow).toBeDefined();
       expect(resolvedQuestionRow).not.toContain("…");
@@ -3819,7 +3819,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       const column = rows[option]!.indexOf("No downtime.");
       expect(rows[option + 1]).toBe(`${" ".repeat(column)}Writes are slow for two hours.`);
       expect(rows[option + 2]).toMatch(/^    2\) Offline\s+Ten minutes of downtime\.$/);
-      expect(rows[option + 3]).toBe(`${" ".repeat(column)}• run fx migrate`);
+      expect(rows[option + 3]).toBe(`${" ".repeat(column)}• run junket migrate`);
       expect(rows[option + 4]).toBe("    3) Other");
       const panel = rows.slice(first, option + 5).join("\n");
       for (const syntax of ["**", "`", "- "]) expect(panel).not.toContain(syntax);
@@ -3902,7 +3902,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       const id = onlySessionId(ctx.root.home);
       await ctx.session.kill();
       session = await TmuxSession.create({
-        cmd: `env -u VERCEL_OIDC_TOKEN ${shellQuote(FX_BIN)} --resume ${id} 2>${ctx.stderrPath}`,
+        cmd: `env -u VERCEL_OIDC_TOKEN ${shellQuote(JUNKET_BIN)} --resume ${id} 2>${ctx.stderrPath}`,
         cwd: ctx.root.workspace,
         env: definedStringEnv(fakeGatewayEnv(ctx.root, ctx.gateway)),
         width: 52,
@@ -4407,7 +4407,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   );
 
   test(
-    "a herdr socket that never answers leaves fx running",
+    "a herdr socket that never answers leaves junket running",
     async () => {
       const socketRoot = createIsolatedRoot();
       const socketPath = join(socketRoot.root, "herdr.sock");
@@ -4427,7 +4427,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         const ctx = await launchScenario(
           [outerText("silent herdr handled")],
           "input",
-          { FX_HERDR: "1", HERDR_SOCKET_PATH: socketPath, HERDR_PANE_ID: "w1:p1" },
+          { JUNKET_HERDR: "1", HERDR_SOCKET_PATH: socketPath, HERDR_PANE_ID: "w1:p1" },
         );
         await ctx.session.sendText("Answer while herdr stays silent.");
         await ctx.session.waitForText("silent herdr handled", TIMEOUT);
@@ -4518,12 +4518,12 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         outerToolCalls([TOOLBOX_QUESTION_CALL]),
       ], {
         live: [`┃ ${ORDER_PROMPT}`, "● Read first.txt", CANCELLED_NOTICE],
-        resumed: [`┃ ${ORDER_PROMPT}`, "● Read first.txt", `${CANCELLED_NOTICE} · What can fx do differently?`],
+        resumed: [`┃ ${ORDER_PROMPT}`, "● Read first.txt", `${CANCELLED_NOTICE} · What can junket do differently?`],
       }, TOOLBOX_QUESTION_SETTINGS);
       // The full transcript ends the turn with its notice, as a direct
       // question's does, not with a row for the question's call.
       const full = await fullTranscriptRows(session!, CANCELLED_NOTICE);
-      expect(full.at(-2)).toBe(`${CANCELLED_NOTICE} · What can fx do differently?`);
+      expect(full.at(-2)).toBe(`${CANCELLED_NOTICE} · What can junket do differently?`);
     },
     TIMEOUT * 2,
   );
@@ -4594,7 +4594,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
     "the auto-mode review cuts twenty long questions at the same items as their answers",
     async () => {
       // Twenty questions of about 60 bytes, each answered with its first option.
-      const longQuestion = (index: number) => `${batchQuestionText(index)} Which setting should fx keep for this step?`;
+      const longQuestion = (index: number) => `${batchQuestionText(index)} Which setting should junket keep for this step?`;
       const questions = batchQuestions(FULL_QUESTION_BATCH).map((entry, index) => ({ ...entry, question: longQuestion(index) }));
       const body = await reviewRequestAfterAnswer(
         { id: QUESTION_CALL.id, name: QUESTION_CALL.name, input: { questions } },
@@ -4694,7 +4694,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
   );
 
   test(
-    "auto-mode stored answers: a reviewer that keeps calling the read tool after it is withdrawn is held, and fx keeps running",
+    "auto-mode stored answers: a reviewer that keeps calling the read tool after it is withdrawn is held, and junket keeps running",
     async () => {
       const stillRunning = "Still running after the held action.";
       const ctx = await launchScenario(
@@ -4854,7 +4854,7 @@ describe("terminal status signals on a direct PTY", () => {
       const ptyDir = join(root.root, "pty");
       mkdirSync(ptyDir, { recursive: true });
       const pty = await PtySession.launch({
-        bin: FX_BIN,
+        bin: JUNKET_BIN,
         cwd: root.workspace,
         dir: ptyDir,
         cols: 120,
@@ -4864,13 +4864,13 @@ describe("terminal status signals on a direct PTY", () => {
           TERM: "xterm-ghostty",
           TERM_PROGRAM: "ghostty",
           TERM_PROGRAM_VERSION: "1.3.1",
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
           ...fakeGatewayEnv(root, gateway),
         }),
       });
       try {
         expect(
-          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=idle:app=fx\x1b\\"), TIMEOUT),
+          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=idle:app=junket\x1b\\"), TIMEOUT),
         ).toBe(true);
         pty.write("Run the direct PTY signal check.\r");
         expect(
@@ -4878,7 +4878,7 @@ describe("terminal status signals on a direct PTY", () => {
         ).toBe(true);
         pty.write("1");
         expect(
-          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=done:app=fx\x1b\\"), TIMEOUT),
+          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=done:app=junket\x1b\\"), TIMEOUT),
         ).toBe(true);
         pty.write("/quit\r");
         expect(await pty.waitForExit(TIMEOUT)).toEqual({ code: 0, signal: null });
@@ -4886,7 +4886,7 @@ describe("terminal status signals on a direct PTY", () => {
 
         const out = pty.output();
         const titles = oscTitles(out);
-        expect(titles[0]).toContain("fx v");
+        expect(titles[0]).toContain("junket v");
         expectPlainTitles(titles, "Run the direct PTY signal check.");
         expect(out).not.toContain("\x07");
 
@@ -4912,7 +4912,7 @@ describe("terminal status signals on a direct PTY", () => {
       const ptyDir = join(root.root, "pty");
       mkdirSync(ptyDir, { recursive: true });
       const pty = await PtySession.launch({
-        bin: FX_BIN,
+        bin: JUNKET_BIN,
         cwd: root.workspace,
         dir: ptyDir,
         cols: 120,
@@ -4922,17 +4922,17 @@ describe("terminal status signals on a direct PTY", () => {
           TERM: "xterm-256color",
           TERM_PROGRAM: "iTerm.app",
           TERM_PROGRAM_VERSION: "3.5.0",
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
           ...fakeGatewayEnv(root, gateway),
         }),
       });
       try {
         expect(
-          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=idle:app=fx\x1b\\"), TIMEOUT),
+          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=idle:app=junket\x1b\\"), TIMEOUT),
         ).toBe(true);
         pty.write("Finish one turn cleanly.\r");
         expect(
-          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=done:app=fx\x1b\\"), TIMEOUT),
+          await pty.waitForOutput((out) => out.includes("\x1b]7501;state=done:app=junket\x1b\\"), TIMEOUT),
         ).toBe(true);
         pty.write("/quit\r");
         expect(await pty.waitForExit(TIMEOUT)).toEqual({ code: 0, signal: null });
@@ -5026,7 +5026,7 @@ describe("terminal status signals on a direct PTY", () => {
         const ptyDir = join(root.root, "pty");
         mkdirSync(ptyDir, { recursive: true });
         const pty = await PtySession.launch({
-          bin: FX_BIN,
+          bin: JUNKET_BIN,
           cwd: root.workspace,
           dir: ptyDir,
           cols: 120,
@@ -5034,17 +5034,17 @@ describe("terminal status signals on a direct PTY", () => {
           env: definedStringEnv({
             PATH: process.env.PATH ?? "/usr/bin:/bin",
             ...tc.env,
-            FX_SOUND: "0",
+            JUNKET_SOUND: "0",
             ...fakeGatewayEnv(root, gateway),
           }),
         });
         try {
           expect(
-            await pty.waitForOutput((out) => out.includes("\x1b]7501;state=idle:app=fx\x1b\\"), TIMEOUT),
+            await pty.waitForOutput((out) => out.includes("\x1b]7501;state=idle:app=junket\x1b\\"), TIMEOUT),
           ).toBe(true);
           pty.write(`Finish ${tc.name} turn.\r`);
           expect(
-            await pty.waitForOutput((out) => out.includes("\x1b]7501;state=done:app=fx\x1b\\"), TIMEOUT),
+            await pty.waitForOutput((out) => out.includes("\x1b]7501;state=done:app=junket\x1b\\"), TIMEOUT),
           ).toBe(true);
           pty.write("/quit\r");
           expect(await pty.waitForExit(TIMEOUT)).toEqual({ code: 0, signal: null });

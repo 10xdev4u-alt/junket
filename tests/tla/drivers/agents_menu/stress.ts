@@ -1,4 +1,4 @@
-// Stress: the agent list far past the 10 rows it shows. Starts the built fx
+// Stress: the agent list far past the 10 rows it shows. Starts the built junket
 // with `--instances` instances, opens the list, and sends `--moves` seeded
 // Up and Down presses in bursts, never Up on the first row, which would close
 // the list. After each burst exactly one row is drawn highlighted, it is the
@@ -7,7 +7,7 @@
 // its last `agent_switched` shows that agent: every move shows the agent it
 // lands on. Enter then keeps it without another switch, and from the list
 // opened on it, Up back to the first row and one more Up close the list on
-// fx 1.
+// junket 1.
 //
 // Usage:
 //   bun tests/tla/drivers/agents_menu/stress.ts [--instances 100] [--moves 1000] [--seed 1]
@@ -38,7 +38,7 @@ const started = performance.now();
 try {
   home = evals.createIsolatedTestHome();
   workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-agents-menu-stress-")));
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   const trace = join(home, "fx-trace.log");
   const events = (name: string) => (existsSync(trace) ? readFileSync(trace, "utf8").split("\n").filter((line) => line.includes(`event=${name} `)) : []);
   const switches = () => events("agent_switched");
@@ -50,19 +50,19 @@ try {
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-agents-menu-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_SOUND: "0",
-      FX_TRACE_LOG: trace,
-      FX_TEST_INSTANCES: String(instances),
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_SOUND: "0",
+      JUNKET_TRACE_LOG: trace,
+      JUNKET_TEST_INSTANCES: String(instances),
     },
     width: 120,
     height: 40,
   });
   await session.waitForComposer(60_000);
-  await session.waitForPane((pane: string) => pane.includes(`fx 1/${instances}`), 60_000);
-  console.log(`fx with ${instances} instances up in ${Math.round(performance.now() - started)} ms`);
+  await session.waitForPane((pane: string) => pane.includes(`junket 1/${instances}`), 60_000);
+  console.log(`junket with ${instances} instances up in ${Math.round(performance.now() - started)} ms`);
   await session.sendKeys("C-x");
   await session.waitForText(LIST_HINT, 15_000);
   let expected = 0;
@@ -81,7 +81,7 @@ try {
     }
     sent += count;
     bursts += 1;
-    const want = `fx ${expected + 1}`;
+    const want = `junket ${expected + 1}`;
     const deadline = Date.now() + 10_000;
     for (;;) {
       const rows = listRows(await session.capturePaneEscapes());
@@ -108,23 +108,23 @@ try {
   const switched = switches().length;
   console.log(`${sent} moves in ${bursts} bursts in ${Math.round(moveMs)} ms (${(moveMs / sent).toFixed(1)} ms a move): the highlight was on the expected row and its agent was shown every time, in a window of ${widest} rows, with ${switched} switches`);
   await session.sendKeys("Enter");
-  const target = `fx ${expected + 1}/${instances}`;
+  const target = `junket ${expected + 1}/${instances}`;
   await session.waitForPane((pane: string) => !pane.includes(LIST_HINT) && pane.includes(target), 15_000);
   if (switches().length !== switched) throw new Error(`Enter switched ${switches().length - switched} times, but the preview already showed ${target}`);
   console.log(`Enter kept ${target} with no switch, in ${Math.round(performance.now() - started)} ms`);
-  // Back up to the first row, and one more Up closes the list on fx 1.
+  // Back up to the first row, and one more Up closes the list on junket 1.
   await session.sendKeys("C-x");
   await session.waitForText(LIST_HINT, 15_000);
   for (let row = expected; row > 0; row -= 1) await session.sendKeys("Up");
   await session.waitForPane((pane: string) => pane.includes(LIST_HINT) && listRows(pane).length > 0, 15_000);
   const top = Date.now() + 15_000;
-  while (listRows(await session.capturePaneEscapes()).find((row) => row.selected)?.name !== "fx 1") {
-    if (Date.now() > top) throw new Error(`Up ${expected} times never reached fx 1`);
+  while (listRows(await session.capturePaneEscapes()).find((row) => row.selected)?.name !== "junket 1") {
+    if (Date.now() > top) throw new Error(`Up ${expected} times never reached junket 1`);
     await Bun.sleep(15);
   }
   await session.sendKeys("Up");
-  await session.waitForPane((pane: string) => !pane.includes(LIST_HINT) && pane.includes(`fx 1/${instances}`), 15_000);
-  console.log(`Up from the first row closed the list on fx 1/${instances}`);
+  await session.waitForPane((pane: string) => !pane.includes(LIST_HINT) && pane.includes(`junket 1/${instances}`), 15_000);
+  console.log(`Up from the first row closed the list on junket 1/${instances}`);
 } catch (error) {
   console.error(`FAIL ${(error as Error).message}`);
   process.exitCode = 1;

@@ -34,7 +34,7 @@ const repo_key_bytes: usize = 16;
 
 const Allocator = std.mem.Allocator;
 
-/// The options of L1, read through `cli_flags`: one list, one parser (fx-cli-shape). Each
+/// The options of L1, read through `cli_flags`: one list, one parser (junket-cli-shape). Each
 /// flag maps to a `Flag` field, and `flag_ids` fails to compile when the two differ. The
 /// runner's grammar is internal: the host writes it, and only the runner reads it.
 const runner_options = command_specs.packOptions(&.{
@@ -350,9 +350,9 @@ pub fn decide(arena: Allocator, args: []const []const u8, inputs: Inputs) !Decis
 
 fn refusalLine(arena: Allocator, refusal: Refusal) Allocator.Error![]const u8 {
     return switch (refusal) {
-        .contract => "fx: did not run: fx was updated while this session ran. Run the command again.\n",
-        .bad_arguments => |detail| try fmt_rt.allocPrint(arena, "fx: did not run: the runner arguments are wrong: {s}\n", .{detail}),
-        .login_changed => "fx: did not run: the Vercel login changed during the call\n",
+        .contract => "junket: did not run: junket was updated while this session ran. Run the command again.\n",
+        .bad_arguments => |detail| try fmt_rt.allocPrint(arena, "junket: did not run: the runner arguments are wrong: {s}\n", .{detail}),
+        .login_changed => "junket: did not run: the Vercel login changed during the call\n",
     };
 }
 
@@ -407,7 +407,7 @@ fn bringBack(arena: Allocator, context: *vercel.SandboxContext, session_id: []co
     const input: vercel.BringBackInput = .{ .run_id = run_id, .roots = command.bring_back, .own_baseline = baseline };
     switch (vercel.bringBack(arena, context, session_id, input)) {
         .failed => |detail| {
-            const line = fmt_rt.allocPrint(arena, "fx: did not bring back the files: {s}\n", .{detail}) catch return true;
+            const line = fmt_rt.allocPrint(arena, "junket: did not bring back the files: {s}\n", .{detail}) catch return true;
             writeNote(stderr, line);
             return true;
         },
@@ -428,8 +428,8 @@ fn noteSize(arena: Allocator, stderr: *std.Io.Writer, note: vercel.SizeNote) voi
 fn sizeNoteLine(arena: Allocator, note: vercel.SizeNote) Allocator.Error!?[]const u8 {
     return switch (note) {
         .none => null,
-        .applies_next_session => |size| try fmt_rt.allocPrint(arena, "fx: vcpus {d} applies from the next session of this repository's sandbox; it now has {d}\n", .{ size.wanted, size.now }),
-        .failed => |rejected| try arena.print("fx: could not change the sandbox size to {d}: {f}\n", .{ rejected.wanted, text_utils.terminalSafe(rejected.detail) }),
+        .applies_next_session => |size| try fmt_rt.allocPrint(arena, "junket: vcpus {d} applies from the next session of this repository's sandbox; it now has {d}\n", .{ size.wanted, size.now }),
+        .failed => |rejected| try arena.print("junket: could not change the sandbox size to {d}: {f}\n", .{ rejected.wanted, text_utils.terminalSafe(rejected.detail) }),
     };
 }
 
@@ -439,20 +439,20 @@ test "N18 has its two forms, and nothing when the size did not change (V3)" {
     const arena = arena_state.allocator();
     try std.testing.expectEqual(@as(?[]const u8, null), try sizeNoteLine(arena, .none));
     const applies = (try sizeNoteLine(arena, .{ .applies_next_session = .{ .wanted = 8, .now = 4 } })).?;
-    try std.testing.expectEqualStrings("fx: vcpus 8 applies from the next session of this repository's sandbox; it now has 4\n", applies);
+    try std.testing.expectEqualStrings("junket: vcpus 8 applies from the next session of this repository's sandbox; it now has 4\n", applies);
     const failed = (try sizeNoteLine(arena, .{ .failed = .{ .wanted = 8, .detail = "the plan's limit" } })).?;
-    try std.testing.expectEqualStrings("fx: could not change the sandbox size to 8: the plan's limit\n", failed);
+    try std.testing.expectEqualStrings("junket: could not change the sandbox size to 8: the plan's limit\n", failed);
 }
 
 /// N25: a pending record that could not be written (V9). The run's exit code does not change.
 fn notePendingFailure(arena: Allocator, stderr: *std.Io.Writer, context: *const vercel.SandboxContext, err: anyerror) void {
     const detail = if (err == error.Refused) context.failure.detail else @errorName(err);
-    const line = arena.print("fx: could not record the files this run left in the sandbox: {f}; the next run may not bring them back\n", .{text_utils.terminalSafe(detail)}) catch return;
+    const line = arena.print("junket: could not record the files this run left in the sandbox: {f}; the next run may not bring them back\n", .{text_utils.terminalSafe(detail)}) catch return;
     writeNote(stderr, line);
 }
 
 /// The N26 note text: the sync record could not be read, so it was reset (V5).
-const manifest_reset_note = "fx: the sync record for this repository could not be read and was reset; all files are sent again\n";
+const manifest_reset_note = "junket: the sync record for this repository could not be read and was reset; all files are sent again\n";
 
 fn noteManifestReset(stderr: *std.Io.Writer, reset: bool) void {
     if (reset) writeNote(stderr, manifest_reset_note);
@@ -505,23 +505,23 @@ fn writeBringBackNotes(arena: Allocator, stderr: *std.Io.Writer, command: Comman
     const isolated = place == .isolated;
     for (bringBackReasons(counts, isolated)) |reason| {
         if (reason.count == 0) continue;
-        const line = arena.print("fx: {d} {s} not brought back: {s}\n", .{ reason.count, noun(reason.count), reason.text }) catch return;
+        const line = arena.print("junket: {d} {s} not brought back: {s}\n", .{ reason.count, noun(reason.count), reason.text }) catch return;
         writeNote(stderr, line);
     }
     if (counts.kept > 0) {
-        const line = arena.print("fx: kept your version of {d} {s} changed on this machine during the run\n", .{ counts.kept, noun(counts.kept) }) catch return;
+        const line = arena.print("junket: kept your version of {d} {s} changed on this machine during the run\n", .{ counts.kept, noun(counts.kept) }) catch return;
         writeNote(stderr, line);
     }
     const slug = text_utils.terminalSafe(command.team_slug);
     const name = text_utils.terminalSafe(command.project_name);
     const line = switch (place) {
-        .remote => arena.print("fx: ran on remote vercel:{f}/{f}; {d} {s} back\n", .{
+        .remote => arena.print("junket: ran on remote vercel:{f}/{f}; {d} {s} back\n", .{
             slug,
             name,
             counts.written,
             noun(counts.written),
         }),
-        .isolated => |runs_dir| arena.print("fx: ran isolated on vercel:{f}/{f}; {d} {s} saved in {f}\n", .{
+        .isolated => |runs_dir| arena.print("junket: ran isolated on vercel:{f}/{f}; {d} {s} saved in {f}\n", .{
             slug,
             name,
             counts.written,
@@ -533,7 +533,7 @@ fn writeBringBackNotes(arena: Allocator, stderr: *std.Io.Writer, command: Comman
 }
 
 fn failedRun(arena: Allocator, stderr: *std.Io.Writer, err: anyerror) u8 {
-    const line = arena.print("fx: did not run: {s}\n", .{@errorName(err)}) catch return exit_did_not_run;
+    const line = arena.print("junket: did not run: {s}\n", .{@errorName(err)}) catch return exit_did_not_run;
     writeNote(stderr, line);
     return exit_did_not_run;
 }
@@ -647,7 +647,7 @@ fn bringBackIsolated(arena: Allocator, context: *vercel.SandboxContext, state_di
 }
 
 fn writeBringBackFailed(arena: Allocator, stderr: *std.Io.Writer, detail: []const u8) void {
-    const line = arena.print("fx: did not bring back the files: {s}\n", .{detail}) catch return;
+    const line = arena.print("junket: did not bring back the files: {s}\n", .{detail}) catch return;
     writeNote(stderr, line);
 }
 
@@ -666,7 +666,7 @@ fn sandboxFailed(arena: Allocator, stderr: *std.Io.Writer, context: *const verce
 
 /// N27: a profile argument fx does not understand. Nothing is created (I2).
 fn refuseProfileArgument(arena: Allocator, stderr: *std.Io.Writer, profile: []const u8, argument: []const u8) u8 {
-    const line = arena.print("fx: did not run: profile {f} has an unknown argument {f}\n", .{
+    const line = arena.print("junket: did not run: profile {f} has an unknown argument {f}\n", .{
         text_utils.terminalSafe(profile),
         text_utils.terminalSafe(argument),
     }) catch return exit_did_not_run;
@@ -683,7 +683,7 @@ fn stoppedRunNoun(count: usize) []const u8 {
 /// record was reset (V4). It is printed once per run, after the push.
 fn noteCleared(arena: Allocator, stderr: *std.Io.Writer, count: usize) void {
     if (count == 0) return;
-    const line = arena.print("fx: files from {d} earlier stopped {s} were not brought back, because the sandbox was replaced or its record was reset\n", .{ count, stoppedRunNoun(count) }) catch return;
+    const line = arena.print("junket: files from {d} earlier stopped {s} were not brought back, because the sandbox was replaced or its record was reset\n", .{ count, stoppedRunNoun(count) }) catch return;
     writeNote(stderr, line);
 }
 
@@ -709,7 +709,7 @@ test "N28 names the pending records a reset cleared, and prints nothing when non
     try std.testing.expectEqualStrings("", quiet.written());
     var out: std.Io.Writer.Allocating = .init(arena);
     noteCleared(arena, &out.writer, 1);
-    try std.testing.expectEqualStrings("fx: files from 1 earlier stopped run were not brought back, because the sandbox was replaced or its record was reset\n", out.written());
+    try std.testing.expectEqualStrings("junket: files from 1 earlier stopped run were not brought back, because the sandbox was replaced or its record was reset\n", out.written());
 }
 
 test "N28 keeps the plural for any count but one (N30)" {
@@ -718,14 +718,14 @@ test "N28 keeps the plural for any count but one (N30)" {
     const arena = arena_state.allocator();
     var out: std.Io.Writer.Allocating = .init(arena);
     noteCleared(arena, &out.writer, 2);
-    try std.testing.expectEqualStrings("fx: files from 2 earlier stopped runs were not brought back, because the sandbox was replaced or its record was reset\n", out.written());
+    try std.testing.expectEqualStrings("junket: files from 2 earlier stopped runs were not brought back, because the sandbox was replaced or its record was reset\n", out.written());
 }
 
 /// The steps of V3 and V4, which set up the sandbox before the push.
 const sandbox_steps = [_][]const u8{ "create", "resume", "size", "user", "setup", "generation", "state", "extend" };
 
 /// The note for a cut file list (V5): the push ran, but its scan stopped short. N20.
-const cut_short_note = "fx: the file list was cut short, so nothing was deleted in the sandbox\n";
+const cut_short_note = "junket: the file list was cut short, so nothing was deleted in the sandbox\n";
 
 /// Remote mode, V2 to V6: the push (which holds the lock only while it runs), the extend
 /// before exec (V12), then the exec (V6 to V10). The lock is released before the exec runs.
@@ -813,14 +813,14 @@ fn extendBeforeExec(context: *vercel.SandboxContext, session: *vercel.SandboxSes
 }
 
 /// N24: a stop before the exec request was sent. The command did not run (V10).
-const stopped_before_send_note = "fx: stopped before the command was sent; it did not run\n";
+const stopped_before_send_note = "junket: stopped before the command was sent; it did not run\n";
 
 fn stoppedBeforeSend(stderr: *std.Io.Writer) u8 {
     writeNote(stderr, stopped_before_send_note);
     return exit_stopped;
 }
 
-const journal_set_aside_note = "fx: the sync journal was damaged, so fx set it aside; files from the last bring-back count as changed on this machine\n";
+const journal_set_aside_note = "junket: the sync journal was damaged, so junket set it aside; files from the last bring-back count as changed on this machine\n";
 
 /// N31: push found a damaged sync journal and set it aside (V9). Printed once per run.
 fn noteJournalSetAside(stderr: *std.Io.Writer, set_aside: bool) void {
@@ -845,7 +845,7 @@ fn noteCutShort(stderr: *std.Io.Writer, scan_complete: bool) void {
 /// them. The push reports each path once, so each line is printed once per run (V5).
 fn noteMissingIncludes(arena: Allocator, stderr: *std.Io.Writer, paths: []const []const u8) void {
     for (paths) |path| {
-        const line = arena.print("fx: include path {s} was not found\n", .{path}) catch return;
+        const line = arena.print("junket: include path {s} was not found\n", .{path}) catch return;
         writeNote(stderr, line);
     }
 }
@@ -869,7 +869,7 @@ fn environmentPairs(arena: Allocator, names: []const []const u8) Allocator.Error
 
 /// N22: the runner state folder could not be opened.
 fn stateRefusal(arena: Allocator, stderr: *std.Io.Writer, err: anyerror) u8 {
-    const line = arena.print("fx: did not run: the runner state folder could not be opened: {s}\n", .{@errorName(err)}) catch return exit_did_not_run;
+    const line = arena.print("junket: did not run: the runner state folder could not be opened: {s}\n", .{@errorName(err)}) catch return exit_did_not_run;
     writeNote(stderr, line);
     return exit_did_not_run;
 }
@@ -878,7 +878,7 @@ fn stateRefusal(arena: Allocator, stderr: *std.Io.Writer, err: anyerror) u8 {
 /// The detail carries API text, so it is made terminal-safe first (R4.6).
 /// N11 (V13): Vercel rejected the login before the command started. It is the one line for every such refusal.
 fn loginRejectedLine(arena: Allocator, status: u16) ![]u8 {
-    return arena.print("fx: did not run: Vercel rejected the login ({d}). Run `vercel whoami` or `vercel login`.\n", .{status});
+    return arena.print("junket: did not run: Vercel rejected the login ({d}). Run `vercel whoami` or `vercel login`.\n", .{status});
 }
 
 fn pushRefusal(arena: Allocator, stderr: *std.Io.Writer, failure: vercel.SandboxFailure) !u8 {
@@ -886,11 +886,11 @@ fn pushRefusal(arena: Allocator, stderr: *std.Io.Writer, failure: vercel.Sandbox
     const line = if (vercel.loginRejected(failure.status))
         try loginRejectedLine(arena, failure.status)
     else if (std.mem.eql(u8, failure.step, "lock"))
-        try arena.print("fx: did not run: {f}\n", .{detail})
+        try arena.print("junket: did not run: {f}\n", .{detail})
     else if (isSandboxStep(failure.step))
         try sandboxStartLine(arena, failure.status, detail)
     else
-        try arena.print("fx: did not run: sending files failed: {f}\n", .{detail});
+        try arena.print("junket: did not run: sending files failed: {f}\n", .{detail});
     writeNote(stderr, line);
     return exit_did_not_run;
 }
@@ -898,8 +898,8 @@ fn pushRefusal(arena: Allocator, stderr: *std.Io.Writer, failure: vercel.Sandbox
 /// The N1 line for a sandbox that did not start. A failure with no HTTP status (status 0)
 /// leaves the status out, so no `0` reaches the person (spec N1).
 fn sandboxStartLine(arena: Allocator, status: u16, detail: anytype) ![]u8 {
-    if (status == 0) return arena.print("fx: did not run: the Vercel sandbox could not start: {f}\n", .{detail});
-    return arena.print("fx: did not run: the Vercel sandbox could not start: {d} {f}\n", .{ status, detail });
+    if (status == 0) return arena.print("junket: did not run: the Vercel sandbox could not start: {f}\n", .{detail});
+    return arena.print("junket: did not run: the Vercel sandbox could not start: {d} {f}\n", .{ status, detail });
 }
 
 test "the N1 line leaves the status out when the failure has none" {
@@ -907,11 +907,11 @@ test "the N1 line leaves the status out when the failure has none" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try std.testing.expectEqualStrings(
-        "fx: did not run: the Vercel sandbox could not start: the marker could not be written\n",
+        "junket: did not run: the Vercel sandbox could not start: the marker could not be written\n",
         try sandboxStartLine(arena, 0, text_utils.terminalSafe("the marker could not be written")),
     );
     try std.testing.expectEqualStrings(
-        "fx: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n",
+        "junket: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n",
         try sandboxStartLine(arena, 410, text_utils.terminalSafe("the session ended before the command started; run it again")),
     );
 }
@@ -923,18 +923,18 @@ test "V13: a login rejected before the exec is N11 at 401 and 403, and any other
     var out: std.Io.Writer.Allocating = .init(arena);
     _ = try pushRefusal(arena, &out.writer, .{ .step = "create", .status = 403, .detail = "forbidden" });
     try std.testing.expectEqualStrings(
-        "fx: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n",
+        "junket: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n",
         out.written(),
     );
     var rejected: std.Io.Writer.Allocating = .init(arena);
     _ = try pushRefusal(arena, &rejected.writer, .{ .step = "push", .status = 401, .detail = "unauthorized" });
     try std.testing.expectEqualStrings(
-        "fx: did not run: Vercel rejected the login (401). Run `vercel whoami` or `vercel login`.\n",
+        "junket: did not run: Vercel rejected the login (401). Run `vercel whoami` or `vercel login`.\n",
         rejected.written(),
     );
     var other: std.Io.Writer.Allocating = .init(arena);
     _ = try pushRefusal(arena, &other.writer, .{ .step = "create", .status = 500, .detail = "boom" });
-    try std.testing.expectEqualStrings("fx: did not run: the Vercel sandbox could not start: 500 boom\n", other.written());
+    try std.testing.expectEqualStrings("junket: did not run: the Vercel sandbox could not start: 500 boom\n", other.written());
 }
 
 test "V13: an exec refused with 401 or 403 prints N11 and exits 125 (V13, N11)" {
@@ -945,7 +945,7 @@ test "V13: an exec refused with 401 or 403 prints N11 and exits 125 (V13, N11)" 
     const code = try exitFor(arena, &out.writer, .{ .sandbox_refused = .{ .step = "exec", .status = 403, .detail = "the login was rejected" } });
     try std.testing.expectEqual(exit_did_not_run, code);
     try std.testing.expectEqualStrings(
-        "fx: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n",
+        "junket: did not run: Vercel rejected the login (403). Run `vercel whoami` or `vercel login`.\n",
         out.written(),
     );
 }
@@ -963,7 +963,7 @@ fn exitFor(arena: Allocator, stderr: *std.Io.Writer, outcome: vercel.ExecOutcome
     switch (outcome) {
         .exited => |code| return code,
         .not_sent => |detail| {
-            const line = try arena.print("fx: did not run: sending the command failed: {f}\n", .{text_utils.terminalSafe(detail)});
+            const line = try arena.print("junket: did not run: sending the command failed: {f}\n", .{text_utils.terminalSafe(detail)});
             writeNote(stderr, line);
             return exit_did_not_run;
         },
@@ -978,19 +978,19 @@ fn exitFor(arena: Allocator, stderr: *std.Io.Writer, outcome: vercel.ExecOutcome
             return exit_did_not_run;
         },
         .stopped => |confirmed| {
-            writeNote(stderr, if (confirmed) "fx: stopped; the remote command was killed\n" else "fx: stopped; fx could not confirm that the remote command stopped\n");
+            writeNote(stderr, if (confirmed) "junket: stopped; the remote command was killed\n" else "junket: stopped; junket could not confirm that the remote command stopped\n");
             return exit_stopped;
         },
         .unknown => |id| {
             const line = if (id) |text|
-                try arena.print("fx: lost contact with remote command {f} after it started; it may still run; fx did not send it again\n", .{text_utils.terminalSafe(text)})
+                try arena.print("junket: lost contact with remote command {f} after it started; it may still run; junket did not send it again\n", .{text_utils.terminalSafe(text)})
             else
-                "fx: result unknown: the command may have run; fx did not send it again\n";
+                "junket: result unknown: the command may have run; junket did not send it again\n";
             writeNote(stderr, line);
             return exit_unknown;
         },
         .gone => {
-            writeNote(stderr, "fx: the sandbox reached its time limit\n");
+            writeNote(stderr, "junket: the sandbox reached its time limit\n");
             return exit_unknown;
         },
     }
@@ -1079,11 +1079,11 @@ test "a full command line parses to its fields (L1)" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const args = [_][]const u8{
-        "run",       "--contract",                "1",          "--mode",    "isolated",     "--root",     "/w/repo",        "--cwd",        "/w/repo/app",
-        "--state",   "/w/state/0123456789abcdef", "--team",     "team_1",    "--project",    "prj_1",      "--token-sha256", digest,         "--team-slug",
-        "team-one",  "--project-name",            "fx-sandbox", "--user-id", "u1",           "--grace-ms", "30000",          "--timeout-ms", "5000",
-        "--include", "app/generated",             "--include",  "docs/x.md", "--bring-back", "out/bin",    "--vcpus",        "4",            "--profile",
-        "media",     "--network",                 "deny-all",   "--env",     "API_KEY",      "--env",      "MODE",           "--",           "zig build test",
+        "run",       "--contract",                "1",              "--mode",    "isolated",     "--root",     "/w/repo",        "--cwd",        "/w/repo/app",
+        "--state",   "/w/state/0123456789abcdef", "--team",         "team_1",    "--project",    "prj_1",      "--token-sha256", digest,         "--team-slug",
+        "team-one",  "--project-name",            "junket-sandbox", "--user-id", "u1",           "--grace-ms", "30000",          "--timeout-ms", "5000",
+        "--include", "app/generated",             "--include",      "docs/x.md", "--bring-back", "out/bin",    "--vcpus",        "4",            "--profile",
+        "media",     "--network",                 "deny-all",       "--env",     "API_KEY",      "--env",      "MODE",           "--",           "zig build test",
     };
     const parsed = try parse(arena, &args);
     try std.testing.expect(parsed == .command);
@@ -1096,7 +1096,7 @@ test "a full command line parses to its fields (L1)" {
     try std.testing.expectEqualStrings("prj_1", command.project);
     try std.testing.expectEqualStrings(digest, command.token_sha256);
     try std.testing.expectEqualStrings("team-one", command.team_slug);
-    try std.testing.expectEqualStrings("fx-sandbox", command.project_name);
+    try std.testing.expectEqualStrings("junket-sandbox", command.project_name);
     try std.testing.expectEqual(@as(i64, 30_000), command.grace_ms);
     try std.testing.expectEqual(@as(?i64, 5_000), command.timeout_ms);
     try std.testing.expectEqual(@as(usize, 2), command.include.len);
@@ -1256,7 +1256,7 @@ test "V1: a matching login gets past the check, a mismatch gives N10, and no req
     const wrong_decision = try decide(arena, wrong_line, inputs);
     try std.testing.expect(wrong_decision == .refused);
     try std.testing.expectEqualStrings(
-        "fx: did not run: the Vercel login changed during the call\n",
+        "junket: did not run: the Vercel login changed during the call\n",
         try refusalLine(arena, wrong_decision.refused),
     );
     try std.testing.expect(std.mem.find(u8, try refusalLine(arena, wrong_decision.refused), token) == null);
@@ -1276,7 +1276,7 @@ test "V1: a login that is missing gives N10 without a request" {
     };
     const decision = try decide(arena, line, inputs);
     try std.testing.expect(decision == .refused);
-    try std.testing.expectEqualStrings("fx: did not run: the Vercel login changed during the call\n", try refusalLine(arena, decision.refused));
+    try std.testing.expectEqualStrings("junket: did not run: the Vercel login changed during the call\n", try refusalLine(arena, decision.refused));
 }
 
 test "V1: a login changed after the user check gives N10, and nothing runs" {
@@ -1293,7 +1293,7 @@ test "V1: a login changed after the user check gives N10, and nothing runs" {
     };
     const decision = try decide(arena, line, inputs);
     try std.testing.expect(decision == .refused);
-    try std.testing.expectEqualStrings("fx: did not run: the Vercel login changed during the call\n", try refusalLine(arena, decision.refused));
+    try std.testing.expectEqualStrings("junket: did not run: the Vercel login changed during the call\n", try refusalLine(arena, decision.refused));
 }
 
 test "N20: a cut file list writes exactly one note, and a complete one writes none (V5)" {
@@ -1313,7 +1313,7 @@ test "N22: an unopened state folder names its error (L1)" {
     const arena = arena_state.allocator();
     var out: std.Io.Writer.Allocating = .init(arena);
     try std.testing.expectEqual(exit_did_not_run, stateRefusal(arena, &out.writer, error.AccessDenied));
-    try std.testing.expectEqualStrings("fx: did not run: the runner state folder could not be opened: AccessDenied\n", out.written());
+    try std.testing.expectEqualStrings("junket: did not run: the runner state folder could not be opened: AccessDenied\n", out.written());
 }
 
 const ExitNote = struct {
@@ -1338,33 +1338,33 @@ test "the exit codes and notes of an exec outcome (V6 to V10, N3, N4, N5, N13, N
 
     const unsent = try exitNoteOf(arena, .stopped_unsent);
     try std.testing.expectEqual(exit_stopped, unsent.code);
-    try std.testing.expectEqualStrings("fx: stopped before the command was sent; it did not run\n", unsent.note);
+    try std.testing.expectEqualStrings("junket: stopped before the command was sent; it did not run\n", unsent.note);
 
     const killed = try exitNoteOf(arena, .{ .stopped = true });
     try std.testing.expectEqual(exit_stopped, killed.code);
-    try std.testing.expectEqualStrings("fx: stopped; the remote command was killed\n", killed.note);
+    try std.testing.expectEqualStrings("junket: stopped; the remote command was killed\n", killed.note);
 
     const unconfirmed = try exitNoteOf(arena, .{ .stopped = false });
     try std.testing.expectEqual(exit_stopped, unconfirmed.code);
-    try std.testing.expectEqualStrings("fx: stopped; fx could not confirm that the remote command stopped\n", unconfirmed.note);
+    try std.testing.expectEqualStrings("junket: stopped; junket could not confirm that the remote command stopped\n", unconfirmed.note);
 
     const no_id = try exitNoteOf(arena, .{ .unknown = null });
     try std.testing.expectEqual(exit_unknown, no_id.code);
-    try std.testing.expectEqualStrings("fx: result unknown: the command may have run; fx did not send it again\n", no_id.note);
+    try std.testing.expectEqualStrings("junket: result unknown: the command may have run; junket did not send it again\n", no_id.note);
 
     const with_id = try exitNoteOf(arena, .{ .unknown = "cmd_9" });
     try std.testing.expectEqual(exit_unknown, with_id.code);
-    try std.testing.expectEqualStrings("fx: lost contact with remote command cmd_9 after it started; it may still run; fx did not send it again\n", with_id.note);
+    try std.testing.expectEqualStrings("junket: lost contact with remote command cmd_9 after it started; it may still run; junket did not send it again\n", with_id.note);
 
     const gone = try exitNoteOf(arena, .gone);
     try std.testing.expectEqual(exit_unknown, gone.code);
-    try std.testing.expectEqualStrings("fx: the sandbox reached its time limit\n", gone.note);
+    try std.testing.expectEqualStrings("junket: the sandbox reached its time limit\n", gone.note);
 
     const refused = try exitNoteOf(arena, .{ .sandbox_refused = .{ .step = "exec", .status = 410, .detail = vercel.session_ended_detail } });
     try std.testing.expectEqual(exit_did_not_run, refused.code);
-    try std.testing.expectEqualStrings("fx: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n", refused.note);
+    try std.testing.expectEqualStrings("junket: did not run: the Vercel sandbox could not start: 410 the session ended before the command started; run it again\n", refused.note);
 
     const not_sent = try exitNoteOf(arena, .{ .not_sent = "ConnectionRefused" });
     try std.testing.expectEqual(exit_did_not_run, not_sent.code);
-    try std.testing.expectEqualStrings("fx: did not run: sending the command failed: ConnectionRefused\n", not_sent.note);
+    try std.testing.expectEqualStrings("junket: did not run: sending the command failed: ConnectionRefused\n", not_sent.note);
 }

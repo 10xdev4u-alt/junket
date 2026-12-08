@@ -254,7 +254,7 @@ pub const AgentsMenu = struct {
     draft: ?composer_stash.State = null,
     /// Backs the rows the last projection showed. Owned.
     rows: std.ArrayList(render_input.AgentsMenuRow) = .empty,
-    /// Backs the instance names in `rows`, such as "fx 12". Owned.
+    /// Backs the instance names in `rows`, such as "junket 12". Owned.
     names: std.ArrayList(u8) = .empty,
     /// Backs each subagent row's state with the time its turn has run, such
     /// as "working 12s". Owned.
@@ -279,7 +279,7 @@ pub const AgentsMenu = struct {
     };
 };
 
-/// Room for an instance's name in the agent list, such as "fx 12".
+/// Room for an instance's name in the agent list, such as "junket 12".
 const instance_name_bytes = 24;
 /// Room for a subagent row's state with the time its turn has run, such
 /// as "working 59m59s".
@@ -2048,13 +2048,13 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// How the waiting note names agent `child`, null for the first
-        /// instance: an instance by its place, "fx 3", while several are
+        /// instance: an instance by its place, "junket 3", while several are
         /// open, else "main"; a subagent by its own name. May use `buf`.
         pub fn noteName(app: *App, child: ?*ChildAgent, buf: []u8) []const u8 {
             if (child) |value| if (value.agent.role == .subagent) return value.displayName();
             if (openInstanceCount(app) <= 1) return "main";
-            const number = instanceNumber(app, child) orelse return "fx";
-            return std.mem.print(buf, "fx {d}", .{number}) catch "fx";
+            const number = instanceNumber(app, child) orelse return "junket";
+            return std.mem.print(buf, "junket {d}", .{number}) catch "junket";
         }
 
         /// Instance `child`'s place among the open instances, from 1, as
@@ -2448,7 +2448,7 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// The footer note for hidden instances whose turns ended since they
-        /// were last shown, such as "fx 7 finished", or empty. Only while
+        /// were last shown, such as "junket 7 finished", or empty. Only while
         /// several instances are open.
         pub fn finishedNote(app: *App, buf: []u8) []const u8 {
             if (openInstanceCount(app) <= 1) return "";
@@ -3077,8 +3077,8 @@ pub fn Runtime(comptime App: type) type {
         }
 
         /// The footer's agent indicator, on its right: the agent on screen
-        /// and the key that opens the agent list, such as "fx 2/3 ↓", or
-        /// "fx 2/3 · ctrl+x" while the composer holds a draft. A subagent
+        /// and the key that opens the agent list, such as "junket 2/3 ↓", or
+        /// "junket 2/3 · ctrl+x" while the composer holds a draft. A subagent
         /// shows its own label, and the first instance alone with subagents
         /// shows "main". Empty with a single agent, as before instances
         /// existed. Valid until the next call.
@@ -3099,7 +3099,7 @@ pub fn Runtime(comptime App: type) type {
             const total = openInstanceCount(app);
             if (total <= 1) return "main";
             const position = instanceNumber(app, app.agent_on_screen) orelse 1;
-            return std.mem.print(buf, "fx {d}/{d}", .{ position, total }) catch "fx";
+            return std.mem.print(buf, "junket {d}/{d}", .{ position, total }) catch "junket";
         }
 
         /// The instance whose tree subagent `child` is in: the one that

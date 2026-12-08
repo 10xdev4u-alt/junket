@@ -38,17 +38,17 @@ fn pauseAt(maybe_control: ?Controls, marker: []const u8) void {
 
 fn terminalControls() ?Controls {
     return controlsFromPaths(
-        io_mod.getenvAbsolutePath("FX_TEST_ACP_PROMPT_TERMINAL_READY"),
-        io_mod.getenvAbsolutePath("FX_TEST_ACP_PROMPT_REAP_READY"),
-        io_mod.getenvAbsolutePath("FX_TEST_ACP_PROMPT_RELEASE"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_ACP_PROMPT_TERMINAL_READY"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_ACP_PROMPT_REAP_READY"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_ACP_PROMPT_RELEASE"),
     );
 }
 
 fn permissionControls() ?Controls {
     return controlsFromPaths(
-        io_mod.getenvAbsolutePath("FX_TEST_ACP_PERMISSION_READY"),
-        io_mod.getenvAbsolutePath("FX_TEST_ACP_PROMPT_REAP_READY"),
-        io_mod.getenvAbsolutePath("FX_TEST_ACP_PERMISSION_RELEASE"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_ACP_PERMISSION_READY"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_ACP_PROMPT_REAP_READY"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_ACP_PERMISSION_RELEASE"),
     );
 }
 

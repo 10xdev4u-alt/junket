@@ -70,13 +70,13 @@ pub const Variable = struct {
 };
 
 /// The variable that holds `Identity.session_id`.
-pub const session_id_name = "FX_SESSION_ID";
+pub const session_id_name = "JUNKET_SESSION_ID";
 /// The variable that holds `Identity.agent`.
-pub const agent_name = "FX_AGENT";
+pub const agent_name = "JUNKET_AGENT";
 /// The variable that holds `Identity.parent_session_id`. fx never reads it.
-pub const parent_session_id_name = "FX_PARENT_SESSION_ID";
+pub const parent_session_id_name = "JUNKET_PARENT_SESSION_ID";
 /// The variable that holds `Identity.executable`. fx never reads it.
-pub const executable_name = "FX_BIN";
+pub const executable_name = "JUNKET_BIN";
 
 /// Every variable a program of fx's agent gets, in the order a shell sets them.
 /// The values borrow from `identity`.
@@ -84,7 +84,7 @@ pub fn variables(identity: Identity) [5]Variable {
     return .{
         // Tells a program that fx's agent started it. fx reads the same name to
         // tell its own agent from another one (`hooks_host/trust.zig` `refusedForAgent`).
-        .{ .name = "AI_AGENT", .value = "fx" },
+        .{ .name = "AI_AGENT", .value = "junket" },
         .{ .name = session_id_name, .value = nonEmpty(identity.session_id) },
         .{ .name = agent_name, .value = nonEmpty(identity.agent) },
         .{ .name = parent_session_id_name, .value = nonEmpty(identity.parent_session_id) },
@@ -137,7 +137,7 @@ test "a program's agent marker replaces the one it would inherit" {
 
     try apply(&environment, .{});
 
-    try std.testing.expectEqualStrings("fx", environment.get("AI_AGENT").?);
+    try std.testing.expectEqualStrings("junket", environment.get("AI_AGENT").?);
     try std.testing.expectEqualStrings("/usr/bin", environment.get("PATH").?);
     try std.testing.expectEqual(@as(usize, 2), environment.count());
 }
@@ -145,69 +145,69 @@ test "a program's agent marker replaces the one it would inherit" {
 test "a program gets its agent's session, and no inherited one when the agent has none" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
-    try environment.put("FX_SESSION_ID", "outer-session");
+    try environment.put("JUNKET_SESSION_ID", "outer-session");
 
     try apply(&environment, .{ .session_id = "inner-session" });
-    try std.testing.expectEqualStrings("inner-session", environment.get("FX_SESSION_ID").?);
+    try std.testing.expectEqualStrings("inner-session", environment.get("JUNKET_SESSION_ID").?);
 
     try apply(&environment, .{});
-    try std.testing.expect(environment.get("FX_SESSION_ID") == null);
+    try std.testing.expect(environment.get("JUNKET_SESSION_ID") == null);
 
-    try environment.put("FX_SESSION_ID", "outer-session");
+    try environment.put("JUNKET_SESSION_ID", "outer-session");
     try apply(&environment, .{ .session_id = "" });
-    try std.testing.expect(environment.get("FX_SESSION_ID") == null);
+    try std.testing.expect(environment.get("JUNKET_SESSION_ID") == null);
 }
 
 test "a subagent's program gets the chat and the subagent's names, and the top agent's gets no names" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
-    try environment.put("FX_AGENT", "outer-agent");
+    try environment.put("JUNKET_AGENT", "outer-agent");
 
     try apply(&environment, .{ .session_id = "chat-1", .agent = "reviewer/helper" });
-    try std.testing.expectEqualStrings("chat-1", environment.get("FX_SESSION_ID").?);
-    try std.testing.expectEqualStrings("reviewer/helper", environment.get("FX_AGENT").?);
+    try std.testing.expectEqualStrings("chat-1", environment.get("JUNKET_SESSION_ID").?);
+    try std.testing.expectEqualStrings("reviewer/helper", environment.get("JUNKET_AGENT").?);
 
     try apply(&environment, .{ .session_id = "chat-1" });
-    try std.testing.expectEqualStrings("chat-1", environment.get("FX_SESSION_ID").?);
-    try std.testing.expect(environment.get("FX_AGENT") == null);
+    try std.testing.expectEqualStrings("chat-1", environment.get("JUNKET_SESSION_ID").?);
+    try std.testing.expect(environment.get("JUNKET_AGENT") == null);
 }
 
-test "a program gets the outer chat, and no inherited one when fx has none" {
+test "a program gets the outer chat, and no inherited one when junket has none" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
-    try environment.put("FX_PARENT_SESSION_ID", "stale-parent");
+    try environment.put("JUNKET_PARENT_SESSION_ID", "stale-parent");
 
     try apply(&environment, .{ .session_id = "inner-chat", .parent_session_id = "outer-chat" });
-    try std.testing.expectEqualStrings("inner-chat", environment.get("FX_SESSION_ID").?);
-    try std.testing.expectEqualStrings("outer-chat", environment.get("FX_PARENT_SESSION_ID").?);
+    try std.testing.expectEqualStrings("inner-chat", environment.get("JUNKET_SESSION_ID").?);
+    try std.testing.expectEqualStrings("outer-chat", environment.get("JUNKET_PARENT_SESSION_ID").?);
 
     // A run with no chat of its own, as `fx ask --no-save`, still names the outer one.
     try apply(&environment, .{ .parent_session_id = "outer-chat" });
-    try std.testing.expect(environment.get("FX_SESSION_ID") == null);
-    try std.testing.expectEqualStrings("outer-chat", environment.get("FX_PARENT_SESSION_ID").?);
+    try std.testing.expect(environment.get("JUNKET_SESSION_ID") == null);
+    try std.testing.expectEqualStrings("outer-chat", environment.get("JUNKET_PARENT_SESSION_ID").?);
 
     try apply(&environment, .{ .session_id = "inner-chat" });
-    try std.testing.expect(environment.get("FX_PARENT_SESSION_ID") == null);
+    try std.testing.expect(environment.get("JUNKET_PARENT_SESSION_ID") == null);
 
-    try environment.put("FX_PARENT_SESSION_ID", "stale-parent");
+    try environment.put("JUNKET_PARENT_SESSION_ID", "stale-parent");
     try apply(&environment, .{ .parent_session_id = "" });
-    try std.testing.expect(environment.get("FX_PARENT_SESSION_ID") == null);
+    try std.testing.expect(environment.get("JUNKET_PARENT_SESSION_ID") == null);
 }
 
-test "a program gets the fx that runs it, and no inherited one when fx cannot name itself" {
+test "a program gets the junket that runs it, and no inherited one when junket cannot name itself" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
-    try environment.put("FX_BIN", "/outer/fx");
+    try environment.put("JUNKET_BIN", "/outer/fx");
 
     try apply(&environment, .{ .executable = "/opt/fx/bin/fx" });
-    try std.testing.expectEqualStrings("/opt/fx/bin/fx", environment.get("FX_BIN").?);
+    try std.testing.expectEqualStrings("/opt/fx/bin/fx", environment.get("JUNKET_BIN").?);
 
     try apply(&environment, .{});
-    try std.testing.expect(environment.get("FX_BIN") == null);
+    try std.testing.expect(environment.get("JUNKET_BIN") == null);
 
-    try environment.put("FX_BIN", "/outer/fx");
+    try environment.put("JUNKET_BIN", "/outer/fx");
     try apply(&environment, .{ .executable = "" });
-    try std.testing.expect(environment.get("FX_BIN") == null);
+    try std.testing.expect(environment.get("JUNKET_BIN") == null);
 }
 
 test "an identity's copy owns its names and equals the original" {

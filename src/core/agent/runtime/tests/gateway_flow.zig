@@ -829,7 +829,7 @@ test "an image from a folder with its own rules brings them as a note on the tur
     defer alloc.free(rules_path);
     const block = "<scoped-rules from=\"assets/nested/AGENTS.md\" scope=\"assets/nested\">\nIMAGE_FOLDER_RULE\n</scoped-rules>";
     const reminder = "<scoped-rules-reminder from=\"assets/nested/AGENTS.md\" scope=\"assets/nested\">" ++
-        "The rules fx added earlier for this folder still apply.</scoped-rules-reminder>";
+        "The rules junket added earlier for this folder still apply.</scoped-rules-reminder>";
     const registry = context_contract.Registry{ .default_provider = builtin_context.provider };
     const completions = [_]FakeCompletion{.{ .content = "Answer" }};
     const capability_overrides = [_]ModelCapabilityOverride{.{
@@ -964,7 +964,7 @@ test "files attached by path bring their folders' rules as a note on the turn's 
     const block = "<scoped-rules from=\"docs/AGENTS.md\" scope=\"docs\">\nATTACHED_FOLDER_RULE\n</scoped-rules>";
     const omitted = "<project-rules-omitted from=\"https://example.test/doc.md\" reason=\"unsafe target\" />";
     const reminder = "<scoped-rules-reminder from=\"docs/AGENTS.md\" scope=\"docs\">" ++
-        "The rules fx added earlier for this folder still apply.</scoped-rules-reminder>";
+        "The rules junket added earlier for this folder still apply.</scoped-rules-reminder>";
     const registry = context_contract.Registry{ .default_provider = builtin_context.provider };
     const completions = [_]FakeCompletion{.{ .content = "Answer" }};
     var fixture = PromptFixture{ .workspace_root = workspace };
@@ -2275,7 +2275,7 @@ test "processQueuedPrompt sends a text-only turn while a down catalog withholds 
     try std.testing.expectEqual(@as(usize, 1), gateway.request_bodies.items.len);
     try expectBodyNotContains(&gateway, 0, "\"type\":\"file\"");
     try expectBodyNotContains(&gateway, 0, "\"name\":\"vision\"");
-    try expectBodyContains(&gateway, 0, "[Image #1 was not sent with this request: fx could not confirm image input support");
+    try expectBodyContains(&gateway, 0, "[Image #1 was not sent with this request: junket could not confirm image input support");
     try std.testing.expectEqualStrings("Here is the preview.", hooks.finish_assistant_text.?);
     var notices: usize = 0;
     for (hooks.texts.items) |text| {
@@ -7243,7 +7243,7 @@ test "a turn that starts with a launch effort the model does not list runs at th
     try expectBodyContains(&gateway, 0, "\"reasoning\":\"low\"");
     try std.testing.expectEqual(@as(usize, 1), hooks.interactive_notices.items.len);
     try std.testing.expectEqualStrings(
-        "Reasoning effort \"xhigh\" is not available for model \"provider/three-levels\" (available: low, medium, high). fx uses low instead.",
+        "Reasoning effort \"xhigh\" is not available for model \"provider/three-levels\" (available: low, medium, high). junket uses low instead.",
         hooks.interactive_notices.items[0].body,
     );
     try std.testing.expectEqualSlices(types.ReasoningEffort, &.{.literal("low")}, hooks.settled_launch_efforts.items);
@@ -7262,7 +7262,7 @@ test "a launch effort equal to an unlisted session effort says so and names the 
     try expectBodyContains(&gateway, 0, "\"reasoning\":\"high\"");
     try std.testing.expectEqual(@as(usize, 1), hooks.interactive_notices.items.len);
     try std.testing.expectEqualStrings(
-        "Reasoning effort \"xhigh\" is not available for model \"provider/three-levels\" (available: low, medium, high). fx uses high instead.",
+        "Reasoning effort \"xhigh\" is not available for model \"provider/three-levels\" (available: low, medium, high). junket uses high instead.",
         hooks.interactive_notices.items[0].body,
     );
     // The session keeps its own effort; each request fits it to the model.
@@ -8411,7 +8411,7 @@ test "processQueuedPrompt names the try on each failed call it sends again, and 
     try std.testing.expectEqual(@as(?u32, 3), saved[2].recovered_on_try);
 }
 
-test "processQueuedPrompt keeps a failure fx does not send again as a final error" {
+test "processQueuedPrompt keeps a failure junket does not send again as a final error" {
     const alloc = std.testing.allocator;
     var gateway = FakeGateway.init(alloc, &.{
         .{ .status = .bad_request, .err_body = "{\"error\":{\"message\":\"bad request\"}}" },
@@ -8498,7 +8498,7 @@ test "processQueuedPrompt shows a blocked or cut reply as a failed try, and only
     try expectReplayMatchesLive(&hooks);
 }
 
-test "processQueuedPrompt keeps the block fx stops resending as an error, and recovers nothing" {
+test "processQueuedPrompt keeps the block junket stops resending as an error, and recovers nothing" {
     const alloc = std.testing.allocator;
     const blocked: FakeCompletion = .{ .finish_reason = .content_filter, .provider_failure_detail = "content_filter: filtered" };
     var gateway = FakeGateway.init(alloc, &.{ blocked, blocked, blocked, blocked });
@@ -8751,7 +8751,7 @@ test "processQueuedPrompt shows a failed call as an error when Esc ends the wait
     try expectReplayMatchesLive(&hooks);
 }
 
-test "processQueuedPrompt shows a failure fx compacts and sends again inside a retry as an error, live and after a resume" {
+test "processQueuedPrompt shows a failure junket compacts and sends again inside a retry as an error, live and after a resume" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -9553,7 +9553,7 @@ test "processQueuedPrompt regenerates a local tool call that a provider error le
     try std.testing.expectEqual(@as(usize, 0), hooks.executed_names.items.len);
     try std.testing.expectEqual(@as(usize, 1), hooks.finish_event_count);
     try std.testing.expectEqual(@as(usize, 1), hooks.history_turns.items.len);
-    try expectBodyContains(&gateway, 1, "fx did not execute that call");
+    try expectBodyContains(&gateway, 1, "junket did not execute that call");
     try expectBodyNotContains(&gateway, 1, "\"toolChoice\":{\"type\":\"none\"}");
     try expectModuleStatus(&hooks, 0, .waiting, "Gateway error · retrying in ");
     try expectAnyModuleStatus(&hooks, .retrying, "Gateway error · retrying (try 2)");
@@ -9578,7 +9578,7 @@ test "processQueuedPrompt runs the resend's tool call after a provider error lef
     try runFakePrompt(&gateway, &hooks, fixture.config(), fixture.job());
 
     try std.testing.expectEqual(@as(usize, 3), gateway.request_models.items.len);
-    try expectBodyContains(&gateway, 1, "fx did not execute that call");
+    try expectBodyContains(&gateway, 1, "junket did not execute that call");
     try expectBodyNotContains(&gateway, 1, "\"toolChoice\":{\"type\":\"none\"}");
     try std.testing.expectEqual(@as(usize, 1), hooks.executed_names.items.len);
     try std.testing.expectEqualStrings("read_file", hooks.executed_names.items[0]);
@@ -9632,7 +9632,7 @@ test "processQueuedPrompt answers a malformed tool call at once with feedback an
     try std.testing.expectEqual(@as(usize, 3), gateway.request_models.items.len);
     try expectBodyContains(&gateway, 1, "Your last tool call to read_file could not be read: the provider reported MALFORMED_FUNCTION_CALL");
     try expectBodyNotContains(&gateway, 1, "\"toolChoice\":{\"type\":\"none\"}");
-    try expectBodyNotContains(&gateway, 1, "fx did not execute that call");
+    try expectBodyNotContains(&gateway, 1, "junket did not execute that call");
     try expectNoModuleWait(&hooks);
     try expectShownText(&hooks, "Asking it to try again.");
     try std.testing.expectEqual(@as(usize, 1), hooks.executed_names.items.len);
@@ -12094,7 +12094,7 @@ test "processQueuedPrompt regenerates an unstarted local tool on every resend" {
     try std.testing.expectEqual(@as(usize, 4), gateway.request_models.items.len);
     try std.testing.expectEqual(@as(usize, 0), hooks.executed_names.items.len);
     for (1..4) |index| {
-        try expectBodyContains(&gateway, index, "fx did not execute that call");
+        try expectBodyContains(&gateway, index, "junket did not execute that call");
     }
     try expectRecovered(&hooks, 4);
     try std.testing.expectEqual(@as(usize, 1), hooks.history_turns.items.len);
@@ -12197,7 +12197,7 @@ test "processQueuedPrompt regenerates and executes a local tool once after ReadF
     try expectModuleStatus(&hooks, 0, .waiting, "Connection lost · retrying in ");
     try expectModuleStatus(&hooks, 1, .retrying, "Connection lost · retrying (try 2)");
     try expectRecovered(&hooks, 2);
-    try expectBodyContains(&gateway, 1, "fx did not execute that call");
+    try expectBodyContains(&gateway, 1, "junket did not execute that call");
     try expectBodyContains(&gateway, 2, "call_read_recovered");
     try expectBodyContains(&gateway, 2, "\"output\":{\"type\":\"text\",\"value\":\"ok\"}");
     try expectFailedLifecycleContains(
@@ -12455,7 +12455,7 @@ test "processQueuedPrompt recovers provider error after streamed tool start" {
     try expectModuleStatus(&hooks, 0, .waiting, "Gateway error · retrying in ");
     try expectModuleStatus(&hooks, 1, .retrying, "Gateway error · retrying (try 2)");
     try expectRecovered(&hooks, 2);
-    try expectBodyContains(&gateway, 1, "fx did not execute that call");
+    try expectBodyContains(&gateway, 1, "junket did not execute that call");
 }
 
 test "processQueuedPrompt resends a content-filtered request three times when the host cannot ask, then ends the turn" {
@@ -12635,7 +12635,7 @@ test "processQueuedPrompt keeps ending a rejected request at once when the host 
     try std.testing.expectEqual(std.http.Status.bad_request, hooks.http_status.?);
 }
 
-const no_plan_message = "Your Google account needs an active Google AI Ultra subscription to use your plan in fx.";
+const no_plan_message = "Your Google account needs an active Google AI Ultra subscription to use your plan in junket.";
 
 /// Runs a request whose provider answers that the account must change, on a
 /// host that can ask and presses Enter at any wait. Returns how many
@@ -13308,7 +13308,7 @@ test "processQueuedPrompt sends a refused request again with the team a reload r
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expect(std.mem.find(u8, hooks.system_notices.items[0], "not allowed for this team") != null);
     try std.testing.expectEqualStrings(
-        "fx sent this request for the Vercel team team-a.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
+        "junket sent this request for the Vercel team team-a.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
         hooks.system_notices.items[1],
     );
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
@@ -13394,7 +13394,7 @@ test "processQueuedPrompt names a refused login's team by its id when its slug i
 
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expectEqualStrings(
-        "fx sent this request for the Vercel team team_a.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
+        "junket sent this request for the Vercel team team_a.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
         hooks.system_notices.items[1],
     );
 }
@@ -13427,7 +13427,7 @@ test "processQueuedPrompt names no team for a refused login whose slug and id ar
 
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expectEqualStrings(
-        "fx sent this request for this login's Vercel team.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
+        "junket sent this request for this login's Vercel team.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
         hooks.system_notices.items[1],
     );
 }
@@ -13519,7 +13519,7 @@ test "processQueuedPrompt replays a 401 with the team its forced refresh returns
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
 }
 
-test "processQueuedPrompt waiting for a sign-in resends with the login another fx process saved" {
+test "processQueuedPrompt waiting for a sign-in resends with the login another junket process saved" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{
         .{ .status = .unauthorized, .err_body = "{\"error\":{\"message\":\"token expired\"}}" },
@@ -14984,7 +14984,7 @@ test "processQueuedPrompt non-ok gateway response records schema diagnostics" {
     try std.testing.expect(std.mem.find(u8, call.gatewayRequestShape(), "prompt.1 role=user content=array") != null);
 }
 
-test "processQueuedPrompt refreshes fx login credential before gateway request" {
+test "processQueuedPrompt refreshes junket login credential before gateway request" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{.{ .content = "Done." }};
     var gateway = FakeGateway.init(alloc, &completions);
@@ -15004,7 +15004,7 @@ test "processQueuedPrompt refreshes fx login credential before gateway request" 
     try std.testing.expectEqual(runtime_deps.CredentialRefreshMode.if_needed, hooks.credential_refresh_modes.items[0]);
 }
 
-test "processQueuedPrompt refreshes and retries once after fx login 401" {
+test "processQueuedPrompt refreshes and retries once after junket login 401" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{
         .{
@@ -15034,7 +15034,7 @@ test "processQueuedPrompt refreshes and retries once after fx login 401" {
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
 }
 
-test "processQueuedPrompt replays a fx login 401 with the token another process stored, without a forced refresh" {
+test "processQueuedPrompt replays a junket login 401 with the token another process stored, without a forced refresh" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{
         .{
@@ -15090,7 +15090,7 @@ test "forced auth refresh reaches later permission and tool consumers in the sam
     try std.testing.expectEqualStrings("fresh-after-401", hooks.last_execute_credential.?);
 }
 
-test "processQueuedPrompt does not retry a second fx login 401" {
+test "processQueuedPrompt does not retry a second junket login 401" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{
         .{
@@ -15273,7 +15273,7 @@ test "Codex 401 account change makes no second provider request" {
     try std.testing.expectEqual(types.TurnPresentationOutcome.failed, hooks.finalized_outcome.?);
 }
 
-test "processQueuedPrompt keeps the selected fx login credential when forced refresh is unavailable" {
+test "processQueuedPrompt keeps the selected junket login credential when forced refresh is unavailable" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{
         .{
@@ -15394,14 +15394,14 @@ test "processQueuedPrompt runs a cut reply's complete calls and tells the model 
     try std.testing.expectEqual(@as(usize, 2), gateway.request_bodies.items.len);
     try expectBodyContainsInOrder(&gateway, 1, &.{
         "call_read_b",
-        "fx ran its 2 complete tool calls, and the results are above. The call to edit_file after them was cut off, and fx did not run it.",
+        "junket ran its 2 complete tool calls, and the results are above. The call to edit_file after them was cut off, and junket did not run it.",
     });
     try expectBodyNotContains(&gateway, 1, "call_cut");
     // fx sent no limit, so the provider's default ran out: the rest of the
     // turn asks for fx's own.
     try expectBodyNotContains(&gateway, 0, "\"maxOutputTokens\"");
     try expectBodyContains(&gateway, 1, "\"maxOutputTokens\":32768");
-    try expectShownText(&hooks, "fx ran its 2 complete tool calls and asked the model to continue in smaller steps.");
+    try expectShownText(&hooks, "junket ran its 2 complete tool calls and asked the model to continue in smaller steps.");
     try std.testing.expectEqual(@as(usize, 0), hooks.system_notices.items.len);
     try std.testing.expectEqualStrings("Finished in smaller steps", hooks.finish_assistant_text.?);
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
@@ -15430,7 +15430,7 @@ test "processQueuedPrompt asks again in smaller steps after a reply holding only
 
     try std.testing.expectEqual(@as(usize, 2), gateway.request_bodies.items.len);
     try expectBodyNotContains(&gateway, 1, "call_cut");
-    try expectBodyContains(&gateway, 1, "Your last reply reached its output limit before its tool call to write_file was complete, so fx did not run it.");
+    try expectBodyContains(&gateway, 1, "Your last reply reached its output limit before its tool call to write_file was complete, so junket did not run it.");
     try expectBodyContains(&gateway, 1, "\"maxOutputTokens\":32768");
     try std.testing.expectEqual(@as(usize, 0), hooks.permission_names.items.len);
     try std.testing.expectEqual(@as(usize, 0), hooks.executed_names.items.len);
@@ -15459,7 +15459,7 @@ test "processQueuedPrompt ends the turn on the third cut reply in a row and says
     try std.testing.expectEqual(@as(usize, 0), hooks.executed_names.items.len);
     try std.testing.expectEqual(types.TurnPresentationOutcome.failed, hooks.finalized_outcome.?);
     try std.testing.expectEqual(types.ProviderCompletionDisposition.length_limited, hooks.finalized_disposition.?);
-    try std.testing.expect(std.mem.find(u8, hooks.finish_assistant_text.?, "The reply reached the output limit of 32768 tokens 3 times in a row before its tool calls were complete, so fx did not run them.") != null);
+    try std.testing.expect(std.mem.find(u8, hooks.finish_assistant_text.?, "The reply reached the output limit of 32768 tokens 3 times in a row before its tool calls were complete, so junket did not run them.") != null);
     try std.testing.expectEqual(@as(usize, 1), hooks.finalization_count);
 }
 
@@ -15572,7 +15572,7 @@ test "processQueuedPrompt ends the turn on the third reply in a row cut before a
     try std.testing.expectEqual(types.ProviderCompletionDisposition.length_limited, hooks.finalized_disposition.?);
     const text = hooks.finish_assistant_text.?;
     try std.testing.expect(std.mem.find(u8, text, "Part one. Part two. Part three.") != null);
-    try std.testing.expect(std.mem.find(u8, text, "The reply reached the output limit of 32768 tokens 3 times in a row before it was complete, so fx stopped the turn.") != null);
+    try std.testing.expect(std.mem.find(u8, text, "The reply reached the output limit of 32768 tokens 3 times in a row before it was complete, so junket stopped the turn.") != null);
 }
 
 test "processQueuedPrompt shows a continued answer's text once when the turn ends on cut replies with no text" {
@@ -15601,7 +15601,7 @@ test "processQueuedPrompt shows a continued answer's text once when the turn end
     // The saved text holds the part once, then why the turn stopped.
     const saved = hooks.finish_assistant_text.?;
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, saved, "Alpha."));
-    try std.testing.expect(std.mem.find(u8, saved, "3 times in a row before it was complete, so fx stopped the turn.") != null);
+    try std.testing.expect(std.mem.find(u8, saved, "3 times in a row before it was complete, so junket stopped the turn.") != null);
 }
 
 test "processQueuedPrompt shows a short cut part that waited for the language check before the answer goes on" {
@@ -15905,7 +15905,7 @@ test "every 5xx response retries like 503" {
     }
 }
 
-test "a status fx does not retry ends naming its own code" {
+test "a status junket does not retry ends naming its own code" {
     const alloc = std.testing.allocator;
     const completions = [_]FakeCompletion{
         .{ .status = .not_found, .err_body = "{\"error\":{\"message\":\"no such route\"}}" },
@@ -16101,7 +16101,7 @@ test "google_subscription 401 refreshes once with account id and replays; a seco
 
         try std.testing.expectEqual(@as(usize, 1), gateway.request_models.items.len);
         try std.testing.expectEqual(std.http.Status.unauthorized, hooks.http_status.?);
-        try std.testing.expectEqualStrings("Sign in with Google again: run fx login google.", hooks.http_detail.?);
+        try std.testing.expectEqualStrings("Sign in with Google again: run junket login google.", hooks.http_detail.?);
         try std.testing.expectEqual(types.TurnPresentationOutcome.failed, hooks.finalized_outcome.?);
     }
 }

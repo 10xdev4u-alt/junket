@@ -1,4 +1,4 @@
-//! `~/.fx/mcp.json` and `.mcp.json` edited in place. `add` and
+//! `~/.junket/mcp.json` and `.mcp.json` edited in place. `add` and
 //! `remove` change one entry of the file's JSON tree, so keys fx doesn't
 //! know, the other top-level keys, the order, the spelling, and the text of
 //! numbers all stay as written. `update` writes only what fx's own reader
@@ -413,7 +413,7 @@ test "update leaves a file nested past the limit as it was" {
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "mcp.json" });
+    const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "mcp.json" });
     defer alloc.free(profile);
     const project = try std.Io.Dir.path.join(alloc, &.{ home, ".mcp.json" });
     defer alloc.free(project);
@@ -529,12 +529,12 @@ test "the profile is replaced durably: a held descriptor keeps the old file, the
     defer tmp.cleanup();
 
     const original = "{\"mcp\":{\"stale\":{\"command\":\"echo\"}}}";
-    try tmp.dir.createDirPath(io, "home/.fx");
-    try tmp.dir.writeFile(io, .{ .sub_path = "home/.fx/mcp.json", .data = original });
-    const path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mcp.json");
+    try tmp.dir.createDirPath(io, "home/.junket");
+    try tmp.dir.writeFile(io, .{ .sub_path = "home/.junket/mcp.json", .data = original });
+    const path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mcp.json");
     defer alloc.free(path);
 
-    var fx_dir = try tmp.dir.openDir(io, "home/.fx", .{ .iterate = true });
+    var fx_dir = try tmp.dir.openDir(io, "home/.junket", .{ .iterate = true });
     defer fx_dir.close(io);
 
     // Seed a group-readable mode so the 0600 assertion below cannot pass just
@@ -560,7 +560,7 @@ test "the profile is replaced durably: a held descriptor keeps the old file, the
     defer alloc.free(held_bytes);
     try testing.expectEqualStrings(original, held_bytes);
 
-    const written = try tmp.dir.readFileAlloc(io, "home/.fx/mcp.json", alloc, .limited(256));
+    const written = try tmp.dir.readFileAlloc(io, "home/.junket/mcp.json", alloc, .limited(256));
     defer alloc.free(written);
     try testing.expectEqualStrings(text, written);
 
@@ -584,13 +584,13 @@ test "a symlinked profile is refused, and the file it points to is left as it wa
     defer tmp.cleanup();
 
     const external = "{\"mcp\":{\"fs\":{\"command\":\"node\"}}}";
-    try tmp.dir.createDirPath(io, "home/.fx");
+    try tmp.dir.createDirPath(io, "home/.junket");
     try tmp.dir.writeFile(io, .{ .sub_path = "home/external.json", .data = external });
     const external_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/external.json");
     defer alloc.free(external_path);
-    try tmp.dir.symLink(io, external_path, "home/.fx/mcp.json", .{ .is_directory = false });
+    try tmp.dir.symLink(io, external_path, "home/.junket/mcp.json", .{ .is_directory = false });
 
-    const path = try std.Io.Dir.path.join(alloc, &.{ std.Io.Dir.path.dirname(external_path).?, ".fx", "mcp.json" });
+    const path = try std.Io.Dir.path.join(alloc, &.{ std.Io.Dir.path.dirname(external_path).?, ".junket", "mcp.json" });
     defer alloc.free(path);
 
     // The durable helper refuses a target that is not a plain private file, so
@@ -602,19 +602,19 @@ test "a symlinked profile is refused, and the file it points to is left as it wa
     try testing.expectEqualStrings(external, untouched);
 }
 
-test "the profile's first write creates ~/.fx readable only by its owner" {
+test "the profile's first write creates ~/.junket readable only by its owner" {
     const alloc = testing.allocator;
     const io = io_mod.getIo();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    const path = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "mcp.json" });
+    const path = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "mcp.json" });
     defer alloc.free(path);
     try write(alloc, .profile, path, "{\"mcpServers\":{}}");
-    const dir = try tmp.dir.statFile(io, ".fx", .{});
+    const dir = try tmp.dir.statFile(io, ".junket", .{});
     try testing.expectEqual(@as(std.posix.mode_t, 0o700), dir.permissions.toMode() & 0o777);
-    const file = try tmp.dir.statFile(io, ".fx/mcp.json", .{});
+    const file = try tmp.dir.statFile(io, ".junket/mcp.json", .{});
     try testing.expectEqual(@as(std.posix.mode_t, 0o600), file.permissions.toMode() & 0o777);
 }
 
@@ -653,7 +653,7 @@ test "update writes what the reader loads, and a refused change writes nothing" 
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "mcp.json" });
+    const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "mcp.json" });
     defer alloc.free(profile);
     const project = try std.Io.Dir.path.join(alloc, &.{ home, ".mcp.json" });
     defer alloc.free(project);
@@ -683,7 +683,7 @@ test "update never rewrites a profile whose servers key looks misspelled, and re
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "mcp.json" });
+    const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "mcp.json" });
     defer alloc.free(profile);
 
     // 70 other keys first, and the misspelled one last: the scan fx runs at load gives up on this file.
@@ -814,7 +814,7 @@ fn runtimeLoads(a: Allocator, file: File, text: []const u8, name: []const u8) !b
     const root = try io_mod.dirRealpathAlloc(a, tmp.dir, ".");
     switch (file) {
         .profile => {
-            try writeTempFile(&tmp, ".fx/mcp.json", text);
+            try writeTempFile(&tmp, ".junket/mcp.json", text);
             try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
             const workspace = try std.Io.Dir.path.join(a, &.{ root, "workspace" });
             var environment = std.process.Environ.Map.init(a);

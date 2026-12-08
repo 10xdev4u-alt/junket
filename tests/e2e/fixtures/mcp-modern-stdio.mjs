@@ -1,71 +1,71 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const protocolVersion = "2026-07-28";
-const wireLogPath = process.env.FX_MCP_WIRE_LOG;
-const pidPath = process.env.FX_MCP_PID_PATH;
-// FX_MCP_RESULT_PAD_BYTES puts that many bytes before the result text, for
+const wireLogPath = process.env.JUNKET_MCP_WIRE_LOG;
+const pidPath = process.env.JUNKET_MCP_PID_PATH;
+// JUNKET_MCP_RESULT_PAD_BYTES puts that many bytes before the result text, for
 // results too large to pass through the environment.
-const resultText = "p".repeat(Number(process.env.FX_MCP_RESULT_PAD_BYTES ?? "0")) +
-  (process.env.FX_MCP_RESULT_TEXT ?? "MODERN_MCP_TOOL_RESULT");
-const mode = process.env.FX_MCP_MODE ?? "normal";
-// FX_MCP_FAILURE_TEXT is a JSON string: the text a `tool_failure` error carries,
+const resultText = "p".repeat(Number(process.env.JUNKET_MCP_RESULT_PAD_BYTES ?? "0")) +
+  (process.env.JUNKET_MCP_RESULT_TEXT ?? "MODERN_MCP_TOOL_RESULT");
+const mode = process.env.JUNKET_MCP_MODE ?? "normal";
+// JUNKET_MCP_FAILURE_TEXT is a JSON string: the text a `tool_failure` error carries,
 // or the message of a `tool_protocol_error` JSON-RPC error.
-const failureText = process.env.FX_MCP_FAILURE_TEXT === undefined
+const failureText = process.env.JUNKET_MCP_FAILURE_TEXT === undefined
   ? "Invalid input: labels require at least one item\nretry rejected"
-  : JSON.parse(process.env.FX_MCP_FAILURE_TEXT);
-const imagePath = process.env.FX_MCP_IMAGE_PATH;
-const crashMarkerPath = process.env.FX_MCP_CRASH_MARKER;
+  : JSON.parse(process.env.JUNKET_MCP_FAILURE_TEXT);
+const imagePath = process.env.JUNKET_MCP_IMAGE_PATH;
+const crashMarkerPath = process.env.JUNKET_MCP_CRASH_MARKER;
 const recoveryFailureMarkerPath = crashMarkerPath
   ? `${crashMarkerPath}.recovery-failed`
   : undefined;
-const recoveryReadyPath = process.env.FX_MCP_RECOVERY_READY_PATH;
-const recoveryReleasePath = process.env.FX_MCP_RECOVERY_RELEASE_PATH;
-const initialToolName = process.env.FX_MCP_INITIAL_TOOL_NAME ?? "echo";
-const recoveredToolName = process.env.FX_MCP_RECOVERED_TOOL_NAME ?? initialToolName;
-const expectedElicitation = process.env.FX_MCP_EXPECT_ELICITATION ?? "none";
-const environmentCapturePath = process.env.FX_MCP_ENV_CAPTURE;
-const resourcesSubscribe = process.env.FX_MCP_RESOURCES_SUBSCRIBE !== "0";
-const resourceTtlMs = process.env.FX_MCP_RESOURCE_TTL_MS === undefined
+const recoveryReadyPath = process.env.JUNKET_MCP_RECOVERY_READY_PATH;
+const recoveryReleasePath = process.env.JUNKET_MCP_RECOVERY_RELEASE_PATH;
+const initialToolName = process.env.JUNKET_MCP_INITIAL_TOOL_NAME ?? "echo";
+const recoveredToolName = process.env.JUNKET_MCP_RECOVERED_TOOL_NAME ?? initialToolName;
+const expectedElicitation = process.env.JUNKET_MCP_EXPECT_ELICITATION ?? "none";
+const environmentCapturePath = process.env.JUNKET_MCP_ENV_CAPTURE;
+const resourcesSubscribe = process.env.JUNKET_MCP_RESOURCES_SUBSCRIBE !== "0";
+const resourceTtlMs = process.env.JUNKET_MCP_RESOURCE_TTL_MS === undefined
   ? null
-  : Number(process.env.FX_MCP_RESOURCE_TTL_MS);
+  : Number(process.env.JUNKET_MCP_RESOURCE_TTL_MS);
 const catalogDelayMs = Math.max(
   0,
-  Number(process.env.FX_MCP_CATALOG_DELAY_MS ?? "0") || 0,
+  Number(process.env.JUNKET_MCP_CATALOG_DELAY_MS ?? "0") || 0,
 );
-const rawFormSchema = process.env.FX_MCP_RAW_FORM_SCHEMA;
-// FX_MCP_LIST_REPLY is raw JSON text that goes out as written after the id of every tools/list reply: `"result":{...}`
+const rawFormSchema = process.env.JUNKET_MCP_RAW_FORM_SCHEMA;
+// JUNKET_MCP_LIST_REPLY is raw JSON text that goes out as written after the id of every tools/list reply: `"result":{...}`
 // or `"error":{...}`. A test gives fx a list it refuses, with a repeated or escaped key that JSON.stringify cannot write.
-const rawListReply = process.env.FX_MCP_LIST_REPLY;
-// FX_MCP_LIST_LINE is a whole tools/list reply line as written, with `{id}` standing for the request's id: a test puts the
+const rawListReply = process.env.JUNKET_MCP_LIST_REPLY;
+// JUNKET_MCP_LIST_LINE is a whole tools/list reply line as written, with `{id}` standing for the request's id: a test puts the
 // id after a part fx cannot read, so that the line names no request.
-const rawListLine = process.env.FX_MCP_LIST_LINE;
+const rawListLine = process.env.JUNKET_MCP_LIST_LINE;
 const rawFormSchemaMark = "raw-form-schema-mark";
-// FX_MCP_MRTR_RAW is JSON: the rounds of mode mrtr_raw, `[{ "requests": "<raw JSON text>", "state": "<raw JSON text>" }]`.
-// FX_MCP_RAW_LINES is a file that gets every tools/call line exactly as it arrived, before anything reads it.
-const mrtrRawRounds = process.env.FX_MCP_MRTR_RAW ? JSON.parse(process.env.FX_MCP_MRTR_RAW) : [];
-const rawLinesPath = process.env.FX_MCP_RAW_LINES;
+// JUNKET_MCP_MRTR_RAW is JSON: the rounds of mode mrtr_raw, `[{ "requests": "<raw JSON text>", "state": "<raw JSON text>" }]`.
+// JUNKET_MCP_RAW_LINES is a file that gets every tools/call line exactly as it arrived, before anything reads it.
+const mrtrRawRounds = process.env.JUNKET_MCP_MRTR_RAW ? JSON.parse(process.env.JUNKET_MCP_MRTR_RAW) : [];
+const rawLinesPath = process.env.JUNKET_MCP_RAW_LINES;
 let mrtrRawCalls = 0;
-const compactField = process.env.FX_MCP_COMPACT_FIELD ? JSON.parse(process.env.FX_MCP_COMPACT_FIELD) : null;
-// FX_MCP_CALL_DELAY_MS holds each tools/call that long before answering it,
+const compactField = process.env.JUNKET_MCP_COMPACT_FIELD ? JSON.parse(process.env.JUNKET_MCP_COMPACT_FIELD) : null;
+// JUNKET_MCP_CALL_DELAY_MS holds each tools/call that long before answering it,
 // so a test with a short operation_timeout_ms can land just before or just
-// after the deadline. FX_MCP_CATALOG_DELAY_MS does the same for discovery.
+// after the deadline. JUNKET_MCP_CATALOG_DELAY_MS does the same for discovery.
 const callDelayMs = Math.max(
   0,
-  Number(process.env.FX_MCP_CALL_DELAY_MS ?? "0") || 0,
+  Number(process.env.JUNKET_MCP_CALL_DELAY_MS ?? "0") || 0,
 );
 // In mode subscription_cache the tool is renamed 50 ms after fx listens, unless
-// FX_MCP_LIST_CHANGE_RELEASE_PATH is set: then the rename waits until that file
+// JUNKET_MCP_LIST_CHANGE_RELEASE_PATH is set: then the rename waits until that file
 // exists, so a test can change the list at a moment it picks.
-const listChangeReleasePath = process.env.FX_MCP_LIST_CHANGE_RELEASE_PATH;
-// FX_MCP_CALL_RELEASE_PATH holds each tools/call until that file exists, and
-// FX_MCP_CALL_STARTED_PATH gets this process's pid when a call arrives, so a
+const listChangeReleasePath = process.env.JUNKET_MCP_LIST_CHANGE_RELEASE_PATH;
+// JUNKET_MCP_CALL_RELEASE_PATH holds each tools/call until that file exists, and
+// JUNKET_MCP_CALL_STARTED_PATH gets this process's pid when a call arrives, so a
 // test can act while a call is out and then let it end.
-const callReleasePath = process.env.FX_MCP_CALL_RELEASE_PATH;
-const callStartedPath = process.env.FX_MCP_CALL_STARTED_PATH;
-// FX_MCP_FOREVER_STARTED_PATH gets a line when a progress_forever call starts.
-const foreverStartedPath = process.env.FX_MCP_FOREVER_STARTED_PATH;
-// FX_MCP_FOREVER_GATE_PATH: a progress_forever call sends no progress until this file exists.
-const foreverGatePath = process.env.FX_MCP_FOREVER_GATE_PATH;
+const callReleasePath = process.env.JUNKET_MCP_CALL_RELEASE_PATH;
+const callStartedPath = process.env.JUNKET_MCP_CALL_STARTED_PATH;
+// JUNKET_MCP_FOREVER_STARTED_PATH gets a line when a progress_forever call starts.
+const foreverStartedPath = process.env.JUNKET_MCP_FOREVER_STARTED_PATH;
+// JUNKET_MCP_FOREVER_GATE_PATH: a progress_forever call sends no progress until this file exists.
+const foreverGatePath = process.env.JUNKET_MCP_FOREVER_GATE_PATH;
 const foreverCalls = new Map();
 // A held call ends with its input: fx closing a stopped server's input must
 // still let the process exit.
@@ -73,7 +73,7 @@ const heldCalls = new Set();
 process.stdin.on("end", () => {
   for (const timer of heldCalls) clearInterval(timer);
 });
-const elicitationUrl = process.env.FX_MCP_ELICITATION_URL ?? "https://example.test/connect";
+const elicitationUrl = process.env.JUNKET_MCP_ELICITATION_URL ?? "https://example.test/connect";
 const collidingChoices = [
   { const: "Skip", title: "Skip" },
   { const: "Use default", title: "Use default" },
@@ -113,29 +113,29 @@ if (pidPath) {
   renameSync(pidTempPath, pidPath);
 }
 // Some servers keep running after their input closes, or ignore SIGTERM.
-if (process.env.FX_MCP_IGNORE_EOF === "1") setInterval(() => {}, 1 << 30);
-if (process.env.FX_MCP_IGNORE_TERM === "1") process.on("SIGTERM", () => {});
-const eofPath = process.env.FX_MCP_EOF_PATH;
+if (process.env.JUNKET_MCP_IGNORE_EOF === "1") setInterval(() => {}, 1 << 30);
+if (process.env.JUNKET_MCP_IGNORE_TERM === "1") process.on("SIGTERM", () => {});
+const eofPath = process.env.JUNKET_MCP_EOF_PATH;
 // A server slow to start: its first answer comes this late.
-const discoverDelayMs = Number(process.env.FX_MCP_DISCOVER_DELAY_MS ?? "0") || 0;
+const discoverDelayMs = Number(process.env.JUNKET_MCP_DISCOVER_DELAY_MS ?? "0") || 0;
 if (eofPath) process.stdin.on("end", () => appendFileSync(eofPath, `${process.pid}\n`));
 if (environmentCapturePath) {
   writeFileSync(environmentCapturePath, JSON.stringify({
-    configured: process.env.FX_MCP_ENV_SENTINEL,
-    inherited: process.env.FX_MCP_INHERITED_SENTINEL,
+    configured: process.env.JUNKET_MCP_ENV_SENTINEL,
+    inherited: process.env.JUNKET_MCP_INHERITED_SENTINEL,
     path: process.env.PATH,
     home: process.env.HOME,
     httpsProxy: process.env.HTTPS_PROXY,
   }));
 }
-if (process.env.FX_MCP_ENV_NAMES_CAPTURE) {
-  writeFileSync(process.env.FX_MCP_ENV_NAMES_CAPTURE, JSON.stringify(Object.keys(process.env).sort()));
+if (process.env.JUNKET_MCP_ENV_NAMES_CAPTURE) {
+  writeFileSync(process.env.JUNKET_MCP_ENV_NAMES_CAPTURE, JSON.stringify(Object.keys(process.env).sort()));
 }
 if (stallRecovery) setInterval(() => {}, 1000);
 
-// FX_MCP_ESCAPE_KEYS=mode,url: write each of these keys with one \uXXXX escape (mode becomes m\u006fde) in every
+// JUNKET_MCP_ESCAPE_KEYS=mode,url: write each of these keys with one \uXXXX escape (mode becomes m\u006fde) in every
 // message this server sends. The bytes still mean the same key to any JSON reader that decodes keys.
-const escapedKeys = (process.env.FX_MCP_ESCAPE_KEYS ?? "").split(",").filter(Boolean);
+const escapedKeys = (process.env.JUNKET_MCP_ESCAPE_KEYS ?? "").split(",").filter(Boolean);
 function writeEscapedKeys(line) {
   for (const key of escapedKeys) {
     const escaped = `${key[0]}\\u${key.charCodeAt(1).toString(16).padStart(4, "0")}${key.slice(2)}`;
@@ -145,7 +145,7 @@ function writeEscapedKeys(line) {
 }
 
 // structured_copy_line: a result whose text repeats its structuredContent as JSON with other spacing, as the MCP spec
-// asks, on one stdout line FX_MCP_LINE_BYTES long or one byte shorter, so a test can put a result right under fx's
+// asks, on one stdout line JUNKET_MCP_LINE_BYTES long or one byte shorter, so a test can put a result right under fx's
 // line limit.
 function structuredCopyLine(id) {
   const reply = (blob) => ({
@@ -158,15 +158,15 @@ function structuredCopyLine(id) {
     },
   });
   const emptyBytes = JSON.stringify(reply("")).length;
-  return reply("q".repeat(Math.floor((Number(process.env.FX_MCP_LINE_BYTES) - emptyBytes) / 2)));
+  return reply("q".repeat(Math.floor((Number(process.env.JUNKET_MCP_LINE_BYTES) - emptyBytes) / 2)));
 }
 
-// structured_only_line: a result with only structuredContent, no text copy, on one stdout line FX_MCP_LINE_BYTES long
+// structured_only_line: a result with only structuredContent, no text copy, on one stdout line JUNKET_MCP_LINE_BYTES long
 // or one byte shorter, so a test can put structured data right under fx's line limit.
 function structuredOnlyLine(id) {
   const reply = (blob) => ({ jsonrpc: "2.0", id, result: { resultType: "complete", content: [], structuredContent: { blob } } });
   const emptyBytes = JSON.stringify(reply("")).length;
-  return reply("s".repeat(Number(process.env.FX_MCP_LINE_BYTES) - emptyBytes));
+  return reply("s".repeat(Number(process.env.JUNKET_MCP_LINE_BYTES) - emptyBytes));
 }
 
 function send(message) {
@@ -373,8 +373,8 @@ function handle(message) {
               }
             : {}),
         },
-        // FX_MCP_NO_INSTRUCTIONS=1 leaves the instructions out of the initialize result.
-        ...(process.env.FX_MCP_NO_INSTRUCTIONS === "1" ? {} : { instructions: "Use the modern echo tool." }),
+        // JUNKET_MCP_NO_INSTRUCTIONS=1 leaves the instructions out of the initialize result.
+        ...(process.env.JUNKET_MCP_NO_INSTRUCTIONS === "1" ? {} : { instructions: "Use the modern echo tool." }),
       },
     };
     if (
@@ -555,7 +555,7 @@ function handle(message) {
     return;
   }
   if (message.method === "resources/read") {
-    if (process.env.FX_MCP_FEATURE_IMAGES === "1") {
+    if (process.env.JUNKET_MCP_FEATURE_IMAGES === "1") {
       send({ jsonrpc: "2.0", id: message.id, result: { resultType: "complete", contents: [{ uri: message.params.uri, mimeType: "image/png", blob: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP0cAAAAASUVORK5CYII=" }] } });
       return;
     }
@@ -565,7 +565,7 @@ function handle(message) {
         id: message.id,
         error: {
           code: -32602,
-          message: process.env.FX_MCP_PROTOCOL_ERROR_MESSAGE ??
+          message: process.env.JUNKET_MCP_PROTOCOL_ERROR_MESSAGE ??
             "Resource request rejected by fixture",
           data: { method: message.method, retryable: false },
         },
@@ -664,7 +664,7 @@ function handle(message) {
     return;
   }
   if (message.method === "prompts/get") {
-    if (process.env.FX_MCP_FEATURE_IMAGES === "1") {
+    if (process.env.JUNKET_MCP_FEATURE_IMAGES === "1") {
       send({ jsonrpc: "2.0", id: message.id, result: { resultType: "complete", messages: [{ role: "user", content: { type: "image", mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP0cAAAAASUVORK5CYII=" } }] } });
       return;
     }
@@ -674,7 +674,7 @@ function handle(message) {
         id: message.id,
         error: {
           code: -32603,
-          message: process.env.FX_MCP_PROTOCOL_ERROR_MESSAGE ??
+          message: process.env.JUNKET_MCP_PROTOCOL_ERROR_MESSAGE ??
             "Prompt request rejected by fixture",
           data: { method: message.method, retryable: false },
         },
@@ -917,9 +917,9 @@ function handle(message) {
     if (mode === "mrtr_raw") {
       // The k-th tools/call this process gets is answered with rounds[k]: an input_required whose inputRequests and
       // requestState go out as the raw JSON text a test wrote, or, past the list, a complete result. A new process
-      // (a restarted server) starts again at rounds[0]. FX_MCP_MRTR_CRASH_FIRST_CALL=1 makes the first process exit on its
+      // (a restarted server) starts again at rounds[0]. JUNKET_MCP_MRTR_CRASH_FIRST_CALL=1 makes the first process exit on its
       // first tools/call, before any round.
-      if (process.env.FX_MCP_MRTR_CRASH_FIRST_CALL === "1" && crashMarkerPath && !existsSync(crashMarkerPath)) {
+      if (process.env.JUNKET_MCP_MRTR_CRASH_FIRST_CALL === "1" && crashMarkerPath && !existsSync(crashMarkerPath)) {
         writeFileSync(crashMarkerPath, String(process.pid));
         process.exit(42);
       }

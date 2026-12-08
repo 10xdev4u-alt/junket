@@ -4,7 +4,7 @@ const gateway_provider = @import("../core/gateway/gateway_provider.zig");
 const io_mod = @import("../core/shared/io.zig");
 
 pub const default_model = "google/gemini-4-neon";
-const chat_url_env = "FX_GATEWAY_CHAT_URL";
+const chat_url_env = "JUNKET_GATEWAY_CHAT_URL";
 
 pub const chat_url_provider = gateway_provider.ChatUrlProvider{
     .resolve_fn = resolveChatUrlForProvider,
@@ -32,7 +32,7 @@ fn resolveChatUrl(fallback: []const u8, override: ?[]const u8) []const u8 {
 
 test "built-in gateway defaults preserve active provider policy" {
     try std.testing.expectEqualStrings("google/gemini-4-neon", default_model);
-    try std.testing.expectEqualStrings("FX_GATEWAY_CHAT_URL", chat_url_env);
+    try std.testing.expectEqualStrings("JUNKET_GATEWAY_CHAT_URL", chat_url_env);
 }
 
 test "built-in gateway chat url honors loopback override before fallback" {

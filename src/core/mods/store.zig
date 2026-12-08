@@ -1,4 +1,4 @@
-//! Atomic mod store under `~/.fx/mods/` following `tests/tla/mods/ModStore.tla` (Design "b").
+//! Atomic mod store under `~/.junket/mods/` following `tests/tla/mods/ModStore.tla` (Design "b").
 //!
 //! Layout under `<root>`:
 //! - `.store/<name>-<token>/`  versioned mod copy (`<token>` is 16 lowercase hex chars)

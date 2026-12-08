@@ -2608,7 +2608,7 @@ fn refusalError(line: []const u8) wire.DecodeError {
     if (wire.decode(line)) |_| unreachable else |err| return err;
 }
 
-test "a list reply that fx matched by its id but could not read ends the list at once, with the words of an unreadable list" {
+test "a list reply that junket matched by its id but could not read ends the list at once, with the words of an unreadable list" {
     const alloc = std.testing.allocator;
     var deep: std.ArrayList(u8) = .empty;
     defer deep.deinit(alloc);
@@ -2689,7 +2689,7 @@ fn streamTestServer(r: *Server) !void {
     });
 }
 
-test "a list whose line has its id after the part fx cannot read is refused when the grace runs out, with the words of an unreadable list" {
+test "a list whose line has its id after the part junket cannot read is refused when the grace runs out, with the words of an unreadable list" {
     var r: Server = undefined;
     try stdioTestServer(&r);
     defer r.deinit();
@@ -2708,7 +2708,7 @@ test "a list whose line has its id after the part fx cannot read is refused when
     try std.testing.expectEqualStrings("the answer is not a readable tool list", r.listRefusal() orelse return error.TestExpectedRefusal);
 }
 
-test "a list that ends with no line fx could read is not refused: a lost process says nothing about the list" {
+test "a list that ends with no line junket could read is not refused: a lost process says nothing about the list" {
     var r: Server = undefined;
     try stdioTestServer(&r);
     defer r.deinit();

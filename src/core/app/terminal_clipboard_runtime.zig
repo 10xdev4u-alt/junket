@@ -18,7 +18,7 @@ const io_mod = @import("../shared/io.zig");
 const text_scalar = @import("../input/text_scalar.zig");
 
 const paste_event_denied_notice =
-    "The terminal blocked fx from reading the clipboard, so fx turned off paste events. Paste again.";
+    "The terminal blocked junket from reading the clipboard, so junket turned off paste events. Paste again.";
 
 const inputLimitsForApp = app_input_runtime.inputLimitsForApp;
 
@@ -259,7 +259,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "input",
                     .tone = .neutral,
-                    .body = if (empty) "clipboard is empty" else "the clipboard holds nothing fx can paste",
+                    .body = if (empty) "clipboard is empty" else "the clipboard holds nothing junket can paste",
                 }, true);
                 return;
             };
@@ -340,7 +340,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "input",
                     .tone = .@"error",
-                    .body = "couldn't turn off paste events; restart fx if pastes stop working",
+                    .body = "couldn't turn off paste events; restart junket if pastes stop working",
                 }, true);
             }
         }
@@ -1014,7 +1014,7 @@ test "terminal clipboard paste-event denial disables mode 5522, shows notice, an
     try TestStd.testing.expect(!app.terminal_input_runtime.paste_events_enabled);
     try TestStd.testing.expectEqualStrings("\x1b[?5522l", app.writtenBytes());
     try TestStd.testing.expectEqualStrings(
-        "The terminal blocked fx from reading the clipboard, so fx turned off paste events. Paste again.",
+        "The terminal blocked junket from reading the clipboard, so junket turned off paste events. Paste again.",
         app.notice_body.items,
     );
 
@@ -1070,7 +1070,7 @@ test "terminal clipboard paste-event image denial disables mode 5522 while Ctrl+
         try TestStd.testing.expect(!app.terminal_input_runtime.paste_events_enabled);
         try TestStd.testing.expectEqualStrings("\x1b[?5522l", app.writtenBytes());
         try TestStd.testing.expectEqualStrings(
-            "The terminal blocked fx from reading the clipboard, so fx turned off paste events. Paste again.",
+            "The terminal blocked junket from reading the clipboard, so junket turned off paste events. Paste again.",
             app.notice_body.items,
         );
     }
@@ -1156,7 +1156,7 @@ test "terminal clipboard disable failure after denial writes warning notice" {
     try TestStd.testing.expect(!app.terminal_input_runtime.paste_events_enabled);
     try TestStd.testing.expectEqual(@as(usize, 2), app.notice_count);
     try TestStd.testing.expectEqualStrings(
-        "couldn't turn off paste events; restart fx if pastes stop working",
+        "couldn't turn off paste events; restart junket if pastes stop working",
         app.notice_body.items,
     );
 }

@@ -215,7 +215,7 @@ pub const State = struct {
         self.reloadHost(alloc, workspace_root, registry) catch |err| {
             debug_trace.logf("mcp", "MCP reload failed err={s}", .{@errorName(err)});
             const sink = self.host_sink orelse return true;
-            sink.push(std.heap.c_allocator.print("The MCP config changed, but fx couldn't load it: {s}. Your current servers are still active.", .{mcp_verbs.describe(err)}) catch return true, true);
+            sink.push(std.heap.c_allocator.print("The MCP config changed, but junket couldn't load it: {s}. Your current servers are still active.", .{mcp_verbs.describe(err)}) catch return true, true);
         };
         return true;
     }
@@ -472,7 +472,7 @@ pub const State = struct {
                 // The login is kept, but the request that checks it got no answer about the token.
                 .signed_in_unchecked => |server| {
                     sink.endSignIn(server);
-                    sink.report(server, a.print("Signed in to {s}, but fx couldn't check the login with it.", .{safeText(aa, server, 160)}) catch return, false);
+                    sink.report(server, a.print("Signed in to {s}, but junket couldn't check the login with it.", .{safeText(aa, server, 160)}) catch return, false);
                 },
                 // A refusal carries the server's own error, which can run past 240.
                 .sign_in_failed => |n| {
@@ -678,7 +678,7 @@ pub const State = struct {
             error.OutOfMemory => return err,
             else => {
                 const sink = self.host_sink orelse return;
-                sink.push(try a.dupe(u8, "/mcp: that command line has an unmatched quote or a character fx doesn't take here."), true);
+                sink.push(try a.dupe(u8, "/mcp: that command line has an unmatched quote or a character junket doesn't take here."), true);
                 return;
             },
         };
@@ -1093,7 +1093,7 @@ pub const State = struct {
             }
             var arena: std.heap.ArenaAllocator = .init(a);
             const tools = job.list(arena.allocator()) catch |err| switch (err) {
-                error.OutOfMemory => mcp_menu.Tools{ .failed = "fx ran out of memory" },
+                error.OutOfMemory => mcp_menu.Tools{ .failed = "junket ran out of memory" },
                 else => mcp_menu.Tools{ .failed = "the server stopped answering" },
             };
             const sink = self.host_sink orelse return arena.deinit();
@@ -1273,7 +1273,7 @@ pub fn writeTrustRefusal(app: anytype, refusal: TrustRefusal) !void {
         .topic = "mcp",
         .tone = .neutral,
         .body = switch (refusal) {
-            .special_folder => "fx doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.",
+            .special_folder => "junket doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.",
             .no_servers => "This folder's .mcp.json has no servers to trust.",
         },
     }, true);
@@ -1287,7 +1287,7 @@ pub fn trustFolderWithAttempt(app: anytype, attempt_value: config_runtime.Commit
             debug_trace.logf("mcp", "MCP trust folder failed reason={s}", .{@errorName(f.err)});
             const message = try app.alloc.print(
                 "Couldn't trust this folder: {s}. Check that {s} is writable, then run /trust again.",
-                .{ mcp_verbs.describe(f.err), profile_paths.displayText("~/.fx/settings.json") },
+                .{ mcp_verbs.describe(f.err), profile_paths.displayText("~/.junket/settings.json") },
             );
             defer app.alloc.free(message);
             try app.writeDomainNotice(.{ .topic = "mcp", .tone = .warning, .body = message }, true);
@@ -1302,7 +1302,7 @@ pub fn trustFolderWithAttempt(app: anytype, attempt_value: config_runtime.Commit
     try app.writeDomainNotice(.{
         .topic = "mcp",
         .tone = .neutral,
-        .body = "Trusted this folder. fx starts the servers in its .mcp.json now, and servers added later when fx next starts.",
+        .body = "Trusted this folder. junket starts the servers in its .mcp.json now, and servers added later when junket next starts.",
     }, true);
 }
 
@@ -1765,7 +1765,7 @@ test "the config stamp follows the MCP config files and project choices, and not
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -1775,10 +1775,10 @@ test "the config stamp follows the MCP config files and project choices, and not
     const none = configStamp(alloc, home, root);
     try std.testing.expectEqual(none, configStamp(alloc, home, root));
     // An empty file isn't a missing one.
-    try writeTestFile(&tmp, "home/.fx/mcp.json", "");
+    try writeTestFile(&tmp, "home/.junket/mcp.json", "");
     const blank = configStamp(alloc, home, root);
     try std.testing.expect(blank != none);
-    try writeTestFile(&tmp, "home/.fx/mcp.json",
+    try writeTestFile(&tmp, "home/.junket/mcp.json",
         \\{"mcp":{"linear":{"url":"https://mcp.linear.app/mcp"}}}
     );
     const profile = configStamp(alloc, home, root);
@@ -1793,13 +1793,13 @@ test "the config stamp follows the MCP config files and project choices, and not
     // leave it as it was.
     const unrelated = try alloc.print("{{\"permission_mode\":\"auto\",\"workspaces\":{{\"{s}\":{{\"max_agent_steps\":10}}}}}}", .{root});
     defer alloc.free(unrelated);
-    try writeTestFile(&tmp, "home/.fx/settings.json", unrelated);
+    try writeTestFile(&tmp, "home/.junket/settings.json", unrelated);
     try std.testing.expectEqual(project, configStamp(alloc, home, root));
 
     if (comptime !build_options.libfx) {
-        try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/mods");
+        try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/mods");
         try tmp.dir.createDirPath(io_mod.getIo(), "src-mod");
-        const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+        const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
         defer alloc.free(mods_dir);
         const src_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src-mod");
         defer alloc.free(src_dir);
@@ -1820,7 +1820,7 @@ test "the config stamp follows the MCP config files and project choices, and not
 
     const approved = try alloc.print("{{\"workspaces\":{{\"{s}\":{{\"" ++ @import("../mcp/project_config.zig").enabled_servers_key ++ "\":[\"p\"]}}}}}}", .{root});
     defer alloc.free(approved);
-    try writeTestFile(&tmp, "home/.fx/settings.json", approved);
+    try writeTestFile(&tmp, "home/.junket/settings.json", approved);
     // The approval is read, so the change below is the approval's.
     var load = try config_runtime.loadProjectMcpChoicesFromHome(alloc, home, root);
     defer load.deinit(alloc);
@@ -1843,7 +1843,7 @@ test "the host loads again when its config files change outside the session, onc
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
@@ -1861,7 +1861,7 @@ test "the host loads again when its config files change outside the session, onc
 
     // `fx mcp add` in a shell writes the profile; only a check that reads the
     // files notices.
-    try writeTestFile(&tmp, "home/.fx/mcp.json",
+    try writeTestFile(&tmp, "home/.junket/mcp.json",
         \\{"mcp":{"linear":{"url":"https://mcp.linear.app/mcp"}}}
     );
     try std.testing.expect(!state.refreshHost(alloc, home, root, registry, .requested));
@@ -1889,5 +1889,5 @@ test "the host loads again when its config files change outside the session, onc
     }
     try std.testing.expectEqual(@as(usize, 1), notices.len);
     try std.testing.expect(notices[0].warning);
-    try std.testing.expectEqualStrings("The MCP config changed, but fx couldn't load it: ~/.fx/mcp.json isn't valid JSON. Your current servers are still active.", notices[0].text);
+    try std.testing.expectEqualStrings("The MCP config changed, but junket couldn't load it: ~/.junket/mcp.json isn't valid JSON. Your current servers are still active.", notices[0].text);
 }

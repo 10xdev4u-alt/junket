@@ -79,7 +79,7 @@ pub const Chord = struct {
         const why = self.reservedReason() orelse return null;
         const name = self.format(buf) orelse return null;
         var len = name.len;
-        len = appendText(buf, len, " is reserved for fx: ") orelse return null;
+        len = appendText(buf, len, " is reserved for junket: ") orelse return null;
         len = appendText(buf, len, why) orelse return null;
         return buf[0..len];
     }
@@ -138,7 +138,7 @@ pub const Reserved = struct {
 
 pub const reserved = [_]Reserved{
     .{ .chord = .{ .key = .{ .char = 'c' }, .ctrl = true }, .why = "interrupts a running turn and exits" },
-    .{ .chord = .{ .key = .{ .char = 'd' }, .ctrl = true }, .why = "exits fx" },
+    .{ .chord = .{ .key = .{ .char = 'd' }, .ctrl = true }, .why = "exits junket" },
     .{ .chord = .{ .key = .{ .char = 'o' }, .ctrl = true }, .why = "opens the full transcript" },
     .{ .chord = .{ .key = .{ .char = 'p' }, .ctrl = true }, .why = "opens the model catalog" },
     .{ .chord = .{ .key = .{ .char = 't' }, .ctrl = true }, .why = "cycles the reasoning effort" },
@@ -351,11 +351,11 @@ test "reserved keys are refused by parse, and the chords next to them still bind
     try std.testing.expectError(error.Malformed, Chord.parseChecked("f"));
 }
 
-test "reservedMessage names the chord and why fx keeps it" {
+test "reservedMessage names the chord and why junket keeps it" {
     var buf: [128]u8 = undefined;
     const ctrl_c: Chord = .{ .key = .{ .char = 'c' }, .ctrl = true };
     try std.testing.expectEqualStrings(
-        "ctrl+c is reserved for fx: interrupts a running turn and exits",
+        "ctrl+c is reserved for junket: interrupts a running turn and exits",
         ctrl_c.reservedMessage(&buf).?,
     );
     const ctrl_g: Chord = .{ .key = .{ .char = 'g' }, .ctrl = true };

@@ -1,4 +1,4 @@
-// The binary stage: drives the built fx's Models menu and skills menu in
+// The binary stage: drives the built junket's Models menu and skills menu in
 // tmux, reads the rows each query shows, and has TLC judge them against
 // FuzzyMatch!Listing: each menu must list exactly what the model lists, in
 // the same order, with the same count.
@@ -24,15 +24,15 @@ export const MODEL_QUERIES = [
 // (`skillSourceShortLabel`, src/core/skills/skill_runtime.zig:1158). Six,
 // because the skills menu shows six rows at most.
 export const SKILLS = [
-  { root: ".fx", label: "global .fx", dir: "fx-commit", name: "fx-commit", description: "Land work with a signed commit" },
-  { root: ".fx", label: "global .fx", dir: "zig-best-practices", name: "zig-best-practices", description: "Write robust Zig code" },
-  { root: ".fx", label: "global .fx", dir: "zqdir", name: "deploy-check", description: "Check a deploy before release" },
+  { root: ".junket", label: "global .junket", dir: "fx-commit", name: "fx-commit", description: "Land work with a signed commit" },
+  { root: ".junket", label: "global .junket", dir: "zig-best-practices", name: "zig-best-practices", description: "Write robust Zig code" },
+  { root: ".junket", label: "global .junket", dir: "zqdir", name: "deploy-check", description: "Check a deploy before release" },
   { root: ".codex", label: "global .codex", dir: "workflow-helper", name: "workflow-helper", description: "Simplify workflows" },
   { root: ".codex", label: "global .codex", dir: "create-issue", name: "create-issue", description: "Open a ticket in the tracker" },
   { root: ".agents", label: "global .agents", dir: "release-notes", name: "release-notes", description: "Draft the changelog" },
 ];
 export const SKILL_QUERIES = [
-  "fx", "fx commit", "fxcommit", "commit", "zbp", "workflow", "ticket", "codex", "zqdir", "rn",
+  "junket", "junket commit", "fxcommit", "commit", "zbp", "workflow", "ticket", "codex", "zqdir", "rn",
   "release notes", "-", "z", "nosuch",
 ];
 
@@ -126,9 +126,9 @@ export async function binaryStage(dir: string): Promise<BinaryResult> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fzm-")));
   const home = join(root, "h");
   const workspace = join(root, "w");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}\n");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}\n");
   const skillFields = new Map<string, Field[]>();
   for (const skill of SKILLS) {
     const folder = join(home, skill.root, "skills", skill.dir);
@@ -151,9 +151,9 @@ export async function binaryStage(dir: string): Promise<BinaryResult> {
       cmd: binary, cwd: workspace, width: 120, height: 48,
       env: {
         ...testEnvironment({
-          HOME: home, AI_GATEWAY_API_KEY: "fake-fuzzy-key", FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_MODEL: MODEL_IDS[3]!,
+          HOME: home, AI_GATEWAY_API_KEY: "fake-fuzzy-key", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_MODEL: MODEL_IDS[3]!,
         }),
         VERCEL_OIDC_TOKEN: undefined,
       },

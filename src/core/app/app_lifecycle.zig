@@ -290,8 +290,8 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
         io_mod.getenv("TERM_PROGRAM"),
     );
     ui_render.setTruecolorSupport(truecolor);
-    // Theme selection: FX_THEME wins over the settings "theme" key; an empty
-    // FX_THEME counts as unset per the codebase convention. light, dark, and
+    // Theme selection: JUNKET_THEME wins over the settings "theme" key; an empty
+    // JUNKET_THEME counts as unset per the codebase convention. light, dark, and
     // off pin their theme and skip the OSC 11 probe; fx follows the terminal;
     // any other value names a theme.
     var configured_theme: ?[]const u8 = state.theme;
@@ -453,8 +453,8 @@ fn holdBeforeDisableRawMode() void {
     }
     if (comptime build_options.libfx) return;
     const controls = shutdownReleaseControls(
-        io_mod.getenvAbsolutePath("FX_TEST_SHUTDOWN_RELEASE_HELD"),
-        io_mod.getenvAbsolutePath("FX_TEST_SHUTDOWN_RELEASE_RELEASE"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_SHUTDOWN_RELEASE_HELD"),
+        io_mod.getenvAbsolutePath("JUNKET_TEST_SHUTDOWN_RELEASE_RELEASE"),
     ) orelse return;
     writeShutdownMarker(controls.held_path) catch return;
 
@@ -509,7 +509,7 @@ fn shutdownInteractiveShellWithOptions(
 
 /// Stage timing for interactive shutdown. Each mark logs the delta since the
 /// previous stage plus the total, so a slow exit names its stage in
-/// FX_TRACE_LOG under the "shutdown" scope. Stages are also recorded in
+/// JUNKET_TRACE_LOG under the "shutdown" scope. Stages are also recorded in
 /// memory and persisted at exit, so the next session's /trace report shows
 /// the last shutdown breakdown without any flag.
 pub const ShutdownStageTrace = struct {
@@ -1607,7 +1607,7 @@ test "uninstalling the close handlers keeps SIGINT's close handler" {
     try std.testing.expectEqual(@as(?std.posix.Sigaction.handler_fn, closer.handler), int_action.handler.handler);
 }
 
-test "uninstalling the close handlers waits for the closer once fx took a close signal, even before its save" {
+test "uninstalling the close handlers waits for the closer once junket took a close signal, even before its save" {
     if (!shell_runtime.supports_resize_signal) return error.SkipZigTest;
     var saved_int: std.posix.Sigaction = undefined;
     std.posix.sigaction(std.posix.SIG.INT, null, &saved_int);
@@ -1639,7 +1639,7 @@ test "uninstalling the close handlers waits for the closer once fx took a close 
     try std.testing.expect(held);
 }
 
-test "the close path puts back the tty mode fx found at startup" {
+test "the close path puts back the tty mode junket found at startup" {
     if (!test_pty.supports_test_pty) return error.SkipZigTest;
     const pty = try test_pty.TestPty.open();
     defer _ = std.c.close(pty.master);

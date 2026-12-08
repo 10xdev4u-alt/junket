@@ -1,8 +1,8 @@
-# fx extensions to ACP
+# Junket extensions to ACP
 
-This folder holds `sh.fx`, the draft specification of the extensions that fx adds to version 1 of the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), and a pinned copy of ACP's own schema that the extensions build on.
+This folder holds `sh.fx`, the draft specification of the extensions that junket adds to version 1 of the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), and a pinned copy of ACP's own schema that the extensions build on.
 
-fx doesn't implement the specification yet. Its ACP server in `src/acp/` still names its additions as `libfx/*` methods and `_meta.fx` keys. Each change that moves the server to the `sh.fx` names updates this folder in the same pull request.
+Junket doesn't implement the specification yet. Its ACP server in `src/acp/` still names its additions as `libfx/*` methods and `_meta.fx` keys. Each change that moves the server to the `sh.fx` names updates this folder in the same pull request.
 
 | File | Contents |
 | --- | --- |

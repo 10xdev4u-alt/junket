@@ -598,7 +598,7 @@ test "a URL with a space or control character is no URL, so discovery never fetc
     try testing.expectError(error.InvalidUrl, serverMetadataUrls(a, "https://auth.x.com/\r\nX-Injected:1"));
 }
 
-test "the endpoints fx contacts follow the fetch rule; the browser's needs only HTTPS" {
+test "the endpoints junket contacts follow the fetch rule; the browser's needs only HTTPS" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

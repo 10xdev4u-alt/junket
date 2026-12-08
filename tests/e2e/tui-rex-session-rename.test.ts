@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, runTeardownSync } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runTeardownSync } from "../evals/eval-helpers";
 import { waitForRootTurnCommitted } from "./saved-sessions";
 import {
   FAKE_GATEWAY_MODEL,
@@ -73,11 +73,11 @@ function createFixture(options: FixtureOptions = {}): Fixture {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const rexBin = join(root, "rexbin");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace, { recursive: true });
     mkdirSync(rexBin, { recursive: true });
     // A model-written title would replace the first prompt's title later.
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ session_titles: false, ...options.settings }));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ session_titles: false, ...options.settings }));
     if (options.script !== null) {
       writeFileSync(join(rexBin, "rex"), options.script ?? fakeRexScript());
       chmodSync(join(rexBin, "rex"), 0o755);
@@ -100,7 +100,7 @@ function createFixture(options: FixtureOptions = {}): Fixture {
 
 function launchFx(fixture: Fixture, gateway: Gateway, args = ""): Promise<TmuxSession> {
   return TmuxSession.create({
-    cmd: `${JSON.stringify(FX_BIN)}${args}`,
+    cmd: `${JSON.stringify(JUNKET_BIN)}${args}`,
     cwd: fixture.workspace,
     isolated: true,
     stderrPath: fixture.stderr,
@@ -108,15 +108,15 @@ function launchFx(fixture: Fixture, gateway: Gateway, args = ""): Promise<TmuxSe
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       AI_GATEWAY_API_KEY: "synthetic-rex-session-rename",
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_PERMISSION_MODE: "full-access",
-      FX_SOUND: "0",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TRACE_LOG: fixture.trace,
-      FX_TRACE_SCOPES: "core,session,rex_rename",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TRACE_LOG: fixture.trace,
+      JUNKET_TRACE_SCOPES: "core,session,rex_rename",
       REX_BIN_DIR: fixture.rexBin,
       REX_BLOCK: BLOCK,
       REX_SERVER: "unix:///tmp/fx-e2e-rex-rename.sock",
@@ -290,10 +290,10 @@ test.skipIf(!tmuxAvailable())(
       const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(ANSWER));
       const session = await launchFx(fixture, gateway, " --instances 2");
       try {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), TIMEOUT);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), TIMEOUT);
         await session.waitForComposer(15_000);
         await session.sendText("/close");
-        await session.waitForPane((pane) => !pane.includes("fx 1/2") && !pane.includes("fx 2/2"), TIMEOUT);
+        await session.waitForPane((pane) => !pane.includes("junket 1/2") && !pane.includes("junket 2/2"), TIMEOUT);
         await session.waitForComposer(15_000);
         await session.sendText("/rename second-after-close");
         await waitForTrace(fixture, RENAMED);

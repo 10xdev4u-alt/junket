@@ -47,17 +47,17 @@ Order matters: delete leaf tests first, then the module, then its imports, so th
 tree compiles between steps (exact order in `research/V1-strip-inventory.md`).
 
 1. Remove Vercel: OIDC/fx-login, AI Gateway default, usage services, Vercel
-   Sandbox runner, `vercel_*` gateway modules, `releases.fx.sh`, Token Pass,
-   `/feedback`, `fx.sh` links.
+   Sandbox runner, `vercel_*` gateway modules, `releases.github.com/10xdev4u-alt/junket`, Token Pass,
+   `/feedback`, `github.com/10xdev4u-alt/junket` links.
 2. Delete the optional `sdk/*.js` surface from the fork.
 3. Rebrand per `research/V4-rebrand.md`: binary `junket`, `~/.junket/`,
    `JUNKET_*`, LICENSE + NOTICE, no Vercel/fx marks. Keep wire-protocol
    identifiers (`libfx_*`, `__fx_runner__`) unless V4 says otherwise.
-4. Migration: first run copies `~/.fx` → `~/.junket` (not a symlink; leave the
+4. Migration: first run copies `~/.junket` → `~/.junket` (not a symlink; leave the
    old tree untouched).
 
-**Gate:** four greps pass (no `vercel`, no `fx.sh`, no analytics hosts, no
-`releases.fx.sh` outside docs); `zig build test` green; the egress script shows
+**Gate:** four greps pass (no `vercel`, no `github.com/10xdev4u-alt/junket`, no analytics hosts, no
+`releases.github.com/10xdev4u-alt/junket` outside docs); `zig build test` green; the egress script shows
 only loopback/approved hosts; binary size delta recorded.
 
 ## Phase 3 — real provider (gated on permission)
@@ -105,7 +105,7 @@ with no unexpected outbound traffic.
 | Provider | Phase 3 contract + helper | blocked on permission |
 | GUI | Phase 4 | later, Zig |
 
-## Definition of done for "strip out fx"
+## Definition of done for "strip out junket"
 
 - No Vercel-operated endpoint or mark remains in the shipped binary.
 - No telemetry, no update ping, no usage reporting.

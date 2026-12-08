@@ -111,7 +111,7 @@ export function startLegacyStreamableHttpFixture(
 
   const server = Bun.serve({
     port: 0,
-    // Bun closes a connection that is quiet for 10 s. fx would then see "the server went away" at
+    // Bun closes a connection that is quiet for 10 s. junket would then see "the server went away" at
     // about 12 s, which hides the grace: the call ends there, long before the 30 s it is meant to
     // wait. The refused modes hold their stream open for the grace, as a working server would.
     idleTimeout: mode.startsWith("refused_") ? 0 : undefined,
@@ -523,7 +523,7 @@ export function startLegacyStreamableHttpFixture(
         if (breakCalls > 0 && (brokenCalls < breakCalls || !initializedSinceBreak)) {
           brokenCalls += 1;
           initializedSinceBreak = false;
-          // One notification with no event id, so fx can't resume the stream, then the end.
+          // One notification with no event id, so junket can't resume the stream, then the end.
           return sseResponse([{
             data: {
               jsonrpc: "2.0",
@@ -617,7 +617,7 @@ export function startLegacyStreamableHttpFixture(
           ]);
         }
         // An event id first, so the stream could be resumed, then an answer
-        // over fx's 16 MiB message limit.
+        // over junket's 16 MiB message limit.
         if (mode === "oversized_resumable") {
           resumableCallId = message!.id;
           return sseResponse([
@@ -661,8 +661,8 @@ export function startLegacyStreamableHttpFixture(
             { headers: { "content-type": "text/event-stream" } },
           );
         }
-        // A reply fx refuses: a JSON body with bytes that are not UTF-8, or an SSE event with such
-        // bytes and its id last (it names no request fx can read) or with a readable id and a
+        // A reply junket refuses: a JSON body with bytes that are not UTF-8, or an SSE event with such
+        // bytes and its id last (it names no request junket can read) or with a readable id and a
         // jsonrpc that is not "2.0". The stream stays open, as a server that is still working would.
         if (mode === "refused_json_body" || mode === "refused_sse_no_id" || mode === "refused_sse_readable_id" || mode === "refused_sse_other_stream") {
           const id = message!.id;
@@ -1034,7 +1034,7 @@ function toolCallResponse(id: number, text: string) {
   };
 }
 
-/** A tools/call answer over fx's 16 MiB message limit. */
+/** A tools/call answer over junket's 16 MiB message limit. */
 function oversizedCallResponse(id: number) {
   return toolCallResponse(id, "x".repeat(17 * 1024 * 1024));
 }

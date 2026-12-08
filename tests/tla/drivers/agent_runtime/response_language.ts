@@ -1,7 +1,7 @@
-// Runs the built fx binary along tests/tla/agent_runtime/ResponseLanguage.tla and
+// Runs the built junket binary along tests/tla/agent_runtime/ResponseLanguage.tla and
 // has TLC check every turn it observes (ResponseLanguageTrace.tla).
 //
-// Each turn is one `fx ask` of a labeled prompt against a local fake gateway that
+// Each turn is one `junket ask` of a labeled prompt against a local fake gateway that
 // serves a script of replies: Korean text, text too short to name its script,
 // English text, tool calls with English or Korean text, and a reply that holds an
 // English word and Han text. A prompt's labels are the fields of the model's prompt
@@ -9,15 +9,15 @@
 // prefix, and digit. ascii, marks, named, and digit are computed from the text with
 // the guard's own rules; word, bare, and prefix are written by hand. The driver
 // runs every script up to --depth replies for every prompt, then --random seeded
-// longer ones. When fx asks for more replies than the script holds, the gateway
+// longer ones. When junket asks for more replies than the script holds, the gateway
 // serves English text, and that reply is part of what was observed.
 //
 // It also runs every request of tests/fixtures/response-language/requests.json
 // once with a Korean reply, and reports how many of the English and of the
-// other-language requests fx guarded (replaced the Korean reply). --requests runs
-// only those and skips TLC, for comparing two binaries with FX_TLA_BIN.
+// other-language requests junket guarded (replaced the Korean reply). --requests runs
+// only those and skips TLC, for comparing two binaries with JUNKET_TLA_BIN.
 //
-// A request cannot carry a lead byte that claims more bytes than remain: fx ask and
+// A request cannot carry a lead byte that claims more bytes than remain: junket ask and
 // a pasted prompt refuse text that is not UTF-8. The Zig tests and the fuzz target
 // of response_language.zig cover malformed bytes.
 //
@@ -32,7 +32,7 @@
 //   bun tests/tla/drivers/agent_runtime/response_language.ts
 //   bun tests/tla/drivers/agent_runtime/response_language.ts --self-check
 //   bun tests/tla/drivers/agent_runtime/response_language.ts --depth 1 --random 200 --seed 7 --jobs 8
-//   FX_TLA_BIN=/path/to/fx bun tests/tla/drivers/agent_runtime/response_language.ts --requests
+//   JUNKET_TLA_BIN=/path/to/fx bun tests/tla/drivers/agent_runtime/response_language.ts --requests
 //
 // Exit codes: 0 every turn accepted (and the self-check rejected), 1 a turn the
 // model cannot produce, 2 a toolchain, build, or harness failure.
@@ -71,10 +71,10 @@ type Verdict = "ACCEPTED" | "REJECTED" | "TOOL_ERROR";
 const SELF_CHECK_DEFECTS = ["digit_words", "ascii_ignored", "marks_ignored", "named_ignored", "prefix_words"];
 const KINDS: Kind[] = ["latin", "nonlatin", "unclear", "tool_latin", "tool_nonlatin", "mixed"];
 const MODEL = "openai/gpt-5.5";
-// The correction fx adds after it drops a reply (src/core/agent/runtime/orchestrator.zig).
+// The correction junket adds after it drops a reply (src/core/agent/runtime/orchestrator.zig).
 const CORRECTION = "The previous candidate used a different language";
 const CONTROL = "<response_language_control>";
-// The notice fx prints when it ends a turn for its language.
+// The notice junket prints when it ends a turn for its language.
 const FAILURE = "The model answered in a different language.\n└ Retry, or name the language in your message.";
 const tlaDir = join(TLA_ROOT, "agent_runtime");
 
@@ -210,7 +210,7 @@ function fixtureRequests(): Request[] {
   return requests;
 }
 
-// Each reply's text is distinct, so the output shows which replies fx kept.
+// Each reply's text is distinct, so the output shows which replies junket kept.
 const KOREAN = [
   "잠금 파일이 다시 손상되었습니다.",
   "의존성 목록을 먼저 확인하겠습니다.",
@@ -273,7 +273,7 @@ function generator(seed: number) {
 
 function cases(): Array<{ prompt: Prompt; script: Kind[] }> {
   const result: Array<{ prompt: Prompt; script: Kind[] }> = [];
-  // Every fixture request once, answered in Korean: fx either accepts the
+  // Every fixture request once, answered in Korean: junket either accepts the
   // reply or replaces it once.
   for (const request of fixtureRequests()) result.push({ prompt: request.prompt, script: ["nonlatin"] });
   if (options.requestsOnly) return result;
@@ -311,13 +311,13 @@ async function runTurn(helpers: any, id: string, prompt: Prompt, script: Kind[],
     served.push(kind);
     return respond(kind, served.length);
   }, { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
-  // The real path: fx reads its profile through it, and /tmp is a link on macOS.
+  // The real path: junket reads its profile through it, and /tmp is a link on macOS.
   const root = realpathSync(mkdtempSync(join(scratch, `${id}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}", { mode: 0o600 });
+  writeFileSync(join(home, ".junket", "settings.json"), "{}", { mode: 0o600 });
   writeFileSync(join(workspace, "notes.txt"), "fixture\n");
   try {
     const started = performance.now();
@@ -325,13 +325,13 @@ async function runTurn(helpers: any, id: string, prompt: Prompt, script: Kind[],
       cwd: workspace,
       env: testEnvironment({
         HOME: home,
-        FX_HOME: join(home, ".fx"),
+        JUNKET_HOME: join(home, ".junket"),
         AI_GATEWAY_API_KEY: "fake-response-language-driver-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_MODEL: MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_MODEL: MODEL,
       }),
       stdin: "ignore",
       stdout: "pipe",
@@ -358,7 +358,7 @@ async function runTurn(helpers: any, id: string, prompt: Prompt, script: Kind[],
         corrected = true;
         return "correction";
       }
-      // After the correction, fx repeats it as the last user message of
+      // After the correction, junket repeats it as the last user message of
       // every request in the turn; the message before it says what the
       // request carries.
       const messages = JSON.parse(request.body).prompt as Array<{ role: string; content: unknown }>;
@@ -491,7 +491,7 @@ async function main(): Promise<number> {
   console.log(`${observations.length} turns of ${binary} in ${seconds}s, ${JSON.stringify(counts)}`);
   console.log(`observations: ${join(out, "observations.json")}`);
 
-  // The fixture requests are the first turns. A request is guarded when fx
+  // The fixture requests are the first turns. A request is guarded when junket
   // expected a Latin reply and so replaced the Korean one.
   const requests = fixtureRequests();
   const results = requests.map((request, index) => ({

@@ -15,21 +15,21 @@ function fixture(label: string) {
   const root = mkdtempSync(join(artifacts, label + "-"));
   const home = join(root, "home"), workspace = join(root, "workspace"), trace = join(root, "wiring.log");
   mkdirSync(home, { mode: 0o700 }); mkdirSync(workspace, { mode: 0o700 });
-  const sessionsRoot = join(home, ".fx/sessions/v2");
+  const sessionsRoot = join(home, ".junket/sessions/v2");
   const outcomes: Outcome[] = [];
   const active = new Set<ChildProcess>();
   const environment = (gateway: any) => ({
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-tlc-runtime-fixture", FX_DISABLE_KEYCHAIN: "1", FX_E2E_DISABLE_DOTENV: "1",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: FAKE_GATEWAY_MODEL, FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0", NO_COLOR: "1", FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "wiring",
+    AI_GATEWAY_API_KEY: "synthetic-tlc-runtime-fixture", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0", NO_COLOR: "1", JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "wiring",
   });
   function start(gateway: any, args: string[]) {
     const argv = ["ask", "--json", "--auto", ...args];
     const child = spawn(binary, argv, { cwd: workspace, env: environment(gateway), stdio: ["ignore", "pipe", "pipe"] });
-    assert(child.pid, "fx did not start"); active.add(child);
+    assert(child.pid, "junket did not start"); active.add(child);
     const stdout: Buffer[] = [], stderr: Buffer[] = [];
     child.stdout!.on("data", data => stdout.push(Buffer.from(data)));
     child.stderr!.on("data", data => stderr.push(Buffer.from(data)));
@@ -52,9 +52,9 @@ function fixture(label: string) {
     assert(!/panic|aborted/i.test(outcome.stderr), outcome.stderr);
     return { outcome, json: JSON.parse(outcome.stdout) };
   };
-  // While fx may still run, or after a kill, a half-written last line is left out.
+  // While junket may still run, or after a kill, a half-written last line is left out.
   const lines = (id: string): any[] => parseCompleteJsonlLines(readFileSync(join(sessionsRoot, id, "log.jsonl"), "utf8"));
-  // After `ask`, which checks that fx exited 0 on its own: a torn last line is a bug.
+  // After `ask`, which checks that junket exited 0 on its own: a torn last line is a bug.
   const endedLines = (id: string): any[] => parseEndedJsonlLines(readFileSync(join(sessionsRoot, id, "log.jsonl"), "utf8"));
   const evidence = (ids: string[], models: Model[]): RuntimeEvidence => ({
     version: 1, sessionsRoot, sessionIds: ids, wiringTrace: trace,

@@ -1,4 +1,4 @@
-// UrlRetry: a real `fx ask` in a terminal (tmux; fx ask asks MCP questions
+// UrlRetry: a real `junket ask` in a terminal (tmux; junket ask asks MCP questions
 // only with a terminal) whose fake-gateway model calls a 2025-11-25 stdio
 // server, tests/e2e/fixtures/mcp-legacy-stdio.mjs, that answers the first
 // tools/call with -32042. The harness opens the URLs, then releases the
@@ -31,16 +31,16 @@ async function start(name: string, mode: string, url: string) {
         command: process.execPath,
         args: [SERVER],
         env: {
-          FX_MCP_WIRE_LOG: wire,
-          FX_MCP_MODE: mode,
-          FX_MCP_LEGACY_VERSION: "2025-11-25",
-          FX_MCP_ELICITATION_URL: url,
-          FX_MCP_INVALIDATION_RELEASE_PATH: release,
-          FX_MCP_PID_PATH: join(f.base, "mcp.pid"),
+          JUNKET_MCP_WIRE_LOG: wire,
+          JUNKET_MCP_MODE: mode,
+          JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+          JUNKET_MCP_ELICITATION_URL: url,
+          JUNKET_MCP_INVALIDATION_RELEASE_PATH: release,
+          JUNKET_MCP_PID_PATH: join(f.base, "mcp.pid"),
         },
       },
     });
-    // fx opens a URL with `open` or `xdg-open`: these log it, so no browser starts.
+    // junket opens a URL with `open` or `xdg-open`: these log it, so no browser starts.
     const bin = join(f.base, "bin");
     mkdirSync(bin);
     for (const opener of ["open", "xdg-open"]) {
@@ -54,14 +54,14 @@ async function start(name: string, mode: string, url: string) {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const env = fxEnv(f, {
       PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: MODEL,
-      FX_PERMISSION_MODE: "full-access",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
     });
     const activeTui = await TmuxSession.create({
       cmd: `${shellQuote(binary)} ask --no-save ${shellQuote("Call the fixture's echo tool.")}`,
-      // No stderrPath: fx ask asks MCP questions only when stdin and stderr are a terminal.
+      // No stderrPath: junket ask asks MCP questions only when stdin and stderr are a terminal.
       cwd: f.workspace, env, isolated: true, width: 160, height: 40, remainOnExit: true,
     });
     tui = activeTui;
@@ -96,7 +96,7 @@ async function start(name: string, mode: string, url: string) {
   }
 }
 
-test("Two URLs: fx calls again only once the server completes both, ignoring the rest (trace ACCEPTED)", async () => {
+test("Two URLs: junket calls again only once the server completes both, ignoring the rest (trace ACCEPTED)", async () => {
   const url = "https://example.test/url-retry";
   const run = await start("url-retry-two", "url_required_multiple", url);
   const { tui, calls, push, snap } = run;

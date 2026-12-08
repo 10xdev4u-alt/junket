@@ -1,4 +1,4 @@
-// The fx engine: options, sessions, journals and checkpoints, prompts,
+// The junket engine: options, sessions, journals and checkpoints, prompts,
 // tools, and errors. It runs on the runtime its caller supplies, the native
 // addon or the WebAssembly host, and loads neither itself.
 import { maxCoreMessageBytes } from "./core-output.js";
@@ -25,7 +25,7 @@ const maxEffortBytes = 64;
 const maxUrlBytes = 16 * 1024;
 // The answer a resumed turn gives a call its crash left running; matches
 // unfinished_tool_output in session_adapter.zig.
-const unfinishedToolOutput = "fx stopped while this tool was running, so it may have partly run. Check its effects before running it again.";
+const unfinishedToolOutput = "junket stopped while this tool was running, so it may have partly run. Check its effects before running it again.";
 const maxModelCatalogBytes = 4 * 1024 * 1024;
 const maxModelCatalogEntries = 10_000;
 const transportActivityIntervalMs = 250;
@@ -216,11 +216,11 @@ export function normalizeAgentOptions(value) {
     if (options[name] !== undefined && typeof options[name] !== "function") throw new TypeError(`${name} must be a function`);
   }
   Object.assign(options, normalizeModelChoice(options));
-  // fx's default model is a Gateway id. Google, Codex, Grok, and a custom provider
-  // name their own models, so each needs one, as the fx CLI asks for.
+  // junket's default model is a Gateway id. Google, Codex, Grok, and a custom provider
+  // name their own models, so each needs one, as the junket CLI asks for.
   if (custom && options.model === undefined) throw new TypeError("a custom provider needs a model");
   if ((subscription || hostKeyProvider) && options.model === undefined) {
-    throw new TypeError(`provider "${options.provider}" needs a model; fx's default model is an AI Gateway id`);
+    throw new TypeError(`provider "${options.provider}" needs a model; junket's default model is an AI Gateway id`);
   }
   validateGatewayChatUrl(options.gatewayChatUrl);
   if (options.resizeImage !== undefined && typeof options.resizeImage !== "function") {
@@ -271,14 +271,14 @@ export const coreAnswered = Symbol.for("libfx.coreAnswered");
  * Another writer took over the session after this agent loaded it. A
  * persistence store rejects an append whose `expected` cursor is not its head
  * with this error; the agent stops its turn at once and makes no further
- * effect or write. Check `code === "FX_FENCED"` when the error may come from
+ * effect or write. Check `code === "JUNKET_FENCED"` when the error may come from
  * another copy of libfx.
  */
 export class FxFencedError extends Error {
   constructor(message) {
     super(message);
     this.name = "FxFencedError";
-    this.code = "FX_FENCED";
+    this.code = "JUNKET_FENCED";
   }
 }
 
@@ -287,12 +287,12 @@ export class FxJournalVersionError extends Error {
   constructor(message) {
     super(message);
     this.name = "FxJournalVersionError";
-    this.code = "FX_JOURNAL_VERSION";
+    this.code = "JUNKET_JOURNAL_VERSION";
   }
 }
 
 // A journal this libfx cannot open: more than one load holds
-// (FX_JOURNAL_TOO_LARGE), or events that do not fold (FX_JOURNAL_INVALID).
+// (JUNKET_JOURNAL_TOO_LARGE), or events that do not fold (JUNKET_JOURNAL_INVALID).
 function journalLoadError(message, code, cause) {
   const error = new Error(message, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -304,13 +304,13 @@ function journalLoadError(message, code, cause) {
 // limit: libfx refuses a journal over it before the core sees one, so that
 // entry is a backstop.
 const journalOpenErrorCodes = new Map([
-  ["Invalid libfx journal", "FX_JOURNAL_INVALID"],
-  ["libfx journal events are out of order", "FX_JOURNAL_INVALID"],
-  ["libfx journal is too large", "FX_JOURNAL_TOO_LARGE"],
-  ["libfx journal holds more than 1024 turns", "FX_JOURNAL_TOO_LARGE"],
-  ["libfx journal images are too large", "FX_JOURNAL_TOO_LARGE"],
-  ["Invalid libfx journal images", "FX_JOURNAL_INVALID"],
-  ["libfx image does not match its name", "FX_JOURNAL_IMAGE_MISSING"],
+  ["Invalid libfx journal", "JUNKET_JOURNAL_INVALID"],
+  ["libfx journal events are out of order", "JUNKET_JOURNAL_INVALID"],
+  ["libfx journal is too large", "JUNKET_JOURNAL_TOO_LARGE"],
+  ["libfx journal holds more than 1024 turns", "JUNKET_JOURNAL_TOO_LARGE"],
+  ["libfx journal images are too large", "JUNKET_JOURNAL_TOO_LARGE"],
+  ["Invalid libfx journal images", "JUNKET_JOURNAL_INVALID"],
+  ["libfx image does not match its name", "JUNKET_JOURNAL_IMAGE_MISSING"],
 ]);
 
 // An image's name in a persistence's image store: the lowercase hex SHA-256
@@ -323,7 +323,7 @@ async function imageName(bytes) {
 }
 
 function imageMissingError(name, cause) {
-  const error = journalLoadError(`libfx journal names an image the store does not hold: ${name}`, "FX_JOURNAL_IMAGE_MISSING", cause);
+  const error = journalLoadError(`libfx journal names an image the store does not hold: ${name}`, "JUNKET_JOURNAL_IMAGE_MISSING", cause);
   error.image = name;
   return error;
 }
@@ -384,7 +384,7 @@ export const resumeAfterCutoff = Symbol.for("libfx.resumeAfterCutoff");
 
 function journalAppendError(cause) {
   const error = new Error("libfx journal append failed", { cause });
-  error.code = "FX_JOURNAL_APPEND_FAILED";
+  error.code = "JUNKET_JOURNAL_APPEND_FAILED";
   return error;
 }
 
@@ -461,13 +461,13 @@ function decodeJournalRecord(data) {
   let value;
   try { value = JSON.parse(decoder.decode(persistenceBytes(data, "a journal record's data"))); } catch (error) {
     if (error instanceof TypeError && /must be bytes/.test(error.message)) throw error;
-    throw journalLoadError("Invalid libfx journal", "FX_JOURNAL_INVALID", error);
+    throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID", error);
   }
   if (value?.format !== journalRecordFormat || !Array.isArray(value.events)) {
     if (typeof value?.format === "string" && value.format.startsWith("libfx-journal-v")) {
-      throw new FxJournalVersionError("libfx journal was written by a newer fx");
+      throw new FxJournalVersionError("libfx journal was written by a newer junket");
     }
-    throw journalLoadError("Invalid libfx journal", "FX_JOURNAL_INVALID");
+    throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID");
   }
   return value.events;
 }
@@ -476,7 +476,7 @@ function decodeJournalRecord(data) {
 // byte, then the seq as a little-endian u64. The core checks the rest.
 function checkpointSeq(bytes) {
   if (bytes.byteLength < 13 || decoder.decode(bytes.subarray(0, 4)) !== "FXSN") {
-    throw journalLoadError("Invalid libfx journal", "FX_JOURNAL_INVALID");
+    throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID");
   }
   return Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(5, true));
 }
@@ -496,7 +496,7 @@ async function loadPersistence(persistence) {
     const { data, through } = loaded.checkpoint;
     if (!validCursor(through)) throw new TypeError("persistence.load() checkpoint.through must be a cursor string");
     checkpoint = persistenceBytes(data, "checkpoint.data").slice();
-    if (checkpoint.byteLength > maxCheckpointBytes) throw journalLoadError("libfx journal is too large", "FX_JOURNAL_TOO_LARGE");
+    if (checkpoint.byteLength > maxCheckpointBytes) throw journalLoadError("libfx journal is too large", "JUNKET_JOURNAL_TOO_LARGE");
     covered = checkpointSeq(checkpoint);
     head = through;
   }
@@ -553,13 +553,13 @@ function journalMarks(events) {
 function agentEnvironment(options) {
   return {
     ...(options.apiKey === undefined ? {} : { AI_GATEWAY_API_KEY: options.apiKey }),
-    ...(options.providerName === undefined ? {} : { FX_PROVIDER: options.providerName }),
-    ...(options.customProvider === undefined ? {} : { FX_CONFIGURED_PROVIDERS: options.customProvider.json }),
-    ...(options.model === undefined ? {} : { FX_MODEL: options.model }),
-    ...(options.effort === undefined ? {} : { FX_EFFORT: options.effort }),
-    ...(options.fast === undefined ? {} : { FX_FAST: options.fast ? "true" : "false" }),
-    ...(options.ultrafast === undefined ? {} : { FX_ULTRAFAST: options.ultrafast ? "true" : "false" }),
-    ...(options.gatewayChatUrl === undefined ? {} : { FX_GATEWAY_CHAT_URL: options.gatewayChatUrl }),
+    ...(options.providerName === undefined ? {} : { JUNKET_PROVIDER: options.providerName }),
+    ...(options.customProvider === undefined ? {} : { JUNKET_CONFIGURED_PROVIDERS: options.customProvider.json }),
+    ...(options.model === undefined ? {} : { JUNKET_MODEL: options.model }),
+    ...(options.effort === undefined ? {} : { JUNKET_EFFORT: options.effort }),
+    ...(options.fast === undefined ? {} : { JUNKET_FAST: options.fast ? "true" : "false" }),
+    ...(options.ultrafast === undefined ? {} : { JUNKET_ULTRAFAST: options.ultrafast ? "true" : "false" }),
+    ...(options.gatewayChatUrl === undefined ? {} : { JUNKET_GATEWAY_CHAT_URL: options.gatewayChatUrl }),
   };
 }
 
@@ -898,7 +898,7 @@ function promptFrameSize(prompt, countImages = true) {
     type: "image",
     mimeType: block.mimeType,
     ...(block.sourceRef === undefined ? {} : { sourceRef: block.sourceRef }),
-    ...(block.data === undefined && block.bytes === undefined ? {} : { _meta: { fx: { attachment: 0xffffffff } } }),
+    ...(block.data === undefined && block.bytes === undefined ? {} : { _meta: { junket: { attachment: 0xffffffff } } }),
   });
   return encoder.encode(JSON.stringify({ sessionId: "", prompt: projected })).length +
     encodedImageBytes + promptFrameEnvelopeBytes;
@@ -1165,7 +1165,7 @@ function base64ToBytes(value) {
 }
 
 /**
- * One session on one fx core, with no durability of its own: `createFxAgent`
+ * One session on one junket core, with no durability of its own: `createFxAgent`
  * runs each durable session's turns on one of these, and a host with its own
  * storage may pass `persistence`. The core runs on `options.runtimeFactory`
  * or else `defaultRuntimeFactory`, the native addon or the WebAssembly host,
@@ -1408,7 +1408,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       if (journalFailure) return;
       journalFailure = journalAppendError(error);
       emit("journal.error", { error: error instanceof Error ? error.name : "Error" });
-      journalHook("journal.error", { error: error instanceof Error ? error.name : "Error", fenced: error?.code === "FX_FENCED" || error?.cause?.code === "FX_FENCED" });
+      journalHook("journal.error", { error: error instanceof Error ? error.name : "Error", fenced: error?.code === "JUNKET_FENCED" || error?.cause?.code === "JUNKET_FENCED" });
       rejectInputWaiters([...inputWaiters.keys()], journalFailure);
       // Nothing the turn does from here can be saved, and after a fence the
       // session has another owner: stop the turn and its effects now.
@@ -1655,7 +1655,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
   const runtime = await runtimeFactory(runtimeOptions);
   emit("runtime.ready");
   const send = (message) => {
-    if (closing) throw new Error("fx agent is closing");
+    if (closing) throw new Error("junket agent is closing");
     emit("acp.send", { message });
     if (message.method === "session/prompt" && activeTurn?.cancelled) throw new Error("Cancelled");
     runtime.write(`${JSON.stringify(message)}\n`);
@@ -1670,7 +1670,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
   // left by an earlier frame that never reached the core are dropped first.
   let nextAttachmentId = 1;
   const attachBytes = (payloads) => {
-    if (typeof runtime.writeAttachment !== "function") throw new Error("fx runtime does not accept binary attachments");
+    if (typeof runtime.writeAttachment !== "function") throw new Error("junket runtime does not accept binary attachments");
     runtime.discardAttachments?.();
     return payloads.map((bytes) => {
       const id = nextAttachmentId;
@@ -1682,12 +1682,12 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
   let checkpointTail = null;
   let pendingCheckpoints = 0;
   async function takeCheckpoint() {
-    if (closing) throw new Error("fx agent is closed");
+    if (closing) throw new Error("junket agent is closed");
     if (activeTurn) throw new Error("cannot checkpoint while a prompt is active");
     const response = await request("libfx/checkpoint", { sessionId, checkpointMeta });
     const id = response?.checkpointAttachment;
     const bytes = Number.isSafeInteger(id) && id > 0 ? runtime.takeAttachment?.(id) : null;
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) throw new Error("fx returned an invalid checkpoint");
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) throw new Error("junket returned an invalid checkpoint");
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
   // Stores each prompt image in the persistence's image store, by name,
@@ -1714,7 +1714,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
     // request after it, keeping the turn open.
     const stopAt = journal && yieldAt !== undefined ? { yieldAt } : {};
     if (resuming) {
-      return request("session/prompt", { sessionId, prompt: [], _meta: { fx: { continueRecovery: true, ...(outputShown ? {} : { freshOutput: true }), ...(rerun.length ? { rerun } : {}), ...(hostStopped ? { hostStopped: true } : {}), ...stopAt } } });
+      return request("session/prompt", { sessionId, prompt: [], _meta: { junket: { continueRecovery: true, ...(outputShown ? {} : { freshOutput: true }), ...(rerun.length ? { rerun } : {}), ...(hostStopped ? { hostStopped: true } : {}), ...stopAt } } });
     }
     const images = blocks.filter((block) => block.type === "image" && block.bytes !== undefined);
     const ids = images.length ? attachBytes(images.map((block) => block.bytes)) : [];
@@ -1724,16 +1724,16 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       mimeType: block.mimeType,
       ...(block.sourceRef === undefined ? {} : { sourceRef: block.sourceRef }),
       // An image the store holds carries its name, so the core names it too.
-      ...(block.bytes === undefined ? {} : { _meta: { fx: { attachment: ids[next++], ...(block.stored === undefined ? {} : { stored: block.stored }) } } }),
+      ...(block.bytes === undefined ? {} : { _meta: { junket: { attachment: ids[next++], ...(block.stored === undefined ? {} : { stored: block.stored }) } } }),
     });
     // A follow-up's turn places it; the core records it as accepted first
     // when the host could not. A journaled turn's first progress records its id.
-    const fx = {
+    const junket = {
       ...(followUp ? { inputId: followUp.id, inputAccepted: followUp.accepted } : {}),
       ...((journal || options.hooks) && turnId ? { turnId } : {}),
       ...stopAt,
     };
-    return request("session/prompt", { sessionId, prompt, ...(Object.keys(fx).length ? { _meta: { fx } } : {}) });
+    return request("session/prompt", { sessionId, prompt, ...(Object.keys(junket).length ? { _meta: { junket } } : {}) });
   };
   runtime.exited.then((code) => {
     hookScopes.clear();
@@ -1843,7 +1843,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
     if (journal) {
       const { events, checkpoint } = loaded;
       const journalBytes = events.length > 0 ? encoder.encode(JSON.stringify(withoutSupersededProgress(events))) : null;
-      if (journalBytes && journalBytes.byteLength > maxJournalBytes) throw journalLoadError("libfx journal is too large", "FX_JOURNAL_TOO_LARGE");
+      if (journalBytes && journalBytes.byteLength > maxJournalBytes) throw journalLoadError("libfx journal is too large", "JUNKET_JOURNAL_TOO_LARGE");
       const openFailed = (error) => {
         const message = error?.message ?? "";
         if (/newer fx/.test(message)) throw new FxJournalVersionError(message);
@@ -1958,7 +1958,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
      * without running it again.
      */
     prompt(input, promptOptions = {}) {
-      if (closing) throw new Error("fx agent is closed");
+      if (closing) throw new Error("junket agent is closed");
       if (journalFailure) throw reportJournalFailure();
       if (handedOff) throw handedOffError();
       if (activeTurn) throw new Error("a prompt is already in progress for this session");
@@ -1985,7 +1985,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
      * unless `onAmbiguous(call)` returns "rerun" for them.
      */
     resume(promptOptions = {}) {
-      if (closing) throw new Error("fx agent is closed");
+      if (closing) throw new Error("junket agent is closed");
       if (journalFailure) throw reportJournalFailure();
       if (handedOff) throw handedOffError();
       if (activeTurn) throw new Error("a prompt is already in progress for this session");
@@ -2013,7 +2013,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
      * journal holds it.
      */
     followUp(input) {
-      if (closing) return Promise.reject(new Error("fx agent is closed"));
+      if (closing) return Promise.reject(new Error("junket agent is closed"));
       if (journalFailure) return Promise.reject(reportJournalFailure());
       if (handedOff) return Promise.reject(handedOffError());
       let text;
@@ -2079,7 +2079,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       await checkpointing;
       closing = true;
       // A journal keeps these; the next `resume()` runs them.
-      for (const entry of followUps.splice(0)) entry.rejectTurn?.(new Error("fx agent closed before the follow-up ran"));
+      for (const entry of followUps.splice(0)) entry.rejectTurn?.(new Error("junket agent closed before the follow-up ran"));
       runtime.closeStdin();
       await runtime.exited;
       // Every append the session started has landed, or close reports why.
@@ -2246,12 +2246,12 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
     let pendingSteeringBytes = 0;
     // This turn's steers: whether each reached the core, or was withdrawn first.
     const steers = new Map();
-    const withdrawnSteer = (id) => Object.assign(new Error("steer was withdrawn"), { code: "FX_STEER_WITHDRAWN", id });
+    const withdrawnSteer = (id) => Object.assign(new Error("steer was withdrawn"), { code: "JUNKET_STEER_WITHDRAWN", id });
     const startSteer = (id, text) => {
       if (finished || cancelled || activeTurn !== turn) {
         return Promise.reject(new Error("no prompt is running"));
       }
-      if (closing) return Promise.reject(coreExitError ?? new Error("fx agent is closing"));
+      if (closing) return Promise.reject(coreExitError ?? new Error("junket agent is closing"));
       const local = { sent: false, withdrawn: false };
       steers.set(id, local);
       const apply = () => {
@@ -2259,7 +2259,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
         if (finished || cancelled || activeTurn !== turn) {
           return Promise.reject(new Error("no prompt is running"));
         }
-        if (closing) return Promise.reject(coreExitError ?? new Error("fx agent is closing"));
+        if (closing) return Promise.reject(coreExitError ?? new Error("junket agent is closing"));
         try {
           local.sent = true;
           const accepted = () => (journal ? waitForInput(`accepted:${id}`) : Promise.resolve());
@@ -2267,7 +2267,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
             runtime.steer(text, id);
             // The web core accepts it when it takes it at the next boundary,
             // and shows where it joined the turn then.
-            return accepted().then(() => ({ id }), (error) => (error?.code === "FX_STEER_WITHDRAWN" ? { id, withdrawn: true } : Promise.reject(error)));
+            return accepted().then(() => ({ id }), (error) => (error?.code === "JUNKET_STEER_WITHDRAWN" ? { id, withdrawn: true } : Promise.reject(error)));
           }
           return request("libfx/steer", { sessionId, text, id }).then(accepted).then(() => ({ id }));
         } catch (error) {

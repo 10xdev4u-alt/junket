@@ -182,7 +182,7 @@ test "wait holds back only while the user's latest message has no answer" {
             .{ .role = .tool, .content = owed_result, .tool_call_id = "t", .tool_name = "toolbox" },
             .{ .role = .assistant, .tool_calls = &toolbox_wait_call },
         }, .held = "t", .owed = false },
-        .{ .name = "steer, then a result in the hold's words that fx did not hold", .messages = &.{
+        .{ .name = "steer, then a result in the hold's words that junket did not hold", .messages = &.{
             .{ .role = .user, .content = steer },
             .{ .role = .assistant, .tool_calls = &read_call },
             .{ .role = .tool, .content = owed_result, .tool_call_id = "r", .tool_name = "read_file" },
@@ -209,7 +209,7 @@ test "wait holds back only while the user's latest message has no answer" {
             .{ .role = .user, .content = steer },
             .{ .role = .assistant, .tool_calls = &two_waits },
         }, .held = "w", .owed = true },
-        .{ .name = "steer, held back before a resume, so fx has no record", .messages = &.{
+        .{ .name = "steer, held back before a resume, so junket has no record", .messages = &.{
             .{ .role = .user, .content = steer },
             .{ .role = .assistant, .tool_calls = &wait_call },
             .{ .role = .tool, .content = owed_result, .tool_call_id = "w", .tool_name = "subagent" },
@@ -314,7 +314,7 @@ fn quietNoteText(
     quiet_ms: u64,
     activity: quiet_notice.Activity,
 ) std.Io.Writer.Error!void {
-    try writer.print("fx: my command `{s}` has had no output for ", .{command});
+    try writer.print("junket: my command `{s}` has had no output for ", .{command});
     try activity_status.writeElapsed(writer, @intCast(quiet_ms / std.time.ms_per_s));
     if (quiet_notice.activityDetail(activity)) |detail| {
         try writer.print(", {s}. Message me to check on it, or stop me.", .{detail});
@@ -328,7 +328,7 @@ test "the quiet note names the command and how long it has been quiet" {
     var writer = std.Io.Writer.fixed(&buffer);
     try quietNoteText(&writer, "node verify.mjs --mock", 125_000, .{});
     try std.testing.expectEqualStrings(
-        "fx: my command `node verify.mjs --mock` has had no output for 2m5s. It may still be working, or it may be hung. Message me to check on it, or stop me.",
+        "junket: my command `node verify.mjs --mock` has had no output for 2m5s. It may still be working, or it may be hung. Message me to check on it, or stop me.",
         writer.buffered(),
     );
 }
@@ -338,21 +338,21 @@ test "quietNoteText reports active CPU, writes, or both, and leaves inactive tex
     var writer = std.Io.Writer.fixed(&buffer);
     try quietNoteText(&writer, "cc main.c", 125_000, .{ .cpu = true });
     try std.testing.expectEqualStrings(
-        "fx: my command `cc main.c` has had no output for 2m5s, still active (using CPU). Message me to check on it, or stop me.",
+        "junket: my command `cc main.c` has had no output for 2m5s, still active (using CPU). Message me to check on it, or stop me.",
         writer.buffered(),
     );
 
     writer = std.Io.Writer.fixed(&buffer);
     try quietNoteText(&writer, "tar -cf out.tar .", 125_000, .{ .writes = true });
     try std.testing.expectEqualStrings(
-        "fx: my command `tar -cf out.tar .` has had no output for 2m5s, still active (writing files). Message me to check on it, or stop me.",
+        "junket: my command `tar -cf out.tar .` has had no output for 2m5s, still active (writing files). Message me to check on it, or stop me.",
         writer.buffered(),
     );
 
     writer = std.Io.Writer.fixed(&buffer);
     try quietNoteText(&writer, "ld -o app", 125_000, .{ .cpu = true, .writes = true });
     try std.testing.expectEqualStrings(
-        "fx: my command `ld -o app` has had no output for 2m5s, still active (using CPU and writing files). Message me to check on it, or stop me.",
+        "junket: my command `ld -o app` has had no output for 2m5s, still active (using CPU and writing files). Message me to check on it, or stop me.",
         writer.buffered(),
     );
 }
@@ -453,7 +453,7 @@ pub const UnansweredApprovalCheck = struct {
 const unanswered_cancelled_approval_feedback = "The prompt was cancelled before this request was answered.";
 
 /// What a child reads when main's own check could not be made (R4.2).
-const unchecked_approval_feedback = "fx could not check this request against your parent's permissions, so it was refused.";
+const unchecked_approval_feedback = "junket could not check this request against your parent's permissions, so it was refused.";
 
 /// What a subagent reads when its parent stopped it before answering.
 const stopped_approval_feedback = "Your parent stopped you before answering this request. Do not retry it.";
@@ -2402,7 +2402,7 @@ pub const Runtime = struct {
             .lost => return lost_result,
             .failed => try formatFailedResult(a, if (end.failure) |*failure| failure.view() else null, text),
             .cancelled => try withPartial(a, cancelledSentence(end.end.cause), text),
-            .interrupted => try withPartial(a, "fx stopped before it finished.", text),
+            .interrupted => try withPartial(a, "junket stopped before it finished.", text),
         };
         // Work that ended early says what it already changed, so its parent
         // neither redoes it nor misses it. The list is extra: without it the
@@ -2980,7 +2980,7 @@ pub const Runtime = struct {
                 .interrupted => "interrupted",
                 .finished => "finished",
                 .idle => "idle",
-                .refusing => "refuses messages until fx restarts",
+                .refusing => "refuses messages until junket restarts",
             };
         }
 
@@ -3319,7 +3319,7 @@ pub const Runtime = struct {
                     return self.encodeManaged(alloc, .{
                         .ok = false,
                         .error_code = "approval_not_answered",
-                        .result = try a.print("fx could not answer {s}'s approval request: {s}. Call status, then try again.", .{ agent, @errorName(other) }),
+                        .result = try a.print("junket could not answer {s}'s approval request: {s}. Call status, then try again.", .{ agent, @errorName(other) }),
                     });
                 },
             };
@@ -3333,7 +3333,7 @@ pub const Runtime = struct {
             const text = if (denial) |why|
                 try a.print("Refused {s}'s request: {s}. Your permissions did not allow it: {s}", .{ agent, label, why })
             else
-                try a.print("Refused {s}'s request: {s}. fx cannot check it against your permissions here.", .{ agent, label });
+                try a.print("Refused {s}'s request: {s}. junket cannot check it against your permissions here.", .{ agent, label });
             return self.encodeManaged(alloc, .{ .ok = true, .result = text });
         }
         const resolution = self.approvals.resolve(
@@ -3357,7 +3357,7 @@ pub const Runtime = struct {
                 return self.encodeManaged(alloc, .{
                     .ok = false,
                     .error_code = "approval_not_answered",
-                    .result = try a.print("fx could not answer {s}'s approval request: {s}. Call status, then try again.", .{ agent, @errorName(other) }),
+                    .result = try a.print("junket could not answer {s}'s approval request: {s}. Call status, then try again.", .{ agent, @errorName(other) }),
                 });
             },
         };
@@ -3915,7 +3915,7 @@ pub const Runtime = struct {
         const action = stored[0..live_metrics.storeLabel(&stored, label)];
         var buffer: [live_metrics.max_label_bytes + 384]u8 = undefined;
         var writer = std.Io.Writer.fixed(&buffer);
-        writer.print("fx: I wait for your approval to run: {s}. Answer with the subagent tool, action \"approve\" or \"deny\" and agent \"{s}\"; deny's message tells me why. Ask the user first only when the action is risky or you cannot judge it.", .{ action, name }) catch {
+        writer.print("junket: I wait for your approval to run: {s}. Answer with the subagent tool, action \"approve\" or \"deny\" and agent \"{s}\"; deny's message tells me why. Ask the user first only when the action is risky or you cannot judge it.", .{ action, name }) catch {
             debug_trace.eventf("mailbox", "approval_note_dropped", .{}, "child={s} reason=too_long", .{child_id});
             return false;
         };
@@ -5183,7 +5183,7 @@ test "a message that waited for a subagent's work and could not be saved as its 
     try std.testing.expect(std.mem.endsWith(u8, fixture.reports.items[0], "DONE first"));
     try std.testing.expect(std.mem.startsWith(u8, fixture.reports.items[1], "reviewer call-2 "));
     try std.testing.expect(std.mem.find(u8, fixture.reports.items[1], "failed") != null);
-    try std.testing.expect(std.mem.find(u8, fixture.reports.items[1], "could not start the work your message made: fx ran out of memory. It never ran.") != null);
+    try std.testing.expect(std.mem.find(u8, fixture.reports.items[1], "could not start the work your message made: junket ran out of memory. It never ran.") != null);
     try std.testing.expect(fixture.idles.items[1]);
     try std.testing.expectEqual(@as(usize, 0), runtime.work_calls.items.len);
     const status = try callTool(runtime, arena, .{ .status = .{ .agent = "reviewer" } }, "call-3", null);
@@ -5726,7 +5726,7 @@ test "a held continuation whose slot cannot start reports to its parent at once,
     try std.testing.expectEqual(@as(usize, 1), fixture2.reportCount());
     const report = fixture2.reports.items[0];
     try std.testing.expect(std.mem.find(u8, report, " failed ") != null);
-    try std.testing.expect(std.mem.find(u8, report, "could not continue the turn that the upgrade restart stopped: fx could not start a thread for it.") != null);
+    try std.testing.expect(std.mem.find(u8, report, "could not continue the turn that the upgrade restart stopped: junket could not start a thread for it.") != null);
     try std.testing.expect(std.mem.find(u8, report, "Send it a message to go on.") != null);
 }
 
@@ -5952,7 +5952,7 @@ test "a work fx's quit cancels says so in its report" {
 
     try std.testing.expectEqual(@as(usize, 1), fixture.reportCount());
     try std.testing.expectEqual(child_state.EndFacts{ .cause = .fx_quit }, fixture.ends.items[0]);
-    try std.testing.expect(std.mem.find(u8, fixture.reports.items[0], " cancelled fx quit before it finished.") != null);
+    try std.testing.expect(std.mem.find(u8, fixture.reports.items[0], " cancelled junket quit before it finished.") != null);
     // The log keeps the cause for a report posted after a restart.
     var lock = runtime.managed.state_store.acquireLock();
     defer lock.release();
@@ -6162,7 +6162,7 @@ test "a message that joined a turn and could not be queued again is reported as 
     try std.testing.expectEqual(@as(usize, 1), fixture.runs.load(.seq_cst));
     var failed_report = false;
     for (fixture.reports.items) |line| {
-        if (std.mem.find(u8, line, "could not start the work your message made: fx ran out of memory. It never ran. Send the message again if it is still needed.") != null and std.mem.find(u8, line, " failed ") != null) failed_report = true;
+        if (std.mem.find(u8, line, "could not start the work your message made: junket ran out of memory. It never ran. Send the message again if it is still needed.") != null and std.mem.find(u8, line, " failed ") != null) failed_report = true;
     }
     try std.testing.expect(failed_report);
     const status = try callTool(runtime, arena, .{ .status = .{ .agent = "reviewer" } }, "call-3", null);
@@ -6202,7 +6202,7 @@ test "a message that joined a turn and was lost before the host got it is report
 
     var lost_report = false;
     for (fixture.reports.items) |line| {
-        if (std.mem.find(u8, line, "could not start the work your message made: fx ran out of memory. It never ran. Send the message again if it is still needed.") != null) lost_report = true;
+        if (std.mem.find(u8, line, "could not start the work your message made: junket ran out of memory. It never ran. Send the message again if it is still needed.") != null) lost_report = true;
     }
     try std.testing.expect(lost_report);
     // Three reports: the first run's failed end, the lost message's failed start,
@@ -6249,7 +6249,7 @@ test "a work whose start fails before its turn begins tells its parent the cause
     try std.testing.expect(std.mem.find(u8, fixture2.reports.items[0], refused) != null);
 }
 
-test "an open tells the user once of a child whose saved lines fx can't read, wakes no model, and keeps the others" {
+test "an open tells the user once of a child whose saved lines junket can't read, wakes no model, and keeps the others" {
     const alloc = std.testing.allocator;
     var parent: child_state.TestParent = undefined;
     try parent.init(alloc);
@@ -6291,7 +6291,7 @@ test "an open tells the user once of a child whose saved lines fx can't read, wa
     // The user hears it as a session notice that names the child. No report
     // goes to the parent's mailbox, so no turn starts.
     try std.testing.expectEqual(@as(usize, 1), told.texts.items.len);
-    try std.testing.expectEqualStrings("fx can't read what this session's log saved for its subagent reviewer (1786460757753-reviewer), so it left that subagent out. That subagent's own log is still saved.", told.texts.items[0]);
+    try std.testing.expectEqualStrings("junket can't read what this session's log saved for its subagent reviewer (1786460757753-reviewer), so it left that subagent out. That subagent's own log is still saved.", told.texts.items[0]);
     try std.testing.expectEqual(@as(usize, 0), fixture.reportCount());
     // The trace names what was left out and why.
     const trace = try readTraceFile(alloc, trace_path);
@@ -6368,13 +6368,13 @@ test "an open that leaves out more children than its notice lines names the firs
         try std.testing.expectEqual(@as(usize, max_unread_notices), told.texts.items.len);
         const named = if (count == max_unread_notices) count else max_unread_notices - 1;
         for (told.texts.items[0..named], 0..) |text, i| {
-            const expected = try arena.print("fx can't read what this session's log saved for its subagent reviewer{d} (1786460757753-reviewer{d}), so it left that subagent out. That subagent's own log is still saved.", .{ i, i });
+            const expected = try arena.print("junket can't read what this session's log saved for its subagent reviewer{d} (1786460757753-reviewer{d}), so it left that subagent out. That subagent's own log is still saved.", .{ i, i });
             try std.testing.expectEqualStrings(expected, text);
         }
         const trace = try readTraceFile(alloc, trace_path);
         defer alloc.free(trace);
         if (named < count) {
-            try std.testing.expectEqualStrings("fx can't read what this session's log saved for 3 more of its subagents, so it left them out too. Their own logs are still saved.", told.texts.items[named]);
+            try std.testing.expectEqualStrings("junket can't read what this session's log saved for 3 more of its subagents, so it left them out too. Their own logs are still saved.", told.texts.items[named]);
             try std.testing.expect(std.mem.find(u8, trace, "unread notice counted children=3") != null);
         } else try std.testing.expect(std.mem.find(u8, trace, "unread notice counted") == null);
         // The trace still names each child the load left out.
@@ -6397,7 +6397,7 @@ test "the notice of a child left out names it, or gives its id when it has no na
     const alloc = std.testing.allocator;
     const unnamed = try unreadNotice(alloc, .{ .id = @constCast("c1"), .agent = null });
     defer alloc.free(unnamed);
-    try std.testing.expectEqualStrings("fx can't read what this session's log saved for one of its subagents (c1), so it left that subagent out. That subagent's own log is still saved.", unnamed);
+    try std.testing.expectEqualStrings("junket can't read what this session's log saved for one of its subagents (c1), so it left that subagent out. That subagent's own log is still saved.", unnamed);
 }
 
 // A start can fail after its turn took the work's messages, for a cause
@@ -6760,7 +6760,7 @@ test "a quit's teardown ends a running work interrupted, and a reopen posts its 
     try waitForRuns(&fixture, 1);
     runtime.deinit();
     try std.testing.expectEqual(@as(usize, 1), fixture.reportCount());
-    try std.testing.expect(std.mem.find(u8, fixture.reports.items[0], " interrupted fx stopped before it finished.") != null);
+    try std.testing.expect(std.mem.find(u8, fixture.reports.items[0], " interrupted junket stopped before it finished.") != null);
     const lines = try parent.parent.reportLines(arena);
     const pending = try reports.pendingReports(arena, lines);
     try std.testing.expectEqual(@as(usize, 1), pending.len);
@@ -7630,7 +7630,7 @@ test "a start that fails after its work is saved answers that it failed, and end
     const body = try callTool(runtime, arena, .{ .message = .{ .agent = "reviewer", .message = "first" } }, "call-1", null);
     try expectBodyHas(body, "\"ok\":false");
     try expectBodyHas(body, "\"error_code\":\"start_failed\"");
-    try expectBodyHas(body, "reviewer did not start: fx could not start a thread for it. Your message did not run. reviewer is idle");
+    try expectBodyHas(body, "reviewer did not start: junket could not start a thread for it. Your message did not run. reviewer is idle");
     try waitUntilQuiet(runtime);
     // The call carried the failure, so no report is owed on top of it.
     try std.testing.expectEqual(@as(usize, 0), fixture.reportCount());
@@ -7776,7 +7776,7 @@ fn expectJoinedMessagesReportedTogether(count: usize) !void {
     try waitUntilQuiet(runtime);
     // One report for the one work, which carried all of them.
     try std.testing.expectEqual(@as(usize, 2), fixture.reportCount());
-    const want = try alloc.print("The subagent could not start the work your {d} messages made: fx could not start a thread for it. They never ran. Send them again if they are still needed.", .{count});
+    const want = try alloc.print("The subagent could not start the work your {d} messages made: junket could not start a thread for it. They never ran. Send them again if they are still needed.", .{count});
     defer alloc.free(want);
     try expectBodyHas(fixture.reports.items[1], "reviewer call-2 ");
     try expectBodyHas(fixture.reports.items[1], " failed ");
@@ -7849,7 +7849,7 @@ const WindowClose = struct {
     }
 };
 
-const start_failed_report_text = "The subagent could not start the work your message made: fx could not start a thread for it. It never ran. Send the message again if it is still needed.";
+const start_failed_report_text = "The subagent could not start the work your message made: junket could not start a thread for it. It never ran. Send the message again if it is still needed.";
 
 test "each report of a waiting message that could not start says its subagent is idle only when it is" {
     const alloc = std.testing.allocator;
@@ -8078,7 +8078,7 @@ test "a message whose start failed says its subagent is idle only while nothing 
     // left idle: the answer is the same, and so are the facts behind it.
     for ([_][]const u8{ "call-1", "call-2" }) |call| {
         const body = try callTool(runtime, arena, .{ .message = .{ .agent = "reviewer", .message = call } }, call, null);
-        try expectBodyHas(body, "reviewer did not start: fx could not start a thread for it. Your message did not run. reviewer is idle");
+        try expectBodyHas(body, "reviewer did not start: junket could not start a thread for it. Your message did not run. reviewer is idle");
         const child_id = try reviewerId(runtime, arena);
         {
             runtime.admission_mutex.lockUncancelable(io_mod.getIo());
@@ -8237,12 +8237,12 @@ fn sweepUnrecorded(fail_at: usize, stuck: *usize) !bool {
     const answer = if (call_result) |body| try arena.dupe(u8, body) else |_| "";
     call_arena.deinit();
     if (!faulted.fault.fired) return false;
-    if (std.mem.find(u8, answer, "fx could not reset reviewer") == null) return true;
+    if (std.mem.find(u8, answer, "junket could not reset reviewer") == null) return true;
 
     stuck.* += 1;
     try expectBodyHas(answer, "\"error_code\":\"start_failed\"");
     try expectBodyHas(answer, "reviewer did not start: ");
-    try expectBodyHas(answer, "Your message did not run, and fx could not reset reviewer: it refuses messages until fx restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that reviewer needs an fx restart.");
+    try expectBodyHas(answer, "Your message did not run, and junket could not reset reviewer: it refuses messages until junket restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that reviewer needs an junket restart.");
     // What the answer says holds: the registry keeps the work, no message is
     // taken, and the close is not saved.
     const again = try callTool(runtime, arena, .{ .message = .{ .agent = "reviewer", .message = "again" } }, "call-2", null);
@@ -8271,10 +8271,10 @@ fn sweepUnrecorded(fail_at: usize, stuck: *usize) !bool {
     const where = try alloc.print("allocation {d} of a start whose end was not recorded", .{fail_at});
     defer alloc.free(where);
     const status = try callTool(runtime, arena, .{ .status = .{ .agent = "reviewer" } }, "call-3f", null);
-    try expectAt(where, "reviewer: refuses messages until fx restarts", if (std.mem.find(u8, status, "reviewer: refuses messages until fx restarts") != null) "reviewer: refuses messages until fx restarts" else status);
+    try expectAt(where, "reviewer: refuses messages until junket restarts", if (std.mem.find(u8, status, "reviewer: refuses messages until junket restarts") != null) "reviewer: refuses messages until junket restarts" else status);
     const note = (try runtime.teamNote(alloc, 0)).?;
     defer alloc.free(note);
-    try expectAt(where, "\n- reviewer: refuses messages until fx restarts", if (std.mem.find(u8, note, "\n- reviewer: refuses messages until fx restarts") != null) "\n- reviewer: refuses messages until fx restarts" else note);
+    try expectAt(where, "\n- reviewer: refuses messages until junket restarts", if (std.mem.find(u8, note, "\n- reviewer: refuses messages until junket restarts") != null) "\n- reviewer: refuses messages until junket restarts" else note);
     // The answer tells main to send the work to a subagent with another name.
     // That works with the stuck child present: the new subagent starts, runs
     // and reports, and status lists both. The status row of `reviewer` is
@@ -8303,7 +8303,7 @@ fn sweepUnrecorded(fail_at: usize, stuck: *usize) !bool {
     return true;
 }
 
-test "a message whose start failed and whose end was not recorded says the subagent refuses messages until fx restarts" {
+test "a message whose start failed and whose end was not recorded says the subagent refuses messages until junket restarts" {
     var at: usize = 0;
     var stuck: usize = 0;
     while (try sweepUnrecorded(at, &stuck)) : (at += 1) {}
@@ -8325,7 +8325,7 @@ test "the answer for a start whose end was not recorded fits the longest name an
         const cause = startCauseText(@errorName(err));
         if (cause.len > longest.len) longest = cause;
     }
-    const wanted_end = " needs an fx restart.";
+    const wanted_end = " needs an junket restart.";
     const result = startFailedStuckResult(&buf, name, longest);
     try std.testing.expect(std.mem.startsWith(u8, result, name));
     try std.testing.expect(std.mem.endsWith(u8, result, wanted_end));
@@ -8339,11 +8339,11 @@ test "the answer for a start whose end was not recorded fits the longest name an
     // A buffer too small for the names gives the fallback, which says the same
     // things without them.
     var small: [32]u8 = undefined;
-    const fallback = startFailedStuckResult(&small, "reviewer", "fx ran out of memory");
+    const fallback = startFailedStuckResult(&small, "reviewer", "junket ran out of memory");
     try std.testing.expectEqualStrings(start_failed_stuck_fallback, fallback);
-    try std.testing.expect(std.mem.find(u8, fallback, "refuses messages until fx restarts") != null);
+    try std.testing.expect(std.mem.find(u8, fallback, "refuses messages until junket restarts") != null);
     try std.testing.expect(std.mem.find(u8, fallback, "a close of it cannot be saved either") != null);
-    try std.testing.expect(std.mem.find(u8, fallback, "Send the work to a subagent with another name, and tell the user that the subagent needs an fx restart.") != null);
+    try std.testing.expect(std.mem.find(u8, fallback, "Send the work to a subagent with another name, and tell the user that the subagent needs an junket restart.") != null);
 }
 
 /// One try of the sweep below: the user's turn begins on an idle child, and the
@@ -8499,7 +8499,7 @@ fn sweepUserTurnEnd(fail_at: usize, fail_save: bool, sent: *usize, refused: *usi
         refused.* += 1;
         try expectAt(where, "refused as state_unavailable", if (std.mem.find(u8, next, "\"error_code\":\"state_unavailable\"") != null) "refused as state_unavailable" else next);
         const status = try callTool(runtime, arena, .{ .status = .{ .agent = "reviewer" } }, "call-3", null);
-        try expectAt(where, "reviewer: refuses messages until fx restarts", if (std.mem.find(u8, status, "reviewer: refuses messages until fx restarts") != null) "reviewer: refuses messages until fx restarts" else status);
+        try expectAt(where, "reviewer: refuses messages until junket restarts", if (std.mem.find(u8, status, "reviewer: refuses messages until junket restarts") != null) "reviewer: refuses messages until junket restarts" else status);
     }
     return true;
 }
@@ -8931,8 +8931,8 @@ test "a subagent's profile loads from its session's workspace, not the directory
     // The session's workspace is the test parent's folder, and the profile is
     // only there: the process runs in the repository checkout, which has none.
     const io = io_mod.getIo();
-    try parent.tmp.dir.createDirPath(io, ".fx/agents/session-reviewer");
-    var settings = try parent.tmp.dir.createFile(io, ".fx/agents/session-reviewer/profile.json", .{});
+    try parent.tmp.dir.createDirPath(io, ".junket/agents/session-reviewer");
+    var settings = try parent.tmp.dir.createFile(io, ".junket/agents/session-reviewer/profile.json", .{});
     defer settings.close(io);
     try settings.writeStreamingAll(io, "{\"description\": \"Reads the session workspace\", \"tools\": [\"read_file\"]}");
     var fixture = MailboxFixture{};
@@ -10515,7 +10515,7 @@ test "status says a subagent waits for an approval, and not once the user closes
     try expectAskEnds(.permission, .{ .host = .user_close });
 }
 
-test "status says a subagent waits for an approval, and not once fx quits" {
+test "status says a subagent waits for an approval, and not once junket quits" {
     try expectAskEnds(.permission, .quit);
 }
 
@@ -10539,7 +10539,7 @@ test "status says a subagent waits for the user's answer, and not once the user 
     try expectAskEnds(.question, .{ .host = .user_close });
 }
 
-test "status says a subagent waits for the user's answer, and not once fx quits" {
+test "status says a subagent waits for the user's answer, and not once junket quits" {
     try expectAskEnds(.question, .quit);
 }
 
@@ -10891,7 +10891,7 @@ test "unknown and ambiguous model overrides reject before any child session" {
     try std.testing.expect(std.mem.find(u8, unknown_result.body, "\"error_code\":\"unknown_model\"") != null);
     try std.testing.expect(std.mem.find(u8, unknown_result.body, "skldjf") != null);
     try std.testing.expect(std.mem.find(u8, unknown_result.body, "omit model to inherit") != null);
-    try std.testing.expect(std.mem.find(u8, unknown_result.body, "fx models ls --json") != null);
+    try std.testing.expect(std.mem.find(u8, unknown_result.body, "junket models ls --json") != null);
 
     var ambiguous = try model_contract.validateRequest(alloc, .{ .message = .{ .agent = "probe", .message = "probe", .model = "terra" } });
     defer ambiguous.deinit(alloc);
@@ -10900,7 +10900,7 @@ test "unknown and ambiguous model overrides reject before any child session" {
     try std.testing.expect(std.mem.find(u8, ambiguous_result.body, "\"error_code\":\"ambiguous_model\"") != null);
     try std.testing.expect(std.mem.find(u8, ambiguous_result.body, "openai/gpt-5.6-terra") != null);
     try std.testing.expect(std.mem.find(u8, ambiguous_result.body, "openai/gpt-5.6-terra-fast") != null);
-    try std.testing.expect(std.mem.find(u8, ambiguous_result.body, "fx models ls --json") != null);
+    try std.testing.expect(std.mem.find(u8, ambiguous_result.body, "junket models ls --json") != null);
 
     // Rejections never created or ran a child.
     try std.testing.expectEqual(@as(usize, 0), fixture.runs);
@@ -11086,8 +11086,8 @@ test "a subagent message that repeats its profile is accepted, while a different
     var parent: child_state.TestParent = undefined;
     try parent.init(alloc);
     defer parent.deinit();
-    try parent.tmp.dir.createDirPath(io, ".fx/agents/session-reviewer");
-    var settings = try parent.tmp.dir.createFile(io, ".fx/agents/session-reviewer/profile.json", .{});
+    try parent.tmp.dir.createDirPath(io, ".junket/agents/session-reviewer");
+    var settings = try parent.tmp.dir.createFile(io, ".junket/agents/session-reviewer/profile.json", .{});
     defer settings.close(io);
     try settings.writeStreamingAll(io, "{\"description\": \"Reads the session workspace\", \"tools\": [\"read_file\"]}");
     var fixture = MailboxFixture{};
@@ -11363,9 +11363,9 @@ const start_failed_result_bytes = 512 + domain.max_agent_name_bytes;
 /// words here is named as it is.
 fn startCauseText(name: []const u8) []const u8 {
     const causes = [_]struct { []const u8, []const u8 }{
-        .{ @errorName(error.ThreadSpawnFailed), "fx could not start a thread for it" },
-        .{ @errorName(error.OutOfMemory), "fx ran out of memory" },
-        .{ @errorName(error.OwnerClosed), "fx is closing" },
+        .{ @errorName(error.ThreadSpawnFailed), "junket could not start a thread for it" },
+        .{ @errorName(error.OutOfMemory), "junket ran out of memory" },
+        .{ @errorName(error.OwnerClosed), "junket is closing" },
         .{ @errorName(error.ChildBusy), "its record still holds an earlier work" },
     };
     for (causes) |cause| if (std.mem.eql(u8, name, cause[0])) return cause[1];
@@ -11388,7 +11388,7 @@ fn startFailedResult(buf: []u8, agent: []const u8, cause: []const u8) []const u8
 
 /// What `startFailedStuckResult` says when its buffer is too small for the
 /// names in it.
-const start_failed_stuck_fallback = "The subagent did not start, and your message did not run. It refuses messages until fx restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that the subagent needs an fx restart.";
+const start_failed_stuck_fallback = "The subagent did not start, and your message did not run. It refuses messages until junket restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that the subagent needs an junket restart.";
 
 /// `message`'s answer when the slot could not start the work and its end
 /// could not be recorded: the registry keeps the work running with no slot, so
@@ -11396,7 +11396,7 @@ const start_failed_stuck_fallback = "The subagent did not start, and your messag
 /// be saved either. It names what main can do: the work goes to a subagent
 /// with another name, and only the user can restart fx.
 fn startFailedStuckResult(buf: []u8, agent: []const u8, cause: []const u8) []const u8 {
-    return std.mem.print(buf, "{s} did not start: {s}. Your message did not run, and fx could not reset {s}: it refuses messages until fx restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that {s} needs an fx restart.", .{ agent, cause, agent, agent }) catch start_failed_stuck_fallback;
+    return std.mem.print(buf, "{s} did not start: {s}. Your message did not run, and junket could not reset {s}: it refuses messages until junket restarts, and a close of it cannot be saved either. Send the work to a subagent with another name, and tell the user that {s} needs an junket restart.", .{ agent, cause, agent, agent }) catch start_failed_stuck_fallback;
 }
 
 /// A report's text for a work whose slot could not start: its messages never
@@ -11439,22 +11439,22 @@ fn namedUnreadCount(count: usize) usize {
 /// Pure: what the user is told of the `count` children an open left out past
 /// the ones it names (`namedUnreadCount`). `alloc` owns the result.
 fn unreadRestNotice(alloc: Allocator, count: usize) Allocator.Error![]u8 {
-    return alloc.print("fx can't read what this session's log saved for {d} more of its subagents, so it left them out too. Their own logs are still saved.", .{count});
+    return alloc.print("junket can't read what this session's log saved for {d} more of its subagents, so it left them out too. Their own logs are still saved.", .{count});
 }
 
 /// Pure: what the user is told of `child`, which the registry left out
 /// (`Runtime.tellUnread`). It names the child, so a later child of the same
 /// name is not the one it speaks of. `alloc` owns the result.
 fn unreadNotice(alloc: Allocator, child: child_state.Unread) Allocator.Error![]u8 {
-    if (child.agent) |name| return alloc.print("fx can't read what this session's log saved for its subagent {s} ({s}), so it left that subagent out. That subagent's own log is still saved.", .{ name, child.id });
-    return alloc.print("fx can't read what this session's log saved for one of its subagents ({s}), so it left that subagent out. That subagent's own log is still saved.", .{child.id});
+    if (child.agent) |name| return alloc.print("junket can't read what this session's log saved for its subagent {s} ({s}), so it left that subagent out. That subagent's own log is still saved.", .{ name, child.id });
+    return alloc.print("junket can't read what this session's log saved for one of its subagents ({s}), so it left that subagent out. That subagent's own log is still saved.", .{child.id});
 }
 
 test "a continuation that cannot start while the subagent's record holds an earlier work says to call status first" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    const text = try startFailedReport(arena_state.allocator(), "fx could not start a thread for it", 0, true);
-    try std.testing.expectEqualStrings("The subagent could not continue the turn that the upgrade restart stopped: fx could not start a thread for it. Call status before you send it a message to go on.", text);
+    const text = try startFailedReport(arena_state.allocator(), "junket could not start a thread for it", 0, true);
+    try std.testing.expectEqualStrings("The subagent could not continue the turn that the upgrade restart stopped: junket could not start a thread for it. Call status before you send it a message to go on.", text);
 }
 
 /// What decides whether a child is idle once its work's report goes
@@ -11642,7 +11642,7 @@ fn cancelledSentence(cause: ?child_state.Cause) []const u8 {
     const known = cause orelse return "Its turn was cancelled before it finished.";
     return switch (known) {
         .user_stop => "The user stopped its turn before it finished.",
-        .fx_quit => "fx quit before it finished.",
+        .fx_quit => "junket quit before it finished.",
         .user_close => "The user closed it before it finished. A later message to its name starts a new one.",
     };
 }
@@ -11654,7 +11654,7 @@ fn withPartial(a: Allocator, note: []const u8, partial: ?[]const u8) ![]const u8
 }
 
 /// A crash lost the work before the child started it (D33).
-const lost_result = "fx stopped before this message reached the subagent, so it never ran. Send it again if it is still needed.";
+const lost_result = "junket stopped before this message reached the subagent, so it never ran. Send it again if it is still needed.";
 
 test "terminal result projects every managed outcome without a lifecycle phase" {
     const completed = terminalResult(.{
@@ -11809,7 +11809,7 @@ fn writeModelOverrideFailureMessage(
                 if (index > 0) try writer.writeAll(", ");
                 try writer.writeAll(candidate);
             }
-            try writer.writeAll(". Retry with an exact catalog model ID from `fx models ls --json`.");
+            try writer.writeAll(". Retry with an exact catalog model ID from `junket models ls --json`.");
         },
         .unknown => {
             try writer.print("unknown model override '{s}'", .{raw_model});
@@ -11823,7 +11823,7 @@ fn writeModelOverrideFailureMessage(
             } else {
                 try writer.writeAll("; no catalog model names match it.");
             }
-            try writer.writeAll(" Run `fx models ls --json` to list the exact IDs, or omit model to inherit the parent's model.");
+            try writer.writeAll(" Run `junket models ls --json` to list the exact IDs, or omit model to inherit the parent's model.");
         },
     }
 }
@@ -14327,7 +14327,7 @@ test "approve with no way to check refuses the request" {
     try t.register("run touch marker");
 
     const result = try t.runtime.answerApproval(t.arena(), "reviewer", .once, null, null);
-    try expectAnswerHas(result.body, "fx cannot check it against your permissions here");
+    try expectAnswerHas(result.body, "junket cannot check it against your permissions here");
     try std.testing.expectEqual(@as(?types.ToolPermissionDecision, .deny), t.worker.decision);
     try expectAnswerHas(t.worker.feedbackText(), "could not check this request against your parent's permissions");
 }
@@ -14345,7 +14345,7 @@ test "a failing check refuses the request" {
 
     const result = try t.runtime.answerApproval(t.arena(), "reviewer", .once, null, check.hook());
     try std.testing.expect(check.saw_call);
-    try expectAnswerHas(result.body, "fx cannot check it against your permissions here");
+    try expectAnswerHas(result.body, "junket cannot check it against your permissions here");
     try std.testing.expectEqual(@as(?types.ToolPermissionDecision, .deny), t.worker.decision);
     try expectAnswerHas(t.worker.feedbackText(), "could not check this request against your parent's permissions");
 }
@@ -14934,15 +14934,15 @@ const needs_user_tail = "Only the user can continue it from their view, so tell 
 /// fixed `reason` of the kind. It carries no question, field value or URL.
 pub fn waitingNoteText(alloc: Allocator, reason: []const u8, resend: bool) ![]u8 {
     if (resend) {
-        return alloc.print("fx: my last request failed and waits for a follow-up ({s}). A message from you sends it again.", .{reason});
+        return alloc.print("junket: my last request failed and waits for a follow-up ({s}). A message from you sends it again.", .{reason});
     }
-    return alloc.print("fx: my last request failed and waits for the user ({s}). {s}", .{ reason, needs_user_tail });
+    return alloc.print("junket: my last request failed and waits for the user ({s}). {s}", .{ reason, needs_user_tail });
 }
 
 /// The note for an item that needs the person without a failed request, such
 /// as an MCP server's question. `reason` names the kind only.
 pub fn needsUserNoteText(alloc: Allocator, reason: []const u8) ![]u8 {
-    return alloc.print("fx: I wait for you ({s}). {s}", .{ reason, needs_user_tail });
+    return alloc.print("junket: I wait for you ({s}). {s}", .{ reason, needs_user_tail });
 }
 
 test "wait card: the note to main names the reason and nothing else" {
@@ -14951,14 +14951,14 @@ test "wait card: the note to main names the reason and nothing else" {
     for (notes) |reason| {
         const user = try waitingNoteText(alloc, reason, false);
         defer alloc.free(user);
-        const expected = try alloc.print("fx: my last request failed and waits for the user ({s}). Only the user can continue it from their view, so tell them.", .{reason});
+        const expected = try alloc.print("junket: my last request failed and waits for the user ({s}). Only the user can continue it from their view, so tell them.", .{reason});
         defer alloc.free(expected);
         try std.testing.expectEqualStrings(expected, user);
         // The view wording replaced "on my screen": the person may be anywhere.
         try std.testing.expect(std.mem.find(u8, user, "on my screen") == null);
         const needs = try needsUserNoteText(alloc, reason);
         defer alloc.free(needs);
-        const expected_needs = try alloc.print("fx: I wait for you ({s}). Only the user can continue it from their view, so tell them.", .{reason});
+        const expected_needs = try alloc.print("junket: I wait for you ({s}). Only the user can continue it from their view, so tell them.", .{reason});
         defer alloc.free(expected_needs);
         try std.testing.expectEqualStrings(expected_needs, needs);
         // A fixed reason carries no URL, no field name and no value.
@@ -14970,7 +14970,7 @@ test "wait card: the note to main names the reason and nothing else" {
     }
     const resend = try waitingNoteText(alloc, "Out of credits", true);
     defer alloc.free(resend);
-    try std.testing.expectEqualStrings("fx: my last request failed and waits for a follow-up (Out of credits). A message from you sends it again.", resend);
+    try std.testing.expectEqualStrings("junket: my last request failed and waits for a follow-up (Out of credits). A message from you sends it again.", resend);
 }
 
 test "batch close closes two idle subagents in order and preserves single close on agent" {
@@ -15759,7 +15759,7 @@ test "FXC-2139 T1: queueLeftoversLocked drops leftovers with OOM and trace inste
         .report_owed = false,
         .leftovers = &leftovers,
     }, drops));
-    try std.testing.expect(std.mem.find(u8, fixture.reports.items[fixture.reports.items.len - 1], "fx ran out of memory") != null);
+    try std.testing.expect(std.mem.find(u8, fixture.reports.items[fixture.reports.items.len - 1], "junket ran out of memory") != null);
 
     var trace_file = try std.Io.Dir.openFileAbsolute(io_mod.getIo(), trace_path, .{ .mode = .read_only });
     defer trace_file.close(io_mod.getIo());
@@ -16093,7 +16093,7 @@ test "FXC-2246: reportDroppedLeftovers reports non-OOM childName error instead o
     }, drops));
     const report = fixture.reports.items[fixture.reports.items.len - 1];
     try std.testing.expect(std.mem.find(u8, report, "InvalidState") != null);
-    try std.testing.expect(std.mem.find(u8, report, "fx ran out of memory") == null);
+    try std.testing.expect(std.mem.find(u8, report, "junket ran out of memory") == null);
 }
 
 test "FXC-2246: a drop past the mask does not name the error of the reported drops" {

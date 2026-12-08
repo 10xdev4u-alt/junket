@@ -1,10 +1,10 @@
 // Shared helpers for the Bun drivers under tests/tla/drivers/: find TLC and
 // Java the same way tests/tla/lib/tlc.sh does, run TLC on a model in a
-// scratch folder, and locate the fx binary under test.
+// scratch folder, and locate the junket binary under test.
 //
 // TLC comes from TLA2TOOLS_JAR or ~/.local/share/tla/tla2tools.jar. Java comes
-// from JAVA_HOME, Homebrew's OpenJDK, or PATH. The binary is FX_TLA_BIN, or
-// zig-out/bin/fx in this checkout. Output goes to FX_TLA_OUT, or a fresh folder
+// from JAVA_HOME, Homebrew's OpenJDK, or PATH. The binary is JUNKET_TLA_BIN, or
+// zig-out/bin/fx in this checkout. Output goes to JUNKET_TLA_OUT, or a fresh folder
 // under the system temp directory.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,18 +22,18 @@ export function sha256Text(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-/// The fx binary under test. Throws when it has not been built.
+/// The junket binary under test. Throws when it has not been built.
 export function fxBin(): string {
-  const bin = process.env.FX_TLA_BIN ?? join(REPO_ROOT, "zig-out", "bin", "fx");
-  if (!existsSync(bin)) throw new Error(`missing ${bin}; run zig build first or set FX_TLA_BIN`);
+  const bin = process.env.JUNKET_TLA_BIN ?? join(REPO_ROOT, "zig-out", "bin", "junket");
+  if (!existsSync(bin)) throw new Error(`missing ${bin}; run zig build first or set JUNKET_TLA_BIN`);
   return bin;
 }
 
 /// A new private output folder for one driver run, made by mkdtemp directly
-/// in FX_TLA_OUT or the system temp folder, so another user cannot plant a
+/// in JUNKET_TLA_OUT or the system temp folder, so another user cannot plant a
 /// file or link where output will be written. The caller owns its contents.
 export function outDir(name: string): string {
-  const base = process.env.FX_TLA_OUT;
+  const base = process.env.JUNKET_TLA_OUT;
   if (base) mkdirSync(base, { recursive: true });
   return mkdtempSync(join(base ?? tmpdir(), `fx-tla-${name}-${utcStamp()}-`));
 }

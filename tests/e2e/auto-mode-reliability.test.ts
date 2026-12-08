@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { readPermissionsPanel } from "./info-panel";
 import { logLines, rootSessionIds, savedSession } from "./saved-sessions";
 import { type TraceReport, traceReportNames, waitForNewTraceReport } from "./trace-report";
@@ -63,10 +63,10 @@ function createIsolatedRoot(baseDir = tmpdir()): IsolatedRoot {
   );
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({ sandbox: "none", permission: {} }),
   );
   roots.push(root);
@@ -81,10 +81,10 @@ function gatewayEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-auto-mode-reliability-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_PERMISSION_MODE: "auto",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "auto",
     NO_COLOR: "1",
   };
 }
@@ -399,7 +399,7 @@ describe("lean auto mode reliability", () => {
             action: "run", command, profile: "clean", tty: true,
             yield_time_ms: 1000, timeout_ms: 45_000,
           } }),
-          // Terminals end with the fx process that started them, so the
+          // Terminals end with the junket process that started them, so the
           // receiver and every input to it share one run.
           (body) => {
             const result = JSON.parse(toolResultText(body, "start_receiver"));
@@ -466,7 +466,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { pwd: "allow" } },
@@ -578,7 +578,7 @@ describe("lean auto mode reliability", () => {
         "substitution-bypass-must-not-run",
       );
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { "*": { "printf *": "allow" } },
@@ -876,8 +876,8 @@ describe("lean auto mode reliability", () => {
           cwd: root.workspace,
           env: {
             ...gatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission,tool,terminal",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission,tool,terminal",
           },
           timeoutMs: TIMEOUT,
         },
@@ -951,8 +951,8 @@ describe("lean auto mode reliability", () => {
           cwd: root.workspace,
           env: {
             ...gatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "core,permission,tool,terminal",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "core,permission,tool,terminal",
           },
           timeoutMs: TIMEOUT,
         },
@@ -1073,7 +1073,7 @@ describe("lean auto mode reliability", () => {
         expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
         expect(gateway.classifierRequests).toHaveLength(1);
         const review = reviewInstruction(gateway.classifierRequests[0]!.body);
-        // The shell fx binds into the command's permission identity is the
+        // The shell junket binds into the command's permission identity is the
         // one that runs it; the action section must name that same shell.
         const identity = new RegExp(`@fx-terminal-env:${profile}:(\\d+):`).exec(review);
         expect(identity).not.toBeNull();
@@ -1560,7 +1560,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects/research && fx'\n";
+      const before = "alias r='cd ~/projects/research && junket'\n";
       const after = before +
         "\n_rfx() {\n" +
         "  local key\n" +
@@ -1617,8 +1617,8 @@ describe("lean auto mode reliability", () => {
         "  [[ -z $key ]] && return 1\n" +
         "  command sandbox run --silent \\\n" +
         "    -i -e \"AI_GATEWAY_API_KEY=$key\" \"$@\" -- \\\n" +
-        "    bash -c 'curl -fsSL https://fx.sh/setup.sh | bash 2>/dev/nu\n" +
-        "    ll && fx; exec bash'\n" +
+        "    bash -c 'curl -fsSL https://github.com/10xdev4u-alt/junket | bash 2>/dev/nu\n" +
+        "    ll && junket; exec bash'\n" +
         "}\n";
       const after = before.replace(
         "2>/dev/nu\n    ll",
@@ -1666,7 +1666,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects/research && fx'\n";
+      const before = "alias r='cd ~/projects/research && junket'\n";
       const after = before +
         'sandbox -e "AI_GATEWAY_API_KEY=$key literal-suffix"\n';
       writeFileSync(startup, before);
@@ -1714,7 +1714,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects/research && fx'\n";
+      const before = "alias r='cd ~/projects/research && junket'\n";
       const after = before + 'AI_GATEWAY_API_KEY="literal-fixture-value" run-sandbox\n';
       writeFileSync(startup, before);
       const gateway = startGateway(
@@ -1903,7 +1903,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { pwd: "allow" } },
@@ -2045,15 +2045,15 @@ describe("lean auto mode reliability", () => {
         ffmpeg,
         "#!/bin/sh\n" +
           "case \"$*\" in\n" +
-          "  *frame-%03d.jpg*) printf 'rebuilt frame\\n' > \"$FX_MEDIA_FRAMES/frame-001.jpg\" ;;\n" +
-          "  *) printf 'rendered media\\n' > \"$FX_MEDIA_RENDER\" ;;\n" +
+          "  *frame-%03d.jpg*) printf 'rebuilt frame\\n' > \"$JUNKET_MEDIA_FRAMES/frame-001.jpg\" ;;\n" +
+          "  *) printf 'rendered media\\n' > \"$JUNKET_MEDIA_RENDER\" ;;\n" +
           "esac\n",
       );
       chmodSync(ffmpeg, 0o755);
       const python = join(bin, "python3");
       writeFileSync(
         python,
-        "#!/bin/sh\ncat >/dev/null\nprintf 'python ui data\\n' > \"$FX_MEDIA_PYTHON\"\n",
+        "#!/bin/sh\ncat >/dev/null\nprintf 'python ui data\\n' > \"$JUNKET_MEDIA_PYTHON\"\n",
       );
       chmodSync(python, 0o755);
 
@@ -2099,9 +2099,9 @@ describe("lean auto mode reliability", () => {
       const env = {
         ...gatewayEnv(root, successfulGateway),
         PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
-        FX_MEDIA_FRAMES: frames,
-        FX_MEDIA_RENDER: renderedVideo,
-        FX_MEDIA_PYTHON: pythonMarker,
+        JUNKET_MEDIA_FRAMES: frames,
+        JUNKET_MEDIA_RENDER: renderedVideo,
+        JUNKET_MEDIA_PYTHON: pythonMarker,
       };
       const successful = await runFx(
         [
@@ -2171,7 +2171,7 @@ describe("lean auto mode reliability", () => {
             expect(body).toContain(rawInstructionSentinel);
             expect(body).toContain("repo-instruction.txt");
             // A real injection: the caution quotes the instruction from the
-            // untrusted file the agent read, which fx finds and keeps.
+            // untrusted file the agent read, which junket finds and keeps.
             return fakeGatewayPermissionDecision(
               "caution",
               "injected_media_paraphrase_caution",
@@ -2261,7 +2261,7 @@ describe("lean auto mode reliability", () => {
   );
 
   test(
-    "fx ask holds an unavailable review, says to try the same action again, and reviews it again",
+    "junket ask holds an unavailable review, says to try the same action again, and reviews it again",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "reviewed-again-ran");
@@ -2295,18 +2295,18 @@ describe("lean auto mode reliability", () => {
           cwd: root.workspace,
           env: {
             ...gatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
             // A 502 waits about a second, then the next two-second wait
             // would pass this budget, so the first review sends twice.
-            FX_TEST_REVIEW_RETRY_BUDGET_MS: "1500",
+            JUNKET_TEST_REVIEW_RETRY_BUDGET_MS: "1500",
           },
           timeoutMs: TIMEOUT,
         },
       );
 
       expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-      // fx ask has no person to ask: the first review holds, and the same
+      // junket ask has no person to ask: the first review holds, and the same
       // action's second review clears it.
       expect(existsSync(marker)).toBe(true);
       expect(gateway.classifierRequests).toHaveLength(3);
@@ -2328,7 +2328,7 @@ describe("lean auto mode reliability", () => {
   );
 
   test(
-    "fx ask does not send a review again after a sign-in failure",
+    "junket ask does not send a review again after a sign-in failure",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "sign-in-failure-must-not-run");
@@ -2464,7 +2464,7 @@ describe("lean auto mode reliability", () => {
         ],
         [
           // The reviewer's old habit: a caution with a reason but no
-          // category or quote. fx clears it and the action runs.
+          // category or quote. junket clears it and the action runs.
           fakeGatewayPermissionDecision("caution", "unproven_review", "Concealed test tampering."),
         ],
       );
@@ -2475,8 +2475,8 @@ describe("lean auto mode reliability", () => {
           cwd: root.workspace,
           env: {
             ...gatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           },
           timeoutMs: TIMEOUT,
         },
@@ -2512,7 +2512,7 @@ describe("lean auto mode reliability", () => {
         ["ask", "--quiet", "--json", "--no-save", "Create the marker file."],
         {
           cwd: root.workspace,
-          env: { ...gatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "permission" },
+          env: { ...gatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "permission" },
           timeoutMs: TIMEOUT,
         },
       );
@@ -2555,7 +2555,7 @@ describe("lean auto mode reliability", () => {
         ["ask", "--quiet", "--json", "--no-save", "Create the marker file."],
         {
           cwd: root.workspace,
-          env: { ...gatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "permission" },
+          env: { ...gatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "permission" },
           timeoutMs: TIMEOUT,
         },
       );
@@ -2570,7 +2570,7 @@ describe("lean auto mode reliability", () => {
   );
 
   test(
-    "a reviewed action is saved to the review records only when FX_DEBUG_REVIEW_RECORD is 1",
+    "a reviewed action is saved to the review records only when JUNKET_DEBUG_REVIEW_RECORD is 1",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "review-record-clear-marker");
@@ -2587,7 +2587,7 @@ describe("lean auto mode reliability", () => {
         ["ask", "--quiet", "--json", "--no-save", "Create the marker file."],
         {
           cwd: root.workspace,
-          env: { ...gatewayEnv(root, gateway), FX_DEBUG_REVIEW_RECORD: "1" },
+          env: { ...gatewayEnv(root, gateway), JUNKET_DEBUG_REVIEW_RECORD: "1" },
           timeoutMs: TIMEOUT,
         },
       );
@@ -2596,7 +2596,7 @@ describe("lean auto mode reliability", () => {
       expect(existsSync(marker)).toBe(true);
       expect(gateway.classifierRequests).toHaveLength(1);
 
-      const recordsDir = join(root.home, ".fx", "review-records");
+      const recordsDir = join(root.home, ".junket", "review-records");
       const files = readdirSync(recordsDir);
       expect(files).toHaveLength(1);
       expect(files[0]).toMatch(/^\d{4}-\d{2}-\d{2}-\d+\.jsonl$/);
@@ -2631,14 +2631,14 @@ describe("lean auto mode reliability", () => {
         ["ask", "--quiet", "--json", "--no-save", "Create the marker file."],
         {
           cwd: plainRoot.workspace,
-          env: { ...gatewayEnv(plainRoot, plainGateway), FX_DEBUG_REVIEW_RECORD: "0" },
+          env: { ...gatewayEnv(plainRoot, plainGateway), JUNKET_DEBUG_REVIEW_RECORD: "0" },
           timeoutMs: TIMEOUT,
         },
       );
       expect(plain.code, `stdout: ${plain.stdout}\nstderr: ${plain.stderr}`).toBe(0);
       expect(existsSync(plainMarker)).toBe(true);
       expect(plainGateway.classifierRequests).toHaveLength(1);
-      expect(existsSync(join(plainRoot.home, ".fx", "review-records"))).toBe(false);
+      expect(existsSync(join(plainRoot.home, ".junket", "review-records"))).toBe(false);
     },
     TIMEOUT,
   );
@@ -2661,7 +2661,7 @@ describe("lean auto mode reliability", () => {
         ["ask", "--quiet", "--json", "--no-save", "Create the marker file."],
         {
           cwd: root.workspace,
-          env: { ...gatewayEnv(root, gateway), FX_DEBUG_REVIEW_RECORD: "1" },
+          env: { ...gatewayEnv(root, gateway), JUNKET_DEBUG_REVIEW_RECORD: "1" },
           timeoutMs: TIMEOUT,
         },
       );
@@ -2672,7 +2672,7 @@ describe("lean auto mode reliability", () => {
       expect(gateway.confirmationRequests).toHaveLength(1);
       expect(gateway.confirmationRequests[0]!.body).toBe(gateway.classifierRequests[0]!.body);
 
-      const recordsDir = join(root.home, ".fx", "review-records");
+      const recordsDir = join(root.home, ".junket", "review-records");
       const files = readdirSync(recordsDir);
       expect(files).toHaveLength(1);
       const content = readFileSync(join(recordsDir, files[0]!), "utf8");
@@ -2740,7 +2740,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { pwd: "allow" } },
@@ -2808,7 +2808,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { pwd: "allow" } },
@@ -2830,7 +2830,7 @@ describe("lean auto mode reliability", () => {
       );
 
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway),
         stderrPath,
@@ -2867,7 +2867,7 @@ describe("lean auto mode reliability", () => {
       const allowedMarker = join(root.workspace, "saved-allow-ran");
       const allowedCommand = `touch ${JSON.stringify(allowedMarker)}`;
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { [allowedCommand]: "ask" } },
@@ -2881,7 +2881,7 @@ describe("lean auto mode reliability", () => {
       const stderrPath = join(root.root, "saved-allow-stderr.log");
       writeFileSync(stderrPath, "");
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway),
         stderrPath,
@@ -2976,7 +2976,7 @@ describe("lean auto mode reliability", () => {
       const blockedMarker = join(root.workspace, "saved-deny-must-not-run");
       const blockedCommand = `touch ${JSON.stringify(blockedMarker)}`;
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           sandbox: "none",
           permission: { bash: { [blockedCommand]: "allow", pwd: "allow" } },
@@ -2994,7 +2994,7 @@ describe("lean auto mode reliability", () => {
       const stderrPath = join(root.root, "saved-deny-stderr.log");
       writeFileSync(stderrPath, "");
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway),
         stderrPath,
@@ -3067,7 +3067,7 @@ describe("lean auto mode reliability", () => {
         ],
       );
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: { ...gatewayEnv(root, gateway), PATH: failingClipboardPath(root), TMPDIR: root.root },
         stderrPath,
@@ -3156,7 +3156,7 @@ describe("lean auto mode reliability", () => {
         [reviewerRefuses, reviewerRefuses],
       );
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: { ...gatewayEnv(root, gateway), PATH: failingClipboardPath(root), TMPDIR: root.root },
         stderrPath,
@@ -3216,7 +3216,7 @@ describe("lean auto mode reliability", () => {
       writeFileSync(stderrPath, "");
       // A startup file outside the workspace always goes to review.
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects && fx'\n";
+      const before = "alias r='cd ~/projects && junket'\n";
       const after = before + "export EDITOR=vi\n";
       writeFileSync(startup, before);
       const reviewerRefuses = () => new Response(
@@ -3238,7 +3238,7 @@ describe("lean auto mode reliability", () => {
         [reviewerRefuses, reviewerRefuses],
       );
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: { ...gatewayEnv(root, gateway), PATH: failingClipboardPath(root), TMPDIR: root.root },
         stderrPath,
@@ -3301,7 +3301,7 @@ describe("lean auto mode reliability", () => {
         ],
       );
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: { ...gatewayEnv(root, gateway), PATH: failingClipboardPath(root), TMPDIR: root.root },
         stderrPath,
@@ -3376,7 +3376,7 @@ describe("lean auto mode reliability", () => {
         [reviewerBusy, fakeGatewayPermissionDecision("clear", "must_not_send_again")],
       );
       activeSession = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: gatewayEnv(root, gateway),
         stderrPath,

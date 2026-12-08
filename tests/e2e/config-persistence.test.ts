@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { savedSessionIds, sessionDir, storeRoot } from "./saved-sessions";
 import { readStatusPanel } from "./info-panel";
 import {
@@ -36,13 +36,13 @@ const TIMEOUT = 20_000;
 const NO_AUTH = {
   AI_GATEWAY_API_KEY: "",
   VERCEL_OIDC_TOKEN: "",
-  FX_MODEL: undefined,
+  JUNKET_MODEL: undefined,
   NO_COLOR: "1",
 };
 
 const serialTest = test.serial;
 
-/** The names of the checks `fx doctor --json` failed, in order. */
+/** The names of the checks `junket doctor --json` failed, in order. */
 function failedDoctorChecks(stdout: string): string[] {
   return JSON.parse(stdout).checks
     .filter((check: { status: string }) => check.status === "fail")
@@ -114,7 +114,7 @@ function tree(root: string, relative = ""): string[] {
 }
 
 function migrationSnapshotPath(home: string, field: string): string {
-  const backups = join(home, ".fx", "backups");
+  const backups = join(home, ".junket", "backups");
   const name = `settings.json.preference-migration.${field}.json`;
   expect(readdirSync(backups)).toContain(name);
   return join(backups, name);
@@ -145,11 +145,11 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
     try {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const profile = join(home, ".fx");
+      const profile = join(home, ".junket");
       const settingsPath = join(profile, "settings.json");
       mkdirSync(profile, { recursive: true });
       mkdirSync(workspace);
-      // What `mkdir ~/.fx` and an editor leave behind under umask 0002.
+      // What `mkdir ~/.junket` and an editor leave behind under umask 0002.
       chmodSync(profile, 0o775);
       writeFileSync(settingsPath, JSON.stringify({ permission_mode: "auto" }) + "\n");
       chmodSync(settingsPath, 0o664);
@@ -157,9 +157,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         ...NO_AUTH,
         HOME: home,
         AI_GATEWAY_API_KEY: "test-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       };
       const launch = async (label: string) => {
         const stderrPath = join(root, `${label}-stderr.log`);
@@ -174,7 +174,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       };
 
       const first = await launch("first");
-      expect(first).toContain("note: Other users could write to ~/.fx");
+      expect(first).toContain("note: Other users could write to ~/.junket");
       // The settings loaded, so nothing reports a configuration issue.
       expect(first).not.toContain("configuration issue");
       // No one else can write to either any more.
@@ -194,7 +194,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
 
   serialTest("configured provider interactive unsafe profile permits inspection but blocks model sends", async () => {
     const fixture = createConfiguredProviderFixture();
-    const profile = join(fixture.home, ".fx");
+    const profile = join(fixture.home, ".junket");
     const target = join(fixture.home, "profile-target");
     try {
       renameSync(profile, target);
@@ -202,7 +202,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       session = await TmuxSession.create({ cwd: fixture.workspace, env: fixture.env });
       await session.waitForComposer(TIMEOUT);
       await session.sendText("must not send with an unreadable profile");
-      await session.waitForText("restart fx before sending a message", TIMEOUT);
+      await session.waitForText("restart junket before sending a message", TIMEOUT);
       expect(fixture.requests).toHaveLength(0);
       rmSync(profile);
       renameSync(target, profile);
@@ -222,15 +222,15 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   serialTest("configured provider interactive resume isolates keys and honors process selection", async () => {
     const fixture = createConfiguredProviderFixture();
     try {
-      (fixture.settings.providers.local as any).auth = { type: "bearer", env: "FX_TEST_LOCAL_TOKEN" };
+      (fixture.settings.providers.local as any).auth = { type: "bearer", env: "JUNKET_TEST_LOCAL_TOKEN" };
       fixture.save();
-      const env = { ...fixture.env, FX_TEST_LOCAL_TOKEN: "local-only-token" };
-      // A session keeps a --provider flag; FX_PROVIDER applies to one run.
+      const env = { ...fixture.env, JUNKET_TEST_LOCAL_TOKEN: "local-only-token" };
+      // A session keeps a --provider flag; JUNKET_PROVIDER applies to one run.
       const created = await runFx(["ask", "--json", "--provider", "remote", "remember remote"], { cwd: fixture.workspace, env });
       if (created.code !== 0) throw new Error(created.stdout + created.stderr);
       const id = JSON.parse(created.stdout).session_id;
       for (const [index, override] of [undefined, "local"].entries()) {
-        session = await TmuxSession.create({ cmd: `${JSON.stringify(FX_BIN)} --resume ${JSON.stringify(id)}`, cwd: fixture.workspace, env: { ...env, FX_PROVIDER: override } });
+        session = await TmuxSession.create({ cmd: `${JSON.stringify(JUNKET_BIN)} --resume ${JSON.stringify(id)}`, cwd: fixture.workspace, env: { ...env, JUNKET_PROVIDER: override } });
         await session.waitForComposer(TIMEOUT);
         await session.sendText(`resume check ${index}`);
         await session.waitForPane((pane) => pane.includes("local reply") && hasEmptyComposer(pane) && turnSettled(pane), TIMEOUT);
@@ -254,14 +254,14 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   serialTest("configured provider interactive resume cannot borrow a key when its own is missing", async () => {
     const fixture = createConfiguredProviderFixture();
     try {
-      (fixture.settings.providers.local as any).auth = { type: "bearer", env: "FX_TEST_LOCAL_TOKEN" };
+      (fixture.settings.providers.local as any).auth = { type: "bearer", env: "JUNKET_TEST_LOCAL_TOKEN" };
       fixture.save();
-      const env = { ...fixture.env, FX_TEST_LOCAL_TOKEN: "local-only-token" };
-      // A session keeps a --provider flag; FX_PROVIDER applies to one run.
+      const env = { ...fixture.env, JUNKET_TEST_LOCAL_TOKEN: "local-only-token" };
+      // A session keeps a --provider flag; JUNKET_PROVIDER applies to one run.
       const created = await runFx(["ask", "--json", "--provider", "remote", "remember remote"], { cwd: fixture.workspace, env });
       if (created.code !== 0) throw new Error(created.stdout + created.stderr);
       const id = JSON.parse(created.stdout).session_id;
-      session = await TmuxSession.create({ cmd: `${JSON.stringify(FX_BIN)} --resume ${JSON.stringify(id)}`, cwd: fixture.workspace, env: { ...env, FX_TEST_PROVIDER_TOKEN: undefined } });
+      session = await TmuxSession.create({ cmd: `${JSON.stringify(JUNKET_BIN)} --resume ${JSON.stringify(id)}`, cwd: fixture.workspace, env: { ...env, JUNKET_TEST_PROVIDER_TOKEN: undefined } });
       await session.waitForText("Configured provider authentication is unavailable", TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       await session.sendText("must not send with the startup key");
@@ -353,7 +353,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const workspaceB = join(root, "workspace-b");
         const stderrAPath = join(root, "stderr-a.log");
         const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspaceA);
         mkdirSync(workspaceB);
         const workspaceARoot = realpathSync(workspaceA);
@@ -363,7 +363,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         writeFileSync(join(workspaceA, ".fx.json"), projectABytes);
         writeFileSync(join(workspaceB, ".fx.json"), projectBBytes);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             future_global: { nested: "preserve-me" },
             workspaces: {
@@ -404,7 +404,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const catalogEnv = {
           ...NO_AUTH,
           HOME: home,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
 
         session = await TmuxSession.create({
@@ -417,7 +417,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForText("auto ·", TIMEOUT);
         await session.pasteText("/model anthropic/claude-opus-4.7 auto normal");
         const beforeModelCommit = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(beforeModelCommit).not.toHaveProperty("model");
         await session.sendKeys("Enter");
@@ -435,12 +435,12 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForText("* statusline: session:", TIMEOUT);
         await session.sendText("/statusline workspace");
         await session.waitForText("* statusline: workspace:", TIMEOUT);
-        await disablePromptHistory(session, join(home, ".fx", "settings.json"));
+        await disablePromptHistory(session, join(home, ".junket", "settings.json"));
         await session.sendText("/quit");
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        const stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(stored.models.gateway).toBe("anthropic/claude-opus-4.7");
         expect(stored.permission_mode).toBe("auto");
         expect(stored.effort).toBe("auto");
@@ -521,7 +521,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           cwd: workspaceBRoot,
           env: {
             ...catalogEnv,
-            FX_MODEL: "openai/gpt-5",
+            JUNKET_MODEL: "openai/gpt-5",
           },
           stderrPath: stderrBPath,
         });
@@ -531,7 +531,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         const afterOverride = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(afterOverride.models.gateway).toBe("anthropic/claude-opus-4.7");
         expect(readFileSync(stderrAPath, "utf8")).toBe("");
@@ -554,13 +554,13 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const workspaceB = join(root, "workspace-b");
         const stderrAPath = join(root, "stderr-a.log");
         const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspaceA);
         mkdirSync(workspaceB);
         const workspaceARoot = realpathSync(workspaceA);
         const workspaceBRoot = realpathSync(workspaceB);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             permission: {
               " bash ": {
@@ -586,7 +586,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         const afterA = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(afterA.permission.bash["user *"]).toBe("allow");
         expect(afterA.workspaces[workspaceARoot].permission.bash["local-a *"]).toBe(
@@ -642,7 +642,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         const afterB = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(afterB.permission).toEqual({});
         expect(afterB.workspaces[workspaceARoot].permission.bash["local-a *"]).toBe(
@@ -668,7 +668,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
         const projectBytes =
@@ -690,7 +690,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             },
           }) + "\n";
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           settingsBytes,
           { mode: 0o600 },
         );
@@ -702,7 +702,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         });
         await session.waitForText("Run /help", TIMEOUT);
         await session.sendText("/output quiet");
-        await session.waitForText("fx needs access to Vercel AI Gateway", TIMEOUT);
+        await session.waitForText("junket needs access to Vercel AI Gateway", TIMEOUT);
         expect(composerContains(await session.capturePane(), "/output quiet")).toBe(
           true,
         );
@@ -716,7 +716,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         const stored = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(stored.output_level).toEqual({ legacy: true });
         expect(stored.status_line).toMatchObject({ context: true });
@@ -754,10 +754,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({ model: "openai/gpt-5" }) + "\n",
         );
 
@@ -766,7 +766,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           env: {
             ...NO_AUTH,
             HOME: home,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
           stderrPath,
         });
@@ -870,10 +870,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           const home = join(root, "home");
           const workspace = join(root, "workspace");
           const stderrPath = join(root, "stderr.log");
-          mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+          mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
           mkdirSync(workspace);
           writeFileSync(
-            join(home, ".fx", "settings.json"),
+            join(home, ".junket", "settings.json"),
             JSON.stringify({
               model: testCase.model,
               permission_mode: "auto",
@@ -888,7 +888,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             env: {
               ...NO_AUTH,
               HOME: home,
-              FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
             },
             stderrPath,
           });
@@ -934,9 +934,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         const initialSettings = JSON.stringify({
           model: "anthropic/claude-opus-4.8-fast",
           fast_mode: false,
@@ -949,7 +949,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             ...NO_AUTH,
             AI_GATEWAY_API_KEY: "fake-standard-key",
             HOME: home,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
           stderrPath,
         });
@@ -992,8 +992,8 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        const settingsPath = join(home, ".fx", "settings.json");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        const settingsPath = join(home, ".junket", "settings.json");
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
           settingsPath,
@@ -1006,7 +1006,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           env: {
             ...NO_AUTH,
             HOME: home,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
           stderrPath,
         });
@@ -1078,10 +1078,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const opusWorkspace = join(root, "opus-workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(opusWorkspace);
         const opusRoot = realpathSync(opusWorkspace);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         const initialSettings = JSON.stringify({
           model: "anthropic/claude-opus-4.8",
           effort: "high",
@@ -1094,7 +1094,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           { mode: 0o600 },
         );
         writeFileSync(
-          join(home, ".fx", "auth.json"),
+          join(home, ".junket", "auth.json"),
           JSON.stringify({
             version: 1,
             issuer: "https://vercel.com",
@@ -1113,11 +1113,11 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           ...NO_AUTH,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_DISABLE_KEYCHAIN: "1",
+          JUNKET_DISABLE_KEYCHAIN: "1",
           HOME: home,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
 
         session = await TmuxSession.create({
@@ -1140,7 +1140,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForText("anthropic/claude-opus-4.8", TIMEOUT);
         expect(readFileSync(settingsPath, "utf8")).toBe(initialSettings);
         await session.sendKeys("Enter");
-        // Gateway order is preserved after fx's default sentinel. The effort
+        // Gateway order is preserved after junket's default sentinel. The effort
         // step starts on the saved high, so one Down reaches xhigh.
         await session.waitForText("default", TIMEOUT);
         await session.sendKeys("Down");
@@ -1233,10 +1233,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -1250,9 +1250,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           ...NO_AUTH,
           AI_GATEWAY_API_KEY: "fake-capability-key",
           HOME: home,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
 
         const staleResult = await runFx(
@@ -1360,7 +1360,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
 
@@ -1369,7 +1369,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           env: {
             ...NO_AUTH,
             HOME: home,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
           stderrPath,
         });
@@ -1387,7 +1387,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        const stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(stored).toMatchObject({
           models: { gateway: "anthropic/claude-fable-5" },
           effort: "xhigh",
@@ -1419,7 +1419,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        const skillRoot = join(home, ".fx", "skills", "model-helper");
+        const skillRoot = join(home, ".junket", "skills", "model-helper");
         mkdirSync(skillRoot, { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(
@@ -1433,7 +1433,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           env: {
             ...NO_AUTH,
             HOME: home,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
           stderrPath,
         });
@@ -1452,7 +1452,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         );
         expect(await session.capturePane()).not.toContain("saved to global settings");
 
-        const stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        const stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(stored.models.gateway).toBe("xai/grok-build-0.1");
         expect(stored).not.toHaveProperty("effort");
         expect(stored.fast_mode).toBe(false);
@@ -1504,7 +1504,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
 
@@ -1515,9 +1515,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             AI_GATEWAY_API_KEY: "fake-capability-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
-            FX_GATEWAY_BASE_URL: gateway.baseUrl,
-            FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-            FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           },
           stderrPath,
         });
@@ -1533,7 +1533,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.sendKeys("Enter");
         await session.waitForText("* Switched to provider/new-reasoning-model", TIMEOUT);
 
-        let stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        let stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(stored.models.gateway).toBe("provider/new-reasoning-model");
         expect(stored.fast_mode).toBe(false);
         expect(stored.fast_mode_model_bound).toBe(true);
@@ -1564,11 +1564,11 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.sendKeys("Enter");
         await session.waitForText("· future-tier", TIMEOUT);
 
-        stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         const persistenceDeadline = Date.now() + TIMEOUT;
         while (stored.effort !== "future-tier" && Date.now() < persistenceDeadline) {
           await Bun.sleep(25);
-          stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+          stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         }
         expect(stored).toMatchObject({
           models: { gateway: "provider/new-reasoning-model" },
@@ -1594,7 +1594,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        stored = JSON.parse(readFileSync(join(home, ".fx", "settings.json"), "utf8"));
+        stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
         expect(stored).toMatchObject({
           models: { gateway: "provider/new-reasoning-model" },
           effort: "future-tier",
@@ -1618,8 +1618,8 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-        writeFileSync(join(home, ".fx", "sessions"), "blocked\n", {
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+        writeFileSync(join(home, ".junket", "sessions"), "blocked\n", {
           mode: 0o600,
         });
         mkdirSync(workspace);
@@ -1641,22 +1641,22 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         expect(tree(home)).toEqual([
-          ".fx",
-          ".fx/diagnostics",
-          ".fx/diagnostics/last-shutdown.json",
-          ".fx/history.jsonl",
-          ".fx/history.lock",
-          ".fx/sessions",
-          ".fx/settings.json",
-          ".fx/settings.lock",
+          ".junket",
+          ".junket/diagnostics",
+          ".junket/diagnostics/last-shutdown.json",
+          ".junket/history.jsonl",
+          ".junket/history.lock",
+          ".junket/sessions",
+          ".junket/settings.json",
+          ".junket/settings.lock",
         ]);
-        expect(statSync(join(home, ".fx")).mode & 0o777).toBe(0o700);
-        expect(statSync(join(home, ".fx", "diagnostics")).mode & 0o777).toBe(0o700);
-        expect(statSync(join(home, ".fx", "diagnostics", "last-shutdown.json")).mode & 0o777).toBe(0o600);
-        expect(statSync(join(home, ".fx", "history.jsonl")).mode & 0o777).toBe(0o600);
-        expect(statSync(join(home, ".fx", "history.lock")).mode & 0o777).toBe(0o600);
-        expect(statSync(join(home, ".fx", "settings.json")).mode & 0o777).toBe(0o600);
-        expect(statSync(join(home, ".fx", "settings.lock")).mode & 0o777).toBe(0o600);
+        expect(statSync(join(home, ".junket")).mode & 0o777).toBe(0o700);
+        expect(statSync(join(home, ".junket", "diagnostics")).mode & 0o777).toBe(0o700);
+        expect(statSync(join(home, ".junket", "diagnostics", "last-shutdown.json")).mode & 0o777).toBe(0o600);
+        expect(statSync(join(home, ".junket", "history.jsonl")).mode & 0o777).toBe(0o600);
+        expect(statSync(join(home, ".junket", "history.lock")).mode & 0o777).toBe(0o600);
+        expect(statSync(join(home, ".junket", "settings.json")).mode & 0o777).toBe(0o600);
+        expect(statSync(join(home, ".junket", "settings.lock")).mode & 0o777).toBe(0o600);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
         rmSync(root, { recursive: true, force: true });
@@ -1672,10 +1672,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace-write-failure-visible");
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         const externalSettings = join(root, "external-settings.json");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         writeFileSync(settingsPath, '{"status_line":{"workspace":false}}\n', { mode: 0o600 });
         writeFileSync(externalSettings, '{"status_line":{"workspace":false}}\n', { mode: 0o600 });
@@ -1710,49 +1710,49 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   );
 
   test(
-    "fx config sets, reads, lists, and unsets sandbox_team and refuses a value that is not a Vercel name",
+    "junket config sets, reads, lists, and unsets sandbox_team and refuses a value that is not a Vercel name",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-sandbox-config-")));
       try {
         const home = join(root, "home");
         const cwd = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true });
+        mkdirSync(join(home, ".junket"), { recursive: true });
         mkdirSync(cwd);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(settingsPath, "{}\n", { mode: 0o600 });
-        const env = { ...NO_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" };
+        const env = { ...NO_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const settings = () => JSON.parse(readFileSync(settingsPath, "utf8"));
 
         const set = await runFx(["config", "set", "sandbox_team", "acme"], { cwd, env });
-        expect([set.code, set.stdout, set.stderr]).toEqual([0, "sandbox_team set to acme in ~/.fx/settings.json.\n", ""]);
+        expect([set.code, set.stdout, set.stderr]).toEqual([0, "sandbox_team set to acme in ~/.junket/settings.json.\n", ""]);
         expect(settings()).toEqual({ sandbox_team: "acme" });
         const get = await runFx(["config", "get", "sandbox_team"], { cwd, env });
         expect([get.code, get.stdout, get.stderr]).toEqual([0, "acme\n", ""]);
         const list = await runFx(["config", "list", "--global", "--show-origin"], { cwd, env });
-        expect([list.code, list.stdout]).toEqual([0, "file:~/.fx/settings.json\tsandbox_team=acme\n"]);
+        expect([list.code, list.stdout]).toEqual([0, "file:~/.junket/settings.json\tsandbox_team=acme\n"]);
 
         const bad = await runFx(["config", "set", "sandbox_project", "acme corp"], { cwd, env });
         expect([bad.code, bad.stdout, bad.stderr]).toEqual([
           2,
           "",
-          "fx config: invalid value for sandbox_project: acme corp (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
+          "junket config: invalid value for sandbox_project: acme corp (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
         ]);
         const tooLong = await runFx(["config", "set", "sandbox_project", "a".repeat(101)], { cwd, env });
         expect(tooLong.code).toBe(2);
         const dotTeam = await runFx(["config", "set", "sandbox_team", ".."], { cwd, env });
         expect([dotTeam.code, dotTeam.stderr]).toEqual([
           2,
-          "fx config: invalid value for sandbox_team: .. (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
+          "junket config: invalid value for sandbox_team: .. (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
         ]);
         const dotProj = await runFx(["config", "set", "sandbox_project", "."], { cwd, env });
         expect([dotProj.code, dotProj.stderr]).toEqual([
           2,
-          "fx config: invalid value for sandbox_project: . (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
+          "junket config: invalid value for sandbox_project: . (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
         ]);
         expect(settings()).toEqual({ sandbox_team: "acme" });
 
         const unset = await runFx(["config", "unset", "sandbox_team"], { cwd, env });
-        expect([unset.code, unset.stdout]).toEqual([0, "sandbox_team removed from ~/.fx/settings.json.\n"]);
+        expect([unset.code, unset.stdout]).toEqual([0, "sandbox_team removed from ~/.junket/settings.json.\n"]);
         expect(settings()).toEqual({});
         const unsetGet = await runFx(["config", "get", "sandbox_team"], { cwd, env });
         expect([unsetGet.code, unsetGet.stdout]).toEqual([1, ""]);
@@ -1776,10 +1776,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
     try {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+      mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
       mkdirSync(workspace);
       const workspaceRoot = realpathSync(workspace);
-      const settingsPath = join(home, ".fx", "settings.json");
+      const settingsPath = join(home, ".junket", "settings.json");
 
       const malformed = "{bad\n";
       writeFileSync(settingsPath, malformed, { mode: 0o600 });
@@ -1820,7 +1820,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       // No credential here, so doctor's auth check fails and nothing else does.
       const inertDoctor = await runFx(["doctor", "--json"], {
         cwd: workspaceRoot,
-        env: { ...NO_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" },
+        env: { ...NO_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
       });
       expect(inertDoctor.code).toBe(1);
       expect(failedDoctorChecks(inertDoctor.stdout)).toEqual(["auth"]);
@@ -1843,7 +1843,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       writeFileSync(settingsPath, oversized, { mode: 0o600 });
       const oversizedDoctor = await runFx(["doctor", "--json"], {
         cwd: workspaceRoot,
-        env: { ...NO_AUTH, HOME: home, FX_DISABLE_KEYCHAIN: "1" },
+        env: { ...NO_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
       });
       expect(oversizedDoctor.code).toBe(1);
       expect(failedDoctorChecks(oversizedDoctor.stdout)).toEqual(["config", "auth"]);
@@ -1873,11 +1873,11 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             future_global: { nested: "keep-global" },
             workspaces: {
@@ -1890,7 +1890,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           }) + "\n",
           { mode: 0o600 },
         );
-        writeFileSync(join(home, ".fx", "sessions"), "blocked\n", {
+        writeFileSync(join(home, ".junket", "sessions"), "blocked\n", {
           mode: 0o600,
         });
         const env = {
@@ -1926,7 +1926,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         secondSession = null;
 
         const stored = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(stored.future_global).toEqual({ nested: "keep-global" });
         expect(stored.status_line).toMatchObject({ context: true, session: true });
@@ -1953,7 +1953,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const launch = join(root, "launch");
         const stderrAPath = join(root, "stderr-a.log");
         const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(added);
         mkdirSync(launch);
@@ -1966,7 +1966,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           return realpathSync(path);
         });
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             workspaces: {
               [workspaceRoot]: {
@@ -1976,7 +1976,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           }) + "\n",
           { mode: 0o600 },
         );
-        writeFileSync(join(home, ".fx", "sessions"), "blocked\n", {
+        writeFileSync(join(home, ".junket", "sessions"), "blocked\n", {
           mode: 0o600,
         });
         const env = {
@@ -1991,7 +1991,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             stderrPath: stderrAPath,
           }),
           TmuxSession.create({
-            cmd: `${shellQuote(FX_BIN)} --add-dir ${launchRoot}`,
+            cmd: `${shellQuote(JUNKET_BIN)} --add-dir ${launchRoot}`,
             cwd: workspaceRoot,
             env,
             stderrPath: stderrBPath,
@@ -2021,7 +2021,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         secondSession = null;
 
         const stored = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(
           stored.workspaces[workspaceRoot].additional_directories,
@@ -2045,7 +2045,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const added = join(root, "added");
         const launch = join(root, "launch");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(added);
         mkdirSync(launch);
@@ -2057,7 +2057,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           mkdirSync(path);
           return realpathSync(path);
         });
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         const originalSettings =
           JSON.stringify({
             workspaces: {
@@ -2067,12 +2067,12 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
             },
           }) + "\n";
         writeFileSync(settingsPath, originalSettings, { mode: 0o600 });
-        writeFileSync(join(home, ".fx", "sessions"), "blocked\n", {
+        writeFileSync(join(home, ".junket", "sessions"), "blocked\n", {
           mode: 0o600,
         });
 
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --add-dir ${launchRoot}`,
+          cmd: `${shellQuote(JUNKET_BIN)} --add-dir ${launchRoot}`,
           cwd: workspaceRoot,
           env: {
             ...NO_AUTH,
@@ -2109,12 +2109,12 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const shared = join(root, "shared");
         const savedLink = join(root, "saved-link");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(shared);
         symlinkSync(shared, savedLink, "dir");
         const workspaceRoot = realpathSync(workspace);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -2164,14 +2164,14 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const second = join(root, "second");
         const savedLink = join(root, "saved-link");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(first);
         mkdirSync(second);
         symlinkSync(first, savedLink, "dir");
         const workspaceRoot = realpathSync(workspace);
         const firstRoot = realpathSync(first);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -2223,7 +2223,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const unseenAfter = join(root, "unseen-after");
         const targetLink = join(root, "target-link");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(target);
         mkdirSync(unseenBefore);
@@ -2233,7 +2233,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const targetRoot = realpathSync(target);
         const unseenBeforeRoot = realpathSync(unseenBefore);
         const unseenAfterRoot = realpathSync(unseenAfter);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -2316,7 +2316,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const survivorLinkB = join(root, "survivor-link-b");
         const stderrAPath = join(root, "stderr-a.log");
         const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(removed);
         mkdirSync(survivor);
@@ -2332,7 +2332,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const retargetRoot = realpathSync(retarget);
         const unseenBeforeRoot = realpathSync(unseenBefore);
         const unseenAfterRoot = realpathSync(unseenAfter);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -2429,14 +2429,14 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const savedLink = join(root, "saved-link");
         const unseenLink = join(root, "unseen-link");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(first);
         mkdirSync(second);
         symlinkSync(first, savedLink, "dir");
         const workspaceRoot = realpathSync(workspace);
         const firstRoot = realpathSync(first);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -2503,7 +2503,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const savedLink = join(root, "saved-link");
         const stderrAPath = join(root, "stderr-a.log");
         const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(first);
         mkdirSync(second);
@@ -2513,7 +2513,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const firstRoot = realpathSync(first);
         const secondRoot = realpathSync(second);
         const addedRoot = realpathSync(added);
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -2585,7 +2585,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const shared = join(root, "shared project");
         const stderrAPath = join(root, "stderr-a.log");
         const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(shared);
         const workspaceRoot = realpathSync(workspace);
@@ -2614,7 +2614,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         const stored = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(stored.workspaces[workspaceRoot].additional_directories).toEqual([
           sharedRoot,
@@ -2639,7 +2639,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         secondSession = null;
 
         const cleared = JSON.parse(
-          readFileSync(join(home, ".fx", "settings.json"), "utf8"),
+          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
         );
         expect(cleared.workspaces?.[workspaceRoot]?.additional_directories).toBeUndefined();
         expect(readFileSync(stderrAPath, "utf8")).toBe("");
@@ -2660,7 +2660,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const workspace = join(root, "workspace");
         const shared = join(root, "shared");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(shared);
         const workspaceRoot = realpathSync(workspace);
@@ -2724,7 +2724,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const stderrPath = join(root, "stderr.log");
         const fixture = "RESTORED_CANONICAL_ROOT_FIXTURE";
         const instructionSentinel = "RESTORED_ROOT_AGENTS_MUST_NOT_LOAD";
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(shared, { recursive: true });
         writeFileSync(join(shared, "fixture.txt"), `${fixture}\n`);
@@ -2732,7 +2732,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const workspaceRoot = realpathSync(workspace);
         const sharedRoot = realpathSync(shared);
         writeFileSync(
-          join(home, ".fx", "settings.json"),
+          join(home, ".junket", "settings.json"),
           JSON.stringify({
             sandbox: "none",
             permission_mode: "auto",
@@ -2757,10 +2757,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
               HOME: home,
               AI_GATEWAY_API_KEY: "fake-restored-root-key",
               VERCEL_OIDC_TOKEN: undefined,
-              FX_GATEWAY_BASE_URL: gateway.baseUrl,
-              FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              FX_MODEL: FAKE_GATEWAY_MODEL,
+              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             stderrPath,
           });
@@ -2812,7 +2812,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const shared = join(root, "shared");
         const unknown = join(root, "unknown");
         const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspace);
         mkdirSync(shared);
         mkdirSync(unknown);
@@ -2825,7 +2825,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         };
 
         session = await TmuxSession.create({
-          cmd: `${shellQuote(FX_BIN)} --add-dir ${sharedRoot}`,
+          cmd: `${shellQuote(JUNKET_BIN)} --add-dir ${sharedRoot}`,
           cwd: workspaceRoot,
           env,
           stderrPath,
@@ -2862,7 +2862,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const settingsPath = join(home, ".fx", "settings.json");
+        const settingsPath = join(home, ".junket", "settings.json");
         if (statSync(settingsPath, { throwIfNoEntry: false })) {
           const stored = JSON.parse(readFileSync(settingsPath, "utf8"));
           expect(

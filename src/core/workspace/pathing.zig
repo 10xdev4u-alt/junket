@@ -1174,12 +1174,12 @@ pub fn workspaceRelative(workspace_root: []const u8, path: []const u8) []const u
 
 test "workspaceRelative shortens only paths inside the workspace" {
     try std.testing.expectEqualStrings("AGENTS.md", workspaceRelative("/w/repo", "/w/repo/AGENTS.md"));
-    try std.testing.expectEqualStrings(".fx/skills", workspaceRelative("/w/repo/", "/w/repo/.fx/skills"));
+    try std.testing.expectEqualStrings(".junket/skills", workspaceRelative("/w/repo/", "/w/repo/.junket/skills"));
     try std.testing.expectEqualStrings(".", workspaceRelative("/w/repo", "/w/repo"));
     try std.testing.expectEqualStrings(".", workspaceRelative("/w/repo/", "/w/repo/"));
     try std.testing.expectEqualStrings("/w/repo-evil/AGENTS.md", workspaceRelative("/w/repo", "/w/repo-evil/AGENTS.md"));
     try std.testing.expectEqualStrings("/w/AGENTS.md", workspaceRelative("/w/repo", "/w/AGENTS.md"));
-    try std.testing.expectEqualStrings("/home/u/.fx/skills", workspaceRelative("/w/repo", "/home/u/.fx/skills"));
+    try std.testing.expectEqualStrings("/home/u/.junket/skills", workspaceRelative("/w/repo", "/home/u/.junket/skills"));
     try std.testing.expectEqualStrings("/etc/x", workspaceRelative("/", "/etc/x"));
     try std.testing.expectEqualStrings("/w/repo/a", workspaceRelative("", "/w/repo/a"));
     try std.testing.expectEqualStrings("/w/repo/a", workspaceRelative("w/repo", "/w/repo/a"));

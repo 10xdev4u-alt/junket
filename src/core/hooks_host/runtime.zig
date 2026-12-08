@@ -52,7 +52,7 @@ const SessionEntry = struct {
 };
 
 /// The hook files whose hooks do not run here, as the notices name them: repo files by their path in the workspace,
-/// the person's own files as `~/.fx/...`. Strings are allocated with the caller's arena.
+/// the person's own files as `~/.junket/...`. Strings are allocated with the caller's arena.
 pub const Held = struct {
     /// How many enabled hooks wait for trust, and their files.
     waiting_hooks: usize = 0,
@@ -1197,7 +1197,7 @@ fn writeFixture(alloc: std.mem.Allocator, file_path: []const u8, text: []const u
 }
 
 fn writeProfile(alloc: std.mem.Allocator, fixture: *const Fixture, text: []const u8) !void {
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const file_path = try profilePath(alloc, fixture);
     defer alloc.free(file_path);
     try writeFixture(alloc, file_path, text);
@@ -1208,8 +1208,8 @@ fn profilePath(alloc: std.mem.Allocator, fixture: *const Fixture) ![]u8 {
 }
 
 fn writeProject(alloc: std.mem.Allocator, fixture: *const Fixture, text: []const u8) !void {
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
-    const file_path = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".fx/hooks.json" });
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
+    const file_path = try std.Io.Dir.path.join(alloc, &.{ fixture.workspace, ".junket/hooks.json" });
     defer alloc.free(file_path);
     try writeFixture(alloc, file_path, text);
 }
@@ -1273,7 +1273,7 @@ test "a disabled runtime still runs its builtins" {
 
     const builtins = [_]hooks.Builtin{
         .{
-            .name = "fx.ding",
+            .name = "junket.ding",
             .events = std.EnumSet(hooks.EventName).initOne(.notification),
             .ctx = undefined,
             .run = dingRun,
@@ -1317,7 +1317,7 @@ test "held hooks name each waiting file once, in any layer" {
     const held = try runtime.heldHooks(arena_state.allocator());
     try std.testing.expectEqual(@as(usize, 3), held.waiting_hooks);
     try std.testing.expectEqual(@as(usize, 2), held.waiting_files.len);
-    try std.testing.expectEqualStrings(".fx/hooks.json", held.waiting_files[1]);
+    try std.testing.expectEqualStrings(".junket/hooks.json", held.waiting_files[1]);
     try std.testing.expectEqual(@as(usize, 0), held.changed_files.len);
 }
 
@@ -1424,7 +1424,7 @@ test "a hook whose file changed after the load does not start, and a run that ne
     try std.testing.expectEqual(@as(usize, 0), second.ran);
     try std.testing.expectEqual(@as(usize, 1), second.changed);
     try std.testing.expectEqual(hooks.Decision.deny, second.decision);
-    try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.", second.reason.?);
+    try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.", second.reason.?);
     try std.testing.expectEqual(hooks.answer.NoticeKind.changed, second.notices[0].kind);
     const after = try readRunLog(alloc, marks);
     defer alloc.free(after);
@@ -1727,7 +1727,7 @@ test "the run log is cut at 1 MiB" {
     var fixture = try Fixture.init(alloc);
     defer fixture.deinit(alloc);
     try writeProfile(alloc, &fixture, profile_deny_text);
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.fx/logs");
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "home/.junket/logs");
 
     const path = try logPath(alloc, fixture.home);
     defer alloc.free(path);
@@ -1811,10 +1811,10 @@ test "another workspace replaces the project hooks" {
     runtime.refresh();
     try std.testing.expectEqual(@as(usize, 2), runtime.summary().hooks);
 
-    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "second/.fx");
+    try fixture.tmp.dir.createDirPath(io_mod.getIo(), "second/.junket");
     const second = try io_mod.dirRealpathAlloc(alloc, fixture.tmp.dir, "second");
     defer alloc.free(second);
-    const second_file = try std.Io.Dir.path.join(alloc, &.{ second, ".fx/hooks.json" });
+    const second_file = try std.Io.Dir.path.join(alloc, &.{ second, ".junket/hooks.json" });
     defer alloc.free(second_file);
     try writeFixture(alloc, second_file, "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"exit 0\"}]},{\"hooks\":[{\"type\":\"command\",\"command\":\"exit 0\"}]}]}}");
 

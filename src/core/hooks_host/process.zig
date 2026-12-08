@@ -41,7 +41,7 @@ pub fn run(
     request: hooks.host.ProcessRequest,
 ) std.mem.Allocator.Error!hooks.host.ProcessResult {
     if (builtin.target.os.tag == .wasi or builtin.single_threaded) {
-        return .{ .spawn_failed = try alloc.dupe(u8, "this fx build cannot run hook processes") };
+        return .{ .spawn_failed = try alloc.dupe(u8, "this junket build cannot run hook processes") };
     }
     if (request.cancel) |flag| {
         if (flag.load(.acquire)) return .cancelled;
@@ -55,7 +55,7 @@ pub fn run(
     else
         io_mod.cloneEnvironMap(alloc) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return .{ .spawn_failed = try alloc.dupe(u8, "fx could not read its environment") },
+            else => return .{ .spawn_failed = try alloc.dupe(u8, "junket could not read its environment") },
         };
     defer env.deinit();
     // The event agent's chat and names, as every program of that agent gets
@@ -101,7 +101,7 @@ pub fn run(
             process_group.release(slot);
             _ = reap(io, &child, &tasks);
             debug_trace.logf("hooks", "could not start a task to write hook input err={s}", .{@errorName(err)});
-            return .{ .spawn_failed = try alloc.dupe(u8, "fx could not start a task to write the hook's input") };
+            return .{ .spawn_failed = try alloc.dupe(u8, "junket could not start a task to write the hook's input") };
         }
     };
 
@@ -182,7 +182,7 @@ pub fn run(
     }
 
     if (term == null) {
-        return .{ .spawn_failed = try alloc.dupe(u8, "fx could not wait for the hook process") };
+        return .{ .spawn_failed = try alloc.dupe(u8, "junket could not wait for the hook process") };
     }
 
     const out = try takeOutputs(alloc, &multi_reader, request.stdout_limit, request.stderr_limit);
@@ -217,7 +217,7 @@ fn stopGroup(pid: std.posix.pid_t, argv0: []const u8, reason: []const u8) void {
 /// the command, never its text (R3.8).
 fn refuseFull(alloc: std.mem.Allocator, argv: []const []const u8) std.mem.Allocator.Error!hooks.host.ProcessResult {
     debug_trace.logf("hooks", "refused kind=hook process bytes={d} reason=too many live groups", .{argvBytes(argv)});
-    return .{ .spawn_failed = try alloc.dupe(u8, "fx could not start the hook: too many hook processes are running") };
+    return .{ .spawn_failed = try alloc.dupe(u8, "junket could not start the hook: too many hook processes are running") };
 }
 
 /// The bytes in a command's arguments. A trace reports this size, never the text.
@@ -521,10 +521,10 @@ test "hook environment adds AI_AGENT and the request entries win" {
     defer env.deinit();
 
     const result = try run(alloc, io, &env, live_groups.newOwner(), .{
-        .argv = &.{ "/bin/sh", "-c", "printf %s \"$FX_HOOK_EVENT:$AI_AGENT\"" },
+        .argv = &.{ "/bin/sh", "-c", "printf %s \"$JUNKET_HOOK_EVENT:$AI_AGENT\"" },
         .stdin = "",
         .cwd = "/tmp",
-        .env = &.{.{ .name = "FX_HOOK_EVENT", .value = "PreToolUse" }},
+        .env = &.{.{ .name = "JUNKET_HOOK_EVENT", .value = "PreToolUse" }},
         .timeout_ms = 5000,
         .stdout_limit = 1024 * 1024,
         .stderr_limit = 64 * 1024,
@@ -532,13 +532,13 @@ test "hook environment adds AI_AGENT and the request entries win" {
     });
     defer freeResult(alloc, result);
 
-    try std.testing.expectEqualStrings("PreToolUse:fx", result.exited.stdout);
+    try std.testing.expectEqualStrings("PreToolUse:junket", result.exited.stdout);
 }
 
 test "a hook's outer chat comes from the environment it starts from" {
     const alloc = std.testing.allocator;
     const io = std.testing.io;
-    const print_parent = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${FX_PARENT_SESSION_ID-unset}\"" };
+    const print_parent = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${JUNKET_PARENT_SESSION_ID-unset}\"" };
     const cases = [_]struct { inherited: ?[]const u8, expected: []const u8 }{
         .{ .inherited = "outer-chat-9", .expected = "outer-chat-9" },
         // A value that is not a session id names no outer chat.
@@ -548,8 +548,8 @@ test "a hook's outer chat comes from the environment it starts from" {
     for (cases) |case| {
         var env = try testEnv(alloc);
         defer env.deinit();
-        try env.put("FX_PARENT_SESSION_ID", "stale-parent");
-        if (case.inherited) |id| try env.put("FX_SESSION_ID", id);
+        try env.put("JUNKET_PARENT_SESSION_ID", "stale-parent");
+        if (case.inherited) |id| try env.put("JUNKET_SESSION_ID", id);
         const result = try run(alloc, io, &env, live_groups.newOwner(), .{
             .argv = &print_parent,
             .stdin = "",
@@ -565,14 +565,14 @@ test "a hook's outer chat comes from the environment it starts from" {
     }
 }
 
-test "a hook sees the chat and the subagent its event names, never ones fx inherited" {
+test "a hook sees the chat and the subagent its event names, never ones junket inherited" {
     const alloc = std.testing.allocator;
     const io = std.testing.io;
     var env = try testEnv(alloc);
     defer env.deinit();
-    try env.put("FX_SESSION_ID", "outer-session");
-    try env.put("FX_AGENT", "outer-agent");
-    const print_ids = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${FX_SESSION_ID-unset}/${FX_AGENT-unset}\"" };
+    try env.put("JUNKET_SESSION_ID", "outer-session");
+    try env.put("JUNKET_AGENT", "outer-agent");
+    const print_ids = [_][]const u8{ "/bin/sh", "-c", "printf %s \"${JUNKET_SESSION_ID-unset}/${JUNKET_AGENT-unset}\"" };
 
     const cases = [_]struct { session_id: ?[]const u8, agent: ?[]const u8, expected: []const u8 }{
         .{ .session_id = null, .agent = null, .expected = "unset/unset" },

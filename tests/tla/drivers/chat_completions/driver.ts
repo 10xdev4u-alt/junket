@@ -1,7 +1,7 @@
-// Runs the built fx binary along tests/tla/chat_completions/ChatStream.tla and
+// Runs the built junket binary along tests/tla/chat_completions/ChatStream.tla and
 // has TLC check every reply it observes (ChatStreamTrace.tla).
 //
-// Each run is one `fx ask` on a configured openai-chat-completions connection
+// Each run is one `junket ask` on a configured openai-chat-completions connection
 // whose local fake server streams one reply made of ChatStream's events: body
 // chunks, a finished choice, usage trailers, and an end ([DONE], a clean
 // close, or a close inside an unterminated last event). A chunk's model may be
@@ -11,16 +11,16 @@
 // such as an omitted or null finish_reason and the shape of an empty
 // function_call, are drawn from the seed too.
 //
-// For each run it records the events sent, whether fx completed the reply
-// (exit 0) or failed it, and the error fx named. When fx completes a reply
+// For each run it records the events sent, whether junket completed the reply
+// (exit 0) or failed it, and the error junket named. When junket completes a reply
 // with a tool call it runs the tool and asks again; the server answers that
 // with plain text. TLC replays every run through the model's own actions.
-// --self-check also replays them through the model of fx before the change
+// --self-check also replays them through the model of junket before the change
 // (Bug = "today"), which must reject them. --bug NAME checks them against
 // another of the model's Bug values instead of the design.
 //
-// Every fx process runs under `env -i` with each variable written out: a
-// temporary HOME and FX_HOME, FX_DISABLE_KEYCHAIN=1, FX_SOUND=0, a fake key,
+// Every junket process runs under `env -i` with each variable written out: a
+// temporary HOME and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0, a fake key,
 // and Gateway URLs that point back at the local server. A request to any path
 // but the connection's chat URL is a harness failure.
 //
@@ -28,7 +28,7 @@
 //   bun tests/tla/drivers/chat_completions/driver.ts
 //   bun tests/tla/drivers/chat_completions/driver.ts --self-check
 //   bun tests/tla/drivers/chat_completions/driver.ts --random 300 --seed 7 --jobs 8
-//   FX_TLA_BIN=/path/to/other/fx bun tests/tla/drivers/chat_completions/driver.ts --bug today
+//   JUNKET_TLA_BIN=/path/to/other/fx bun tests/tla/drivers/chat_completions/driver.ts --bug today
 //
 // Exit codes: 0 every reply accepted (and the self-check rejected), 1 a reply
 // the model cannot produce, 2 a toolchain, build, or harness failure.
@@ -238,7 +238,7 @@ async function runReply(id: string, events: Event[], seed: number, scratch: stri
   });
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   const workspace = join(root, "workspace");
   mkdirSync(fxHome, { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
@@ -262,14 +262,14 @@ async function runReply(id: string, events: Event[], seed: number, scratch: stri
       "/usr/bin/env", "-i",
       `PATH=${process.env.PATH ?? "/usr/bin:/bin"}`,
       `HOME=${home}`,
-      `FX_HOME=${fxHome}`,
+      `JUNKET_HOME=${fxHome}`,
       `TMPDIR=${root}`,
-      "FX_DISABLE_KEYCHAIN=1",
-      "FX_SOUND=0",
-      "FX_E2E_DISABLE_DOTENV=1",
+      "JUNKET_DISABLE_KEYCHAIN=1",
+      "JUNKET_SOUND=0",
+      "JUNKET_E2E_DISABLE_DOTENV=1",
       "NO_COLOR=1",
-      `FX_GATEWAY_CHAT_URL=${unexpected}`,
-      `FX_GATEWAY_BASE_URL=${unexpected}`,
+      `JUNKET_GATEWAY_CHAT_URL=${unexpected}`,
+      `JUNKET_GATEWAY_BASE_URL=${unexpected}`,
       "AI_GATEWAY_API_KEY=fake-chat-stream-driver-key",
       binary, "ask", "--json", "--no-save", "say hello",
     ], { cwd: workspace, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -418,7 +418,7 @@ async function main(): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out);
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

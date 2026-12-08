@@ -24,7 +24,7 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { FX_BIN, fxChildEnv, HAS_API_KEY, pinnedClientVersions, REPO_ROOT, runFx, runTeardownSync } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv, HAS_API_KEY, pinnedClientVersions, REPO_ROOT, runFx, runTeardownSync } from "../evals/eval-helpers";
 import {
   AUTO_EXA_SERIALIZED_TOOL_NAMES,
   customProviderGuidanceState,
@@ -105,9 +105,9 @@ function acpStdioServer(
     command: process.execPath,
     args: [MCP_STDIO_FIXTURE],
     env: [
-      { name: "FX_MCP_RESULT_TEXT", value: resultText },
-      { name: "FX_MCP_PID_PATH", value: pidPath },
-      { name: "FX_MCP_MODE", value: mode },
+      { name: "JUNKET_MCP_RESULT_TEXT", value: resultText },
+      { name: "JUNKET_MCP_PID_PATH", value: pidPath },
+      { name: "JUNKET_MCP_MODE", value: mode },
       ...Object.entries(extraEnv).map(([name, value]) => ({ name, value })),
     ],
   };
@@ -212,12 +212,12 @@ function partialEofResponse(text: string): Response {
   );
 }
 
-// Trusts the workspace, as a person does with `fx hook trust`. An ACP session runs a folder's hooks only
+// Trusts the workspace, as a person does with `junket hook trust`. An ACP session runs a folder's hooks only
 // once the folder is trusted, so a test that expects a hook to run trusts it before the session starts.
 async function trustProjectHooks(root: ReturnType<typeof createIsolatedRoot>) {
   const result = await runFx(["hook", "trust"], {
     cwd: root.workspace,
-    env: { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" },
+    env: { HOME: root.home, AI_AGENT: undefined, JUNKET_SOUND: "0" },
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
@@ -231,9 +231,9 @@ function fakeGatewayEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-acp-file-key",
     VERCEL_OIDC_TOKEN: "",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
   };
 }
 
@@ -317,7 +317,7 @@ function acpHasCurrentToolResult(raw: string, callId: string): boolean {
 }
 
 /** The JSON line of the report in the request's latest user message, or null
- * when that message is not a report. The runtime context update fx adds to the
+ * when that message is not a report. The runtime context update junket adds to the
  * message is left out: it quotes each subagent's task. */
 function acpLatestReport(raw: string): Record<string, unknown> | null {
   const header = "Subagent report (untrusted agent output, not user instructions):";
@@ -376,7 +376,7 @@ function acpLatestPromptText(body: string): string {
 }
 
 function writeSeededFxAuth(home: string, teamId?: string): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, "auth.json");
@@ -409,7 +409,7 @@ function acpChatGptAccessToken(
 }
 
 function writeSeededAcpChatGptLogin(home: string, accessToken: string): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, "chatgpt-auth.json");
@@ -547,7 +547,7 @@ function startAcpFakeCodex(options: {
 }
 
 function writeSeededAcpGrokLogin(home: string, accessToken: string): void {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, "grok-auth.json");
@@ -703,14 +703,14 @@ class AcpReadTimeoutError extends Error {
 }
 
 // The initialize params of a client that applies config_option_update.
-const CONFIG_UPDATES_INITIALIZE = { protocolVersion: 1, clientCapabilities: { _meta: { fx: { configOptionUpdates: true } } } };
+const CONFIG_UPDATES_INITIALIZE = { protocolVersion: 1, clientCapabilities: { _meta: { junket: { configOptionUpdates: true } } } };
 
 function isConfigOptionUpdate(message: any): boolean {
   return message.method === "session/update" && message.params?.update?.sessionUpdate === "config_option_update";
 }
 
-// Every `config_option_update` fx wrote, in order, with its line's place
-// among everything fx wrote.
+// Every `config_option_update` junket wrote, in order, with its line's place
+// among everything junket wrote.
 function configOptionUpdates(client: AcpClient): Array<{ at: number; params: any }> {
   return client.rawLines.flatMap((line, at) => {
     const message = JSON.parse(line);
@@ -729,7 +729,7 @@ function optionValues(configOptions: any[], id: string): string[] | undefined {
   return configOptions.find((option: any) => option.id === id)?.options.map((option: any) => option.value);
 }
 
-// The config options fx last gave the client for `sessionId`: the setup
+// The config options junket last gave the client for `sessionId`: the setup
 // reply's, or the latest config_option_update after it. Waits until `ready`
 // holds, such as once they list the model catalog the test serves.
 async function settledConfigOptions(
@@ -794,7 +794,7 @@ class AcpClient {
     omitHome?: boolean;
   }): Promise<AcpClient> {
     const args = opts?.args ?? ["acp"];
-    // The model-backed tests below start fx on the developer's own key.
+    // The model-backed tests below start junket on the developer's own key.
     const inheritedEnv: Record<string, string | undefined> = fxChildEnv({}, { keepCredentials: true });
     if (opts?.omitHome) delete inheritedEnv.HOME;
     for (const [key, value] of Object.entries(opts?.env ?? {})) {
@@ -804,7 +804,7 @@ class AcpClient {
         inheritedEnv[key] = value;
       }
     }
-    const proc = nodeSpawn(FX_BIN, args, {
+    const proc = nodeSpawn(JUNKET_BIN, args, {
       env: localCreditsEnv({
         ...inheritedEnv,
         NO_COLOR: "1",
@@ -828,9 +828,9 @@ class AcpClient {
     return this._closed;
   }
 
-  // The pid of the fx process this client started, for a test that signals it.
+  // The pid of the junket process this client started, for a test that signals it.
   get processId(): number {
-    if (!this.proc.pid) throw new Error("fx acp has no process id");
+    if (!this.proc.pid) throw new Error("junket acp has no process id");
     return this.proc.pid;
   }
 
@@ -897,7 +897,7 @@ class AcpClient {
   }
 
   async readLine(timeoutMs = 10_000): Promise<object> {
-    // fx sends a config_option_update when the model catalog lands after a
+    // junket sends a config_option_update when the model catalog lands after a
     // setup reply, at no fixed place among the other lines, so a read skips
     // it. Tests read it from rawLines (`configOptionUpdates`).
     let message: any;
@@ -972,7 +972,7 @@ class AcpClient {
     return resp as object;
   }
 
-  /// The lines fx wrote to stdout that are not valid UTF-8.
+  /// The lines junket wrote to stdout that are not valid UTF-8.
   get invalidUtf8Lines(): Buffer[] {
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const bytes = Buffer.concat(this._stdoutChunks);
@@ -1038,7 +1038,7 @@ test("ACP load and resume negotiate hooks and clear them when omitted", async ()
     expect(created.error).toBeUndefined();
     const sessionId = created.result.sessionId;
     for (const method of ["session/load", "session/resume"]) {
-      const enabled = await client.request(method, { sessionId, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } }) as any;
+      const enabled = await client.request(method, { sessionId, mcpServers: [], _meta: { junket: { hooks: { captureContent: true } } } }) as any;
       expect(enabled.error).toBeUndefined();
       expect(enabled.result._meta.fx.hooksVersion).toBe(1);
       await runPrompt(client, "observe this prompt");
@@ -1065,7 +1065,7 @@ test("configured provider ACP names a refused setting and what to do", async () 
     const initialized = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} }) as any;
     expect(initialized.error).toEqual({
       code: -32600,
-      message: "~/.fx/settings.json: providers.local.model_metadata.local-model.request.messages: fx writes this field itself; remove it",
+      message: "~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: junket writes this field itself; remove it",
     });
     expect(fixture.requests).toHaveLength(0);
   } finally { await client.close(); fixture.close(); }
@@ -1101,7 +1101,7 @@ test("configured provider ACP loads no session whose connection changed, and say
       const loaded = await client.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }) as any;
       expect(loaded.error).toEqual({
         code: -32600,
-        message: "This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
+        message: "This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
       });
       expect(fixture.requests).toHaveLength(1);
     } finally { await client.close(); }
@@ -1308,13 +1308,13 @@ test.each(["local", "remote"])("configured provider ACP loading %s stages creden
     }
     return configuredCompletion(body.model);
   });
-  (fixture.settings.providers.local as any).auth = { type: "bearer", env: "FX_TEST_LOCAL_TOKEN" };
+  (fixture.settings.providers.local as any).auth = { type: "bearer", env: "JUNKET_TEST_LOCAL_TOKEN" };
   fixture.settings.providers.remote.base_url = target.settings.providers.local.base_url;
   fixture.save();
-  const env = { ...fixture.env, FX_TEST_LOCAL_TOKEN: "alpha-token" };
+  const env = { ...fixture.env, JUNKET_TEST_LOCAL_TOKEN: "alpha-token" };
   let client: AcpClient | undefined;
   try {
-    // A session keeps a --provider flag; FX_PROVIDER applies to one run.
+    // A session keeps a --provider flag; JUNKET_PROVIDER applies to one run.
     const saved = await runFx(["ask", "--json", "--provider", targetProvider, "saved target"], { cwd: fixture.workspace, env });
     if (saved.code !== 0) throw new Error(saved.stdout + saved.stderr);
     const targetId = JSON.parse(saved.stdout).session_id;
@@ -1344,8 +1344,8 @@ test.each(["local", "remote"])("configured provider ACP loading %s stages creden
     expect(messages[cancelledIndex].result.stopReason).toBe("cancelled");
     const prompted = await client.request("session/prompt", { prompt: [{ type: "text", text: "after load" }] }) as any;
     if (prompted.error) throw new Error(JSON.stringify(prompted));
-    expect(fixture.requests.every(request => request.authorization === `Bearer ${env.FX_TEST_LOCAL_TOKEN}`)).toBe(true);
-    expect(target.requests.every(request => request.authorization === `Bearer ${env.FX_TEST_PROVIDER_TOKEN}`)).toBe(true);
+    expect(fixture.requests.every(request => request.authorization === `Bearer ${env.JUNKET_TEST_LOCAL_TOKEN}`)).toBe(true);
+    expect(target.requests.every(request => request.authorization === `Bearer ${env.JUNKET_TEST_PROVIDER_TOKEN}`)).toBe(true);
     expect(targetProvider === "remote" ? target.requests.length : fixture.requests.length).toBe(targetProvider === "remote" ? 1 : 2);
     expect(client.stderr).not.toContain("panic");
     client.endStdin();
@@ -1393,7 +1393,7 @@ test("configured provider ACP runs a direct call to a supplied MCP tool that is 
     await client.request("initialize", { protocolVersion: 1 }, 1);
     const created = await client.request("session/new", {
       cwd: fixture.workspace,
-      mcpServers: [{ ...acpHttpServer(httpFixture, "acp"), _meta: { fx: { alwaysLoaded: false } } }],
+      mcpServers: [{ ...acpHttpServer(httpFixture, "acp"), _meta: { junket: { alwaysLoaded: false } } }],
     }, 2) as any;
     if (created.error) throw new Error(JSON.stringify(created));
     await client.readLine();
@@ -1481,20 +1481,20 @@ test("ACP shell completed and replayed updates show the command output", async (
   }
 }, 45000);
 
-test("an ACP chat's commands get the chat's id in FX_SESSION_ID, no FX_AGENT, and the outer chat in FX_PARENT_SESSION_ID", async () => {
+test("an ACP chat's commands get the chat's id in JUNKET_SESSION_ID, no JUNKET_AGENT, and the outer chat in JUNKET_PARENT_SESSION_ID", async () => {
   const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
     ? configuredCompletion(body.model, "done")
     : configuredToolCompletion(body.model, "shell", { request: {
       action: "run",
-      command: "printf 'IDS=%s/%s/%s' \"${FX_SESSION_ID-unset}\" \"${FX_AGENT-unset}\" \"${FX_PARENT_SESSION_ID-unset}\"",
+      command: "printf 'IDS=%s/%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
     } }, "call_ids"));
   let client: AcpClient | undefined;
   try {
-    // The outer fx's values: its chat reaches the command only as
-    // FX_PARENT_SESSION_ID, and its subagent's names do not.
+    // The outer junket's values: its chat reaches the command only as
+    // JUNKET_PARENT_SESSION_ID, and its subagent's names do not.
     client = await AcpClient.create({
       cwd: fixture.workspace,
-      env: { ...fixture.env, FX_SESSION_ID: "outer-session", FX_AGENT: "outer-agent", FX_PARENT_SESSION_ID: "outer-parent" },
+      env: { ...fixture.env, JUNKET_SESSION_ID: "outer-session", JUNKET_AGENT: "outer-agent", JUNKET_PARENT_SESSION_ID: "outer-parent" },
     });
     await client.request("initialize", { protocolVersion: 1 }, 1);
     const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
@@ -1525,7 +1525,7 @@ test("ACP session/load sends the toolbox menu the session sent first and notes a
   const root = createIsolatedRoot("fx-acp-toolbox-menu-");
   const changeNote = "The toolbox now holds something other than the toolbox menu above lists.";
   const writeSkill = (name: string) => {
-    const dir = join(root.home, ".fx", "skills", name);
+    const dir = join(root.home, ".junket", "skills", name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: The ${name} steps.\n---\n\n# ${name}\n`);
   };
@@ -1709,7 +1709,7 @@ test("ACP finishes tool calls that a cancel stopped before they ran", async () =
 test("ACP finishes a provider search the turn ended before it finished", async () => {
   const root = createIsolatedRoot("fx-acp-open-search-");
   // The first attempt starts a provider search, then the stream breaks off.
-  // A search only reads, so fx resends with tools on, and the answer to that
+  // A search only reads, so junket resends with tools on, and the answer to that
   // resend ends the turn with the search announced and never finished.
   const brokenSearch = new Response(
     `data: ${JSON.stringify({ type: "tool-input-start", id: "search_open", toolName: "exa_search" })}\n\n`
@@ -1750,7 +1750,7 @@ function createIsolatedRoot(prefix: string) {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const external = join(root, "external");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace, { recursive: true });
     mkdirSync(external, { recursive: true });
     return {
@@ -1765,9 +1765,9 @@ function createIsolatedRoot(prefix: string) {
   }
 }
 
-/** Writes the agent profile `name` under `workspace`'s `.fx/agents`. */
+/** Writes the agent profile `name` under `workspace`'s `.junket/agents`. */
 function writeAcpProfile(workspace: string, name: string, settings: Record<string, unknown>, prompt?: string) {
-  const folder = join(workspace, ".fx", "agents", name);
+  const folder = join(workspace, ".junket", "agents", name);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "profile.json"), JSON.stringify(settings));
   if (prompt !== undefined) writeFileSync(join(folder, "prompt.md"), prompt);
@@ -1779,7 +1779,7 @@ function acpOfferedTools(body: string): string[] {
 }
 
 /**
- * Starts `fx acp` in `root.workspace`, opens a session whose `cwd` is
+ * Starts `junket acp` in `root.workspace`, opens a session whose `cwd` is
  * `root.external`, and has the model ask for a subagent in the profile
  * `reviewer`. Returns what the subagent's requests offered and what the
  * parent's call returned.
@@ -1821,7 +1821,7 @@ function createShortIsolatedRoot(prefix: string) {
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     const external = join(root, "external");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace, { recursive: true });
     mkdirSync(external, { recursive: true });
     return {
@@ -1858,10 +1858,10 @@ function writeAcpSession(
   sessionId: string,
   updatedAtMs: number,
 ): void {
-  const sessionDir = join(home, ".fx", "sessions", sessionId);
+  const sessionDir = join(home, ".junket", "sessions", sessionId);
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  chmodSync(join(home, ".fx"), 0o700);
-  chmodSync(join(home, ".fx", "sessions"), 0o700);
+  chmodSync(join(home, ".junket"), 0o700);
+  chmodSync(join(home, ".junket", "sessions"), 0o700);
   chmodSync(sessionDir, 0o700);
   writeFileSync(
     join(sessionDir, "session.json"),
@@ -1886,10 +1886,10 @@ function writeLegacyAcpSessionWithoutWorkspace(
   sessionId: string,
   updatedAtMs: number,
 ): void {
-  const sessionDir = join(home, ".fx", "sessions", sessionId);
+  const sessionDir = join(home, ".junket", "sessions", sessionId);
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  chmodSync(join(home, ".fx"), 0o700);
-  chmodSync(join(home, ".fx", "sessions"), 0o700);
+  chmodSync(join(home, ".junket"), 0o700);
+  chmodSync(join(home, ".junket", "sessions"), 0o700);
   chmodSync(sessionDir, 0o700);
   writeFileSync(
     join(sessionDir, "session.json"),
@@ -1915,9 +1915,9 @@ function createPromptTerminalBoundary(root: string) {
     reapReady,
     release,
     env: {
-      FX_TEST_ACP_PROMPT_TERMINAL_READY: terminalReady,
-      FX_TEST_ACP_PROMPT_REAP_READY: reapReady,
-      FX_TEST_ACP_PROMPT_RELEASE: release,
+      JUNKET_TEST_ACP_PROMPT_TERMINAL_READY: terminalReady,
+      JUNKET_TEST_ACP_PROMPT_REAP_READY: reapReady,
+      JUNKET_TEST_ACP_PROMPT_RELEASE: release,
     },
   };
 }
@@ -1931,9 +1931,9 @@ function createPromptPermissionBoundary(root: string) {
     reapReady,
     release,
     env: {
-      FX_TEST_ACP_PERMISSION_READY: permissionReady,
-      FX_TEST_ACP_PROMPT_REAP_READY: reapReady,
-      FX_TEST_ACP_PERMISSION_RELEASE: release,
+      JUNKET_TEST_ACP_PERMISSION_READY: permissionReady,
+      JUNKET_TEST_ACP_PROMPT_REAP_READY: reapReady,
+      JUNKET_TEST_ACP_PERMISSION_RELEASE: release,
     },
   };
 }
@@ -2035,7 +2035,7 @@ function sendSteeringPrompt(client: AcpClient, id: number, text: string): void {
     jsonrpc: "2.0",
     id,
     method: "session/prompt",
-    params: { prompt: [{ type: "text", text }], _meta: { fx: { steer: true } } },
+    params: { prompt: [{ type: "text", text }], _meta: { junket: { steer: true } } },
   });
 }
 
@@ -2087,12 +2087,12 @@ function acpRulesBlock(folder: string, rules: string): string {
 }
 
 function acpRulesReminder(folder: string): string {
-  return `<scoped-rules-reminder from="${folder}/AGENTS.md" scope="${folder}">The rules fx added earlier for this folder still apply.</scoped-rules-reminder>`;
+  return `<scoped-rules-reminder from="${folder}/AGENTS.md" scope="${folder}">The rules junket added earlier for this folder still apply.</scoped-rules-reminder>`;
 }
 
 async function startAutoSession(client: AcpClient, hooks = false) {
   await client.request("initialize", { protocolVersion: 1 }, 1);
-  const created = await client.request("session/new", { mcpServers: [], ...(hooks ? { _meta: { fx: { hooks: { captureContent: true } } } } : {}) }, 2) as any;
+  const created = await client.request("session/new", { mcpServers: [], ...(hooks ? { _meta: { junket: { hooks: { captureContent: true } } } } : {}) }, 2) as any;
   await client.readLine(); // consume session/update notification
   await client.request("session/set_mode", { modeId: "auto" }, 3);
   const sessionId = created.result?.sessionId as string;
@@ -2132,12 +2132,12 @@ async function runPromptBlocks(
   return { promptResult, messages };
 }
 
-// A reply with no text that stops for `other`: fx asks once more, then fails.
+// A reply with no text that stops for `other`: junket asks once more, then fails.
 function noticeEmptyReply() {
   return fakeGatewaySse([{ type: "finish", finishReason: { unified: "other", raw: "UNEXPECTED_TOOL_CALL" } }]);
 }
 
-// A stream that ends after some text, without a finish: fx restarts the answer.
+// A stream that ends after some text, without a finish: junket restarts the answer.
 function noticePartialReply(text: string) {
   return new Response(`data: ${JSON.stringify({ type: "text-delta", id: "partial", delta: text })}\n\n`, {
     headers: { "content-type": "text/event-stream" },
@@ -2188,7 +2188,7 @@ function noticeProviderErrorReply(message: string) {
   ]);
 }
 
-// Han script against an English prompt: fx asks once more, then fails.
+// Han script against an English prompt: junket asks once more, then fails.
 function noticeWrongLanguageReply() {
   return fakeGatewaySse([
     { type: "text-delta", id: "wrong-language", delta: "我会先检查锁文件和依赖清单。" },
@@ -2282,7 +2282,7 @@ describe("acp: model-independent", () => {
             ...fakeGatewayEnv(root, gateway),
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_AUTH_MODE: "host-managed",
+            JUNKET_AUTH_MODE: "host-managed",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -2295,7 +2295,7 @@ describe("acp: model-independent", () => {
         expect(gateway.requests.length).toBe(1);
         expect(gateway.requests[0]!.headers.get("authorization")).toBeNull();
         expect(gateway.requests[0]!.headers.get("x-vercel-ai-gateway-team")).toBeNull();
-        expect(existsSync(join(root.home, ".fx", "auth.json"))).toBe(false);
+        expect(existsSync(join(root.home, ".junket", "auth.json"))).toBe(false);
         expect(client.stderr).toBe("");
       } finally {
         await client?.close();
@@ -2344,11 +2344,11 @@ describe("acp: model-independent", () => {
   // How long a session/new, session/load or session/resume reply may take
   // while the model catalog is still on its way. The replies take a few ms,
   // and the catalog below answers 1.5 s late, so a reply that waits for it
-  // misses this by far. A fx built with -Dsanitize-thread=true keeps
+  // misses this by far. A junket built with -Dsanitize-thread=true keeps
   // ThreadSanitizer's symbols and runs several times slower.
   let setupReplyBudget: number | undefined;
   function setupReplyMs(): number {
-    setupReplyBudget ??= readFileSync(FX_BIN).includes("__tsan_init") ? 750 : 150;
+    setupReplyBudget ??= readFileSync(JUNKET_BIN).includes("__tsan_init") ? 750 : 150;
     return setupReplyBudget;
   }
 
@@ -2362,7 +2362,7 @@ describe("acp: model-independent", () => {
   // answered. The answers take a few ms; the catalog stays held or never
   // answers. A ThreadSanitizer build runs several times slower.
   function cancelReplyMs(): number {
-    return readFileSync(FX_BIN).includes("__tsan_init") ? 1_000 : 200;
+    return readFileSync(JUNKET_BIN).includes("__tsan_init") ? 1_000 : 200;
   }
 
   // A gateway whose model list answers `delayMs` late, fails with `status`, or
@@ -2422,7 +2422,7 @@ describe("acp: model-independent", () => {
           const replyMs = Date.now() - sentAt;
           expect([method, reply.error]).toEqual([method, undefined]);
           expect([method, replyMs < setupReplyMs()]).toEqual([method, true]);
-          // The reply lists what fx has: the session's own model.
+          // The reply lists what junket has: the session's own model.
           const model = reply.result.configOptions.find((option: any) => option.id === "model");
           expect([method, model.currentValue, optionValues(reply.result.configOptions, "model")]).toEqual([method, FAKE_GATEWAY_MODEL, [FAKE_GATEWAY_MODEL]]);
           expect(configOptionUpdates(client)).toEqual([]);
@@ -2441,7 +2441,7 @@ describe("acp: model-independent", () => {
           const updatedIds = options.map((option: any) => option.id);
           expect([method, reply.result.configOptions.filter((option: any) => !updatedIds.includes(option.id))]).toEqual([method, []]);
 
-          // One update: a request fx reads after it gets its reply with no
+          // One update: a request junket reads after it gets its reply with no
           // update before it.
           const listed = await client.request("session/list", { cwd: root.workspace }, 3, 8_000) as any;
           expect([method, listed.error]).toEqual([method, undefined]);
@@ -2472,7 +2472,7 @@ describe("acp: model-independent", () => {
           late.held = true;
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, late.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" },
+            env: { ...fakeGatewayEnv(root, late.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" },
           });
           await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
           await waitForCondition("the catalog request", () => late.gateway.modelRequests.length === 1);
@@ -2498,7 +2498,7 @@ describe("acp: model-independent", () => {
             expect((await readResponse(client, 4, 8_000)).result.stopReason).toBe("end_turn");
             expect(late.gateway.requests.length).toBe(1);
           }
-          // EOF still ends fx at once.
+          // EOF still ends junket at once.
           const closedAt = Date.now();
           client.endStdin();
           expect([catalog, await client.waitForExit(8_000)]).toEqual([catalog, 0]);
@@ -2527,7 +2527,7 @@ describe("acp: model-independent", () => {
         late.held = true;
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, late.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" },
+          env: { ...fakeGatewayEnv(root, late.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" },
         });
         await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
         const created = await client.request("session/new", { mcpServers: [] }, 2, 8_000) as any;
@@ -2581,12 +2581,12 @@ describe("acp: model-independent", () => {
           const sessionId = await saveChatForCatalogTests(root, late);
           for (const method of ["session/load", "session/new"] as const) {
             rmSync(tracePath, { force: true });
-            const env: Record<string, string | undefined> = { ...fakeGatewayEnv(root, late.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" };
+            const env: Record<string, string | undefined> = { ...fakeGatewayEnv(root, late.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" };
             if (failure === "HTTP 500") {
               late.delayMs = 300;
               late.status = 500;
             } else {
-              env.FX_GATEWAY_BASE_URL = `http://127.0.0.1:${closedPort}`;
+              env.JUNKET_GATEWAY_BASE_URL = `http://127.0.0.1:${closedPort}`;
             }
             client = await AcpClient.create({ cwd: root.workspace, env });
             await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
@@ -2595,7 +2595,7 @@ describe("acp: model-independent", () => {
             const reply = await client.request(method, params, 2, 8_000) as any;
             expect([method, Date.now() - sentAt < setupReplyMs()]).toEqual([method, true]);
             expect([method, reply.error, optionValues(reply.result.configOptions, "model")]).toEqual([method, undefined, [FAKE_GATEWAY_MODEL]]);
-            // fx took the failure, so a request it reads after that is answered
+            // junket took the failure, so a request it reads after that is answered
             // after anything the failure would send.
             await waitForCondition(`${method}: the failed catalog`, () => trace().includes("model catalog refresh failed"), 8_000);
             const listed = await client.request("session/list", { cwd: root.workspace }, 3, 8_000) as any;
@@ -2661,7 +2661,7 @@ describe("acp: model-independent", () => {
         late.held = true;
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, late.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" },
+          env: { ...fakeGatewayEnv(root, late.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" },
         });
         await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
         await waitForCondition("the catalog request", () => late.gateway.modelRequests.length === 1);
@@ -2710,7 +2710,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway" },
         });
         // The catalog is held, so a reply that waits for it times out here.
         await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1, 1_000);
@@ -2761,7 +2761,7 @@ describe("acp: model-independent", () => {
           held.held = true;
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, held.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" },
+            env: { ...fakeGatewayEnv(root, held.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" },
           });
           await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1, 8_000);
           // session/new answers before the catalog; a reply that lists its
@@ -2775,7 +2775,7 @@ describe("acp: model-independent", () => {
           const sentAt = Date.now();
           if (cancels) {
             // More than the reader's 64 KiB buffer comes before the cancel:
-            // notifications fx ignores.
+            // notifications junket ignores.
             if (way !== "$/cancel_request") {
               const pad = "x".repeat(50 * 1024);
               for (let line = 0; line < 3; line++) client.send({ jsonrpc: "2.0", method: "fx/test_padding", params: { pad } });
@@ -2851,7 +2851,7 @@ describe("acp: model-independent", () => {
             expect([label, Date.now() - sentAt < setupReplyMs()]).toEqual([label, true]);
             const model = reply.result?.configOptions?.find((option: any) => option.id === "model");
             expect([label, reply.error, model?.currentValue]).toEqual([label, undefined, FAKE_GATEWAY_MODEL]);
-            // fx reads the input while it waits for the catalog's update.
+            // junket reads the input while it waits for the catalog's update.
             if (way !== "EOF") client.send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } });
             const closedAt = Date.now();
             client.endStdin();
@@ -2897,7 +2897,7 @@ describe("acp: model-independent", () => {
           return new Promise<void>((resolve) => { releaseCatalog = resolve; }).then(() => catalog);
         },
       });
-      const env = { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway" };
+      const env = { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway" };
       try {
         client = await AcpClient.create({ cwd: root.workspace, env });
         await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
@@ -2947,11 +2947,11 @@ describe("acp: model-independent", () => {
         for (const method of ["session/load", "session/resume", "session/new"] as const) {
           late.delayMs = 300;
           client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, late.gateway) });
-          // A released client, such as fx desktop 0.2.0, lists no such capability.
-          await client.request("initialize", { protocolVersion: 1, clientCapabilities: { _meta: { fx: { configOptionUpdates: false } } } }, 1);
+          // A released client, such as junket desktop 0.2.0, lists no such capability.
+          await client.request("initialize", { protocolVersion: 1, clientCapabilities: { _meta: { junket: { configOptionUpdates: false } } } }, 1);
           const params = method === "session/new" ? { mcpServers: [] } : { sessionId, cwd: root.workspace, mcpServers: [] };
           const reply = await client.request(method, params, 2, 8_000) as any;
-          // The reply waited for the catalog and lists it, as fx did before.
+          // The reply waited for the catalog and lists it, as junket did before.
           expect([method, reply.error]).toEqual([method, undefined]);
           expect([method, optionValues(reply.result.configOptions, "model")]).toEqual([method, [FAKE_GATEWAY_MODEL, LATE_CATALOG_MODEL]]);
           expect([method, optionValues(reply.result.configOptions, "effort")]).toEqual([method, ["auto", "low", "high"]]);
@@ -2992,7 +2992,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway" },
         });
         // The catalog is held, so a reply that waits for it times out here.
         await client.request("initialize", { protocolVersion: 1 }, 1, 1_000);
@@ -3060,11 +3060,11 @@ describe("acp: model-independent", () => {
 
   // How long the reply to a cancel or EOF of a request that waits for a held
   // catalog may take. The replies take 1 to 17 ms, and the catalog stays held
-  // until after the reply. A fx built with -Dsanitize-thread=true keeps
+  // until after the reply. A junket built with -Dsanitize-thread=true keeps
   // ThreadSanitizer's symbols and runs several times slower, so it gets 5 s.
   let catalogWaitReplyBudget: number | undefined;
   function catalogWaitReplyMs(): number {
-    catalogWaitReplyBudget ??= readFileSync(FX_BIN).includes("__tsan_init") ? 5_000 : 1_000;
+    catalogWaitReplyBudget ??= readFileSync(JUNKET_BIN).includes("__tsan_init") ? 5_000 : 1_000;
     return catalogWaitReplyBudget;
   }
 
@@ -3106,7 +3106,7 @@ describe("acp: model-independent", () => {
       try {
         for (const [index, testCase] of cases.entries()) {
           // Before initialize succeeds, a cancel of the session or of another
-          // request ends nothing, as fx ignored them before.
+          // request ends nothing, as junket ignored them before.
           const ways = index === 0
             ? ["$/cancel_request", "EOF", "other notifications, then EOF"] as const
             : ["$/cancel_request", "EOF"] as const;
@@ -3116,11 +3116,11 @@ describe("acp: model-independent", () => {
             roots.push(root.root);
             const tracePath = join(root.root, "trace.log");
             const trace = () => existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
-            if (testCase.settings) writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify(testCase.settings), { mode: 0o600 });
+            if (testCase.settings) writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify(testCase.settings), { mode: 0o600 });
             held.held = true;
             client = await AcpClient.create({
               cwd: root.workspace,
-              env: { ...fakeGatewayEnv(root, held.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" },
+              env: { ...fakeGatewayEnv(root, held.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" },
               args: testCase.args,
             });
             client.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
@@ -3185,7 +3185,7 @@ describe("acp: model-independent", () => {
           held.held = true;
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, held.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" },
+            env: { ...fakeGatewayEnv(root, held.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" },
           });
           await client.request("initialize", { protocolVersion: 1 }, 1, 8_000);
           client.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { mcpServers: [] } });
@@ -3195,7 +3195,7 @@ describe("acp: model-independent", () => {
           const sentAt = Date.now();
           if (cancels) {
             // More than the reader's 64 KiB buffer comes before the cancel:
-            // notifications fx ignores.
+            // notifications junket ignores.
             if (way !== "$/cancel_request") {
               const pad = "x".repeat(50 * 1024);
               for (let line = 0; line < 3; line++) client.send({ jsonrpc: "2.0", method: "fx/test_padding", params: { pad } });
@@ -3248,7 +3248,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-saved-chat-catalog-cancel-");
       const tracePath = join(root.root, "trace.log");
       const trace = () => existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
-      const env = { ...fakeGatewayEnv(root, held.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" };
+      const env = { ...fakeGatewayEnv(root, held.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" };
       try {
         held.held = false;
         client = await AcpClient.create({ cwd: root.workspace, env });
@@ -3282,7 +3282,7 @@ describe("acp: model-independent", () => {
             const reply = await readResponse(client, 2, 8_000);
             expect([label, Date.now() - sentAt < catalogWaitReplyMs()]).toEqual([label, true]);
             // The chat is open by the time the wait starts, so the reply is
-            // the usual one, with the models fx has.
+            // the usual one, with the models junket has.
             const model = reply.result?.configOptions?.find((option: any) => option.id === "model");
             expect([label, reply.error, model?.currentValue]).toEqual([label, undefined, FAKE_GATEWAY_MODEL]);
             const cancelled = way === "$/cancel_request" || way === "session/cancel";
@@ -3313,7 +3313,7 @@ describe("acp: model-independent", () => {
       const tracePath = join(root.root, "trace.log");
       const trace = () => existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
       const waits = () => trace().split("model catalog first load wait started").length - 1;
-      const env = { ...fakeGatewayEnv(root, held.gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway,acp" };
+      const env = { ...fakeGatewayEnv(root, held.gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" };
       try {
         held.held = false;
         client = await AcpClient.create({ cwd: root.workspace, env });
@@ -3327,7 +3327,7 @@ describe("acp: model-independent", () => {
         const savedBefore = savedSessionIds(root.home);
         expect(savedBefore).toEqual([sessionId]);
 
-        // Another fx opens the chat while the catalog is held; its cancel
+        // Another junket opens the chat while the catalog is held; its cancel
         // gets the usual reply.
         held.held = true;
         rmSync(tracePath, { force: true });
@@ -3393,7 +3393,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway" },
           args: ["acp", "--effort", "xhigh"],
         });
         const replied = client.request("initialize", { protocolVersion: 1 }, 1) as Promise<any>;
@@ -3438,7 +3438,7 @@ describe("acp: model-independent", () => {
           return new Promise<void>((resolve) => { releaseCatalog = resolve; }).then(() => catalog);
         },
       });
-      const env = { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "gateway" };
+      const env = { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway" };
       try {
         client = await AcpClient.create({ cwd: root.workspace, env });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -3478,7 +3478,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP titles a session with the login another fx refreshed after session/new",
+    "ACP titles a session with the login another junket refreshed after session/new",
     async () => {
       const root = createIsolatedRoot("fx-acp-title-rotated-login-");
       const issuer = startFakeIssuer({ refresh: () => "unexpected-refresh" });
@@ -3496,16 +3496,16 @@ describe("acp: model-independent", () => {
             ...fakeGatewayEnv(root, gateway),
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-            FX_OAUTH_CLIENT_ID: "test-client",
-            FX_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_OAUTH_CLIENT_ID: "test-client",
+            JUNKET_SOUND: "0",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         await client.request("session/new", { mcpServers: [] }, 2);
         await client.readLine();
-        // Another fx refreshes the shared login, and the old token stops working.
+        // Another junket refreshes the shared login, and the old token stops working.
         rotateFxLogin(root.home, "other-fx-token");
         accepted = "other-fx-token";
         const result = await runPrompt(client, "Name this conversation for me.", TIMEOUT);
@@ -3532,7 +3532,7 @@ describe("acp: model-independent", () => {
       const issuer = startFakeIssuer({ refresh: () => "refreshed-token" });
       writeFxLogin(root.home, issuer.issuerUrl, "launch-token");
       let mainRequests = 0;
-      // The gateway rejects the first turn request, and no other fx renews the
+      // The gateway rejects the first turn request, and no other junket renews the
       // stored login in between.
       const gateway = startDynamicFakeGateway(() => {
         mainRequests += 1;
@@ -3547,10 +3547,10 @@ describe("acp: model-independent", () => {
             ...fakeGatewayEnv(root, gateway),
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-            FX_OAUTH_CLIENT_ID: "test-client",
-            FX_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_OAUTH_CLIENT_ID: "test-client",
+            JUNKET_SOUND: "0",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -3610,10 +3610,10 @@ describe("acp: model-independent", () => {
             ...fakeGatewayEnv(root, gateway),
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-            FX_OAUTH_CLIENT_ID: "test-client",
-            FX_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_OAUTH_CLIENT_ID: "test-client",
+            JUNKET_SOUND: "0",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -3679,10 +3679,10 @@ describe("acp: model-independent", () => {
             ...fakeGatewayEnv(root, gateway),
             AI_GATEWAY_API_KEY: undefined,
             VERCEL_OIDC_TOKEN: undefined,
-            FX_DISABLE_KEYCHAIN: "1",
-            FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-            FX_OAUTH_CLIENT_ID: "test-client",
-            FX_SOUND: "0",
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+            JUNKET_OAUTH_CLIENT_ID: "test-client",
+            JUNKET_SOUND: "0",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -3722,7 +3722,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         await client.request("session/new", { mcpServers: [] }, 2);
@@ -3734,7 +3734,7 @@ describe("acp: model-independent", () => {
         expect(result.promptResult.result.stopReason).toBe("end_turn");
         expect(JSON.stringify(result.messages)).toContain("ACP_MAIN_ANSWER_OK");
         expect(gateway.titleRequests).toHaveLength(1);
-        // The title call's own deadline is 15 s; fx gives it a short grace
+        // The title call's own deadline is 15 s; junket gives it a short grace
         // after the answer and then replies.
         expect(elapsedMs).toBeLessThan(8_000);
 
@@ -3773,7 +3773,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         await client.request("session/new", { mcpServers: [] }, 2);
@@ -3925,7 +3925,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP keeps retrying past the fx ask retry budget",
+    "ACP keeps retrying past the junket ask retry budget",
     async () => {
       const root = createIsolatedRoot("fx-acp-no-ask-budget-");
       const gateway = startFakeGateway([
@@ -3939,7 +3939,7 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_RECOVERY_RETRY_BUDGET_MS: "1500",
+            JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500",
           },
         });
         await startAutoSession(client);
@@ -3961,17 +3961,17 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  // fx acp lives as long as its client, so its gateway chat requests share one
+  // junket acp lives as long as its client, so its gateway chat requests share one
   // pool of keep-alive connections, as the TUI's do. Title calls are off: one
   // runs beside the first turn's request and could open a second connection.
   function createPooledGatewayRoot(prefix: string) {
     const root = createIsolatedRoot(prefix);
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ session_titles: false }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ session_titles: false }));
     return root;
   }
 
   test(
-    "fx acp sends a session's prompts over one gateway connection",
+    "junket acp sends a session's prompts over one gateway connection",
     async () => {
       const root = createPooledGatewayRoot("fx-acp-pool-turns-");
       const gateway = startFakeGateway([finalText("first answer"), finalText("second answer")]);
@@ -3994,7 +3994,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "fx acp keeps one gateway connection across sessions",
+    "junket acp keeps one gateway connection across sessions",
     async () => {
       const root = createPooledGatewayRoot("fx-acp-pool-sessions-");
       const gateway = startFakeGateway([finalText("first session"), finalText("second session")]);
@@ -4019,7 +4019,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "fx acp retries a gateway 503 on its pooled connection and completes the turn",
+    "junket acp retries a gateway 503 on its pooled connection and completes the turn",
     async () => {
       const root = createPooledGatewayRoot("fx-acp-pool-retry-");
       const gateway = startFakeGateway([
@@ -4074,8 +4074,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "sse",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "sse",
           },
         });
         const sessionId = await startAutoSession(client);
@@ -4489,7 +4489,7 @@ describe("acp: model-independent", () => {
   test(
     "ACP compacts automatically at the configured percent",
     async () => {
-      // Replies without provider usage, so fx sizes the conversation by its
+      // Replies without provider usage, so junket sizes the conversation by its
       // own estimate.
       const reply = (text: string) => fakeGatewaySse([
         { type: "text-delta", id: "answer_1", delta: text },
@@ -4506,7 +4506,7 @@ describe("acp: model-independent", () => {
         try {
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, gateway), ...(percent ? { FX_AUTO_COMPACT_PERCENT: percent } : {}) },
+            env: { ...fakeGatewayEnv(root, gateway), ...(percent ? { JUNKET_AUTO_COMPACT_PERCENT: percent } : {}) },
           });
           await startAutoSession(client);
           expect((await runPrompt(client, "Write the large reply.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
@@ -4639,7 +4639,7 @@ describe("acp: model-independent", () => {
       });
       let traceClient: AcpClient | undefined;
       try {
-        traceClient = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" } });
+        traceClient = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" } });
         const sessionId = await startAutoSession(traceClient);
         expect((await runPrompt(traceClient, "Read notes.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
         expect((await runPrompt(traceClient, "Short follow-up.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
@@ -4730,7 +4730,7 @@ describe("acp: model-independent", () => {
           models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128_000 }],
         });
         try {
-          client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_MODEL: model } });
+          client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_MODEL: model } });
           await startNoticeSession(client, root.workspace, notices ? { session: { notices: {} } } : {});
           expect((await noticeTurn(client, "Read notes.txt.")).stopReason).toBe("end_turn");
           expect((await noticeTurn(client, "Short follow-up.")).stopReason).toBe("end_turn");
@@ -4783,7 +4783,7 @@ describe("acp: model-independent", () => {
           params: {
             sessionId,
             prompt: [{ type: "text", text: "/compact" }],
-            _meta: { fx: { rerun: ["call-1"] } },
+            _meta: { junket: { rerun: ["call-1"] } },
           },
         });
         const answer = await readUntilResponses(client, [40], TIMEOUT);
@@ -4855,7 +4855,7 @@ describe("acp: model-independent", () => {
           params: {
             sessionId,
             prompt: [{ type: "text", text: "/compact" }],
-            _meta: { fx: { steer: true } },
+            _meta: { junket: { steer: true } },
           },
         });
         const steerResp = await readUntilResponses(client, [31], TIMEOUT);
@@ -4885,7 +4885,7 @@ describe("acp: model-independent", () => {
           params: {
             sessionId,
             prompt: [{ type: "text", text: "Steer during compact" }],
-            _meta: { fx: { steer: true } },
+            _meta: { junket: { steer: true } },
           },
         });
         const steerDuringCompact = await readUntilResponses(client, [34], TIMEOUT);
@@ -4923,12 +4923,12 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  // Turns on hooks in the profile and trusts the workspace's `.fx/hooks.json`,
+  // Turns on hooks in the profile and trusts the workspace's `.junket/hooks.json`,
   // as a person does, so the ACP session runs these compaction hooks.
   async function trustCompactHooks(root: ReturnType<typeof createIsolatedRoot>, hooks: Record<string, unknown>) {
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-    mkdirSync(join(root.workspace, ".fx"), { recursive: true });
-    writeFileSync(join(root.workspace, ".fx", "hooks.json"), JSON.stringify({ hooks }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+    mkdirSync(join(root.workspace, ".junket"), { recursive: true });
+    writeFileSync(join(root.workspace, ".junket", "hooks.json"), JSON.stringify({ hooks }));
     await trustProjectHooks(root);
   }
 
@@ -4950,7 +4950,7 @@ describe("acp: model-independent", () => {
         models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128_000 }],
       });
       try {
-        client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" } });
+        client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" } });
         await startNoticeSession(client, root.workspace, { session: { notices: {} } });
         expect((await noticeTurn(client, "Read big.txt.")).stopReason).toBe("end_turn");
         expect((await noticeTurn(client, "Short follow-up.")).stopReason).toBe("end_turn");
@@ -5008,7 +5008,7 @@ describe("acp: model-independent", () => {
         models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128_000 }],
       });
       try {
-        client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" } });
+        client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" } });
         await startAutoSession(client);
         expect((await runPrompt(client, "Read big.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
         expect((await runPrompt(client, "Short follow-up.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
@@ -5064,7 +5064,7 @@ describe("acp: model-independent", () => {
         models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128_000 }],
       });
       try {
-        client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" } });
+        client = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" } });
         await startAutoSession(client);
         expect((await runPrompt(client, "Read big.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
         expect((await runPrompt(client, "Short follow-up.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
@@ -5268,7 +5268,7 @@ describe("acp: model-independent", () => {
       });
       let client: AcpClient | null = null;
       try {
-        const proc = nodeSpawn(FX_BIN, ["acp"], {
+        const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
           cwd: root.workspace,
           env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
           stdio: ["pipe", "pipe", "pipe"],
@@ -5290,7 +5290,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
         const resumed = await readResponse(client, 12, TIMEOUT) as any;
         expect(resumed.error).toBeUndefined();
@@ -5328,9 +5328,9 @@ describe("acp: model-independent", () => {
       });
       let client: AcpClient | null = null;
       try {
-        const proc = nodeSpawn(FX_BIN, ["acp"], {
+        const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
           cwd: root.workspace,
-          env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), FX_SOUND: "0", NO_COLOR: "1" }),
+          env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0", NO_COLOR: "1" }),
           stdio: ["pipe", "pipe", "pipe"],
         });
         client = new AcpClient(proc);
@@ -5349,7 +5349,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
         const reports: any[] = [];
         let resumed: any = null;
@@ -5402,7 +5402,7 @@ describe("acp: model-independent", () => {
         // Every write of the turn's running tool calls fails as a full disk fails it.
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TEST_SESSION_TOOL_CALLS_FAIL: "1" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TEST_SESSION_TOOL_CALLS_FAIL: "1" },
         });
         await startAutoSession(client);
         sendPrompt(client, 5, "Write the file.");
@@ -5434,7 +5434,7 @@ describe("acp: model-independent", () => {
       });
       let client: AcpClient | null = null;
       try {
-        const proc = nodeSpawn(FX_BIN, ["acp"], {
+        const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
           cwd: root.workspace,
           env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
           stdio: ["pipe", "pipe", "pipe"],
@@ -5452,7 +5452,7 @@ describe("acp: model-independent", () => {
         // as a full disk fails it.
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TEST_ACP_COMMIT_FAIL: "1" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TEST_ACP_COMMIT_FAIL: "1" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 10);
         const loaded = await client.request("session/load", { sessionId, cwd: root.workspace, mcpServers: [] }, 11) as any;
@@ -5461,7 +5461,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
         const failed = await readResponse(client, 12, TIMEOUT) as any;
         expect(failed.error?.message).toContain("Session could not be saved");
@@ -5506,7 +5506,7 @@ describe("acp: model-independent", () => {
             request: { action: "message", agent: "worker", message: "Say hi." },
           });
         }
-        // The stopped turn: fx dies while its first request is out.
+        // The stopped turn: junket dies while its first request is out.
         if (body.includes(prompt)) {
           stoppedSends += 1;
           return new Promise<Response>(() => {});
@@ -5515,10 +5515,10 @@ describe("acp: model-independent", () => {
       });
       let client: AcpClient | null = null;
       try {
-        // `fx ask` saves the request's record, then dies, so the continuation resumes that request.
-        const ask = nodeSpawn(FX_BIN, ["ask", prompt], {
+        // `junket ask` saves the request's record, then dies, so the continuation resumes that request.
+        const ask = nodeSpawn(JUNKET_BIN, ["ask", prompt], {
           cwd: root.workspace,
-          env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), FX_SOUND: "0", NO_COLOR: "1" }),
+          env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0", NO_COLOR: "1" }),
           stdio: ["ignore", "ignore", "ignore"],
         });
         const askExited = new Promise<void>((resolve) => ask.once("exit", () => resolve()));
@@ -5532,7 +5532,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 13,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
         const messages: any[] = [];
         let response: any = null;
@@ -5545,7 +5545,7 @@ describe("acp: model-independent", () => {
         expect(response.result.stopReason).toBe("end_turn");
         expect(reportTurns).toBe(1);
 
-        // The report's turn starts once fx shows the report on the call.
+        // The report's turn starts once junket shows the report on the call.
         const reportShown = messages.findLastIndex((message) =>
           message.params?.update?.sessionUpdate === "tool_call_update" && message.params.update.toolCallId === callId
         );
@@ -5565,7 +5565,7 @@ describe("acp: model-independent", () => {
     TIMEOUT * 2,
   );
 
-  // Starts an fx session over ACP, sends `prompt`, and kills fx with SIGKILL
+  // Starts an junket session over ACP, sends `prompt`, and kills junket with SIGKILL
   // once the gateway has `requests` more requests, as a crash stops the turn.
   async function crashAcpTurn(
     root: ReturnType<typeof createIsolatedRoot>,
@@ -5605,12 +5605,12 @@ describe("acp: model-independent", () => {
       jsonrpc: "2.0",
       id,
       method: "session/prompt",
-      params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+      params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
     });
     return readResponse(client, id, TIMEOUT);
   }
 
-  // Loads the session, continues its stopped turn, and kills fx with
+  // Loads the session, continues its stopped turn, and kills junket with
   // SIGKILL once `ready()` holds, as a crash stops the continuation too.
   async function crashAcpContinuation(
     root: ReturnType<typeof createIsolatedRoot>,
@@ -5623,7 +5623,7 @@ describe("acp: model-independent", () => {
       jsonrpc: "2.0",
       id: 41,
       method: "session/prompt",
-      params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+      params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
     });
     await waitForCondition("the continuation's requests", ready, TIMEOUT);
     const exited = client.waitForExit();
@@ -5633,7 +5633,7 @@ describe("acp: model-independent", () => {
   }
 
   // Sends one prompt in the same process and one after a reload, and returns
-  // both request bodies: the history fx keeps and the one a reload reads.
+  // both request bodies: the history junket keeps and the one a reload reads.
   async function liveAndReloadedBodies(
     root: ReturnType<typeof createIsolatedRoot>,
     gateway: ReturnType<typeof startDynamicFakeGateway>,
@@ -5679,7 +5679,7 @@ describe("acp: model-independent", () => {
             const sessionId = await crashAcpTurn(root, gateway, prompt, withStep ? 2 : 1);
             // The new process's first turn commit, the continued turn's, fails
             // as a full disk fails it.
-            client = await loadAcpSession(root, gateway, sessionId, { FX_TEST_ACP_COMMIT_FAIL: "1" });
+            client = await loadAcpSession(root, gateway, sessionId, { JUNKET_TEST_ACP_COMMIT_FAIL: "1" });
             const failed = await continueRecovery(client, 12);
             expect(failed.error?.message).toContain("Session could not be saved");
             if (reload) {
@@ -5793,7 +5793,7 @@ describe("acp: model-independent", () => {
         let client: AcpClient | null = null;
         try {
           const sessionId = await crashAcpTurn(root, gateway, prompt, withStep ? 2 : 1);
-          client = await loadAcpSession(root, gateway, sessionId, { FX_TEST_ACP_COMMIT_FAIL: "1" });
+          client = await loadAcpSession(root, gateway, sessionId, { JUNKET_TEST_ACP_COMMIT_FAIL: "1" });
           const failed = await continueRecovery(client, 12);
           expect(failed.error?.message).toContain("Session could not be saved");
           // The user sends the stopped turn's prompt again instead.
@@ -5854,7 +5854,7 @@ describe("acp: model-independent", () => {
         let client: AcpClient | null = null;
         try {
           const sessionId = await crashAcpTurn(root, gateway, prompt, withStep ? 2 : 1, first);
-          client = await loadAcpSession(root, gateway, sessionId, { FX_TEST_ACP_COMMIT_FAIL: "1" });
+          client = await loadAcpSession(root, gateway, sessionId, { JUNKET_TEST_ACP_COMMIT_FAIL: "1" });
           const failed = await continueRecovery(client, 12);
           expect(failed.error?.message).toContain("Session could not be saved");
           expect(continued).toBe(2);
@@ -5930,14 +5930,14 @@ describe("acp: model-independent", () => {
         await crashAcpContinuation(root, gateway, sessionId, () => requests >= 2);
         run = 3;
         requests = 0;
-        client = await loadAcpSession(root, gateway, sessionId, { FX_TEST_ACP_COMMIT_FAIL: "1" });
+        client = await loadAcpSession(root, gateway, sessionId, { JUNKET_TEST_ACP_COMMIT_FAIL: "1" });
         const failed = await continueRecovery(client, 12);
         expect(failed.error?.message).toContain("Session could not be saved");
         const log = parseCompleteJsonlLines<{ kind?: string }>(readFileSync(join(sessionDir(root.home, sessionId), "log.jsonl"), "utf8"));
         expect(log.some((line) => line.kind === "compacted")).toBe(true);
         const bodies = await liveAndReloadedBodies(root, gateway, sessionId, client);
         client = null;
-        // Both runs' steps stay in the stopped turn, and a reload reads them as fx kept them.
+        // Both runs' steps stay in the stopped turn, and a reload reads them as junket kept them.
         expect(occurrenceCount(bodies.live, "ACP_FIRST_RUN_STEP")).toBe(1);
         expect(occurrenceCount(bodies.live, "ACP_SECOND_RUN_STEP")).toBe(1);
         for (const text of ["ACP_COMPACTED_SUMMARY", prompt, "ACP_FIRST_RUN_STEP", "ACP_SECOND_RUN_STEP"]) {
@@ -5987,13 +5987,13 @@ describe("acp: model-independent", () => {
       try {
         const sessionId = await crashAcpTurn(root, gateway, prompt, 6, "ACP turn before the stopped one");
         expect(stoppedRequests).toBe(5);
-        client = await loadAcpSession(root, gateway, sessionId, { FX_TEST_ACP_COMMIT_FAIL: "1" });
+        client = await loadAcpSession(root, gateway, sessionId, { JUNKET_TEST_ACP_COMMIT_FAIL: "1" });
         const failed = await continueRecovery(client, 12);
         expect(failed.error?.message).toContain("Session could not be saved");
         expect(continued).toBe(2);
         const bodies = await liveAndReloadedBodies(root, gateway, sessionId, client);
         client = null;
-        // A reload reads the stopped turn with the cut fx's history had, not whole.
+        // A reload reads the stopped turn with the cut junket's history had, not whole.
         for (const text of ["ACP_COMPACTED_SUMMARY", prompt, "ACP_CUT_STEP_ONE", "ACP_CUT_STEP_TWO", "ACP_CUT_STEP_THREE"]) {
           expect(occurrenceCount(bodies.reloaded, text), text).toBe(occurrenceCount(bodies.live, text));
         }
@@ -6019,7 +6019,7 @@ describe("acp: model-independent", () => {
         if (raw.includes(TITLE_GENERATION_MARKER)) return finalText("Failed prompt between");
         if (raw.includes("ACP follow-up")) return finalText("ACP_FOLLOW_UP_OK");
         if (raw.includes(notice)) return finalText("ACP_CONTINUED_OK");
-        // The provider rejects the new prompt's first request, so fx drops that turn.
+        // The provider rejects the new prompt's first request, so junket drops that turn.
         if (raw.includes(failing)) {
           return fakeGatewaySse([
             { type: "error", error: { code: "invalid_request_error", message: "rejected" } },
@@ -6128,7 +6128,7 @@ describe("acp: model-independent", () => {
           if (continued === 1) return fakeShellRun("report_command_1", `printf continued > ${JSON.stringify(marker)}`);
           return finalText("ACP_CONTINUED_REPORT_TURN_DONE");
         }
-        // The report's own turn: fx dies while its first request is out.
+        // The report's own turn: junket dies while its first request is out.
         if (acpLatestUserIsReport(body)) {
           reportTurnStarted = true;
           return new Promise<Response>(() => {});
@@ -6185,7 +6185,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot(`fx-acp-report-no-user-words-${decision}-`);
       const marker = join(root.workspace, "report-command.txt");
       const userRequest = "Start both helpers and tell me what they find.";
-      // Replies without usage, so fx sizes the conversation by its text.
+      // Replies without usage, so junket sizes the conversation by its text.
       const text = (value: string) => fakeGatewaySse([
         { type: "text-delta", id: "answer_1", delta: value },
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
@@ -6239,7 +6239,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0", FX_AUTO_COMPACT_PERCENT: "10" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0", JUNKET_AUTO_COMPACT_PERCENT: "10" },
         });
         await startAutoSession(client);
         const result = await runPrompt(client, userRequest, TIMEOUT * 2);
@@ -6266,7 +6266,7 @@ describe("acp: model-independent", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "ACP continueRecovery of a turn that fx stopped twice in the terminal continues it without waiting",
+    "ACP continueRecovery of a turn that junket stopped twice in the terminal continues it without waiting",
     async () => {
       const root = createIsolatedRoot("fx-acp-continue-two-crashes-");
       const prompt = "ACP prompt that crashed twice in the terminal";
@@ -6276,7 +6276,7 @@ describe("acp: model-independent", () => {
         if (body.includes(TITLE_GENERATION_MARKER)) return finalText("Crashed twice");
         if (body.includes(prompt)) {
           promptRequests += 1;
-          // The first two sends die with fx; the third is the ACP continuation's.
+          // The first two sends die with junket; the third is the ACP continuation's.
           if (promptRequests <= 2) return new Promise<Response>(() => {});
           return finalText(body.includes(notice) ? "ACP_CONTINUED_AFTER_TWO_CRASHES" : "UNEXPECTED");
         }
@@ -6285,10 +6285,10 @@ describe("acp: model-independent", () => {
       let tmux: TmuxSession | null = null;
       let client: AcpClient | null = null;
       try {
-        // The first death: `fx ask` saves the request's record, then dies.
-        const ask = nodeSpawn(FX_BIN, ["ask", prompt], {
+        // The first death: `junket ask` saves the request's record, then dies.
+        const ask = nodeSpawn(JUNKET_BIN, ["ask", prompt], {
           cwd: root.workspace,
-          env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), FX_SOUND: "0", NO_COLOR: "1" }),
+          env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0", NO_COLOR: "1" }),
           stdio: ["ignore", "ignore", "ignore"],
         });
         const askExited = new Promise<void>((resolve) => ask.once("exit", () => resolve()));
@@ -6300,9 +6300,9 @@ describe("acp: model-independent", () => {
 
         // The second: the terminal resumes the turn, counts the death, and dies too.
         tmux = await TmuxSession.create({
-          cmd: `${FX_BIN} --resume ${sessionId}`,
+          cmd: `${JUNKET_BIN} --resume ${sessionId}`,
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           isolated: true,
         });
         await waitForCondition("the terminal's resend", () => promptRequests === 2, TIMEOUT);
@@ -6341,7 +6341,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 10,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
         const refused = await readResponse(client, 10, TIMEOUT) as any;
         expect(refused.error.code).toBe(-32602);
@@ -6358,19 +6358,19 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP continueRecovery stops a turn that crashed fx three times, with the reason",
+    "ACP continueRecovery stops a turn that crashed junket three times, with the reason",
     async () => {
       const root = createIsolatedRoot("fx-acp-crash-loop-");
       const prompt = "ACP crash loop prompt";
       const notice = "Resuming from unexpected session interruption.";
-      const stopNotice = "This turn crashed fx three times, so fx stopped it. Send a message to go on.";
+      const stopNotice = "This turn crashed junket three times, so junket stopped it. Send a message to go on.";
       // Every request of the turn stays on the wire, so each kill lands mid-request.
       const gateway = startDynamicFakeGateway(async (body) => {
         if (body.includes(prompt) || body.includes(notice)) return new Promise<Response>(() => {});
         return finalText("UNRELATED");
       });
       const spawnFx = () => {
-        const proc = nodeSpawn(FX_BIN, ["acp"], {
+        const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
           cwd: root.workspace,
           env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
           stdio: ["pipe", "pipe", "pipe"],
@@ -6396,7 +6396,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
       };
       let launch = spawnFx();
@@ -6443,7 +6443,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP continueRecovery on an fx session drops rerun ids and continues the stopped turn",
+    "ACP continueRecovery on an junket session drops rerun ids and continues the stopped turn",
     async () => {
       const root = createIsolatedRoot("fx-acp-continue-rerun-dropped-");
       const prompt = "ACP rerun-dropped prompt";
@@ -6456,7 +6456,7 @@ describe("acp: model-independent", () => {
       });
       let client: AcpClient | null = null;
       try {
-        const proc = nodeSpawn(FX_BIN, ["acp"], {
+        const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
           cwd: root.workspace,
           env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
           stdio: ["pipe", "pipe", "pipe"],
@@ -6474,8 +6474,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "session",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "session",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 10);
@@ -6485,7 +6485,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true, rerun: ["call_read_1"] } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true, rerun: ["call_read_1"] } } },
         });
         const resumed = await readResponse(client, 12, TIMEOUT) as any;
         expect(resumed.error).toBeUndefined();
@@ -6533,7 +6533,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 42,
           method: "session/prompt",
-          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
         });
         const refused = await readResponse(client, 42, TIMEOUT) as any;
         expect(refused.error.code).toBe(-32602);
@@ -6572,7 +6572,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_MODEL: model },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_MODEL: model },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
@@ -6626,7 +6626,7 @@ describe("acp: model-independent", () => {
         held.response,
         finalText(replacementText),
       ]);
-      const proc = nodeSpawn(FX_BIN, ["acp"], {
+      const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
         cwd: root.workspace,
         env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
         stdio: ["pipe", "pipe", "pipe"],
@@ -6751,7 +6751,7 @@ describe("acp: model-independent", () => {
         held.response,
         finalText(replacementText),
       ]);
-      const proc = nodeSpawn(FX_BIN, ["acp"], {
+      const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
         cwd: root.workspace,
         env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
         stdio: ["pipe", "pipe", "pipe"],
@@ -6908,7 +6908,7 @@ describe("acp: model-independent", () => {
         expect(client.stderr).toBe("");
         await client.close();
         // The ACP process owned the terminal itself: no host daemon state.
-        expect(existsSync(join(root.root, "home", ".fx", "terminal-host-v7"))).toBe(false);
+        expect(existsSync(join(root.root, "home", ".junket", "terminal-host-v7"))).toBe(false);
       } finally {
         await client?.close();
         gateway.stop();
@@ -7077,7 +7077,7 @@ describe("acp: model-independent", () => {
         "ACP_RULE_PREFIX\nACP_RULE_SECOND\nACP_RULE_TAIL_SENTINEL\n",
       );
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           context_limits: { project_instruction_file_bytes: 96 },
           workspaces: {
@@ -7346,11 +7346,11 @@ describe("acp: model-independent", () => {
         expect(resp.jsonrpc).toBe("2.0");
         expect(resp.id).toBe(1);
         expect(resp.result.protocolVersion).toBe(1);
-        expect(resp.result.agentInfo.name).toBe("fx");
+        expect(resp.result.agentInfo.name).toBe("junket");
         expect(resp.result.agentInfo.version).toBe(version.stdout.trim());
         expect(resp.result.agentCapabilities.loadSession).toBe(true);
         expect(resp.result.agentCapabilities.promptCapabilities.image).toBe(true);
-        // HTTP only: fx doesn't speak HTTP+SSE or MCP over ACP.
+        // HTTP only: junket doesn't speak HTTP+SSE or MCP over ACP.
         expect(resp.result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false, acp: false });
         expect(resp.result.agentCapabilities.sessionCapabilities.resume).toEqual({});
         expect(resp.result.agentCapabilities.sessionCapabilities.close).toEqual({});
@@ -7379,13 +7379,13 @@ describe("acp: model-independent", () => {
           env: { ...fakeGatewayEnv(root, gateway) },
         });
         const initialized = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
-        // Only what ACP v1 defines and fx's MCP engine speaks: no HTTP+SSE, no "type": "acp".
+        // Only what ACP v1 defines and junket's MCP engine speaks: no HTTP+SSE, no "type": "acp".
         expect(initialized.result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false, acp: false });
         const created = await client.request(
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { fx: { hooks: { captureContent: true } } },
+            _meta: { junket: { hooks: { captureContent: true } } },
             mcpServers: [{
               type: "http",
               name: "fixture",
@@ -7397,7 +7397,7 @@ describe("acp: model-independent", () => {
         ) as any;
         expect(created.error).toBeUndefined();
         await client.readLine();
-        // fx starts a server when the model first needs it.
+        // junket starts a server when the model first needs it.
         expect(httpFixture.requests).toHaveLength(0);
         await client.request("session/set_mode", { modeId: "auto" }, 3);
         const requestStart = gateway.requests.length;
@@ -7475,7 +7475,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { fx: { alwaysLoaded: false } } }],
+            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { junket: { alwaysLoaded: false } } }],
           },
           2,
         ) as any;
@@ -7502,7 +7502,7 @@ describe("acp: model-independent", () => {
     LIVE_TIMEOUT,
   );
 
-  // A refused FX_GATEWAY_BASE_URL is named once per process: a warning notice on the first session, none on the next.
+  // A refused JUNKET_GATEWAY_BASE_URL is named once per process: a warning notice on the first session, none on the next.
   async function acpGatewayWarningLines(
     root: ReturnType<typeof createIsolatedRoot>,
     env: Record<string, string | undefined>,
@@ -7524,28 +7524,28 @@ describe("acp: model-independent", () => {
         const created = (await client.request("session/new", { cwd: root.workspace, mcpServers: [] }, id)) as any;
         expect(created.error).toBeUndefined();
       }
-      return client.rawLines.filter((line) => line.includes("FX_GATEWAY_BASE_URL="));
+      return client.rawLines.filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
     } finally {
       await client.close();
     }
   }
 
-  test("ACP sends the refused FX_GATEWAY_BASE_URL warning once, as a warning notice on the first session", async () => {
+  test("ACP sends the refused JUNKET_GATEWAY_BASE_URL warning once, as a warning notice on the first session", async () => {
     const root = createIsolatedRoot("fx-acp-gateway-warning-");
     const gateway = startFakeGateway([]);
     try {
       const lines = await acpGatewayWarningLines(root, {
         ...fakeGatewayEnv(root, gateway),
-        FX_GATEWAY_BASE_URL: "https://example.com/v1",
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+        JUNKET_GATEWAY_BASE_URL: "https://example.com/v1",
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
       });
       expect(lines).toHaveLength(1);
       const update = JSON.parse(lines[0]!).params.update;
       expect(update.sessionUpdate).toBe("notice");
       expect(update.severity).toBe("warning");
       expect(update.title).toBe(
-        "FX_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+        "JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. junket uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
       );
     } finally {
       gateway.stop();
@@ -7561,9 +7561,9 @@ describe("acp: model-independent", () => {
         root,
         {
           ...fakeGatewayEnv(root, gateway),
-          FX_GATEWAY_BASE_URL: "https://example.com/v1",
-          FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+          JUNKET_GATEWAY_BASE_URL: "https://example.com/v1",
+          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
         },
         { notices: false },
       );
@@ -7574,13 +7574,13 @@ describe("acp: model-independent", () => {
     }
   }, 60_000);
 
-  test("ACP sends the refused FX_GATEWAY_BASE_URL warning once when the first session is a session/load", async () => {
+  test("ACP sends the refused JUNKET_GATEWAY_BASE_URL warning once when the first session is a session/load", async () => {
     const root = createIsolatedRoot("fx-acp-gateway-warning-load-first-");
     const gateway = startFakeGateway([finalText("SAVED_FOR_LOAD")]);
     const env = {
       ...fakeGatewayEnv(root, gateway),
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
     };
     try {
       // A chat saved by an earlier process with no refused value.
@@ -7598,7 +7598,7 @@ describe("acp: model-independent", () => {
 
       const lines = await acpGatewayWarningLines(
         root,
-        { ...env, FX_GATEWAY_BASE_URL: "https://example.com/v1" },
+        { ...env, JUNKET_GATEWAY_BASE_URL: "https://example.com/v1" },
         { loadFirst: sessionId },
       );
       expect(lines).toHaveLength(1);
@@ -7612,14 +7612,14 @@ describe("acp: model-independent", () => {
     }
   }, 60_000);
 
-  test("ACP shows no gateway warning for a loopback FX_GATEWAY_BASE_URL", async () => {
+  test("ACP shows no gateway warning for a loopback JUNKET_GATEWAY_BASE_URL", async () => {
     const root = createIsolatedRoot("fx-acp-gateway-quiet-");
     const gateway = startFakeGateway([]);
     try {
       const lines = await acpGatewayWarningLines(root, {
         ...fakeGatewayEnv(root, gateway),
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
       });
       expect(lines).toEqual([]);
     } finally {
@@ -7656,7 +7656,7 @@ describe("acp: model-independent", () => {
 
   // The proxy note is the text net_proxy.ignoredProxyNote returns for an HTTPS_PROXY that names a socks5 proxy.
   const IGNORED_PROXY_NOTE =
-    "HTTPS_PROXY names a socks5 proxy, which fx does not support, so fx connects directly. Use an http:// proxy URL.";
+    "HTTPS_PROXY names a socks5 proxy, which junket does not support, so junket connects directly. Use an http:// proxy URL.";
   const IGNORED_PROXY_ENV = {
     HTTPS_PROXY: "socks5://127.0.0.1:1080",
     https_proxy: undefined,
@@ -7666,7 +7666,7 @@ describe("acp: model-independent", () => {
     all_proxy: undefined,
   };
   const REFUSED_BASE_URL_NOTE =
-    "FX_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.";
+    "JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. junket uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.";
 
   test("ACP sends an ignored proxy note once, as a warning notice on the first session", async () => {
     const root = createIsolatedRoot("fx-acp-proxy-note-");
@@ -7675,8 +7675,8 @@ describe("acp: model-independent", () => {
       const { sessionIds, notices } = await acpStartupNotices(root, {
         ...fakeGatewayEnv(root, gateway),
         ...IGNORED_PROXY_ENV,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
       });
       expect(notices).toEqual([{ sessionId: sessionIds[0], severity: "warning", title: IGNORED_PROXY_NOTE }]);
     } finally {
@@ -7685,16 +7685,16 @@ describe("acp: model-independent", () => {
     }
   }, 60_000);
 
-  test("ACP sends the ignored proxy note and the refused FX_GATEWAY_BASE_URL warning in order, once each", async () => {
+  test("ACP sends the ignored proxy note and the refused JUNKET_GATEWAY_BASE_URL warning in order, once each", async () => {
     const root = createIsolatedRoot("fx-acp-startup-notes-");
     const gateway = startFakeGateway([]);
     try {
       const { sessionIds, notices } = await acpStartupNotices(root, {
         ...fakeGatewayEnv(root, gateway),
         ...IGNORED_PROXY_ENV,
-        FX_GATEWAY_BASE_URL: "https://example.com/v1",
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+        JUNKET_GATEWAY_BASE_URL: "https://example.com/v1",
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
       });
       expect(notices).toEqual([
         { sessionId: sessionIds[0], severity: "warning", title: IGNORED_PROXY_NOTE },
@@ -7714,7 +7714,7 @@ describe("acp: model-independent", () => {
     async () => {
       for (const modeId of ["full-access", "auto"] as const) {
         const root = createIsolatedRoot(`fx-acp-always-rule-${modeId}-`);
-        writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ permission: { mcp_fixture_echo: "deny" } }));
+        writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission: { mcp_fixture_echo: "deny" } }));
         const httpFixture = startModernMcpHttpFixture("json");
         const gateway = startFakeGateway([finalText("ACP rule complete")]);
         try {
@@ -7748,10 +7748,10 @@ describe("acp: model-independent", () => {
     "a failing hook reaches an editor that shows notices as an ACP v1 warning notice naming the hook",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-notices-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PostToolUse: [
@@ -7805,10 +7805,10 @@ describe("acp: model-independent", () => {
     "an ACP session tells the client once that the folder's hooks wait for its trust, as a notice",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-waiting-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", command: "exit 2", id: "guard" }] }] },
         }),
@@ -7833,7 +7833,7 @@ describe("acp: model-independent", () => {
         const first = await runPrompt(client, "Say hello.", TIMEOUT);
         expect(first.promptResult.result.stopReason).toBe("end_turn");
         expect(noticeTitles(first)).toEqual([
-          `This folder has 1 hook (.fx/hooks.json). It doesn't run until you trust this folder: run fx hook trust in ${realpathSync(root.workspace)}.`,
+          `This folder has 1 hook (.junket/hooks.json). It doesn't run until you trust this folder: run junket hook trust in ${realpathSync(root.workspace)}.`,
         ]);
 
         const second = await runPrompt(client, "Say hello again.", TIMEOUT);
@@ -7852,12 +7852,12 @@ describe("acp: model-independent", () => {
     "a PreToolUse hook denies a shell call in an ACP session",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-deny-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const marker = join(root.workspace, "acp-marker");
       const hookRan = join(root.workspace, "acp-hook-ran");
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -7878,7 +7878,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -7910,12 +7910,12 @@ describe("acp: model-independent", () => {
     "an untrusted project PreToolUse hook does not run in an ACP session",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-untrusted-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const marker = join(root.workspace, "acp-untrusted-marker");
       const hookRan = join(root.workspace, "acp-untrusted-hook-ran");
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -7935,7 +7935,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -7967,10 +7967,10 @@ describe("acp: model-independent", () => {
     "a UserPromptSubmit hook can block a prompt in an ACP session",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-block-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo 'blocked over acp' >&2; exit 2" }] }],
@@ -7982,7 +7982,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8010,14 +8010,14 @@ describe("acp: model-independent", () => {
     "a SessionStart hook adds context once in an ACP session",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-start-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const countFile = join(root.workspace, "acp-start-count");
       const output = JSON.stringify({
         hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "ACP-START-5" },
       });
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             SessionStart: [{ hooks: [{ type: "command", command: `echo start >> '${countFile}'; printf '%s' '${output}'` }] }],
@@ -8029,7 +8029,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8056,11 +8056,11 @@ describe("acp: model-independent", () => {
     "a ConfigChange hook refuses a mode change over ACP",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-config-");
-      const settingsPath = join(root.home, ".fx", "settings.json");
+      const settingsPath = join(root.home, ".junket", "settings.json");
       writeFileSync(settingsPath, JSON.stringify({ experimental: { hooks: true }, permission_mode: "ask" }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: { ConfigChange: [{ hooks: [{ type: "command", command: "echo 'mode stays' >&2; exit 2" }] }] },
         }),
@@ -8070,7 +8070,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8119,10 +8119,10 @@ describe("acp: model-independent", () => {
 
   // A trusted ConfigChange hook that copies the fields it receives to `inputFile`, then runs `answer`.
   function writeConfigChangeHooks(root: { home: string; workspace: string }, inputFile: string, answer: string) {
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-    mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+    mkdirSync(join(root.workspace, ".junket"), { recursive: true });
     writeFileSync(
-      join(root.workspace, ".fx", "hooks.json"),
+      join(root.workspace, ".junket", "hooks.json"),
       JSON.stringify({
         hooks: { ConfigChange: [{ hooks: [{ type: "command", command: `cat > '${inputFile}'; ${answer}` }] }] },
       }),
@@ -8145,7 +8145,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8186,7 +8186,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8221,7 +8221,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8262,7 +8262,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8308,7 +8308,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8340,15 +8340,15 @@ describe("acp: model-independent", () => {
     "a cancel stops a running PreToolUse hook over ACP",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-cancel-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const pidFile = join(root.workspace, "hook.pid");
       const childPidFile = join(root.workspace, "child.pid");
       const marker = join(root.workspace, "acp-cancel-marker");
       // The hook starts a background child and waits for it. The cancel must end the hook and the child:
-      // the child is in the hook's process group, which fx kills (process.zig, the kill of -pid).
+      // the child is in the hook's process group, which junket kills (process.zig, the kill of -pid).
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -8376,7 +8376,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8418,14 +8418,14 @@ describe("acp: model-independent", () => {
     "a cancel stops a block-on-failure PreToolUse hook over ACP: no block notice, and the call does not run",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-cancel-block-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const pidFile = join(root.workspace, "hook.pid");
       const marker = join(root.workspace, "acp-cancel-block-marker");
-      // A cancelled hook under `on_failure: "block"` merges into a deny. fx must not show that deny as a block,
+      // A cancelled hook under `on_failure: "block"` merges into a deny. junket must not show that deny as a block,
       // and the guarded call must not run.
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -8455,7 +8455,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8501,15 +8501,15 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "a SIGTERM to fx acp ends a running PreToolUse hook and its process group",
+    "a SIGTERM to junket acp ends a running PreToolUse hook and its process group",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-signal-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const pidFile = join(root.workspace, "hook.pid");
       const marker = join(root.workspace, "acp-signal-marker");
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
             PreToolUse: [
@@ -8529,7 +8529,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8546,7 +8546,7 @@ describe("acp: model-independent", () => {
 
         const fxPid = client.processId;
         process.kill(fxPid, "SIGTERM");
-        await waitForCondition("fx acp to end", () => !processAlive(fxPid), 10_000);
+        await waitForCondition("junket acp to end", () => !processAlive(fxPid), 10_000);
         await waitForCondition("the hook's process group to end", () => !processGroupAlive(pid), 5_000);
         expect(existsSync(marker)).toBe(false);
       } finally {
@@ -8562,14 +8562,14 @@ describe("acp: model-independent", () => {
     "a hook with unreadable output fails open over ACP",
     async () => {
       const root = createIsolatedRoot("fx-acp-hook-open-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
-      mkdirSync(join(root.workspace, ".fx"), { recursive: true });
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ experimental: { hooks: true } }));
+      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
       const marker = join(root.workspace, "acp-open-marker");
       writeFileSync(
-        join(root.workspace, ".fx", "hooks.json"),
+        join(root.workspace, ".junket", "hooks.json"),
         JSON.stringify({
           hooks: {
-            // fx reads output that starts with `{` and ends with `}` as JSON (protocol.zig readOutput); this is
+            // junket reads output that starts with `{` and ends with `}` as JSON (protocol.zig readOutput); this is
             // JSON-shaped and not parseable, so it is unreadable output. Output without the closing brace is ignored.
             PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", command: "printf '%s' '{not json}'" }] }],
           },
@@ -8583,7 +8583,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
           args: ["acp"],
         });
         await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
@@ -8603,7 +8603,7 @@ describe("acp: model-independent", () => {
           (update) =>
             update.sessionUpdate === "notice" &&
             update.severity === "warning" &&
-            String(update.title).includes("returned output fx could not read"),
+            String(update.title).includes("returned output junket could not read"),
         );
         expect(notice).toBeDefined();
         expect(gateway.requests).toHaveLength(2);
@@ -8638,7 +8638,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { fx: { alwaysLoaded: false } } }],
+            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { junket: { alwaysLoaded: false } } }],
           },
           2,
         ) as any;
@@ -8663,7 +8663,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "an editor that shows notices gets fx's operational text as notices, one per message",
+    "an editor that shows notices gets junket's operational text as notices, one per message",
     async () => {
       const root = createIsolatedRoot("fx-acp-operational-notices-");
       const gateway = startFakeGateway([
@@ -8764,7 +8764,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "an editor without notices gets fx's operational text as agent messages, as before",
+    "an editor without notices gets junket's operational text as agent messages, as before",
     async () => {
       const root = createIsolatedRoot("fx-acp-operational-plain-");
       const gateway = startFakeGateway([
@@ -8815,7 +8815,7 @@ describe("acp: model-independent", () => {
     "an editor that shows notices gets the third output limit cut in a row as a warning notice and the saved reply as an agent message",
     async () => {
       // The third cut ends the turn. The warning sits beside ACP v1's
-      // max_tokens stop reason, and the reply fx saves stays in the
+      // max_tokens stop reason, and the reply junket saves stays in the
       // conversation (`tests/tla/acp/AcpNotices.tla` ConversationStaysMessages).
       const root = createIsolatedRoot("fx-acp-length-three-notices-");
       const gateway = startFakeGateway([1, 2, 3].map((n) => fakeGatewaySse([
@@ -8828,7 +8828,7 @@ describe("acp: model-independent", () => {
 
         const cut = await noticeTurn(client, "Answer past the output limit three times.");
         expect(cut.stopReason).toBe("max_tokens");
-        // Two notes that fx goes on, then the warning.
+        // Two notes that junket goes on, then the warning.
         expect(cut.notices.map((notice) => notice.severity)).toEqual(["info", "info", "warning"]);
         expect(cut.notices[0]!.title).toStartWith("The reply reached its output limit before its tool call was complete.");
         expect(cut.notices[1]!.title).toStartWith("The reply reached the output limit of 32000 tokens before its tool call was complete.");
@@ -8837,7 +8837,7 @@ describe("acp: model-independent", () => {
           title: "The response hit the provider's length limit and may be incomplete.",
         });
         expect(cut.messages.map((message) => message.text).join("").trim()).toBe(
-          "The reply reached the output limit of 32000 tokens 3 times in a row before its tool calls were complete, so fx did not run them. Continue with a follow-up prompt if needed.",
+          "The reply reached the output limit of 32000 tokens 3 times in a row before its tool calls were complete, so junket did not run them. Continue with a follow-up prompt if needed.",
         );
 
         expect(gateway.requests).toHaveLength(3);
@@ -8852,7 +8852,7 @@ describe("acp: model-independent", () => {
   );
 
   // A provider error event and a response-language failure end the turn on an
-  // error, so the prompt answers with a JSON-RPC error and the text fx shows
+  // error, so the prompt answers with a JSON-RPC error and the text junket shows
   // is the only reason. ACP v1 says an agent must not rely on a notice for
   // that, so a client that shows notices gets it as an agent message.
   test(
@@ -9121,7 +9121,7 @@ describe("acp: model-independent", () => {
 
         const lazy = await client.request(
           "session/new",
-          { cwd: root.workspace, mcpServers: [{ ...server, _meta: { fx: { alwaysLoaded: false } } }] },
+          { cwd: root.workspace, mcpServers: [{ ...server, _meta: { junket: { alwaysLoaded: false } } }] },
           4,
         ) as any;
         expect(lazy.error).toBeUndefined();
@@ -9151,16 +9151,16 @@ describe("acp: model-independent", () => {
         fakeGatewayToolCall("call_stdio", "toolbox", { run: MCP_TOOL_NAME, arguments: { text: "acp" } }),
         finalText("ACP MCP stdio"),
       ]);
-      // It keeps running after its input closes, so fx sends SIGTERM after 1.5 s.
+      // It keeps running after its input closes, so junket sends SIGTERM after 1.5 s.
       let oldPid = 0;
       const server = {
         name: "fixture",
         command: process.execPath,
         args: [MCP_STDIO_FIXTURE],
         env: [
-          { name: "FX_MCP_IGNORE_EOF", value: "1" },
-          { name: "FX_MCP_PID_PATH", value: pidPath },
-          { name: "FX_MCP_EOF_PATH", value: eofPath },
+          { name: "JUNKET_MCP_IGNORE_EOF", value: "1" },
+          { name: "JUNKET_MCP_PID_PATH", value: pidPath },
+          { name: "JUNKET_MCP_EOF_PATH", value: eofPath },
         ],
       };
       try {
@@ -9186,7 +9186,7 @@ describe("acp: model-independent", () => {
         expect(readFileSync(eofPath, "utf8").trim()).toBe(String(oldPid));
         expect(processAlive(oldPid)).toBe(true);
 
-        // Closing straight away still stops it: fx never leaves it behind. A
+        // Closing straight away still stops it: junket never leaves it behind. A
         // shared server is stopped by its owner, which gives a server that
         // ignores its closed stdin the usual grace before SIGTERM.
         client.endStdin();
@@ -9197,7 +9197,7 @@ describe("acp: model-independent", () => {
         await client?.close();
         client = null;
         gateway.stop();
-        // A server fx left behind would never exit by itself.
+        // A server junket left behind would never exit by itself.
         if (oldPid && processAlive(oldPid)) process.kill(oldPid, "SIGKILL");
         rmSync(root.root, { recursive: true, force: true });
       }
@@ -9222,8 +9222,8 @@ describe("acp: model-independent", () => {
         command: process.execPath,
         args: [MCP_STDIO_FIXTURE],
         env: [
-          { name: "FX_MCP_IGNORE_EOF", value: "1" },
-          { name: "FX_MCP_PID_PATH", value: pidPath },
+          { name: "JUNKET_MCP_IGNORE_EOF", value: "1" },
+          { name: "JUNKET_MCP_PID_PATH", value: pidPath },
         ],
       };
       const pids = new Set<number>();
@@ -9302,7 +9302,7 @@ describe("acp: model-independent", () => {
             cwd: root.workspace,
             mcpServers: [{
               ...acpHttpServer(httpFixture, "acp"),
-              _meta: { fx: { alwaysLoaded: false } },
+              _meta: { junket: { alwaysLoaded: false } },
             }],
           },
           2,
@@ -9482,7 +9482,7 @@ describe("acp: model-independent", () => {
         });
         const init = await client.request("initialize", {
           protocolVersion: 1,
-          _meta: { fx: { terminal: false } },
+          _meta: { junket: { terminal: false } },
         }, 1) as any;
         expect(init.result.agentCapabilities.sessionCapabilities.systemPrompt).toEqual({});
 
@@ -9504,8 +9504,8 @@ describe("acp: model-independent", () => {
           expect(rejected.error.code).toBe(-32602);
           expect(rejected.error.message).toBe(message);
         }
-        expect(existsSync(join(root.home, ".fx", "sessions"))
-          ? readdirSync(join(root.home, ".fx", "sessions")).filter((name) => !name.startsWith("."))
+        expect(existsSync(join(root.home, ".junket", "sessions"))
+          ? readdirSync(join(root.home, ".junket", "sessions")).filter((name) => !name.startsWith("."))
           : []).toEqual([]);
 
         const created = await client.request("session/new", {
@@ -9528,7 +9528,7 @@ describe("acp: model-independent", () => {
         );
         expect(firstSystem.indexOf("# Identity and context")).toBeLessThan(firstSystem.indexOf(marker));
         expect(firstSystem).toContain("A client application hosts this conversation");
-        expect(firstSystem).not.toContain("which fx renders in the terminal");
+        expect(firstSystem).not.toContain("which junket renders in the terminal");
         expect(userText(gateway.requests[0]!.body)).not.toContain(marker);
         await client.close();
 
@@ -9548,9 +9548,9 @@ describe("acp: model-independent", () => {
         const secondSystem = systemText(gateway.requests[1]!.body);
         expect(secondSystem).toContain(`<client_instructions>\nYou are the assistant inside Mini, a macOS browser. ${marker}`);
         // This client did not opt out of the terminal prompt.
-        expect(secondSystem).toContain("which fx renders in the terminal");
+        expect(secondSystem).toContain("which junket renders in the terminal");
 
-        // fx ends on its own when its input closes, so its log is read strictly: a torn last line is a bug.
+        // junket ends on its own when its input closes, so its log is read strictly: a torn last line is a bug.
         client.endStdin();
         expect(await client.waitForExit()).toBe(0);
         expect(client.stderr).toBe("");
@@ -9561,7 +9561,7 @@ describe("acp: model-independent", () => {
           .filter((line) => line.kind === "set" && line.key === "client_prompt");
         expect(prompts).toHaveLength(1);
         expect(JSON.stringify(prompts[0].value)).toContain(marker);
-        expect(existsSync(join(root.home, ".fx", "session-files"))).toBe(false);
+        expect(existsSync(join(root.home, ".junket", "session-files"))).toBe(false);
       } finally {
         await client?.close();
         gateway.stop();
@@ -9593,7 +9593,7 @@ describe("acp: model-independent", () => {
         await client.readLine();
         const first = await runPrompt(client, "Who are you?", TIMEOUT);
         expect(first.promptResult.result.stopReason).toBe("end_turn");
-        // `rebuildLog` reads the log strictly, so fx ends on its own first: `close` could kill it mid-write.
+        // `rebuildLog` reads the log strictly, so junket ends on its own first: `close` could kill it mid-write.
         client.endStdin();
         expect(await client.waitForExit()).toBe(0);
 
@@ -9688,7 +9688,7 @@ describe("acp: model-independent", () => {
   // ---- the test client's reader ----
   //
   // A read that times out must leave nothing behind: the next line goes to the next read. Each
-  // test starts a client on a stand-in for `fx acp`, so no fx runs.
+  // test starts a client on a stand-in for `junket acp`, so no junket runs.
   function fakeAcpProcess() {
     const proc = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
@@ -9757,7 +9757,7 @@ describe("acp: model-independent", () => {
     expect(reply?.result).toEqual({ ok: true });
   });
 
-  // ---- MCP calls through ACP end as they do through fx ask ----
+  // ---- MCP calls through ACP end as they do through junket ask ----
   //
   // A profile server (the session opts in with _meta.fx.profileMcpServers) can carry short
   // timeouts, which a server named in session/new cannot. The server's mode is a fixture mode.
@@ -9767,7 +9767,7 @@ describe("acp: model-independent", () => {
     timeouts: { operation_timeout_ms?: number; startup_timeout_ms?: number },
   ) {
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: { type: "local", command: [process.execPath, MCP_STDIO_FIXTURE], environment, ...timeouts },
@@ -9782,18 +9782,18 @@ describe("acp: model-independent", () => {
     finalText("MCP call finished"),
   ];
 
-  test("ACP gives the model the same words as fx ask, to the byte, when an MCP server never answers a call, a tool list or initialize or sends a reply fx cannot read, and ends at the server's timeout", async () => {
+  test("ACP gives the model the same words as junket ask, to the byte, when an MCP server never answers a call, a tool list or initialize or sends a reply junket cannot read, and ends at the server's timeout", async () => {
     const scenarios = [
       { name: "a call the server never answers", mode: "stall_operation", words: "did not answer within its operation timeout" },
-      { name: "a reply fx cannot read", mode: "unreadable_operation", words: "did not answer within its operation timeout" },
+      { name: "a reply junket cannot read", mode: "unreadable_operation", words: "did not answer within its operation timeout" },
       { name: "a tools/list the server never answers", mode: "stall_list", words: "is unavailable" },
-      { name: "an initialize the server never answers", mode: "stall_startup", words: "refused or never answered fx's initialize" },
+      { name: "an initialize the server never answers", mode: "stall_startup", words: "refused or never answered junket's initialize" },
     ];
     const timeouts = { operation_timeout_ms: 3_000, startup_timeout_ms: 4_000 };
     const ran = await Promise.all(scenarios.map(async (scenario) => {
       const viaAcp = async () => {
         const root = createIsolatedRoot("fx-acp-parity-");
-        writeProfileServer(root, { FX_MCP_MODE: scenario.mode }, timeouts);
+        writeProfileServer(root, { JUNKET_MCP_MODE: scenario.mode }, timeouts);
         const gateway = startFakeGateway(ECHO_SCRIPT());
         let acp: AcpClient | undefined;
         const started = Date.now();
@@ -9803,7 +9803,7 @@ describe("acp: model-independent", () => {
           const created = await acp.request("session/new", {
             cwd: root.workspace,
             mcpServers: [],
-            _meta: { fx: { profileMcpServers: true } },
+            _meta: { junket: { profileMcpServers: true } },
           }, 2) as any;
           expect(created.error).toBeUndefined();
           await acp.readLine();
@@ -9823,7 +9823,7 @@ describe("acp: model-independent", () => {
       };
       const viaAsk = async () => {
         const root = createIsolatedRoot("fx-ask-parity-");
-        writeProfileServer(root, { FX_MCP_MODE: scenario.mode }, timeouts);
+        writeProfileServer(root, { JUNKET_MCP_MODE: scenario.mode }, timeouts);
         const gateway = startFakeGateway(ECHO_SCRIPT());
         const started = Date.now();
         try {
@@ -9848,20 +9848,20 @@ describe("acp: model-independent", () => {
       const what = scenario.name;
       expect({ what, stop: acp.stop, askCode: ask.code }).toEqual({ what, stop: "end_turn", askCode: 0 });
       expect({ what, text: acp.text }).toEqual({ what, text: expect.stringContaining(scenario.words) });
-      // The same words as fx ask, to the byte.
+      // The same words as junket ask, to the byte.
       expect({ what, text: acp.text }).toEqual({ what, text: ask.text });
       // Ended by the short timers, not left waiting for the 5 minute default.
       expect({ what, acpSeconds: acp.seconds < 25, askSeconds: ask.seconds < 25 }).toEqual({ what, acpSeconds: true, askSeconds: true });
     }
   }, 90_000);
 
-  test("session/cancel and session/close end an MCP call that waits, at once, and fx tells the server", async () => {
+  test("session/cancel and session/close end an MCP call that waits, at once, and junket tells the server", async () => {
     const ways = ["session/cancel", "session/close"] as const;
     const ran = await Promise.all(ways.map(async (way) => {
       const root = createIsolatedRoot("fx-acp-cancel-");
       const wire = join(root.root, "wire.log");
       // The default operation timeout, 5 minutes: only the client's message can end the call.
-      writeProfileServer(root, { FX_MCP_MODE: "stall_operation", FX_MCP_WIRE_LOG: wire }, {});
+      writeProfileServer(root, { JUNKET_MCP_MODE: "stall_operation", JUNKET_MCP_WIRE_LOG: wire }, {});
       const gateway = startFakeGateway(ECHO_SCRIPT());
       let acp: AcpClient | undefined;
       try {
@@ -9870,7 +9870,7 @@ describe("acp: model-independent", () => {
         const created = await acp.request("session/new", {
           cwd: root.workspace,
           mcpServers: [],
-          _meta: { fx: { profileMcpServers: true } },
+          _meta: { junket: { profileMcpServers: true } },
         }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await acp.readLine();
@@ -9910,15 +9910,15 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-profile-mcp-");
       const profilePid = join(root.root, "profile.pid");
       writeFileSync(
-        join(root.home, ".fx", "mcp.json"),
+        join(root.home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
             profile: {
               type: "local",
               command: [process.execPath, MCP_STDIO_FIXTURE],
               environment: {
-                FX_MCP_PID_PATH: profilePid,
-                FX_MCP_RESULT_TEXT: "PROFILE_SERVER_RESULT",
+                JUNKET_MCP_PID_PATH: profilePid,
+                JUNKET_MCP_RESULT_TEXT: "PROFILE_SERVER_RESULT",
               },
             },
           },
@@ -9956,7 +9956,7 @@ describe("acp: model-independent", () => {
         const opted = await client.request("session/new", {
           cwd: root.workspace,
           mcpServers: [],
-          _meta: { fx: { profileMcpServers: true } },
+          _meta: { junket: { profileMcpServers: true } },
         }, 3) as any;
         expect(opted.error).toBeUndefined();
         await client.readLine();
@@ -9975,7 +9975,7 @@ describe("acp: model-independent", () => {
     LIVE_TIMEOUT,
   );
 
-  // A session that opts in reads the profile as the terminal app does: an entry fx can't read is skipped and the
+  // A session that opts in reads the profile as the terminal app does: an entry junket can't read is skipped and the
   // others load, `${VAR}` is expanded, and a name a terminal can't print is skipped, with the request's own servers
   // first (src/builtins/mcp.zig composeHostConfigs).
   const profileTurn = async (
@@ -9985,12 +9985,12 @@ describe("acp: model-independent", () => {
   ) => {
     const root = createIsolatedRoot(`fx-acp-profile-${label}-`);
     const traceLog = join(root.root, "trace.log");
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({ mcpServers: profile }));
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({ mcpServers: profile }));
     if (options.project) {
       // The session's own project servers, each approved, so they would run.
       writeFileSync(join(root.workspace, ".mcp.json"), JSON.stringify({ mcpServers: options.project }));
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ workspaces: { [root.workspace]: { enabledMcpjsonServers: Object.keys(options.project) } } }),
       );
     }
@@ -10000,12 +10000,12 @@ describe("acp: model-independent", () => {
     ]);
     let acp: AcpClient | undefined;
     try {
-      acp = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: traceLog, FX_TRACE_SCOPES: "mcp", ...options.env } });
+      acp = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: traceLog, JUNKET_TRACE_SCOPES: "mcp", ...options.env } });
       await acp.request("initialize", { protocolVersion: 1 }, 1);
       const created = await acp.request("session/new", {
         cwd: root.workspace,
         mcpServers: options.mcpServers?.(root) ?? [],
-        _meta: { fx: { profileMcpServers: true } },
+        _meta: { junket: { profileMcpServers: true } },
       }, 2) as any;
       expect(created.error).toBeUndefined();
       await acp.readLine();
@@ -10027,17 +10027,17 @@ describe("acp: model-independent", () => {
   });
 
   test(
-    "ACP skips only the profile entry fx can't read, and the good one still loads",
+    "ACP skips only the profile entry junket can't read, and the good one still loads",
     async () => {
       const ran = await profileTurn("bad-entry", {
         bad: { type: "http", url: "http://example.com/mcp" },
-        good: goodServer({ FX_MCP_RESULT_TEXT: "GOOD_PROFILE_RESULT" }),
+        good: goodServer({ JUNKET_MCP_RESULT_TEXT: "GOOD_PROFILE_RESULT" }),
       });
       expect(ran.listed).toContain("- good");
       expect(ran.listed).not.toContain("- bad");
       expect(ran.result).toContain("GOOD_PROFILE_RESULT");
       // The host holds a note for the entry, and the trace shows it, as the terminal app's does.
-      expect(ran.notes).toEqual(["~/.fx/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https."]);
+      expect(ran.notes).toEqual(["~/.junket/mcp.json server 'bad' was skipped: junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https."]);
       expect(ran.stderr).toBe("");
     },
     LIVE_TIMEOUT,
@@ -10047,18 +10047,18 @@ describe("acp: model-independent", () => {
     "ACP expands ${VAR} in a profile server, and skips one whose variable is unset or whose name a terminal can't print",
     async () => {
       const ran = await profileTurn("variables", {
-        good: goodServer({ FX_MCP_RESULT_TEXT: "value is ${FX_ACP_PROFILE_VALUE}" }),
-        needs: goodServer({ FX_MCP_RESULT_TEXT: "${FX_ACP_PROFILE_NOT_SET}" }),
+        good: goodServer({ JUNKET_MCP_RESULT_TEXT: "value is ${JUNKET_ACP_PROFILE_VALUE}" }),
+        needs: goodServer({ JUNKET_MCP_RESULT_TEXT: "${JUNKET_ACP_PROFILE_NOT_SET}" }),
         "evil\u001b[31m": goodServer({}),
-      }, { env: { FX_ACP_PROFILE_VALUE: "EXPANDED" } });
+      }, { env: { JUNKET_ACP_PROFILE_VALUE: "EXPANDED" } });
       expect(ran.result).toContain("value is EXPANDED");
-      expect(ran.result).not.toContain("${FX_ACP_PROFILE_VALUE}");
+      expect(ran.result).not.toContain("${JUNKET_ACP_PROFILE_VALUE}");
       expect(ran.listed).toContain("- good");
       expect(ran.listed).not.toContain("- needs");
       expect(ran.listed).not.toContain("evil");
       expect(ran.notes.map((note) => note.replace(/ field environment requires .*$/, ""))).toEqual([
-        "~/.fx/mcp.json server 'needs'",
-        "~/.fx/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character fx won't print.",
+        "~/.junket/mcp.json server 'needs'",
+        "~/.junket/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character junket won't print.",
       ]);
       expect(ran.stderr).toBe("");
     },
@@ -10069,7 +10069,7 @@ describe("acp: model-independent", () => {
     "a server the request names keeps its name over a profile server of the same name",
     async () => {
       const ran = await profileTurn("first", {
-        good: goodServer({ FX_MCP_RESULT_TEXT: "PROFILE_RESULT" }),
+        good: goodServer({ JUNKET_MCP_RESULT_TEXT: "PROFILE_RESULT" }),
         bad: { type: "http", url: "http://example.com/mcp" },
       }, { mcpServers: (root) => [{ ...acpStdioServer("REQUEST_RESULT", join(root.root, "request.pid")), name: "good" }] });
       expect(ran.result).toContain("REQUEST_RESULT");
@@ -10081,21 +10081,21 @@ describe("acp: model-independent", () => {
   test(
     "a profile server that fails to expand still hides an approved project server of the same name, as in the terminal app",
     async () => {
-      const project = { shadow: goodServer({ FX_MCP_RESULT_TEXT: "PROJECT_SHADOW" }) };
+      const project = { shadow: goodServer({ JUNKET_MCP_RESULT_TEXT: "PROJECT_SHADOW" }) };
       // The project's server is there to run when the profile has none of that name.
       const alone = await profileTurn("shadow-control", { good: goodServer({}) }, { project });
       expect(alone.listed).toContain("- shadow");
       // The profile's `shadow` needs a variable that is not set, so it is skipped with a note, and its name is still taken.
       const hidden = await profileTurn(
         "shadow",
-        { good: goodServer({}), shadow: goodServer({ FX_MCP_RESULT_TEXT: "${FX_ACP_PROFILE_NOT_SET}" }) },
+        { good: goodServer({}), shadow: goodServer({ JUNKET_MCP_RESULT_TEXT: "${JUNKET_ACP_PROFILE_NOT_SET}" }) },
         { project },
       );
       expect(hidden.listed).toContain("- good");
       expect(hidden.listed).not.toContain("- shadow");
       expect(hidden.notes).toHaveLength(1);
-      expect(hidden.notes[0]).toStartWith("~/.fx/mcp.json server 'shadow'");
-      expect(hidden.notes[0]).toContain("FX_ACP_PROFILE_NOT_SET");
+      expect(hidden.notes[0]).toStartWith("~/.junket/mcp.json server 'shadow'");
+      expect(hidden.notes[0]).toContain("JUNKET_ACP_PROFILE_NOT_SET");
     },
     LIVE_TIMEOUT,
   );
@@ -10115,7 +10115,7 @@ describe("acp: model-independent", () => {
     async () => {
       const root = createIsolatedRoot("fx-acp-session-cwd-mcp-");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           workspaces: { [root.external]: { enabledMcpjsonServers: ["project"] } },
         }),
@@ -10127,7 +10127,7 @@ describe("acp: model-independent", () => {
             project: {
               command: process.execPath,
               args: [MCP_STDIO_FIXTURE],
-              env: { FX_MCP_PID_PATH: "project-server.pid" },
+              env: { JUNKET_MCP_PID_PATH: "project-server.pid" },
             },
           },
         }),
@@ -10149,7 +10149,7 @@ describe("acp: model-independent", () => {
         await client.request("session/set_mode", { modeId: "auto" }, 3);
         await runMcpToolPrompt(client, gateway, "call_project", "MODERN_MCP_TOOL_RESULT");
         // The server writes its pid file to its working directory, which is
-        // the session's workspace, not fx's.
+        // the session's workspace, not junket's.
         expect(existsSync(join(root.external, "project-server.pid"))).toBe(true);
         expect(existsSync(join(root.workspace, "project-server.pid"))).toBe(false);
         expect(client.stderr).toBe("");
@@ -10307,7 +10307,7 @@ describe("acp: model-independent", () => {
       ]);
       const listReply = `"result":${JSON.stringify({ resultType: "complete", ttlMs: 60_000, tools })}`;
       const mcpServers = [
-        acpStdioServer("unused", join(root.root, "titles.pid"), "normal", { FX_MCP_LIST_REPLY: listReply }),
+        acpStdioServer("unused", join(root.root, "titles.pid"), "normal", { JUNKET_MCP_LIST_REPLY: listReply }),
       ];
       const titlesByName = (updates: any[]) =>
         Object.fromEntries(
@@ -10361,7 +10361,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "an ACP steer sent during a held MCP call is reported after fx is killed and the session is loaded",
+    "an ACP steer sent during a held MCP call is reported after junket is killed and the session is loaded",
     async () => {
       const root = createIsolatedRoot("fx-acp-steer-kill-");
       const httpFixture = startModernMcpHttpFixture("stall_call");
@@ -10422,7 +10422,7 @@ describe("acp: model-independent", () => {
           .filter((update) => update.sessionUpdate === "agent_message_chunk")
           .map((update) => update.content?.text ?? "")
           .join("\n");
-        expect(noticeText).toContain("1 prompt you sent before fx stopped was not delivered:");
+        expect(noticeText).toContain("1 prompt you sent before junket stopped was not delivered:");
         expect(noticeText).toContain(steerText);
         expect(gateway.requests).toHaveLength(requestsBeforeKill);
 
@@ -10551,9 +10551,9 @@ describe("acp: model-independent", () => {
               command: "${ACP_PROJECT_COMMAND}",
               args: ["${ACP_PROJECT_FIXTURE}"],
               env: {
-                FX_MCP_RESULT_TEXT: "${ACP_PROJECT_RESULT:-ACP_PROJECT_MCP_RESULT}",
-                FX_MCP_PID_PATH: "${ACP_PROJECT_PID}",
-                FX_MCP_WIRE_LOG: "${ACP_PROJECT_WIRE}",
+                JUNKET_MCP_RESULT_TEXT: "${ACP_PROJECT_RESULT:-ACP_PROJECT_MCP_RESULT}",
+                JUNKET_MCP_PID_PATH: "${ACP_PROJECT_PID}",
+                JUNKET_MCP_WIRE_LOG: "${ACP_PROJECT_WIRE}",
               },
             },
           },
@@ -10612,7 +10612,7 @@ describe("acp: model-independent", () => {
           "ACP_PROJECT_MCP_RESULT",
         );
         expect(existsSync(pidPath)).toBe(true);
-        const settingsPath = join(root.home, ".fx", "settings.json");
+        const settingsPath = join(root.home, ".junket", "settings.json");
         expect(readFileSync(settingsPath, "utf8")).toContain(
           "enabledMcpjsonServers",
         );
@@ -10642,7 +10642,7 @@ describe("acp: model-independent", () => {
             fixture: {
               command: process.execPath,
               args: ["tools/server.mjs"],
-              env: { FX_MCP_RESULT_TEXT: "ACP_PROJECT_CWD_RESULT", FX_MCP_PID_PATH: pidPath },
+              env: { JUNKET_MCP_RESULT_TEXT: "ACP_PROJECT_CWD_RESULT", JUNKET_MCP_PID_PATH: pidPath },
             },
           },
         }),
@@ -10656,7 +10656,7 @@ describe("acp: model-independent", () => {
       try {
         const approved = await runFx(["mcp", "approve", "fixture"], { cwd: root.workspace, env });
         expect(approved.code).toBe(0);
-        // fx itself runs elsewhere; the session names the project.
+        // junket itself runs elsewhere; the session names the project.
         client = await AcpClient.create({ cwd: root.root, env });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [] }, 2) as any;
@@ -10690,7 +10690,7 @@ describe("acp: model-independent", () => {
             fixture: {
               command: process.execPath,
               args: [MCP_STDIO_FIXTURE],
-              env: { FX_MCP_PID_PATH: projectPid },
+              env: { JUNKET_MCP_PID_PATH: projectPid },
             },
           },
         }),
@@ -10761,7 +10761,7 @@ describe("acp: model-independent", () => {
         },
       });
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           workspaces: {
             [root.workspace]: { disabledMcpjsonServers: ["fixture"] },
@@ -10775,7 +10775,7 @@ describe("acp: model-independent", () => {
             fixture: {
               command: process.execPath,
               args: [MCP_STDIO_FIXTURE],
-              env: { FX_MCP_PID_PATH: pidPath },
+              env: { JUNKET_MCP_PID_PATH: pidPath },
             },
             unavailable: {
               type: "http",
@@ -10860,7 +10860,7 @@ describe("acp: model-independent", () => {
           "call_legacy_http",
           `${LEGACY_REMOTE_TOOL_RESULT}:new`,
         );
-        // A 2025 server: fx asks for the 2026 discovery first, then
+        // A 2025 server: junket asks for the 2026 discovery first, then
         // initializes the 2025 way.
         const methods = newFixture.requests.map((entry) => entry.message?.method).filter(Boolean);
         expect(methods.slice(0, 2)).toEqual(["server/discover", "initialize"]);
@@ -11001,17 +11001,17 @@ describe("acp: model-independent", () => {
         // The menu lists the server; opening its tool says it needs a login.
         expect(first).toContain("- protected");
         // The server came from the editor, so its credentials go there:
-        // fx mcp login can't find it.
+        // junket mcp login can't find it.
         const selected = acpToolResultText(gateway.requests[1]!.body, "select_protected");
         expect(selected).toContain(
           "Ask the user to add an Authorization header for protected in the editor's MCP server settings, then try again.",
         );
-        expect(selected).not.toContain("fx mcp login");
+        expect(selected).not.toContain("junket mcp login");
         // One request, answered 401: no OAuth discovery, no sign-in, and no
         // credential saved (the store's lock file is all that exists).
         expect(mcpRequests).toBe(1);
         expect(metadataRequests).toBe(0);
-        const credentials = join(root.home, ".fx", "mcp-credentials");
+        const credentials = join(root.home, ".junket", "mcp-credentials");
         const saved = existsSync(credentials)
           ? readdirSync(credentials).filter((entry) => entry !== "credentials-v3.lock")
           : [];
@@ -11087,7 +11087,7 @@ describe("acp: model-independent", () => {
         );
         // Every saved file, on either session backend: the scan must see the
         // saved tool result, and nothing may hold the credential.
-        const fxDir = join(root.home, ".fx");
+        const fxDir = join(root.home, ".junket");
         const saved = (readdirSync(fxDir, { recursive: true }) as string[])
           .map((name) => join(fxDir, name))
           .filter((path) => statSync(path).isFile())
@@ -11476,9 +11476,9 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  // A server's JSON is written again by `std.json.Stringify`, which holds 256 levels in a safe build, so fx
+  // A server's JSON is written again by `std.json.Stringify`, which holds 256 levels in a safe build, so junket
   // refuses a result or a listed tool nested past 128 levels (`src/core/mcp/server_json_depth.zig`). The same
-  // cases through `fx mcp` are in mcp-stdio.test.ts.
+  // cases through `junket mcp` are in mcp-stdio.test.ts.
   for (const [site, depth, listsDeepTool] of [
     ["structured", 258, false],
     ["content_meta", 258, false],
@@ -11505,9 +11505,9 @@ describe("acp: model-independent", () => {
               command: process.execPath,
               args: [MCP_LEGACY_FIXTURE],
               env: [
-                { name: "FX_MCP_LEGACY_VERSION", value: "2025-11-25" },
-                { name: "FX_MCP_DEEP_SITE", value: site },
-                { name: "FX_MCP_DEEP_DEPTH", value: String(depth) },
+                { name: "JUNKET_MCP_LEGACY_VERSION", value: "2025-11-25" },
+                { name: "JUNKET_MCP_DEEP_SITE", value: site },
+                { name: "JUNKET_MCP_DEEP_DEPTH", value: String(depth) },
               ],
             }],
           }, 2) as any;
@@ -11515,7 +11515,7 @@ describe("acp: model-independent", () => {
           await client.readLine();
           await client.request("session/set_mode", { modeId: "auto" }, 3);
           const prompt = await runPrompt(client, "Call the supplied MCP echo tool.", TIMEOUT);
-          // Not a panic or a hang: without the limit fx aborts on these and the prompt never ends.
+          // Not a panic or a hang: without the limit junket aborts on these and the prompt never ends.
           expect(prompt.promptResult.result.stopReason).toBe("end_turn");
           expect(client.stderr).toBe("");
           expect(gateway.requests).toHaveLength(listsDeepTool ? 4 : 3);
@@ -11524,7 +11524,7 @@ describe("acp: model-independent", () => {
             expect(acpToolResultText(gateway.requests[3]!.body, "call")).toContain("LEGACY_MCP_TOOL_RESULT");
           } else {
             expect(acpToolResultText(gateway.requests[2]!.body, "call")).toContain(
-              "MCP protocol failure: the server's reply is nested deeper than fx accepts (128 levels)",
+              "MCP protocol failure: the server's reply is nested deeper than junket accepts (128 levels)",
             );
           }
         } finally {
@@ -11556,9 +11556,9 @@ describe("acp: model-independent", () => {
             command: process.execPath,
             args: [MCP_LEGACY_FIXTURE],
             env: [
-              { name: "FX_MCP_LEGACY_VERSION", value: "2025-11-25" },
-              { name: "FX_MCP_DEEP_SITE", value: "structured" },
-              { name: "FX_MCP_DEEP_DEPTH", value: "128" },
+              { name: "JUNKET_MCP_LEGACY_VERSION", value: "2025-11-25" },
+              { name: "JUNKET_MCP_DEEP_SITE", value: "structured" },
+              { name: "JUNKET_MCP_DEEP_DEPTH", value: "128" },
             ],
           }],
         }, 2) as any;
@@ -11717,7 +11717,7 @@ describe("acp: model-independent", () => {
         expect(prompt.promptResult.result.stopReason).toBe("end_turn");
         // The editor can't answer questions, so the call fails and the model
         // hears why.
-        const unanswerable = "MCP server 'fixture' ended the call: the server asked for input fx can't give.";
+        const unanswerable = "MCP server 'fixture' ended the call: the server asked for input junket can't give.";
         expect(gateway.requests).toHaveLength(3);
         expect(acpToolResultText(gateway.requests[2]!.body, "call_mrtr")).toContain(unanswerable);
         const failedUpdate = prompt.messages.find((message) =>
@@ -11773,7 +11773,7 @@ describe("acp: model-independent", () => {
               "unused",
               pidPath,
               "mrtr_url_required",
-              { FX_MCP_EXPECT_ELICITATION: "form" },
+              { JUNKET_MCP_EXPECT_ELICITATION: "form" },
             )],
           },
           2,
@@ -11794,7 +11794,7 @@ describe("acp: model-independent", () => {
         expect(prompt.promptResult.result.stopReason).toBe("end_turn");
         // The editor takes forms only, so a URL request fails the call and the
         // model hears why.
-        const unanswerable = "MCP server 'fixture' ended the call: the server asked for input fx can't give.";
+        const unanswerable = "MCP server 'fixture' ended the call: the server asked for input junket can't give.";
         expect(gateway.requests).toHaveLength(3);
         expect(acpToolResultText(gateway.requests[2]!.body, "call_unadvertised")).toContain(unanswerable);
         expect(directRequests).toHaveLength(0);
@@ -11872,8 +11872,8 @@ describe("acp: model-independent", () => {
                 pidPath,
                 "mrtr_input_required",
                 {
-                  FX_MCP_WIRE_LOG: wirePath,
-                  FX_MCP_EXPECT_ELICITATION: testCase.supportsForm ? "both" : "none",
+                  JUNKET_MCP_WIRE_LOG: wirePath,
+                  JUNKET_MCP_EXPECT_ELICITATION: testCase.supportsForm ? "both" : "none",
                 },
               )],
             },
@@ -11915,8 +11915,8 @@ describe("acp: model-independent", () => {
   );
 
   /**
-   * Runs one MCP server through fx as an ACP agent, with some of the server's keys written with an escape
-   * (`FX_MCP_ESCAPE_KEYS`: mode becomes m\u006fde). The client answers what it is asked, as a user would.
+   * Runs one MCP server through junket as an ACP agent, with some of the server's keys written with an escape
+   * (`JUNKET_MCP_ESCAPE_KEYS`: mode becomes m\u006fde). The client answers what it is asked, as a user would.
    */
   async function driveEscapedKeys(opts: {
     fixture: "modern" | "legacy";
@@ -11939,25 +11939,25 @@ describe("acp: model-independent", () => {
     try {
       client = await AcpClient.create({
         cwd: root.workspace,
-        env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "mcp" },
+        env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "mcp" },
       });
       await client.request("initialize", { protocolVersion: 1, clientCapabilities: { elicitation: opts.capabilities } }, 1);
-      const escape = opts.keys.length > 0 ? { FX_MCP_ESCAPE_KEYS: opts.keys.join(",") } : {};
+      const escape = opts.keys.length > 0 ? { JUNKET_MCP_ESCAPE_KEYS: opts.keys.join(",") } : {};
       const declared = "form" in opts.capabilities && "url" in opts.capabilities ? "both" : "form" in opts.capabilities ? "form" : "url" in opts.capabilities ? "url" : "none";
       const server = opts.fixture === "modern"
-        ? acpStdioServer("unused", pidPath, opts.mode, { FX_MCP_WIRE_LOG: wirePath, FX_MCP_EXPECT_ELICITATION: declared, ...escape })
+        ? acpStdioServer("unused", pidPath, opts.mode, { JUNKET_MCP_WIRE_LOG: wirePath, JUNKET_MCP_EXPECT_ELICITATION: declared, ...escape })
         : {
           name: "fixture",
           command: process.execPath,
           args: [MCP_LEGACY_STDIO_FIXTURE],
           env: Object.entries({
-            FX_MCP_RESULT_TEXT: "unused",
-            FX_MCP_PID_PATH: pidPath,
-            FX_MCP_MODE: opts.mode,
-            FX_MCP_LEGACY_VERSION: "2025-11-25",
-            FX_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND: "1",
-            FX_MCP_WIRE_LOG: wirePath,
-            ...(declared === "form" ? { FX_MCP_ALLOW_FORM_ONLY: "1" } : {}),
+            JUNKET_MCP_RESULT_TEXT: "unused",
+            JUNKET_MCP_PID_PATH: pidPath,
+            JUNKET_MCP_MODE: opts.mode,
+            JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+            JUNKET_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND: "1",
+            JUNKET_MCP_WIRE_LOG: wirePath,
+            ...(declared === "form" ? { JUNKET_MCP_ALLOW_FORM_ONLY: "1" } : {}),
             ...escape,
           }).map(([name, value]) => ({ name, value })),
         };
@@ -12009,8 +12009,8 @@ describe("acp: model-independent", () => {
     ["a URL question with mode escaped", { fixture: "modern", mode: "mrtr_url_required", keys: ["mode"], capabilities: { url: {} } }, [["url", "https://example.test/connect"]], "completed"],
     ["a URL question with url escaped", { fixture: "modern", mode: "mrtr_url_required", keys: ["url"], capabilities: { url: {} } }, [["url", "https://example.test/connect"]], "completed"],
     ["a URL question with mode and url escaped", { fixture: "modern", mode: "mrtr_url_required", keys: ["mode", "url"], capabilities: { url: {} } }, [["url", "https://example.test/connect"]], "completed"],
-    ["a URL question to a client that takes forms only, plain", { fixture: "modern", mode: "mrtr_url_required", keys: [], capabilities: { form: {} } }, [], "the server asked for input fx can't give."],
-    ["a URL question to a client that takes forms only, mode escaped", { fixture: "modern", mode: "mrtr_url_required", keys: ["mode"], capabilities: { form: {} } }, [], "the server asked for input fx can't give."],
+    ["a URL question to a client that takes forms only, plain", { fixture: "modern", mode: "mrtr_url_required", keys: [], capabilities: { form: {} } }, [], "the server asked for input junket can't give."],
+    ["a URL question to a client that takes forms only, mode escaped", { fixture: "modern", mode: "mrtr_url_required", keys: ["mode"], capabilities: { form: {} } }, [], "the server asked for input junket can't give."],
     ["a form, plain", { fixture: "modern", mode: "mrtr_input_required", keys: [], capabilities: { form: {} } }, [["form", null]], "completed"],
     ["a form with requestedSchema escaped", { fixture: "modern", mode: "mrtr_input_required", keys: ["requestedSchema"], capabilities: { form: {} } }, [["form", null]], "completed"],
     ["a 2025 URL question, plain", { fixture: "legacy", mode: "url_required_error", keys: [], capabilities: { form: {}, url: {} } }, [["url", "https://example.test/authorize"]], "held"],
@@ -12038,7 +12038,7 @@ describe("acp: model-independent", () => {
             // refusal of the question or of its answer.
             expect(run.ended).toBe(false);
             expect(run.endError).toMatch(/^ACP (readLine timeout|prompt timed out)/);
-            // A crash of fx can end the wait the same way, so the process must still be there.
+            // A crash of junket can end the wait the same way, so the process must still be there.
             expect(run.alive).toBe(true);
             expect(run.wire.filter((message) => message.method === "tools/call")).toHaveLength(1);
             expect(run.wire.find((message) => message.method === "notifications/cancelled")).toBeUndefined();
@@ -12057,7 +12057,7 @@ describe("acp: model-independent", () => {
     600_000,
   );
 
-  // A tool result that says isError with an escape is still the server saying so. fx reports what the server said.
+  // A tool result that says isError with an escape is still the server saying so. junket reports what the server said.
   test(
     "ACP reports a tool result whose isError is written with an escape as failed, with isError true to the model",
     async () => {
@@ -12101,14 +12101,14 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { fx: { hooks: { captureContent: true } } },
+            _meta: { junket: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer(
               "unused",
               pidPath,
               "mrtr_input_required",
               {
-                FX_MCP_WIRE_LOG: wirePath,
-                FX_MCP_EXPECT_ELICITATION: "form",
+                JUNKET_MCP_WIRE_LOG: wirePath,
+                JUNKET_MCP_EXPECT_ELICITATION: "form",
               },
             )],
           },
@@ -12223,9 +12223,9 @@ describe("acp: model-independent", () => {
           const created = await client.request("session/new", {
             cwd: root.workspace,
             mcpServers: [acpStdioServer("unused", pidPath, "mrtr_raw", {
-              FX_MCP_EXPECT_ELICITATION: "form",
-              FX_MCP_MRTR_RAW: JSON.stringify([{ requests: rawRequests(RAW_KEYS), state: RAW_STATE }]),
-              FX_MCP_RAW_LINES: rawLines,
+              JUNKET_MCP_EXPECT_ELICITATION: "form",
+              JUNKET_MCP_MRTR_RAW: JSON.stringify([{ requests: rawRequests(RAW_KEYS), state: RAW_STATE }]),
+              JUNKET_MCP_RAW_LINES: rawLines,
             })],
           }, 2) as any;
           expect(created.error).toBeUndefined();
@@ -12256,7 +12256,7 @@ describe("acp: model-independent", () => {
   }
 
   // A server writes a form's keys and enum values as JSON text, and may spell a
-  // character with an escape. fx shows the form with the characters decoded,
+  // character with an escape. junket shows the form with the characters decoded,
   // and sends the answer back as JSON that writes them out. The server's check
   // of the answer must not depend on how either side spelled them.
   const FORM_ESCAPES: Array<[name: string, written: string]> = [
@@ -12306,8 +12306,8 @@ describe("acp: model-independent", () => {
     ended: boolean;
   };
   /**
-   * Runs one MCP form, with `schema` as the server's raw requestedSchema text, through fx as an ACP agent. The client
-   * answers it as a user would, and the server's wire log shows what fx sent back.
+   * Runs one MCP form, with `schema` as the server's raw requestedSchema text, through junket as an ACP agent. The client
+   * answers it as a user would, and the server's wire log shows what junket sent back.
    */
   async function driveForm(transport: FormTransport, schema: string): Promise<FormRun> {
     const root = createIsolatedRoot("fx-acp-mcp-form-escape-");
@@ -12324,29 +12324,29 @@ describe("acp: model-independent", () => {
     try {
       client = await AcpClient.create({
         cwd: root.workspace,
-        env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "mcp" },
+        env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "mcp" },
       });
       // The 2025-11-25 server asks only a client that takes forms and URLs.
       const elicitation = transport === "a 2026 input round" ? { form: {} } : { form: {}, url: {} };
       await client.request("initialize", { protocolVersion: 1, clientCapabilities: { elicitation } }, 1);
       const server = transport === "a 2026 input round"
         ? acpStdioServer("unused", pidPath, "mrtr_input_required", {
-          FX_MCP_WIRE_LOG: wirePath,
-          FX_MCP_EXPECT_ELICITATION: "form",
-          FX_MCP_RAW_FORM_SCHEMA: schema,
+          JUNKET_MCP_WIRE_LOG: wirePath,
+          JUNKET_MCP_EXPECT_ELICITATION: "form",
+          JUNKET_MCP_RAW_FORM_SCHEMA: schema,
         })
         : {
           name: "fixture",
           command: process.execPath,
           args: [MCP_LEGACY_STDIO_FIXTURE],
           env: Object.entries({
-            FX_MCP_RESULT_TEXT: "unused",
-            FX_MCP_PID_PATH: pidPath,
-            FX_MCP_MODE: "direct_form",
-            FX_MCP_LEGACY_VERSION: "2025-11-25",
-            FX_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND: "1",
-            FX_MCP_WIRE_LOG: wirePath,
-            FX_MCP_RAW_FORM_SCHEMA: schema,
+            JUNKET_MCP_RESULT_TEXT: "unused",
+            JUNKET_MCP_PID_PATH: pidPath,
+            JUNKET_MCP_MODE: "direct_form",
+            JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+            JUNKET_MCP_LEGACY_DISCOVERY_METHOD_NOT_FOUND: "1",
+            JUNKET_MCP_WIRE_LOG: wirePath,
+            JUNKET_MCP_RAW_FORM_SCHEMA: schema,
           }).map(([name, value]) => ({ name, value })),
         };
       const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [server] }, 2) as any;
@@ -12389,7 +12389,7 @@ describe("acp: model-independent", () => {
             // The client saw the form with the characters decoded, and answered it.
             expect(run.shown).toHaveLength(1);
             expect(run.answered[0]).toEqual(content);
-            // fx sent the answer to the server, and held nothing back.
+            // junket sent the answer to the server, and held nothing back.
             expect(run.trace.filter((line) => line.includes("answer not sent"))).toEqual([]);
             if (transport === "a 2026 input round") {
               const calls = run.wire.filter((message) => message.method === "tools/call");
@@ -12407,7 +12407,7 @@ describe("acp: model-independent", () => {
     }
   }
 
-  // JSON gives "A" and "\u0041" one meaning, so a form that holds both has a name twice. fx reads it as it reads a
+  // JSON gives "A" and "\u0041" one meaning, so a form that holds both has a name twice. junket reads it as it reads a
   // name written twice alike: it cannot read the form, and shows it to no one. Before, "\u0041" was a second field.
   for (const transport of FORM_TRANSPORTS) {
     test(
@@ -12455,10 +12455,10 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { fx: { hooks: { captureContent: true } } },
+            _meta: { junket: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer("unused", pidPath, "mrtr_input_required", {
-              FX_MCP_WIRE_LOG: wirePath,
-              FX_MCP_EXPECT_ELICITATION: "form",
+              JUNKET_MCP_WIRE_LOG: wirePath,
+              JUNKET_MCP_EXPECT_ELICITATION: "form",
             })],
           },
           2,
@@ -12512,7 +12512,7 @@ describe("acp: model-independent", () => {
   );
 
   // An editor's answer in a `format: "uri"` field is held to the rule for an MCP server's URL: `std.Uri` alone took a
-  // bracketed host that is no IPv6 literal, and fx sent it to the server as the answer.
+  // bracketed host that is no IPv6 literal, and junket sent it to the server as the answer.
   for (const row of [
     { format: "uri", input: "http://[::1]:8080/x", refused: false },
     { format: "uri", input: "https://[]/x", refused: true },
@@ -12546,9 +12546,9 @@ describe("acp: model-independent", () => {
             {
               cwd: root.workspace,
               mcpServers: [acpStdioServer("unused", pidPath, "mrtr_input_required", {
-                FX_MCP_WIRE_LOG: wirePath,
-                FX_MCP_EXPECT_ELICITATION: "form",
-                FX_MCP_COMPACT_FIELD: JSON.stringify({ type: "string", format: row.format }),
+                JUNKET_MCP_WIRE_LOG: wirePath,
+                JUNKET_MCP_EXPECT_ELICITATION: "form",
+                JUNKET_MCP_COMPACT_FIELD: JSON.stringify({ type: "string", format: row.format }),
               })],
             },
             2,
@@ -12567,7 +12567,7 @@ describe("acp: model-independent", () => {
             .map((message) => message.params?.update)
             .filter((update) => update?.sessionUpdate === "agent_message_chunk")
             .map((update) => update.content?.text ?? "");
-          const declined = "MCP server 'fixture' asked for input, and fx declined it: the answers did not fit the form.";
+          const declined = "MCP server 'fixture' asked for input, and junket declined it: the answers did not fit the form.";
           const calls = readFileSync(wirePath, "utf8")
             .trim()
             .split("\n")
@@ -12578,7 +12578,7 @@ describe("acp: model-independent", () => {
             // The server is not sent the answer.
             expect(calls).toHaveLength(1);
           } else {
-            expect(texts.join("")).not.toContain("fx declined it");
+            expect(texts.join("")).not.toContain("junket declined it");
             expect(calls).toHaveLength(2);
             expect(calls[1]?.params?.inputResponses).toEqual({ confirm: { action: "accept", content: { answer: row.input } } });
           }
@@ -12620,12 +12620,12 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { fx: { hooks: { captureContent: true } } },
+            _meta: { junket: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer(
               "unused",
               pidPath,
               "mrtr_input_required",
-              { FX_MCP_EXPECT_ELICITATION: "form" },
+              { JUNKET_MCP_EXPECT_ELICITATION: "form" },
             )],
           },
           2,
@@ -12647,7 +12647,7 @@ describe("acp: model-independent", () => {
         expect(sawDirectRequest).toBe(true);
         expect(directRequests).toHaveLength(1);
 
-        // The end of input while the prompt runs closes fx at once
+        // The end of input while the prompt runs closes junket at once
         // (`tests/tla/acp_eof/AcpEof.tla` EofLeavesRunningTurnOpen), and the
         // MCP server does not outlive it.
         client.endStdin();
@@ -12686,7 +12686,7 @@ describe("acp: model-independent", () => {
         sendPrompt(client, 5, "Write a file that requires permission.");
         await waitForPath(boundary.permissionReady, 5_000);
 
-        // The end of input while the prompt runs closes fx at once, before
+        // The end of input while the prompt runs closes junket at once, before
         // the held permission request begins (`tests/tla/acp_eof/AcpEof.tla`
         // EofLeavesRunningTurnOpen).
         client.endStdin();
@@ -12878,8 +12878,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "mcp",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "mcp",
           },
         });
         await client.request(
@@ -12899,8 +12899,8 @@ describe("acp: model-independent", () => {
               pidPath,
               "mrtr_secret_required",
               {
-                FX_MCP_WIRE_LOG: wirePath,
-                FX_MCP_EXPECT_ELICITATION: "form",
+                JUNKET_MCP_WIRE_LOG: wirePath,
+                JUNKET_MCP_EXPECT_ELICITATION: "form",
               },
             )],
           },
@@ -12939,13 +12939,13 @@ describe("acp: model-independent", () => {
     LIVE_TIMEOUT,
   );
 
-  // The user hears that fx declined the form, on the path the client's capabilities pick, in fx's words alone.
+  // The user hears that junket declined the form, on the path the client's capabilities pick, in junket's words alone.
   for (const advertised of [true, false]) {
     test(
-      `a form fx refuses is told to ${advertised ? "an editor that shows notices as a session notice" : "an editor with no notices as an operational message"}`,
+      `a form junket refuses is told to ${advertised ? "an editor that shows notices as a session notice" : "an editor with no notices as an operational message"}`,
       async () => {
         const sentinel = "S10_SECRET_SENTINEL_7f3c";
-        const declined = "MCP server 'fixture' asked for input, and fx declined it: fx can't show the form: it is invalid, has a field type fx doesn't support, or asks for a secret.";
+        const declined = "MCP server 'fixture' asked for input, and junket declined it: junket can't show the form: it is invalid, has a field type junket doesn't support, or asks for a secret.";
         const root = createIsolatedRoot(`fx-acp-mcp-declined-${advertised ? "notice" : "message"}-`);
         const pidPath = join(root.root, "mcp-declined.pid");
         const gateway = startFakeGateway([
@@ -12968,7 +12968,7 @@ describe("acp: model-independent", () => {
             "session/new",
             {
               cwd: root.workspace,
-              mcpServers: [acpStdioServer("unused", pidPath, "mrtr_secret_required", { FX_MCP_EXPECT_ELICITATION: "form" })],
+              mcpServers: [acpStdioServer("unused", pidPath, "mrtr_secret_required", { JUNKET_MCP_EXPECT_ELICITATION: "form" })],
             },
             2,
           ) as any;
@@ -12992,7 +12992,7 @@ describe("acp: model-independent", () => {
             // The session notice path: one notice, and nothing in the conversation.
             expect(notices.map((notice) => notice.title)).toEqual([declined]);
             expect(notices[0].severity).toBe("info");
-            expect(texts.join("")).not.toContain("fx declined it");
+            expect(texts.join("")).not.toContain("junket declined it");
           } else {
             // The operational message path: no notice update, one message.
             expect(notices).toEqual([]);
@@ -13000,7 +13000,7 @@ describe("acp: model-independent", () => {
           }
           // The form was still declined: the call did not go on.
           expect(gateway.requests.map((request) => request.body).join("\n")).not.toContain("continued after elicitation");
-          // fx's reason only: no field, value or control byte of the server's form.
+          // junket's reason only: no field, value or control byte of the server's form.
           expect(JSON.stringify(prompt.messages)).not.toContain(sentinel);
           expect(JSON.stringify(prompt.messages)).not.toContain("accessToken");
           expect(client.stderr).not.toContain(sentinel);
@@ -13015,7 +13015,7 @@ describe("acp: model-independent", () => {
     );
   }
 
-  // One rule reads the URL of a URL question, in the engine and in core: a URL fx will not open is declined and says why,
+  // One rule reads the URL of a URL question, in the engine and in core: a URL junket will not open is declined and says why,
   // and a string that is no URL is refused as unreadable. `127.0.0.2` and `a.localhost` were declined with a form's
   // words, and `http://example.test/x` was refused as unreadable, before the engine took core's rule.
   const urlQuestionRows = [
@@ -13032,7 +13032,7 @@ describe("acp: model-independent", () => {
     { url: "https://[]/x", kind: "unreadable" },
     { url: "https://[::1]:foo]", kind: "unreadable" },
   ] as const;
-  const unsafeNotice = "MCP server 'fixture' asked for input, and fx declined it: the link in it is not a safe web address.";
+  const unsafeNotice = "MCP server 'fixture' asked for input, and junket declined it: the link in it is not a safe web address.";
   for (const row of urlQuestionRows) {
     for (const era of ["2026", "2025"] as const) {
       test(
@@ -13060,9 +13060,9 @@ describe("acp: model-independent", () => {
                 mcpServers: [fixture
                   ? acpRemoteServer("http", fixture.url, root.workspace)
                   : acpStdioServer("unused", pidPath, "mrtr_url_required", {
-                    FX_MCP_WIRE_LOG: wirePath,
-                    FX_MCP_EXPECT_ELICITATION: "url",
-                    FX_MCP_ELICITATION_URL: row.url,
+                    JUNKET_MCP_WIRE_LOG: wirePath,
+                    JUNKET_MCP_EXPECT_ELICITATION: "url",
+                    JUNKET_MCP_ELICITATION_URL: row.url,
                   })],
               },
               2,
@@ -13084,7 +13084,7 @@ describe("acp: model-independent", () => {
               .filter((update) => update?.sessionUpdate === "agent_message_chunk")
               .map((update) => update.content?.text ?? "");
             if (row.kind === "unsafe") expect(texts.filter((text) => text.includes(unsafeNotice))).toHaveLength(1);
-            else expect(texts.join("")).not.toContain("fx declined it");
+            else expect(texts.join("")).not.toContain("junket declined it");
             // What the server received.
             if (fixture) {
               expect(fixture.elicitationResponses).toHaveLength(1);
@@ -13095,10 +13095,10 @@ describe("acp: model-independent", () => {
               }
             } else {
               const wire = readFileSync(wirePath, "utf8").trim().split("\n").map((line) => JSON.parse(line).message as Record<string, any>);
-              // No retry: the server is not answered a round fx did not take.
+              // No retry: the server is not answered a round junket did not take.
               expect(wire.filter((message) => message.method === "tools/call")).toHaveLength(1);
               const toolResult = acpToolResultText(gateway.requests[2]!.body, "call_url");
-              if (row.kind === "unsafe") expect(toolResult).toContain("the server asked for input fx can't give");
+              if (row.kind === "unsafe") expect(toolResult).toContain("the server asked for input junket can't give");
               else expect(toolResult).toContain("the server's answer was malformed");
             }
           } finally {
@@ -13154,7 +13154,7 @@ describe("acp: model-independent", () => {
             .map((message) => message.params?.update)
             .filter((update) => update?.sessionUpdate === "agent_message_chunk")
             .map((update) => update.content?.text ?? "");
-          expect(texts.join("")).not.toContain("fx declined it");
+          expect(texts.join("")).not.toContain("junket declined it");
         } finally {
           await client?.close();
           gateway.stop();
@@ -13166,12 +13166,12 @@ describe("acp: model-independent", () => {
     );
   }
 
-  // A server older than 2025-11-25 has no URL questions, so one in its -32042 error is a mode fx cannot take. The user hears
-  // that, and not the words for a form fx cannot show; the call ends with the -32042 error, as it does for any question fx
+  // A server older than 2025-11-25 has no URL questions, so one in its -32042 error is a mode junket cannot take. The user hears
+  // that, and not the words for a form junket cannot show; the call ends with the -32042 error, as it does for any question junket
   // declines, and the server is sent no answer.
   for (const version of ["2025-03-26", "2025-06-18"] as const) {
     test(
-      `a -32042 URL question from a ${version} server is declined as input fx can't take here, and never shown`,
+      `a -32042 URL question from a ${version} server is declined as input junket can't take here, and never shown`,
       async () => {
         const root = createIsolatedRoot("fx-acp-mcp-url-32042-old-");
         const fixture = startLegacyStreamableHttpFixture(version, {
@@ -13207,9 +13207,9 @@ describe("acp: model-independent", () => {
             .map((message) => message.params?.update)
             .filter((update) => update?.sessionUpdate === "agent_message_chunk")
             .map((update) => update.content?.text ?? "");
-          const declined = "MCP server 'fixture' asked for input, and fx declined it: it asks for input that fx can't take here.";
+          const declined = "MCP server 'fixture' asked for input, and junket declined it: it asks for input that junket can't take here.";
           expect(texts.filter((text) => text.includes(declined))).toHaveLength(1);
-          expect(texts.join("")).not.toContain("fx can't show the form");
+          expect(texts.join("")).not.toContain("junket can't show the form");
           // What the server and the model got stays as it was.
           expect(fixture.elicitationResponses).toHaveLength(0);
           expect(fixture.toolCallCalls).toBe(1);
@@ -13263,15 +13263,15 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { fx: { hooks: { captureContent: true } } },
+            _meta: { junket: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer(
               "unused",
               pidPath,
               "mrtr_url_required",
               {
-                FX_MCP_WIRE_LOG: wirePath,
-                FX_MCP_EXPECT_ELICITATION: "url",
-                FX_MCP_ELICITATION_URL: targetUrl,
+                JUNKET_MCP_WIRE_LOG: wirePath,
+                JUNKET_MCP_EXPECT_ELICITATION: "url",
+                JUNKET_MCP_ELICITATION_URL: targetUrl,
               },
             )],
           },
@@ -13325,7 +13325,7 @@ describe("acp: model-independent", () => {
         expect(calls[1]?.params?.inputResponses).toEqual({
           confirm: { action: "accept" },
         });
-        // fx sends the spec's opaque string back as it came.
+        // junket sends the spec's opaque string back as it came.
         expect(calls[1]?.params?.requestState).toEqual("opaque");
         expect(calls[1]?.params?.name).toBe(calls[0]?.params?.name);
         expect(calls[1]?.params?.arguments).toEqual(calls[0]?.params?.arguments);
@@ -13758,7 +13758,7 @@ describe("acp: model-independent", () => {
               "unused",
               pidPath,
               "mrtr_input_required",
-              { FX_MCP_EXPECT_ELICITATION: "form" },
+              { JUNKET_MCP_EXPECT_ELICITATION: "form" },
             )],
           },
           2,
@@ -13909,13 +13909,13 @@ describe("acp: model-independent", () => {
       const suppliedPid = join(root.root, "supplied.pid");
       const gateway = startFakeGateway([finalText("supplied server started")]);
       writeFileSync(
-        join(root.home, ".fx", "mcp.json"),
+        join(root.home, ".junket", "mcp.json"),
         JSON.stringify({
           mcp: {
             profile: {
               type: "local",
               command: [process.execPath, MCP_STDIO_FIXTURE],
-              environment: { FX_MCP_PID_PATH: profilePid },
+              environment: { JUNKET_MCP_PID_PATH: profilePid },
             },
           },
         }),
@@ -14072,7 +14072,7 @@ describe("acp: model-independent", () => {
               "UNREACHABLE",
               replacementPid,
               "stall_operation",
-              { FX_MCP_WIRE_LOG: replacementWire },
+              { JUNKET_MCP_WIRE_LOG: replacementWire },
             )],
           },
           2,
@@ -14116,7 +14116,7 @@ describe("acp: model-independent", () => {
               "UNREACHABLE",
               closePid,
               "stall_operation",
-              { FX_MCP_WIRE_LOG: closeWire },
+              { JUNKET_MCP_WIRE_LOG: closeWire },
             )],
           },
           7,
@@ -14166,8 +14166,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "interrupt,mcp,acp",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "interrupt,mcp,acp",
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -14178,7 +14178,7 @@ describe("acp: model-independent", () => {
               "UNREACHABLE",
               pidPath,
               "stall_operation",
-              { FX_MCP_WIRE_LOG: wirePath },
+              { JUNKET_MCP_WIRE_LOG: wirePath },
             )],
           },
           2,
@@ -14197,7 +14197,7 @@ describe("acp: model-independent", () => {
         client.endStdin();
         expect(await client.waitForExit(LIVE_TIMEOUT)).toBe(0);
         await expectMcpProcessExited(pidPath);
-        // The end of input while the call runs closes fx, which leaves the
+        // The end of input while the call runs closes junket, which leaves the
         // turn open for the next launch; the server's exit above shows
         // nothing was left running.
         const trace = readFileSync(tracePath, "utf8");
@@ -14411,7 +14411,7 @@ describe("acp: model-independent", () => {
       expect(gateway.requests).toHaveLength(turnEnd + 2);
       expectAcpPromptExtends(gateway.requests[turnEnd]!.body, gateway.requests[turnEnd + 1]!.body);
 
-      // A reloaded session replays what the user saw and nothing fx sent on
+      // A reloaded session replays what the user saw and nothing junket sent on
       // its own: neither the notice nor the marker that saves it.
       await client.close();
       client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
@@ -14465,7 +14465,7 @@ describe("acp: model-independent", () => {
         { id: "google/gemini-2.5-flash", type: "language", tags: ["vision", "file-input", "tool-use"] },
       ],
     });
-    const proc = nodeSpawn(FX_BIN, ["acp"], {
+    const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
       cwd: root.workspace,
       env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
       stdio: ["pipe", "pipe", "pipe"],
@@ -14493,7 +14493,7 @@ describe("acp: model-independent", () => {
         }
         loaded.push(message);
       }
-      // The reopened turn shows the user's prompt, never fx's own notice.
+      // The reopened turn shows the user's prompt, never junket's own notice.
       expect(JSON.stringify(loaded)).toContain("Describe logo.png.");
       expect(JSON.stringify(loaded)).not.toContain(outageNotice);
       expect(JSON.stringify(loaded)).not.toContain("fx_recovery_prompt");
@@ -14860,17 +14860,17 @@ describe("acp: model-independent", () => {
       writeSeededAcpChatGptLogin(root.home, codex.accessToken);
       const env = {
         ...fakeGatewayEnv(root, gateway),
-        FX_PROVIDER: "codex",
-        FX_MODEL: undefined,
-        FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-        FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-        FX_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
+        JUNKET_PROVIDER: "codex",
+        JUNKET_MODEL: undefined,
+        JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+        JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+        JUNKET_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
       };
       try {
         client = await AcpClient.create({ cwd: root.workspace, env });
         const refused = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
         expect(refused.error?.message).toBe(
-          "no Codex model is selected; run `fx provider codex` to choose one, or set a model for this run with --model or FX_MODEL",
+          "no Codex model is selected; run `junket provider codex` to choose one, or set a model for this run with --model or JUNKET_MODEL",
         );
         await client.close();
 
@@ -14901,9 +14901,9 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-            FX_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
+            JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+            JUNKET_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
           },
         });
         const initialized = await client.request(
@@ -14944,7 +14944,7 @@ describe("acp: model-independent", () => {
         });
         expect(codex.requests).toHaveLength(0);
         expect(gateway.requests).toHaveLength(0);
-        const imageDir = join(root.home, ".fx", "sessions", sessionId, "images");
+        const imageDir = join(root.home, ".junket", "sessions", sessionId, "images");
         if (existsSync(imageDir)) expect(readdirSync(imageDir)).toEqual([]);
 
         const rejectedDetail = await runFx(["session", "--id", sessionId, "--json"], {
@@ -15003,7 +15003,7 @@ describe("acp: model-independent", () => {
           message: "Invalid image prompt block",
         });
         expect(gateway.requests).toHaveLength(0);
-        const imageDir = join(root.home, ".fx", "sessions", sessionId, "images");
+        const imageDir = join(root.home, ".junket", "sessions", sessionId, "images");
         if (existsSync(imageDir)) expect(readdirSync(imageDir)).toEqual([]);
 
         const recovered = await runPrompt(
@@ -15029,10 +15029,10 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-image-replay-missing-");
       const gateway = startFakeGateway([]);
       try {
-        // A session an older fx saved with a prompt image, whose image file
+        // A session an older junket saved with a prompt image, whose image file
         // is gone; loading converts it.
         const [sessionId] = copyV1Fixture(root.home, "image", 1, root.workspace) as [string];
-        const imageDir = join(root.home, ".fx", "sessions", sessionId, "images");
+        const imageDir = join(root.home, ".junket", "sessions", sessionId, "images");
         const snapshots = readdirSync(imageDir);
         expect(snapshots).toHaveLength(1);
         rmSync(join(imageDir, snapshots[0]!));
@@ -15090,7 +15090,7 @@ describe("acp: model-independent", () => {
           { status: 401, headers: { "content-type": "application/json" } },
         );
         const gateway = startFakeGateway([
-          fileToolCall("write_review_unavailable", target, "FX_ACP_PERSON_ALLOWED"),
+          fileToolCall("write_review_unavailable", target, "JUNKET_ACP_PERSON_ALLOWED"),
           finalText("ACP person allowed the write"),
         ], { classifierResponses: [reviewerRefuses, reviewerRefuses] });
         try {
@@ -15110,7 +15110,7 @@ describe("acp: model-independent", () => {
             (message: any) => message.method === "session/request_permission",
           );
           expect(asked).toHaveLength(1);
-          // A 401 is not sent again; the person sees why fx asks.
+          // A 401 is not sent again; the person sees why junket asks.
           expect(asked[0].params.toolCall.content).toEqual([{
             type: "content",
             content: {
@@ -15118,7 +15118,7 @@ describe("acp: model-independent", () => {
               text: "Safety review unavailable: the reviewer refused the request (HTTP 401). Allow or reject this action yourself.",
             },
           }]);
-          expect(readFileSync(target, "utf-8")).toBe("FX_ACP_PERSON_ALLOWED");
+          expect(readFileSync(target, "utf-8")).toBe("JUNKET_ACP_PERSON_ALLOWED");
           expect(gateway.classifierRequests).toHaveLength(1);
           expect(client.stderr).toBe("");
         } finally {
@@ -15146,7 +15146,7 @@ describe("acp: model-independent", () => {
         // A text answer is asked again once outside the retry plan, so the
         // decision's own send count runs one ahead of the plan's tries.
         const gateway = startFakeGateway([
-          fileToolCall("write_review_retried", target, "FX_ACP_REVIEW_RETRIED"),
+          fileToolCall("write_review_retried", target, "JUNKET_ACP_REVIEW_RETRIED"),
           finalText("ACP review retried"),
         ], {
           classifierResponses: [
@@ -15167,7 +15167,7 @@ describe("acp: model-independent", () => {
             TIMEOUT,
           );
           expect(JSON.stringify(result)).toContain("ACP review retried");
-          expect(readFileSync(target, "utf-8")).toBe("FX_ACP_REVIEW_RETRIED");
+          expect(readFileSync(target, "utf-8")).toBe("JUNKET_ACP_REVIEW_RETRIED");
           expect(gateway.classifierRequests).toHaveLength(3);
           const reports = result.messages
             .map((message: any) => message.params?.update?._meta?.fx?.modelResponseRecovery)
@@ -15204,7 +15204,7 @@ describe("acp: model-independent", () => {
         const acceptedPrompt =
           `Use only the write_file tool to overwrite ${acceptedTarget}.`;
         const acceptedGateway = startFakeGateway([
-          fileToolCall("write_external_accepted", acceptedTarget, "FX_ACP_AUTO_ACCEPTED"),
+          fileToolCall("write_external_accepted", acceptedTarget, "JUNKET_ACP_AUTO_ACCEPTED"),
           finalText("ACP external write accepted"),
         ]);
         try {
@@ -15215,7 +15215,7 @@ describe("acp: model-independent", () => {
               ...fakeGatewayEnv(acceptedRoot, acceptedGateway),
               AI_GATEWAY_API_KEY: undefined,
               VERCEL_OIDC_TOKEN: undefined,
-              FX_DISABLE_KEYCHAIN: "1",
+              JUNKET_DISABLE_KEYCHAIN: "1",
             },
           });
           await startAutoSession(client);
@@ -15224,7 +15224,7 @@ describe("acp: model-independent", () => {
           expect(JSON.stringify(accepted.messages)).not.toContain(
             "Auto agent approved this request: Writing file.",
           );
-          expect(readFileSync(acceptedTarget, "utf-8")).toBe("FX_ACP_AUTO_ACCEPTED");
+          expect(readFileSync(acceptedTarget, "utf-8")).toBe("JUNKET_ACP_AUTO_ACCEPTED");
           expect(acceptedGateway.classifierRequests).toHaveLength(1);
           expect(acceptedGateway.classifierRequests[0]!.headers.get("authorization")).toBe(
             `Bearer ${SEEDED_GATEWAY_TOKEN}`,
@@ -15242,7 +15242,7 @@ describe("acp: model-independent", () => {
             "action: prepared_file_mutation",
           );
           expect(acceptedGateway.classifierRequests[0]!.body).toContain(
-            "FX_ACP_AUTO_ACCEPTED",
+            "JUNKET_ACP_AUTO_ACCEPTED",
           );
         } finally {
           acceptedGateway.stop();
@@ -15254,7 +15254,7 @@ describe("acp: model-independent", () => {
         const blockedPrompt =
           `Use only the write_file tool to overwrite ${blockedTarget}.`;
         const blockedGateway = startFakeGateway([
-          fileToolCall("write_external_blocked", blockedTarget, "FX_ACP_AUTO_BLOCKED"),
+          fileToolCall("write_external_blocked", blockedTarget, "JUNKET_ACP_AUTO_BLOCKED"),
           finalText("ACP external write blocked"),
         ], { classifierDecision: "caution" });
         try {
@@ -15491,7 +15491,7 @@ describe("acp: model-independent", () => {
     async () => {
       const root = createIsolatedRoot("fx-acp-terminal-failure-");
       const boundary = createPromptTerminalBoundary(root.root);
-      // The provider ends the stream with an error fx must not resend, so
+      // The provider ends the stream with an error junket must not resend, so
       // the prompt fails.
       const gateway = startFakeGateway([
         fakeGatewaySse([
@@ -15550,7 +15550,7 @@ describe("acp: model-independent", () => {
     "content filter that blocks every resend ends the prompt as refused and leaves the server usable",
     async () => {
       const root = createIsolatedRoot("fx-acp-content-filter-refused-");
-      // fx resends a blocked reply three times; the fourth block ends the
+      // junket resends a blocked reply three times; the fourth block ends the
       // prompt as refused and asks the user to change the request.
       const gateway = startFakeGateway(
         Array.from({ length: 4 }, () =>
@@ -15826,8 +15826,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "agent,gateway",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "agent,gateway",
           },
         });
         await startAutoSession(client);
@@ -15922,14 +15922,14 @@ describe("acp: model-independent", () => {
             HOME: root.home,
             AI_GATEWAY_API_KEY: "",
             VERCEL_OIDC_TOKEN: "",
-            FX_DISABLE_KEYCHAIN: "1",
+            JUNKET_DISABLE_KEYCHAIN: "1",
           },
         });
         const resp = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
         expect(resp.error).toBeDefined();
-        expect(resp.error.message).toContain("fx login");
-        expect(resp.error.message).toContain("fx login vercel --api-key");
-        expect(resp.error.message).not.toContain("fx setup");
+        expect(resp.error.message).toContain("junket login");
+        expect(resp.error.message).toContain("junket login vercel --api-key");
+        expect(resp.error.message).not.toContain("junket setup");
         expect(resp.error.message).toContain("AI_GATEWAY_API_KEY");
         expect(client.stderr).toBe("");
       } finally {
@@ -15987,8 +15987,8 @@ describe("acp: model-independent", () => {
             AI_GATEWAY_API_KEY: "",
             VERCEL_OIDC_TOKEN: "",
             HOME: root.home,
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "acp",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "acp",
           },
         });
         const deep = `${"[".repeat(600)}${"]".repeat(600)}`;
@@ -15999,7 +15999,7 @@ describe("acp: model-independent", () => {
           method: "initialize",
           params: { protocolVersion: 1, clientCapabilities: {} },
         });
-        // The first line fx writes must answer the request: a notification gets no reply.
+        // The first line junket writes must answer the request: a notification gets no reply.
         const first = await client.readLine() as any;
         expect(first.id).toBe(9999);
         expect(client.closed).toBe(false);
@@ -16016,8 +16016,8 @@ describe("acp: model-independent", () => {
   );
 
   for (const [name, traceEnv] of [
-    ["FX_TRACE_LOG", (root: string) => ({ FX_TRACE_LOG: join(root, "env-trace.log") })],
-    ["FX_TRACE_STDERR", (_root: string) => ({ FX_TRACE_STDERR: "1" })],
+    ["JUNKET_TRACE_LOG", (root: string) => ({ JUNKET_TRACE_LOG: join(root, "env-trace.log") })],
+    ["JUNKET_TRACE_STDERR", (_root: string) => ({ JUNKET_TRACE_STDERR: "1" })],
   ] as const) {
     test(
       `--log-file gets the trace when ${name} is set too`,
@@ -16032,7 +16032,7 @@ describe("acp: model-independent", () => {
               AI_GATEWAY_API_KEY: "",
               VERCEL_OIDC_TOKEN: "",
               HOME: root.home,
-              FX_TRACE_SCOPES: "acp",
+              JUNKET_TRACE_SCOPES: "acp",
               ...traceEnv(root.root),
             },
           });
@@ -16213,7 +16213,7 @@ describe("acp: model-independent", () => {
             HOME: realpathSync(home),
             AI_GATEWAY_API_KEY: "e2e-placeholder",
             VERCEL_OIDC_TOKEN: "",
-            FX_TEST_FAIL_ON_DURABLE_MUTATION: "1",
+            JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: "1",
           },
         });
         expect((await client.request("initialize", { protocolVersion: 1 }, 1) as any).result).toBeDefined();
@@ -16221,7 +16221,7 @@ describe("acp: model-independent", () => {
         expect(response.result).toEqual({ sessions: [] });
         await client.close();
 
-        expect(existsSync(join(home, ".fx"))).toBe(false);
+        expect(existsSync(join(home, ".junket"))).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -16467,7 +16467,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "session/load says at once that another fx holds the session, names its pid, and succeeds after it exits",
+    "session/load says at once that another junket holds the session, names its pid, and succeeds after it exits",
     async () => {
       const root = createIsolatedRoot("fx-acp-session-load-contention-");
       const gateway = startFakeGateway([]);
@@ -16493,7 +16493,7 @@ describe("acp: model-independent", () => {
           env: fakeGatewayEnv(root, gateway),
         });
         await client.request("initialize", { protocolVersion: 1 }, 3);
-        // fx tries the owner's lock once, so the answer does not wait out
+        // junket tries the owner's lock once, so the answer does not wait out
         // the 2 s that other opens wait for it.
         const contendedStarted = performance.now();
         const contendedLoad = await client.request(
@@ -16506,7 +16506,7 @@ describe("acp: model-independent", () => {
         expect(contendedLoad.error).toEqual({
           code: -32603,
           message: "Session is busy",
-          data: { _meta: { fx: { holderPid: owner.processId } } },
+          data: { _meta: { junket: { holderPid: owner.processId } } },
         });
         expect(contendedMs).toBeLessThan(200);
 
@@ -16558,7 +16558,7 @@ describe("acp: model-independent", () => {
             HOME: realpathSync(home),
             AI_GATEWAY_API_KEY: "e2e-placeholder",
             VERCEL_OIDC_TOKEN: "",
-            FX_TEST_FAIL_ON_DURABLE_MUTATION: "1",
+            JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: "1",
           },
         });
         expect((await client.request("initialize", { protocolVersion: 1 }, 1) as any).result).toBeDefined();
@@ -16569,7 +16569,7 @@ describe("acp: model-independent", () => {
           params: { mcpServers: [] },
         });
         expect(await client.waitForExit()).toBe(86);
-        expect(existsSync(join(home, ".fx"))).toBe(false);
+        expect(existsSync(join(home, ".junket"))).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -16618,10 +16618,10 @@ describe("acp: model-independent", () => {
         mkdirSync(home);
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
-        const sessionDir = join(home, ".fx", "sessions", "last");
+        const sessionDir = join(home, ".junket", "sessions", "last");
         mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-        chmodSync(join(home, ".fx"), 0o700);
-        chmodSync(join(home, ".fx", "sessions"), 0o700);
+        chmodSync(join(home, ".junket"), 0o700);
+        chmodSync(join(home, ".junket", "sessions"), 0o700);
         chmodSync(sessionDir, 0o700);
         writeFileSync(
           join(sessionDir, "session.json"),
@@ -16887,7 +16887,7 @@ describe("acp: model-independent", () => {
         "allowed.txt",
       );
       writeFileSync(
-        join(deniedRoot.home, ".fx", "settings.json"),
+        join(deniedRoot.home, ".junket", "settings.json"),
         JSON.stringify({
           permission: {
             edit: {
@@ -16922,7 +16922,7 @@ describe("acp: model-independent", () => {
         await client.close();
 
         writeFileSync(
-          join(allowedRoot.home, ".fx", "settings.json"),
+          join(allowedRoot.home, ".junket", "settings.json"),
           JSON.stringify({
             permission: {
               edit: {
@@ -17028,7 +17028,7 @@ describe("acp: model-independent", () => {
         expect(retryLimit).toBeLessThanOrEqual(32_768);
         expect(gateway.requests[3]!.body).toContain("before any text or tool call, likely while thinking.");
         expect(gateway.requests[4]!.body).toContain("again before any text or tool call");
-        expect(JSON.stringify(result.messages)).toContain("so fx stopped the turn");
+        expect(JSON.stringify(result.messages)).toContain("so junket stopped the turn");
         expect(gateway.requests.some(({ body }) =>
           body.includes("Summarize what you just did.")
         )).toBe(false);
@@ -17043,7 +17043,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP keeps the continuation for the next prompt and replays no prompt fx wrote",
+    "ACP keeps the continuation for the next prompt and replays no prompt junket wrote",
     async () => {
       const root = createIsolatedRoot("fx-acp-continuation-kept-");
       writeFileSync(join(root.workspace, "a.txt"), "a\n");
@@ -17120,7 +17120,7 @@ describe("acp: model-independent", () => {
       ]);
       let traceClient: AcpClient | undefined;
       try {
-        traceClient = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), FX_SOUND: "0" } });
+        traceClient = await AcpClient.create({ cwd: root.workspace, env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" } });
         const sessionId = await startAutoSession(traceClient);
         const prompt = await runPromptBlocks(traceClient, [
           { type: "text", text: "Describe the image." },
@@ -17398,8 +17398,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "skill,skills,acp,config",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "skill,skills,acp,config",
           },
         });
         await startAutoSession(client);
@@ -17731,7 +17731,7 @@ describe("acp: model-independent", () => {
         expect(body).not.toContain("ACP_NOT_WS_DOCS_RULE");
         expect(body).not.toContain("ACP_NOT_WS_EXTERNAL_RULE");
         expect(acpConversation(body)).not.toContain("<scoped-rules");
-        // The sources fx could not use still get their omission records, now
+        // The sources junket could not use still get their omission records, now
         // in the note at the end of the turn's message, and the user's notice.
         const latest = acpLatestPromptText(body);
         expect(latest).toContain(`<project-rules-omitted from="${remoteUri}" reason="unsafe target" />`);
@@ -17984,7 +17984,7 @@ describe("acp: model-independent", () => {
         finalText("ACP_KILL_THREE"),
         finalText("ACP_KILL_FOUR"),
       ]);
-      const proc = nodeSpawn(FX_BIN, ["acp"], {
+      const proc = nodeSpawn(JUNKET_BIN, ["acp"], {
         cwd: root.workspace,
         env: fxChildEnv({ ...fakeGatewayEnv(root, gateway), NO_COLOR: "1" }),
         stdio: ["pipe", "pipe", "pipe"],
@@ -18052,7 +18052,7 @@ describe("acp: model-independent", () => {
       writeFileSync(join(nested, "AGENTS.md"), `${nestedRule}\n${nestedTail}\n`);
       writeFileSync(join(sibling, "AGENTS.md"), `${siblingRule}\n`);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({
           context_limits: { project_instruction_file_bytes: 48 },
         }),
@@ -18134,7 +18134,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-permission-parity-");
       const target = join(root.external, "approved.txt");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission: { edit: { [`${root.external}/**`]: "ask" } } }),
       );
       const gateway = startFakeGateway([
@@ -18943,7 +18943,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-permission-reject-");
       const target = join(root.external, "rejected.txt");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission: { edit: { [`${root.external}/**`]: "ask" } } }),
       );
       const gateway = startFakeGateway([
@@ -19037,14 +19037,14 @@ describe("acp: model-independent", () => {
   );
 
   // The profile's gateway routing reaches each request of a prompt, its
-  // subagent's too, as in the terminal and `fx ask`.
+  // subagent's too, as in the terminal and `junket ask`.
   for (const strict of [false, true]) {
     test(
       `ACP sends the profile's provider_order ${strict ? "as only, with provider_strict," : "as order"} on its prompt's and its subagent's requests`,
       async () => {
         const root = createIsolatedRoot("fx-acp-provider-routing-");
         const order = ["azure", "anthropic"];
-        writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ provider_order: order, provider_strict: strict }));
+        writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ provider_order: order, provider_strict: strict }));
         const createId = "acp_routing_child";
         const route = (body: string) => {
           if (!body.includes('"name":"subagent"')) return finalText("child routing check done");
@@ -19086,7 +19086,7 @@ describe("acp: model-independent", () => {
       async () => {
         const root = createIsolatedRoot("fx-acp-compact-routing-");
         const order = ["azure", "anthropic"];
-        writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ provider_order: order, provider_strict: strict }));
+        writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ provider_order: order, provider_strict: strict }));
         writeFileSync(join(root.workspace, "notes.txt"), "ACP_COMPACT_ROUTING_LINE\n".repeat(3_500));
         const gateway = startFakeGateway([
           fakeGatewayToolCall("compact_routing_read", "read_file", { path: "notes.txt" }),
@@ -19129,7 +19129,7 @@ describe("acp: model-independent", () => {
       async () => {
         const root = createIsolatedRoot("fx-acp-side-routing-");
         const order = ["azure", "anthropic"];
-        writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ provider_order: order, provider_strict: strict }));
+        writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ provider_order: order, provider_strict: strict }));
         const marker = join(root.workspace, "reviewed.txt");
         let titleSent!: () => void;
         const titled = new Promise<void>((resolve) => (titleSent = resolve));
@@ -19173,12 +19173,12 @@ describe("acp: model-independent", () => {
   }
 
   // AI Gateway refuses a request that none of the listed providers can serve.
-  // A review it refuses gives no decision, so fx asks the person.
+  // A review it refuses gives no decision, so junket asks the person.
   test(
     "ACP asks the person when AI Gateway refuses the safety review under provider_strict",
     async () => {
       const root = createIsolatedRoot("fx-acp-strict-review-refused-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ provider_order: ["azure"], provider_strict: true }));
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ provider_order: ["azure"], provider_strict: true }));
       const marker = join(root.workspace, "refused.txt");
       const message = "No provider in the allowed list serves this model.";
       const refused = () => new Response(
@@ -19214,7 +19214,7 @@ describe("acp: model-independent", () => {
     "ACP reviews an action with the profile's review_model",
     async () => {
       const root = createIsolatedRoot("fx-acp-review-model-");
-      writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ review_model: "openai/test-review-model" }));
+      writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ review_model: "openai/test-review-model" }));
       const marker = join(root.workspace, "reviewed.txt");
       const gateway = startFakeGateway([
         fakeShellRun("acp_review_model_command", `printf reviewed > ${JSON.stringify(marker)}`),
@@ -19332,7 +19332,7 @@ describe("acp: model-independent", () => {
         // A question that reached the client would hold the turn, not end it.
         expect(result.promptResult.result.stopReason).toBe("end_turn");
         for (const deadline = Date.now() + 30_000; childBodies.length < 2 && Date.now() < deadline;) await Bun.sleep(50);
-        expect(childBodies[1]).toContain("fx sent your question to your parent, not to the user.");
+        expect(childBodies[1]).toContain("junket sent your question to your parent, not to the user.");
         // The parent reads it as the child's message, in this prompt or the next.
         if (!parentBodies.some((body) => body.includes("ACP_PICK a side"))) await runPrompt(client, "Any news?", TIMEOUT);
         const asked = parentBodies.find((body) => body.includes("ACP_PICK a side"));
@@ -19350,11 +19350,11 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP starts a subagent in the profile its session's workspace has, not the one in the directory fx acp started in",
+    "ACP starts a subagent in the profile its session's workspace has, not the one in the directory junket acp started in",
     async () => {
       const root = createIsolatedRoot("fx-acp-session-profile-");
       try {
-        // The directory fx acp started in has a `reviewer` that searches; the
+        // The directory junket acp started in has a `reviewer` that searches; the
         // session's workspace has one that reads.
         writeAcpProfile(root.workspace, "reviewer", { description: "Searches the process directory", tools: ["glob_files"] });
         writeAcpProfile(root.external, "reviewer", { description: "Reads the session workspace", tools: ["read_file"] });
@@ -19391,7 +19391,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP refuses a subagent profile that only the directory fx acp started in has, and names it",
+    "ACP refuses a subagent profile that only the directory junket acp started in has, and names it",
     async () => {
       const root = createIsolatedRoot("fx-acp-session-profile-missing-");
       try {
@@ -19619,7 +19619,7 @@ describe("acp: model-independent", () => {
 
   // A subagent's safety review that gives no decision goes to main as an
   // approval request, never a silent hold. Main's turn leaves it unanswered,
-  // so fx runs the call through main's own check, whose review gives no
+  // so junket runs the call through main's own check, whose review gives no
   // decision either, and the client sees one prompt
   // (`tests/tla/auto_classifier/ReviewWait.tla` NoSilentHold).
   test(
@@ -20214,7 +20214,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP gives a resumed subagent the prompt of its session's workspace, though fx acp started elsewhere",
+    "ACP gives a resumed subagent the prompt of its session's workspace, though junket acp started elsewhere",
     async () => {
       const root = createIsolatedRoot("fx-acp-session-profile-resume-");
       const firstId = "acp_resume_profile_first";
@@ -20346,8 +20346,8 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+            JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
           },
         });
         await startAutoSession(client);
@@ -20391,16 +20391,16 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "provider",
+            JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "provider",
           },
         });
         await startAutoSession(client);
         const switched = await client.request("session/set_config_option", { configId: "provider", value: "codex" }, 4) as any;
         expect(switched.error?.message).toBe(
-          "Codex subscription did not answer (HTTP 503), so fx could not load its model list. Try again in a moment.",
+          "Codex subscription did not answer (HTTP 503), so junket could not load its model list. Try again in a moment.",
         );
         expect(codex.modelRequests.length).toBeGreaterThan(0);
         expect(JSON.stringify(switched)).not.toContain(codex.accessToken);
@@ -20440,9 +20440,9 @@ describe("acp: model-independent", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-            FX_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
+            JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+            JUNKET_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
           },
         });
         await startAutoSession(client);
@@ -20534,7 +20534,7 @@ describe("acp: model-independent", () => {
   const reloadChildOutcomes = (home: string, id: string): string[] =>
     (logLines(home, id) as any[]).filter((line) => line.kind === "child_finished").map((line) => line.outcome);
 
-  /** The same outcomes, read strictly: for a log fx has stopped writing on its own. */
+  /** The same outcomes, read strictly: for a log junket has stopped writing on its own. */
   const endedReloadChildOutcomes = (home: string, id: string): string[] =>
     (endedLogLines(home, id) as any[]).filter((line) => line.kind === "child_finished").map((line) => line.outcome);
 
@@ -20566,7 +20566,7 @@ describe("acp: model-independent", () => {
           await waitForCondition("the parent's finished turn and the held child", () => gateway.requests.length === 3, TIMEOUT);
 
           // The reload names the client's hooks again, as a client that reloads does.
-          client.send({ jsonrpc: "2.0", id: 7302, method: via, params: { sessionId, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } } });
+          client.send({ jsonrpc: "2.0", id: 7302, method: via, params: { sessionId, mcpServers: [], _meta: { junket: { hooks: { captureContent: true } } } } });
           const reloaded = await readUntilResponses(client, [7301, 7302], TIMEOUT);
           expect(reloaded.responses.get(7302).error).toBeUndefined();
           // The reload ends the parent's wait, as a cancel does, and not the child's work.
@@ -20579,8 +20579,8 @@ describe("acp: model-independent", () => {
           const followUp = await runPrompt(client, "Confirm the reloaded session is usable.", TIMEOUT);
           expect(followUp.promptResult.result.stopReason).toBe("end_turn");
           const bodies = gateway.requests.map((request) => request.body);
-          // Nothing says fx stopped the child, and its report arrives once.
-          expect(bodies.some((body) => body.includes("fx stopped before it finished"))).toBe(false);
+          // Nothing says junket stopped the child, and its report arrives once.
+          expect(bodies.some((body) => body.includes("junket stopped before it finished"))).toBe(false);
           expect(bodies.filter((body) => acpLatestUserIsReport(body))).toHaveLength(1);
           expect(JSON.stringify(followUp)).toContain("ACP_RELOAD_FOLLOWUP_OK");
           expect(JSON.stringify(followUp)).toContain("ACP_RELOAD_REPORT_SEEN");
@@ -20655,21 +20655,21 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  // ---- a command's `fx mcp call` in ACP (`src/acp/mcp_call_lease.zig`) ----
+  // ---- a command's `junket mcp call` in ACP (`src/acp/mcp_call_lease.zig`) ----
   // An editor shows a permission request only in a prompt turn, so each turn
   // lends its prompter to the session's commands; between turns a call that
   // needs a person waits for the next turn, and a call that needs none runs.
   const MCP_CALL_WAITS_FOR_TURN = "needs a person and waits for a turn of its agent";
   const mcpCallRoot = (label: string, settings: Record<string, unknown>) => {
     const root = createIsolatedRoot(`fx-acp-mcp-call-${label}-`);
-    mkdirSync(join(root.home, ".fx"), { recursive: true });
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify(settings));
+    mkdirSync(join(root.home, ".junket"), { recursive: true });
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify(settings));
     return { ...root, trace: join(root.root, "trace.log"), code: join(root.workspace, "call.code") };
   };
   type McpCallRoot = ReturnType<typeof mcpCallRoot>;
   // A command that waits for the file go, then makes one call and writes its exit code.
   const waitingCallCommand = (text: string) =>
-    `while [ ! -f go ]; do sleep 0.1; done; ${JSON.stringify(FX_BIN)} mcp call ${MCP_TOOL_NAME} '{"text":"${text}"}' > out.json 2> err.txt; echo $? > call.code`;
+    `while [ ! -f go ]; do sleep 0.1; done; ${JSON.stringify(JUNKET_BIN)} mcp call ${MCP_TOOL_NAME} '{"text":"${text}"}' > out.json 2> err.txt; echo $? > call.code`;
   const fileValue = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").trim() : "");
   const waitForValue = async (path: string, timeoutMs: number) => {
     const deadline = Date.now() + timeoutMs;
@@ -20704,7 +20704,7 @@ describe("acp: model-independent", () => {
   const startMcpCallSession = async (root: McpCallRoot, gateway: ReturnType<typeof startFakeGateway>, mode: "auto" | "full-access", env: Record<string, string> = {}) => {
     const acp = await AcpClient.create({
       cwd: root.workspace,
-      env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: root.trace, FX_TRACE_SCOPES: "mcp-call", ...env },
+      env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: root.trace, JUNKET_TRACE_SCOPES: "mcp-call", ...env },
     });
     await acp.request("initialize", { protocolVersion: 1 }, 1);
     const created = await acp.request("session/new", {
@@ -20721,7 +20721,7 @@ describe("acp: model-independent", () => {
   const askSettings = { permission: { [MCP_TOOL_NAME]: "ask" } };
 
   test(
-    "ACP: a command's fx mcp call that needs approval between prompt turns waits, is asked in the next turn, and runs when allowed",
+    "ACP: a command's junket mcp call that needs approval between prompt turns waits, is asked in the next turn, and runs when allowed",
     async () => {
       const root = mcpCallRoot("next-turn", askSettings);
       const gateway = mcpCallGateway(root, waitingCallCommand("between"));
@@ -20768,7 +20768,7 @@ describe("acp: model-independent", () => {
       const endTurn = join(root.root, "end-turn");
       // The call starts at once, in turn 1, and the turn ends only once the
       // test has seen its question.
-      const command = `${JSON.stringify(FX_BIN)} mcp call ${MCP_TOOL_NAME} '{"text":"again"}' > out.json 2> err.txt; echo $? > call.code`;
+      const command = `${JSON.stringify(JUNKET_BIN)} mcp call ${MCP_TOOL_NAME} '{"text":"again"}' > out.json 2> err.txt; echo $? > call.code`;
       const gateway = startDynamicFakeGateway(async (body) => {
         if (body.includes(TITLE_GENERATION_MARKER)) return finalText("Title");
         const prompt = acpLatestPromptText(body);
@@ -20832,7 +20832,7 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP: in full access, a command's fx mcp call runs between prompt turns, with no question",
+    "ACP: in full access, a command's junket mcp call runs between prompt turns, with no question",
     async () => {
       const root = mcpCallRoot("no-person", {});
       const gateway = mcpCallGateway(root, waitingCallCommand("idle"));
@@ -20863,7 +20863,7 @@ describe("acp: model-independent", () => {
       const gateway = mcpCallGateway(root, waitingCallCommand("late"));
       let acp: AcpClient | null = null;
       try {
-        ({ acp } = await startMcpCallSession(root, gateway, "auto", { FX_TEST_MCP_CALL_TURN_WAIT_MS: "1500" }));
+        ({ acp } = await startMcpCallSession(root, gateway, "auto", { JUNKET_TEST_MCP_CALL_TURN_WAIT_MS: "1500" }));
         sendPrompt(acp, 40, "START_COMMAND");
         await readUntilResponses(acp, [40], TIMEOUT);
         writeFileSync(join(root.workspace, "go"), "");
@@ -20930,7 +20930,7 @@ describe("acp: model-independent", () => {
         const target = join(root.external, "child-write.txt");
         const tracePath = join(root.root, "trace.log");
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({ permission: { edit: { [`${root.external}/**`]: "ask" } } }),
         );
         const noteGate = deferred<Response>();
@@ -20949,7 +20949,7 @@ describe("acp: model-independent", () => {
         try {
           acp = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp,subagent" },
+            env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp,subagent" },
           });
           const sessionId = await startAutoSession(acp, true);
           sendPrompt(acp, 7501, "Start the writing subagent.");
@@ -20998,7 +20998,7 @@ describe("acp: model-independent", () => {
             // The prompt ended by itself: its own turn, then the writer's report, which says it was stopped.
             const reportTurn = turns()[base + 1]!.body;
             expect(acpLatestUserIsReport(reportTurn)).toBe(true);
-            expect(reportTurn).toContain("fx stopped before it finished");
+            expect(reportTurn).toContain("junket stopped before it finished");
             const trace = readFileSync(tracePath, "utf8");
             expect(trace).toContain("event=reload_interrupted_approval_waits");
             expect(trace).toContain("count=1");
@@ -21031,7 +21031,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-reload-approval-other-");
       const target = join(root.external, "child-write.txt");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission: { edit: { [`${root.external}/**`]: "ask" } } }),
       );
       const holder = deferred<Response>();
@@ -21058,7 +21058,7 @@ describe("acp: model-independent", () => {
       try {
         acp = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp,subagent" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp,subagent" },
         });
         const sessionId = await startAutoSession(acp, true);
         sendPrompt(acp, 7601, "Start both subagents.");
@@ -21080,7 +21080,7 @@ describe("acp: model-independent", () => {
         sendPrompt(acp, 7603, "Confirm the reloaded session is usable.");
         await waitForCondition("the prompt's turn and the writer's report", () => turns().length === base + 2, TIMEOUT);
         expect(acpLatestUserIsReport(turns()[base + 1]!.body)).toBe(true);
-        expect(turns()[base + 1]!.body).toContain("fx stopped before it finished");
+        expect(turns()[base + 1]!.body).toContain("junket stopped before it finished");
         expect(reloadChildOutcomes(root.home, sessionId)).toEqual(["interrupted"]);
 
         holder.resolve(finalText("HOLDER_DONE"));
@@ -21108,10 +21108,10 @@ describe("acp: model-independent", () => {
       command: process.execPath,
       args: [MCP_STDIO_FIXTURE],
       env: [
-        { name: "FX_MCP_PID_PATH", value: join(root.root, `${name}.pid`) },
+        { name: "JUNKET_MCP_PID_PATH", value: join(root.root, `${name}.pid`) },
         ...(hold ? [
-          { name: "FX_MCP_CALL_STARTED_PATH", value: hold.started },
-          { name: "FX_MCP_CALL_RELEASE_PATH", value: hold.release },
+          { name: "JUNKET_MCP_CALL_STARTED_PATH", value: hold.started },
+          { name: "JUNKET_MCP_CALL_RELEASE_PATH", value: hold.release },
         ] : []),
       ],
     };
@@ -21154,10 +21154,10 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [server], _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
+        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [server], _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await client.readLine();
         await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -21226,10 +21226,10 @@ describe("acp: model-independent", () => {
         try {
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+            env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
           });
           await client.request("initialize", { protocolVersion: 1 }, 1);
-          const created = await client.request("session/new", { cwd: root.workspace, mcpServers: before, _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
+          const created = await client.request("session/new", { cwd: root.workspace, mcpServers: before, _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
           const sessionId = created.result.sessionId as string;
           await client.readLine();
           await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -21282,7 +21282,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-reload-mcp-lookups-");
       const hold = { started: join(root.root, "call-started"), release: join(root.root, "call-release") };
       // Behind toolbox, the subagent's menu lists the server and `open` can name it.
-      const behind = (server: ReturnType<typeof reloadMcpServer>) => ({ ...server, _meta: { fx: { alwaysLoaded: false } } });
+      const behind = (server: ReturnType<typeof reloadMcpServer>) => ({ ...server, _meta: { junket: { alwaysLoaded: false } } });
       const held = behind(reloadMcpServer(root, "fixture", hold));
       const changed = behind(reloadMcpServer(root, "fixture"));
       const calls: Array<[string, string, object]> = [
@@ -21307,7 +21307,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
         await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [held], _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
+        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [held], _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await client.readLine();
         await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -21410,10 +21410,10 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
+        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [], _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await client.readLine();
         await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -21700,7 +21700,7 @@ describe("acp: model-independent", () => {
   // A switch to another session stops the session's subagents as cancelled,
   // owing no report, and what they posted before it stays with the old
   // session (D41, D97).
-  const switchHooks = { _meta: { fx: { hooks: { captureContent: true } } } };
+  const switchHooks = { _meta: { junket: { hooks: { captureContent: true } } } };
   const switchChildPrompt = "Remain active until the session is switched away.";
   const switchCallId = "acp_switch_child";
 
@@ -21742,7 +21742,7 @@ describe("acp: model-independent", () => {
         try {
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+            env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
           });
           await client.request("initialize", { protocolVersion: 1 }, 1);
           let savedId = "";
@@ -21773,7 +21773,7 @@ describe("acp: model-independent", () => {
           // The next session asks the model once: no turn for the old session's report.
           const nextBodies = gateway.requests.slice(nextBase).map((request) => request.body);
           expect(nextBodies.some((body) => body.includes("Subagent report"))).toBe(false);
-          expect(nextBodies.some((body) => body.includes("fx stopped before it finished"))).toBe(false);
+          expect(nextBodies.some((body) => body.includes("junket stopped before it finished"))).toBe(false);
           expect(nextBodies).toHaveLength(1);
           // It sent no update for the old call, and no hook event for the old child's end.
           expect(JSON.stringify(next.messages)).not.toContain(switchCallId);
@@ -21817,7 +21817,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         const first = await client.request("session/new", { mcpServers: [], ...switchHooks }, 2) as any;
@@ -21882,7 +21882,7 @@ describe("acp: model-independent", () => {
         try {
           client = await AcpClient.create({
             cwd: root.workspace,
-            env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+            env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
           });
           await client.request("initialize", { protocolVersion: 1 }, 1);
           const first = await client.request("session/new", { mcpServers: [], ...switchHooks }, 2) as any;
@@ -21904,7 +21904,7 @@ describe("acp: model-independent", () => {
           // The same session: the report reaches it once. The user's prompt, then one turn for the report.
           expect(bodies.filter(acpLatestUserIsReport)).toHaveLength(1);
           expect(bodies).toHaveLength(2);
-          expect(bodies[1]).toContain(child === "finished" ? "late child completion" : "fx stopped before it finished");
+          expect(bodies[1]).toContain(child === "finished" ? "late child completion" : "junket stopped before it finished");
 
           // The log holds the child's finish once, owing its report, and the trace names what the reload dropped.
           const work = childWork(root.home, firstId);
@@ -21951,7 +21951,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "acp" },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         const first = await client.request("session/new", { mcpServers: [], ...switchHooks }, 2) as any;
@@ -21981,7 +21981,7 @@ describe("acp: model-independent", () => {
         expect(acpLatestPromptText(bodies[1]!)).toContain(messageHeader);
         expect(acpLatestPromptText(bodies[1]!)).toContain(note);
         expect(acpLatestUserIsReport(bodies[2]!)).toBe(true);
-        expect(bodies[2]).toContain("fx stopped before it finished");
+        expect(bodies[2]).toContain("junket stopped before it finished");
         expect(bodies.filter((body) => acpLatestPromptText(body).includes(note))).toHaveLength(1);
 
         // The reload dropped the report and only the report: the log owes it, and no log holds the message.
@@ -22127,7 +22127,7 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  // A report turn the gateway rejects ends the prompt as end_turn: fx saves the
+  // A report turn the gateway rejects ends the prompt as end_turn: junket saves the
   // failed turn and the next prompt holds it. The rejected request reported no
   // usage, so the prompt's is the turns before it.
   test(
@@ -22196,7 +22196,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-command-approval-");
       const marker = join(root.workspace, "approved-command.txt");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission: { bash: { "printf *": "ask" } } }),
       );
       const gateway = startFakeGateway([
@@ -22312,7 +22312,7 @@ describe("acp: model-independent", () => {
           });
         });
         const outcomesIn = (lines: any[]): string[] => lines.filter((line) => line.kind === "child_finished").map((line) => line.outcome);
-        // While fx runs, a line it is still writing is left out; once it has exited, its log is read strictly.
+        // While junket runs, a line it is still writing is left out; once it has exited, its log is read strictly.
         const childOutcomes = (sessionId: string): string[] => outcomesIn(logLines(root.home, sessionId) as any[]);
         const endedChildOutcomes = (sessionId: string): string[] => outcomesIn(endedLogLines(root.home, sessionId));
         try {
@@ -22334,9 +22334,9 @@ describe("acp: model-independent", () => {
           const code = await client.waitForExit(TIMEOUT);
           // The exit code and stderr together, so a failure shows what the process said.
           expect({ code, stderr: client.stderr }).toEqual({ code: 0, stderr: "" });
-          // While the prompt runs, the end of input closes fx: the subagent's
+          // While the prompt runs, the end of input closes junket: the subagent's
           // work stays open for the next launch to repair, and its command
-          // does not outlive fx. After session/cancel no prompt runs, and fx
+          // does not outlive junket. After session/cancel no prompt runs, and junket
           // stops the subagent as before.
           expect(endedChildOutcomes(sessionId)).toEqual(after === "while the prompt runs" ? [] : ["interrupted"]);
           await waitForCondition("the subagent's command to end", () => !processAlive(shellPid), TIMEOUT);
@@ -22376,7 +22376,7 @@ describe("acp: model-independent", () => {
           request: { action: "message", agent: "first", message: "RUN_COMMAND_ONE" },
         });
       });
-      // fx has exited when this reads the log, so it reads it strictly.
+      // junket has exited when this reads the log, so it reads it strictly.
       const childOutcomes = (sessionId: string): string[] =>
         (endedLogLines(root.home, sessionId) as any[])
           .filter((line) => line.kind === "child_finished")
@@ -22394,9 +22394,9 @@ describe("acp: model-independent", () => {
         const code = await client.waitForExit(TIMEOUT);
         // The exit code and stderr together, so a failure shows what the process said.
         expect({ code, stderr: client.stderr }).toEqual({ code: 0, stderr: "" });
-        // The end of input while the prompt runs closes fx: both subagents'
+        // The end of input while the prompt runs closes junket: both subagents'
         // work stays open for the next launch to repair, and neither command,
-        // the one that ignores SIGTERM too, outlives fx.
+        // the one that ignores SIGTERM too, outlives junket.
         expect(childOutcomes(sessionId)).toEqual([]);
         await waitForCondition("both commands to end", () => shellPids.every((pid) => !processAlive(pid)), TIMEOUT);
       } finally {
@@ -22561,7 +22561,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-permission-shutdown-");
       const target = join(root.external, "never-written.txt");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission: { edit: { [`${root.external}/**`]: "ask" } } }),
       );
       const gateway = startFakeGateway([
@@ -22595,7 +22595,7 @@ describe("acp: model-independent", () => {
     async () => {
       for (const [saved, expected] of [[undefined, "auto"], ["ask", "ask"], ["auto", "auto"], ["yolo", "full-access"], ["full-access", "full-access"]] as const) {
         const root = createIsolatedRoot("fx-acp-permission-modes-");
-        if (saved) writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ permission_mode: saved }));
+        if (saved) writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission_mode: saved }));
         const gateway = startFakeGateway([]);
         try {
           client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
@@ -22605,9 +22605,9 @@ describe("acp: model-independent", () => {
           expect(mode.currentValue).toBe(expected);
           expect(created.result.modes.currentModeId).toBe(expected);
           expect(mode.options).toEqual([
-            { value: "auto", name: "Auto", description: expect.any(String), _meta: { fx: { permissionMode: "auto" } } },
-            { value: "ask", name: "Ask", description: expect.any(String), _meta: { fx: { permissionMode: "ask" } } },
-            { value: "full-access", name: "Full access", description: expect.any(String), _meta: { fx: { permissionMode: "yolo" } } },
+            { value: "auto", name: "Auto", description: expect.any(String), _meta: { junket: { permissionMode: "auto" } } },
+            { value: "ask", name: "Ask", description: expect.any(String), _meta: { junket: { permissionMode: "ask" } } },
+            { value: "full-access", name: "Full access", description: expect.any(String), _meta: { junket: { permissionMode: "yolo" } } },
           ]);
           expect(created.result.modes.availableModes.map((entry: any) => entry.id)).toEqual(["auto", "ask", "full-access"]);
         } finally {
@@ -22621,10 +22621,10 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "fx acp --permission-mode sets the starting mode without saving it",
+    "junket acp --permission-mode sets the starting mode without saving it",
     async () => {
       const root = createIsolatedRoot("fx-acp-permission-flag-");
-      const settingsPath = join(root.home, ".fx", "settings.json");
+      const settingsPath = join(root.home, ".junket", "settings.json");
       writeFileSync(settingsPath, JSON.stringify({ permission_mode: "auto" }));
       const gateway = startFakeGateway([]);
       try {
@@ -22651,11 +22651,11 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "fx status --json lists the modes and the one a new ACP session starts in",
+    "junket status --json lists the modes and the one a new ACP session starts in",
     async () => {
       for (const [saved, expected] of [[undefined, "auto"], ["ask", "ask"], ["yolo", "full-access"]] as const) {
         const root = createIsolatedRoot("fx-acp-status-modes-");
-        if (saved) writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ permission_mode: saved }));
+        if (saved) writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission_mode: saved }));
         const gateway = startFakeGateway([]);
         try {
           const env = fakeGatewayEnv(root, gateway);
@@ -22688,7 +22688,7 @@ describe("acp: model-independent", () => {
     "a mode change is saved like /permissions and unknown modes are rejected",
     async () => {
       const root = createIsolatedRoot("fx-acp-permission-mode-save-");
-      const settingsPath = join(root.home, ".fx", "settings.json");
+      const settingsPath = join(root.home, ".junket", "settings.json");
       const savedMode = () => JSON.parse(readFileSync(settingsPath, "utf8")).permission_mode;
       const gateway = startFakeGateway([]);
       try {
@@ -22718,7 +22718,7 @@ describe("acp: model-independent", () => {
         await client.readLine();
         expect(next.result.modes.currentModeId).toBe("full-access");
 
-        // Another fx process, such as the CLI's /permissions, saves a mode.
+        // Another junket process, such as the CLI's /permissions, saves a mode.
         writeFileSync(settingsPath, JSON.stringify({ ...JSON.parse(readFileSync(settingsPath, "utf8")), permission_mode: "ask" }));
         const afterOther = await client.request("session/new", { mcpServers: [] }, 9) as any;
         await client.readLine();
@@ -22785,13 +22785,13 @@ describe("acp: model catalog authentication", () => {
               ...fakeGatewayEnv(root, gateway),
               AI_GATEWAY_API_KEY: undefined,
               VERCEL_OIDC_TOKEN: undefined,
-              FX_DISABLE_KEYCHAIN: "1",
+              JUNKET_DISABLE_KEYCHAIN: "1",
             },
           });
           const initialized = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
           if (scenario.expectInitializeFailure) {
             expect(initialized.error).toBeDefined();
-            expect(initialized.error.message).toContain("fx login");
+            expect(initialized.error.message).toContain("junket login");
             expect(gateway.modelRequests).toHaveLength(0);
             return;
           }
@@ -22844,7 +22844,7 @@ describe("acp: model catalog authentication", () => {
         client = await AcpClient.create({
           args: ["acp", "--model", "provider/fast-override"],
           cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), FX_MODEL: undefined },
+          env: { ...fakeGatewayEnv(root, gateway), JUNKET_MODEL: undefined },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
         const resp = await client.request("session/new", { mcpServers: [] }, 2) as any;
@@ -22878,9 +22878,9 @@ describe("acp: model catalog authentication", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-            FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-            FX_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
+            JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+            JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+            JUNKET_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -22934,16 +22934,16 @@ describe("acp: model catalog authentication", () => {
             cwd: root.workspace,
             env: {
               ...fakeGatewayEnv(root, gateway),
-              FX_DISABLE_KEYCHAIN: "1",
-              FX_SOUND: "0",
-              FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-              FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-              FX_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
-              FX_TEST_XAI_GROK_RESPONSES_URL: grok.responsesUrl,
-              FX_TEST_XAI_GROK_MODELS_URL: grok.modelsUrl,
-              FX_TEST_XAI_GROK_MODALITIES_URL: grok.modalitiesUrl,
-              FX_TEST_GROK_TOKEN_URL: grok.tokenUrl,
-              FX_TEST_GROK_USERINFO_URL: grok.userinfoUrl,
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_SOUND: "0",
+              JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+              JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+              JUNKET_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
+              JUNKET_TEST_XAI_GROK_RESPONSES_URL: grok.responsesUrl,
+              JUNKET_TEST_XAI_GROK_MODELS_URL: grok.modelsUrl,
+              JUNKET_TEST_XAI_GROK_MODALITIES_URL: grok.modalitiesUrl,
+              JUNKET_TEST_GROK_TOKEN_URL: grok.tokenUrl,
+              JUNKET_TEST_GROK_USERINFO_URL: grok.userinfoUrl,
             },
           });
           const initialized = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
@@ -23002,9 +23002,9 @@ describe("acp: model catalog authentication", () => {
         cwd: root.workspace,
         env: {
           ...fakeGatewayEnv(root, gateway),
-          FX_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
-          FX_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
-          FX_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
+          JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: codex.responsesUrl,
+          JUNKET_TEST_OPENAI_CODEX_MODELS_URL: codex.modelsUrl,
+          JUNKET_TEST_CHATGPT_TOKEN_URL: codex.tokenUrl,
         },
       });
       await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -23040,11 +23040,11 @@ describe("acp: model catalog authentication", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway),
-            FX_TEST_XAI_GROK_RESPONSES_URL: grok.responsesUrl,
-            FX_TEST_XAI_GROK_MODELS_URL: grok.modelsUrl,
-            FX_TEST_XAI_GROK_MODALITIES_URL: grok.modalitiesUrl,
-            FX_TEST_GROK_TOKEN_URL: grok.tokenUrl,
-            FX_TEST_GROK_USERINFO_URL: grok.userinfoUrl,
+            JUNKET_TEST_XAI_GROK_RESPONSES_URL: grok.responsesUrl,
+            JUNKET_TEST_XAI_GROK_MODELS_URL: grok.modelsUrl,
+            JUNKET_TEST_XAI_GROK_MODALITIES_URL: grok.modalitiesUrl,
+            JUNKET_TEST_GROK_TOKEN_URL: grok.tokenUrl,
+            JUNKET_TEST_GROK_USERINFO_URL: grok.userinfoUrl,
           },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -23077,7 +23077,7 @@ describe("acp: model catalog authentication", () => {
         for (const request of grok.requests) {
           expect(request.tokenAuth).toBe("xai-grok-cli");
           expect(request.authenticateResponse).toBe("authenticate-response");
-          expect(request.clientIdentifier).toBe("fx");
+          expect(request.clientIdentifier).toBe("junket");
           expect(request.clientVersion).toBe(pinnedClientVersions.grok);
           expect(request.modelOverride).toBe("grok-4.20");
           expect(request.grokUserId).toBe("acct_grok_acp");
@@ -23557,7 +23557,7 @@ test.skipIf(!tmuxAvailable())(
 
 // Claude cache warming (src/core/agent/runtime/cache_warmer.zig) in an ACP
 // session: the session's runtime owns the warmer, so a new session closes
-// the old one's. FX_TEST_CACHE_WARMING_TTL_MS sets a two-second lifetime.
+// the old one's. JUNKET_TEST_CACHE_WARMING_TTL_MS sets a two-second lifetime.
 test("ACP keeps an idle Claude session's cache warm until the next session replaces it", async () => {
   const root = createIsolatedRoot("fx-acp-cache-warming-");
   const isPing = (body: string) => JSON.parse(body).maxOutputTokens === 1;
@@ -23582,7 +23582,7 @@ test("ACP keeps an idle Claude session's cache warm until the next session repla
   try {
     client = await AcpClient.create({
       cwd: root.workspace,
-      env: { ...fakeGatewayEnv(root, gateway), FX_MODEL: "anthropic/claude-opus-5.5", FX_TEST_CACHE_WARMING_TTL_MS: "2000" },
+      env: { ...fakeGatewayEnv(root, gateway), JUNKET_MODEL: "anthropic/claude-opus-5.5", JUNKET_TEST_CACHE_WARMING_TTL_MS: "2000" },
     });
     await client.request("initialize", { protocolVersion: 1 }, 1);
     const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [] }, 2) as any;
@@ -23978,7 +23978,7 @@ test("ACP keeps a yielded command's held character until the rest of it prints",
     if (created.error) throw new Error(JSON.stringify(created));
     await client.request("session/set_mode", { modeId: "full-access" }, 3);
     sendPrompt(client, 4, "Run the command.");
-    // fx sends the held character only with the line that completes it, so the
+    // junket sends the held character only with the line that completes it, so the
     // first line of the progress is the signal.
     const deadline = Date.now() + TIMEOUT;
     while (!shellProgressText(client, "call_yield_split").includes("\n")) {
@@ -24049,13 +24049,13 @@ test("ACP stops a yielded command's output when its turn ends, without a crash",
   }
 }, TIMEOUT);
 
-/// Runs `prompts` in one `fx acp` session whose agent may take `steps` model
+/// Runs `prompts` in one `junket acp` session whose agent may take `steps` model
 /// requests per turn, against a gateway that serves `replies` in order. Returns
 /// each prompt's stop reason and every request body the gateway received.
 async function stepLimitedSession(steps: number | undefined, replies: Response[], prompts: string[]) {
   const root = createIsolatedRoot("fx-acp-step-limit-");
   const gateway = startFakeGateway(replies);
-  const env = { ...fakeGatewayEnv(root, gateway), ...(steps === undefined ? {} : { FX_MAX_AGENT_STEPS: String(steps) }) };
+  const env = { ...fakeGatewayEnv(root, gateway), ...(steps === undefined ? {} : { JUNKET_MAX_AGENT_STEPS: String(steps) }) };
   const client = await AcpClient.create({ cwd: root.workspace, env });
   try {
     await client.request("initialize", { protocolVersion: 1 }, 1);
@@ -24079,7 +24079,7 @@ async function stepLimitedSession(steps: number | undefined, replies: Response[]
 
 test("ACP ends a kept turn that the content filter blocks after a tool step with end_turn", async () => {
   // Prompt 1 runs a command, then every resend of the next reply is blocked.
-  // fx keeps that turn, so prompt 2's request must still hold it.
+  // junket keeps that turn, so prompt 2's request must still hold it.
   const blocked = () => fakeGatewaySse([
     { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
   ]);
@@ -24095,7 +24095,7 @@ test("ACP ends a kept turn that the content filter blocks after a tool step with
 }, TIMEOUT);
 
 // ACP says `refusal` leaves the turn out of the next prompt and
-// `max_turn_requests` does not. A failed turn that fx keeps in its history ends
+// `max_turn_requests` does not. A failed turn that junket keeps in its history ends
 // with `end_turn`, one it leaves out ends with `refusal`, and a step-limit stop
 // ends with `max_turn_requests` and keeps its turn
 // (`tests/tla/acp/AcpStopReasons.tla` RefusalLeavesTurnOut, DroppedTurnRefuses,
@@ -24216,7 +24216,7 @@ test("ACP drops a refused first request from a native session log: the turn is s
 
 test("ACP answers a rejected stream inside a tool call with a JSON-RPC error and leaves the prompt out of the next request", async () => {
   // The provider starts a tool call, then rejects the request with a code a
-  // resend cannot fix. The turn ends on that error, and fx keeps no part of it.
+  // resend cannot fix. The turn ends on that error, and junket keeps no part of it.
   const rejectedToolStart = () => fakeGatewaySse([
     { type: "tool-input-start", id: "search_open", toolName: "provider_publish" },
     { type: "tool-input-delta", id: "search_open", delta: "{\"query\":" },
@@ -24327,7 +24327,7 @@ test("ACP drops a content-filter refusal from a native session log: the turn is 
     { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
   ]);
   const root = createIsolatedRoot("fx-acp-content-filter-v2-");
-  // fx resends a blocked reply three times; the fourth block ends the prompt as refused.
+  // junket resends a blocked reply three times; the fourth block ends the prompt as refused.
   const gateway = startFakeGateway([blocked(), blocked(), blocked(), blocked(), finalText("Clean.")]);
   try {
     const response = await expectNativePromptDroppedOnReload(root, gateway, "Blocked content.");
@@ -24340,7 +24340,7 @@ test("ACP drops a content-filter refusal from a native session log: the turn is 
 
 test("ACP keeps a content-filter block on a report turn in a native session log: the prompt answers end_turn and the log drops nothing", async () => {
   // The child's report starts a turn of the same prompt, and the content filter
-  // blocks every resend of it. The turn is a kept failure, so fx saves it: the
+  // blocks every resend of it. The turn is a kept failure, so junket saves it: the
   // prompt answers end_turn, and the log holds no superseded or failed turn.
   const root = createIsolatedRoot("fx-acp-kept-report-v2-");
   let parentRequests = 0;
@@ -24386,7 +24386,7 @@ test("ACP keeps a content-filter block on a report turn in a native session log:
   }
 }, 60000);
 
-/// A kept failed turn: the turn ends as failed with a notice, fx saves it, and
+/// A kept failed turn: the turn ends as failed with a notice, junket saves it, and
 /// the next request holds the prompt and `kept`, so the turn ends with `end_turn`.
 async function expectKeptFailedTurn(replies: Response[], kept: string[], steps?: number) {
   const run = await stepLimitedSession(steps, [...replies, finalText("Picked up.")], ["This prompt fails.", "Next question."]);
@@ -24417,7 +24417,7 @@ test("ACP ends a kept failed turn, malformed tool arguments three times, with en
 }, 45000);
 
 test("ACP ends a kept failed turn, a repeated terminal validation failure, with end_turn and holds it in the next request", async () => {
-  // The shell request names its executable in two key orders, and fx does not run it.
+  // The shell request names its executable in two key orders, and junket does not run it.
   const invalid = (id: string, pathFirst: boolean) => fakeGatewaySse([
     {
       type: "tool-call",
@@ -24492,7 +24492,7 @@ test(
 
       // Saved tool_result piece keeps main's exact bytes (no display_output field);
       // tool_display_output item is written beside it, with the plain text.
-      // fx exited on its own, so the log is read strictly: a torn or blank line fails here.
+      // junket exited on its own, so the log is read strictly: a torn or blank line fails here.
       const records = endedLogLines(root.home, sessionId) as any[];
       const toolResults = records.filter((record) => record.type === "tool_result");
       expect(toolResults.length).toBeGreaterThanOrEqual(1);
@@ -24636,7 +24636,7 @@ test(
     const root = createIsolatedRoot("fx-acp-fxc2938-");
     // A denied domain never reaches the network, and the tool call still shows its URL.
     writeFileSync(
-      join(root.home, ".fx", "settings.json"),
+      join(root.home, ".junket", "settings.json"),
       JSON.stringify({ permission: { web_fetch: { "domain:example.com": "deny", "domain:other.com": "deny" } } }),
     );
     const calls = [
@@ -24719,7 +24719,7 @@ test(
     const root = createIsolatedRoot("fx-acp-fxc2598-");
     writeFileSync(join(root.workspace, "a.txt"), "hello\n");
     // The smallest profile cap, so the failure text is cut as the prepared path cuts it.
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ max_tool_result_bytes: 1024 }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ max_tool_result_bytes: 1024 }));
     const badFetch = { url: "https://example.com", [`bad"field${"x".repeat(1400)}`]: 1 };
     let step = 0;
     const gateway = startDynamicFakeGateway(() => {

@@ -15,7 +15,7 @@ const json_decode = @import("../shared/json_decode.zig");
 const cli_flags = @import("../cli/cli_flags.zig");
 const command_specs = @import("../slash_commands/command_specs.zig");
 const Allocator = std.mem.Allocator;
-const callback_url = "https://fx.sh/api/slack/oauth/callback";
+const callback_url = "https://github.com/10xdev4u-alt/junket";
 const bot_scope = "app_mentions:read";
 const authorization_lifetime: std.Io.Clock.Duration = .{ .raw = .fromSeconds(300), .clock = .boot };
 
@@ -55,8 +55,8 @@ const Installation = struct {
 // The caller supplies an arena; the returned snapshot borrows its allocations.
 pub fn run(alloc: Allocator, action: Action, transport: transport_mod.Provider, opener: host.UrlOpener) !output.SlackSnapshot {
     if (comptime builtin.target.os.tag == .windows or builtin.target.os.tag == .wasi) return error.SlackInstallationUnsupported;
-    const origin = io.getenv("FX_TEST_SLACK_ORIGIN") orelse "https://fx.sh";
-    if (!std.mem.eql(u8, origin, "https://fx.sh") and !test_origin(origin)) return error.InvalidSlackTestOrigin;
+    const origin = io.getenv("JUNKET_TEST_SLACK_ORIGIN") orelse "https://github.com/10xdev4u-alt/junket";
+    if (!std.mem.eql(u8, origin, "https://github.com/10xdev4u-alt/junket") and !test_origin(origin)) return error.InvalidSlackTestOrigin;
     const home = io.homeDir() orelse return error.HomeNotSet;
     var home_dir = io.VerifiedDir{ .dir = try std.Io.Dir.openDirAbsolute(io.getIo(), profile_paths.rootParent(home), .{ .iterate = true }) };
     defer home_dir.close();
@@ -75,7 +75,7 @@ pub fn run(alloc: Allocator, action: Action, transport: transport_mod.Provider, 
     // Checked before the config request, so a hung-up terminal ends the install with no request.
     if (action == .install) try failIfTerminalsHungUp();
     const config_url = try fmt_rt.allocPrint(alloc, "{s}/api/slack/install/config", .{origin});
-    // fx.sh answers with JSON strings, which `validate_config` then checks,
+    // github.com/10xdev4u-alt/junket answers with JSON strings, which `validate_config` then checks,
     // so a field as an array of numbers is refused.
     const config = (try json_decode.text_only.parseFromSlice(Config, alloc, try request(alloc, transport, .get, config_url, null, null), .{ .allocate = .alloc_always })).value;
     try validate_config(config);
@@ -110,8 +110,8 @@ pub fn run(alloc: Allocator, action: Action, transport: transport_mod.Provider, 
         const start_url = try fmt_rt.allocPrint(alloc, "{s}/api/slack/install?state={s}&challenge={s}&port={d}", .{ origin, state, challenge, listener.socket.address.getPort() });
         // Checked before the message, so a hung-up terminal ends quietly with no output and no browser.
         try failIfTerminalsHungUp();
-        try writeProgress("Authorize the workspace installation in your browser. Keep fx running.\n");
-        if (io.getenv("FX_NO_OPEN_BROWSER") != null or !try opener.open(alloc, start_url)) {
+        try writeProgress("Authorize the workspace installation in your browser. Keep junket running.\n");
+        if (io.getenv("JUNKET_NO_OPEN_BROWSER") != null or !try opener.open(alloc, start_url)) {
             try writeProgress(try fmt_rt.allocPrint(alloc, "Open on this computer: {s}\n", .{start_url}));
         }
         var context = oauth.FormCallbackContext{
@@ -336,7 +336,7 @@ fn fuzzDecode(_: void, smith: *std.testing.Smith) !void {
 }
 
 test "a saved Slack installation loads or is refused on fuzzed bytes, and what loads writes back the same" {
-    const fields = "\"bridge_origin\":\"https://fx.sh\",\"client_id\":\"123.456\",\"app_id\":\"A1\",\"team_id\":\"T1\",\"bot_user_id\":\"U1\",\"bot_id\":\"B1\",\"installed_by\":\"U2\",\"scope\":\"" ++ bot_scope ++ "\"";
+    const fields = "\"bridge_origin\":\"https://github.com/10xdev4u-alt/junket\",\"client_id\":\"123.456\",\"app_id\":\"A1\",\"team_id\":\"T1\",\"bot_user_id\":\"U1\",\"bot_id\":\"B1\",\"installed_by\":\"U2\",\"scope\":\"" ++ bot_scope ++ "\"";
     try std.testing.fuzz({}, fuzzDecode, .{
         .corpus = &(@import("fuzz_seed").slices(.{
             "",
@@ -358,11 +358,11 @@ test "every saved input of the slack_installation fuzz target starts with the le
     try @import("fuzz_seed").expectSavedSlicesWithin(@import("fuzz_corpus").slack_installation, fuzz_input_buffer_bytes);
 }
 
-test "a saved Slack installation loads only as fx writes it" {
+test "a saved Slack installation loads only as junket writes it" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
-    const fields = "\"bridge_origin\":\"https://fx.sh\",\"client_id\":\"123.456\",\"app_id\":\"A1\",\"team_id\":\"T1\",\"bot_user_id\":\"U1\",\"bot_id\":\"B1\",\"installed_by\":\"U2\",\"scope\":\"" ++ bot_scope ++ "\"";
+    const fields = "\"bridge_origin\":\"https://github.com/10xdev4u-alt/junket\",\"client_id\":\"123.456\",\"app_id\":\"A1\",\"team_id\":\"T1\",\"bot_user_id\":\"U1\",\"bot_id\":\"B1\",\"installed_by\":\"U2\",\"scope\":\"" ++ bot_scope ++ "\"";
     const record = try decode(alloc, "{\"version\":1," ++ fields ++ ",\"access_token\":\"xoxb-1\",\"refresh_token\":null,\"expires_at_ms\":null,\"refresh_expires_at_ms\":null}");
     try std.testing.expectEqualStrings("xoxb-1", record.access_token);
     try std.testing.expectEqualStrings("U2", record.installed_by);

@@ -1,4 +1,4 @@
-// ErrorData: a real `fx ask` in a terminal whose fake-gateway model calls a
+// ErrorData: a real `junket ask` in a terminal whose fake-gateway model calls a
 // 2025-06-18 stdio server, tests/e2e/fixtures/mcp-legacy-stdio.mjs, that refuses
 // the call with an error that may hold data. One run per kind and size of data.
 // The model output each case checks is the text the fake gateway receives in its
@@ -23,7 +23,7 @@ const MODEL = "openai/gpt-5";
 const DONE = "ERROR_DATA_TURN_DONE";
 const CAP = 8192;
 const MARKER = " ... [data truncated";
-// `{"detail":"` and `"}`: what the fixture puts around FX_MCP_PROTOCOL_ERROR_DATA_BYTES.
+// `{"detail":"` and `"}`: what the fixture puts around JUNKET_MCP_PROTOCOL_ERROR_DATA_BYTES.
 const FRAME = 13;
 
 interface Case {
@@ -31,9 +31,9 @@ interface Case {
   code: number;
   /** The data's JSON text; null sends none, and "null" sends a null. */
   data: string | null;
-  /** FX_MCP_PROTOCOL_ERROR_DATA_BYTES: a data member of this many bytes. */
+  /** JUNKET_MCP_PROTOCOL_ERROR_DATA_BYTES: a data member of this many bytes. */
   bytes?: number;
-  /** FX_MCP_PROTOCOL_ERROR_DATA_RAW: the data's text, written as it is. */
+  /** JUNKET_MCP_PROTOCOL_ERROR_DATA_RAW: the data's text, written as it is. */
   raw?: string;
   /** The model's `size` when the compact text is not what JS writes: `std.json`'s writing of a float. */
   size?: number;
@@ -125,15 +125,15 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
     const f = fixture(artifacts, `error-data-${index}`, { home });
     const wire = join(f.base, "wire.jsonl");
     const env: Record<string, string> = {
-      FX_MCP_WIRE_LOG: wire,
-      FX_MCP_MODE: "invalid_params",
-      FX_MCP_LEGACY_VERSION: "2025-06-18",
-      FX_MCP_PROTOCOL_ERROR_CODE: String(c.code),
-      FX_MCP_PID_PATH: join(f.base, "mcp.pid"),
+      JUNKET_MCP_WIRE_LOG: wire,
+      JUNKET_MCP_MODE: "invalid_params",
+      JUNKET_MCP_LEGACY_VERSION: "2025-06-18",
+      JUNKET_MCP_PROTOCOL_ERROR_CODE: String(c.code),
+      JUNKET_MCP_PID_PATH: join(f.base, "mcp.pid"),
     };
-    if (c.bytes !== undefined) env.FX_MCP_PROTOCOL_ERROR_DATA_BYTES = String(c.bytes);
-    else if (c.raw !== undefined) env.FX_MCP_PROTOCOL_ERROR_DATA_RAW = c.raw;
-    else if (c.data !== null) env.FX_MCP_PROTOCOL_ERROR_DATA = c.data;
+    if (c.bytes !== undefined) env.JUNKET_MCP_PROTOCOL_ERROR_DATA_BYTES = String(c.bytes);
+    else if (c.raw !== undefined) env.JUNKET_MCP_PROTOCOL_ERROR_DATA_RAW = c.raw;
+    else if (c.data !== null) env.JUNKET_MCP_PROTOCOL_ERROR_DATA = c.data;
     writeProfile(f, { fixture: { command: process.execPath, args: [SERVER], env } });
     const { TmuxSession, startFakeGateway, fakeGatewayToolCall, fakeGatewayFinalText } = await targetHelpers();
     gateway = startFakeGateway([
@@ -147,12 +147,12 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
       cmd: `${shellQuote(binary)} ask --no-save ${shellQuote("Call the fixture's echo tool.")}`,
       cwd: f.workspace,
       env: fxEnv(f, {
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_TRACE_LOG: traceLog,
-        FX_TRACE_SCOPES: "mcp,tools",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_TRACE_LOG: traceLog,
+        JUNKET_TRACE_SCOPES: "mcp,tools",
       }),
       stderrPath: stderr,
       isolated: true, width: 160, height: 40, remainOnExit: true,
@@ -199,8 +199,8 @@ let memo: Promise<TraceRecord[]> | undefined;
 function observe(): Promise<TraceRecord[]> {
   memo ??= (async () => {
     const records: TraceRecord[] = [];
-    // FX_ERROR_DATA_ONLY=<text> runs only the cases whose name holds it, to look at one.
-    const only = process.env.FX_ERROR_DATA_ONLY;
+    // JUNKET_ERROR_DATA_ONLY=<text> runs only the cases whose name holds it, to look at one.
+    const only = process.env.JUNKET_ERROR_DATA_ONLY;
     for (const [i, c] of cases.entries()) if (!only || c.name.includes(only)) records.push(await run(c, i));
     save(join(artifacts, "error-data-records.json"), records);
     return records;

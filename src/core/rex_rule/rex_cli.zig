@@ -239,7 +239,7 @@ const Fake = struct {
     }
 
     fn cli(self: *Fake, cancel: *std.atomic.Value(bool)) !Cli {
-        return .{ .rex_path = try self.join("rex"), .block = "fx.block", .cancel = cancel };
+        return .{ .rex_path = try self.join("rex"), .block = "junket.block", .cancel = cancel };
     }
 
     /// Reads a pid that the fake script wrote into `name`.

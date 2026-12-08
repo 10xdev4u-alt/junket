@@ -1,4 +1,4 @@
-//! Saves each auto-mode safety review request and the reviewer's answer on this machine when FX_DEBUG_REVIEW_RECORD=1, so real reviews can be replayed. WebAssembly builds never record, so this code is compiled out there. fx never reads or uploads these files. They hold the exact request, which can include the action's full text and the tool results the reviewer saw.
+//! Saves each auto-mode safety review request and the reviewer's answer on this machine when JUNKET_DEBUG_REVIEW_RECORD=1, so real reviews can be replayed. WebAssembly builds never record, so this code is compiled out there. fx never reads or uploads these files. They hold the exact request, which can include the action's full text and the tool results the reviewer saw.
 
 const std = @import("std");
 const fmt_rt = @import("../shared/fmt_rt.zig");
@@ -49,10 +49,10 @@ const format_version: u8 = 1;
 
 var write_mutex: std.Io.Mutex = .init;
 
-/// Whether `FX_DEBUG_REVIEW_RECORD` turns recording on. Only the exact value `1` does.
+/// Whether `JUNKET_DEBUG_REVIEW_RECORD` turns recording on. Only the exact value `1` does.
 pub fn enabled() bool {
     if (comptime host_target.is_wasm) return false;
-    return isOn(io_mod.getenv("FX_DEBUG_REVIEW_RECORD"));
+    return isOn(io_mod.getenv("JUNKET_DEBUG_REVIEW_RECORD"));
 }
 
 fn isOn(value: ?[]const u8) bool {
@@ -286,7 +286,7 @@ test "two appends make two lines" {
     try testing.expectEqualStrings("timed_out", later.value.object.get("result").?.string);
 }
 
-test "recording is off unless FX_DEBUG_REVIEW_RECORD is 1" {
+test "recording is off unless JUNKET_DEBUG_REVIEW_RECORD is 1" {
     try testing.expect(!isOn(null));
     try testing.expect(!isOn("0"));
     try testing.expect(!isOn("true"));

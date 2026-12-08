@@ -291,12 +291,12 @@ test "escape bytes in output never reach the event" {
 }
 
 test "the frame is a monitor event that names its source and its output file" {
-    const text = try frame(std.testing.allocator, "ci", "shell-3", "check failed\nline \"two\"", "/Users/example/.fx/monitors/s/shell-3.log");
+    const text = try frame(std.testing.allocator, "ci", "shell-3", "check failed\nline \"two\"", "/Users/example/.junket/monitors/s/shell-3.log");
     defer std.testing.allocator.free(text);
     try std.testing.expect(agent_frame.isFrame(text));
     try std.testing.expect(std.mem.startsWith(u8, text, agent_frame.monitor_header));
     try std.testing.expect(std.mem.find(u8, text, "\"source\":\"monitor\"") != null);
-    try std.testing.expect(std.mem.find(u8, text, "\"output_file\":\"/Users/example/.fx/monitors/s/shell-3.log\"") != null);
+    try std.testing.expect(std.mem.find(u8, text, "\"output_file\":\"/Users/example/.junket/monitors/s/shell-3.log\"") != null);
     try std.testing.expect(std.mem.endsWith(u8, text, "\"}\n"));
     // The output stays inside one JSON line.
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, text, "\n"));

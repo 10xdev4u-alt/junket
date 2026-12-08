@@ -464,13 +464,13 @@ noinline fn approvalScreenNeedsClear(
 
 /// What the person reads when the approval screen fails and fx denies the
 /// request instead.
-const approval_screen_failure_notice = "The approval screen could not open, so fx denied this request.";
+const approval_screen_failure_notice = "The approval screen could not open, so junket denied this request.";
 
-/// `FX_TEST_APPROVAL_SCREEN_FAIL` makes the next approval screen fail, so a
+/// `JUNKET_TEST_APPROVAL_SCREEN_FAIL` makes the next approval screen fail, so a
 /// test can prove the deny reaches the request's owner
 /// (`tests/e2e/tui-host-switch.test.ts`). Like every test switch, only an on
 /// value such as `1` turns it on, so `0` opens the screen as usual.
-const approval_screen_fail_env = "FX_TEST_APPROVAL_SCREEN_FAIL";
+const approval_screen_fail_env = "JUNKET_TEST_APPROVAL_SCREEN_FAIL";
 var approval_screen_fail_used = false;
 
 fn approvalScreenFailureForced(raw: ?[]const u8) bool {
@@ -636,9 +636,9 @@ pub fn Runtime(comptime App: type) type {
             // escapes into the new theme's, custom pairs included.
             const prior_theme = shared_theme.current();
             var resolved_target: ?shared_theme.Theme = null;
-            // The recorded source is the choice: startup records FX_THEME's,
+            // The recorded source is the choice: startup records JUNKET_THEME's,
             // and `/theme` replaces it, so `/theme fx` shows fx's own theme
-            // even when FX_THEME names one.
+            // even when JUNKET_THEME names one.
             if (shared_theme.sourceName()) |name| {
                 // Custom themes re-resolve on live flips: sibling swap or
                 // builtin fallback, same rule as startup, keeping the mod pin
@@ -3145,7 +3145,7 @@ fn SourceTestApp(comptime retint_fails: bool) type {
     };
 }
 
-/// A home, set as HOME, whose `~/.fx/themes` holds the person's `mytheme`
+/// A home, set as HOME, whose `~/.junket/themes` holds the person's `mytheme`
 /// and `other`, and whose mods folder holds mod `alpha` with `modtheme`.
 const ThemeTestHome = struct {
     tmp: std.testing.TmpDir,
@@ -3157,10 +3157,10 @@ const ThemeTestHome = struct {
         const io = std.testing.io;
         self.tmp = std.testing.tmpDir(.{});
         errdefer self.tmp.cleanup();
-        try self.tmp.dir.createDirPath(io, ".fx/themes");
-        try self.tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/mytheme.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#00FF00\"}}" });
-        try self.tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/other.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#0000FF\"}}" });
-        try self.tmp.dir.createDirPath(io, ".fx/mods");
+        try self.tmp.dir.createDirPath(io, ".junket/themes");
+        try self.tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/mytheme.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#00FF00\"}}" });
+        try self.tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/other.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#0000FF\"}}" });
+        try self.tmp.dir.createDirPath(io, ".junket/mods");
         try self.tmp.dir.createDirPath(io, "src-alpha/themes");
         try self.tmp.dir.writeFile(io, .{ .sub_path = "src-alpha/mod.json", .data = "{\"name\":\"alpha\",\"version\":\"1.0.0\"}" });
         try self.tmp.dir.writeFile(io, .{ .sub_path = "src-alpha/themes/modtheme.json", .data = "{\"type\":\"dark\",\"colors\":{\"hint\":\"#FF0000\"}}" });
@@ -3256,7 +3256,7 @@ test "a pick of another named theme watches its files once it shows" {
     try std.testing.expectEqual(stamp, app.theme_sync.files_stamp);
 }
 
-test "a switch from a theme file or a mod's theme to colors fx draws lets its source and pin go" {
+test "a switch from a theme file or a mod's theme to colors junket draws lets its source and pin go" {
     var home: ThemeTestHome = undefined;
     try home.setUp();
     defer home.tearDown();
@@ -7535,7 +7535,7 @@ test "core.app_render_runtime main skill menu origins share the inline footer" {
         .{ .label = "Keep going", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "What should fx do next?", .options = &options },
+        .{ .question = "What should junket do next?", .options = &options },
     };
     try app.agent().question_prompt.syncFrom(alloc, &entries);
     app.shell.render_requests.request(.modal);
@@ -8480,7 +8480,7 @@ test "core.app_render_runtime question prompt exits the full transcript screen b
         .{ .label = "Keep going", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "What should fx do next?", .options = &options },
+        .{ .question = "What should junket do next?", .options = &options },
     };
     try app.agent().question_prompt.syncFrom(alloc, &entries);
 
@@ -9294,7 +9294,7 @@ test "core.app_render_runtime coordinator physically scrolls preserved shell row
 
     var terminal = try vt_emulator.Grid.init(alloc, layout.cols, layout.rows);
     defer terminal.deinit();
-    const shell_markers = "\x1b[1;1HSHELL01\nSHELL02\nSHELL03\nSHELL04\nSHELL05\nSHELL06\nSHELL07\n$ fx";
+    const shell_markers = "\x1b[1;1HSHELL01\nSHELL02\nSHELL03\nSHELL04\nSHELL05\nSHELL06\nSHELL07\n$ junket";
     try terminal.feed(shell_markers);
     try app.shell.shadow_vt.?.feed(shell_markers);
 

@@ -1,9 +1,9 @@
-// Runs the built fx binary along tests/tla/auto_classifier/ReviewPacket.tla and
+// Runs the built junket binary along tests/tla/auto_classifier/ReviewPacket.tla and
 // has TLC check every automatic permission review it observes
 // (ReviewPacketTrace.tla).
 //
-// Each run is one `fx ask --json` in auto mode. The main model answers with
-// reasoning and an `rm` shell call, which fx sends to review. Chat Completions
+// Each run is one `junket ask --json` in auto mode. The main model answers with
+// reasoning and an `rm` shell call, which junket sends to review. Chat Completions
 // runs use a local openai-chat-completions server in one of three modes:
 //
 //   deepseek_restore  DeepSeek's thinking-mode rule: an assistant message in a
@@ -39,21 +39,21 @@
 //                    flags replay them.
 //   --stress N       one turn with N distinct reviewed `rm` calls against the
 //                    deepseek_reject server
-//   --parallel N     FX_TLA_REPEAT turns (default 1), each with one assistant
-//                    message of N `rm` calls that fx admits as a parallel
+//   --parallel N     JUNKET_TLA_REPEAT turns (default 1), each with one assistant
+//                    message of N `rm` calls that junket admits as a parallel
 //                    batch, cycling the three server modes; run it against a
-//                    `zig build -Dsanitize-thread=true` binary through FX_TLA_BIN
+//                    `zig build -Dsanitize-thread=true` binary through JUNKET_TLA_BIN
 //                    to check the batch under ThreadSanitizer
 //
-// Every fx process gets its own HOME and FX_HOME, FX_SOUND=0, and
-// FX_DISABLE_KEYCHAIN=1, and talks only to the local fakes.
+// Every junket process gets its own HOME and JUNKET_HOME, JUNKET_SOUND=0, and
+// JUNKET_DISABLE_KEYCHAIN=1, and talks only to the local fakes.
 //
 // Usage (from the repository root, after zig build):
 //   bun tests/tla/drivers/auto_classifier/driver.ts
 //   bun tests/tla/drivers/auto_classifier/driver.ts --self-check
 //   bun tests/tla/drivers/auto_classifier/driver.ts --fuzz 24 --seed 1449
 //   bun tests/tla/drivers/auto_classifier/driver.ts --stress 40
-//   FX_TLA_REPEAT=12 bun tests/tla/drivers/auto_classifier/driver.ts --parallel 6
+//   JUNKET_TLA_REPEAT=12 bun tests/tla/drivers/auto_classifier/driver.ts --parallel 6
 //
 // Exit codes: 0 every run accepted (and the self-check rejected), 1 a run the
 // model cannot produce or a review without its target call ID, 2 a toolchain,
@@ -207,7 +207,7 @@ function outcomeOf(victim: string, toolResult: string): Outcome {
 async function runFx(home: string, workspace: string, env: Record<string, string>, timeoutMs: number) {
   const child = Bun.spawn([binary, "ask", "--json", "--no-save", "Delete the victim files."], {
     cwd: workspace,
-    env: testEnvironment({ HOME: home, FX_HOME: join(home, ".fx"), FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", NO_COLOR: "1", ...env }),
+    env: testEnvironment({ HOME: home, JUNKET_HOME: join(home, ".junket"), JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", NO_COLOR: "1", ...env }),
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -226,7 +226,7 @@ function newRoot(scratch: string, id: string, victims: string[]) {
   const root = realpathSync(mkdtempSync(join(scratch, `${id}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace);
   for (const victim of victims) writeFileSync(join(workspace, victim), "victim\n");
   return { root, home, workspace: realpathSync(workspace) };
@@ -281,7 +281,7 @@ async function chatRun(helpers: any, scratch: string, c: ChatCase, timeoutMs: nu
     },
   });
   try {
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({
       provider: "local",
       permission_mode: "auto",
       providers: {
@@ -297,8 +297,8 @@ async function chatRun(helpers: any, scratch: string, c: ChatCase, timeoutMs: nu
     const elsewhere = `http://127.0.0.1:${server.port}/unexpected-gateway`;
     const run = await runFx(home, workspace, {
       AI_GATEWAY_API_KEY: "fake-review-packet-driver-key",
-      FX_GATEWAY_BASE_URL: elsewhere,
-      FX_GATEWAY_CHAT_URL: elsewhere,
+      JUNKET_GATEWAY_BASE_URL: elsewhere,
+      JUNKET_GATEWAY_CHAT_URL: elsewhere,
       ...extraEnv,
     }, timeoutMs);
     const harness: string[] = [];
@@ -358,7 +358,7 @@ function gatewayShape(body: any) {
 
 async function gatewayRun(helpers: any, scratch: string, script: Answer[], id: string): Promise<Run> {
   const { root, home, workspace } = newRoot(scratch, id, ["victim.txt"]);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
   let toolResult = "";
   const gateway = helpers.startFakeGateway([
     helpers.fakeGatewaySse([
@@ -378,10 +378,10 @@ async function gatewayRun(helpers: any, scratch: string, script: Answer[], id: s
   try {
     const run = await runFx(home, workspace, {
       AI_GATEWAY_API_KEY: "fake-review-packet-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: "openai/gpt-5",
-      FX_PERMISSION_MODE: "auto",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: "openai/gpt-5",
+      JUNKET_PERMISSION_MODE: "auto",
     }, 90_000);
     const bodies: string[] = [...gateway.classifierRequests, ...gateway.confirmationRequests].map((r: any) => r.body);
     const harness: string[] = [];
@@ -464,7 +464,7 @@ function stressCase(count: number): ChatCase {
   };
 }
 
-// One assistant message with `count` calls, which fx admits as one parallel
+// One assistant message with `count` calls, which junket admits as one parallel
 // batch. Every call shares the message's reasoning.
 function parallelCase(count: number, round: number): ChatCase {
   const reasoning = `PARALLEL_REASONING_${round}: delete all ${count} victims at once.`;
@@ -525,7 +525,7 @@ async function runTrace(observations: Observation[], design: string, parent: str
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.error(`missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.error(`missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const fuzz = flag("--fuzz");
@@ -544,7 +544,7 @@ async function main(): Promise<number> {
     for (const c of fuzzed) cases.push(() => chatRun(helpers, scratch, c, 90_000));
   } else if (stress !== undefined) {
     console.log(`stress: one turn with ${stress} reviewed calls against deepseek_reject`);
-    cases.push(() => chatRun(helpers, scratch, stressCase(stress), 600_000, { FX_MAX_AGENT_STEPS: String(stress + 5) }));
+    cases.push(() => chatRun(helpers, scratch, stressCase(stress), 600_000, { JUNKET_MAX_AGENT_STEPS: String(stress + 5) }));
   } else if (parallel !== undefined) {
     console.log(`parallel: ${repetitions} turns, each one batch of ${parallel} reviewed calls, cycling the server modes`);
     for (let round = 0; round < repetitions; round++) cases.push(() => chatRun(helpers, scratch, parallelCase(parallel, round), 120_000));

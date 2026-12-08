@@ -1,5 +1,5 @@
 //! The agent list ↓, Ctrl+X, and `/agents` open: a count, then one row per
-//! open agent, in columns. Each fx comes first, named "main", or "fx 2"
+//! open agent, in columns. Each fx comes first, named "main", or "junket 2"
 //! while several are open, with its subagents under it on a branch, and a
 //! subagent's own subagents under that one. A profile other than main
 //! comes last:
@@ -477,22 +477,22 @@ test "the agent list draws the model after the state, and a profile other than m
 
 test "the agent list puts each fx's subagents under it on a branch that ends at the last one" {
     const rows = [_]AgentsMenuRow{
-        .{ .name = "fx 1", .title = "Plan the parser work", .state = "idle" },
+        .{ .name = "junket 1", .title = "Plan the parser work", .state = "idle" },
         .{ .name = "reviewer", .subagent = true, .title = "Review the parser", .state = "working", .state_tone = .active },
         .{ .name = "tester", .subagent = true, .title = "Run the auth tests", .profile = "tester", .state = "idle" },
-        .{ .name = "fx 2", .title = "Trace the resize flake", .state = "has a question", .state_tone = .needs_user },
+        .{ .name = "junket 2", .title = "Trace the resize flake", .state = "has a question", .state_tone = .needs_user },
         .{ .name = "scout", .subagent = true, .title = "Map the session store", .state = "working", .state_tone = .active },
-        .{ .name = "fx 3", .title = "", .state = "idle" },
+        .{ .name = "junket 3", .title = "", .state = "idle" },
     };
     try expectRows(.{ .rows = &rows }, 80, max_inline_rows, &.{
         "  Agents 6",
         "",
-        "  fx 1        Plan the parser work    idle",
+        "  junket 1    Plan the parser work    idle",
         "  ├ reviewer  Review the parser       working",
         "  └ tester    Run the auth tests      idle            tester",
-        "  fx 2        Trace the resize flake  has a question",
+        "  junket 2    Trace the resize flake  has a question",
         "  └ scout     Map the session store   working",
-        "  fx 3        new session             idle",
+        "  junket 3    new session             idle",
     });
 }
 

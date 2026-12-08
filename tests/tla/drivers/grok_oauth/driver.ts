@@ -1,14 +1,14 @@
-// Runs the built fx binary along tests/tla/grok_oauth/GrokIdentity.tla and has
+// Runs the built junket binary along tests/tla/grok_oauth/GrokIdentity.tla and has
 // TLC check every run it observes (GrokIdentityTrace.tla).
 //
-// Each run is `fx login grok`, `fx login grok` then `fx ask`, or `fx ask` on a
+// Each run is `junket login grok`, `junket login grok` then `junket ask`, or `junket ask` on a
 // saved login, on a fresh profile, against a local fake xAI issuer. The issuer
 // follows what the reporters of #461 describe, which cannot be checked here
 // without a Team account: a Team access token names the Team in its
 // principal_type and principal_id claims, /oauth2/userinfo answers 403 for a
 // Team token, and a refresh with no principal fields returns a token for the
 // person's own account. A personal token's principal_id claim differs from
-// its userinfo sub, so a fx that names a personal account from the claim is
+// its userinfo sub, so a junket that names a personal account from the claim is
 // caught.
 //
 // The principals: a User JWT, an opaque token, a JWT with no principal
@@ -17,22 +17,22 @@
 // whose id is missing, holds a space, or is 1025 bytes. The saved logins are
 // placed against the one-minute refresh margin instead of waiting: an hour
 // past, 45 s ahead (inside), 90 s and an hour ahead (outside). One run kills
-// fx while the issuer holds its refresh reply, checks the saved login is as it
-// was, and runs fx again, and one saved login's token names a Team with an
+// junket while the issuer holds its refresh reply, checks the saved login is as it
+// was, and runs junket again, and one saved login's token names a Team with an
 // unsafe id. --stress N adds N back-to-back refreshes of one Team
-// login, each fx refreshing the login the one before it saved.
+// login, each junket refreshing the login the one before it saved.
 //
-// For each run the driver records how fx login ended and what it saved, the
-// token types fx sent to userinfo, the principal fields of its refresh, how
-// fx ask ended, and what grok-auth.json held at the end. TLC replays the runs
+// For each run the driver records how junket login ended and what it saved, the
+// token types junket sent to userinfo, the principal fields of its refresh, how
+// junket ask ended, and what grok-auth.json held at the end. TLC replays the runs
 // through the model's own actions. --self-check also replays them through
-// the model of fx before the fix (no Team claim, no refresh fields), which
+// the model of junket before the fix (no Team claim, no refresh fields), which
 // must reject them.
 //
-// fx runs only through `env -i` with every variable written out: a temporary
-// HOME, TMPDIR, and FX_HOME, FX_DISABLE_KEYCHAIN=1, FX_SOUND=0,
-// FX_NO_OPEN_BROWSER=1, the fake issuer and provider URLs, and a fake gateway
-// key and URL. Every Grok URL must be a loopback fake before fx starts. The
+// junket runs only through `env -i` with every variable written out: a temporary
+// HOME, TMPDIR, and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0,
+// JUNKET_NO_OPEN_BROWSER=1, the fake issuer and provider URLs, and a fake gateway
+// key and URL. Every Grok URL must be a loopback fake before junket starts. The
 // fakes count every request; a run that reaches the fake gateway, asks the
 // fakes for anything the run does not expect, or makes a different number of
 // token or model requests than it should fails the driver.
@@ -40,7 +40,7 @@
 // Usage (from the repository root, after zig build):
 //   bun tests/tla/drivers/grok_oauth/driver.ts
 //   bun tests/tla/drivers/grok_oauth/driver.ts --self-check --jobs 4 --stress 50
-//   bun tests/tla/drivers/grok_oauth/driver.ts --model today   # fx before the fix must fit the model of today
+//   bun tests/tla/drivers/grok_oauth/driver.ts --model today   # junket before the fix must fit the model of today
 //   bun tests/tla/drivers/grok_oauth/driver.ts --direct --cases refresh-killed   # chosen runs, no TLC
 //   bun tests/tla/drivers/grok_oauth/driver.ts --direct --cases none --faults --race 20 --seed 7
 //
@@ -48,7 +48,7 @@
 // of TLC, for the runs --cases names by id prefix. It also takes --faults,
 // runs whose issuer fails on purpose (a refresh that answers 500, one that
 // comes back as another Team, a userinfo that answers 500), and --race N,
-// rounds of two fx started together on one expired Team login with the
+// rounds of two junket started together on one expired Team login with the
 // refresh held a random time from --seed: one refresh, both answered as the Team.
 //
 // Exit codes: 0 every run accepted (and the self-check rejected), 1 a run the
@@ -94,7 +94,7 @@ const TEAM_ID = "team_tla_e2e";
 const ANSWER = "GROK_IDENTITY_DRIVER_ANSWER";
 const MODEL = "grok-4.20";
 const tlaDir = join(TLA_ROOT, "grok_oauth");
-// Absolute, because every fx starts in a scratch folder of its own.
+// Absolute, because every junket starts in a scratch folder of its own.
 const binary = resolve(binaryPath);
 
 type Principal = { type: "User" | "Team" | "none"; id: string };
@@ -133,7 +133,7 @@ function option(name: string, fallback: number): number {
 const modelAt = process.argv.indexOf("--model");
 const casesAt = process.argv.indexOf("--cases");
 const options = {
-  /** Which model the runs must fit: the design, or fx before the fix (to show the model of today is fx on main). */
+  /** Which model the runs must fit: the design, or junket before the fix (to show the model of today is junket on main). */
   model: (modelAt < 0 ? "design" : process.argv[modelAt + 1]) as "design" | "today",
   selfCheck: process.argv.includes("--self-check"),
   jobs: Math.max(1, option("--jobs", 4)),
@@ -172,7 +172,7 @@ function cases(): Case[] {
 /** Runs whose issuer fails on purpose. */
 function faultCases(): Case[] {
   return [
-    // A transient failure keeps the Team login for the next fx.
+    // A transient failure keeps the Team login for the next junket.
     { id: "fault-refresh-500-team", cmd: "refresh", kind: "team", expiry: "past", fault: "refresh_500" },
     // A refresh that comes back as another Team is another account, and the login is retired.
     { id: "fault-refresh-other-team", cmd: "refresh", kind: "team", expiry: "past", fault: "refresh_other_team" },
@@ -337,7 +337,7 @@ function startIssuer(c: Case, helpers: any) {
         const reply = Response.json({ access_token: mint(next), refresh_token: refreshToken(), expires_in: 3600 });
         if (holdNext) {
           holdNext = false;
-          // Answered only after the driver has killed the fx that asked.
+          // Answered only after the driver has killed the junket that asked.
           return await new Promise<Response>((resolve) => {
             holdRefresh = resolve;
             onRefreshHeld();
@@ -387,16 +387,16 @@ function startIssuer(c: Case, helpers: any) {
   return {
     base,
     env: {
-      FX_TEST_GROK_ISSUER_URL: base,
-      FX_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
-      FX_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
-      FX_TEST_GROK_ORIGIN: base,
-      FX_TEST_GROK_VERSION_URL: `${base}/version`,
-      FX_TEST_GROK_CLIENT_VERSION: "1.0.6",
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
+      JUNKET_TEST_GROK_ISSUER_URL: base,
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/oauth2/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/oauth2/userinfo`,
+      JUNKET_TEST_GROK_REVOKE_URL: `${base}/oauth2/revoke`,
+      JUNKET_TEST_GROK_ORIGIN: base,
+      JUNKET_TEST_GROK_VERSION_URL: `${base}/version`,
+      JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/v1/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/v1/language-models`,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/v1/responses`,
     } as Record<string, string>,
     requests,
     unexpected,
@@ -483,15 +483,15 @@ function readAccount(path: string, kind: Kind): Account {
 
 type Spawned = { exit: number | null; signal: string | null; stdout: string; stderr: string };
 
-/** One fx process through env -i, with every variable on the command line. */
+/** One junket process through env -i, with every variable on the command line. */
 async function runFx(
   vars: Record<string, string>,
   args: string[],
   cwd: string,
   during?: (child: ReturnType<typeof Bun.spawn>, output: () => string) => Promise<void>,
 ): Promise<Spawned> {
-  for (const key of ["FX_TEST_GROK_ISSUER_URL", "FX_TEST_GROK_TOKEN_URL", "FX_TEST_GROK_USERINFO_URL", "FX_TEST_XAI_GROK_RESPONSES_URL"]) {
-    if (!vars[key]?.startsWith("http://127.0.0.1:")) throw new Error(`${key} is not a loopback fake; refusing to start fx`);
+  for (const key of ["JUNKET_TEST_GROK_ISSUER_URL", "JUNKET_TEST_GROK_TOKEN_URL", "JUNKET_TEST_GROK_USERINFO_URL", "JUNKET_TEST_XAI_GROK_RESPONSES_URL"]) {
+    if (!vars[key]?.startsWith("http://127.0.0.1:")) throw new Error(`${key} is not a loopback fake; refusing to start junket`);
   }
   const argv = ["/usr/bin/env", "-i", ...Object.entries(vars).map(([k, v]) => `${k}=${v}`), binary, ...args];
   const child = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -531,7 +531,7 @@ function classifyAsk(run: Spawned): Ask {
   if (run.exit === 0 && typeof json?.output === "string" && json.output.includes(ANSWER)) return "answered";
   if (run.exit === 1) {
     switch (json?.error) {
-      // The failed refresh deleted the login, so fx asks to sign in again.
+      // The failed refresh deleted the login, so junket asks to sign in again.
       case "MissingCredentials":
       case "CredentialRefreshRejected":
         return "signed_out";
@@ -548,7 +548,7 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
   const root = mkdtempSync(join(scratch, `${c.id}-`));
   const home = join(root, "home");
   const tmp = join(root, "tmp");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   mkdirSync(home, { recursive: true });
   mkdirSync(tmp, { recursive: true });
   const issuer = startIssuer(c, helpers);
@@ -558,19 +558,19 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
     HOME: home,
     PATH: "/usr/bin:/bin",
     TMPDIR: tmp,
-    FX_HOME: fxHome,
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_NO_OPEN_BROWSER: "1",
+    JUNKET_HOME: fxHome,
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_NO_OPEN_BROWSER: "1",
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-grok-identity-key",
-    FX_GATEWAY_BASE_URL: gateway.base,
-    FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`,
+    JUNKET_GATEWAY_BASE_URL: gateway.base,
+    JUNKET_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`,
     ...issuer.env,
   };
-  const askVars = { ...vars, FX_PROVIDER: "grok", FX_MODEL: MODEL };
+  const askVars = { ...vars, JUNKET_PROVIDER: "grok", JUNKET_MODEL: MODEL };
   const askArgs = ["ask", "--json", "--no-save", "Answer directly."];
   const evidence: Record<string, unknown> = {};
   const anomalies: string[] = [];
@@ -595,15 +595,15 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
           url = output().match(/http:\/\/127\.0\.0\.1:\d+\/oauth2\/authorize\?\S+/)?.[0];
           if (!url) await Bun.sleep(20);
         }
-        if (!url) throw new Error(`fx login grok printed no authorization URL: ${output()}`);
-        if (!url.startsWith(issuer.base)) throw new Error(`fx login grok sent the browser to ${url}, not the fake issuer`);
-        // The browser step: the fake issuer redirects to fx's loopback callback.
+        if (!url) throw new Error(`junket login grok printed no authorization URL: ${output()}`);
+        if (!url.startsWith(issuer.base)) throw new Error(`junket login grok sent the browser to ${url}, not the fake issuer`);
+        // The browser step: the fake issuer redirects to junket's loopback callback.
         evidence.callbackStatus = (await fetch(url, { redirect: "follow" })).status;
       });
       evidence.login = { exit: run.exit, signal: run.signal, stdout: run.stdout.slice(-400), stderr: run.stderr.slice(-400) };
-      if (run.signal !== null || run.exit === null || run.exit > 1) anomalies.push(`fx login grok crashed: ${JSON.stringify(evidence.login)}`);
+      if (run.signal !== null || run.exit === null || run.exit > 1) anomalies.push(`junket login grok crashed: ${JSON.stringify(evidence.login)}`);
       login = run.exit === 0 && run.stdout.includes("Signed in with Grok.") ? "signed_in" : "failed";
-      if (run.exit === 0 && login === "failed") anomalies.push("fx login grok exited 0 without signing in");
+      if (run.exit === 0 && login === "failed") anomalies.push("junket login grok exited 0 without signing in");
       if (issuer.exchanges() !== 1) anomalies.push(`${issuer.exchanges()} code exchanges`);
       signedAs = login === "signed_in" ? readAccount(authPath, c.kind) : "none";
       if (c.cmd === "login_refresh" && login === "signed_in") {
@@ -624,7 +624,7 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
         killedAt = new Date().toISOString();
       });
       evidence.killed = { exit: first.exit, signal: first.signal, killedAt };
-      if (first.signal !== "SIGKILL") anomalies.push(`the first fx was not killed: ${JSON.stringify(evidence.killed)}`);
+      if (first.signal !== "SIGKILL") anomalies.push(`the first junket was not killed: ${JSON.stringify(evidence.killed)}`);
       issuer.releaseHeld();
       afterKill = existsSync(authPath) && readFileSync(authPath, "utf8") === seeded.bytes ? "kept" : "lost";
       const run = await runFx(askVars, askArgs, root);
@@ -646,7 +646,7 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
 
     if (askRan) {
       const ran = evidence.ask as Spawned;
-      if (ran.signal !== null || ran.exit === null || ran.exit > 1) anomalies.push(`fx ask crashed: ${JSON.stringify(ran)}`);
+      if (ran.signal !== null || ran.exit === null || ran.exit > 1) anomalies.push(`junket ask crashed: ${JSON.stringify(ran)}`);
       const allowed = Math.max(refreshesExpected, refreshesAllowed);
       if (issuer.forms.length < refreshesExpected || issuer.forms.length > allowed) {
         anomalies.push(`${issuer.forms.length} refresh requests, expected ${refreshesExpected === allowed ? refreshesExpected : `${refreshesExpected} to ${allowed}`}`);
@@ -659,7 +659,7 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
         if (response.userId !== account) anomalies.push(`a model request named account ${String(response.userId).slice(0, 40)}`);
       }
     } else if (issuer.forms.length !== 0) {
-      anomalies.push(`${issuer.forms.length} refresh requests without fx ask`);
+      anomalies.push(`${issuer.forms.length} refresh requests without junket ask`);
     }
     if (new Set(issuer.forms).size > 1) anomalies.push(`refreshes sent different principal fields: ${issuer.forms.join(", ")}`);
     anomalies.push(...issuer.unexpected);
@@ -689,24 +689,24 @@ async function runCase(c: Case, helpers: any, scratch: string): Promise<Observat
   }
 }
 
-/** N back-to-back fx ask runs on one Team login, each refreshing again. */
+/** N back-to-back junket ask runs on one Team login, each refreshing again. */
 async function runStress(n: number, helpers: any, scratch: string): Promise<Observation[]> {
   const c: Case = { id: "stress-team", cmd: "refresh", kind: "team", expiry: "past" };
   const root = mkdtempSync(join(scratch, `${c.id}-`));
   const home = join(root, "home");
   const tmp = join(root, "tmp");
-  const fxHome = join(home, ".fx");
+  const fxHome = join(home, ".junket");
   mkdirSync(home, { recursive: true });
   mkdirSync(tmp, { recursive: true });
   const issuer = startIssuer(c, helpers);
   const gateway = startGateway();
   const authPath = join(fxHome, "grok-auth.json");
   const vars: Record<string, string> = {
-    HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, FX_HOME: fxHome,
-    FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
-    AI_GATEWAY_API_KEY: "fake-grok-identity-key", FX_GATEWAY_BASE_URL: gateway.base,
-    FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, FX_PROVIDER: "grok", FX_MODEL: MODEL,
+    HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, JUNKET_HOME: fxHome,
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_SOUND: "0", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
+    AI_GATEWAY_API_KEY: "fake-grok-identity-key", JUNKET_GATEWAY_BASE_URL: gateway.base,
+    JUNKET_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, JUNKET_PROVIDER: "grok", JUNKET_MODEL: MODEL,
     ...issuer.env,
   };
   const out: Observation[] = [];
@@ -714,7 +714,7 @@ async function runStress(n: number, helpers: any, scratch: string): Promise<Obse
   try {
     seedLogin(fxHome, c, issuer);
     for (let i = 0; i < n; i += 1) {
-      // Move the clock past the login fx saved last, so this fx refreshes it again.
+      // Move the clock past the login junket saved last, so this junket refreshes it again.
       const saved = JSON.parse(readFileSync(authPath, "utf8"));
       saved.expires_at_ms = expiresAt("past");
       writeFileSync(authPath, `${JSON.stringify(saved)}\n`, { mode: 0o600 });
@@ -723,7 +723,7 @@ async function runStress(n: number, helpers: any, scratch: string): Promise<Obse
       const askedBefore = issuer.asked.length;
       const run = await runFx(vars, ["ask", "--json", "--no-save", "Answer directly."], root);
       const anomalies: string[] = [];
-      if (run.signal !== null || run.exit === null || run.exit > 1) anomalies.push(`fx ask crashed: ${run.stderr.slice(-300)}`);
+      if (run.signal !== null || run.exit === null || run.exit > 1) anomalies.push(`junket ask crashed: ${run.stderr.slice(-300)}`);
       const forms = issuer.forms.slice(formsBefore);
       if (forms.length !== 1) anomalies.push(`${forms.length} refresh requests in round ${i + 1}`);
       if (issuer.responses.length - responsesBefore !== 1) anomalies.push(`${issuer.responses.length - responsesBefore} model requests in round ${i + 1}`);
@@ -755,8 +755,8 @@ async function runStress(n: number, helpers: any, scratch: string): Promise<Obse
 }
 
 /**
- * Rounds of two fx ask runs started together on one expired Team login. The
- * issuer holds each refresh a random time and the second fx starts a random
+ * Rounds of two junket ask runs started together on one expired Team login. The
+ * issuer holds each refresh a random time and the second junket starts a random
  * time after the first, from --seed. Only one may refresh: the other waits
  * for the login lock and finds the login fresh. Both must answer as the Team.
  */
@@ -769,7 +769,7 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
     const root = mkdtempSync(join(scratch, `${c.id}-`));
     const home = join(root, "home");
     const tmp = join(root, "tmp");
-    const fxHome = join(home, ".fx");
+    const fxHome = join(home, ".junket");
     mkdirSync(home, { recursive: true });
     mkdirSync(tmp, { recursive: true });
     const issuer = startIssuer(c, helpers);
@@ -780,11 +780,11 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
     try {
       seedLogin(fxHome, c, issuer);
       const vars: Record<string, string> = {
-        HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, FX_HOME: fxHome,
-        FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1",
-        FX_TEST_SKIP_ONBOARDING: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
-        AI_GATEWAY_API_KEY: "fake-grok-identity-key", FX_GATEWAY_BASE_URL: gateway.base,
-        FX_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, FX_PROVIDER: "grok", FX_MODEL: MODEL,
+        HOME: home, PATH: "/usr/bin:/bin", TMPDIR: tmp, JUNKET_HOME: fxHome,
+        JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_SOUND: "0", JUNKET_E2E_DISABLE_DOTENV: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_NO_OPEN_BROWSER: "1", NO_COLOR: "1",
+        AI_GATEWAY_API_KEY: "fake-grok-identity-key", JUNKET_GATEWAY_BASE_URL: gateway.base,
+        JUNKET_GATEWAY_CHAT_URL: `${gateway.base}/v1/chat/completions`, JUNKET_PROVIDER: "grok", JUNKET_MODEL: MODEL,
         ...issuer.env,
       };
       const ask = ["ask", "--json", "--no-save", "Answer directly."];
@@ -794,7 +794,7 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
       const runs = await Promise.all([first, second]);
       const problems: string[] = [];
       for (const [i, run] of runs.entries()) {
-        if (classifyAsk(run) !== "answered") problems.push(`fx ${i + 1} ended ${classifyAsk(run)}: ${run.stderr.slice(-200)}`);
+        if (classifyAsk(run) !== "answered") problems.push(`junket ${i + 1} ended ${classifyAsk(run)}: ${run.stderr.slice(-200)}`);
       }
       if (issuer.forms.length !== 1 || issuer.forms[0] !== "team") problems.push(`refreshes sent ${JSON.stringify(issuer.forms)}`);
       if (issuer.responses.length !== 2) problems.push(`${issuer.responses.length} model requests`);
@@ -805,14 +805,14 @@ async function runRace(rounds: number, seed: number, helpers: any, scratch: stri
       if (readAccount(join(fxHome, "grok-auth.json"), c.kind) !== "t1") problems.push("the saved login is no longer the Team");
       problems.push(...issuer.unexpected);
       if (gateway.requests.length > 0) problems.push(`the fake gateway got ${gateway.requests.join(", ")}`);
-      if (problems.length > 0) failures.push(`round ${round} (refresh held ${delay} ms, second fx ${offset} ms later): ${problems.join("; ")}`);
+      if (problems.length > 0) failures.push(`round ${round} (refresh held ${delay} ms, second junket ${offset} ms later): ${problems.join("; ")}`);
     } finally {
       issuer.stop();
       gateway.stop();
       rmSync(root, { recursive: true, force: true });
     }
   }
-  console.log(`race: ${rounds} rounds of two fx on one expired Team login in ${((performance.now() - started) / 1000).toFixed(1)}s, seed ${seed}, ${failures.length} failed`);
+  console.log(`race: ${rounds} rounds of two junket on one expired Team login in ${((performance.now() - started) / 1000).toFixed(1)}s, seed ${seed}, ${failures.length} failed`);
   return failures;
 }
 
@@ -877,7 +877,7 @@ function summary(o: Observation) {
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const helpers = await targetHelpers();
@@ -952,7 +952,7 @@ async function main(): Promise<number> {
   if (options.selfCheck) {
     const other = options.model === "design" ? "today" : "design";
     const rejected = await runTrace(observations, other, out);
-    console.log(`self-check, the ${other === "today" ? "model of fx before the fix" : "design"}: ${rejected.verdict} (must be REJECTED)`);
+    console.log(`self-check, the ${other === "today" ? "model of junket before the fix" : "design"}: ${rejected.verdict} (must be REJECTED)`);
     if (rejected.verdict !== "REJECTED") return rejected.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

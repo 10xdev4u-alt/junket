@@ -6,7 +6,7 @@
 #
 # EmptyReply.tla is the empty-reply nudge (src/core/agent/runtime/orchestrator.zig).
 # empty-reply.cfg and empty-reply-deep.cfg are the design and must pass.
-# empty-reply-today.cfg is fx before it, which ended an empty reply that
+# empty-reply-today.cfg is junket before it, which ended an empty reply that
 # stopped for `other` with "Done." (EverySeparateEmptyNudged). Each
 # empty-reply-mutation-*.cfg plants one defect, and the rule it names must
 # catch it:
@@ -37,13 +37,13 @@
 #   retry-twice            no cap on corrections                           OneCorrection
 #   tools-reject           a reply with tool calls is replaced             CallsKept
 #
-# EmptyReplyTrace.tla and ResponseLanguageTrace.tla check turns of the built fx
+# EmptyReplyTrace.tla and ResponseLanguageTrace.tla check turns of the built junket
 # binary against the models; tests/tla/drivers/agent_runtime/driver.ts and
 # tests/tla/drivers/agent_runtime/response_language.ts run them.
 #
 # malformed-tool-call.cfg and malformed-tool-call-deep.cfg are the design of
 # the feedback after a reply that ends with MALFORMED_FUNCTION_CALL and must
-# pass. malformed-tool-call-today.cfg is fx before it, which waited and resent
+# pass. malformed-tool-call-today.cfg is junket before it, which waited and resent
 # such a reply as a server failure (EveryStallGetsFeedback). Each
 # malformed-tool-call-mutation-*.cfg plants one defect, and the rule it names
 # must catch it:
@@ -56,14 +56,14 @@
 #   reconcile-loop    a malformed reply with tools off is resent            ReconcileMalformedStops
 #   search-reconcile  a failed search start turns tools off                 SearchKeepsTools
 #
-# MalformedToolCallTrace.tla checks turns of the built fx binary against that
+# MalformedToolCallTrace.tla checks turns of the built junket binary against that
 # model; tests/tla/drivers/agent_runtime/malformed.ts runs it.
 #
 # output-limit.cfg and output-limit-deep.cfg are the design of the recovery
 # after a reply cut off at its output limit, and must pass.
-# output-limit-today.cfg is fx before it, which dropped every call of a reply
+# output-limit-today.cfg is junket before it, which dropped every call of a reply
 # cut while it called tools and ended the turn (NoNeedlessFailure);
-# output-limit-today-text.cfg is fx before it too, which ended a turn whose
+# output-limit-today-text.cfg is junket before it too, which ended a turn whose
 # reply was cut before any tool call as completed (NoFalseSuccess). Each
 # output-limit-mutation-*.cfg plants one defect, and the rule it names must
 # catch it:
@@ -75,7 +75,7 @@
 #   no-raise      the turn keeps the limit that ran out         RaisedAfterCut
 #   drop-parts    the answer keeps only the reply that ended it AnswerHasEveryPart
 #
-# OutputLimitTrace.tla checks turns of the built fx binary against that
+# OutputLimitTrace.tla checks turns of the built junket binary against that
 # model; tests/tla/drivers/agent_runtime/output_limit.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

@@ -15,9 +15,9 @@
 //   8. every surface calls the engine, and the matchers it replaced are gone;
 //   9. traceability: design/GOAL.md and the checks name each other.
 //
-// Settings: FX_FUZZY_SEED (default 20261028), FX_FUZZY_RANDOM (random cases,
-// default 1500), FX_FUZZY_DIFFERENTIAL (engine against oracle, default
-// 20000), FX_TLA_BIN (the binary), FX_TLA_OUT (where the report goes).
+// Settings: JUNKET_FUZZY_SEED (default 20261028), JUNKET_FUZZY_RANDOM (random cases,
+// default 1500), JUNKET_FUZZY_DIFFERENTIAL (engine against oracle, default
+// 20000), JUNKET_TLA_BIN (the binary), JUNKET_TLA_OUT (where the report goes).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { binary } from "../lib/context.ts";
@@ -29,9 +29,9 @@ import { MODEL_DIR, PINNED_TLC_VERSION, SPEC_DIR, checkTlc, configInfo, engineEx
 import { judgeOracle, loadMutations, oracleMutations, pool, specMutations } from "./mutations.ts";
 import { judgeCases, modelMatch } from "./tlc-cases.ts";
 
-const seed = Number(process.env.FX_FUZZY_SEED ?? "20261028");
-const randomCount = Number(process.env.FX_FUZZY_RANDOM ?? "1500");
-const differentialCount = Number(process.env.FX_FUZZY_DIFFERENTIAL ?? "20000");
+const seed = Number(process.env.JUNKET_FUZZY_SEED ?? "20261028");
+const randomCount = Number(process.env.JUNKET_FUZZY_RANDOM ?? "1500");
+const differentialCount = Number(process.env.JUNKET_FUZZY_DIFFERENTIAL ?? "20000");
 const out = outDir("fuzzy-match");
 const report: Record<string, unknown> = { started: new Date().toISOString(), seed, randomCount, differentialCount, out };
 const failures: string[] = [];
@@ -109,7 +109,7 @@ try {
   // 6.
   at = performance.now();
   if (!existsSync(binary)) {
-    stage("binary", false, `missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    stage("binary", false, `missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
   } else {
     const run = await binaryStage(join(out, "binary"));
     report.binary = run;

@@ -698,7 +698,7 @@ pub const ThemeNotice = struct {
     len: usize = 0,
 
     fn write(self: *ThemeNotice, name: []const u8, resolved: *const themes.Resolved) void {
-        const env_theme = io_mod.getenv("FX_THEME");
+        const env_theme = io_mod.getenv("JUNKET_THEME");
         const origin: themes.Origin = if (env_theme != null and env_theme.?.len > 0) .env else .settings;
         var writer: std.Io.Writer = .fixed(&self.buf);
         const wrote = themes.writeFallbackNotice(&writer, origin, name, resolved, null) catch |err| {
@@ -795,7 +795,7 @@ test "ask presentation paints ask header and assistant into a footerless frame w
     defer row1.deinit(alloc);
     try shadow.rowTextTrimmed(1, &row1);
     try std.testing.expect(std.mem.find(u8, row1.items, "𝒇x v") != null);
-    try std.testing.expect(std.mem.find(u8, row1.items, "openai/gpt-5 · high · fx ask --help") != null);
+    try std.testing.expect(std.mem.find(u8, row1.items, "openai/gpt-5 · high · junket ask --help") != null);
     try std.testing.expect(std.mem.find(u8, row1.items, "Run /help for commands") == null);
     const length = try output.length(io_mod.getIo());
     try std.testing.expect(length > restore_terminal_sequence.len);
@@ -839,7 +839,7 @@ test "ask presentation gives the terminal its own text color back after a theme 
     }
 }
 
-test "fx ask gives the terminal its own text color back after an outside prompt" {
+test "junket ask gives the terminal its own text color back after an outside prompt" {
     const alloc = std.testing.allocator;
     const saved = shared_theme.current();
     defer ui_render.applyTheme(saved, null);

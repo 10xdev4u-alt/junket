@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { spawnSync } from "node:child_process";
 import { userInfo } from "node:os";
 import { basename, join } from "node:path";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { logLines, rootSessionIds, savedSessionIds } from "./saved-sessions";
 import {
   CHILD_MARKER,
@@ -278,7 +278,7 @@ const ESCAPED_PATTERN_OPERATORS: StoryStep[] = [
 // A command with a space after it, as a real session's model sent it: first
 // long enough that its run returns while it still runs, then quick. It
 // searches the test's own saved sessions.
-const SPACED_COMMAND = `cd ~/.fx/sessions/v2; grep -l -i "Chief Of Staff" */log.jsonl 2>/dev/null | head; `;
+const SPACED_COMMAND = `cd ~/.junket/sessions/v2; grep -l -i "Chief Of Staff" */log.jsonl 2>/dev/null | head; `;
 const SPACED_COMMANDS: StoryStep[] = [
   { at: 0, calls: [{ name: "shell", input: { action: "run", command: `sleep 2; ${SPACED_COMMAND}`, yield_time_ms: 500 } }] },
   { at: 1, calls: [{ name: "shell", input: { action: "interact", session_id: "shell-1", yield_time_ms: 30_000 } }] },
@@ -290,7 +290,7 @@ const SPACED_COMMANDS: StoryStep[] = [
 // variables, a loop runs over a `$( )`, and a here-document holds an
 // apostrophe and a `#`.
 const NAMES_ONLY: StoryStep[] = [
-  { at: 0, calls: [sh("env -u FX_STORY_UNSET -u FX_STORY_OTHER sh check.sh status 2>&1 | head -5")] },
+  { at: 0, calls: [sh("env -u JUNKET_STORY_UNSET -u JUNKET_STORY_OTHER sh check.sh status 2>&1 | head -5")] },
   {
     at: 1,
     text: "Next I save the notes.",
@@ -318,7 +318,7 @@ const TWELVE_COMMANDS: StoryStep[] = [
 TWELVE_COMMANDS.push({ at: TWELVE_COMMANDS.length, text: "The desktop app has two source files." });
 
 // A command that nests `$( )` deeper than any stack, in a request the shell
-// refuses before it runs anything, so fx draws its row and nothing runs.
+// refuses before it runs anything, so junket draws its row and nothing runs.
 const NESTED_WITHOUT_END: StoryStep[] = [
   {
     at: 0,
@@ -445,10 +445,10 @@ function storyEnv(root: StoryRoot, gateway: { baseUrl: string; chatUrl: string }
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-tool-story-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
     NO_COLOR: "1",
   };
 }
@@ -462,7 +462,7 @@ async function runStory(
     height?: number;
     settings?: Record<string, unknown>;
     childReply?: (task: string) => string | Promise<string>;
-    /** Record the bytes fx writes to the returned `tape`. */
+    /** Record the bytes junket writes to the returned `tape`. */
     record?: boolean;
   },
 ) {
@@ -473,7 +473,7 @@ async function runStory(
   const tape = options.record ? join(root.root, "live.fxtape") : undefined;
   const session = await TmuxSession.create({
     cwd: root.workspace,
-    env: tape ? { ...storyEnv(root, gateway), FX_RECORD: tape } : storyEnv(root, gateway),
+    env: tape ? { ...storyEnv(root, gateway), JUNKET_RECORD: tape } : storyEnv(root, gateway),
     width: options.width ?? 110,
     height: options.height ?? 60,
   });
@@ -557,7 +557,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -574,11 +574,11 @@ test.skipIf(!tmuxAvailable())(
 
 /** Every saved session log under `home`. */
 function savedSessionLogs(home: string): string[] {
-  const sessions = join(home, ".fx", "sessions", "v2");
+  const sessions = join(home, ".junket", "sessions", "v2");
   return readdirSync(sessions).map((id) => join(sessions, id, "log.jsonl")).filter((log) => existsSync(log));
 }
 
-/** A file URL's path as fx writes one: each byte but [A-Za-z0-9/._~-] percent-encoded. */
+/** A file URL's path as junket writes one: each byte but [A-Za-z0-9/._~-] percent-encoded. */
 function fileUrlPath(path: string): string {
   return [...Buffer.from(path)]
     .map((byte) => /[A-Za-z0-9/._~-]/.test(String.fromCharCode(byte)) ? String.fromCharCode(byte) : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`)
@@ -586,7 +586,7 @@ function fileUrlPath(path: string): string {
 }
 
 /**
- * The file URL path of the last link fx wrote around `name`, read from the
+ * The file URL path of the last link junket wrote around `name`, read from the
  * bytes it recorded to `tape`, or undefined when it wrote none. A running
  * row can link a name to the path its call named before the call ends.
  */
@@ -605,8 +605,8 @@ async function resumeStory(
   tape?: string,
   options: { ready?: RegExp; cwd?: string; target?: string; width?: number } = {},
 ) {
-  const env = tape ? { ...storyEnv(root, gateway), FX_RECORD: tape } : storyEnv(root, gateway);
-  const resumed = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume ${options.target ?? "last"}`, cwd: options.cwd ?? root.workspace, env, width: options.width ?? 110, height: 60 });
+  const env = tape ? { ...storyEnv(root, gateway), JUNKET_RECORD: tape } : storyEnv(root, gateway);
+  const resumed = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume ${options.target ?? "last"}`, cwd: options.cwd ?? root.workspace, env, width: options.width ?? 110, height: 60 });
   sessions.push(resumed);
   await resumed.waitForText(finalText, TIMEOUT);
   await resumed.waitForComposer(TIMEOUT);
@@ -614,7 +614,7 @@ async function resumeStory(
   return { resumed, lines: paneLines(await resumed.waitForText(options.ready ?? /^ {2}\d+ files? changed /m, TIMEOUT)) };
 }
 
-/** Whether fx's recorded bytes link any file whose URL path ends in `name`. */
+/** Whether junket's recorded bytes link any file whose URL path ends in `name`. */
 function linksTo(tape: string, name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`\\x1b\\]8;;file://[^\\x1b]*/${escaped}\\x1b\\\\`).test(readFileSync(tape).toString("latin1"));
@@ -645,7 +645,7 @@ test.skipIf(!tmuxAvailable())(
     const gateway = startStoryGateway(steps);
     gateways.push(gateway);
     const tape = join(root.root, "live.fxtape");
-    const session = await TmuxSession.create({ cwd: root.workspace, env: { ...storyEnv(root, gateway), FX_RECORD: tape }, width: 110, height: 60 });
+    const session = await TmuxSession.create({ cwd: root.workspace, env: { ...storyEnv(root, gateway), JUNKET_RECORD: tape }, width: 110, height: 60 });
     sessions.push(session);
     await session.waitForComposer();
     await session.sendText("tidy main.ts");
@@ -699,7 +699,7 @@ test.skipIf(!tmuxAvailable())(
     const gateway = startStoryGateway(steps);
     gateways.push(gateway);
     const tape = join(root.root, "live.fxtape");
-    const session = await TmuxSession.create({ cwd: root.workspace, env: { ...storyEnv(root, gateway), FX_RECORD: tape }, width: 110, height: 60 });
+    const session = await TmuxSession.create({ cwd: root.workspace, env: { ...storyEnv(root, gateway), JUNKET_RECORD: tape }, width: 110, height: 60 });
     sessions.push(session);
     await session.waitForComposer();
     await session.sendText("read the notes");
@@ -747,7 +747,7 @@ test.skipIf(!tmuxAvailable())(
     const gateway = startStoryGateway(steps);
     gateways.push(gateway);
     const tape = join(root.root, "live.fxtape");
-    const session = await TmuxSession.create({ cwd: root.workspace, env: { ...storyEnv(root, gateway), FX_RECORD: tape }, width: 110, height: 60 });
+    const session = await TmuxSession.create({ cwd: root.workspace, env: { ...storyEnv(root, gateway), JUNKET_RECORD: tape }, width: 110, height: 60 });
     sessions.push(session);
     await session.waitForComposer();
     await session.sendText("read the note");
@@ -780,7 +780,7 @@ test.skipIf(!tmuxAvailable())(
 const CONTROL_QUERY = "a\u009b31mred";
 const CONTROL_QUERY_SHOWN = "a\\u{009b}31mred";
 
-/// Whether fx wrote the raw bytes of U+009B, which a tape holds as latin1.
+/// Whether junket wrote the raw bytes of U+009B, which a tape holds as latin1.
 function writesRawC1(tape: string): boolean {
   return readFileSync(tape).toString("latin1").includes("\u00c2\u009b");
 }
@@ -996,7 +996,7 @@ test.skipIf(!tmuxAvailable())(
     expect(live).toContain("num_results: 5");
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
-    const resumed = await TmuxSession.create({ cmd: `${FX_BIN} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 120, height: 60 });
+    const resumed = await TmuxSession.create({ cmd: `${JUNKET_BIN} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 120, height: 60 });
     sessions.push(resumed);
     await resumed.waitForText(finalText, TIMEOUT);
     await resumed.waitForComposer(TIMEOUT);
@@ -1143,7 +1143,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1174,7 +1174,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1206,7 +1206,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1237,7 +1237,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1267,7 +1267,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1298,7 +1298,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1328,7 +1328,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1358,7 +1358,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1389,7 +1389,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1420,7 +1420,7 @@ test.skipIf(!tmuxAvailable() || !SHELL_TOOL_RUNS_BASH_4)(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1468,7 +1468,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1501,7 +1501,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1532,7 +1532,7 @@ test.skipIf(!tmuxAvailable() || !SHELL_TOOL_RUNS_BASH_4)(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1566,7 +1566,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1599,7 +1599,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1631,7 +1631,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1656,14 +1656,14 @@ test.skipIf(!tmuxAvailable())(
       expect(lines).toContain("● Ran sh check.sh ✓");
       // The loop's `$( )` runs ls; the document's text is not shell words.
       expect(lines).toContain("● Ran ls, printf, cat ✓");
-      expect(lines.some((line) => /FX_STORY|model's|<<|N=/.test(line))).toBe(false);
+      expect(lines.some((line) => /JUNKET_STORY|model's|<<|N=/.test(line))).toBe(false);
     };
     expectNames(paneLines(pane));
 
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1725,7 +1725,7 @@ test.skipIf(!tmuxAvailable())(
       sessions.splice(sessions.indexOf(session), 1);
 
       const resumed = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
         env: storyEnv(root, gateway),
         width,
@@ -1774,7 +1774,7 @@ test.skipIf(!tmuxAvailable())(
     const resumedRows: Array<[number, string]> = [[110, ran], [40, "● Ran +8, sh wait.sh · 12 calls ✓"]];
     for (const [width, row] of resumedRows) {
       const resumed = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
         env: storyEnv(root, gateway),
         width,
@@ -1806,7 +1806,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1840,7 +1840,7 @@ test.skipIf(!tmuxAvailable())(
     sessions.splice(sessions.indexOf(session), 1);
     const resumeStarted = Date.now();
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -1916,7 +1916,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -2046,7 +2046,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -2099,7 +2099,7 @@ test.skipIf(!tmuxAvailable())(
       await session.kill();
       sessions.splice(sessions.indexOf(session), 1);
       const resumed = await TmuxSession.create({
-        cmd: `${shellQuote(FX_BIN)} --resume last`,
+        cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
         env: storyEnv(root, gateway),
         width,
@@ -2272,7 +2272,7 @@ test.skipIf(!tmuxAvailable())(
     gateways.push(gateway);
     const tracePath = join(root.root, "trace.log");
     const trace = () => existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
-    const env = { ...storyEnv(root, gateway), FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "worker" };
+    const env = { ...storyEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "worker" };
     const session = await TmuxSession.create({ cwd: root.workspace, env, width: 110, height: 60 });
     sessions.push(session);
     await session.waitForComposer();
@@ -2294,7 +2294,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -2319,7 +2319,7 @@ function storyText(content: unknown): string {
   return content.map((part) => (part && typeof part === "object" && (part as { type?: string }).type === "text" ? String((part as { text?: unknown }).text ?? "") : "")).join("");
 }
 
-/** The latest user message's text, without the list of subagents fx adds to it. */
+/** The latest user message's text, without the list of subagents junket adds to it. */
 function latestUserText(prompt: StoryPrompt): string {
   const latest = prompt.findLast((message) => message.role === "user");
   return storyText(latest?.content).replace(/\s*<fx-context-update>[\s\S]*?<\/fx-context-update>/g, "");
@@ -2475,7 +2475,7 @@ test.skipIf(!tmuxAvailable())(
 
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
-    const resumed = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
+    const resumed = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
     sessions.push(resumed);
     await resumed.waitForText("AGAIN_DONE", TIMEOUT);
     const resumedRows = paneLines(await resumed.waitForComposer(TIMEOUT)).filter((line) => /^(●|├|└) /.test(line));
@@ -2604,7 +2604,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -2650,7 +2650,7 @@ test.skipIf(!tmuxAvailable())(
       return fakeGatewayFinalText("LANDED");
     });
     gateways.push(gateway);
-    const env = { ...storyEnv(root, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mailbox" };
+    const env = { ...storyEnv(root, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mailbox" };
     const session = await TmuxSession.create({ cwd: root.workspace, env, width: 110, height: 60 });
     sessions.push(session);
     await session.waitForComposer();
@@ -2675,7 +2675,7 @@ test.skipIf(!tmuxAvailable())(
 
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
-    const resumed = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
+    const resumed = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
     sessions.push(resumed);
     await resumed.waitForText("LANDED", TIMEOUT);
     expect(paneLines(await resumed.waitForComposer(TIMEOUT)).filter((line) => /^(●|├|└) /.test(line))).toEqual(live);
@@ -2711,7 +2711,7 @@ async function landerWaitStory(prompt: string, calls: Array<() => Response>) {
     return calls[toolResultsAfter(request, prompt)]?.() ?? fakeGatewayFinalText("LANDED");
   });
   gateways.push(gateway);
-  const env = { ...storyEnv(root, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mailbox" };
+  const env = { ...storyEnv(root, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mailbox" };
   session = await TmuxSession.create({ cwd: root.workspace, env, width: 110, height: 60 });
   sessions.push(session);
   await session.waitForComposer();
@@ -2731,7 +2731,7 @@ async function landerWaitStory(prompt: string, calls: Array<() => Response>) {
 
   await session.kill();
   sessions.splice(sessions.indexOf(session), 1);
-  const resumedSession = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
+  const resumedSession = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
   sessions.push(resumedSession);
   await resumedSession.waitForText("LANDED", TIMEOUT);
   const resumed = paneLines(await resumedSession.waitForComposer(TIMEOUT)).filter((line) => /^(●|├|└) /.test(line));
@@ -2807,7 +2807,7 @@ test.skipIf(!tmuxAvailable())(
       return calls[toolResultsAfter(request, "STOPPED_WAIT")]?.() ?? fakeGatewayFinalText("LANDED");
     });
     gateways.push(gateway);
-    const env = { ...storyEnv(root, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mailbox,interrupt" };
+    const env = { ...storyEnv(root, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mailbox,interrupt" };
     const toolLines = (pane: string) => paneLines(pane).filter((line) => /^(●|├|└|▪) /.test(line));
     const fullTranscriptOf = async (active: TmuxSession) => {
       await active.sendKeys("C-o");
@@ -2840,7 +2840,7 @@ test.skipIf(!tmuxAvailable())(
       "● Started a subagent · 1 cancelled",
       "├ Started lander",
       "└ Stopped waiting for lander · 1 message",
-      "▪ Cancelled · What can fx do differently?",
+      "▪ Cancelled · What can junket do differently?",
       "● lander finished",
     ]);
     // Ctrl+O keeps core's words.
@@ -2854,7 +2854,7 @@ test.skipIf(!tmuxAvailable())(
       .filter((line: any) => line.kind === "item" && line.type === "cancelled_wait");
     expect(items.map((line: any) => line.data)).toEqual([{ call_id: "wait_2", subagents: "lander" }]);
 
-    const resumed = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
+    const resumed = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
     sessions.push(resumed);
     await resumed.waitForText("LANDED", TIMEOUT);
     expect(toolLines(await resumed.waitForComposer(TIMEOUT))).toEqual(live);
@@ -2899,7 +2899,7 @@ test.skipIf(!tmuxAvailable())(
       return calls[toolResultsAfter(request, "TWO_AGENTS")]?.() ?? fakeGatewayFinalText("LANDED");
     });
     gateways.push(gateway);
-    const env = { ...storyEnv(root, gateway), FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "mailbox" };
+    const env = { ...storyEnv(root, gateway), JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mailbox" };
     session = await TmuxSession.create({ cwd: root.workspace, env, width: 110, height: 60 });
     sessions.push(session);
     await session.waitForComposer();
@@ -2912,7 +2912,7 @@ test.skipIf(!tmuxAvailable())(
     expect(live).toContain("● Message from lander");
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
-    const resumed = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
+    const resumed = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume last`, cwd: root.workspace, env: storyEnv(root, gateway), width: 110, height: 60 });
     sessions.push(resumed);
     await resumed.waitForText("LANDED", TIMEOUT);
     expect(paneLines(await resumed.waitForComposer(TIMEOUT)).filter((line) => /^(●|├|└) /.test(line))).toEqual(live);
@@ -2976,7 +2976,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -3001,7 +3001,7 @@ test.skipIf(!tmuxAvailable())(
     const live = rows(paneLines(pane));
     expect(live).toEqual(["● Ran sleep, grep · 2 calls ✓", "● Ran grep ✓"]);
 
-    // Every frame fx drew names the command by its steps, also while it ran.
+    // Every frame junket drew names the command by its steps, also while it ran.
     const replay = await runFx(["replay", tape!, "--frames"], { cwd: root.workspace, env: { HOME: root.home } });
     expect(replay.code).toBe(0);
     const frameRows = rows(replay.stdout.split("\n").map((line) => line.replace(/^\|/, "").replace(/\|$/, "").trimEnd()));
@@ -3017,7 +3017,7 @@ test.skipIf(!tmuxAvailable())(
     await session.kill();
     sessions.splice(sessions.indexOf(session), 1);
     const resumed = await TmuxSession.create({
-      cmd: `${shellQuote(FX_BIN)} --resume last`,
+      cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
       cwd: root.workspace,
       env: storyEnv(root, gateway),
       width: 110,
@@ -3143,7 +3143,7 @@ function promptCallIds(body: string): { calls: string[]; results: string[] } {
 }
 
 // Three edits of one file whose replies reuse one call id across replies (F),
-// repeat it in one reply (G), or leave it empty (H), and the ids fx keeps.
+// repeat it in one reply (G), or leave it empty (H), and the ids junket keeps.
 const CALL_ID_CASES: Array<[string, object[][], string[]]> = [
   ["one id in every reply", [[gEdit("dup", 1)], [gEdit("dup", 10)], [gEdit("dup", 20)]], ["dup", "fx_call_1", "fx_call_2"]],
   ["one id three times in one reply", [[gEdit("same", 1), gEdit("same", 10), gEdit("same", 20)]], ["same", "fx_call_1", "fx_call_2"]],
@@ -3179,7 +3179,7 @@ for (const [label, replies, ids] of CALL_ID_CASES) {
       expect(live.join("\n")).not.toContain("malformed");
       expect(live).toContain("● Edited g.tse +3/-21 · 3 edits");
       expect(live.find((line) => line.startsWith("  1 file changed"))).toStartWith("  1 file changed +3 -21");
-      // The model gets each call back under the id fx keeps, with its result.
+      // The model gets each call back under the id junket keeps, with its result.
       expect(promptCallIds(gateway.requests.at(-1)!.body)).toEqual({ calls: ids, results: ids });
 
       await session.kill();
@@ -3193,11 +3193,11 @@ for (const [label, replies, ids] of CALL_ID_CASES) {
 }
 
 test.skipIf(!tmuxAvailable())(
-  "FXC-2245: TUI row, Ctrl+O, and resume show plain failure text while model, fx ask, and literal entities stay untouched",
+  "FXC-2245: TUI row, Ctrl+O, and resume show plain failure text while model, junket ask, and literal entities stay untouched",
   async () => {
     const root = createStoryRoot();
     roots.push(root);
-    writeFileSync(join(root.home, ".fx", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
+    writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission_mode: "auto", permission: {} }));
     writeFileSync(join(root.workspace, "sample.txt"), "hello\n");
     const finalText = "FXC2245_TUI_DONE";
     const gateway = startFakeGateway([
@@ -3228,7 +3228,7 @@ test.skipIf(!tmuxAvailable())(
     ]);
     gateways.push(gateway);
 
-    const env = { ...storyEnv(root, gateway), FX_PERMISSION_MODE: "auto" };
+    const env = { ...storyEnv(root, gateway), JUNKET_PERMISSION_MODE: "auto" };
     const session = await TmuxSession.create({
       cwd: root.workspace,
       env,
@@ -3280,7 +3280,7 @@ test.skipIf(!tmuxAvailable())(
     expect(resumedDetail).not.toContain("nowhere&quot;dir");
     expect(resumedDetail).not.toContain("bad&quot;field");
 
-    // fx ask output stays unchanged (same JSON summary; model still sees scalar-encoded nowhere&quot;dir).
+    // junket ask output stays unchanged (same JSON summary; model still sees scalar-encoded nowhere&quot;dir).
     const askGateway = startFakeGateway([
       fakeGatewayToolCall("call_ask_read", "read_file", { path: 'nowhere"dir' }),
       fakeGatewayFinalText("FXC2245_ASK_DONE"),
@@ -3290,7 +3290,7 @@ test.skipIf(!tmuxAvailable())(
     roots.push(askRoot);
     const askRun = await runFx(["ask", "--json", "Run glob"], {
       cwd: askRoot.workspace,
-      env: { ...storyEnv(askRoot, askGateway), FX_PERMISSION_MODE: "auto" },
+      env: { ...storyEnv(askRoot, askGateway), JUNKET_PERMISSION_MODE: "auto" },
     });
     expect(askRun.code).toBe(0);
     expect(JSON.parse(askRun.stdout)).toMatchObject({

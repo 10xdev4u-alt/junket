@@ -2111,7 +2111,7 @@ test "processQueuedPrompt runs no call of a cut reply whose calls fail identity 
     try std.testing.expectEqual(@as(usize, 0), hooks.permission_names.items.len);
     try std.testing.expectEqual(@as(usize, 0), hooks.executed_names.items.len);
     try std.testing.expectEqual(@as(usize, 2), gateway.request_bodies.items.len);
-    try expectBodyContains(&gateway, 1, "so fx did not run it.");
+    try expectBodyContains(&gateway, 1, "so junket did not run it.");
     try expectBodyNotContains(&gateway, 1, "call_read");
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
     try std.testing.expectEqualStrings("Done after the note", hooks.finish_assistant_text.?);
@@ -2752,7 +2752,7 @@ fn expectReminderOnLastToolResult(alloc: std.mem.Allocator, body: []const u8, ru
     try std.testing.expectEqualStrings("tool", last.get("role").?.string);
     const parts = last.get("content").?.array.items;
     const output = parts[parts.len - 1].object.get("output").?.object.get("value").?.string;
-    const line = try arena.print("<scoped-rules-reminder from=\"{s}\" scope=\"{s}\">The rules fx added earlier for this folder still apply.</scoped-rules-reminder>", .{ rules, scope });
+    const line = try arena.print("<scoped-rules-reminder from=\"{s}\" scope=\"{s}\">The rules junket added earlier for this folder still apply.</scoped-rules-reminder>", .{ rules, scope });
     try std.testing.expect(std.mem.endsWith(u8, output, line));
 }
 
@@ -3257,7 +3257,7 @@ test "a resumed turn carries the stale shell handles note on its own message, no
         try std.testing.expectEqual(@as(usize, 1), users.items.len);
         try std.testing.expectEqualStrings(carried, users.items[0]);
         for ((try leadingSystemContents(arena, body)).items) |instruction| {
-            try std.testing.expect(std.mem.find(u8, instruction, "fx restarted since this session") == null);
+            try std.testing.expect(std.mem.find(u8, instruction, "junket restarted since this session") == null);
         }
     }
     try expectSameInstructions(alloc, first_gateway.request_bodies.items[0], first_gateway.request_bodies.items[1]);
@@ -3672,7 +3672,7 @@ test "a named skill's text rides on its turn's message and the turn saves it as 
     var older = try checkpoint.dupe(alloc);
     defer older.deinit(alloc);
     alloc.free(older.execution.context_notes[0].text);
-    older.execution.context_notes[0].text = try alloc.dupe(u8, "<fx-skill-used>\nFor that turn the user named the skill requested-workflow, and fx sent its full text with that message. If it still applies, load it again with the skill tool, using its location from the skill catalog.\n</fx-skill-used>");
+    older.execution.context_notes[0].text = try alloc.dupe(u8, "<fx-skill-used>\nFor that turn the user named the skill requested-workflow, and junket sent its full text with that message. If it still applies, load it again with the skill tool, using its location from the skill catalog.\n</fx-skill-used>");
     var older_gateway = FakeGateway.init(alloc, &.{.{ .content = "Done" }});
     defer older_gateway.deinit();
     var older_hooks = FakeAgentRuntimeDeps.init(alloc);
@@ -5607,7 +5607,7 @@ test "committed file result is appended before degraded secondary publication" {
     try std.testing.expect(publish_index < status_index);
     try std.testing.expectEqual(@as(usize, 1), hooks.system_notices.items.len);
     try std.testing.expectEqualStrings(
-        "fx saved the file change, but could not report all of it.",
+        "junket saved the file change, but could not report all of it.",
         hooks.system_notices.items[0],
     );
     try expectBodyContainsInOrder(&gateway, 1, &.{

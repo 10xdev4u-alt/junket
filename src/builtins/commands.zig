@@ -56,7 +56,7 @@ const google_login_options = [_]command_specs.OptionDoc{
 };
 
 const google_logout_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--disconnect", .description = "Also disconnect your Google Account from fx" },
+    .{ .flag = "--disconnect", .description = "Also disconnect your Google Account from junket" },
 };
 
 const logout_providers = inCatalogOrder(&.{
@@ -66,7 +66,7 @@ const logout_providers = inCatalogOrder(&.{
 });
 
 const sessions_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--live", .description = "List only the sessions an fx process has open now, with their subagents" },
+    .{ .flag = "--live", .description = "List only the sessions an junket process has open now, with their subagents" },
     .{ .flag = "--all", .description = "List saved sessions across every workspace in this profile" },
     .{ .flag = "--limit <1-100>", .description = "Set the maximum sessions returned per page" },
     .{ .flag = "--cursor <cursor>", .description = "Continue from a prior sessions result" },
@@ -108,14 +108,14 @@ const workspace_subcommands = [_]command_specs.SubcommandDoc{
 
 const config_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "list", .description = "List the values set in each settings file (default)", .options = &config_options },
-    .{ .usage = "get <key>", .description = "Print the value fx uses for a setting", .options = &config_options },
-    .{ .usage = "set <key> <value>", .description = "Save a preference in ~/.fx/settings.json", .settable_key = true },
-    .{ .usage = "unset <key>", .description = "Remove a preference from ~/.fx/settings.json", .settable_key = true },
-    .{ .usage = "schema", .description = "Print the JSON Schema for ~/.fx/settings.json", .options = &config_schema_options },
+    .{ .usage = "get <key>", .description = "Print the value junket uses for a setting", .options = &config_options },
+    .{ .usage = "set <key> <value>", .description = "Save a preference in ~/.junket/settings.json", .settable_key = true },
+    .{ .usage = "unset <key>", .description = "Remove a preference from ~/.junket/settings.json", .settable_key = true },
+    .{ .usage = "schema", .description = "Print the JSON Schema for ~/.junket/settings.json", .options = &config_schema_options },
 };
 
 const config_schema_options = [_]command_specs.OptionDoc{
-    .{ .flag = "--project", .description = "Print the schema for a project .fx.json instead" },
+    .{ .flag = "--project", .description = "Print the schema for a project .junket.json instead" },
 };
 
 /// Every flag `fx config` parses: its own and `schema --project`.
@@ -130,7 +130,7 @@ const config_options = [_]command_specs.OptionDoc{
 
 const session_subcommands = [_]command_specs.SubcommandDoc{
     .{ .usage = "last", .description = "Inspect the current workspace session" },
-    .{ .usage = "current", .description = "Inspect the session of the fx agent that runs this command" },
+    .{ .usage = "current", .description = "Inspect the session of the junket agent that runs this command" },
     .{ .usage = "resume [last|<id>|<folder>]", .description = "Resume the latest workspace session or a session by id" },
     .{ .usage = "fork <last|id>", .description = "Copy a saved or live session into a new session", .options = &session_fork_option_docs },
     .{ .usage = "recover <id>", .description = "Copy a recoverable corrupt session into a new session" },
@@ -235,10 +235,10 @@ const mcp_subcommands = [_]command_specs.SubcommandDoc{
 // The flags of the `fx mcp` and `/mcp` verbs, which `src/core/mcp_host/verbs.zig`
 // parses and completion offers.
 
-/// `--global` names ~/.fx/mcp.json, the default, and `--project` the
+/// `--global` names ~/.junket/mcp.json, the default, and `--project` the
 /// project's .mcp.json.
 const mcp_scope_option_docs = [_]command_specs.OptionDoc{
-    .{ .flag = "--global", .description = "Use mcp.json in the fx profile (~/.fx, or $FX_HOME), the default" },
+    .{ .flag = "--global", .description = "Use mcp.json in the junket profile (~/.junket, or $JUNKET_HOME), the default" },
     .{ .flag = "--profile", .description = "", .replacement = "use --global" },
     .{ .flag = "--project", .description = "Use the project's .mcp.json" },
 };
@@ -300,7 +300,7 @@ fn agentRunOptions(comptime scope: []const u8, comptime kept: []const u8, compti
         .{ .flag = "--permission-mode <mode>", .description = "Set the permission mode for " ++ scope ++ ": ask, auto, or full-access", .values = &permission_modes },
         .{ .flag = "--ask", .description = "Ask before each action that needs permission" },
         .{ .flag = "--auto", .description = "Automatically review unresolved permission requests" },
-        .{ .flag = "--full-access", .description = "Disable fx permission checks" },
+        .{ .flag = "--full-access", .description = "Disable junket permission checks" },
         .{ .flag = "--yolo", .description = "Alias for --full-access" },
         .{ .flag = "--provider <name>", .description = "Override the model provider for " ++ scope ++ " (" ++ provider_catalog.provider_name_list ++ ", or a configured name)" ++ kept, .values = &builtin_providers },
         .{ .flag = "--model <id>", .description = "Override the model for " ++ scope ++ kept },
@@ -328,7 +328,7 @@ const ask_option_docs = agentRunOptions("this request", saved_choice, .with_prov
     .{ .flag = "--quiet", .description = "Suppress assistant output" },
     .{ .flag = "--prompt-permissions", .description = "Prompt for Y/N permission approval when stdin is a TTY" },
     .{ .flag = "--timeout <seconds>", .description = "Time limit for each shell command the agent runs" },
-    .{ .flag = "--config <key=value>", .description = "Override a setting for this request, with the keys fx config set takes; repeatable" },
+    .{ .flag = "--config <key=value>", .description = "Override a setting for this request, with the keys junket config set takes; repeatable" },
     .{ .flag = "--no-save", .description = "Do not save the session; incompatible with --resume" },
     .{ .flag = "--no-color", .description = "Render TTY output without colors or hyperlinks; NO_COLOR or TERM=dumb also turns color off" },
     .{ .flag = "--resume <last|<id>|<folder>>", .description = "Continue the last session, a session by id, or a session's folder" },
@@ -355,7 +355,7 @@ const top_level_specs_src = [_]TopLevelSpec{
             "TTY stdout uses the Minimal transcript presentation; redirected stdout emits raw assistant Markdown.",
             "Operational progress and diagnostics are written to stderr. JSON `output` keeps accumulated assistant Markdown; `final_output` contains only the completed final response, or an empty string when absent. When a failed run produced partial text with no completed final response, `partial` is `true`.",
             "JSON usage sums reported main-agent input_tokens and output_tokens, including with --no-save; unreported counts are null. cache_read_tokens and cache_write_tokens appear only when the provider reports them. Subagent usage and dollar spend are excluded.",
-            "JSON subagents appears only when a subagent did work in this request. It lists each one in the order it first ran, with its name, id, and usage in the same shape, counted for this request alone. fx session <session_id>/<name> reads one and prints the same id.",
+            "JSON subagents appears only when a subagent did work in this request. It lists each one in the order it first ran, with its name, id, and usage in the same shape, counted for this request alone. junket session <session_id>/<name> reads one and prints the same id.",
             "--system replaces only the built-in base prompt for this request; tool, skill, project, and runtime context still apply.",
             "With --prompt-permissions, JSON and quiet requests may prompt on stderr only when stdin is a TTY.",
         },
@@ -400,8 +400,8 @@ const top_level_specs_src = [_]TopLevelSpec{
         .subcommands = &logout_providers,
         .options = &google_logout_option_docs,
         .details = &.{
-            "With google, fx logout google signs out on this device only; pass --disconnect to also disconnect your Google Account from fx.",
-            "Disconnecting a Google Account and deleting local fx data are separate.",
+            "With google, junket logout google signs out on this device only; pass --disconnect to also disconnect your Google Account from junket.",
+            "Disconnecting a Google Account and deleting local junket data are separate.",
         },
     },
     .{
@@ -421,7 +421,7 @@ const top_level_specs_src = [_]TopLevelSpec{
             "Modes:",
             "  ask          Prompt before sensitive tool calls",
             "  auto         Apply rules, then review unresolved sensitive tool calls (default)",
-            "  full-access  Disable fx permission checks",
+            "  full-access  Disable junket permission checks",
             "",
             "Change the mode from the interactive shell with `/permissions [ask|auto|full-access|reset]`,",
             "and manage persistent allow rules with `/allowlist`.",
@@ -453,7 +453,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .token = "mod",
         .aliases = &.{"mods"},
         .usage = "mod <list|show|add|update|enable|disable|remove> ...",
-        .summary = "Install and manage fx mods",
+        .summary = "Install and manage junket mods",
         .subcommands = &mod_subcommands,
         .options = &mod_option_docs,
     },
@@ -469,13 +469,13 @@ const top_level_specs_src = [_]TopLevelSpec{
         .kind = .provider,
         .token = "provider",
         .usage = "provider <name>",
-        .summary = "Choose the model provider used by fx",
+        .summary = "Choose the model provider used by junket",
     },
     .{
         .kind = .doctor,
         .token = "doctor",
         .usage = "doctor [--json] [--fix] [--deep]",
-        .summary = "Check that fx can work here, with a fix for each problem",
+        .summary = "Check that junket can work here, with a fix for each problem",
         .options = &doctor_option_docs,
     },
     .{
@@ -492,9 +492,9 @@ const top_level_specs_src = [_]TopLevelSpec{
         .subcommands = &session_subcommands,
         .options = &session_option_docs,
         .details = &.{
-            "<id>/<agent> reads a subagent by the name its parent gave it, and <id>/<agent>/<agent> that subagent's own; fx sessions --live lists them.",
-            "current reads the session that FX_SESSION_ID names, and below it the subagent that FX_AGENT names. fx sets both for every command its agent runs.",
-            "Reading takes no lock, so it works while another fx has the session open. --tail shows finished turns; the one in progress is not saved yet.",
+            "<id>/<agent> reads a subagent by the name its parent gave it, and <id>/<agent>/<agent> that subagent's own; junket sessions --live lists them.",
+            "current reads the session that JUNKET_SESSION_ID names, and below it the subagent that JUNKET_AGENT names. junket sets both for every command its agent runs.",
+            "Reading takes no lock, so it works while another junket has the session open. --tail shows finished turns; the one in progress is not saved yet.",
         },
     },
     .{
@@ -505,7 +505,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .subcommands = &sessions_subcommands,
         .options = &sessions_option_docs,
         .details = &.{
-            "--live shows each session's state (working, idle, or unknown) and the model saved with it, with its subagents in a tree below it; fx session <id>/<agent> reads one.",
+            "--live shows each session's state (working, idle, or unknown) and the model saved with it, with its subagents in a tree below it; junket session <id>/<agent> reads one.",
         },
     },
     .{
@@ -538,9 +538,9 @@ const top_level_specs_src = [_]TopLevelSpec{
         .summary = "Show your provider's usage and spend",
         .options = &usage_option_docs,
         .details = &.{
-            "With AI Gateway, reads its usage reports: with fx login, your spend on the team and your budget; with an API key, that key's spend.",
+            "With AI Gateway, reads its usage reports: with junket login, your spend on the team and your budget; with an API key, that key's spend.",
             "With Codex, reads your ChatGPT plan's limits and activity; with Grok, your plan's allowance and credits.",
-            "Finished days are cached under ~/.fx and fetched at most once a day.",
+            "Finished days are cached under ~/.junket and fetched at most once a day.",
         },
     },
     .{
@@ -551,7 +551,7 @@ const top_level_specs_src = [_]TopLevelSpec{
         .hidden_from_top_level_help = true,
         .options = &replay_option_docs,
         .details = &.{
-            "Developer tool for reproducing terminal rendering bugs from FX_RECORD and FX_DEBUG_RECORD tapes. It is not listed in `fx help`.",
+            "Developer tool for reproducing terminal rendering bugs from JUNKET_RECORD and JUNKET_DEBUG_RECORD tapes. It is not listed in `junket help`.",
         },
     },
     .{
@@ -571,27 +571,27 @@ const top_level_specs_src = [_]TopLevelSpec{
         .usage = "completion bash|zsh|fish",
         .summary = "Print a shell completion script",
         .subcommands = &.{
-            .{ .usage = "bash", .description = "Load it with: eval \"$(fx completion bash)\"" },
-            .{ .usage = "zsh", .description = "Load it after compinit with: source <(fx completion zsh)" },
-            .{ .usage = "fish", .description = "Load it with: fx completion fish | source" },
+            .{ .usage = "bash", .description = "Load it with: eval \"$(junket completion bash)\"" },
+            .{ .usage = "zsh", .description = "Load it after compinit with: source <(junket completion zsh)" },
+            .{ .usage = "fish", .description = "Load it with: junket completion fish | source" },
         },
         .details = &.{
             "Add the load line to ~/.bashrc, ~/.zshrc, or ~/.config/fish/config.fish to keep it in new shells.",
-            "Tab completes commands, flags, setting keys after fx config get, set, and unset, and fixed flag values.",
+            "Tab completes commands, flags, setting keys after junket config get, set, and unset, and fixed flag values.",
         },
     },
     .{
         .kind = .config,
         .token = "config",
         .usage = "config [list|get <key>|set <key> <value>|unset <key>|schema [--project]] [--global|--workspace] [--show-origin] [--json]",
-        .summary = "Show and change fx settings",
+        .summary = "Show and change junket settings",
         .subcommands = &config_subcommands,
         .options = &config_options,
         .details = &.{
-            "Values come from .fx.json, ~/.fx/settings.json, and this workspace's override in it. When a key repeats, the last line is the one fx uses.",
-            "Keys are dotted, such as status_line.context. A flag or an FX_* variable can override a value for one run; fx status shows what a run uses.",
+            "Values come from .junket.json, ~/.junket/settings.json, and this workspace's override in it. When a key repeats, the last line is the one junket uses.",
+            "Keys are dotted, such as status_line.context. A flag or an FX_* variable can override a value for one run; junket status shows what a run uses.",
             "set and unset change plain preferences for every workspace, such as fast_mode, effort, theme, and status_line.context. Switches take true or false. Permission, model, provider, and account settings keep their own commands.",
-            "schema prints a JSON Schema that editors use to complete and check ~/.fx/settings.json, and --project prints the one for .fx.json. A file whose \"$schema\" names https://fx.sh/schemas/settings.json or https://fx.sh/schemas/fx.json gets the same check.",
+            "schema prints a JSON Schema that editors use to complete and check ~/.junket/settings.json, and --project prints the one for .junket.json. A file whose \"$schema\" names https://github.com/10xdev4u-alt/junket or https://github.com/10xdev4u-alt/junket gets the same check.",
         },
     },
     command_specs.slack_install_spec,
@@ -681,7 +681,7 @@ pub const launch_option_docs = launch_wide_option_docs ++ [_]command_specs.Optio
 /// with each `--x` and `--no-x` pair written as `[--x|--no-x]`.
 pub const launch_usage: []const u8 = blk: {
     @setEvalBranchQuota(20_000);
-    var out: []const u8 = "usage: fx";
+    var out: []const u8 = "usage: junket";
     var i: usize = 0;
     while (i < launch_option_docs.len) : (i += 1) {
         const doc = launch_option_docs[i];
@@ -736,11 +736,11 @@ const top_level_flags_src = [_]TopLevelFlag{
     },
     .{
         .usage = "--profile <name>",
-        .description = "Run an interactive session in an agent profile from ~/.fx/agents or the repository's .fx/agents",
+        .description = "Run an interactive session in an agent profile from ~/.junket/agents or the repository's .junket/agents",
     },
     .{
         .usage = "--instances <n>",
-        .description = "Start n fx instances in one interactive session, each with its own conversation; Down on an empty composer, Ctrl+X, or /agents lists them to switch",
+        .description = "Start n junket instances in one interactive session, each with its own conversation; Down on an empty composer, Ctrl+X, or /agents lists them to switch",
     },
     .{
         .usage = "--fast, --no-fast",
@@ -772,32 +772,32 @@ const top_level_flags_src = [_]TopLevelFlag{
     },
     .{
         .usage = "-v, --version",
-        .description = "Print the fx version and exit",
+        .description = "Print the junket version and exit",
     },
 };
 
 const top_level_examples_src = [_]TopLevelExample{
-    .{ .command = "fx", .description = "Start a fresh interactive session" },
-    .{ .command = "fx \"Fix the failing login test\"", .description = "Start a session with a first prompt" },
-    .{ .command = "fx ask \"Explain the changes in this repository\"", .description = "Run one request and exit" },
-    .{ .command = "fx session resume last", .description = "Continue the latest session for this workspace" },
-    .{ .command = "fx status --json", .description = "Inspect the current configuration as JSON" },
+    .{ .command = "junket", .description = "Start a fresh interactive session" },
+    .{ .command = "junket \"Fix the failing login test\"", .description = "Start a session with a first prompt" },
+    .{ .command = "junket ask \"Explain the changes in this repository\"", .description = "Run one request and exit" },
+    .{ .command = "junket session resume last", .description = "Continue the latest session for this workspace" },
+    .{ .command = "junket status --json", .description = "Inspect the current configuration as JSON" },
 };
 
 const top_level_notes_src = [_][]const u8{
-    "Run `fx <command> --help` for command-specific usage and options.",
+    "Run `junket <command> --help` for command-specific usage and options.",
     "Run `/help` inside an interactive session for slash commands.",
 };
 
 const top_level_resources_src = [_]TopLevelResource{
-    .{ .label = "Learn more about fx:", .value = "https://fx.sh/docs", .link = true },
-    .{ .label = "Report a problem:", .value = "run `/feedback` inside fx" },
+    .{ .label = "Learn more:", .value = "https://github.com/10xdev4u-alt/junket", .link = true },
+    .{ .label = "Report a problem:", .value = "run `/feedback` inside junket" },
 };
 
 const top_level_packed = command_specs.packCatalog(.{
     .specs = top_level_specs_src[0..],
     .description = "Fast, native coding agent for the terminal.",
-    .interactive_hint = "fx starts an interactive session by default. Use `fx ask` to run one noninteractive request.",
+    .interactive_hint = "junket starts an interactive session by default. Use `junket ask` to run one noninteractive request.",
     .help_groups = top_level_help_groups_src[0..],
     .flags = top_level_flags_src[0..],
     .examples = top_level_examples_src[0..],
@@ -907,8 +907,8 @@ const slash_specs_src = [_]SlashSpec{
     .{ .kind = .reset_session, .command = "/reset", .help_entry = "/reset", .completion_description = "reset the current session context", .presentation_category = .session },
     .{ .kind = .resume_session, .command = "/resume", .help_entry = "/resume", .completion_description = "resume a saved session", .presentation_category = .session },
 
-    .{ .kind = .launch_instance, .command = "/launch", .help_entry = "/launch [profile]", .completion_description = "start another fx instance on this host", .presentation_category = .session, .has_args = true, .accepts_payload = true },
-    .{ .kind = .close_instance, .command = "/close", .help_entry = "/close", .completion_description = "close the fx instance on screen", .presentation_category = .session },
+    .{ .kind = .launch_instance, .command = "/launch", .help_entry = "/launch [profile]", .completion_description = "start another junket instance on this host", .presentation_category = .session, .has_args = true, .accepts_payload = true },
+    .{ .kind = .close_instance, .command = "/close", .help_entry = "/close", .completion_description = "close the junket instance on screen", .presentation_category = .session },
     .{ .kind = .show_agents, .command = "/agents", .help_entry = "/agents", .completion_description = "list the open agents and switch to one", .presentation_category = .session },
     .{ .kind = .rename_session, .command = "/rename", .help_entry = "/rename <title>", .completion_description = "rename the current session", .presentation_category = .session, .has_args = true, .requires_args = true, .accepts_payload = true },
     .{ .kind = .fork_session, .command = "/fork", .help_entry = "/fork", .completion_description = "fork the session before a prompt", .presentation_category = .session },
@@ -922,7 +922,7 @@ const slash_specs_src = [_]SlashSpec{
     .{ .kind = .images, .command = "/images", .help_entry = "/images [clear]", .completion_description = "manage pending image attachments", .presentation_category = .media, .has_args = true, .accepts_payload = true },
     .{ .kind = .model, .command = "/model", .help_entry = "/model <id-or-query>", .completion_description = "choose what model and reasoning effort to use", .presentation_category = .model, .has_args = true, .accepts_payload = true },
     .{ .kind = .effort, .command = "/effort", .help_entry = "/effort [level]", .completion_description = "choose the reasoning effort for the current model", .presentation_category = .model, .has_args = true, .accepts_payload = true },
-    .{ .kind = .permissions, .command = "/permissions", .help_entry = "/permissions [ask|auto|full-access|reset]", .completion_description = "choose what fx is allowed to do", .presentation_category = .security, .show_in_welcome = true, .has_args = true, .accepts_payload = true },
+    .{ .kind = .permissions, .command = "/permissions", .help_entry = "/permissions [ask|auto|full-access|reset]", .completion_description = "choose what junket is allowed to do", .presentation_category = .security, .show_in_welcome = true, .has_args = true, .accepts_payload = true },
     .{ .kind = .allowlist, .command = "/allowlist", .help_entry = "/allowlist [view [effective|workspace|global]|[workspace|global] add|remove|reset ...]", .completion_description = "manage trusted commands, tools, and URLs", .presentation_category = .security, .show_in_welcome = true, .has_args = true, .accepts_payload = true },
     .{ .kind = .undo, .command = "/undo", .help_entry = "/undo", .completion_description = "undo the latest tracked file operation", .presentation_category = .session },
     .{ .kind = .mcp, .command = "/mcp", .help_entry = "/mcp [list|show|add|remove|login|logout|approve|reject]", .completion_description = "manage MCP servers and their logins", .presentation_category = .extensions, .has_args = true, .accepts_payload = true },
@@ -930,7 +930,7 @@ const slash_specs_src = [_]SlashSpec{
     .{ .kind = .mods, .command = "/mods", .help_entry = "/mods [list|show|add|update|enable|disable|remove]", .completion_description = "install and manage mods", .presentation_category = .extensions, .has_args = true, .accepts_payload = true },
     .{ .kind = .skills, .command = "/skills", .help_entry = "/skills [list|add|install|show|create|remove|path] [name|url|path] ($ opens skill search)", .completion_description = "browse and manage skills", .presentation_category = .extensions, .has_args = true, .accepts_payload = true },
     .{ .kind = .copy, .command = "/copy", .help_entry = "/copy [all|target]", .completion_description = "copy the latest reply or a named target from recent replies", .presentation_category = .session, .has_args = true, .accepts_payload = true },
-    .{ .kind = .feedback, .command = "/feedback", .help_entry = "/feedback", .completion_description = "open the fx feedback form", .presentation_category = .product, .show_in_welcome = true },
+    .{ .kind = .feedback, .command = "/feedback", .help_entry = "/feedback", .completion_description = "open the junket feedback form", .presentation_category = .product, .show_in_welcome = true },
     .{ .kind = .trace, .command = "/trace", .help_entry = "/trace", .completion_description = "copy a private diagnostic trace as JSONL", .presentation_category = .product },
     .{ .kind = .compact, .command = "/compact", .help_entry = "/compact", .completion_description = command_specs.compact_description, .presentation_category = .session },
     .{ .kind = .settings, .command = "/settings", .help_entry = "/settings", .completion_description = "browse and update settings", .presentation_category = .appearance, .has_args = true, .accepts_payload = true },
@@ -945,7 +945,7 @@ const slash_specs_src = [_]SlashSpec{
     .{ .kind = .shell, .command = "/shell", .help_entry = "/shell reload", .completion_description = "reload shell startup files for commands", .presentation_category = .workspace, .has_args = true, .requires_args = true, .accepts_payload = true },
     .{ .kind = .sandbox, .command = "/sandbox", .help_entry = "/sandbox setup", .completion_description = "choose the Vercel team and project for remote commands", .presentation_category = .workspace, .has_args = true, .accepts_payload = true },
     .{ .kind = .trust, .command = "/trust", .help_entry = "/trust [yes]", .completion_description = "trust this folder's hooks and .mcp.json servers, after a list of each", .presentation_category = .extensions, .has_args = true, .accepts_payload = true },
-    .{ .kind = .version, .command = "/version", .help_entry = "/version", .completion_description = "show the fx version", .presentation_category = .general },
+    .{ .kind = .version, .command = "/version", .help_entry = "/version", .completion_description = "show the junket version", .presentation_category = .general },
     .{ .kind = .quit, .command = "/quit", .aliases = &.{"/exit"}, .help_entry = "/quit", .completion_description = "exit the interactive shell", .presentation_category = .general, .show_in_welcome = true },
 };
 
@@ -1011,7 +1011,7 @@ pub fn slashCompletionHasArgs(command: []const u8) bool {
 
 pub const argCompletionAnchor = command_specs.argCompletionAnchor;
 
-test "fx config help names settings by their current keys" {
+test "junket config help names settings by their current keys" {
     const settings_keys = @import("../core/config/settings_keys.zig");
     const spec = for (top_level_registry.specs) |spec| {
         if (spec.kind == .config) break spec;
@@ -1160,7 +1160,7 @@ test "built-in statusline help and completion include workspace" {
     );
 }
 
-test "every launch flag appears in fx --help" {
+test "every launch flag appears in junket --help" {
     const cli_flags = @import("../core/cli/cli_flags.zig");
     outer: for (0..launch_options.len()) |i| {
         const name = cli_flags.flagName(launch_options.flag(i));
@@ -1194,7 +1194,7 @@ test "every launch flag appears in fx --help" {
 }
 
 test "the launch usage line pairs each --no- spelling with its flag" {
-    try std.testing.expect(std.mem.startsWith(u8, launch_usage, "usage: fx [--context-limit <spec>] [--add-dir <path>] [--no-additional-dirs] "));
+    try std.testing.expect(std.mem.startsWith(u8, launch_usage, "usage: junket [--context-limit <spec>] [--add-dir <path>] [--no-additional-dirs] "));
     try std.testing.expect(std.mem.find(u8, launch_usage, " [--fast|--no-fast] ") != null);
     try std.testing.expect(std.mem.endsWith(u8, launch_usage, " <command>\n"));
 }

@@ -235,7 +235,7 @@ test("a second process on the session fences the first, and its late write is no
   const second = await createAgent(worldPersistence(world, { runId: store.runId }));
   await run(second, "two");
   await second.close();
-  const fenced = (error) => error.code === "FX_JOURNAL_APPEND_FAILED" && error.cause instanceof FxFencedError;
+  const fenced = (error) => error.code === "JUNKET_JOURNAL_APPEND_FAILED" && error.cause instanceof FxFencedError;
   await assert.rejects(run(first, "three"), fenced);
   await first.close();
 

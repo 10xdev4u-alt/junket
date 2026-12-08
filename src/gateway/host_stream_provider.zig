@@ -185,7 +185,7 @@ fn stream(raw: ?*anyopaque, alloc: Allocator, request: stream_provider.ModelRequ
     defer headers.deinit(alloc);
     try headers.appendSlice(alloc, &.{
         .{ .name = "content-type", .value = "application/json" },
-        .{ .name = "X-Title", .value = "fx" },
+        .{ .name = "X-Title", .value = "junket" },
         .{ .name = "ai-gateway-protocol-version", .value = "0.0.1" },
         .{ .name = "ai-language-model-specification-version", .value = "4" },
         .{ .name = "ai-language-model-id", .value = request.model },
@@ -1105,7 +1105,7 @@ test "host stream reader throttles cooperative pulses" {
     try std.testing.expectEqual(@as(usize, 2), trace.calls);
 }
 
-test "a host's Retry-After and status reach the failure, and a host without one leaves the wait to fx" {
+test "a host's Retry-After and status reach the failure, and a host without one leaves the wait to junket" {
     const FakeTransport = struct {
         retry_after: i32,
         admitted: usize = 0,

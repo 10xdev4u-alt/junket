@@ -127,7 +127,7 @@ fn statNoFollow(a: std.mem.Allocator, path: []const u8) !?PathStat {
 
 const testing = std.testing;
 
-test "fx runs rex only in a Rex terminal with a unix socket and a plain block ID" {
+test "junket runs rex only in a Rex terminal with a unix socket and a plain block ID" {
     const good: Env = .{ .rex_bin_dir = "/opt/rex/bin", .rex_block = "block:01a2-b3", .rex_server = "unix:///tmp/rex.sock" };
     const target = envTarget(good).?;
     try testing.expectEqualStrings("/opt/rex/bin", target.rex_bin_dir);

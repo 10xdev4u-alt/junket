@@ -1,7 +1,7 @@
 // Exhaustive TLC check of tests/tla/acp/AcpSubagents.tla plus its planted
 // bugs: each mutant must violate the property it names, checked alone, which
 // shows that property catches that mistake. The rules have not landed in
-// src/acp/ yet; the model's Today configs, in tests/tla/acp/check.sh, show fx
+// src/acp/ yet; the model's Today configs, in tests/tla/acp/check.sh, show junket
 // now.
 //
 //   bun tests/tla/drivers/acp/subagents/check-spec.ts
@@ -191,7 +191,7 @@ const MUTANTS: Mutant[] = [
   },
   {
     id: "cancel-child-ignored",
-    note: "fx ignores session/cancel of a child, and the client's cancel still counts",
+    note: "junket ignores session/cancel of a child, and the client's cancel still counts",
     edits: [
       {
         from: lines(String.raw`       THEN /\ ChildStops(k, TRUE)`, String.raw`            /\ UNCHANGED <<parent, flags>>`),

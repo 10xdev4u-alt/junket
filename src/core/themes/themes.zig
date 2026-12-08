@@ -75,7 +75,7 @@ pub fn writeChoices(writer: *std.Io.Writer, list: *const Catalog) std.Io.Writer.
     if (more > 0) try fmt_rt.print(writer, ", or one of {d} more that /theme lists", .{more});
 }
 
-/// A `theme` value, as `settings.json`, `FX_THEME`, `fx config set theme`,
+/// A `theme` value, as `settings.json`, `JUNKET_THEME`, `fx config set theme`,
 /// and `/theme` take it.
 pub const Value = union(enum) {
     /// The terminal's own colors.
@@ -152,17 +152,17 @@ pub const Origin = enum { settings, env };
 pub fn writeFallbackNotice(writer: *std.Io.Writer, origin: Origin, name: []const u8, resolved: *const Resolved, kept: ?[]const u8) std.Io.Writer.Error!bool {
     const origin_text = switch (origin) {
         .settings => "settings.json",
-        .env => "FX_THEME",
+        .env => "JUNKET_THEME",
     };
     switch (resolved.*) {
         .theme, .other_mode => return false,
         .missing => {
-            try writer.print("{s} names {f}, which this fx doesn't have, so ", .{ origin_text, text_utils.terminalSafe(name) });
+            try writer.print("{s} names {f}, which this junket doesn't have, so ", .{ origin_text, text_utils.terminalSafe(name) });
             try writeOutcome(writer, kept);
             try writer.writeAll(" · ");
             try writer.writeAll(switch (origin) {
-                .settings => "pick one with /theme, or run fx config set theme fx",
-                .env => "unset FX_THEME, or set it to a theme /theme lists",
+                .settings => "pick one with /theme, or run junket config set theme junket",
+                .env => "unset JUNKET_THEME, or set it to a theme /theme lists",
             });
         },
         .broken => |*broken| {
@@ -174,21 +174,21 @@ pub fn writeFallbackNotice(writer: *std.Io.Writer, origin: Origin, name: []const
             const fix_file = broken.problem != .in_two_mods;
             try writer.writeAll(switch (origin) {
                 .settings => if (fix_file) "fix the file, or pick another with /theme" else "pick another with /theme",
-                .env => if (fix_file) "fix the file, or unset FX_THEME" else "unset FX_THEME, or set it to a theme /theme lists",
+                .env => if (fix_file) "fix the file, or unset JUNKET_THEME" else "unset JUNKET_THEME, or set it to a theme /theme lists",
             });
         },
     }
     return true;
 }
 
-/// Writes "fx keeps <kept>", or "fx uses its own colors" when `kept` is null.
+/// Writes "junket keeps <kept>", or "junket uses its own colors" when `kept` is null.
 pub fn writeOutcome(writer: *std.Io.Writer, kept: ?[]const u8) std.Io.Writer.Error!void {
-    if (kept) |theme| return writer.print("fx keeps {f}", .{text_utils.terminalSafe(theme)});
-    try writer.writeAll("fx uses its own colors");
+    if (kept) |theme| return writer.print("junket keeps {f}", .{text_utils.terminalSafe(theme)});
+    try writer.writeAll("junket uses its own colors");
 }
 
 /// Writes where a broken theme is and what is wrong with it, as
-/// "~/.fx/themes/mine.json is not valid JSON".
+/// "~/.junket/themes/mine.json is not valid JSON".
 pub fn writeBroken(writer: *std.Io.Writer, broken: *const Broken) std.Io.Writer.Error!void {
     if (broken.problem == .in_two_mods) return writer.writeAll("more than one mod has it");
     if (broken.mod()) |mod| {
@@ -229,23 +229,23 @@ test "theme values read the reserved words in any case and keep every other name
     for (shared_theme.named_themes) |named| try std.testing.expect(parseValue(named.name).? == .named);
 }
 
-test "a theme fx cannot show says why and how to fix it, by where its name came from" {
+test "a theme junket cannot show says why and how to fix it, by where its name came from" {
     const alloc = std.testing.allocator;
     const Case = struct { origin: Origin, name: []const u8, resolved: Resolved, want: ?[]const u8 };
     const cases = [_]Case{
-        .{ .origin = .settings, .name = "geist", .resolved = .missing, .want = "settings.json names geist, which this fx doesn't have, so fx uses its own colors · pick one with /theme, or run fx config set theme fx" },
-        .{ .origin = .env, .name = "typo", .resolved = .missing, .want = "FX_THEME names typo, which this fx doesn't have, so fx uses its own colors · unset FX_THEME, or set it to a theme /theme lists" },
-        .{ .origin = .settings, .name = "mine", .resolved = .{ .broken = .init(.not_json, "mine", null) }, .want = "settings.json names mine, but ~/.fx/themes/mine.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme" },
-        .{ .origin = .settings, .name = "cursor-dark", .resolved = .{ .broken = .init(.too_large, "cursor-light", null) }, .want = "settings.json names cursor-dark, but ~/.fx/themes/cursor-light.json is over 1 MB, so fx uses its own colors · fix the file, or pick another with /theme" },
-        .{ .origin = .env, .name = "ocean", .resolved = .{ .broken = .init(.not_a_theme, "ocean", "oceanpack") }, .want = "FX_THEME names ocean, but mod oceanpack's ocean.json is not a theme fx can read, so fx uses its own colors · fix the file, or unset FX_THEME" },
-        .{ .origin = .settings, .name = "clash", .resolved = .{ .broken = .init(.in_two_mods, "clash", null) }, .want = "settings.json names clash, but more than one mod has it, so fx uses its own colors · pick another with /theme" },
+        .{ .origin = .settings, .name = "geist", .resolved = .missing, .want = "settings.json names geist, which this junket doesn't have, so junket uses its own colors · pick one with /theme, or run junket config set theme junket" },
+        .{ .origin = .env, .name = "typo", .resolved = .missing, .want = "JUNKET_THEME names typo, which this junket doesn't have, so junket uses its own colors · unset JUNKET_THEME, or set it to a theme /theme lists" },
+        .{ .origin = .settings, .name = "mine", .resolved = .{ .broken = .init(.not_json, "mine", null) }, .want = "settings.json names mine, but ~/.junket/themes/mine.json is not valid JSON, so junket uses its own colors · fix the file, or pick another with /theme" },
+        .{ .origin = .settings, .name = "cursor-dark", .resolved = .{ .broken = .init(.too_large, "cursor-light", null) }, .want = "settings.json names cursor-dark, but ~/.junket/themes/cursor-light.json is over 1 MB, so junket uses its own colors · fix the file, or pick another with /theme" },
+        .{ .origin = .env, .name = "ocean", .resolved = .{ .broken = .init(.not_a_theme, "ocean", "oceanpack") }, .want = "JUNKET_THEME names ocean, but mod oceanpack's ocean.json is not a theme junket can read, so junket uses its own colors · fix the file, or unset JUNKET_THEME" },
+        .{ .origin = .settings, .name = "clash", .resolved = .{ .broken = .init(.in_two_mods, "clash", null) }, .want = "settings.json names clash, but more than one mod has it, so junket uses its own colors · pick another with /theme" },
         // An escape in a hand-edited name is shown, not run.
-        .{ .origin = .settings, .name = "\x1b]0;x\x07", .resolved = .missing, .want = "settings.json names \\x1b]0;x\\x07, which this fx doesn't have, so fx uses its own colors · pick one with /theme, or run fx config set theme fx" },
+        .{ .origin = .settings, .name = "\x1b]0;x\x07", .resolved = .missing, .want = "settings.json names \\x1b]0;x\\x07, which this junket doesn't have, so junket uses its own colors · pick one with /theme, or run junket config set theme junket" },
         .{ .origin = .settings, .name = "geist", .resolved = .other_mode, .want = null },
     };
     const kept = try fallbackNotice(alloc, .settings, "geist", &.missing, "cursor-dark");
     defer alloc.free(kept.?);
-    try std.testing.expectEqualStrings("settings.json names geist, which this fx doesn't have, so fx keeps cursor-dark · pick one with /theme, or run fx config set theme fx", kept.?);
+    try std.testing.expectEqualStrings("settings.json names geist, which this junket doesn't have, so junket keeps cursor-dark · pick one with /theme, or run junket config set theme junket", kept.?);
     for (cases) |case| {
         const got = try fallbackNotice(alloc, case.origin, case.name, &case.resolved, null);
         defer if (got) |text| alloc.free(text);
@@ -278,8 +278,8 @@ test "the theme that shows is the active one, or none when the active name does 
     const io = io_mod.getIo();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io, ".fx/themes");
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx/themes/half.json", .data = "{ \"type\": \"dark\", \"colors\": " });
+    try tmp.dir.createDirPath(io, ".junket/themes");
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket/themes/half.json", .data = "{ \"type\": \"dark\", \"colors\": " });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);

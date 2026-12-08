@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { readTapeFrames, type TapeFrame } from "./render-lab/tape";
 import {
   composerContains,
@@ -28,8 +28,8 @@ import {
   shellQuote,
 } from "./tmux-helpers";
 
-const ENABLED = process.env.FX_TUI_PERFORMANCE === "1";
-const LIVE_ENABLED = process.env.FX_E2E_REAL_API === "1" &&
+const ENABLED = process.env.JUNKET_TUI_PERFORMANCE === "1";
+const LIVE_ENABLED = process.env.JUNKET_E2E_REAL_API === "1" &&
   typeof process.env.AI_GATEWAY_API_KEY === "string" &&
   process.env.AI_GATEWAY_API_KEY.length > 0;
 const WARMUPS = 5;
@@ -192,7 +192,7 @@ async function measureAction(
   const fromIndex = readCompleteTape(tapePath).length;
   action();
   await waitReady();
-  // fx writes each tape frame after handing the bytes to the terminal, and the
+  // junket writes each tape frame after handing the bytes to the terminal, and the
   // default tape has no per-frame ready signal, so the re-read is bounded.
   const deadline = Date.now() + TAPE_FRAME_WAIT_TIMEOUT_MS;
   let lastError: unknown;
@@ -384,7 +384,7 @@ function createFixture() {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const skillsRoot = join(workspace, ".agents", "skills");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(skillsRoot, { recursive: true });
   const hash = createHash("sha256");
   let generationSkillPath = "";
@@ -446,13 +446,13 @@ test.skipIf(!tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
           NO_COLOR: "1",
         },
         stderrPath: fixture.stderrPath,
@@ -488,18 +488,18 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: {
           HOME: undefined,
           AI_GATEWAY_API_KEY: "missing-home-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: noHomeGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: noHomeGateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: noHomeGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: noHomeGateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
           NO_COLOR: "1",
         },
         stderrPath: fixture.stderrPath,
@@ -510,7 +510,7 @@ test.skipIf(!tmuxAvailable())(
       await active.sendText("Submit without an optional home directory.");
       const pane = await active.waitForText("MISSING_HOME_PROMPT_OK", 5_000);
       expect(pane).not.toContain("HomeNotSet");
-      // With no HOME the chat cannot be saved, and fx says so in words (RULES R3.8).
+      // With no HOME the chat cannot be saved, and junket says so in words (RULES R3.8).
       expect(pane).toContain("Sessions are not saved: HOME is not set");
       expect(noHomeGateway.requestCount()).toBe(1);
       expect(readFileSync(fixture.stderrPath, "utf8")).toBe("");
@@ -537,13 +537,13 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
           NO_COLOR: "1",
         },
         stderrPath: fixture.stderrPath,
@@ -594,18 +594,18 @@ test.skipIf(!tmuxAvailable())(
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: {
           HOME: linkedHome,
           AI_GATEWAY_API_KEY: "symlinked-home-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: linkedHomeGateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: linkedHomeGateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_SOUND: "0",
+          JUNKET_GATEWAY_BASE_URL: linkedHomeGateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: linkedHomeGateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
           NO_COLOR: "1",
         },
         stderrPath: fixture.stderrPath,
@@ -701,19 +701,19 @@ test.skipIf(!ENABLED || !tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-performance-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "ask",
-          FX_SOUND: "0",
-          FX_RECORD: fixture.tapePath,
-          FX_RECORD_INPUT: "1",
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "ask",
+          JUNKET_SOUND: "0",
+          JUNKET_RECORD: fixture.tapePath,
+          JUNKET_RECORD_INPUT: "1",
           NO_COLOR: "1",
         },
         stderrPath: fixture.stderrPath,
@@ -1017,7 +1017,7 @@ test.skipIf(!ENABLED || !tmuxAvailable())(
           after: resourcesAfter,
         },
       };
-      const reportPath = process.env.FX_TUI_PERFORMANCE_REPORT;
+      const reportPath = process.env.JUNKET_TUI_PERFORMANCE_REPORT;
       if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 
       for (const [name, values] of Object.entries(samples)) {
@@ -1059,7 +1059,7 @@ test.skipIf(!ENABLED || !tmuxAvailable())(
     } finally {
       await session?.kill();
       gateway.stop();
-      if (process.env.FX_TUI_PERFORMANCE_KEEP !== "1") {
+      if (process.env.JUNKET_TUI_PERFORMANCE_KEEP !== "1") {
         rmSync(fixture.root, { recursive: true, force: true });
       } else {
         console.error(`retained TUI performance fixture at ${fixture.root}`);
@@ -1076,13 +1076,13 @@ test.skipIf(!LIVE_ENABLED || !tmuxAvailable())(
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
         env: {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
           VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
           NO_COLOR: "1",
         },
         stderrPath: fixture.stderrPath,

@@ -833,9 +833,9 @@ test "text blocks stay byte-identical and markdown colors inline code" {
     defer alloc.free(text);
     try std.testing.expectEqualStrings("plain prose with 42 numbers and # no comment", text);
 
-    const md = try highlight(alloc, "run `fx doctor` to check setup", languages.resolve("md").?, .dark, null);
+    const md = try highlight(alloc, "run `junket doctor` to check setup", languages.resolve("md").?, .dark, null);
     defer alloc.free(md);
-    try std.testing.expect(std.mem.find(u8, md, "\x1b[38;5;250m`fx doctor`\x1b[39m") != null);
+    try std.testing.expect(std.mem.find(u8, md, "\x1b[38;5;250m`junket doctor`\x1b[39m") != null);
 }
 
 test "split slots let themes color commands variables and operators apart" {

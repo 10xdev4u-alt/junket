@@ -7622,8 +7622,8 @@ test "attempt source projections leave transcript runtime and commit state uncha
 
 fn checkPrepareTranscriptSourceAllocationFailures(alloc: Allocator) !void {
     const welcome =
-        "fx welcome banner line one\n" ++
-        "fx welcome banner line two\n";
+        "junket welcome banner line one\n" ++
+        "junket welcome banner line two\n";
     const summary = "● 2 command lines folded\n";
     var runtime = TranscriptRuntime{
         .layout = transcriptTestLayout(24, 10, 6),
@@ -14023,7 +14023,7 @@ test "transcript lifecycle terminal and finalization transitions stay batch safe
         const expected_line = if (case.kind == .cancelled)
             try std.mem.print(
                 &expected,
-                "{s}{s}{s} {s}{s}{s} · What can fx do differently?\n",
+                "{s}{s}{s} {s}{s}{s} · What can junket do differently?\n",
                 .{
                     case.marker_style,
                     case.marker,
@@ -14146,7 +14146,7 @@ test "transcript lifecycle terminal markers preserve ANSI summaries and normaliz
     try expectRawEntryBytes(&runtime, styled_cancelled_entry_id, try std.mem.print(
         &styled_cancelled_expected,
         "{s}▪{s}{s} Cancelled\x1b[0m \x1b[38;5;245msleep 30\x1b[0m{s}" ++
-            " · What can fx do differently?\n",
+            " · What can junket do differently?\n",
         .{
             ui_render.warning_style,
             ui_render.reset_style,
@@ -14178,7 +14178,7 @@ test "transcript lifecycle terminal markers preserve ANSI summaries and normaliz
     var cancelled_expected: [128]u8 = undefined;
     try expectRawEntryBytes(&runtime, cancelled_entry_id, try std.mem.print(
         &cancelled_expected,
-        "{s}▪{s} {s}Tool cancelled{s} · What can fx do differently?\n",
+        "{s}▪{s} {s}Tool cancelled{s} · What can junket do differently?\n",
         .{
             ui_render.warning_style,
             ui_render.reset_style,
@@ -14225,7 +14225,7 @@ test "active tool cancellation is presented immediately without closing lifecycl
     defer rendered.deinit(alloc);
     try std.testing.expectEqual(
         @as(usize, 2),
-        std.mem.count(u8, rendered.bytes, "What can fx do differently?"),
+        std.mem.count(u8, rendered.bytes, "What can junket do differently?"),
     );
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "System:") == null);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "Cancelling") == null);
@@ -14274,7 +14274,7 @@ test "late successful settlement preserves its result and one turn cancellation"
         defer rendered.deinit(alloc);
         try std.testing.expectEqual(
             @as(usize, 1),
-            std.mem.count(u8, rendered.bytes, "What can fx do differently?"),
+            std.mem.count(u8, rendered.bytes, "What can junket do differently?"),
         );
         try std.testing.expectEqual(
             @as(usize, 1),
@@ -14331,7 +14331,7 @@ test "post-cancel sibling settlement preserves one turn cancellation" {
         defer rendered.deinit(alloc);
         try std.testing.expectEqual(
             @as(usize, 1),
-            std.mem.count(u8, rendered.bytes, "What can fx do differently?"),
+            std.mem.count(u8, rendered.bytes, "What can junket do differently?"),
         );
         try std.testing.expectEqual(
             @as(usize, 1),
@@ -14380,7 +14380,7 @@ test "late zero-output command settlement reserves distinct presentation entries
         defer rendered.deinit(alloc);
         try std.testing.expectEqual(
             @as(usize, 1),
-            std.mem.count(u8, rendered.bytes, "What can fx do differently?"),
+            std.mem.count(u8, rendered.bytes, "What can junket do differently?"),
         );
         try std.testing.expectEqual(
             @as(usize, 1),
@@ -14440,7 +14440,7 @@ fn checkLateZeroOutputCommandCancellationAllocationFailuresImpl(alloc: Allocator
     defer rendered.deinit(alloc);
     try std.testing.expectEqual(
         @as(usize, 1),
-        std.mem.count(u8, rendered.bytes, "What can fx do differently?"),
+        std.mem.count(u8, rendered.bytes, "What can junket do differently?"),
     );
 }
 
@@ -16686,10 +16686,10 @@ test "a snapshot copy of a shell result keeps the notice the person sees" {
         .tool_name = @constCast("shell"),
         .activity_kind = .command,
         .arguments_json = @constCast("{}"),
-        .notice = @constCast("fx: ran on local because of your rule for uname -s*"),
+        .notice = @constCast("junket: ran on local because of your rule for uname -s*"),
     });
     defer copy.deinit(alloc);
-    try std.testing.expectEqualStrings("fx: ran on local because of your rule for uname -s*", copy.notice.?);
+    try std.testing.expectEqualStrings("junket: ran on local because of your rule for uname -s*", copy.notice.?);
 }
 
 test "recorded tool finality survives an owned snapshot after source retirement" {

@@ -2793,7 +2793,7 @@ test "ACP load of the active session keeps its subagent host and the session it 
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -3326,7 +3326,7 @@ test "ACP load and resume of a session another open holds are busy at once and n
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
@@ -3395,7 +3395,7 @@ test "a busy answer leaves data out when the holder's PID cannot be read" {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
@@ -3430,7 +3430,7 @@ test "a busy answer leaves data out when the holder's PID cannot be read" {
         // The holder's lock file names no PID.
         const holder = try session_adapter.Session.resumeSession(alloc, &state.sessions_v2.?, .{ .id = sid }, workspace_path, .acp);
         defer holder.close();
-        const lock_path = try std.Io.Dir.path.join(alloc, &.{ "home", ".fx", "sessions", "v2", sid, "lock" });
+        const lock_path = try std.Io.Dir.path.join(alloc, &.{ "home", ".junket", "sessions", "v2", sid, "lock" });
         defer alloc.free(lock_path);
         try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = lock_path, .data = "not-a-pid" });
         var params: std.Io.Writer.Allocating = .init(arena);
@@ -3668,7 +3668,7 @@ test "ACP session tests refresh the model catalog without AI Gateway" {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
@@ -3744,7 +3744,7 @@ test "ACP session/new on a reader with no file to wait on, as libfx's, answers b
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io, "home/.fx");
+    try tmp.dir.createDirPath(io, "home/.junket");
     try tmp.dir.createDirPath(io, "workspace");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
@@ -3826,7 +3826,7 @@ test "ACP project MCP loading expands workspace environment templates" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try tmp.dir.writeFile(io_mod.getIo(), .{
         .sub_path = "workspace/.mcp.json",
@@ -3866,7 +3866,7 @@ test "ACP ultrafast new load and resume preserve configured baselines" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
@@ -3928,7 +3928,7 @@ test "ACP host-disabled new load and resume skip project MCP effects" {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -3954,7 +3954,7 @@ test "ACP host-disabled new load and resume skip project MCP effects" {
         .data = project_json,
     });
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "home/.fx/settings.json",
+        .sub_path = "home/.junket/settings.json",
         .data = "{}",
     });
     const test_home = try AcpSessionTestHome.install(alloc, home_path);
@@ -4060,7 +4060,7 @@ test "ACP new and loaded sessions provide a writable subagent host" {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -4162,7 +4162,7 @@ test "a switch away from a session drops the reports its host queued and closes 
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -4253,7 +4253,7 @@ test "a paged session/list reads v1's sessions once for the whole listing" {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io, "home/.fx");
+    try tmp.dir.createDirPath(io, "home/.junket");
     try tmp.dir.createDirPath(io, "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -4394,7 +4394,7 @@ test "a session list leaves updatedAt out for a time past 9999 and keeps a norma
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io, "home/.fx");
+    try tmp.dir.createDirPath(io, "home/.junket");
     try tmp.dir.createDirPath(io, "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -4457,7 +4457,7 @@ test "a reload under another cwd and a libfx/new drop what the host they replace
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
 
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
@@ -4549,14 +4549,14 @@ test "eb03: formatPendingInputsNotice formats singular and plural notices with p
     const single = try formatPendingInputsNotice(alloc, &.{"first steer"});
     defer alloc.free(single);
     try std.testing.expectEqualStrings(
-        "1 prompt you sent before fx stopped was not delivered:\n\nfirst steer",
+        "1 prompt you sent before junket stopped was not delivered:\n\nfirst steer",
         single,
     );
 
     const multiple = try formatPendingInputsNotice(alloc, &.{ "first steer", "second steer" });
     defer alloc.free(multiple);
     try std.testing.expectEqualStrings(
-        "2 prompts you sent before fx stopped were not delivered:\n\nfirst steer\n\nsecond steer",
+        "2 prompts you sent before junket stopped were not delivered:\n\nfirst steer\n\nsecond steer",
         multiple,
     );
 }
@@ -4567,7 +4567,7 @@ test "eb03: ACP session/load and session/resume report pending accepted inputs o
     inline for (.{ handleLoadSession, handleResumeSession }) |restore| {
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
-        try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+        try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
         try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
         const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
         defer alloc.free(home_path);
@@ -4620,7 +4620,7 @@ test "eb03: ACP session/load and session/resume report pending accepted inputs o
         defer read_first.close(io_mod.getIo());
         const first_out = try io_mod.readFileToEnd(alloc, &read_first, 64 * 1024);
         defer alloc.free(first_out);
-        try std.testing.expect(std.mem.find(u8, first_out, "2 prompts you sent before fx stopped were not delivered:") != null);
+        try std.testing.expect(std.mem.find(u8, first_out, "2 prompts you sent before junket stopped were not delivered:") != null);
         try std.testing.expect(std.mem.find(u8, first_out, "undelivered steer one") != null);
         try std.testing.expect(std.mem.find(u8, first_out, "undelivered steer two") != null);
         try std.testing.expectEqual(@as(usize, 1), state.active_session.?.session_rt.agent.history.items.len);
@@ -4649,7 +4649,7 @@ test "eb03: failed ACP restore notice still withdraws accepted inputs" {
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
     const workspace_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
@@ -4741,7 +4741,7 @@ test "eb03: notifyPendingAcceptedInputs scans without holding session_write_mute
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
     const workspace_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
@@ -4851,7 +4851,7 @@ test "eb03: failed ACP pending input scan sends error chunk and leaves records p
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
     const workspace_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
@@ -4913,7 +4913,7 @@ test "eb03: failed ACP pending input scan sends error chunk and leaves records p
         state.active_session = null;
     };
 
-    const log_rel = try std.Io.Dir.path.join(alloc, &.{ "home", ".fx", "sessions", "v2", sid, "log.jsonl" });
+    const log_rel = try std.Io.Dir.path.join(alloc, &.{ "home", ".junket", "sessions", "v2", sid, "log.jsonl" });
     defer alloc.free(log_rel);
     const saved_log = try tmp.dir.readFileAlloc(io_mod.getIo(), log_rel, alloc, .limited(1 << 20));
     defer alloc.free(saved_log);
@@ -4929,7 +4929,7 @@ test "eb03: failed ACP pending input scan sends error chunk and leaves records p
     defer read_out.close(io_mod.getIo());
     const out = try io_mod.readFileToEnd(alloc, &read_out, 64 * 1024);
     defer alloc.free(out);
-    try std.testing.expect(std.mem.find(u8, out, "Couldn't restore prompts sent before fx stopped: corrupt.") != null);
+    try std.testing.expect(std.mem.find(u8, out, "Couldn't restore prompts sent before junket stopped: corrupt.") != null);
 
     // Close active_session, restore log.jsonl, and verify the accepted record is still pending.
     state.active_session.?.session_rt.deinit(alloc);
@@ -4954,7 +4954,7 @@ test "ACP profileMcpServers loads mod MCP servers and clash notes through shared
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.createDirPath(io, "home/.fx/mods");
+    try tmp.dir.createDirPath(io, "home/.junket/mods");
     try tmp.dir.createDirPath(io, "workspace");
     try tmp.dir.createDirPath(io, "src-alpha");
     try tmp.dir.createDirPath(io, "src-beta");
@@ -4963,7 +4963,7 @@ test "ACP profileMcpServers loads mod MCP servers and clash notes through shared
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
-    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.fx/mods");
+    const mods_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home/.junket/mods");
     defer alloc.free(mods_dir);
     const alpha_src = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "src-alpha");
     defer alloc.free(alpha_src);

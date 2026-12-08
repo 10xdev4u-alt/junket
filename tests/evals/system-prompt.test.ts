@@ -21,7 +21,7 @@ afterEach(() => {
 const TABLE_DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/m;
 const HEADING = /^#{1,6}\s/m;
 
-// fx shows fenced content as a code block, so fenced tables and comment
+// junket shows fenced content as a code block, so fenced tables and comment
 // lines are neither rendered tables nor headings.
 function withoutFencedCode(text: string): string {
   return text.replace(/^\s*(```|~~~)[\s\S]*?^\s*\1\s*$/gm, "");

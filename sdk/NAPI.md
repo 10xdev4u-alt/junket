@@ -93,7 +93,7 @@ The native kernel installs host-stream and host model-catalog providers. It does
 | `coreFetchActive(runtime, fetchHandle)` | Reports whether that request may still receive host response operations. |
 | `coreFetchDisposition(runtime, fetchHandle)` | Atomically reports retired (`0`), active (`1`), or explicitly consumed (`2`) for the exact handle. Matching consumption takes precedence. This additive export is optional for version 4 addons. |
 | `startCoreFetchResponse(runtime, fetchHandle, status)` | Publishes the matching fetch response status. |
-| `startCoreFetchResponseWithRetryAfter(runtime, fetchHandle, status, retryAfterSeconds)` | Publishes the status with the response's Retry-After in whole seconds, or `-1` when it has none, so fx waits as long as the server asked before resending. This additive export is optional for version 4 addons; without it, fx waits on its own backoff. |
+| `startCoreFetchResponseWithRetryAfter(runtime, fetchHandle, status, retryAfterSeconds)` | Publishes the status with the response's Retry-After in whole seconds, or `-1` when it has none, so junket waits as long as the server asked before resending. This additive export is optional for version 4 addons; without it, junket waits on its own backoff. |
 | `pushCoreFetchResponse(runtime, fetchHandle, buffer)` | Appends a bounded matching response chunk. |
 | `finishCoreFetch(runtime, fetchHandle)` / `failCoreFetch(runtime, fetchHandle)` | Completes only the matching host stream successfully or with transport failure. |
 | `abortCoreFetch(runtime)` | Aborts the current fetch and wakes the Zig worker. Idle calls do not cancel a future fetch; ACP owns turn cancellation. |
@@ -124,7 +124,7 @@ Creating a core performs these steps:
 
 The runtime thread never reads or mutates JavaScript values or calls Node-API. It blocks on the fetch bridge while Node owns `fetch`, response-body iteration, and `AbortController`. Queue state remains authoritative when readiness writes coalesce. An environment cleanup hook shuts down and joins every runtime, including worker termination. Explicit destruction unregisters that hook. Destruction marks the bridge shutting down, wakes every wait, joins the runtime thread, and then closes the readiness writer and any unclaimed reader before freeing native memory. The JavaScript adapter destroys its reader socket and waits for its close before settling `exited`.
 
-The addon initializes one process-wide `std.Io.Threaded` instance. Atomic state protects one-time initialization when the addon is loaded in multiple Node worker environments. The same initialization installs inherited process-environment access before any runtime thread starts. It does not configure fx product tracing from ambient `FX_TRACE_*` variables; libfx remains silent unless its JavaScript host explicitly requests SDK observability.
+The addon initializes one process-wide `std.Io.Threaded` instance. Atomic state protects one-time initialization when the addon is loaded in multiple Node worker environments. The same initialization installs inherited process-environment access before any runtime thread starts. It does not configure junket product tracing from ambient `JUNKET_TRACE_*` variables; libfx remains silent unless its JavaScript host explicitly requests SDK observability.
 
 Input and output queues have independent `std.Io.Mutex` protection and condition variables. The ACP reader sleeps while input is empty. An output writer fills available byte capacity, then sleeps until JavaScript drains space. The JSON-RPC writer lock preserves record ordering across these partial writes. Closing the core closes both queues and wakes their waiters before joining the native thread.
 
@@ -143,7 +143,7 @@ These cases have dedicated tests. Any lifecycle change must preserve all four.
 
 ## Capability profile
 
-The native core is intentionally more restricted than the native `fx` CLI. It runs libfx's ACP kernel, built with these settings as constants (`libfx_kernel` in `build.zig`), so the code they turn off is not compiled in:
+The native core is intentionally more restricted than the native `junket` CLI. It runs libfx's ACP kernel, built with these settings as constants (`libfx_kernel` in `build.zig`), so the code they turn off is not compiled in:
 
 - `allow_native_tools = false`;
 - `allow_acp_mcp = false`;
@@ -152,7 +152,7 @@ The native core is intentionally more restricted than the native `fx` CLI. It ru
 - file listing and reading limits to zero;
 - command output limits to zero.
 
-As a result, the model receives no native tool advertisement, cannot launch commands, cannot read workspace files through fx tools, cannot start ACP-provided MCP servers, and cannot access the native secret store. `home` and `workspaceRoot` still provide identity and session context to shared ACP code, but they do not grant a tool capability by themselves.
+As a result, the model receives no native tool advertisement, cannot launch commands, cannot read workspace files through junket tools, cannot start ACP-provided MCP servers, and cannot access the native secret store. `home` and `workspaceRoot` still provide identity and session context to shared ACP code, but they do not grant a tool capability by themselves.
 
 Agent creation does not fetch the model catalog unless the host sets a named reasoning `effort` or enables `fast`; those overrides are validated against the catalog at creation. When a prompt needs model capabilities or context capacity, the shared resolver obtains the catalog through the supplied host fetch and caches its metadata for that agent. Initial model-visible system context comes only from the host's explicit `instructions`, including text assembled by the MCP and skills adapters.
 
@@ -232,7 +232,7 @@ The copied key remains resident for the runtime lifetime. Runtime destruction, a
 
 ## Native code trust boundary
 
-A `.node` addon is executable native code loaded into the Node process. N-API provides ABI stability, not sandboxing. A compromised or substituted addon has the full authority of the host process regardless of the fx capability restrictions described above.
+A `.node` addon is executable native code loaded into the Node process. N-API provides ABI stability, not sandboxing. A compromised or substituted addon has the full authority of the host process regardless of the junket capability restrictions described above.
 
 Consequently:
 
@@ -279,7 +279,7 @@ zig build libfx-napi -Dnapi-surface=core
 
 The addon always builds `ReleaseSafe` (`napi_optimize` in `build.zig`); `-Doptimize` does not change it. Retaining safety checks is intentional for code processing untrusted JavaScript and protocol input.
 
-The published Linux addons keep those checks and are smaller. `python3 -m scripts.pgso.addon build` builds the `ReleaseSafe` addon as the control, trains an instrumented build on the native SDK lane and the libfx benchmarks, and compiles the functions that the profile finds cold for size, with the fx PGSO flags (`scripts/pgso/README.md`). It trains on the host, so each platform builds on a runner of its own. `python3 -m scripts.pgso.addon measure` times both in alternating rounds and fails when, in the median round, the candidate is more than 10% slower than the control on any p50 or p95 of `benchmarks/libfx/bench-runtime.mjs` and `bench-capacity.mjs`. The publish workflow runs both, and the native SDK lane, before it ships each Linux addon, and CI does the same, so its package size checks measure the shipped Linux addons. The macOS addons ship the `ReleaseSafe` build: on Intel Macs profile use left the bulk stream more than 10% slower, and on the Apple silicon runner the speed check measured two copies of one addon more than 10% apart.
+The published Linux addons keep those checks and are smaller. `python3 -m scripts.pgso.addon build` builds the `ReleaseSafe` addon as the control, trains an instrumented build on the native SDK lane and the libfx benchmarks, and compiles the functions that the profile finds cold for size, with the junket PGSO flags (`scripts/pgso/README.md`). It trains on the host, so each platform builds on a runner of its own. `python3 -m scripts.pgso.addon measure` times both in alternating rounds and fails when, in the median round, the candidate is more than 10% slower than the control on any p50 or p95 of `benchmarks/libfx/bench-runtime.mjs` and `bench-capacity.mjs`. The publish workflow runs both, and the native SDK lane, before it ships each Linux addon, and CI does the same, so its package size checks measure the shipped Linux addons. The macOS addons ship the `ReleaseSafe` build: on Intel Macs profile use left the bulk stream more than 10% slower, and on the Apple silicon runner the speed check measured two copies of one addon more than 10% apart.
 
 Each supported tuple has one platform package:
 
@@ -385,7 +385,7 @@ The lane covers:
 
 - malformed arguments, oversized values, fake handles, and use after close;
 - input backpressure and the process-wide runtime cap;
-- ambient fx trace isolation for stdout, stderr, and trace files;
+- ambient junket trace isolation for stdout, stderr, and trace files;
 - repeated failed construction without file descriptor leakage;
 - blocked ACP MCP servers and absent native tool advertisement;
 - same-environment concurrency and Node worker isolation;

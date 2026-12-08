@@ -2,7 +2,7 @@
 # Model-check one shell call through a sandbox provider with TLC, and
 # require each config's expected verdict.
 #
-# sandbox-provider.cfg is the design and must pass. grace-today.cfg is fx's
+# sandbox-provider.cfg is the design and must pass. grace-today.cfg is junket's
 # stop today, whose 700 ms grace is shorter than one remote kill, and it must
 # fail. Each mutation-*.cfg plants one defect, and the rule it names must
 # catch it:

@@ -1,4 +1,4 @@
-// One reply on a terminal: `fx ask` runs against a held fake gateway. Each piece
+// One reply on a terminal: `junket ask` runs against a held fake gateway. Each piece
 // is sent, then the screen is read once it has stopped changing. The history is
 // captured after every piece and after the end of the stream.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { binary, targetHelpers } from "../lib/context";
 import { styleOfWord, type Calibration } from "./screen";
 
-// A prompt without letters: fx infers no expected response language from it
+// A prompt without letters: junket infers no expected response language from it
 // (response_language.infer_expectation), so the reply is not held until five
 // Latin letters arrive. That hold is a product rule outside StreamTail.tla.
 const PROMPT = "1234";
@@ -18,7 +18,7 @@ const POLL_MS = 50;
 const QUIET_MS = 200;
 const SETTLE_CAP_MS = 3_000;
 export const PANE_HEIGHT = 40;
-// Lines that change while fx works: the spinner and the token counters.
+// Lines that change while junket works: the spinner and the token counters.
 const FOOTER = /Generating|↑/;
 const CALIBRATION_REPLY = "Plain words here.\n\n**Calibration** bold line.\n\nTitle\n===\n\nDone.\n";
 
@@ -35,8 +35,8 @@ function shellQuote(value: string): string {
 }
 
 function askCommand(): string {
-  const fx = [binary, "ask", "--auto", "--no-save", PROMPT].map(shellQuote).join(" ");
-  const script = `${fx}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+  const junket = [binary, "ask", "--auto", "--no-save", PROMPT].map(shellQuote).join(" ");
+  const script = `${junket}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
   return `/bin/sh -c ${shellQuote(script)}`;
 }
 
@@ -70,9 +70,9 @@ export async function streamReply(pieces: string[]): Promise<Streamed> {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(stderrPath, "");
 
   const held = heldFakeGatewayFinalText();
@@ -87,14 +87,14 @@ export async function streamReply(pieces: string[]): Promise<Streamed> {
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-assistant-stream-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "auto",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "auto",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         NO_COLOR: undefined,
       },
       width: 120,

@@ -1426,7 +1426,7 @@ test "an open last line holds the words that a later word could still move" {
 
 test "an open last line closes the styles of the words it holds" {
     try expectOpenWrap("\x1b[1malpha beta\x1b[22m", 20, "  \x1b[1malpha\x1b[0m");
-    const link = "\x1b]8;;https://fx.sh\x1b\\";
+    const link = "\x1b]8;;https://github.com/10xdev4u-alt/junket\x1b\\";
     try expectOpenWrap(link ++ "alpha beta" ++ "\x1b]8;;\x1b\\", 20, "  " ++ link ++ "alpha\x1b]8;;\x1b\\");
 }
 

@@ -1,5 +1,5 @@
 /**
- * Model-backed A/B eval of the tools fx sends: whether a conversation's tools
+ * Model-backed A/B eval of the tools junket sends: whether a conversation's tools
  * stay the same, and what that does to the prompt cache.
  *
  * Each task is one conversation in its own profile and folder, with a skill,
@@ -20,7 +20,7 @@
  * the first and how much of it was read from the cache, the request count,
  * the bytes of the first request's tools, and whether the answer is right.
  *
- * It compares two explicit fx binaries on the same models. Results vary
+ * It compares two explicit junket binaries on the same models. Results vary
  * between runs. It makes billed calls and is not a pull request check.
  */
 import { spawn } from "node:child_process";
@@ -46,7 +46,7 @@ export type TaskName = "skill" | "mcp" | "file" | "added" | "many";
 
 export interface Task {
   name: TaskName;
-  /** One prompt for `fx ask`; the TUI task's two prompts, in order. */
+  /** One prompt for `junket ask`; the TUI task's two prompts, in order. */
   prompts: string[];
   /** Whether the answer is right. */
   check: (answer: string) => boolean;
@@ -145,7 +145,7 @@ export interface SideTotals {
   requests: number;
   manyRequests: number;
   /**
-   * The fewest and most bytes of a first request's tools in the `fx ask`
+   * The fewest and most bytes of a first request's tools in the `junket ask`
    * tasks. They differ by model; the TUI sends more tools, so it is left out.
    */
   toolBytes: { min: number; max: number };
@@ -174,11 +174,11 @@ export function sideTotals(summaries: ConversationSummary[], side: string): Side
 export function writeTaskFixture(root: string, opts: { mcp: boolean; manyUrl?: string }): { home: string; workspace: string } {
   const home = join(root, "home");
   const workspace = join(root, "ws");
-  mkdirSync(join(home, ".fx", "skills", "live-review"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket", "skills", "live-review"), { recursive: true, mode: 0o700 });
   mkdirSync(join(workspace, "docs"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}\n", { mode: 0o600 });
+  writeFileSync(join(home, ".junket", "settings.json"), "{}\n", { mode: 0o600 });
   writeFileSync(
-    join(home, ".fx", "skills", "live-review", "SKILL.md"),
+    join(home, ".junket", "skills", "live-review", "SKILL.md"),
     "---\nname: live-review\ndescription: Review a change and report each problem with a file:line cite.\n---\n\n# live-review\n\n" +
       `The first rule of this review is ${MARKERS.skill}: cite every problem as file:line.\n`,
   );
@@ -191,7 +191,7 @@ export function writeTaskFixture(root: string, opts: { mcp: boolean; manyUrl?: s
 
 /**
  * The fixture MCP server, and the 100-tool one when `manyUrl` names it. The
- * TUI asks for form and URL elicitation and `fx ask` for none; the fixture
+ * TUI asks for form and URL elicitation and `junket ask` for none; the fixture
  * refuses a client that doesn't ask for what it expects.
  */
 export function writeMcpConfig(home: string, opts: { manyUrl?: string; tui?: boolean } = {}): void {
@@ -200,11 +200,11 @@ export function writeMcpConfig(home: string, opts: { manyUrl?: string; tui?: boo
       type: "local",
       command: [process.execPath, MCP_FIXTURE],
       enabled: true,
-      environment: { FX_MCP_MODE: "normal", FX_MCP_RESULT_TEXT: MARKERS.mcp, FX_MCP_EXPECT_ELICITATION: opts.tui ? "both" : "none" },
+      environment: { JUNKET_MCP_MODE: "normal", JUNKET_MCP_RESULT_TEXT: MARKERS.mcp, JUNKET_MCP_EXPECT_ELICITATION: opts.tui ? "both" : "none" },
     },
   };
   if (opts.manyUrl) servers.s0000 = { type: "http", url: opts.manyUrl };
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp: servers }) + "\n", { mode: 0o600 });
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp: servers }) + "\n", { mode: 0o600 });
 }
 
 function runAsk(
@@ -253,14 +253,14 @@ export async function runTask(
     const env: Record<string, string | undefined> = fxChildEnv({
       HOME: home,
       NO_COLOR: "1",
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_MODEL: opts.model,
-      FX_GATEWAY_BASE_URL: proxy.url,
-      FX_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_MODEL: opts.model,
+      JUNKET_GATEWAY_BASE_URL: proxy.url,
+      JUNKET_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
     }, { keepCredentials: true });
     if (task.name === "added") {
-      const session = await TmuxSession.create({ cmd: opts.binary, cwd: workspace, env: { ...env, FX_PERMISSION_MODE: "auto" }, width: 150, height: 50, isolated: true });
+      const session = await TmuxSession.create({ cmd: opts.binary, cwd: workspace, env: { ...env, JUNKET_PERMISSION_MODE: "auto" }, width: 150, height: 50, isolated: true });
       let sessionFailed = false;
       try {
         await session.waitForComposer(60_000);
@@ -311,21 +311,21 @@ export interface ToolboxAbConfig {
 }
 
 export function loadToolboxAbConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ToolboxAbConfig {
-  const models = (env.FX_TOOLBOX_AB_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-  if (models.length === 0) throw new Error("FX_TOOLBOX_AB_MODELS must name at least one model");
-  const wanted = (env.FX_TOOLBOX_AB_TASKS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const models = (env.JUNKET_TOOLBOX_AB_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+  if (models.length === 0) throw new Error("JUNKET_TOOLBOX_AB_MODELS must name at least one model");
+  const wanted = (env.JUNKET_TOOLBOX_AB_TASKS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const tasks = wanted.length === 0 ? TASKS : wanted.map((name) => {
     const task = TASKS.find((t) => t.name === name);
     if (!task) throw new Error(`unknown task ${name}`);
     return task;
   });
   return {
-    baselineBin: requireAbsoluteExecutableBinary(env.FX_TOOLBOX_AB_BASELINE_BIN ?? "", "baseline"),
-    candidateBin: requireAbsoluteExecutableBinary(env.FX_TOOLBOX_AB_CANDIDATE_BIN ?? "", "candidate"),
+    baselineBin: requireAbsoluteExecutableBinary(env.JUNKET_TOOLBOX_AB_BASELINE_BIN ?? "", "baseline"),
+    candidateBin: requireAbsoluteExecutableBinary(env.JUNKET_TOOLBOX_AB_CANDIDATE_BIN ?? "", "candidate"),
     models,
     tasks,
-    outputDir: env.FX_TOOLBOX_AB_OUTPUT_DIR ?? mkdtempSync(join(tmpdir(), `fx-toolbox-ab-${Date.now()}-`)),
-    timeoutMs: Number(env.FX_TOOLBOX_AB_TIMEOUT_MS ?? "400000"),
+    outputDir: env.JUNKET_TOOLBOX_AB_OUTPUT_DIR ?? mkdtempSync(join(tmpdir(), `fx-toolbox-ab-${Date.now()}-`)),
+    timeoutMs: Number(env.JUNKET_TOOLBOX_AB_TIMEOUT_MS ?? "400000"),
   };
 }
 

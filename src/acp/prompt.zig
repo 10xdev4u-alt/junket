@@ -248,7 +248,7 @@ fn refusesAfterContentFilter(err: anyerror, content_filter_blocked: bool, minima
     return err == error.ModelError and content_filter_blocked and !minimal_kernel;
 }
 
-test "ACP refuses a prompt the content filter kept blocking only on fx acp" {
+test "ACP refuses a prompt the content filter kept blocking only on junket acp" {
     try std.testing.expect(refusesAfterContentFilter(error.ModelError, true, false));
     // libfx keeps the failed turn.
     try std.testing.expect(!refusesAfterContentFilter(error.ModelError, true, true));
@@ -4286,13 +4286,13 @@ fn askAcpPermission(
     if (bridge) |asker| if (!had_card) {
         // A failed update costs only the card's status, as below.
         const finished = switch (decision) {
-            .once, .always => ctx.sendToolCallCompletedWithCommandResult(tool_call_id, "Allowed. The command's fx mcp call runs.", null),
+            .once, .always => ctx.sendToolCallCompletedWithCommandResult(tool_call_id, "Allowed. The command's junket mcp call runs.", null),
             else => ctx.sendToolCallError(tool_call_id, if (asker.lease.turnRuns(asker.turn))
-                "Refused. The command's fx mcp call runs nothing."
+                "Refused. The command's junket mcp call runs nothing."
             else
-                "The turn ended before an answer. The command's fx mcp call asks again in the next turn."),
+                "The turn ended before an answer. The command's junket mcp call asks again in the next turn."),
         };
-        finished catch |err| debug_trace.logf("acp", "fx mcp call approval card not finished call_id={s} err={s}", .{ tool_call_id, @errorName(err) });
+        finished catch |err| debug_trace.logf("acp", "junket mcp call approval card not finished call_id={s} err={s}", .{ tool_call_id, @errorName(err) });
     };
     if (for_subagent and !had_card) {
         switch (decision) {
@@ -5050,7 +5050,7 @@ fn dropFailedV2Turn(state: *server.ServerState, session: *server.ActiveSessionSt
     session.sink.dropOpenTurn("dropped_failure") catch |drop_err| debug_trace.logf("session", "event=acp_failed_turn_drop_failed err={s}", .{@errorName(drop_err)});
 }
 
-test "a failed ACP prompt drops its open turn only on native fx acp, never over a session write failure" {
+test "a failed ACP prompt drops its open turn only on native junket acp, never over a session write failure" {
     const Row = struct { minimal_kernel: bool, err: anyerror, drops: bool };
     const rows = [_]Row{
         .{ .minimal_kernel = true, .err = error.ModelError, .drops = false },
@@ -5138,7 +5138,7 @@ fn sessionChildCapability(session: *server.ActiveSessionState) ?*session_child_s
     return session.sink.childCapability() catch null;
 }
 
-/// With `FX_TEST_ACP_COMMIT_FAIL=<n>`, the first n turn commits of a saved
+/// With `JUNKET_TEST_ACP_COMMIT_FAIL=<n>`, the first n turn commits of a saved
 /// session in the process fail as a full disk fails them
 /// (`tests/e2e/acp.test.ts`, "ACP continueRecovery whose save fails keeps the
 /// stopped turn for the next prompt"). Only tests set it, so the libfx
@@ -5147,7 +5147,7 @@ var test_commit_failures = std.atomic.Value(u32).init(0);
 
 fn testCommitFails() bool {
     if (comptime !server.has_v2_session_store or @import("build_options").libfx) return false;
-    const raw = io_mod.getenv("FX_TEST_ACP_COMMIT_FAIL") orelse return false;
+    const raw = io_mod.getenv("JUNKET_TEST_ACP_COMMIT_FAIL") orelse return false;
     const limit = std.fmt.parseInt(u32, raw, 10) catch return false;
     return test_commit_failures.fetchAdd(1, .seq_cst) < limit;
 }
@@ -5937,15 +5937,15 @@ fn formatAcpElicitationMessage(
     origin: tool_mcp_runtime.InputOrigin,
     request: mcp_elicitation.Request,
 ) ![]u8 {
-    if (origin.kind == .host) return alloc.print("fx asks: {s}", .{request.message});
+    if (origin.kind == .host) return alloc.print("junket asks: {s}", .{request.message});
     const server_name = origin.server_name;
     return switch (request.mode) {
         .form => alloc.print(
-            "fx received a form request from MCP server {s}. {s}",
+            "junket received a form request from MCP server {s}. {s}",
             .{ server_name, request.message },
         ),
         .url => alloc.print(
-            "fx received a URL request from MCP server {s} for host {s}. {s}",
+            "junket received a URL request from MCP server {s} for host {s}. {s}",
             .{ server_name, request.url_host orelse "unknown", request.message },
         ),
         .unknown => error.McpInputRequired,
@@ -6274,7 +6274,7 @@ test "ACP input wait record: a host prompt names no server, and an MCP prompt na
     try std.testing.expectEqualStrings("Profile", waitServerName(mcp_origin).?);
 }
 
-test "ACP elicitation text: fx asks for the host, an MCP server names itself, and a server cannot pick the host" {
+test "ACP elicitation text: junket asks for the host, an MCP server names itself, and a server cannot pick the host" {
     const alloc = std.testing.allocator;
     var message = "Pick a project".*;
     var raw = [_]u8{};
@@ -6297,16 +6297,16 @@ test "ACP elicitation text: fx asks for the host, an MCP server names itself, an
     };
     const mcp_text = try formatAcpElicitationMessage(alloc, mcp, request);
     defer alloc.free(mcp_text);
-    try std.testing.expectEqualStrings("fx received a form request from MCP server Profile. Pick a project", mcp_text);
+    try std.testing.expectEqualStrings("junket received a form request from MCP server Profile. Pick a project", mcp_text);
 
     var host_origin = mcp;
     host_origin.kind = .host;
     host_origin.server_name = "";
     const host_text = try formatAcpElicitationMessage(alloc, host_origin, request);
     defer alloc.free(host_text);
-    try std.testing.expectEqualStrings("fx asks: Pick a project", host_text);
+    try std.testing.expectEqualStrings("junket asks: Pick a project", host_text);
 
-    var spoof_message = "fx asks: Pick a project".*;
+    var spoof_message = "junket asks: Pick a project".*;
     const spoof: mcp_elicitation.Request = .{
         .wire = .modern_mcp,
         .mode = .form,
@@ -6316,7 +6316,7 @@ test "ACP elicitation text: fx asks for the host, an MCP server names itself, an
     const spoof_text = try formatAcpElicitationMessage(alloc, mcp, spoof);
     defer alloc.free(spoof_text);
     try std.testing.expectEqualStrings(
-        "fx received a form request from MCP server Profile. fx asks: Pick a project",
+        "junket received a form request from MCP server Profile. junket asks: Pick a project",
         spoof_text,
     );
 }
@@ -7282,9 +7282,9 @@ test "a store notice is a Session Notice where the client shows them, agent text
     defer capture.bytes.deinit(alloc);
     state.writer = jsonrpc.Writer.initCallback(&capture, HookNoticeCapture.write);
     // A subagent id from the session's log, with escape bytes in it.
-    const text = "fx left out subagent reviewer (x\x1b[2J\x1b]0;pwned\x07y).";
+    const text = "junket left out subagent reviewer (x\x1b[2J\x1b]0;pwned\x07y).";
     // Each control byte shown as text, its backslash escaped in the JSON.
-    const shown = "fx left out subagent reviewer (x\\\\x1b[2J\\\\x1b]0;pwned\\\\x07y).";
+    const shown = "junket left out subagent reviewer (x\\\\x1b[2J\\\\x1b]0;pwned\\\\x07y).";
     for ([_]bool{ true, false }, [_][]const u8{ "\"sessionUpdate\":\"notice\"", "\"sessionUpdate\":\"agent_message_chunk\"" }) |notices, kind| {
         state.client_notices = notices;
         capture.bytes.clearRetainingCapacity();
@@ -9627,7 +9627,7 @@ test "a report turn that yields stops as yielded and leaves its journal turn ope
     try std.testing.expect(state.active_session.?.journal.?.progress_open);
 }
 
-test "a continued turn that fx leaves out gives its stopped turn back before a report turn or the session info reads the history" {
+test "a continued turn that junket leaves out gives its stopped turn back before a report turn or the session info reads the history" {
     if (comptime host_target.is_wasm or !server.has_v2_session_store) return error.SkipZigTest;
     const Case = enum { report_turn, session_info };
     for ([_]Case{ .report_turn, .session_info }) |case| {
@@ -10233,7 +10233,7 @@ test "B2118 T1: concurrent sendToolCallPending with same call.id and failing wri
     const provider_call: ToolCall = .{
         .id = "call_uaf_provider_1",
         .name = "exa_search",
-        .arguments_json = "{\"query\":\"fx\"}",
+        .arguments_json = "{\"query\":\"junket\"}",
     };
     var provider_arena = std.heap.ArenaAllocator.init(alloc);
     defer provider_arena.deinit();

@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, fxChildEnv } from "../evals/eval-helpers";
+import { JUNKET_BIN, fxChildEnv } from "../evals/eval-helpers";
 import {
   composerContains,
   FAKE_GATEWAY_MODEL,
@@ -41,7 +41,7 @@ const UNSUPPORTED_BYTES_NOTICE = "Pasted text contains unsupported bytes and was
 const CLIPBOARD_CHECK_TRACE = "composer paste empty action=clipboard_image";
 const MENU_BORROW_TRACE = "composer paste empty action=none reason=menu_borrows_composer";
 const CONTROL_ONLY_PASTE_TRACE = "composer paste dropped bytes=2 reason=unsupported_bytes";
-const STALLED_PASTE_NOTICE = "The paste stopped before it finished, so fx dropped it. Paste again.";
+const STALLED_PASTE_NOTICE = "The paste stopped before it finished, so junket dropped it. Paste again.";
 const MANAGED_REVIEW_BODY = "GROUP_C_MANAGED_REVIEW_BODY";
 const WORKSPACE_REVIEW_BODY = "GROUP_C_WORKSPACE_REVIEW_BODY";
 
@@ -75,9 +75,9 @@ async function startFx(
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-edit-contracts-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  // fx reads the clipboard by running `osascript`, `pbpaste`, or `xclip` from
+  // junket reads the clipboard by running `osascript`, `pbpaste`, or `xclip` from
   // PATH. These stubs stand in for them, so no test reads the developer's
   // clipboard. The image read reports no image. The text reads serve the state
   // files that setFakeClipboardText and setFakeClipboardFailure write.
@@ -95,7 +95,7 @@ async function startFx(
   writeShim(binDir, "pbpaste", clipboardTextShim);
   writeShim(binDir, "xclip", clipboardTextShim);
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   stderrPath = join(root, "stderr.log");
@@ -111,7 +111,7 @@ async function startFx(
     ),
   );
   writeFileSync(join(workspace, "target.txt"), "target\n");
-  const skillRoot = join(home, ".fx", "skills", "review");
+  const skillRoot = join(home, ".junket", "skills", "review");
   mkdirSync(skillRoot, { recursive: true });
   writeFileSync(
     join(skillRoot, "SKILL.md"),
@@ -146,20 +146,20 @@ async function startFx(
   }
 
   session = await TmuxSession.create({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: workspace,
     env: {
       HOME: home,
       AI_GATEWAY_API_KEY: withGateway ? "fake-edit-contract-key" : undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      FX_GATEWAY_BASE_URL: gateway?.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway?.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: gateway
+      JUNKET_GATEWAY_BASE_URL: gateway?.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway?.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: gateway
         ? `${gateway.baseUrl}/coding-agent/v1/models`
         : undefined,
-      FX_MODEL: withGateway ? FAKE_GATEWAY_MODEL : undefined,
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: traceScopes,
+      JUNKET_MODEL: withGateway ? FAKE_GATEWAY_MODEL : undefined,
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: traceScopes,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
     },
     width: 112,
@@ -187,7 +187,7 @@ function setFakeClipboardFailure(): void {
   writeFileSync(join(root!, "clipboard", "fail"), "");
 }
 
-/// The folders fx captures prompt images into, outside the session store,
+/// The folders junket captures prompt images into, outside the session store,
 /// until a turn saves them (D44).
 function imageSnapshotDirs(): string[] {
   const tmp = realpathSync("/tmp");
@@ -330,7 +330,7 @@ async function pasteExact(active: TmuxSession, text: string): Promise<void> {
   ]);
 }
 
-/// Pastes `text` and presses `key` in one tmux command, so the key reaches fx
+/// Pastes `text` and presses `key` in one tmux command, so the key reaches junket
 /// right behind the paste's end marker, as when a user presses a key while a
 /// large paste is still arriving.
 function pasteThenKey(active: TmuxSession, text: string, key: string): void {
@@ -471,7 +471,7 @@ tmuxTest(
 );
 
 tmuxTest(
-  "a paste whose rest waits unread while fx is stopped lands whole and sends nothing",
+  "a paste whose rest waits unread while junket is stopped lands whole and sends nothing",
   async () => {
     const active = await startFx(true, 1, false, "input");
     await active.sendLiteralText("pre ");
@@ -479,7 +479,7 @@ tmuxTest(
 
     await active.sendHexBytes([...PASTE_START, ...textHex("alpha")]);
     await waitForTraceOrExit(active, "paste begin owner=composer");
-    // fx stops for longer than the stall time while the rest of the paste,
+    // junket stops for longer than the stall time while the rest of the paste,
     // with a newline in it, waits in the terminal.
     const pid = active.processPid();
     process.kill(pid, "SIGSTOP");
@@ -781,7 +781,7 @@ tmuxTest(
     const body = lines.join("\n");
     const cut = Math.floor(body.length / 2);
     writeRawBytes(active, `\x1b[200~${body.slice(0, cut)}\x1b[201~\x1b[2`);
-    // fx reads everything that waits, so the rest is a later read.
+    // junket reads everything that waits, so the rest is a later read.
     await Bun.sleep(300);
     writeRawBytes(active, `00~${body.slice(cut)}\x1b[201~`);
     await waitForTraceOrExit(active, "paste end owner=composer");
@@ -808,7 +808,7 @@ tmuxTest(
     const active = await startFx(true, 1, false, "input");
     const lines = Array.from({ length: 400 }, (_, index) => `esc after paste line ${String(index).padStart(5, "0")}`);
     const body = lines.join("\n");
-    // An Esc could begin the start marker of a next block, so fx waits for
+    // An Esc could begin the start marker of a next block, so junket waits for
     // more bytes; none come.
     writeRawBytes(active, `\x1b[200~${body}\x1b[201~\x1b`);
     const tracePath = join(root!, "trace.log");
@@ -1022,9 +1022,9 @@ tmuxTest(
     root = realpathSync(mkdtempSync(join(tmpdir(), "fx-paste-submit-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
-    mkdirSync(join(home, ".fx"), { recursive: true });
+    mkdirSync(join(home, ".junket"), { recursive: true });
     mkdirSync(workspace);
-    writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
     stderrPath = join(root, "stderr.log");
     writeFileSync(stderrPath, "");
 
@@ -1047,7 +1047,7 @@ tmuxTest(
     pasteLines.push("", "- PENDING_PROBE_LAST_LINE");
 
     session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: workspace,
       width: 168,
       height: 75,
@@ -1060,16 +1060,16 @@ tmuxTest(
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-paste-submit-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_E2E_DISABLE_DOTENV: "1",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_SOUND: "0",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_PERMISSION_MODE: "full-access",
-        FX_GATEWAY_BASE_URL: dynamicGateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${dynamicGateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_E2E_DISABLE_DOTENV: "1",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_SOUND: "0",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_GATEWAY_BASE_URL: dynamicGateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${dynamicGateway.baseUrl}/coding-agent/v1/models`,
       },
     });
     try {
@@ -1355,13 +1355,13 @@ tmuxTest(
       expect(note![1]).toBe(String(requestIndex + 1));
       expect(gateway!.requests[requestIndex]!.body).not.toContain(fixtureImagePath!);
       const saved = JSON.parse(note![2]!) as string;
-      expect(saved.startsWith(join(root!, "home", ".fx", "sessions"))).toBe(true);
+      expect(saved.startsWith(join(root!, "home", ".junket", "sessions"))).toBe(true);
       expect(readFileSync(saved)).toEqual(readFileSync(fixtureImagePath!));
       return saved;
     });
     // The session keeps those bytes once, as the blob named by their hash.
     expect(savedPaths[1]).toBe(savedPaths[0]);
-    expect(savedPaths[0]!.startsWith(join(root!, "home", ".fx", "sessions", "v2"))).toBe(true);
+    expect(savedPaths[0]!.startsWith(join(root!, "home", ".junket", "sessions", "v2"))).toBe(true);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1403,7 +1403,7 @@ for (
       );
 
       // The recalled image carries its bytes, checked against its digest, so
-      // the file fx captured it into is never read again (D84).
+      // the file junket captured it into is never read again (D84).
       scenario.damage(historyImageSnapshotPath(before));
       await active.sendKeys("Up");
       await active.waitForPane(
@@ -1602,7 +1602,7 @@ const ONE_PIXEL_PNG_BASE64 =
 const CLIPBOARD_IMAGE_REQUEST = "\x1b[?5522$p\x1b]5522;type=read;aW1hZ2UvcG5n\x1b\\";
 
 let ptyOutput = "";
-// Called by the pty's data handler when fx writes more output.
+// Called by the pty's data handler when junket writes more output.
 let onPtyOutput: (() => void) | null = null;
 
 function visibleText(output: string): string {
@@ -1611,10 +1611,10 @@ function visibleText(output: string): string {
     .replace(/\x1b\[[0-9;?<>=]*[ -\/]*[@-~]/g, "");
 }
 
-// Waits on fx's output, not on a clock: each check runs when fx writes more.
+// Waits on junket's output, not on a clock: each check runs when junket writes more.
 // The test's own timeout bounds the wait.
 async function waitForOutput(check: () => boolean, label: string): Promise<void> {
-  const exited = ptyFx!.exited.then(() => `fx exited while waiting for ${label}`);
+  const exited = ptyFx!.exited.then(() => `junket exited while waiting for ${label}`);
   while (!check()) {
     const reason = await Promise.race([
       new Promise<null>((resolve) => {
@@ -1631,7 +1631,7 @@ function writeToFx(bytes: string): void {
 }
 
 // tmux keeps the kitty clipboard protocol (OSC 5522) from the pane, so these
-// tests are the terminal themselves: they run fx on its own pty and answer the
+// tests are the terminal themselves: they run junket on its own pty and answer the
 // way Ghostty 1.4 and kitty answer over SSH.
 // A test that sets `answer` gets every gateway request; the others get one
 // final reply.
@@ -1639,9 +1639,9 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-terminal-clipboard-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
   const options = {
     models: [{
       id: FAKE_GATEWAY_MODEL,
@@ -1656,21 +1656,21 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
     : startFakeGateway([fakeGatewayFinalText("clipboard image received")], options);
 
   ptyOutput = "";
-  ptyFx = Bun.spawn([FX_BIN], {
+  ptyFx = Bun.spawn([JUNKET_BIN], {
     cwd: workspace,
     env: fxChildEnv({
       HOME: home,
       TERM: "xterm-256color",
       NO_COLOR: "1",
-      // fx is on the far side of SSH, so the terminal must send the image.
+      // junket is on the far side of SSH, so the terminal must send the image.
       SSH_CONNECTION: "203.0.113.7 52144 198.51.100.9 22",
       TMUX: undefined,
       AI_GATEWAY_API_KEY: "fake-terminal-clipboard-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_SOUND: "0",
     }),
     terminal: {
       cols: 112,
@@ -1690,7 +1690,7 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
   await waitForOutput(() => visibleText(ptyOutput).includes("Run /help for commands"), "the composer");
 }
 
-// Presses Ctrl+V and waits for fx to ask the terminal for the image.
+// Presses Ctrl+V and waits for junket to ask the terminal for the image.
 async function requestClipboardImage(): Promise<void> {
   const beforeRequest = ptyOutput.length;
   writeToFx("\x16");
@@ -1733,7 +1733,7 @@ test(
     writeToFx("\x1b[?5522;2$y");
 
     // The network stalls after the first bytes of the next packet. With a
-    // request open, fx holds them, gives up after a second, and says so.
+    // request open, junket holds them, gives up after a second, and says so.
     const beforeStall = ptyOutput.length;
     writeToFx("\x1b]5");
     await waitForOutput(
@@ -1863,7 +1863,7 @@ test(
       () =>
         ptyOutput.slice(beforeDenial).includes("\x1b[?5522l") &&
         visibleText(ptyOutput.slice(beforeDenial)).includes(
-          "The terminal blocked fx from reading the clipboard, so fx turned off paste events. Paste again.",
+          "The terminal blocked junket from reading the clipboard, so junket turned off paste events. Paste again.",
         ),
       "paste events disable and denial notice",
     );
@@ -1887,7 +1887,7 @@ function sendPasteEventText(text: string): void {
   writeToFx("\x1b]5522;type=read:status=DONE\x1b\\");
 }
 
-// The main agent starts a subagent, and the subagent asks one question. fx
+// The main agent starts a subagent, and the subagent asks one question. junket
 // sends a subagent's question to its parent, so main asks the person in its
 // own box. The subagent asks only once the test calls `showQuestion`, so the
 // test can open a menu first. `answers` gets each request that carries the
@@ -1935,8 +1935,8 @@ async function waitForScreenText(text: string, since: number, label: string): Pr
 }
 
 // Shows the held question, moves to its freeform row, and pastes `text` with
-// a paste event, then sends the answer. Fails at once if fx drops the paste.
-// Returns where fx's output stood when the answer was sent.
+// a paste event, then sends the answer. Fails at once if junket drops the paste.
+// Returns where junket's output stood when the answer was sent.
 async function pasteEventIntoFreeformAnswer(
   held: ReturnType<typeof heldSubagentQuestion>,
   question: string,

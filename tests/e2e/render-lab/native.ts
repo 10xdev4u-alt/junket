@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { FX_BIN, REPO_ROOT } from "../../evals/eval-helpers";
+import { JUNKET_BIN, REPO_ROOT } from "../../evals/eval-helpers";
 import { shellQuote } from "../tmux-helpers";
 import { analyzeRun, PROMPT_TEXT } from "./analyzer";
 import {
@@ -28,9 +28,9 @@ import type {
   RenderLabManifest,
 } from "./types";
 
-export const NATIVE_GATE_ENV = "FX_RENDER_LAB_NATIVE";
-export const NATIVE_COMMAND_K_ENV = "FX_RENDER_LAB_NATIVE_COMMAND_K";
-export const NATIVE_CLIPBOARD_ENV = "FX_RENDER_LAB_NATIVE_ALLOW_CLIPBOARD";
+export const NATIVE_GATE_ENV = "JUNKET_RENDER_LAB_NATIVE";
+export const NATIVE_COMMAND_K_ENV = "JUNKET_RENDER_LAB_NATIVE_COMMAND_K";
+export const NATIVE_CLIPBOARD_ENV = "JUNKET_RENDER_LAB_NATIVE_ALLOW_CLIPBOARD";
 
 type NativeAdapterName = "terminal-app" | "ghostty" | "warp";
 type NativeCapture = "terminal-contents" | "clipboard";
@@ -116,7 +116,7 @@ const NATIVE_SCENARIOS: NativeScenario[] = [
     requiresClipboard: false,
     notes: [
       "Triggers the real macOS Terminal Command-K UI action through System Events.",
-      "Requires the additional FX_RENDER_LAB_NATIVE_COMMAND_K=1 gate because it clears scrollback.",
+      "Requires the additional JUNKET_RENDER_LAB_NATIVE_COMMAND_K=1 gate because it clears scrollback.",
     ],
   },
   {
@@ -170,7 +170,7 @@ export async function runNativeRenderLab(
   const artifactDir = join(outRoot, `run-${timestampForPath(startedAt)}-${runNumber}`);
   mkdirSync(join(artifactDir, "replay", "frames"), { recursive: true });
 
-  const binarySha256 = sha256(FX_BIN);
+  const binarySha256 = sha256(JUNKET_BIN);
   const shellMarkers = scenario.commandK
     ? [`SHELL_B_BEFORE_CLEAR_${runId}`, `SHELL_B_AFTER_CLEAR_${runId}`]
     : [
@@ -186,7 +186,7 @@ export async function runNativeRenderLab(
     completedAt: null,
     repoRoot: REPO_ROOT,
     artifactDir,
-    binaryPath: FX_BIN,
+    binaryPath: JUNKET_BIN,
     binarySha256,
     traceLogPath: join(artifactDir, "trace.log"),
     tapePath: join(artifactDir, "render.fxtape"),
@@ -363,7 +363,7 @@ async function launchFx(
   label: string,
 ): Promise<void> {
   await controller.sendText(
-    `FX_RECORD=${shellQuote(context.manifest.tapePath)} FX_RECORD_INPUT=1 ${shellQuote(FX_BIN)}`,
+    `JUNKET_RECORD=${shellQuote(context.manifest.tapePath)} JUNKET_RECORD_INPUT=1 ${shellQuote(JUNKET_BIN)}`,
   );
   await capture(context, controller, `${label}-fx-launch-requested`);
   await waitForText(controller, "Run /help for commands", 30_000);
@@ -708,12 +708,12 @@ function preflightNative(scenario: NativeScenario): void {
   if (process.platform !== "darwin") {
     throw new Error(`${scenario.name} requires macOS native terminal automation`);
   }
-  if (!existsSync(FX_BIN)) {
-    throw new Error(`fx binary not found at ${FX_BIN}. Run zig build first.`);
+  if (!existsSync(JUNKET_BIN)) {
+    throw new Error(`junket binary not found at ${JUNKET_BIN}. Run zig build first.`);
   }
-  const stat = statSync(FX_BIN);
+  const stat = statSync(JUNKET_BIN);
   if (!stat.isFile() || (stat.mode & 0o111) === 0) {
-    throw new Error(`fx binary is not executable at ${FX_BIN}`);
+    throw new Error(`junket binary is not executable at ${JUNKET_BIN}`);
   }
   if (!existsSync(scenario.appPath)) {
     throw new Error(`${scenario.appName} app not found at ${scenario.appPath}`);
@@ -748,8 +748,8 @@ function startShellCommand(
     `HISTFILE=${shellQuote(fixture.histfile)}`,
     `SHELL=${shellQuote(zshPath())}`,
     `TERM_PROGRAM=${shellQuote(scenario.termProgram)}`,
-    `FX_TRACE_LOG=${shellQuote(manifest.traceLogPath)}`,
-    `FX_TRACE_SCOPES=${shellQuote(TRACE_SCOPES)}`,
+    `JUNKET_TRACE_LOG=${shellQuote(manifest.traceLogPath)}`,
+    `JUNKET_TRACE_SCOPES=${shellQuote(TRACE_SCOPES)}`,
     ...markerEnv,
     shellQuote(zshPath()),
     "-i",
@@ -772,7 +772,7 @@ function createFixture(runId: string): Fixture {
   writeFileSync(join(fixture.work, "run-id.txt"), `${runId}\n`);
   writeFileSync(
     join(fixture.zdotdir, ".zshrc"),
-    ["PROMPT='FX_RENDER_LAB%% '", "RPROMPT=''", "setopt NO_BEEP", ""].join("\n"),
+    ["PROMPT='JUNKET_RENDER_LAB%% '", "RPROMPT=''", "setopt NO_BEEP", ""].join("\n"),
   );
   return fixture;
 }
@@ -799,7 +799,7 @@ function writeFrame(manifest: RenderLabManifest, frame: RenderLabFrame): void {
 async function writeReplaySummary(manifest: RenderLabManifest): Promise<void> {
   try {
     const output = execFileSync(
-      FX_BIN,
+      JUNKET_BIN,
       ["replay", manifest.tapePath, "--json", "--golden", manifest.finalGridPath],
       { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );

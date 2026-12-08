@@ -1,10 +1,10 @@
 // Code-to-spec driver for the interactive TUI pacer (src/ui/assistant/pacer.zig)
 // along StreamTail.tla / StreamTailTrace.tla.
 //
-// Runs the built fx in tmux (FX_PERMISSION_MODE=ask, FX_SOUND=0) against a fake
+// Runs the built junket in tmux (JUNKET_PERMISSION_MODE=ask, JUNKET_SOUND=0) against a fake
 // gateway across three streaming fixtures, polls the tmux pane every 5 ms on
 // fixture (a) to measure peak newly revealed words per frame, parses
-// FX_TRACE_LOG (FX_TRACE_SCOPES=pacer), and checks each trace with TLC.
+// JUNKET_TRACE_LOG (JUNKET_TRACE_SCOPES=pacer), and checks each trace with TLC.
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -178,9 +178,9 @@ async function runFixtureInTui(
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
   const stderrPath = join(root, "stderr.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(tracePath, "");
   writeFileSync(stderrPath, "");
 
@@ -198,16 +198,16 @@ async function runFixtureInTui(
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-paced-trace-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_TEST_SKIP_ONBOARDING: "1",
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_PERMISSION_MODE: "ask",
-        FX_SOUND: "0",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "pacer",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_TEST_SKIP_ONBOARDING: "1",
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_PERMISSION_MODE: "ask",
+        JUNKET_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "pacer",
         NO_COLOR: "1",
       },
       width: 140,

@@ -11,7 +11,7 @@
 //   bun tests/tla/drivers/sdk/ui-order.ts --scenario-file f.json # a saved case
 //   bun tests/tla/drivers/sdk/ui-order.ts --old-model           # check the model against the code before the fix
 //
-// A scenario is a scripted harness (no model, no fx process, nothing leaves
+// A scenario is a scripted harness (no model, no junket process, nothing leaves
 // the machine) whose turn pushes its words in waves, on a local() folder in
 // the temp folder, and the delay of each word's chunk write. The delay is
 // the whole fault: the chunk's bytes are the ones libfx wrote, and it lands
@@ -22,7 +22,7 @@
 // the turn's own events, a reader that comes after, and a reconnect from the
 // middle show the words in order, and libfx called the World with one chunk
 // at a time. A scenario's events, observed module, and TLC log go to a
-// folder under FX_TLA_OUT or the system temp folder. A rejected or failed
+// folder under JUNKET_TLA_OUT or the system temp folder. A rejected or failed
 // fuzz case is saved there as scenario.json. Exits 1 when a run is rejected.
 //
 // With --old-model the run is checked against libfx as it was before the fix
@@ -40,10 +40,10 @@ import { createDurableAgentFactory, memory } from "../../../../sdk/durable.js";
 import { local } from "../../../../sdk/durable/local.mjs";
 import { burstHarness, burstWord, slowChunkWrites, watchStreamWrites } from "../../../../sdk/tests/ui-order-fixtures.mjs";
 
-// No fx process runs here; these keep anything libfx reads off the developer's profile.
-process.env.FX_SOUND = "0";
-process.env.FX_DISABLE_KEYCHAIN = "1";
-process.env.FX_HOME = mkdtempSync(join(tmpdir(), "fx-ui-order-home-"));
+// No junket process runs here; these keep anything libfx reads off the developer's profile.
+process.env.JUNKET_SOUND = "0";
+process.env.JUNKET_DISABLE_KEYCHAIN = "1";
+process.env.JUNKET_HOME = mkdtempSync(join(tmpdir(), "fx-ui-order-home-"));
 
 type Scenario = {
   name: string;

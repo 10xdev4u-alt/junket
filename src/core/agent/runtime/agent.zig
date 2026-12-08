@@ -729,7 +729,7 @@ test "a request its turn sent after compacting calibrates a resumed Agent" {
     try std.testing.expectEqual(@as(usize, 200), restored.cost.request.serialized_bytes);
 }
 
-test "a resumed Agent calibrates from a call an older fx saved after the newest compaction" {
+test "a resumed Agent calibrates from a call an older junket saved after the newest compaction" {
     const alloc = std.testing.allocator;
     // An fx from before the compaction count saved none: the session
     // compacted, then went on with that fx.
@@ -989,7 +989,7 @@ test "a recovered turn's first attempt is the newest saved turn, and a kept menu
     try std.testing.expectEqual(@as(u64, 10), live.toolbox_menu.noted_hash);
 }
 
-test "a saved menu larger than any menu fx renders is left out (D103)" {
+test "a saved menu larger than any menu junket renders is left out (D103)" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();

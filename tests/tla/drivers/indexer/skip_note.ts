@@ -1,16 +1,16 @@
-// Runs the built fx along tests/tla/indexer/SkipNote.tla and has TLC check
+// Runs the built junket along tests/tla/indexer/SkipNote.tla and has TLC check
 // every glob_files and grep_files result it observes (SkipNoteTrace.tla).
 //
 // Each case builds a folder from a layout, in or out of a git repository, and
-// runs one `fx ask` against a local fake gateway whose model calls glob_files
+// runs one `junket ask` against a local fake gateway whose model calls glob_files
 // and grep_files on the workspace and on every folder of the layout. A reuse
 // case first waits until the folder's stamps are older than the indexer's
 // reuse margin, then launches the TUI in tmux with the same HOME so its file
-// index saves the @-completion snapshot. fx's trace log says which searches
+// index saves the @-completion snapshot. junket's trace log says which searches
 // reused the snapshot. The driver records each result's files and note, and
 // TLC replays them through SkipNoteRules.tla.
 //
-// --self-check also replays them under Bug = "today" (fx before the note) and
+// --self-check also replays them under Bug = "today" (junket before the note) and
 // "unsaved" (a snapshot without the skipped list), which must reject them.
 // --faults adds snapshots cut short, readable by others, or marked with the
 // older v3 format, a snapshot save the file system refuses
@@ -69,7 +69,7 @@ type Observation = {
 type Verdict = "ACCEPTED" | "REJECTED" | "TOOL_ERROR";
 
 const MODEL = "openai/gpt-5";
-// The names fx skips outside a repository (src/main.zig ignored_list_entries),
+// The names junket skips outside a repository (src/main.zig ignored_list_entries),
 // without .git, which every scan drops whatever the mode.
 const SKIP = [".zig-cache", "zig-out", "node_modules", ".next", "dist", "build", "coverage"];
 const NOTE = /^\.\.\. skipped (\d+) entr(?:y|ies) named (.+) outside a git repository; pass path to search one$/;
@@ -226,13 +226,13 @@ function parseResult(output: string) {
 }
 
 function snapshotFiles(home: string): string[] {
-  const dir = join(home, ".fx", "file-index");
+  const dir = join(home, ".junket", "file-index");
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((name) => name.endsWith(".idx")).map((name) => join(dir, name));
 }
 
 function snapshotTemps(home: string): number {
-  const dir = join(home, ".fx", "file-index");
+  const dir = join(home, ".junket", "file-index");
   return existsSync(dir) ? readdirSync(dir).filter((name) => name.includes(".tmp.")).length : 0;
 }
 
@@ -280,8 +280,8 @@ function writeLayout(workspace: string, layout: Layout) {
 
 type Env = Record<string, string>;
 
-// The fx process under a tmux pane, once it has started: the wrappers tmux
-// runs first are not fx, and killing one would not crash it.
+// The junket process under a tmux pane, once it has started: the wrappers tmux
+// runs first are not junket, and killing one would not crash it.
 async function startedFxPid(tui: any): Promise<number> {
   const until = Date.now() + 20_000;
   while (Date.now() < until) {
@@ -289,13 +289,13 @@ async function startedFxPid(tui: any): Promise<number> {
     while (queue.length > 0) {
       const pid = queue.shift()!;
       const name = Bun.spawnSync(["ps", "-o", "comm=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
-      if (name.split("/").pop() === "fx") return pid;
+      if (name.split("/").pop() === "junket") return pid;
       const children = Bun.spawnSync(["pgrep", "-P", String(pid)], { stdout: "pipe", stderr: "ignore" }).stdout.toString();
       queue.push(...children.split("\n").map(Number).filter((child) => Number.isSafeInteger(child) && child > 0));
     }
     await sleep(2);
   }
-  throw new Error("fx never started in the tmux pane");
+  throw new Error("junket never started in the tmux pane");
 }
 
 async function launchTui(helpers: any, workspace: string, env: Env) {
@@ -314,10 +314,10 @@ async function saveSnapshot(helpers: any, c: Case, root: string, workspace: stri
     const arm = join(root, "fault-armed");
     record = join(root, "fault-hits.txt");
     writeFileSync(arm, "armed");
-    mkdirSync(join(home, ".fx", "file-index"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(home, ".junket", "file-index"), { recursive: true, mode: 0o700 });
     tuiEnv = {
-      ...env, DYLD_INSERT_LIBRARIES: pathFaultLibrary(out), FX_PATH_FAULT_MODE: "refuse", FX_PATH_FAULT_ARM: arm,
-      FX_PATH_FAULT_RECORD: record, FX_PATH_FAULT_TARGETS: join(home, ".fx", "file-index"),
+      ...env, DYLD_INSERT_LIBRARIES: pathFaultLibrary(out), JUNKET_PATH_FAULT_MODE: "refuse", JUNKET_PATH_FAULT_ARM: arm,
+      JUNKET_PATH_FAULT_RECORD: record, JUNKET_PATH_FAULT_TARGETS: join(home, ".junket", "file-index"),
     };
   }
   if (c.fault === "killed" && c.refresh) {
@@ -372,9 +372,9 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
   const root = realpathSync(mkdtempSync(join(scratch, `${c.id}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeLayout(workspace, c.layout);
   if (c.repo) {
     const init = Bun.spawnSync(["git", "init", "-q"], { cwd: workspace, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home } });
@@ -406,14 +406,14 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
   const trace = join(root, "trace.log");
   const env: Env = testEnvironment({
     HOME: home,
-    FX_HOME: join(home, ".fx"),
+    JUNKET_HOME: join(home, ".junket"),
     AI_GATEWAY_API_KEY: "fake-skip-note-driver-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
-    FX_MAX_AGENT_STEPS: String(searches.length + 5),
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
+    JUNKET_MAX_AGENT_STEPS: String(searches.length + 5),
   });
   let unreadable = "";
   try {
@@ -426,7 +426,7 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
     const started = performance.now();
     const child = Bun.spawn([binary, "ask", "--json", "--auto", "--no-save", "Search the folder."], {
       cwd: workspace,
-      env: { ...env, FX_TRACE_LOG: trace, FX_TRACE_SCOPES: "core" },
+      env: { ...env, JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "core" },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
@@ -437,7 +437,7 @@ async function runCase(helpers: any, c: Case, scratch: string, out: string): Pro
     const seconds = Number(((performance.now() - started) / 1000).toFixed(2));
     const maxRss = child.resourceUsage()?.maxRSS ?? null;
     const evidence = { exit, seconds, max_rss_bytes: maxRss, requests: gateway.requests.length, searches: searches.length, snapshot, temps };
-    if (exit !== 0) return { observations: [], error: `fx ask exited ${exit}: ${stderr.slice(-400)} ${stdout.slice(-200)}`, evidence };
+    if (exit !== 0) return { observations: [], error: `junket ask exited ${exit}: ${stderr.slice(-400)} ${stdout.slice(-200)}`, evidence };
     // One request per search plus the final answer, or the run proves nothing.
     if (gateway.requests.length !== searches.length + 1) return { observations: [], error: `gateway counted ${gateway.requests.length} requests, expected ${searches.length + 1}`, evidence };
     const last = JSON.parse(gateway.requests.at(-1)!.body) as { prompt: Array<{ content: unknown }> };

@@ -366,7 +366,7 @@ const ActivePrompt = struct {
 
 const UserHooksSlot = if (host_target.is_wasm) void else ?hooks_host.Runtime;
 
-/// A startup note from config, such as a refused `FX_GATEWAY_BASE_URL`, owned by `ServerState` until a session shows it.
+/// A startup note from config, such as a refused `JUNKET_GATEWAY_BASE_URL`, owned by `ServerState` until a session shows it.
 pub const StartupNote = struct {
     text: []u8,
     warning: bool,
@@ -2565,7 +2565,7 @@ fn handleKernelRestore(
             .code = ErrorCode.invalid_params,
             // The host reports a newer checkpoint as it reports a newer journal.
             .message = if (err == error.UnsupportedCheckpointVersion)
-                "libfx checkpoint was written by a newer fx"
+                "libfx checkpoint was written by a newer junket"
             else
                 "Invalid or non-fresh libfx checkpoint",
         });
@@ -2691,7 +2691,7 @@ fn handleKernelJournalOpen(
         }),
         error.UnsupportedJournalVersion => return state.writer.writeError(alloc, msg.id, .{
             .code = ErrorCode.invalid_params,
-            .message = "libfx journal was written by a newer fx",
+            .message = "libfx journal was written by a newer junket",
         }),
         error.OutOfOrderJournalEvent => return state.writer.writeError(alloc, msg.id, .{
             .code = ErrorCode.invalid_params,
@@ -4277,7 +4277,7 @@ test "ACP keeps its model catalog when a due refresh cannot connect" {
 /// taken (`handleUserCancel`). ACP's code for a method aborted by shutdown.
 const cancel_not_taken_closing: jsonrpc.RpcError = .{
     .code = ErrorCode.request_cancelled,
-    .message = "fx is closing, so it did not cancel the turn; the turn stays open for the next launch",
+    .message = "junket is closing, so it did not cancel the turn; the turn stays open for the next launch",
 };
 
 /// The client cancelled the running turn: the session's cancel marker writes
@@ -5523,7 +5523,7 @@ pub fn loadStartingMode(state: *ServerState, alloc: Allocator) StartingMode {
             }
         }
     }
-    // `fx acp --permission-mode` beats the saved mode, as FX_PERMISSION_MODE does.
+    // `fx acp --permission-mode` beats the saved mode, as JUNKET_PERMISSION_MODE does.
     if (state.cfg.permission_override) |mode| state.permission_mode = mode;
     return .{
         .id = state.cfg.mode_registry.startingModeId(state.permission_mode),
@@ -5717,9 +5717,9 @@ test "initialize sent again after a cancel in its catalog wait frees what the fi
     defer alloc.free(home_path);
     // A rule, a provider order, and a review model in the profile's settings,
     // so each try reads all three.
-    try home.dir.createDirPath(io, ".fx");
+    try home.dir.createDirPath(io, ".junket");
     try home.dir.writeFile(io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\",\"permission\":{\"bash\":{\"rm -rf *\":\"deny\"}},\"provider_order\":[\"azure\"],\"review_model\":\"openai/test-review-model\"}",
     });
     // A directory beside the workspace, so each try sets workspace access.
@@ -5808,7 +5808,7 @@ test "ACP initialize reads configOptionUpdates as listed only for true under cli
     try std.testing.expect(!bare.client_config_option_updates);
 }
 
-test "ACP initialize reads the fx login from the Keychain once, and every later read still reaches it" {
+test "ACP initialize reads the junket login from the Keychain once, and every later read still reaches it" {
     if (@import("builtin").single_threaded) return error.SkipZigTest;
     const oauth_session = @import("../core/auth/oauth_session.zig");
     const alloc = std.testing.allocator;
@@ -5824,7 +5824,7 @@ test "ACP initialize reads the fx login from the Keychain once, and every later 
     try home.install(alloc);
     defer home.deinit();
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\"}",
     });
     const login = "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
@@ -5900,13 +5900,13 @@ test "ACP initialize answers while a slow skill directory loads, and a prompt se
     };
     var home = std.testing.tmpDir(.{});
     defer home.cleanup();
-    try home.dir.createDirPath(io, ".fx/skills/slow-skill");
+    try home.dir.createDirPath(io, ".junket/skills/slow-skill");
     try home.dir.writeFile(io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\"}",
     });
     try home.dir.writeFile(io, .{
-        .sub_path = ".fx/skills/slow-skill/SKILL.md",
+        .sub_path = ".junket/skills/slow-skill/SKILL.md",
         .data = "---\nname: slow-skill\ndescription: Found behind a slow directory.\n---\nbody\n",
     });
     try home.dir.createDirPath(io, "workspace");
@@ -5968,7 +5968,7 @@ test "a session's skills, loaded while the launch folder's still load, are the o
     defer home.cleanup();
     for ([_][]const u8{ "launch", "session" }) |name| {
         var dir_buf: [64]u8 = undefined;
-        const dir = try std.mem.print(&dir_buf, "{s}/.fx/skills/{s}-skill", .{ name, name });
+        const dir = try std.mem.print(&dir_buf, "{s}/.junket/skills/{s}-skill", .{ name, name });
         try home.dir.createDirPath(io, dir);
         var path_buf: [96]u8 = undefined;
         var data_buf: [128]u8 = undefined;
@@ -6017,7 +6017,7 @@ test "a session's skills, loaded while the launch folder's still load, are the o
     try std.testing.expect(names[1]);
 }
 
-test "ACP initialize reads the fx login once when settings prefer a sign-in of another provider" {
+test "ACP initialize reads the junket login once when settings prefer a sign-in of another provider" {
     if (@import("builtin").single_threaded) return error.SkipZigTest;
     const oauth_session = @import("../core/auth/oauth_session.zig");
     const alloc = std.testing.allocator;
@@ -6034,7 +6034,7 @@ test "ACP initialize reads the fx login once when settings prefer a sign-in of a
     defer home.deinit();
     // The Gateway reads a Codex preference as none, as `initialize` asks it to.
     try home.tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"gateway\",\"credential_source\":\"chatgpt_subscription\"}",
     });
     const login = "{\"version\":1,\"issuer\":\"https://vercel.com\",\"client_id\":\"client\"," ++
@@ -6202,7 +6202,7 @@ test "a session/cancel after a close was taken neither marks nor cancels the tur
     try std.testing.expect(!session.cancel_flag.load(.seq_cst));
 }
 
-test "a session/cancel request after a close was taken gets an error that fx is closing, never success" {
+test "a session/cancel request after a close was taken gets an error that junket is closing, never success" {
     const alloc = std.testing.allocator;
     const Capture = struct {
         var bytes: std.ArrayList(u8) = .empty;
@@ -6889,7 +6889,7 @@ test "eb03: ACP steering records input_accepted unless session journal declares 
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -7051,7 +7051,7 @@ test "eb03: $/cancel_request withdraws queued steer, records input_withdrawn, an
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -7118,7 +7118,7 @@ test "eb03: turn end withdraws queued v2 steering ids in chunks even when active
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     const home_path = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home_path);
 
@@ -7254,7 +7254,7 @@ test "ACP setConfigOption provider=google reports Google guidance when no creden
     var env_map = std.process.Environ.Map.init(alloc);
     defer env_map.deinit();
     try env_map.put("HOME", home);
-    try env_map.put("FX_DISABLE_KEYCHAIN", "1");
+    try env_map.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env_map);
     defer io_mod.resetEnvironForTest();
 
@@ -7317,8 +7317,8 @@ test "ACP setConfigOption provider=google reports Google guidance when no creden
     };
     try handleSetConfigOption(&state, alloc, &msg);
 
-    try std.testing.expect(std.mem.find(u8, capture.buf.items, "fx login google") != null);
-    try std.testing.expect(std.mem.find(u8, capture.buf.items, "fx login google --api-key") != null);
+    try std.testing.expect(std.mem.find(u8, capture.buf.items, "junket login google") != null);
+    try std.testing.expect(std.mem.find(u8, capture.buf.items, "junket login google --api-key") != null);
     try std.testing.expect(std.mem.find(u8, capture.buf.items, "GEMINI_API_KEY") != null);
     try std.testing.expect(std.mem.find(u8, capture.buf.items, "Vercel AI Gateway") == null);
 }

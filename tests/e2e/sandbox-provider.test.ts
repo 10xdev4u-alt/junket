@@ -13,8 +13,8 @@ import {
 } from "./tmux-helpers";
 import { expectRemoteLoginNeverSent, fakeUser, type RemoteSetupFixture, seedConsent, startRemoteSetupFixture } from "./remote-setup-fixture";
 
-// fx runs the built binary against a fake model gateway. A rule in the private sandbox
-// config places a shell call, and fx starts the built-in runner (`fx __fx_runner__`),
+// junket runs the built binary against a fake model gateway. A rule in the private sandbox
+// config places a shell call, and junket starts the built-in runner (`junket __fx_runner__`),
 // which talks to the fake Vercel API this file starts. A third-party provider gets the
 // L2 argv instead, and only its own script runs. tests/tla/drivers/sandbox/driver.ts
 // walks the provider path along tests/tla/sandbox/SandboxProviderTrace.tla.
@@ -23,7 +23,7 @@ const TIMEOUT = 120_000;
 // The built-in runner's login and setup go to one fake Vercel API for this file.
 // Every test root lives under one base folder, which the fake maps to its own folder
 // (macRoots), so a command's mkdir and the push agree on one path.
-const macBase = realpathSync(mkdtempSync(join(tmpdir(), "fx-sandbox-provider-")));
+const macBase = realpathSync(mkdtempSync(join(tmpdir(), "junket-sandbox-provider-")));
 let remoteSetup: RemoteSetupFixture;
 beforeAll(() => {
   remoteSetup = startRemoteSetupFixture({ macRoots: [macBase] });
@@ -37,7 +37,7 @@ type Fixture = { root: string; home: string; repo: string; gateway: Gateway; log
 function git(cwd: string, args: string[]) {
   execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
     cwd,
-    env: { ...process.env, GIT_AUTHOR_NAME: "fx test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "fx test", GIT_COMMITTER_EMAIL: "test@example.com" },
+    env: { ...process.env, GIT_AUTHOR_NAME: "junket test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "junket test", GIT_COMMITTER_EMAIL: "test@example.com" },
     stdio: "ignore",
   });
 }
@@ -56,14 +56,14 @@ async function withFixture(
   const repo = join(root, "repo");
   let gateway: Gateway | undefined;
   try {
-    mkdirSync(join(home, ".fx", "sandbox"), { recursive: true });
+    mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
     mkdirSync(repo);
     writeFileSync(join(repo, "a.txt"), "hello\n");
     git(repo, ["init", "-q"]);
     git(repo, ["add", "a.txt"]);
     git(repo, ["commit", "-q", "-m", "initial"]);
     writeFileSync(
-      join(home, ".fx", "settings.json"),
+      join(home, ".junket", "settings.json"),
       JSON.stringify({
         experimental: { sandbox_execution: true },
         ...(options.configText === undefined && !options.config?.provider
@@ -76,7 +76,7 @@ async function withFixture(
       remote: remoteSetup.remote,
       ...options.config,
     };
-    writeFileSync(join(home, ".fx", "sandbox", "config.json"), options.configText ?? JSON.stringify(config));
+    writeFileSync(join(home, ".junket", "sandbox", "config.json"), options.configText ?? JSON.stringify(config));
     if (options.configText === undefined && !options.config?.provider) {
       seedConsent(home, fakeUser.id, repo, remoteSetup.remote.team_id!, remoteSetup.remote.project_id!);
     }
@@ -125,21 +125,21 @@ async function ask(fixture: Fixture, options: { save?: boolean; env?: Record<str
         VERCEL_OIDC_TOKEN: undefined,
         ...remoteSetup.env,
         AI_GATEWAY_API_KEY: "sandbox-provider-fake-key",
-        FX_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: fixture.gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: fixture.gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_SOUND: "0",
         SECRET: "s3cret",
         ...options.env,
       },
     },
   );
-  if (result.code !== 0) throw new Error(`fx exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
+  if (result.code !== 0) throw new Error(`junket exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
   return result;
 }
 
-// Every tool result text fx sent back, in order.
+// Every tool result text junket sent back, in order.
 function toolTexts(gateway: Gateway): string {
   const texts: string[] = [];
   for (const request of gateway.requests.slice(1)) {
@@ -173,7 +173,7 @@ describe("sandbox provider end to end", () => {
           await ask(fixture);
           const text = toolTexts(fixture.gateway);
           expect(text).toContain("hello");
-          expect(text).toContain("fx: ran on remote vercel:");
+          expect(text).toContain("junket: ran on remote vercel:");
           expect(text).toContain("1 file back");
           expect(readFileSync(join(fixture.repo, "made.txt"), "utf8")).toBe("made\n");
           expect(events(fixture).map((e) => e.ev)).toContain("start");
@@ -213,7 +213,7 @@ describe("sandbox provider end to end", () => {
           const text = toolTexts(fixture.gateway);
           expect(text).toContain("secret=[]");
           // N14: an isolated run's note names the runs folder, not the repository.
-          expect(text).toContain("fx: ran isolated on vercel:fx-test-team/fx-test-project; ");
+          expect(text).toContain("junket: ran isolated on vercel:fx-test-team/fx-test-project; ");
           expect(text).toMatch(/ files? saved in \S+\/runs\/\S+/);
           const created = apiSince(fixture).find((entry) => entry.route === "createSandbox")!;
           const createBody = created.body as { persistent?: unknown; networkPolicy?: { mode?: unknown } };
@@ -239,7 +239,7 @@ describe("sandbox provider end to end", () => {
         async (fixture) => {
           await ask(fixture, { save: true });
           const text = toolTexts(fixture.gateway);
-          expect(text).toContain("fx did not run this command: a tty=true command cannot run in a sandbox");
+          expect(text).toContain("junket did not run this command: a tty=true command cannot run in a sandbox");
           expect(execRequests(fixture)).toHaveLength(0);
         },
       );
@@ -255,7 +255,7 @@ describe("sandbox provider end to end", () => {
         async (fixture) => {
           await ask(fixture);
           const text = toolTexts(fixture.gateway);
-          expect(text).toContain("fx did not run this command:");
+          expect(text).toContain("junket did not run this command:");
           expect(text).toContain("rules[0].runner");
           expect(existsSync(join(fixture.repo, "here.txt"))).toBe(false);
         },
@@ -271,13 +271,13 @@ describe("sandbox provider end to end", () => {
       await withFixture(
         {
           rules: [{ command, runner: "remote" }],
-          config: { provider: ["/nonexistent/fx-sandbox-provider"] },
+          config: { provider: ["/nonexistent/junket-sandbox-provider"] },
           responses: [fakeShellRun("run_1", command), fakeGatewayFinalText("Done.")],
         },
         async (fixture) => {
           await ask(fixture);
           const text = toolTexts(fixture.gateway);
-          expect(text).toContain("fx did not run this command: the sandbox provider cannot be used");
+          expect(text).toContain("junket did not run this command: the sandbox provider cannot be used");
           expect(existsSync(join(fixture.repo, "here.txt"))).toBe(false);
         },
       );
@@ -336,7 +336,7 @@ test(
           await ask(fixture);
           expect(toolTexts(fixture.gateway)).toContain("hi");
           expect(events(fixture).length).toBeGreaterThan(0);
-          const sandboxFolder = join(fixture.home, ".fx", "sandbox");
+          const sandboxFolder = join(fixture.home, ".junket", "sandbox");
           expect(existsSync(join(sandboxFolder, "providers"))).toBe(false);
           expect(readdirSync(sandboxFolder).filter((name) => /^vercel-.*\.sh$/.test(name))).toEqual([]);
         },
@@ -366,7 +366,7 @@ test(
   );
 
   test(
-    "fx startup sends no list request to the fake (no sweep, spec I1)",
+    "junket startup sends no list request to the fake (no sweep, spec I1)",
     async () => {
       await withFixture({ responses: [fakeGatewayFinalText("Done.")] }, async (fixture) => {
         await ask(fixture);

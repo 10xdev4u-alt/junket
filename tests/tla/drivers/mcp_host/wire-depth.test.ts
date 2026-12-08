@@ -1,16 +1,16 @@
-// WireDepth: a real `fx ask` against tests/e2e/fixtures/mcp-legacy-stdio.mjs, a
+// WireDepth: a real `junket ask` against tests/e2e/fixtures/mcp-legacy-stdio.mjs, a
 // 2025-11-25 stdio server whose tool result, or one tool of its tool list, is nested to
 // a chosen depth. One run per entry point, site and depth, at 127, 128 and 129 levels
 // (the limit and its two sides), 255, 256 and 257 (the writers' stack of 256), and 2000
 // (the engine hands the host a tool up to 2,581 levels deep). The verdict each run records is what the
 // model got, or the process did: the result reached the model or the tool was listed
 // (accepted), the call ended with the depth limit's words or the tool was dropped
-// (refused), or fx aborted (crashed). All the runs are one trace, checked against
+// (refused), or junket aborted (crashed). All the runs are one trace, checked against
 // tests/tla/mcp/WireDepth.tla twice: with the limit of 128 it must be ACCEPTED, and the
 // model of the host before the limit (Limit = the engine's own) must REJECT it, so the
 // check can tell the two apart. The form entry point has no run here: the MRTR reader
 // refuses a form deeper than 32 levels before the form check sees it
-// (src/core/mcp/mrtr.zig), so no run through fx reaches that check. Only the Zig tests in
+// (src/core/mcp/mrtr.zig), so no run through junket reaches that check. Only the Zig tests in
 // src/core/mcp/elicitation.zig cover it.
 import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const SERVER = join(worktree, "tests", "e2e", "fixtures", "mcp-legacy-stdio.mjs"
 const TOOL = "mcp_fixture_echo";
 const MODEL = "openai/gpt-5";
 const SPEC_DIR = join(worktree, "tests", "tla", "mcp");
-const WORDS = "the server's reply is nested deeper than fx accepts (128 levels)";
+const WORDS = "the server's reply is nested deeper than junket accepts (128 levels)";
 
 interface Case { entry: "result" | "tool"; site: string; depth: number }
 
@@ -62,10 +62,10 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
         command: process.execPath,
         args: [SERVER],
         env: {
-          FX_MCP_LEGACY_VERSION: "2025-11-25",
-          FX_MCP_DEEP_SITE: c.site,
-          FX_MCP_DEEP_DEPTH: String(c.depth),
-          FX_MCP_PID_PATH: join(f.base, "mcp.pid"),
+          JUNKET_MCP_LEGACY_VERSION: "2025-11-25",
+          JUNKET_MCP_DEEP_SITE: c.site,
+          JUNKET_MCP_DEEP_DEPTH: String(c.depth),
+          JUNKET_MCP_PID_PATH: join(f.base, "mcp.pid"),
         },
       },
     });
@@ -80,12 +80,12 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
     const proc = Bun.spawn([binary, "ask", "--no-save", "Call the fixture's echo tool."], {
       cwd: f.workspace,
       env: fxEnv(f, {
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_PERMISSION_MODE: "full-access",
-        FX_TRACE_LOG: traceLog,
-        FX_TRACE_SCOPES: "mcp",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_PERMISSION_MODE: "full-access",
+        JUNKET_TRACE_LOG: traceLog,
+        JUNKET_TRACE_SCOPES: "mcp",
       }),
       stdout: "pipe", stderr: "pipe", stdin: "ignore",
     });
@@ -99,7 +99,7 @@ async function run(c: Case, index: number): Promise<TraceRecord> {
       const results = toolResults(body);
       const text = c.entry === "result" ? (results.call ?? "") : (results.deep ?? "");
       if (c.entry === "result") verdict = text.includes(WORDS) ? "refused" : text.includes("LEGACY_MCP_TOOL_RESULT") ? "accepted" : `unknown: ${text.slice(0, 80)}`;
-      else verdict = text.includes("Nothing named mcp_fixture_deep is in the toolbox menu") ? "refused" : text.includes("A tool whose listing is nested deeper than fx accepts") ? "accepted" : `unknown: ${text.slice(0, 80)}`;
+      else verdict = text.includes("Nothing named mcp_fixture_deep is in the toolbox menu") ? "refused" : text.includes("A tool whose listing is nested deeper than junket accepts") ? "accepted" : `unknown: ${text.slice(0, 80)}`;
       expect(code).toBe(0);
     }
     const record: TraceRecord = {
@@ -129,8 +129,8 @@ let memo: Promise<TraceRecord[]> | undefined;
 function observe(): Promise<TraceRecord[]> {
   memo ??= (async () => {
     const records: TraceRecord[] = [];
-    // FX_WIRE_DEPTH_ONLY=<text> runs only the cases whose site holds it, to look at one.
-    const only = process.env.FX_WIRE_DEPTH_ONLY;
+    // JUNKET_WIRE_DEPTH_ONLY=<text> runs only the cases whose site holds it, to look at one.
+    const only = process.env.JUNKET_WIRE_DEPTH_ONLY;
     for (const [i, c] of cases.entries()) if (!only || c.site.includes(only)) records.push(await run(c, i));
     save(join(artifacts, "wire-depth-records.json"), records);
     console.log(`wire-depth verdicts:\n${records.map((r) => `  ${r.note}: ${String(r.data?.verdict)}`).join("\n")}`);
@@ -146,7 +146,7 @@ function explain(v: Verdict): string {
 
 const constants = (limit: number) => ({ ObsLimit: limit, ObsCapacity: 256, ObsEngineLimit: 2581, ObsMaxDepth: 2600 });
 
-test("What fx does with a server's nested JSON follows WireDepth.tla: accepted up to 128 levels, refused past them, never an abort (trace ACCEPTED)", async () => {
+test("What junket does with a server's nested JSON follows WireDepth.tla: accepted up to 128 levels, refused past them, never an abort (trace ACCEPTED)", async () => {
   const records = await observe();
   const verdict = await checkTrace({ module: "WireDepth", records, constants: constants(128), dir: join(artifacts, "wire-depth", "trace"), specDir: SPEC_DIR });
   save(join(artifacts, "wire-depth", "verdict.json"), verdict);

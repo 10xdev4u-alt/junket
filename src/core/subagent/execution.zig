@@ -25,15 +25,15 @@ const history_range = @import("../shared/history_range.zig");
 const Allocator = std.mem.Allocator;
 
 /// What a child reads when its approval request could not be announced.
-const unannounced_approval_feedback = "fx could not tell your parent about this request, so it was refused.";
+const unannounced_approval_feedback = "junket could not tell your parent about this request, so it was refused.";
 
 /// What a child reads when fx could not hold the request for an answer.
-const unheld_approval_feedback = "fx could not hold this request for your parent's answer, so it was refused.";
+const unheld_approval_feedback = "junket could not hold this request for your parent's answer, so it was refused.";
 
 /// What a child reads when the approval screen for its request could not
 /// open, so fx denied the request without asking (`failApprovalScreen` in
 /// `src/core/app/app_render_runtime.zig`).
-pub const unshown_approval_feedback = "fx could not show this request, so it was refused.";
+pub const unshown_approval_feedback = "junket could not show this request, so it was refused.";
 
 /// Decides one tool call against a subagent's live authority, resolved fresh
 /// from `resolver` for `child_id`. The child engine and child agents both use

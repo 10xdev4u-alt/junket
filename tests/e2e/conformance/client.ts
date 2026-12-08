@@ -59,11 +59,11 @@ const fxBin = resolve(import.meta.dirname, "../../../zig-out/bin/fx");
 const root = mkdtempSync(join(tmpdir(), "fx-mcp-conformance-client-"));
 const home = join(root, "home");
 const workspace = join(root, "workspace");
-mkdirSync(join(home, ".fx", "skills"), { recursive: true, mode: 0o700 });
+mkdirSync(join(home, ".junket", "skills"), { recursive: true, mode: 0o700 });
 mkdirSync(workspace, { recursive: true });
 
 writeFileSync(
-  join(home, ".fx", "mcp.json"),
+  join(home, ".junket", "mcp.json"),
   JSON.stringify({
     mcp: {
       conformance: {
@@ -77,7 +77,7 @@ writeFileSync(
             ? { client_id: scenarioContext.client_id }
             : {}),
           ...(scenarioContext.client_secret
-            ? { client_secret_env: "FX_MCP_CONFORMANCE_CLIENT_SECRET" }
+            ? { client_secret_env: "JUNKET_MCP_CONFORMANCE_CLIENT_SECRET" }
             : {}),
         },
       },
@@ -85,7 +85,7 @@ writeFileSync(
   }),
 );
 writeFileSync(
-  join(home, ".fx", "settings.json"),
+  join(home, ".junket", "settings.json"),
   JSON.stringify({
     permission_mode: "auto",
     permission,
@@ -115,9 +115,9 @@ function gatewaySteps() {
   return steps;
 }
 
-// fx signs in through the browser with fx mcp login. For the auth scenarios
-// this browser follows the authorization URL's redirects back to fx's
-// loopback callback, as a user approving it would. On Linux fx opens a
+// junket signs in through the browser with junket mcp login. For the auth scenarios
+// this browser follows the authorization URL's redirects back to junket's
+// loopback callback, as a user approving it would. On Linux junket opens a
 // browser only when a display is set, so these scenarios also set DISPLAY.
 const authScenario = scenario.startsWith("auth/");
 const fakeBin = join(root, "bin");
@@ -135,16 +135,16 @@ const fxEnv = fxChildEnv({
   ...(authScenario ? { DISPLAY: process.env.DISPLAY || ":0" } : {}),
   AI_GATEWAY_API_KEY: "mcp-conformance-placeholder",
   VERCEL_OIDC_TOKEN: "",
-  FX_DISABLE_KEYCHAIN: "1",
+  JUNKET_DISABLE_KEYCHAIN: "1",
   ...(scenarioContext.client_secret
     ? {
-        FX_MCP_CONFORMANCE_CLIENT_SECRET:
+        JUNKET_MCP_CONFORMANCE_CLIENT_SECRET:
           scenarioContext.client_secret,
       }
     : {}),
-  FX_MODEL: FAKE_GATEWAY_MODEL,
-  FX_TEST_SKIP_ONBOARDING: "1",
-  FX_SOUND: "0",
+  JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+  JUNKET_TEST_SKIP_ONBOARDING: "1",
+  JUNKET_SOUND: "0",
   NO_COLOR: "1",
 });
 
@@ -177,9 +177,9 @@ async function ask() {
         "--no-save",
         "Call the conformance add_numbers MCP tool with a=2 and b=3.",
       ],
-      { FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+      { JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     );
-    // What fx told the model: a call ended because the server needs a
+    // What junket told the model: a call ended because the server needs a
     // login. The --json result carries only each call's status.
     const needsLogin = gateway.requests.some((r) => r.body.includes("needs a login"));
     return { ...result, needsLogin };
@@ -189,7 +189,7 @@ async function ask() {
 }
 
 // A server that asks questions needs a client that can take them, and a
-// headless fx ask declares none: such scenarios run through fx acp, as an ACP
+// headless junket ask declares none: such scenarios run through junket acp, as an ACP
 // client that takes form questions and answers each with its defaults.
 const asksQuestions = scenario === "sep-2322-client-request-state";
 
@@ -197,7 +197,7 @@ async function askOverAcp() {
   const gateway = startFakeGateway(gatewaySteps());
   const child = Bun.spawn([fxBin, "acp"], {
     cwd: workspace,
-    env: { ...fxEnv, FX_GATEWAY_BASE_URL: gateway.baseUrl, FX_GATEWAY_CHAT_URL: gateway.chatUrl },
+    env: { ...fxEnv, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     stdin: "pipe",
     stdout: "pipe",
     stderr: "inherit",

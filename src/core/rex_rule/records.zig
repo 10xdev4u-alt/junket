@@ -70,11 +70,11 @@ fn classify(record: std.json.ObjectMap) plan.RecordState {
 const test_pid: u32 = 123;
 
 const trusted_answer =
-    \\{"records":[{"owner":{"pid":123,"name":"fx"},"program":"fx","reported_at":"2026-11-27T12:00:00Z","command":["fx","--resume","/Users/example/.fx/sessions/v2"],"cwd":"/Users/example/work","chosen":true,"trusted":true,"rule":"fx"}]}
+    \\{"records":[{"owner":{"pid":123,"name":"fx"},"program":"fx","reported_at":"2026-11-27T12:00:00Z","command":["fx","--resume","/Users/example/.junket/sessions/v2"],"cwd":"/Users/example/work","chosen":true,"trusted":true,"rule":"fx"}]}
 ;
 
 const no_rule_answer =
-    \\{"records":[{"owner":{"pid":123,"name":"fx"},"program":"fx","command":["fx","--resume","/Users/example/.fx/sessions/v2"],"chosen":true,"trusted":false,"untrusted_reason":"no_rule"}]}
+    \\{"records":[{"owner":{"pid":123,"name":"fx"},"program":"fx","command":["fx","--resume","/Users/example/.junket/sessions/v2"],"chosen":true,"trusted":false,"untrusted_reason":"no_rule"}]}
 ;
 
 fn answerState(json: []const u8, pid: u32) plan.RecordState {

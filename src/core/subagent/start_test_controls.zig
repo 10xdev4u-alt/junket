@@ -1,5 +1,5 @@
 //! Test controls for the start of a subagent's work. With
-//! `FX_TEST_SUBAGENT_START_HELD` and `FX_TEST_SUBAGENT_START_RELEASE` set, the
+//! `JUNKET_TEST_SUBAGENT_START_HELD` and `JUNKET_TEST_SUBAGENT_START_RELEASE` set, the
 //! slot of a new work writes `<held>.<n>` for the n-th start in the process,
 //! naming the child, then waits until `<release>` or `<release>.<n>` exists,
 //! for at most a minute, before the work's worker attaches. A stop or a quit
@@ -9,9 +9,9 @@
 //! (`tests/e2e/gateway-stream-lifecycle.test.ts`, "a message right after
 //! starting a subagent joins its first task";
 //! `tests/tla/drivers/subagent/stop-message.test.ts`).
-//! `FX_TEST_SUBAGENT_START_WAIT_MS` shortens how long a message waits for such
+//! `JUNKET_TEST_SUBAGENT_START_WAIT_MS` shortens how long a message waits for such
 //! a start before it goes to the subagent's next turn.
-//! `FX_TEST_SUBAGENT_START_FAIL=<n>` makes the first n starts in the process
+//! `JUNKET_TEST_SUBAGENT_START_FAIL=<n>` makes the first n starts in the process
 //! fail where the slot's thread would spawn, after the work is saved, so a test
 //! can see what a failed start leaves behind
 //! (`tests/e2e/gateway-stream-lifecycle.test.ts`, "a subagent whose start
@@ -47,7 +47,7 @@ pub var test_fail_spawn: if (builtin.is_test) bool else void = if (builtin.is_te
 pub fn spawnFails() bool {
     if (comptime build_options.libfx) return false;
     if (builtin.is_test) return test_fail_spawn;
-    const raw = io_mod.getenv("FX_TEST_SUBAGENT_START_FAIL") orelse return false;
+    const raw = io_mod.getenv("JUNKET_TEST_SUBAGENT_START_FAIL") orelse return false;
     const limit = std.fmt.parseInt(u32, raw, 10) catch return false;
     return failed_starts.fetchAdd(1, .seq_cst) < limit;
 }
@@ -96,7 +96,7 @@ pub fn failedStartEnded(child_id: []const u8) void {
 pub fn armed() bool {
     if (comptime build_options.libfx) return false;
     if (builtin.is_test) return test_hold != null;
-    return end_test_controls.holdFiles("FX_TEST_SUBAGENT_START_HELD", "FX_TEST_SUBAGENT_START_RELEASE") != null;
+    return end_test_controls.holdFiles("JUNKET_TEST_SUBAGENT_START_HELD", "JUNKET_TEST_SUBAGENT_START_RELEASE") != null;
 }
 
 /// Called by the slot of `child_id` once the work's turn is built, before its
@@ -107,7 +107,7 @@ pub fn holdStart(child_id: []const u8, cancel: *const std.atomic.Value(bool)) vo
         if (test_hold) |hold| hold(child_id);
         return;
     }
-    const files = end_test_controls.holdFiles("FX_TEST_SUBAGENT_START_HELD", "FX_TEST_SUBAGENT_START_RELEASE") orelse return;
+    const files = end_test_controls.holdFiles("JUNKET_TEST_SUBAGENT_START_HELD", "JUNKET_TEST_SUBAGENT_START_RELEASE") orelse return;
     const n = holds.fetchAdd(1, .seq_cst) + 1;
     var marker_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const marker = std.mem.print(&marker_buf, "{s}.{d}", .{ files.held, n }) catch return;
@@ -139,7 +139,7 @@ pub fn startWaitBegins(child_id: []const u8) void {
 pub fn waitLimitMs() u64 {
     if (comptime build_options.libfx) return default_wait_limit_ms;
     if (builtin.is_test) return test_wait_limit_ms orelse default_wait_limit_ms;
-    const raw = io_mod.getenv("FX_TEST_SUBAGENT_START_WAIT_MS") orelse return default_wait_limit_ms;
+    const raw = io_mod.getenv("JUNKET_TEST_SUBAGENT_START_WAIT_MS") orelse return default_wait_limit_ms;
     return std.fmt.parseInt(u64, raw, 10) catch default_wait_limit_ms;
 }
 

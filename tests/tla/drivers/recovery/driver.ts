@@ -1,17 +1,17 @@
-// Walks fx's request-recovery module (src/core/recovery/recovery.zig) along
+// Walks junket's request-recovery module (src/core/recovery/recovery.zig) along
 // its model, tests/tla/recovery/Recovery.tla.
 //
 // TLC writes the model's state graph. The driver walks to every edge of the
 // graph along a shortest path, so every model transition is checked at least
 // once, and then follows seeded random paths. Each model step becomes
-// operations on lab.zig, which runs the real module and plays fx's part
+// operations on lab.zig, which runs the real module and plays junket's part
 // around it. After every step the module's state, its plan, the status it
 // shows, and the saved record must match the model's next state. Steps that
 // belong to the world (the network, the gateway, a fault only the user can
 // fix) reach the module only through the next answer, so they change nothing
 // the lab holds. The model starts on either kind of host, one that can ask
 // the user and one that cannot, so the graph has an initial state for each.
-// The module treats both alike; only fx's end of a request that needs the
+// The module treats both alike; only junket's end of a request that needs the
 // user differs (HostEnds).
 //
 // Usage (from the repository root):
@@ -136,9 +136,9 @@ async function loadGraph(out: string): Promise<Graph> {
 // stands, in the model's order: no network, then trouble only the user can
 // fix, then a broken gateway, otherwise a complete answer. A broken gateway
 // fails as a 5xx or as a refused login, and a sign-in wait resends at the end
-// of its wait or when the sign-in fx opened closes, by the attempt's parity,
+// of its wait or when the sign-in junket opened closes, by the attempt's parity,
 // so both of each are walked. A block is a content filter's failure, and
-// fx ending a request nobody can answer drops the module's state, since
+// junket ending a request nobody can answer drops the module's state, since
 // that host keeps no record.
 function opsFor(label: string, s: Model): Op[] {
   switch (label) {
@@ -311,7 +311,7 @@ function check(walks: Walk[], graph: Graph, results: Result[], tamper: boolean):
       // The status line, which a new process starts without.
       if (step.label === "Init" || step.label === "Relaunch" || step.label === "Continue") shown = "clear";
       for (const result of own) if (result.plan?.status) shown = result.plan.status.kind;
-      // fx's own error replaces the question nobody can answer.
+      // junket's own error replaces the question nobody can answer.
       if (step.label === "HostEnds" || t.phase === "done_failed") shown = "failed";
       if (!t.alive) shown = "none";
       expect("status", t.status, shown);
@@ -319,7 +319,7 @@ function check(walks: Walk[], graph: Graph, results: Result[], tamper: boolean):
       const real = last.state;
       if (!t.alive) return;
       if (!Active.has(t.phase)) {
-        // fx, not the module, ends a request nobody can answer (HostEnds);
+        // junket, not the module, ends a request nobody can answer (HostEnds);
         // a budgeted host ends inside the module with finish: "failed", and a
         // start at the crash-loop guard with finish: "crash_loop".
         const finish = t.phase === "done_ok"
@@ -405,7 +405,7 @@ if (options.selfCheck) {
       planted: "        .send = .{ .no_fast = state.flags.no_fast, .no_effort_updates = state.no_effort_updates },\n        .status = show(state, retryingStatus(state)),",
     },
     {
-      name: "hands a silent resend's status back to the thinking row, as fx did",
+      name: "hands a silent resend's status back to the thinking row, as junket did",
       target: "        .sending => if (state.polling)\n            refresh(state, signInStatus(state, now_ms))\n        else\n            .{},",
       planted: "        .sending => if (state.polling)\n            refresh(state, signInStatus(state, now_ms))\n        else if (state.shown != 0 and !state.flowing)\n            .{ .status = show(state, .{ .kind = .clear }) }\n        else\n            .{},",
     },

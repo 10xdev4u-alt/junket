@@ -48,7 +48,7 @@ pub fn build(b: *std.Build) void {
     const sanitize_thread = b.option(
         bool,
         "sanitize-thread",
-        "Build fx and its tests with ThreadSanitizer",
+        "Build junket and its tests with ThreadSanitizer",
     ) orelse false;
 
     const git_commit = readGitCommit(b);
@@ -83,7 +83,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const exe = b.addExecutable(.{
-        .name = "fx",
+        .name = "junket",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -113,7 +113,7 @@ pub fn build(b: *std.Build) void {
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
 
-    const run_step = b.step("run", "Run fx");
+    const run_step = b.step("run", "Run junket");
     run_step.dependOn(&run_cmd.step);
 
     // CI splits fx's own unit tests into shards by name; scripts/unit_test_shards.py
@@ -130,7 +130,7 @@ pub fn build(b: *std.Build) void {
     // Tests launch the installed fx binary, and the session boundary test
     // walks the source tree.
     const test_paths = b.addOptions();
-    test_paths.addOptionPathUntracked("product_exe", b.graph.path(.install_bin, "fx"));
+    test_paths.addOptionPathUntracked("product_exe", b.graph.path(.install_bin, "junket"));
     test_paths.addOptionPathUntracked("source_root", b.path("src"));
     const test_paths_module = test_paths.createModule();
     exe.root_module.addImport("test_paths", test_paths_module);
@@ -145,7 +145,7 @@ pub fn build(b: *std.Build) void {
         .filters = test_filters,
     });
     pgso_tests.pie = true;
-    const install_pgso_tests = b.addInstallArtifact(pgso_tests, .{ .dest_sub_path = "fx-test" });
+    const install_pgso_tests = b.addInstallArtifact(pgso_tests, .{ .dest_sub_path = "junket-test" });
     b.step("install-test", "Install the unit test executable without running it").dependOn(&install_pgso_tests.step);
 
     // The session manager's own tests, as fx compiles it (no hooks).
@@ -192,7 +192,7 @@ pub fn build(b: *std.Build) void {
     session_manager_test_step.dependOn(&run_session_manager_hook_tests.step);
     session_manager_test_step.dependOn(&run_session_manager_hook_surface_tests.step);
 
-    const test_fx_step = b.step("test-fx", "Run fx's own unit tests, without the session manager and fuzz seed tests");
+    const test_fx_step = b.step("test-junket", "Run junket's own unit tests, without the session manager and fuzz seed tests");
     test_fx_step.dependOn(&run_exe_tests.step);
 
     const test_step = b.step("test", "Run tests");
@@ -477,8 +477,8 @@ fn addWasmArtifact(
         .none => unreachable,
     };
     const description = switch (surface) {
-        .core => "Build the headless fx WebAssembly artifact",
-        .term => "Build the terminal fx WebAssembly artifact",
+        .core => "Build the headless junket WebAssembly artifact",
+        .term => "Build the terminal junket WebAssembly artifact",
         .none => unreachable,
     };
 
@@ -489,7 +489,7 @@ fn addWasmArtifact(
     wasm_options.addOption(WasmSurface, "wasm_surface", surface);
     wasm_options.addOption(bool, "libfx", true);
     // The core surface starts with `minimal_kernel`, which never reads
-    // `FX_TRACE*`; only the term surface runs the full app, and the SDK tests
+    // `JUNKET_TRACE*`; only the term surface runs the full app, and the SDK tests
     // turn tracing on there through `env:`.
     wasm_options.addOption(bool, "trace_log", surface == .term);
     wasm_options.addOption(bool, "builtin_tools", surface == .term);
@@ -685,7 +685,7 @@ fn sessionManagerModule(
 }
 
 /// fx's Google Desktop OAuth client secret, which stays out of the source:
-/// the `google-oauth-client-secret` option, else FX_GOOGLE_OAUTH_CLIENT_SECRET
+/// the `google-oauth-client-secret` option, else JUNKET_GOOGLE_OAUTH_CLIENT_SECRET
 /// (release workflows set it), else the git-ignored
 /// `.google-oauth-client-secret` file for hand builds. Empty when none is
 /// set; plan sign-in then says the build has no Google client secret.
@@ -694,7 +694,7 @@ fn readGoogleOAuthClientSecret(b: *std.Build) []const u8 {
         []const u8,
         "google-oauth-client-secret",
         "fx's Google Desktop OAuth client secret, for Google AI Ultra plan sign-in",
-    ) orelse b.graph.environ_map.get("FX_GOOGLE_OAUTH_CLIENT_SECRET") orelse readGoogleOAuthClientSecretFile(b);
+    ) orelse b.graph.environ_map.get("JUNKET_GOOGLE_OAUTH_CLIENT_SECRET") orelse readGoogleOAuthClientSecretFile(b);
     return std.mem.trim(u8, value, " \t\r\n");
 }
 

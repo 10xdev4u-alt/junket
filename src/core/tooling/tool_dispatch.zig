@@ -73,7 +73,7 @@ pub const web_search_unavailable_message = "web_search is unavailable: no local 
 pub const terminal_unavailable_message =
     "{\"error\":{\"tool\":\"shell\",\"code\":\"unsupported_host\",\"retryable\":false}}";
 const terminal_saved_session_required_message =
-    "TTY shell actions require a saved fx session.";
+    "TTY shell actions require a saved junket session.";
 const terminal_saved_session_required_suggestion =
     "Use shell.run with tty=false, or rerun without --no-save.";
 
@@ -857,9 +857,9 @@ test "an open row names the skill, not the path it was opened by" {
     const cases = [_]struct { value: []const u8, label: []const u8 }{
         .{ .value = "review", .label = "review" },
         .{ .value = "mcp_linear_create_issue", .label = "mcp_linear_create_issue" },
-        .{ .value = "/Users/example/.fx/skills/review", .label = "review" },
-        .{ .value = "/Users/example/.fx/skills/review/", .label = "review" },
-        .{ .value = "/Users/example/.fx/skills/review/SKILL.md", .label = "review" },
+        .{ .value = "/Users/example/.junket/skills/review", .label = "review" },
+        .{ .value = "/Users/example/.junket/skills/review/", .label = "review" },
+        .{ .value = "/Users/example/.junket/skills/review/SKILL.md", .label = "review" },
         .{ .value = "skill:0000000000000013:1/review", .label = "review" },
         .{ .value = "/", .label = "/" },
     };

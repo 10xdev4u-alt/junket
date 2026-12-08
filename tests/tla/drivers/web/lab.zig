@@ -3,7 +3,7 @@
 //! reads one JSON case per line from the file named by its first argument and
 //! writes one JSON result per case to the file named by its second.
 //!
-//! A case is the answers a DNS lookup of fx.sh returns:
+//! A case is the answers a DNS lookup of github.com/10xdev4u-alt/junket returns:
 //!
 //!     {"answers": ["64.239.123.65", "64:ff9b::40ef:7b41"]}
 //!
@@ -78,7 +78,7 @@ fn runCase(arena: Allocator, case: Case) !Result {
         address.* = IpAddress.parse(text, 443) catch return .{ .outcome = "bad_case", .@"error" = "UnparsableAnswer" };
     }
 
-    var target = try url_policy.normalize(arena, "https://fx.sh/");
+    var target = try url_policy.normalize(arena, "https://github.com/10xdev4u-alt/junket");
     defer target.deinit(arena);
 
     var edge: Edge = .{ .answers = answers, .arena = arena };

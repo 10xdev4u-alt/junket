@@ -248,7 +248,7 @@ const TestEnv = struct {
             .map = std.process.Environ.Map.init(alloc),
         };
         errdefer self.map.deinit();
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         try self.map.put("HOME", home);
         io_mod.setEnvironMap(&self.map);
         return self;
@@ -262,7 +262,7 @@ const TestEnv = struct {
     }
 };
 
-test "gemini key saves, loads, checks presence, and deletes with FX_DISABLE_KEYCHAIN=1" {
+test "gemini key saves, loads, checks presence, and deletes with JUNKET_DISABLE_KEYCHAIN=1" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -279,7 +279,7 @@ test "gemini key saves, loads, checks presence, and deletes with FX_DISABLE_KEYC
     try save(alloc, written);
 
     try std.testing.expectEqual(host.SecretStorePresence.present, presence());
-    const stat = try tmp.dir.statFile(std.testing.io, ".fx/" ++ profile_paths.gemini_api_key_file_name, .{});
+    const stat = try tmp.dir.statFile(std.testing.io, ".junket/" ++ profile_paths.gemini_api_key_file_name, .{});
     try std.testing.expect(stat.permissions.toMode() & 0o777 == 0o600);
 
     const read_back = (try load(alloc)) orelse return error.TestUnexpectedMissingGeminiKey;
@@ -305,7 +305,7 @@ test "gemini key file refusal stays distinguishable from absence" {
 
     try save(alloc, "AIza-gemini-secret-value");
     for ([_]std.posix.mode_t{ 0o640, 0o604, 0o644 }) |mode| {
-        var file = try tmp.dir.openFile(std.testing.io, ".fx/" ++ profile_paths.gemini_api_key_file_name, .{ .mode = .read_write });
+        var file = try tmp.dir.openFile(std.testing.io, ".junket/" ++ profile_paths.gemini_api_key_file_name, .{ .mode = .read_write });
         try file.setPermissions(std.testing.io, std.Io.File.Permissions.fromMode(mode));
         file.close(std.testing.io);
 
@@ -327,7 +327,7 @@ test "gemini key save trims the key and refuses an empty or whitespace-only valu
     defer env.deinit();
 
     try save(alloc, "  hand-edited-gemini-key\n");
-    const file_bytes = try tmp.dir.readFileAlloc(std.testing.io, ".fx/" ++ profile_paths.gemini_api_key_file_name, alloc, .limited(256));
+    const file_bytes = try tmp.dir.readFileAlloc(std.testing.io, ".junket/" ++ profile_paths.gemini_api_key_file_name, alloc, .limited(256));
     defer alloc.free(file_bytes);
     try std.testing.expectEqualStrings("hand-edited-gemini-key", file_bytes);
 
@@ -382,13 +382,13 @@ test "FXC-2597: gemini key presence reads each chunk edge exactly" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "");
     defer alloc.free(home);
     const env = try TestEnv.install(alloc, home);
     defer env.deinit();
 
-    const rel = try alloc.print(".fx/{s}", .{profile_paths.gemini_api_key_file_name});
+    const rel = try alloc.print(".junket/{s}", .{profile_paths.gemini_api_key_file_name});
     defer alloc.free(rel);
     const key = try alloc.alloc(u8, 257);
     defer alloc.free(key);
@@ -412,14 +412,14 @@ test "gemini key presence and load refuse a fifo without blocking" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "");
     defer alloc.free(home);
     const env = try TestEnv.install(alloc, home);
     defer env.deinit();
 
     var path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const fifo = try std.mem.printSentinel(&path_buf, "{s}/.fx/{s}", .{ home, profile_paths.gemini_api_key_file_name }, 0);
+    const fifo = try std.mem.printSentinel(&path_buf, "{s}/.junket/{s}", .{ home, profile_paths.gemini_api_key_file_name }, 0);
     if (mkfifo(fifo, 0o600) != 0) return error.SkipZigTest;
 
     try std.testing.expectEqual(host.SecretStorePresence.unavailable, presence());
@@ -450,7 +450,7 @@ test "gemini key accepts and loads an exact max_key_file_bytes 0600 key file" {
     defer alloc.free(over_key);
     @memset(over_key, 'x');
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/" ++ profile_paths.gemini_api_key_file_name,
+        .sub_path = ".junket/" ++ profile_paths.gemini_api_key_file_name,
         .data = over_key,
         .flags = .{ .permissions = .fromMode(0o600) },
     });

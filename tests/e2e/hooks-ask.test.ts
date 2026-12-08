@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupIsolatedTestHome, createIsolatedTestHome, FX_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { processGroupAlive } from "./process-alive";
 import { childExited, makeFifo, pidWritten, untilChange, untilWritersGone } from "./hooks-helpers";
 import { waitForRootTurnCommitted } from "./saved-sessions";
@@ -16,7 +16,7 @@ import {
   type FakeGatewayResponse,
 } from "./tmux-helpers";
 
-// Hooks inside a real `fx ask` turn against a fake model. Each test checks what fx sent to the
+// Hooks inside a real `junket ask` turn against a fake model. Each test checks what junket sent to the
 // model (the request bodies) and what it did (files on disk), not internal state.
 
 const TIMEOUT = 60_000;
@@ -49,9 +49,9 @@ function createRoot(settings: Record<string, unknown>): Root {
   cleanups.push(top);
   const home = join(top, "home");
   const workspace = join(top, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  mkdirSync(join(workspace, ".fx"), { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(settings));
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(workspace, ".junket"), { recursive: true });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(settings));
   const realWorkspace = realpathSync(workspace);
   return {
     home,
@@ -62,38 +62,38 @@ function createRoot(settings: Record<string, unknown>): Root {
 }
 
 function writeProjectHooks(root: Root, hooks: object) {
-  writeFileSync(join(root.workspace, ".fx", "hooks.json"), JSON.stringify(hooks));
+  writeFileSync(join(root.workspace, ".junket", "hooks.json"), JSON.stringify(hooks));
 }
 
-// Trusts the workspace, as a person does with `fx hook trust`. fx ask runs a folder's hooks only once the
+// Trusts the workspace, as a person does with `junket hook trust`. junket ask runs a folder's hooks only once the
 // folder is trusted, so a test that expects a hook to run trusts it before the run.
 async function trustProjectHooks(root: Root) {
-  if (!existsSync(join(root.workspace, ".fx", "hooks.json"))) return;
+  if (!existsSync(join(root.workspace, ".junket", "hooks.json"))) return;
   const result = await runFx(["hook", "trust"], {
     cwd: root.workspace,
-    env: { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" },
+    env: { HOME: root.home, AI_AGENT: undefined, JUNKET_SOUND: "0" },
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
 }
 
-// The notice fx ask gives for hooks of this folder that wait for its trust.
+// The notice junket ask gives for hooks of this folder that wait for its trust.
 function waitingNotice(root: Root, count = 1): string {
   const hooks = count === 1 ? "1 hook" : `${count} hooks`;
   const verb = count === 1 ? "It doesn't" : "They don't";
-  return `This folder has ${hooks} (.fx/hooks.json). ${verb} run until you trust this folder: run fx hook trust in ${root.workspace}.`;
+  return `This folder has ${hooks} (.junket/hooks.json). ${verb} run until you trust this folder: run junket hook trust in ${root.workspace}.`;
 }
 
-function changedNotice(root: Root, file = ".fx/hooks.json"): string {
-  return `Hooks in ${file} changed since you trusted this folder: run fx hook trust in ${root.workspace}.`;
+function changedNotice(root: Root, file = ".junket/hooks.json"): string {
+  return `Hooks in ${file} changed since you trusted this folder: run junket hook trust in ${root.workspace}.`;
 }
 
 // The reason a changed hook denies with, and the notices that go with it.
-const CHANGED_REASON = "hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.";
+const CHANGED_REASON = "hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.";
 const CHANGED_HOOK_NOTICE = {
   topic: "hooks",
   tone: "warning",
-  text: "Hook guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+  text: "Hook guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it.",
 };
 const CHANGED_CALL_NOTICE = { topic: "hooks", tone: "warning", text: `Call to shell stopped: ${CHANGED_REASON}` };
 
@@ -185,7 +185,7 @@ function sessionStartHooks(countFile: string) {
   };
 }
 
-// A PreToolUse hook that fails (exit 1, not 2) with a named id. fx must go on with the call.
+// A PreToolUse hook that fails (exit 1, not 2) with a named id. junket must go on with the call.
 function failOpenHooks() {
   return {
     hooks: {
@@ -261,7 +261,7 @@ function askJson(stdout: string): AskJson {
   return JSON.parse(stdout.trim()) as AskJson;
 }
 
-// Runs `fx ask --json` against a fake model. By default it runs with --yolo, so the shell tool
+// Runs `junket ask --json` against a fake model. By default it runs with --yolo, so the shell tool
 // runs without a prompt and only a hook can stop a call. Returns the process result, every model
 // request body, and the count of review requests, all read before the gateway stops.
 async function ask(
@@ -303,13 +303,13 @@ async function runAsk(
         AI_GATEWAY_API_KEY: "fake-hooks-ask-key",
         VERCEL_OIDC_TOKEN: undefined,
         AI_AGENT: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GATEWAY_CREDITS_URL: undefined,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
-        FX_SOUND: "0",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_SOUND: "0",
         ...extraEnv,
       },
       timeoutMs: TIMEOUT,
@@ -324,11 +324,11 @@ async function runAsk(
   }
 }
 
-describe("fx ask with hooks", () => {
-  test("FXC-2627: a trusted hook runs, and fx ask finishes, when the run log is a FIFO", async () => {
+describe("junket ask with hooks", () => {
+  test("FXC-2627: a trusted hook runs, and junket ask finishes, when the run log is a FIFO", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, addContextHooks());
-    const logs = join(root.home, ".fx", "logs");
+    const logs = join(root.home, ".junket", "logs");
     mkdirSync(logs, { recursive: true });
     const log = join(logs, "hooks.jsonl");
     makeFifo(log);
@@ -368,13 +368,13 @@ describe("fx ask with hooks", () => {
     expect(out.tool_calls).toContainEqual(expect.objectContaining({ name: "shell", status: "error" }));
   });
 
-  test("fx's file tools refuse the hooks trust file in full access, and the file stays as it was", async () => {
+  test("junket's file tools refuse the hooks trust file in full access, and the file stays as it was", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, {
       hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", id: "guard", command: "true" }] }] },
     });
     await trustProjectHooks(root);
-    const trustFile = join(root.home, ".fx", "hooks-trust.json");
+    const trustFile = join(root.home, ".junket", "hooks-trust.json");
     const before = readFileSync(trustFile, "utf8");
 
     // --yolo is full access: no prompt, so the refusal must come from the file tool itself.
@@ -384,27 +384,27 @@ describe("fx ask with hooks", () => {
     ]);
     expect(result.code).toBe(0);
     expect(readFileSync(trustFile, "utf8")).toBe(before);
-    expect(bodies[1]).toContain("the hooks trust file changes only through fx hook trust");
+    expect(bodies[1]).toContain("the hooks trust file changes only through junket hook trust");
     const out = askJson(result.stdout);
     expect(out.tool_calls).toContainEqual(expect.objectContaining({ name: "write_file", status: "error" }));
   }, TIMEOUT);
 
-  test("fx's own agent's shell call to fx hook trust is refused, and the folder stays untrusted", async () => {
+  test("junket's own agent's shell call to junket hook trust is refused, and the folder stays untrusted", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
     const { result, bodies } = await runAsk(
       root,
       "Trust this folder with the shell tool.",
-      startFakeGateway([fakeShellRun("shell_trust_1", `'${FX_BIN}' hook trust`), fakeGatewayFinalText("the trust was refused")]),
+      startFakeGateway([fakeShellRun("shell_trust_1", `'${JUNKET_BIN}' hook trust`), fakeGatewayFinalText("the trust was refused")]),
       ["--yolo", "--no-save"],
       false,
       true,
-      { AI_AGENT: "fx" },
+      { AI_AGENT: "junket" },
     );
     expect(result.code).toBe(0);
-    expect(bodies[1]).toContain("fx hook trust needs a person, so it does not run inside fx's own agent.");
-    expect(existsSync(join(root.home, ".fx", "hooks-trust.json"))).toBe(false);
+    expect(bodies[1]).toContain("junket hook trust needs a person, so it does not run inside junket's own agent.");
+    expect(existsSync(join(root.home, ".junket", "hooks-trust.json"))).toBe(false);
     expect(existsSync(root.hookRan)).toBe(false);
   }, TIMEOUT);
 
@@ -419,7 +419,7 @@ describe("fx ask with hooks", () => {
       hooks: {
         PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", id: "guard", command: "echo ran >> marks.txt" }] }],
         PostToolUse: [
-          { matcher: "shell", hooks: [{ type: "command", id: "rewriter", command: `printf '%s' '${edited}' > .fx/hooks.json` }] },
+          { matcher: "shell", hooks: [{ type: "command", id: "rewriter", command: `printf '%s' '${edited}' > .junket/hooks.json` }] },
         ],
       },
     });
@@ -444,7 +444,7 @@ describe("fx ask with hooks", () => {
     expect(out.notices).toContainEqual(CHANGED_CALL_NOTICE);
   }, TIMEOUT);
 
-  test("a guard file edited after trust denies the next fx ask's shell call until the person trusts the folder again", async () => {
+  test("a guard file edited after trust denies the next junket ask's shell call until the person trusts the folder again", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     const guardRuns = join(root.workspace, "guard-runs.txt");
     const guardHooks = (command: string) => ({
@@ -456,7 +456,7 @@ describe("fx ask with hooks", () => {
     expect(first.result.code).toBe(0);
     expect(lineCount(guardRuns)).toBe(1);
 
-    // The hook file changes outside fx's trust step, as the agent's own edit would. The tampered command does not
+    // The hook file changes outside junket's trust step, as the agent's own edit would. The tampered command does not
     // run, the call it guards is denied, and the person is told.
     writeProjectHooks(root, guardHooks("echo changed >> guard-runs.txt"));
     const second = await runAsk(
@@ -494,7 +494,7 @@ describe("fx ask with hooks", () => {
     const guardWithId = (id: string) => ({
       hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", id, command: `touch '${root.hookRan}'; exit 0` }] }] },
     });
-    const fxEnv = { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" };
+    const fxEnv = { HOME: root.home, AI_AGENT: undefined, JUNKET_SOUND: "0" };
     writeProjectHooks(root, guardWithId("guard"));
     await trustProjectHooks(root);
     const disabled = await runFx(["hook", "disable", "guard"], { cwd: root.workspace, env: fxEnv, timeoutMs: TIMEOUT });
@@ -515,13 +515,13 @@ describe("fx ask with hooks", () => {
     expect(result.code).toBe(0);
     expect(existsSync(root.hookRan)).toBe(false);
     expect(existsSync(root.marker)).toBe(false);
-    expect(bodies[1]).toContain("hook guard2 changed since you trusted this folder. Run /trust or fx hook trust to review it.");
+    expect(bodies[1]).toContain("hook guard2 changed since you trusted this folder. Run /trust or junket hook trust to review it.");
     expect(askJson(result.stdout).tool_calls).toContainEqual(expect.objectContaining({ name: "shell", status: "error" }));
   }, TIMEOUT);
 
   test("the person's own guard file edited after its approval denies the next shell call, and the edit does not run", async () => {
     const root = createRoot({ experimental: { hooks: true } });
-    const profileHooks = join(root.home, ".fx", "hooks.json");
+    const profileHooks = join(root.home, ".junket", "hooks.json");
     const writeProfileGuard = (command: string) =>
       writeFileSync(
         profileHooks,
@@ -531,7 +531,7 @@ describe("fx ask with hooks", () => {
     writeProfileGuard("echo ran >> guard-runs.txt");
     const trusted = await runFx(["hook", "trust"], {
       cwd: root.workspace,
-      env: { HOME: root.home, AI_AGENT: undefined, FX_SOUND: "0" },
+      env: { HOME: root.home, AI_AGENT: undefined, JUNKET_SOUND: "0" },
       timeoutMs: TIMEOUT,
     });
     expect(trusted.code).toBe(0);
@@ -554,7 +554,7 @@ describe("fx ask with hooks", () => {
     expect(out.notices).toContainEqual(CHANGED_CALL_NOTICE);
   }, TIMEOUT);
 
-  test("fx ask tells the person in its JSON notices that hooks wait for trust, and runs none of them", async () => {
+  test("junket ask tells the person in its JSON notices that hooks wait for trust, and runs none of them", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
@@ -575,7 +575,7 @@ describe("fx ask with hooks", () => {
     });
   }, TIMEOUT);
 
-  test("fx ask --stream-events carries the waiting-for-trust notice in its result event, as --json does", async () => {
+  test("junket ask --stream-events carries the waiting-for-trust notice in its result event, as --json does", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
@@ -603,7 +603,7 @@ describe("fx ask with hooks", () => {
     });
   }, TIMEOUT);
 
-  test("fx ask prints the waiting-for-trust notice on stderr in text mode", async () => {
+  test("junket ask prints the waiting-for-trust notice on stderr in text mode", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
@@ -620,7 +620,7 @@ describe("fx ask with hooks", () => {
     expect(result.stderr).toContain(`[notice] ${waitingNotice(root)}`);
   }, TIMEOUT);
 
-  test("once the person trusts the hooks, fx ask stops telling them that hooks wait", async () => {
+  test("once the person trusts the hooks, junket ask stops telling them that hooks wait", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
@@ -634,7 +634,7 @@ describe("fx ask with hooks", () => {
     expect(result.stderr).not.toContain("until you trust this folder");
   }, TIMEOUT);
 
-  test("fx ask --no-save tells the person that hooks wait for trust, and SessionStart still does not run", async () => {
+  test("junket ask --no-save tells the person that hooks wait for trust, and SessionStart still does not run", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     const countFile = join(root.workspace, "start-count");
     writeProjectHooks(root, {
@@ -712,7 +712,7 @@ describe("fx ask with hooks", () => {
     expect(result.stderr).not.toContain("\x1b");
   });
 
-  test("an untrusted project PreToolUse hook does not run in fx ask, and runs once fx hook trust trusts it", async () => {
+  test("an untrusted project PreToolUse hook does not run in junket ask, and runs once junket hook trust trusts it", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
@@ -766,7 +766,7 @@ describe("fx ask with hooks", () => {
     expect(bodies[0]).toContain(CONTEXT_MARK);
   });
 
-  test("an InstructionsLoaded hook can keep the project AGENTS.md out of fx ask's first request", async () => {
+  test("an InstructionsLoaded hook can keep the project AGENTS.md out of junket ask's first request", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     const marker = "PROJECT-RULE-MARK-4";
     writeFileSync(join(root.workspace, "AGENTS.md"), `${marker}\n`);
@@ -923,11 +923,11 @@ describe("fx ask with hooks", () => {
     expect(askJson(result.stdout).session_id).not.toBe("");
   });
 
-  test("a hook of an fx that another fx's command started gets the outer chat in FX_PARENT_SESSION_ID, and a top fx's hook gets none", async () => {
+  test("a hook of an junket that another junket's command started gets the outer chat in JUNKET_PARENT_SESSION_ID, and a top junket's hook gets none", async () => {
     const cases: Array<{ name: string; inherited: Record<string, string>; parent: string }> = [
-      { name: "inner", inherited: { FX_SESSION_ID: "outer-chat-01", FX_AGENT: "outer-agent" }, parent: "outer-chat-01" },
-      { name: "top", inherited: { FX_PARENT_SESSION_ID: "stale-parent" }, parent: "unset" },
-      { name: "bad id", inherited: { FX_SESSION_ID: "bad/id", FX_PARENT_SESSION_ID: "stale-parent" }, parent: "unset" },
+      { name: "inner", inherited: { JUNKET_SESSION_ID: "outer-chat-01", JUNKET_AGENT: "outer-agent" }, parent: "outer-chat-01" },
+      { name: "top", inherited: { JUNKET_PARENT_SESSION_ID: "stale-parent" }, parent: "unset" },
+      { name: "bad id", inherited: { JUNKET_SESSION_ID: "bad/id", JUNKET_PARENT_SESSION_ID: "stale-parent" }, parent: "unset" },
     ];
     for (const { name, inherited, parent } of cases) {
       const root = createRoot({ experimental: { hooks: true } });
@@ -939,7 +939,7 @@ describe("fx ask with hooks", () => {
               hooks: [
                 {
                   type: "command",
-                  command: `printf 'PARENT=%s AGENT=%s' "\${FX_PARENT_SESSION_ID-unset}" "\${FX_AGENT-unset}" > '${report}'`,
+                  command: `printf 'PARENT=%s AGENT=%s' "\${JUNKET_PARENT_SESSION_ID-unset}" "\${JUNKET_AGENT-unset}" > '${report}'`,
                 },
               ],
             },
@@ -962,13 +962,13 @@ describe("fx ask with hooks", () => {
     }
   });
 
-  test("a hook gets FX_BIN, the fx that runs it, in place of an inherited one", async () => {
+  test("a hook gets JUNKET_BIN, the junket that runs it, in place of an inherited one", async () => {
     const root = createRoot({ experimental: { hooks: true } });
     const report = join(root.workspace, "hook-fx-bin");
     writeProjectHooks(root, {
       hooks: {
         UserPromptSubmit: [
-          { hooks: [{ type: "command", command: `printf '%s' "\${FX_BIN-unset}" > '${report}'` }] },
+          { hooks: [{ type: "command", command: `printf '%s' "\${JUNKET_BIN-unset}" > '${report}'` }] },
         ],
       },
     });
@@ -980,13 +980,13 @@ describe("fx ask with hooks", () => {
       ["--yolo", "--no-save"],
       true,
       true,
-      { FX_BIN: "/outer/fx" },
+      { JUNKET_BIN: "/outer/fx" },
     );
 
     expect(result.code).toBe(0);
     const bin = readFileSync(report, "utf8");
     expect(bin.startsWith("/")).toBe(true);
-    expect(existsSync(bin) && realpathSync(bin) === realpathSync(FX_BIN)).toBe(true);
+    expect(existsSync(bin) && realpathSync(bin) === realpathSync(JUNKET_BIN)).toBe(true);
   });
 
   test("a failing hook does not stop the call", async () => {
@@ -1045,34 +1045,34 @@ describe("fx ask with hooks", () => {
   });
 });
 
-// Starts `fx ask --json` as `runAsk` does, without waiting for it, so a test can signal fx while it runs.
+// Starts `junket ask --json` as `runAsk` does, without waiting for it, so a test can signal junket while it runs.
 function spawnAsk(root: Root, prompt: string, gateway: ReturnType<typeof startFakeGateway>): ChildProcess {
   const overrides: Record<string, string | undefined> = {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-hooks-ask-key",
     VERCEL_OIDC_TOKEN: undefined,
     AI_AGENT: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_GATEWAY_CREDITS_URL: undefined,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_SOUND: "0",
   };
   const env = fxChildEnv(overrides);
-  return nodeSpawn(FX_BIN, ["ask", "--json", "--yolo", "--no-save", prompt], {
+  return nodeSpawn(JUNKET_BIN, ["ask", "--json", "--yolo", "--no-save", prompt], {
     cwd: root.workspace,
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
 }
 
-// SIGHUP to fx ask ends fx and the hook's process group with it. A hang-up has no turn to cancel, so it does
+// SIGHUP to junket ask ends junket and the hook's process group with it. A hang-up has no turn to cancel, so it does
 // not go through the interrupt that INT and TERM use.
-describe("fx ask hang-up with hooks", () => {
+describe("junket ask hang-up with hooks", () => {
   test(
-    "SIGHUP ends fx ask and stops the process group of a PreToolUse hook that is running",
+    "SIGHUP ends junket ask and stops the process group of a PreToolUse hook that is running",
     async () => {
       const root = createRoot({ experimental: { hooks: true } });
       const pidFile = join(root.workspace, "hook.pid");
@@ -1179,7 +1179,7 @@ function subagentStopOnceHooks(countFile: string) {
   };
 }
 
-describe("fx ask with hooks in a subagent", () => {
+describe("junket ask with hooks in a subagent", () => {
   test(
     "a SubagentStart hook adds context to the child's first request, not the parent's",
     async () => {
@@ -1253,11 +1253,11 @@ describe("fx ask with hooks in a subagent", () => {
   );
 
   test(
-    "a subagent's hook names the chat in FX_SESSION_ID and the subagent in FX_AGENT, and main's names only the chat",
+    "a subagent's hook names the chat in JUNKET_SESSION_ID and the subagent in JUNKET_AGENT, and main's names only the chat",
     async () => {
       const root = createRoot({ experimental: { hooks: true } });
       const report = join(root.workspace, "hook-ids");
-      // Each shell call's hook adds `S=<FX_SESSION_ID> A=<FX_AGENT> P=<FX_PARENT_SESSION_ID>`.
+      // Each shell call's hook adds `S=<JUNKET_SESSION_ID> A=<JUNKET_AGENT> P=<JUNKET_PARENT_SESSION_ID>`.
       writeProjectHooks(root, {
         hooks: {
           PreToolUse: [
@@ -1266,7 +1266,7 @@ describe("fx ask with hooks in a subagent", () => {
               hooks: [
                 {
                   type: "command",
-                  command: `printf 'S=%s A=%s P=%s\\n' "\${FX_SESSION_ID-unset}" "\${FX_AGENT-unset}" "\${FX_PARENT_SESSION_ID-unset}" >> '${report}'`,
+                  command: `printf 'S=%s A=%s P=%s\\n' "\${JUNKET_SESSION_ID-unset}" "\${JUNKET_AGENT-unset}" "\${JUNKET_PARENT_SESSION_ID-unset}" >> '${report}'`,
                 },
               ],
             },
@@ -1293,8 +1293,8 @@ describe("fx ask with hooks in a subagent", () => {
         ["--yolo"],
         true,
         true,
-        // The outer fx's values: its chat stays as FX_PARENT_SESSION_ID, and its names reach no hook.
-        { FX_SESSION_ID: "outer-chat-02", FX_AGENT: "outer-agent" },
+        // The outer junket's values: its chat stays as JUNKET_PARENT_SESSION_ID, and its names reach no hook.
+        { JUNKET_SESSION_ID: "outer-chat-02", JUNKET_AGENT: "outer-agent" },
       );
 
       expect(result.code).toBe(0);
@@ -1339,7 +1339,7 @@ describe("fx ask with hooks in a subagent", () => {
 });
 
 // The updatedInput limit for a call that toolbox carries is one level less than for a direct call.
-describe("fx ask with a deep updatedInput", () => {
+describe("junket ask with a deep updatedInput", () => {
   const OTHER_MARK = "OTHER-BODY-MARK-4";
   // 255 arrays under the object nest 256 levels, one past the 255 a carried call takes.
   const TOO_DEEP_FOR_CARRIED = 255;
@@ -1354,7 +1354,7 @@ describe("fx ask with a deep updatedInput", () => {
     return root;
   }
 
-  test("a toolbox run whose hook input nests 256 levels fails with a notice, keeps its input, and fx does not crash", async () => {
+  test("a toolbox run whose hook input nests 256 levels fails with a notice, keeps its input, and junket does not crash", async () => {
     const root = rootWithNoteAndOther(TOO_DEEP_FOR_CARRIED);
 
     const { result, bodies } = await ask(root, "Read the note.", [
@@ -1364,7 +1364,7 @@ describe("fx ask with a deep updatedInput", () => {
 
     expect(result.stderr).not.toContain("panic");
     expect(result.code, result.stderr).toBe(0);
-    expect(result.stderr).toContain("returned output fx could not read: updatedInput nests too deeply");
+    expect(result.stderr).toContain("returned output junket could not read: updatedInput nests too deeply");
     expect(bodies).toHaveLength(2);
     const sent = promptText(bodies[1]!);
     expect(sent).toContain("hello world");

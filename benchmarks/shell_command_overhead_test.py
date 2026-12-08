@@ -26,13 +26,13 @@ class ShellCommandOverheadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = pathlib.Path(tmp) / "home"
             shell_command_overhead.write_home(home, "marker-1", 0.0)
-            self.assertFalse((home / ".fx/mcp.json").exists())
+            self.assertFalse((home / ".junket/mcp.json").exists())
 
     def test_write_home_with_mcp_writes_stdio_server_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = pathlib.Path(tmp) / "home"
             shell_command_overhead.write_home(home, "marker-1", 0.0, with_mcp=True)
-            mcp_path = home / ".fx/mcp.json"
+            mcp_path = home / ".junket/mcp.json"
             self.assertTrue(mcp_path.is_file())
             config = json.loads(mcp_path.read_text())
             self.assertIn("mcpServers", config)

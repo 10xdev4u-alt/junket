@@ -610,7 +610,7 @@ fn headingLeft(buf: []u8, p: Projection) []const u8 {
     const s = p.snapshot orelse return "AI Gateway";
     if (s.status == .unavailable) return switch (s.status.unavailable) {
         .no_gateway_sign_in => "not signed in to AI Gateway",
-        .no_team => "fx login has no team",
+        .no_team => "junket login has no team",
         .unsupported_provider => "this provider's usage isn't shown yet",
         .refresh_needed => "the sign-in needs a refresh",
     };
@@ -1924,7 +1924,7 @@ fn testSnapshot(status: usage.Status, budget: bool, month: []const ModelRow) !us
             try testView(.month, month, budget),
         },
         .status = status,
-        .label = "acme-design-tools-platform (fx login)",
+        .label = "acme-design-tools-platform (junket login)",
         .now_ms = test_now,
     };
 }
@@ -2158,7 +2158,7 @@ test "states without numbers say so in one line" {
     }
     var first = try draw(.{ .active = true, .snapshot = &fetching }, 80, 40);
     defer first.deinit();
-    try testing.expect(std.mem.startsWith(u8, first.row(0), "Usage: acme-design-tools-platform (fx login)  "));
+    try testing.expect(std.mem.startsWith(u8, first.row(0), "Usage: acme-design-tools-platform (junket login)  "));
     try testing.expect(std.mem.endsWith(u8, first.row(0), "fetching…"));
     try testing.expectEqual(@as(usize, 80), display_width.visibleWidth(first.row(0)));
 
@@ -2750,7 +2750,7 @@ test "the usage dashboard matches the catalog header, period tabs, selection sty
     var at_80 = try draw(p, 80, 40);
     defer at_80.deinit();
     try testing.expectEqualStrings(
-        "Usage 14  today  7d  [month]  acme-design-tools-platform (fx l… · updated 2m ago",
+        "Usage 14  today  7d  [month]  acme-design-tools-platform (junk… · updated 2m ago",
         at_80.row(0),
     );
     try testing.expectEqualStrings("period        spent  requests  tokens", at_80.row(2));
@@ -2792,7 +2792,7 @@ test "the usage dashboard matches the catalog header, period tabs, selection sty
     var filtered_80 = try draw(filtered_proj, 80, 40);
     defer filtered_80.deinit();
     try testing.expectEqualStrings(
-        "Usage 4  today  7d  [month]  acme-design-tools-platform (fx lo… · updated 2m ago",
+        "Usage 4  today  7d  [month]  acme-design-tools-platform (junke… · updated 2m ago",
         filtered_80.row(0),
     );
     try testing.expectEqualStrings("period        spent  requests  tokens", filtered_80.row(2));
@@ -2819,7 +2819,7 @@ test "the usage dashboard matches the catalog header, period tabs, selection sty
     var empty_match = try draw(.{ .active = true, .query = "zzz", .snapshot = &snapshot }, 80, 40);
     defer empty_match.deinit();
     try testing.expectEqualStrings(
-        "Usage 0  today  7d  [month]  acme-design-tools-platform (fx lo… · updated 2m ago",
+        "Usage 0  today  7d  [month]  acme-design-tools-platform (junke… · updated 2m ago",
         empty_match.row(0),
     );
     try testing.expectEqualStrings("  No matching models", empty_match.row(8));

@@ -1038,7 +1038,7 @@ test "configured command auth keeps settings headers ahead of matching helper he
     defer alloc.free(home);
     const env = try raw_answer_testing.Env.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_TEST_SETTINGS_TEAM", "from-settings" },
+        .{ "JUNKET_TEST_SETTINGS_TEAM", "from-settings" },
     });
     defer env.deinit();
 
@@ -1048,7 +1048,7 @@ test "configured command auth keeps settings headers ahead of matching helper he
     defer alloc.free(base_url);
 
     const json = try alloc.print(
-        "{{\"local\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"{s}\",\"auth\":{{\"type\":\"command\",\"command\":[\"/bin/sh\",\"-c\",\"printf '{{\\\"token\\\":\\\"tok-1\\\",\\\"headers\\\":{{\\\"x-team\\\":\\\"from-helper\\\",\\\"X-Other\\\":\\\"from-helper-2\\\"}}}}'\"]}},\"headers\":{{\"X-Team\":{{\"env\":\"FX_TEST_SETTINGS_TEAM\"}}}}}}}}",
+        "{{\"local\":{{\"protocol\":\"openai-chat-completions\",\"base_url\":\"{s}\",\"auth\":{{\"type\":\"command\",\"command\":[\"/bin/sh\",\"-c\",\"printf '{{\\\"token\\\":\\\"tok-1\\\",\\\"headers\\\":{{\\\"x-team\\\":\\\"from-helper\\\",\\\"X-Other\\\":\\\"from-helper-2\\\"}}}}'\"]}},\"headers\":{{\"X-Team\":{{\"env\":\"JUNKET_TEST_SETTINGS_TEAM\"}}}}}}}}",
         .{base_url},
     );
     defer alloc.free(json);

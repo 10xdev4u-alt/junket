@@ -153,7 +153,7 @@ pub fn kindProblem(store: *session_store.Store, alloc: Allocator, id: []const u8
             if (conversation) return problem.set("its subagent marker can't be read ({s})", .{@errorName(err)});
         },
     }
-    return problem.set("session.json can't be read in any format this fx knows ({s})", .{@errorName(err)});
+    return problem.set("session.json can't be read in any format this junket knows ({s})", .{@errorName(err)});
 }
 
 /// A v1 root, or a folder whose kind could not be told, with why.
@@ -480,7 +480,7 @@ pub const MemberRole = enum { root, subagent };
 
 /// Records in `problem` that others can write `id`'s v1 folder or what is
 /// in it, and the command that makes it private (D61). The command names
-/// the folder as `~/.fx/sessions/<id>` (`"$FX_HOME"/sessions/<id>` when
+/// the folder as `~/.junket/sessions/<id>` (`"$JUNKET_HOME"/sessions/<id>` when
 /// that is set): a session id holds only letters, digits, `.`, `-` and
 /// `_`, so it needs no quoting, and no home path makes it long. A name read from
 /// the folder is written terminal-safe, and left out when the reason would
@@ -496,8 +496,8 @@ fn recordUnsafe(store: *session_store.Store, id: []const u8, role: MemberRole, p
     const subagent: []const u8 = if (role == .subagent) "its subagent " else "";
     const subagent_end: []const u8 = if (role == .subagent) ": " else "";
     const shown_id = if (role == .subagent) id else "";
-    const folder: []const u8 = if (profile_paths.fxHomeActive()) "\"$FX_HOME\"" else "~/" ++ profile_paths.root_dir_name;
-    const fix = "so its files may not be the ones fx saved; make it private with `chmod -R go-w {s}/" ++ profile_paths.sessions_dir_name ++ "/{s}`";
+    const folder: []const u8 = if (profile_paths.fxHomeActive()) "\"$JUNKET_HOME\"" else "~/" ++ profile_paths.root_dir_name;
+    const fix = "so its files may not be the ones junket saved; make it private with `chmod -R go-w {s}/" ++ profile_paths.sessions_dir_name ++ "/{s}`";
     if (entry.len > 0 and problem.tryRecord("{s}{s}{s}others can write {f} in its folder, " ++ fix, .{ subagent, shown_id, subagent_end, text_utils.terminalSafe(entry), folder, id })) return;
     problem.record("{s}{s}{s}others can write {s}, " ++ fix, .{ subagent, shown_id, subagent_end, if (entry.len > 0) "something in its folder" else "its folder", folder, id });
 }
@@ -1192,7 +1192,7 @@ fn coveredSteps(events: []const Event, seqs: []const u64, coverage: u64) !types.
 fn readOlderFormat(a: Allocator, store: *session_store.Store, locked: *Locked, member: *Member, problem: *Problem) !void {
     var detail = store.loadReadOnlyDetail(a, locked.id, .{ .allow_large_legacy = true }) catch |err| switch (err) {
         error.OutOfMemory => return err,
-        else => return problem.set("session.json can't be read in any format this fx knows ({s})", .{@errorName(err)}),
+        else => return problem.set("session.json can't be read in any format this junket knows ({s})", .{@errorName(err)}),
     };
     member.listed_ms = @intCast(@max(detail.summary.updated_at_ms, 0));
     member.title = detail.summary.title;
@@ -1539,14 +1539,14 @@ test "a member folder another process removes after it is opened and before it i
     const io = io_mod.getIo();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1memberid01");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1memberid01");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
     var store = try session_store.Store.initReadOnlyFromHome(alloc, home, "/");
     defer store.deinit(alloc);
     const opened = (try openMemberDir(&store, "v1memberid01")).?;
     // The other process's conversion removes the folder.
-    try tmp.dir.deleteTree(io, ".fx/sessions/v1memberid01");
+    try tmp.dir.deleteTree(io, ".junket/sessions/v1memberid01");
     try std.testing.expectEqual(@as(?Locked, null), try lockOpened(alloc, &store, "v1memberid01", opened, io_mod.milliTimestamp(), 0));
 }
 
@@ -1574,7 +1574,7 @@ test "a v1 child's parent is read only from a JSON string" {
         .{ .id = "v1textchild2", .owner = "{\"parent_id\":[118,49,112,97,114,101,110,116,49]}", .parent = null },
     };
     for (cases) |case| {
-        const folder = try alloc.print(".fx/sessions/{s}", .{case.id});
+        const folder = try alloc.print(".junket/sessions/{s}", .{case.id});
         defer alloc.free(folder);
         const subagent = try alloc.print("{s}/subagent", .{folder});
         defer alloc.free(subagent);
@@ -1603,15 +1603,15 @@ test "FXC-2254: kindOf, parentOf, and isConversationMetadata return OutOfMemory 
     const io = io_mod.getIo();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1oomchild1/subagent");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1oomchild1/subagent");
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1oomchild1/session.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1oomchild1/session.json", .{});
         defer file.close(io);
         // Deep nesting forces std.json.Scanner to allocate its bitstack on the heap.
         try file.writeStreamingAll(io, "{\"subagent_child\":true,\"pad\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}");
     }
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1oomchild1/subagent/owner.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1oomchild1/subagent/owner.json", .{});
         defer file.close(io);
         try file.writeStreamingAll(io, "{\"parent_id\":\"v1parent1\",\"pad\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}");
     }
@@ -1675,9 +1675,9 @@ test "FXC-2450: readMember returns OutOfMemory when validating session.json runs
     const io = io_mod.getIo();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1oommember1");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1oommember1");
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1oommember1/session.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1oommember1/session.json", .{});
         defer file.close(io);
         // Unclosed nesting: validate's bit stack grows several times on gpa.
         const prefix = "{\"pad\":";
@@ -1720,9 +1720,9 @@ test "FXC-2589: kindProblem never blames invalid JSON when its JSON check runs o
     const io = io_mod.getIo();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1oomkind1");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1oomkind1");
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1oomkind1/session.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1oomkind1/session.json", .{});
         defer file.close(io);
         // Closed nesting: valid JSON that no format reads, and validate's bit
         // stack allocates on the way down.
@@ -1753,7 +1753,7 @@ test "FXC-2589: kindProblem never blames invalid JSON when its JSON check runs o
             kindProblem(&store, failing.allocator(), "v1oomkind1", error.InvalidSessionFormat, &problem),
         );
         if (!failing.has_induced_failure) {
-            try std.testing.expectEqualStrings("session.json can't be read in any format this fx knows (InvalidSessionFormat)", problem.text());
+            try std.testing.expectEqualStrings("session.json can't be read in any format this junket knows (InvalidSessionFormat)", problem.text());
             saw_non_oom = true;
             break;
         }
@@ -1915,9 +1915,9 @@ test "FXC-2254: strayChildren returns OutOfMemory when child kindOf fails with O
     const io = io_mod.getIo();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1straykind1");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1straykind1");
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1straykind1/session.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1straykind1/session.json", .{});
         defer file.close(io);
         try file.writeStreamingAll(io, "{\"subagent_child\":true,\"pad\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}");
     }
@@ -1957,20 +1957,20 @@ test "FXC-2254: strayChildren returns OutOfMemory when parent kindOf fails with 
     const io = io_mod.getIo();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1straychild2/subagent");
-    try tmp.dir.createDirPath(io, ".fx/sessions/v1strayparent2");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1straychild2/subagent");
+    try tmp.dir.createDirPath(io, ".junket/sessions/v1strayparent2");
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1straychild2/session.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1straychild2/session.json", .{});
         defer file.close(io);
         try file.writeStreamingAll(io, "{\"subagent_child\":true}");
     }
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1straychild2/subagent/owner.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1straychild2/subagent/owner.json", .{});
         defer file.close(io);
         try file.writeStreamingAll(io, "{\"parent_id\":\"v1strayparent2\"}");
     }
     {
-        var file = try tmp.dir.createFile(io, ".fx/sessions/v1strayparent2/session.json", .{});
+        var file = try tmp.dir.createFile(io, ".junket/sessions/v1strayparent2/session.json", .{});
         defer file.close(io);
         try file.writeStreamingAll(io, "{\"pad\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}");
     }
@@ -2009,7 +2009,7 @@ test "hasFolder distinguishes absent v1 folders from non-directory profile paths
     const alloc = std.testing.allocator;
     const io = io_mod.getIo();
 
-    // Missing `.fx` directory -> false.
+    // Missing `.junket` directory -> false.
     {
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
@@ -2018,39 +2018,39 @@ test "hasFolder distinguishes absent v1 folders from non-directory profile paths
         try std.testing.expectEqual(false, try hasFolder(home, "v1-session-id"));
     }
 
-    // `.fx` itself replaced by a regular file -> error.NotDir.
+    // `.junket` itself replaced by a regular file -> error.NotDir.
     {
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
-        var file = try tmp.dir.createFile(io, ".fx", .{});
+        var file = try tmp.dir.createFile(io, ".junket", .{});
         file.close(io);
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
         defer alloc.free(home);
         try std.testing.expectError(error.NotDir, hasFolder(home, "v1-session-id"));
     }
 
-    // `.fx/sessions` replaced by a regular file -> error.NotDir.
+    // `.junket/sessions` replaced by a regular file -> error.NotDir.
     {
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
-        try tmp.dir.createDirPath(io, ".fx");
-        var file = try tmp.dir.createFile(io, ".fx/sessions", .{});
+        try tmp.dir.createDirPath(io, ".junket");
+        var file = try tmp.dir.createFile(io, ".junket/sessions", .{});
         file.close(io);
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
         defer alloc.free(home);
         try std.testing.expectError(error.NotDir, hasFolder(home, "v1-session-id"));
     }
 
-    // `.fx/sessions` present without id -> false; with id -> true.
+    // `.junket/sessions` present without id -> false; with id -> true.
     {
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
-        try tmp.dir.createDirPath(io, ".fx/sessions");
+        try tmp.dir.createDirPath(io, ".junket/sessions");
         const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
         defer alloc.free(home);
         try std.testing.expectEqual(false, try hasFolder(home, "v1-session-id"));
 
-        try tmp.dir.createDirPath(io, ".fx/sessions/v1-session-id");
+        try tmp.dir.createDirPath(io, ".junket/sessions/v1-session-id");
         try std.testing.expectEqual(true, try hasFolder(home, "v1-session-id"));
     }
 }
@@ -2059,8 +2059,8 @@ test "listRoots ends as cancelled when the caller has already stopped" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/one");
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/two");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/one");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/two");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
 
@@ -2096,7 +2096,7 @@ const StopHandle = struct {
 };
 
 fn tracedHome(alloc: Allocator, tmp: *std.testing.TmpDir) !struct { home: []u8, path: []u8 } {
-    try tmp.dir.createDirPath(std.testing.io, ".fx/sessions/one");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/sessions/one");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     errdefer alloc.free(home);
     const path = try std.Io.Dir.path.join(alloc, &.{ home, "stop.log" });

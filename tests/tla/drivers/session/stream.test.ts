@@ -1,7 +1,7 @@
-// Runs the real fx binary along tests/tla/session/TurnStream.tla: one agent
-// turn of `fx ask` against a local gateway fixture, which answers each
+// Runs the real junket binary along tests/tla/session/TurnStream.tla: one agent
+// turn of `junket ask` against a local gateway fixture, which answers each
 // request with the tool calls of the scenario's next step until it ends the
-// turn. fx's session trace names every stream and commit decision
+// turn. junket's session trace names every stream and commit decision
 // (`sessions_v2_stream`), and the session log it leaves holds the live
 // turn's tool results and any superseded marker. TLC replays both through
 // the model as the adapter is designed now (TurnStreamTrace.tla), in which
@@ -10,14 +10,14 @@
 // The scenarios cover one result per step, parallel calls, failed calls,
 // output full of escapes and non-ASCII text, unchanged output, file writes
 // and edits, a turn that compacts in the middle, and a long turn
-// (FX_TLA_STRESS_STEPS, default 200). Every saved result's stamp must fall
-// between when the fixture sent its call and when fx wrote its line.
-// Random walks fuzz the binary along the model: FX_TLA_WALKS turns (default
-// 3) of FX_TLA_WALK_STEPS steps (default 10) from FX_TLA_SEED (default 1),
+// (JUNKET_TLA_STRESS_STEPS, default 200). Every saved result's stamp must fall
+// between when the fixture sent its call and when junket wrote its line.
+// Random walks fuzz the binary along the model: JUNKET_TLA_WALKS turns (default
+// 3) of JUNKET_TLA_WALK_STEPS steps (default 10) from JUNKET_TLA_SEED (default 1),
 // each step one to three calls of every kind above, and about one walk in
 // three with a window small enough to compact. Planted changes to a kept run
 // must be rejected, and a run without decisions is no evidence at all. With
-// FX_TLA_BASE_BIN set, the long turn and the compacting turn also run on that
+// JUNKET_TLA_BASE_BIN set, the long turn and the compacting turn also run on that
 // binary, untraced: the report compares the CPU time both spent, and the
 // compacting turn must leave the same log on both. A base binary from before
 // the log saved the steps a cut summarized (D87) writes the turn again after
@@ -32,10 +32,10 @@ import { checkTrace, decisions, diskObservation, diskTurn, sessionFolder, type O
 const TIMEOUT = 900_000;
 const DONE = "TURN_STREAM_COMPLETE";
 const MODEL = "openai/gpt-5.5";
-const STRESS_STEPS = Number(process.env.FX_TLA_STRESS_STEPS ?? "200");
-const WALKS = Number(process.env.FX_TLA_WALKS ?? "3");
-const WALK_STEPS = Number(process.env.FX_TLA_WALK_STEPS ?? "10");
-const SEED = Number(process.env.FX_TLA_SEED ?? "1");
+const STRESS_STEPS = Number(process.env.JUNKET_TLA_STRESS_STEPS ?? "200");
+const WALKS = Number(process.env.JUNKET_TLA_WALKS ?? "3");
+const WALK_STEPS = Number(process.env.JUNKET_TLA_WALK_STEPS ?? "10");
+const SEED = Number(process.env.JUNKET_TLA_SEED ?? "1");
 
 type Call = { name: string; input: Record<string, unknown>; fails?: boolean };
 
@@ -44,10 +44,10 @@ type Call = { name: string; input: Record<string, unknown>; fails?: boolean };
 type Scenario = {
   name: string;
   steps: number;
-  /// The model's context window. A small one makes fx compact mid-turn,
+  /// The model's context window. A small one makes junket compact mid-turn,
   /// since the fixture reports a request's size as its input tokens.
   contextWindow?: number;
-  /// Past `steps`, the turn goes on until a request shrinks, which means fx
+  /// Past `steps`, the turn goes on until a request shrinks, which means junket
   /// just compacted, and this many more steps follow it, up to `steps` more.
   /// The final request then comes while the context is small, so no last cut
   /// empties the live turn, however large each request is.
@@ -124,7 +124,7 @@ const scenarios: Scenario[] = [
   },
 ];
 
-/// Large reads against a small window, so fx compacts in the middle of the turn.
+/// Large reads against a small window, so junket compacts in the middle of the turn.
 const compaction: Scenario = {
   name: "compaction",
   steps: 80,
@@ -193,7 +193,7 @@ function randomWalk(seed: number, walk: number): Scenario {
 type Run = {
   scenario: string;
   code: number;
-  /// fx was killed with SIGKILL (by the timer below, or by another sender), so its log may end torn. `proc.exited` gives
+  /// junket was killed with SIGKILL (by the timer below, or by another sender), so its log may end torn. `proc.exited` gives
   /// 128 plus the signal, never null, so the kill is read from `proc.signalCode`.
   killed: boolean;
   stdout: string;
@@ -203,7 +203,7 @@ type Run = {
   issued: Array<{ id: string; fails: boolean; at: number }>;
   /// Summary requests the fixture answered.
   summaries: number;
-  /// At each model request: the decisions fx had traced and the calls the
+  /// At each model request: the decisions junket had traced and the calls the
   /// fixture had issued, which bounds the results any decision can count.
   progress: Array<{ decisions: number; issued: number }>;
   trace: string;
@@ -219,16 +219,16 @@ function sse(events: unknown[], reason: string, inputTokens = 3): Response {
   return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
 }
 
-/// One `fx ask` turn of `scenario` on `bin`, in a fresh profile and
-/// workspace. `traced` turns on fx's session trace.
+/// One `junket ask` turn of `scenario` on `bin`, in a fresh profile and
+/// workspace. `traced` turns on junket's session trace.
 async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promise<Run> {
   const root = mkdtempSync(join(artifacts, `${scenario.name}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   // Titles off: a title request would take a fixture answer.
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ provider: "gateway", model: MODEL, max_agent_steps: 0, session_titles: false }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ provider: "gateway", model: MODEL, max_agent_steps: 0, session_titles: false }));
   scenario.prepare(workspace);
 
   const issued: Run["issued"] = [];
@@ -248,7 +248,7 @@ async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promis
       if (request.method === "GET") {
         return Response.json({ object: "list", data: [{ id: MODEL, type: "language", tags: ["tool-use"], context_window: scenario.contextWindow ?? 1_000_000 }] });
       }
-      // fx writes each decision before its next request, so the trace so far
+      // junket writes each decision before its next request, so the trace so far
       // holds every decision made before this one.
       if (traced) {
         const sofar = existsSync(tracePath) ? decisions(readFileSync(tracePath, "utf8")).length : 0;
@@ -259,10 +259,10 @@ async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promis
       // About four bytes a token, as a provider would count the request.
       const inputTokens = Math.ceil(text.length / 4);
       // A compaction asks for a summary with no tools, or with the turn's
-      // tools kept for the cache and fx's note that the request is its own
+      // tools kept for the cache and junket's note that the request is its own
       // (`from_fx` in `src/core/compactor/ledger.zig`); it is not a step, and
-      // fx runs no call from its reply.
-      const summaryAsked = text.includes("This request comes from fx, not from the user");
+      // junket runs no call from its reply.
+      const summaryAsked = text.includes("This request comes from junket, not from the user");
       if ((sent.tools?.length === 0 && sent.toolChoice?.type === "none") || summaryAsked) {
         summaries += 1;
         return sse([{ type: "text-delta", id: "summary", delta: `Summary ${summaries}: the files were read.` }], "stop", inputTokens);
@@ -290,12 +290,12 @@ async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promis
   const env = testEnvironment({
     HOME: home,
     AI_GATEWAY_API_KEY: "fixture-key",
-    FX_GATEWAY_BASE_URL: base,
-    FX_TEST_GATEWAY_CHAT_URL: `${base}/chat`,
-    FX_TEST_GATEWAY_MODELS_URL: `${base}/coding-agent/v1/models`,
-    FX_MODEL: MODEL,
-    FX_MAX_AGENT_STEPS: "0",
-    ...(traced ? { FX_TRACE_LOG: tracePath, FX_TRACE_SCOPES: "session" } : {}),
+    JUNKET_GATEWAY_BASE_URL: base,
+    JUNKET_TEST_GATEWAY_CHAT_URL: `${base}/chat`,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${base}/coding-agent/v1/models`,
+    JUNKET_MODEL: MODEL,
+    JUNKET_MAX_AGENT_STEPS: "0",
+    ...(traced ? { JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "session" } : {}),
   });
   const started = performance.now();
   const proc = Bun.spawn([bin, "ask", "--json", "--yolo", "Read the files until the fixture finishes."], {
@@ -327,13 +327,13 @@ async function runTurn(scenario: Scenario, bin: string, traced: boolean): Promis
   return run;
 }
 
-/// What every turn must show, whatever the scenario: fx finished the turn,
+/// What every turn must show, whatever the scenario: junket finished the turn,
 /// ran every call the fixture issued, and kept them all, once, in order.
 function expectFinishedTurn(run: Run) {
   expect(run.code).toBe(0);
   expect(run.stderr).not.toMatch(/panic|reached unreachable|Segmentation fault|error\(/);
   expect(run.result?.final_output).toBe(DONE);
-  // `fx ask --json` names no call ids, and lists a step's parallel calls in
+  // `junket ask --json` names no call ids, and lists a step's parallel calls in
   // its own order, so its statuses are compared as counts; the log's order
   // is checked by call id below.
   const calls = run.result?.tool_calls ?? [];
@@ -347,8 +347,8 @@ function expectFinishedTurn(run: Run) {
   expectStampsAreMadeTimes(run);
 }
 
-/// Each saved result's stamp is a time fx made it: after the fixture sent
-/// its call, and before fx wrote the result's line.
+/// Each saved result's stamp is a time junket made it: after the fixture sent
+/// its call, and before junket wrote the result's line.
 function expectStampsAreMadeTimes(run: Run) {
   const sent = new Map(run.issued.map((call) => [call.id, call.at]));
   const disk = diskTurn(run.folder, run.killed);
@@ -366,7 +366,7 @@ function logShape(run: Run) {
   return { superseded: disk.superseded, calls: disk.calls, ended: disk.ended, compacted: disk.compacted, summaries: run.summaries, tools: run.result?.tool_calls?.length, final: run.result?.final_output };
 }
 
-/// The run's decisions, then the session log fx left. fx sends a request
+/// The run's decisions, then the session log junket left. junket sends a request
 /// only after every call issued before it has its result, so a decision made
 /// after a request counts at least those results (`least`), and at most the
 /// calls issued before the request that followed it (`arrived`).
@@ -446,7 +446,7 @@ test(`a ${STRESS_STEPS}-step turn is a behavior of TurnStream, and no rebuild re
   const untraced = await runTurn(stress, binary, false);
   expectFinishedTurn(untraced);
   report.candidate = { binary, cpuMs: untraced.cpuMs, wallMs: untraced.wallMs };
-  const baseBin = process.env.FX_TLA_BASE_BIN;
+  const baseBin = process.env.JUNKET_TLA_BASE_BIN;
   if (baseBin) {
     const base = await runTurn(stress, baseBin, false);
     expectFinishedTurn(base);
@@ -458,11 +458,11 @@ test(`a ${STRESS_STEPS}-step turn is a behavior of TurnStream, and no rebuild re
   console.log(JSON.stringify(report));
 }, TIMEOUT);
 
-// A turn that compacts: a compaction takes results out of fx's view, not out
-// of the session log (D87). fx's own trace must show that every stream still
+// A turn that compacts: a compaction takes results out of junket's view, not out
+// of the session log (D87). junket's own trace must show that every stream still
 // stood across the cuts and nothing was reparsed, and the turn must end with
 // every result in order and no superseded marker. TLC replays it too. With
-// FX_TLA_BASE_BIN set, that binary must leave the same log, which a binary
+// JUNKET_TLA_BASE_BIN set, that binary must leave the same log, which a binary
 // from before D87 does not (see the top of this file).
 test("a turn that compacts mid-turn keeps every result in its log, supersedes nothing, and never reparses", async () => {
   const run = await runTurn(compaction, binary, true);
@@ -483,7 +483,7 @@ test("a turn that compacts mid-turn keeps every result in its log, supersedes no
   expect({ verdict: verdict.verdict, detail: verdict.detail }).toMatchObject({ verdict: "ACCEPTED" });
   writeJson(join(artifacts, "compaction.json"), { cuts, shape });
 
-  const baseBin = process.env.FX_TLA_BASE_BIN;
+  const baseBin = process.env.JUNKET_TLA_BASE_BIN;
   if (baseBin) {
     const base = await runTurn(compaction, baseBin, false);
     expect(base.code).toBe(0);

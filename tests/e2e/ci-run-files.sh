@@ -43,13 +43,13 @@ unset TMUX TMUX_PANE
 readonly MAX_TARGETED_RETRIES=20
 readonly RETRY_HELPER="./ci-retry-filter.ts"
 
-# FX_E2E_PART is set only for a part, so a whole file's environment has
+# JUNKET_E2E_PART is set only for a part, so a whole file's environment has
 # nothing more than it had before parts existed.
 run_unit() {
   if [ -n "$part" ]; then
-    FX_E2E_PART="$part" TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 "$@" "./$test_file"
+    JUNKET_E2E_PART="$part" TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 "$@" "./$test_file"
   else
-    env -u FX_E2E_PART TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 "$@" "./$test_file"
+    env -u JUNKET_E2E_PART TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 "$@" "./$test_file"
   fi
 }
 

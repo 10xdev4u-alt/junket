@@ -13,26 +13,26 @@
 # commits, and how each tool result keeps the time it was made.
 # stream-holds.cfg must pass with every edge case on: results that lost their
 # stamp, compaction, recovery from a checkpoint, and faults. stream-before-
-# safe.cfg must pass for fx before results kept their stamps, and
+# safe.cfg must pass for junket before results kept their stamps, and
 # stream-before-reparses.cfg shows that design reparsed streamed pieces. Each
 # stream-mutant-*.cfg plants one bug that its property must catch, and each
 # stream-witness-*.cfg must be violated. stream-simulate*.cfg run random
 # behaviors with more calls and rebuilds. stream-continue.cfg must pass with
 # crashes and closed windows, and their continuations on; each stream-continue-mutant-*.cfg
 # plants one read-back bug, and each stream-continue-witness-*.cfg must be
-# violated. With failed commits on, fx may give up a continuation, and the
+# violated. With failed commits on, junket may give up a continuation, and the
 # stopped turn must read back as it stopped (StoppedReadsBack).
 #
 # SessionWrite models how a session's writes list the compactor's records
 # (D50) when they run on more than one thread. session-write.cfg must pass
 # with one write at a time and failed appends on. session-write-today*.cfg
-# show fx before the write lock: the second clear panics, a clear can drop a
+# show junket before the write lock: the second clear panics, a clear can drop a
 # record no batch listed, and two batches list the same record. Each
 # session-write-mutant-*.cfg plants one bug that its property must catch,
 # and each session-write-witness-*.cfg must be violated.
 #
-# LiveSessions models `fx sessions --live`: a scan that tries each session's
-# writer lock without waiting while other fx processes open, hold, crash,
+# LiveSessions models `junket sessions --live`: a scan that tries each session's
+# writer lock without waiting while other junket processes open, hold, crash,
 # and close sessions, and that lists each live session's subagents from its
 # log, with openers whose retry sleeps can last longer than they asked.
 # live-holds.cfg checks one session exhaustively and must pass;
@@ -41,21 +41,21 @@
 # live-mutant-*.cfg plants one bug that its property must catch.
 #
 # AcceptedInput models accepted user prompts across crashes, restarts,
-# withdrawals, and session switches for fx before the fix ("current"), the
+# withdrawals, and session switches for junket before the fix ("current"), the
 # landed Design A2 (log records + atomic batch of normal item and delivered
 # marker, restoring to composer before writing withdrawn), and rejected
 # designs A (single-line carrier item) and B (atomic pending file + carrier
-# item). accepted-current-survives shows fx before the fix loses accepted
+# item). accepted-current-survives shows junket before the fix loses accepted
 # prompts on a crash; accepted-design-a, accepted-design-a2, and
 # accepted-design-b must pass; the six accepted-mutant-* configs must fail on
 # their planted bugs; accepted-simulate-ideal and accepted-simulate-nonideal
 # run random behaviors. Pass `accepted` to run only the AcceptedInput checks.
 #
-# HistoryReadBack models the history fx sends live and the one a reload
+# HistoryReadBack models the history junket sends live and the one a reload
 # reads, after any mix of compaction, crash, continuation, give-up, and a
-# turn fx drops. readback-current-* show fx before this design loses or
+# turn junket drops. readback-current-* show junket before this design loses or
 # brings back a stopped turn's steps on reload, after a give-up, after a
-# request that failed in a turn fx dropped, or after a compaction inside
+# request that failed in a turn junket dropped, or after a compaction inside
 # such a turn. readback-design-a, readback-design-a-replay, and
 # readback-design-b must pass; readback-design-a-by-number, which also names
 # the continued turn in the marker, reaches the same states as
@@ -67,7 +67,7 @@
 # readback-design-a-summaries-rewrite also check DetailInLogOrder, the
 # listing of every turn and summary in log order, and must pass;
 # readback-mutant-a-hold-unflushed and readback-mutant-a-inner-sinks plant
-# fx's two old summary rules and must fail it. readback-restated shows a give-up written as a
+# junket's two old summary rules and must fail it. readback-restated shows a give-up written as a
 # new compaction line fails under the old replay. Each other
 # readback-mutant-* plants one bug its property must catch, and each
 # readback-witness-* must be violated. Pass `readback` to run only these.

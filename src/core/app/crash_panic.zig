@@ -1,7 +1,7 @@
 //! Saves a crash record when fx panics or takes a segfault, so `/trace` can show it as `last_crash`.
 //!
 //! When a panic or a segfault starts, the handler writes two JSON lines to
-//! `~/.fx/diagnostics/last-crash.jsonl.<pid>.tmp`, syncs it to disk, and renames
+//! `~/.junket/diagnostics/last-crash.jsonl.<pid>.tmp`, syncs it to disk, and renames
 //! it over `last-crash.jsonl`, so a failed write keeps the last saved record. The
 //! lines are the `fx_trace` header and a `fatal_error` record. Its error is
 //! `panic` for a panic and `signal` for a segfault. `trace_report.zig` reads that
@@ -45,7 +45,7 @@ const record_buf_bytes = 8192;
 const path_max_bytes = 1024;
 const not_utf8_note = "panic message is not valid UTF-8";
 
-/// The fx folder's path (`~/.fx` by default), with a zero after it. `prepare` sets it.
+/// The fx folder's path (`~/.junket` by default), with a zero after it. `prepare` sets it.
 var fx_dir_buf: [path_max_bytes:0]u8 = undefined;
 /// The diagnostics folder's path, with a zero after it. `prepare` sets it.
 var dir_buf: [path_max_bytes:0]u8 = undefined;
@@ -488,21 +488,21 @@ fn saveRecordWithPcOffset(error_name: []const u8, msg: []const u8, pc_offset: ?u
         _ = std.c.unlinkat(dir_fd, tmp_name, 0);
         return noteNotSaved();
     }
-    writeNotice("fx: crash report saved to ", std.mem.sliceTo(&path_buf, 0), "\n");
+    writeNotice("junket: crash report saved to ", std.mem.sliceTo(&path_buf, 0), "\n");
 }
 
 /// The flags that open a folder without following a link at its end.
 const folder_open_flags: std.c.O = .{ .DIRECTORY = true, .NOFOLLOW = true };
 
 fn noteRefused(path: []const u8) void {
-    writeNotice("fx: crash report not saved: ", path, " could not be opened as a folder.\n");
+    writeNotice("junket: crash report not saved: ", path, " could not be opened as a folder.\n");
 }
 
 /// Says on stderr that a save failed after its folders were opened: the temporary
 /// file could not be opened, written, or renamed, or the record did not format. A
 /// save skipped on purpose never reaches here. A constant, so it needs no buffer.
 fn noteNotSaved() void {
-    _ = writeAll(2, "fx: crash report not saved\n");
+    _ = writeAll(2, "junket: crash report not saved\n");
 }
 
 /// The longest notice: a prefix, a path up to `path_max_bytes`, and a suffix.
@@ -710,10 +710,10 @@ test "crash panic keeps a note instead of a message that is not UTF-8" {
     try std.testing.expectEqualStrings(not_utf8_note, try fatalMessage(arena.allocator(), record));
 }
 
-test "crash panic writes the record when only the fx folder exists" {
+test "crash panic writes the record when only the junket folder exists" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -728,7 +728,7 @@ test "crash panic writes the record when only the fx folder exists" {
 test "crash panic renames the temporary file over the crash file and leaves none" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -744,8 +744,8 @@ test "crash panic renames the temporary file over the crash file and leaves none
 test "crash panic keeps the last record when the temporary file cannot be written" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".fx/diagnostics/last-crash.jsonl", .data = "last saved record\n" });
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".junket/diagnostics/last-crash.jsonl", .data = "last saved record\n" });
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -829,7 +829,7 @@ test "crash panic segfault message fits the longest name and two full addresses"
 test "crash panic saves the record when a FIFO sits at the temporary path" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -850,14 +850,14 @@ test "crash panic saves the record when a FIFO sits at the temporary path" {
 test "crash panic saves a private file over a leftover file of another mode" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
 
     prepare(home);
     // A file that fx did not create, at the temporary path.
-    const leftover = try std.testing.allocator.print(".fx/diagnostics/last-crash.jsonl.{d}.tmp", .{std.c.getpid()});
+    const leftover = try std.testing.allocator.print(".junket/diagnostics/last-crash.jsonl.{d}.tmp", .{std.c.getpid()});
     defer std.testing.allocator.free(leftover);
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = leftover, .data = "stale\n" });
     // chmod ignores the umask, so the leftover file is 0644 even under a strict umask.
@@ -873,7 +873,7 @@ test "crash panic saves a private file over a leftover file of another mode" {
     try std.testing.expectEqual(@as(std.posix.mode_t, 0o600), saved.permissions.toMode() & 0o777);
 }
 
-test "crash panic creates the fx folder and the diagnostics folder when both are missing" {
+test "crash panic creates the junket folder and the diagnostics folder when both are missing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
@@ -881,10 +881,10 @@ test "crash panic creates the fx folder and the diagnostics folder when both are
     defer path_len = 0;
 
     prepare(home);
-    saveRecord("panic", "no fx folder at all");
+    saveRecord("panic", "no junket folder at all");
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path_buf[0..path_len], std.testing.allocator, .limited(64 * 1024));
     defer std.testing.allocator.free(bytes);
-    try std.testing.expect(std.mem.find(u8, bytes, "no fx folder at all") != null);
+    try std.testing.expect(std.mem.find(u8, bytes, "no junket folder at all") != null);
     for ([_][]const u8{ std.mem.sliceTo(&fx_dir_buf, 0), std.mem.sliceTo(&dir_buf, 0) }) |folder| {
         const st = try std.Io.Dir.cwd().statFile(std.testing.io, folder, .{});
         try std.testing.expect(st.kind == .directory);
@@ -900,10 +900,10 @@ test "crash panic prepare sets no path when the crash file path is too long" {
 
     prepare("/tmp/fake-home");
     try std.testing.expectEqualStrings(
-        "/tmp/fake-home/.fx/diagnostics/last-crash.jsonl",
+        "/tmp/fake-home/.junket/diagnostics/last-crash.jsonl",
         path_buf[0..path_len],
     );
-    const expected_tmp = try std.testing.allocator.print("/tmp/fake-home/.fx/diagnostics/last-crash.jsonl.{d}.tmp", .{std.c.getpid()});
+    const expected_tmp = try std.testing.allocator.print("/tmp/fake-home/.junket/diagnostics/last-crash.jsonl.{d}.tmp", .{std.c.getpid()});
     defer std.testing.allocator.free(expected_tmp);
     try std.testing.expectEqualStrings(expected_tmp, std.mem.sliceTo(&tmp_path_buf, 0));
 }
@@ -911,7 +911,7 @@ test "crash panic prepare sets no path when the crash file path is too long" {
 test "crash panic writes the record to the prepared file" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -934,8 +934,8 @@ test "crash panic keeps a full report on disk once it is noted as saved" {
     handling.store(false, .seq_cst);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".fx/diagnostics/last-crash.jsonl", .data = "full report\n" });
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".junket/diagnostics/last-crash.jsonl", .data = "full report\n" });
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -951,13 +951,13 @@ test "crash panic keeps a full report on disk once it is noted as saved" {
 test "crash panic does not write through a link at the diagnostics folder" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     try tmp.dir.createDirPath(std.testing.io, "elsewhere");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     const elsewhere = try std.testing.allocator.print("{s}/elsewhere", .{home});
     defer std.testing.allocator.free(elsewhere);
-    try tmp.dir.symLink(std.testing.io, elsewhere, ".fx/diagnostics", .{});
+    try tmp.dir.symLink(std.testing.io, elsewhere, ".junket/diagnostics", .{});
     defer path_len = 0;
 
     prepare(home);
@@ -968,7 +968,7 @@ test "crash panic does not write through a link at the diagnostics folder" {
     );
 }
 
-test "crash panic does not write through a link at the fx folder" {
+test "crash panic does not write through a link at the junket folder" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "elsewhere");
@@ -976,7 +976,7 @@ test "crash panic does not write through a link at the fx folder" {
     defer std.testing.allocator.free(home);
     const elsewhere = try std.testing.allocator.print("{s}/elsewhere", .{home});
     defer std.testing.allocator.free(elsewhere);
-    try tmp.dir.symLink(std.testing.io, elsewhere, ".fx", .{});
+    try tmp.dir.symLink(std.testing.io, elsewhere, ".junket", .{});
     defer path_len = 0;
 
     prepare(home);
@@ -1018,7 +1018,7 @@ test "crash panic says on stderr when its save fails, and says nothing when a sa
     handling.store(false, .seq_cst);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".fx/diagnostics");
+    try tmp.dir.createDirPath(std.testing.io, ".junket/diagnostics");
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
     defer std.testing.allocator.free(home);
     defer path_len = 0;
@@ -1028,7 +1028,7 @@ test "crash panic says on stderr when its save fails, and says nothing when a sa
     try std.Io.Dir.cwd().createDirPath(std.testing.io, std.mem.sliceTo(&tmp_path_buf, 0));
     const failed = try stderrWhile(&tmp, "failed.txt", saveBlocked);
     defer std.testing.allocator.free(failed);
-    try std.testing.expectEqualStrings("fx: crash report not saved\n", failed);
+    try std.testing.expectEqualStrings("junket: crash report not saved\n", failed);
 
     noteReportSaved();
     const claimed = try stderrWhile(&tmp, "claimed.txt", panicAfterFullReport);
@@ -1043,15 +1043,15 @@ test "crash panic says on stderr when its save fails, and says nothing when a sa
 test "crash panic notices name the saved report and a folder it refuses" {
     var buf: [notice_bytes]u8 = undefined;
     try std.testing.expectEqualStrings(
-        "fx: crash report saved to /home/a/.fx/diagnostics/last-crash.jsonl\n",
-        noticeText(&buf, "fx: crash report saved to ", "/home/a/.fx/diagnostics/last-crash.jsonl", "\n").?,
+        "junket: crash report saved to /home/a/.junket/diagnostics/last-crash.jsonl\n",
+        noticeText(&buf, "junket: crash report saved to ", "/home/a/.junket/diagnostics/last-crash.jsonl", "\n").?,
     );
     try std.testing.expectEqualStrings(
-        "fx: crash report not saved: /home/a/.fx/diagnostics could not be opened as a folder.\n",
-        noticeText(&buf, "fx: crash report not saved: ", "/home/a/.fx/diagnostics", " could not be opened as a folder.\n").?,
+        "junket: crash report not saved: /home/a/.junket/diagnostics could not be opened as a folder.\n",
+        noticeText(&buf, "junket: crash report not saved: ", "/home/a/.junket/diagnostics", " could not be opened as a folder.\n").?,
     );
     var small: [8]u8 = undefined;
-    try std.testing.expect(noticeText(&small, "fx: crash report saved to ", "/x", "\n") == null);
+    try std.testing.expect(noticeText(&small, "junket: crash report saved to ", "/x", "\n") == null);
 }
 
 test "crash panic record masks each secret shape in the written record" {

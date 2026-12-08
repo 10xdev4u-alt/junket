@@ -241,7 +241,7 @@ fn waitFinished(state: *State) !Output {
 
 /// Writes the profile hooks file under `home` (the file `hook list` and `hook test` read).
 fn writeProfileHook(alloc: std.mem.Allocator, dir: std.Io.Dir, home: []const u8, text: []const u8) !void {
-    try dir.createDirPath(io_mod.getIo(), ".fx");
+    try dir.createDirPath(io_mod.getIo(), ".junket");
     const file_path = try profile_paths.rootPath(alloc, home, &.{"hooks.json"});
     defer alloc.free(file_path);
     try io_mod.writeFileAtomic(alloc, file_path, text);
@@ -366,7 +366,7 @@ test "a /hook job inside fx's own agent refuses trust, enable, and disable, and 
     // The environment of fx's own agent: AI_AGENT=fx. The job reads it when it is created.
     var agent_env = std.process.Environ.Map.init(alloc);
     defer agent_env.deinit();
-    try agent_env.put("AI_AGENT", "fx");
+    try agent_env.put("AI_AGENT", "junket");
     io_mod.setEnvironMap(&agent_env);
     defer io_mod.resetEnvironForTest();
     {
@@ -424,14 +424,14 @@ test "/hook untrust after a plain /hook trust takes back the .mcp.json servers t
     const alloc = testing.allocator;
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
-    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
     try tmp.dir.writeFile(io_mod.getIo(), .{
-        .sub_path = "workspace/.fx/hooks.json",
+        .sub_path = "workspace/.junket/hooks.json",
         .data = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"id\":\"g\",\"command\":\"true\"}]}]}}",
     });
     try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.mcp.json", .data = "{\"mcpServers\":{\"docs\":{\"command\":\"true\"}}}" });

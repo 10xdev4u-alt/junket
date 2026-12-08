@@ -19,7 +19,7 @@ import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
   DEFAULT_UNSET_ENV_KEYS,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   needsProcessSnapshot,
   REPO_ROOT,
@@ -62,23 +62,23 @@ import { directTmuxCalls } from "./tmux-call-scan";
 
 const tmuxTest = test.skipIf(!tmuxAvailable());
 const TMUX_DEFAULT_TEST_SWITCHES = new Set<string>([
-  "FX_TEST_SKIP_ONBOARDING",
-  "FX_TEST_INPUT_LOOP_NETWORK_GUARD",
+  "JUNKET_TEST_SKIP_ONBOARDING",
+  "JUNKET_TEST_INPUT_LOOP_NETWORK_GUARD",
 ]);
 const UNIT_ONLY_TEST_ENV_KEYS = new Set<string>([
-  "FX_TEST_AI_GATEWAY_API_KEY",
-  "FX_TEST_DOCTOR_BEARER_UNSET",
-  "FX_TEST_HDR_MOD_UNSET",
-  "FX_TEST_HDR_SETTINGS_UNSET",
-  "FX_TEST_MCP_OAUTH_CREDENTIALS_V1",
-  "FX_TEST_MOD_HEADER_UNSET",
-  "FX_TEST_SETTINGS_TEAM",
-  "FX_TEST_SHELL_PARITY_ALL_SHELLS",
-  "FX_TEST_SNAPSHOT_MARKER",
-  "FX_TEST_TERM",
-  "FX_TEST_VAULT_TOKEN",
+  "JUNKET_TEST_AI_GATEWAY_API_KEY",
+  "JUNKET_TEST_DOCTOR_BEARER_UNSET",
+  "JUNKET_TEST_HDR_MOD_UNSET",
+  "JUNKET_TEST_HDR_SETTINGS_UNSET",
+  "JUNKET_TEST_MCP_OAUTH_CREDENTIALS_V1",
+  "JUNKET_TEST_MOD_HEADER_UNSET",
+  "JUNKET_TEST_SETTINGS_TEAM",
+  "JUNKET_TEST_SHELL_PARITY_ALL_SHELLS",
+  "JUNKET_TEST_SNAPSHOT_MARKER",
+  "JUNKET_TEST_TERM",
+  "JUNKET_TEST_VAULT_TOKEN",
 ]);
-const tmuxFxTest = test.skipIf(!tmuxAvailable() || !existsSync(FX_BIN));
+const tmuxFxTest = test.skipIf(!tmuxAvailable() || !existsSync(JUNKET_BIN));
 const HELD_ENV_REPLY = "NO_HOLD_REACHED_FX";
 const HELD_ENV_WAIT_MS = 15_000;
 const HELD_ENV_TEST_TIMEOUT_MS = 60_000;
@@ -379,13 +379,13 @@ test("volatile token status rows stay narrowly classified", () => {
 
 test("observed command keeps wrapper signal diagnostics out of captured stderr", () => {
   const root = mkdtempSync(join(tmpdir(), "fx-observed-command-"));
-  const stderrPath = join(root, "fx.stderr");
+  const stderrPath = join(root, "junket.stderr");
   const exitStatusPath = join(root, "exit-status");
 
   try {
     for (const shellPath of ["/bin/sh", "/bin/dash"].filter(existsSync)) {
       const observedCommand = buildObservedCommand(
-        `/bin/sh -c 'printf "fx stderr\\n" >&2; kill -TERM $$'`,
+        `/bin/sh -c 'printf "junket stderr\\n" >&2; kill -TERM $$'`,
         stderrPath,
         exitStatusPath,
         root,
@@ -395,7 +395,7 @@ test("observed command keeps wrapper signal diagnostics out of captured stderr",
       });
 
       expect(result.status).toBe(143);
-      expect(readFileSync(stderrPath, "utf8")).toBe("fx stderr\n");
+      expect(readFileSync(stderrPath, "utf8")).toBe("junket stderr\n");
       expect(readFileSync(exitStatusPath, "utf8")).toBe("143\n");
     }
   } finally {
@@ -495,7 +495,7 @@ tmuxTest("tmux launch scrubs stale overrides without storing explicit credential
       socketName,
       env: {
         AI_GATEWAY_API_KEY: explicitCredential,
-        FX_RECORD_INPUT: explicitRecordInput,
+        JUNKET_RECORD_INPUT: explicitRecordInput,
       },
     });
 
@@ -509,10 +509,10 @@ tmuxTest("tmux launch scrubs stale overrides without storing explicit credential
     // A key the test sets itself is kept; every other stale one is gone. The
     // test credits URL is the harness's closed loopback port, never a stale
     // one.
-    expect(observed.FX_RECORD_INPUT).toBe(explicitRecordInput);
-    expect(observed.FX_TEST_GATEWAY_CREDITS_URL).toBe(localCreditsEnv({}).FX_TEST_GATEWAY_CREDITS_URL);
+    expect(observed.JUNKET_RECORD_INPUT).toBe(explicitRecordInput);
+    expect(observed.JUNKET_TEST_GATEWAY_CREDITS_URL).toBe(localCreditsEnv({}).JUNKET_TEST_GATEWAY_CREDITS_URL);
     for (const key of DEFAULT_UNSET_ENV_KEYS) {
-      if (key === "AI_GATEWAY_API_KEY" || key === "FX_RECORD_INPUT" || key === "FX_TEST_GATEWAY_CREDITS_URL") continue;
+      if (key === "AI_GATEWAY_API_KEY" || key === "JUNKET_RECORD_INPUT" || key === "JUNKET_TEST_GATEWAY_CREDITS_URL") continue;
       if (TMUX_DEFAULT_TEST_SWITCHES.has(key)) {
         expect(observed[key], `${key} should use tmux default`).toBe("1");
       } else if (key === "TMUX" || key === "TMUX_PANE") {
@@ -562,20 +562,20 @@ tmuxTest("tmux launch scrubs stale overrides without storing explicit credential
 });
 
 // A pane starts from its tmux server's environment, so a server that a
-// TmuxSession starts must hold FX_SOUND=0 even when the tests run with sound.
+// TmuxSession starts must hold JUNKET_SOUND=0 even when the tests run with sound.
 // Every tmux call here names the test's own socket, and TMUX and TMUX_PANE
 // are cleared while it runs, so it never reaches a developer's tmux server.
-tmuxTest("a tmux server that TmuxSession starts holds FX_SOUND=0 when the tests run with FX_SOUND=max", async () => {
+tmuxTest("a tmux server that TmuxSession starts holds JUNKET_SOUND=0 when the tests run with JUNKET_SOUND=max", async () => {
   const socketName = `fx-sound-server-${process.pid}-${Date.now()}`;
-  const original = { FX_SOUND: process.env.FX_SOUND, TMUX: process.env.TMUX, TMUX_PANE: process.env.TMUX_PANE };
-  process.env.FX_SOUND = "max";
+  const original = { JUNKET_SOUND: process.env.JUNKET_SOUND, TMUX: process.env.TMUX, TMUX_PANE: process.env.TMUX_PANE };
+  process.env.JUNKET_SOUND = "max";
   delete process.env.TMUX;
   delete process.env.TMUX_PANE;
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({ cmd: "sleep 30", startupWaitMs: 100, socketName });
-    const global = execFileSync("tmux", ["-L", socketName, "show-environment", "-g", "FX_SOUND"], { encoding: "utf8" });
-    expect(global.trim()).toBe("FX_SOUND=0");
+    const global = execFileSync("tmux", ["-L", socketName, "show-environment", "-g", "JUNKET_SOUND"], { encoding: "utf8" });
+    expect(global.trim()).toBe("JUNKET_SOUND=0");
   } finally {
     await session?.kill();
     try {
@@ -588,43 +588,43 @@ tmuxTest("a tmux server that TmuxSession starts holds FX_SOUND=0 when the tests 
   }
 });
 
-test("every setting fx reads from the environment is in DEFAULT_UNSET_ENV_KEYS, except FX_SOUND", () => {
+test("every setting junket reads from the environment is in DEFAULT_UNSET_ENV_KEYS, except JUNKET_SOUND", () => {
   const text = readFileSync(join(REPO_ROOT, "src", "core", "config", "env_settings.zig"), "utf8");
   const settings = new Set<string>();
   for (const match of text.matchAll(/"(FX_[A-Z0-9_]+)"/g)) {
-    if (!match[1]!.startsWith("FX_TEST_")) settings.add(match[1]!);
+    if (!match[1]!.startsWith("JUNKET_TEST_")) settings.add(match[1]!);
   }
-  expect(settings).toContain("FX_PROVIDER_ORDER");
-  expect(settings).toContain("FX_SOUND");
-  // `fxChildEnv` and `TmuxSession` set FX_SOUND=0 themselves, so a test
-  // never plays sound unless it sets FX_SOUND.
-  settings.delete("FX_SOUND");
+  expect(settings).toContain("JUNKET_PROVIDER_ORDER");
+  expect(settings).toContain("JUNKET_SOUND");
+  // `fxChildEnv` and `TmuxSession` set JUNKET_SOUND=0 themselves, so a test
+  // never plays sound unless it sets JUNKET_SOUND.
+  settings.delete("JUNKET_SOUND");
   const unset = new Set<string>(DEFAULT_UNSET_ENV_KEYS);
   expect([...settings].filter((name) => !unset.has(name)).sort()).toEqual([]);
   // A pane would take an unset name back from this process.
   expect(MIRRORED_ENV_KEYS.filter((name) => unset.has(name))).toEqual([]);
 });
 
-test("every runtime FX_TEST_* switch fx reads is in DEFAULT_UNSET_ENV_KEYS", () => {
+test("every runtime JUNKET_TEST_* switch junket reads is in DEFAULT_UNSET_ENV_KEYS", () => {
   const src = join(REPO_ROOT, "src");
   const switches = new Set<string>();
   for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
     if (!file.endsWith(".zig")) continue;
     const text = readFileSync(join(src, file), "utf8");
-    for (const match of text.matchAll(/\b(FX_TEST_[A-Z0-9_]+)\b/g)) {
+    for (const match of text.matchAll(/\b(JUNKET_TEST_[A-Z0-9_]+)\b/g)) {
       if (!UNIT_ONLY_TEST_ENV_KEYS.has(match[1]!)) switches.add(match[1]!);
     }
   }
-  expect(switches).toContain("FX_TEST_REPORT_DELIVERY_HELD");
-  expect(switches).toContain("FX_TEST_SHELL_QUIET_NOTICE_MS");
-  expect(switches).toContain("FX_TEST_MCP_IDLE_MS");
+  expect(switches).toContain("JUNKET_TEST_REPORT_DELIVERY_HELD");
+  expect(switches).toContain("JUNKET_TEST_SHELL_QUIET_NOTICE_MS");
+  expect(switches).toContain("JUNKET_TEST_MCP_IDLE_MS");
   const unset = new Set<string>(DEFAULT_UNSET_ENV_KEYS);
   expect(DEFAULT_UNSET_ENV_KEYS.filter((name, idx) => DEFAULT_UNSET_ENV_KEYS.indexOf(name) !== idx)).toEqual([]);
   expect([...switches].filter((name) => !unset.has(name)).sort()).toEqual([]);
 });
 
 /// The phases of the `workspace_capture` items that the profile's sessions
-/// saved, from whole log lines only, so it can read a log fx still writes.
+/// saved, from whole log lines only, so it can read a log junket still writes.
 function savedCapturePhases(home: string): string[] {
   if (!existsSync(storeRoot(home))) return [];
   return savedSessionIds(home).flatMap((id) => {
@@ -636,22 +636,22 @@ function savedCapturePhases(home: string): string[] {
   });
 }
 
-// fx reads its holds in release builds. A start capture that sees its hold
-// writes the marker, and a search that sees FX_TEST_GREP_RELEASE waits for a
+// junket reads its holds in release builds. A start capture that sees its hold
+// writes the marker, and a search that sees JUNKET_TEST_GREP_RELEASE waits for a
 // file that never comes, so the reply after it never shows.
-tmuxFxTest("test holds in the tmux server's environment never reach fx", async () => {
+tmuxFxTest("test holds in the tmux server's environment never reach junket", async () => {
   const socketName = `fx-held-env-${process.pid}-${Date.now().toString(36)}`;
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tmux-held-env-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const stderrPath = join(root, "fx.stderr");
+  const stderrPath = join(root, "junket.stderr");
   const captureHeld = join(root, "capture-held");
   // A start capture that saw its hold goes on at once after its marker.
   const captureRelease = join(root, "capture-release");
   const grepRelease = join(root, "grep-release");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
   writeFileSync(join(workspace, "notes.txt"), "needle\n");
   writeFileSync(captureRelease, "");
   for (const args of [["init", "-q", "-b", "main"], ["add", "notes.txt"], ["commit", "-q", "-m", "first"]]) {
@@ -675,9 +675,9 @@ tmuxFxTest("test holds in the tmux server's environment never reach fx", async (
         server: socketName,
         env: {
           ...process.env,
-          FX_TEST_WORKSPACE_CAPTURE_START_HELD: captureHeld,
-          FX_TEST_WORKSPACE_CAPTURE_START_RELEASE: captureRelease,
-          FX_TEST_GREP_RELEASE: grepRelease,
+          JUNKET_TEST_WORKSPACE_CAPTURE_START_HELD: captureHeld,
+          JUNKET_TEST_WORKSPACE_CAPTURE_START_RELEASE: captureRelease,
+          JUNKET_TEST_GREP_RELEASE: grepRelease,
         },
         stdio: "pipe",
       },
@@ -690,10 +690,10 @@ tmuxFxTest("test holds in the tmux server's environment never reach fx", async (
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-held-env-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
     });
     await session.waitForComposer();
@@ -722,17 +722,17 @@ tmuxTest("pane environment does not poison a shared tmux server", async () => {
   const probePath = join(root, "probe.mjs");
   const firstResultPath = join(root, "first.json");
   const secondResultPath = join(root, "second.json");
-  const originalRecord = process.env.FX_RECORD;
+  const originalRecord = process.env.JUNKET_RECORD;
   let first: TmuxSession | undefined;
   let second: TmuxSession | undefined;
 
   try {
-    delete process.env.FX_RECORD;
+    delete process.env.JUNKET_RECORD;
     writeFileSync(
       probePath,
       `await Bun.write(process.argv[2], JSON.stringify({\n` +
         `  HOME: process.env.HOME ?? null,\n` +
-        `  FX_RECORD: process.env.FX_RECORD ?? null,\n` +
+        `  JUNKET_RECORD: process.env.JUNKET_RECORD ?? null,\n` +
         `}));\nawait Bun.sleep(5_000);\n`,
     );
 
@@ -742,7 +742,7 @@ tmuxTest("pane environment does not poison a shared tmux server", async () => {
       startupWaitMs: 100,
       env: {
         HOME: seededHome,
-        FX_RECORD: "stale-record-path",
+        JUNKET_RECORD: "stale-record-path",
       },
     });
     second = await TmuxSession.create({
@@ -762,11 +762,11 @@ tmuxTest("pane environment does not poison a shared tmux server", async () => {
     expect(existsSync(secondResultPath)).toBe(true);
     expect(JSON.parse(readFileSync(firstResultPath, "utf8"))).toEqual({
       HOME: seededHome,
-      FX_RECORD: "stale-record-path",
+      JUNKET_RECORD: "stale-record-path",
     });
     expect(JSON.parse(readFileSync(secondResultPath, "utf8"))).toEqual({
       HOME: process.env.HOME ?? null,
-      FX_RECORD: null,
+      JUNKET_RECORD: null,
     });
   } finally {
     await second?.kill();
@@ -777,8 +777,8 @@ tmuxTest("pane environment does not poison a shared tmux server", async () => {
         server: socketName,
       });
     } catch {}
-    if (originalRecord === undefined) delete process.env.FX_RECORD;
-    else process.env.FX_RECORD = originalRecord;
+    if (originalRecord === undefined) delete process.env.JUNKET_RECORD;
+    else process.env.JUNKET_RECORD = originalRecord;
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -921,17 +921,17 @@ tmuxTest("a tmux server the harness starts ignores the developer's tmux config",
   }
 });
 
-tmuxTest("tmux launch drops an inherited FX_HOME unless the test passes one", async () => {
+tmuxTest("tmux launch drops an inherited JUNKET_HOME unless the test passes one", async () => {
   const socketName = `fx-fx-home-${process.pid}-${Date.now()}`;
   const root = mkdtempSync(join(tmpdir(), "fx-tmux-fx-home-"));
-  const previous = process.env.FX_HOME;
+  const previous = process.env.JUNKET_HOME;
   const sessions: TmuxSession[] = [];
   const paneFxHome = async (name: string, env: Record<string, string>) => {
     const probePath = join(root, `${name}.mjs`);
     const resultPath = join(root, `${name}.json`);
     writeFileSync(
       probePath,
-      `await Bun.write(${JSON.stringify(resultPath)}, JSON.stringify({ FX_HOME: process.env.FX_HOME ?? null }));\n` +
+      `await Bun.write(${JSON.stringify(resultPath)}, JSON.stringify({ JUNKET_HOME: process.env.JUNKET_HOME ?? null }));\n` +
         "await Bun.sleep(5_000);\n",
     );
     sessions.push(await TmuxSession.create({
@@ -945,15 +945,15 @@ tmuxTest("tmux launch drops an inherited FX_HOME unless the test passes one", as
       await Bun.sleep(25);
     }
     expect(existsSync(resultPath)).toBe(true);
-    return JSON.parse(readFileSync(resultPath, "utf8")).FX_HOME;
+    return JSON.parse(readFileSync(resultPath, "utf8")).JUNKET_HOME;
   };
 
   try {
-    process.env.FX_HOME = join(root, "developer-profile");
+    process.env.JUNKET_HOME = join(root, "developer-profile");
     expect(await paneFxHome("inherited", {})).toBeNull();
 
     const explicit = join(root, "test-profile");
-    expect(await paneFxHome("explicit", { FX_HOME: explicit })).toBe(explicit);
+    expect(await paneFxHome("explicit", { JUNKET_HOME: explicit })).toBe(explicit);
   } finally {
     for (const session of sessions) await session.kill();
     try {
@@ -962,8 +962,8 @@ tmuxTest("tmux launch drops an inherited FX_HOME unless the test passes one", as
         server: socketName,
       });
     } catch {}
-    if (previous === undefined) delete process.env.FX_HOME;
-    else process.env.FX_HOME = previous;
+    if (previous === undefined) delete process.env.JUNKET_HOME;
+    else process.env.JUNKET_HOME = previous;
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -972,93 +972,93 @@ test("fxChildEnv drops every name on the unset list and keeps the caller's own",
   const inherited: Record<string, string> = { PATH: "/usr/bin" };
   for (const key of DEFAULT_UNSET_ENV_KEYS) inherited[key] = `stale-${key.toLowerCase()}`;
 
-  // Every child is muted, unless the test sets FX_SOUND itself.
-  expect(fxChildEnv({}, { inherited })).toEqual({ PATH: "/usr/bin", FX_SOUND: "0" });
-  expect(fxChildEnv({ HOME: "/Users/example", FX_HOME: "/Users/example/profile", NO_COLOR: undefined }, { inherited })).toEqual({
+  // Every child is muted, unless the test sets JUNKET_SOUND itself.
+  expect(fxChildEnv({}, { inherited })).toEqual({ PATH: "/usr/bin", JUNKET_SOUND: "0" });
+  expect(fxChildEnv({ HOME: "/Users/example", JUNKET_HOME: "/Users/example/profile", NO_COLOR: undefined }, { inherited })).toEqual({
     PATH: "/usr/bin",
-    FX_SOUND: "0",
+    JUNKET_SOUND: "0",
     HOME: "/Users/example",
-    FX_HOME: "/Users/example/profile",
+    JUNKET_HOME: "/Users/example/profile",
     NO_COLOR: undefined,
   });
   expect(fxChildEnv({}, { inherited, keepCredentials: true })).toEqual({
     PATH: "/usr/bin",
-    FX_SOUND: "0",
+    JUNKET_SOUND: "0",
     AI_GATEWAY_API_KEY: "stale-ai_gateway_api_key",
     VERCEL_OIDC_TOKEN: "stale-vercel_oidc_token",
     VERCEL_TOKEN: "stale-vercel_token",
   });
-  expect(DEFAULT_UNSET_ENV_KEYS).toContain("FX_TEST_RECOVERY_RETRY_BUDGET_MS");
-  expect(fxChildEnv({ FX_TEST_RECOVERY_RETRY_BUDGET_MS: "1500" }, { inherited }).FX_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
-  // A developer's routing and reviewer model stay out of a test's fx.
-  expect(DEFAULT_UNSET_ENV_KEYS).toEqual(expect.arrayContaining(["FX_PROVIDER_ORDER", "FX_PROVIDER_STRICT", "FX_REVIEW_MODEL"]));
-  expect(inherited.FX_TEST_SHELL_YIELD_HELD).toBe("stale-fx_test_shell_yield_held");
+  expect(DEFAULT_UNSET_ENV_KEYS).toContain("JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS");
+  expect(fxChildEnv({ JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500" }, { inherited }).JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
+  // A developer's routing and reviewer model stay out of a test's junket.
+  expect(DEFAULT_UNSET_ENV_KEYS).toEqual(expect.arrayContaining(["JUNKET_PROVIDER_ORDER", "JUNKET_PROVIDER_STRICT", "JUNKET_REVIEW_MODEL"]));
+  expect(inherited.JUNKET_TEST_SHELL_YIELD_HELD).toBe("stale-fx_test_shell_yield_held");
 });
 
 test("buildEvalProcessEnv drops inherited test switches while keeping credentials and explicit overrides", () => {
-  const prevFxHome = process.env.FX_HOME;
-  const prevBudget = process.env.FX_TEST_RECOVERY_RETRY_BUDGET_MS;
-  const prevQuiet = process.env.FX_TEST_SHELL_QUIET_NOTICE_MS;
+  const prevFxHome = process.env.JUNKET_HOME;
+  const prevBudget = process.env.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS;
+  const prevQuiet = process.env.JUNKET_TEST_SHELL_QUIET_NOTICE_MS;
   const prevKey = process.env.AI_GATEWAY_API_KEY;
-  process.env.FX_HOME = "/Users/example/profile";
-  process.env.FX_TEST_RECOVERY_RETRY_BUDGET_MS = "100";
-  process.env.FX_TEST_SHELL_QUIET_NOTICE_MS = "250";
+  process.env.JUNKET_HOME = "/Users/example/profile";
+  process.env.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS = "100";
+  process.env.JUNKET_TEST_SHELL_QUIET_NOTICE_MS = "250";
   process.env.AI_GATEWAY_API_KEY = "eval-credential-sentinel";
 
   try {
     const env = buildEvalProcessEnv("/tmp/fx-eval-home-test", "selected/model");
 
-    expect(env).not.toHaveProperty("FX_HOME");
-    expect(env).not.toHaveProperty("FX_TEST_RECOVERY_RETRY_BUDGET_MS");
-    expect(env).not.toHaveProperty("FX_TEST_SHELL_QUIET_NOTICE_MS");
+    expect(env).not.toHaveProperty("JUNKET_HOME");
+    expect(env).not.toHaveProperty("JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS");
+    expect(env).not.toHaveProperty("JUNKET_TEST_SHELL_QUIET_NOTICE_MS");
     expect(env.AI_GATEWAY_API_KEY).toBe("eval-credential-sentinel");
     expect(env.HOME).toBe("/tmp/fx-eval-home-test");
-    expect(env.FX_MODEL).toBe("selected/model");
+    expect(env.JUNKET_MODEL).toBe("selected/model");
 
     const explicit = buildEvalProcessEnv("/tmp/fx-eval-home-test", "selected/model", {
-      FX_TEST_RECOVERY_RETRY_BUDGET_MS: "1500",
+      JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500",
     });
-    expect(explicit.FX_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
+    expect(explicit.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
   } finally {
-    if (prevFxHome === undefined) delete process.env.FX_HOME;
-    else process.env.FX_HOME = prevFxHome;
-    if (prevBudget === undefined) delete process.env.FX_TEST_RECOVERY_RETRY_BUDGET_MS;
-    else process.env.FX_TEST_RECOVERY_RETRY_BUDGET_MS = prevBudget;
-    if (prevQuiet === undefined) delete process.env.FX_TEST_SHELL_QUIET_NOTICE_MS;
-    else process.env.FX_TEST_SHELL_QUIET_NOTICE_MS = prevQuiet;
+    if (prevFxHome === undefined) delete process.env.JUNKET_HOME;
+    else process.env.JUNKET_HOME = prevFxHome;
+    if (prevBudget === undefined) delete process.env.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS;
+    else process.env.JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS = prevBudget;
+    if (prevQuiet === undefined) delete process.env.JUNKET_TEST_SHELL_QUIET_NOTICE_MS;
+    else process.env.JUNKET_TEST_SHELL_QUIET_NOTICE_MS = prevQuiet;
     if (prevKey === undefined) delete process.env.AI_GATEWAY_API_KEY;
     else process.env.AI_GATEWAY_API_KEY = prevKey;
   }
 });
 
-test("liveVercelChildEnv strips ambient fx test switches while keeping VERCEL_TOKEN and FX_SOUND=0", () => {
+test("liveVercelChildEnv strips ambient junket test switches while keeping VERCEL_TOKEN and JUNKET_SOUND=0", () => {
   const previous = {
-    FX_HOME: process.env.FX_HOME,
-    FX_RECORD: process.env.FX_RECORD,
-    FX_DEBUG_RECORD: process.env.FX_DEBUG_RECORD,
-    FX_TEST_FAIL_ON_DURABLE_MUTATION: process.env.FX_TEST_FAIL_ON_DURABLE_MUTATION,
-    FX_TEST_VERCEL_API_URL: process.env.FX_TEST_VERCEL_API_URL,
+    JUNKET_HOME: process.env.JUNKET_HOME,
+    JUNKET_RECORD: process.env.JUNKET_RECORD,
+    JUNKET_DEBUG_RECORD: process.env.JUNKET_DEBUG_RECORD,
+    JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION,
+    JUNKET_TEST_VERCEL_API_URL: process.env.JUNKET_TEST_VERCEL_API_URL,
   };
-  process.env.FX_HOME = "/Users/example/profile";
-  process.env.FX_RECORD = "/tmp/ambient.fxtape";
-  process.env.FX_DEBUG_RECORD = "1";
-  process.env.FX_TEST_FAIL_ON_DURABLE_MUTATION = "1";
-  process.env.FX_TEST_VERCEL_API_URL = "http://127.0.0.1:9999";
+  process.env.JUNKET_HOME = "/Users/example/profile";
+  process.env.JUNKET_RECORD = "/tmp/ambient.fxtape";
+  process.env.JUNKET_DEBUG_RECORD = "1";
+  process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION = "1";
+  process.env.JUNKET_TEST_VERCEL_API_URL = "http://127.0.0.1:9999";
 
   try {
     const childEnv = liveVercelChildEnv("vca_test_token");
-    expect(childEnv).not.toHaveProperty("FX_HOME");
-    expect(childEnv).not.toHaveProperty("FX_RECORD");
-    expect(childEnv).not.toHaveProperty("FX_DEBUG_RECORD");
-    expect(childEnv).not.toHaveProperty("FX_TEST_FAIL_ON_DURABLE_MUTATION");
-    expect(childEnv).not.toHaveProperty("FX_TEST_VERCEL_API_URL");
+    expect(childEnv).not.toHaveProperty("JUNKET_HOME");
+    expect(childEnv).not.toHaveProperty("JUNKET_RECORD");
+    expect(childEnv).not.toHaveProperty("JUNKET_DEBUG_RECORD");
+    expect(childEnv).not.toHaveProperty("JUNKET_TEST_FAIL_ON_DURABLE_MUTATION");
+    expect(childEnv).not.toHaveProperty("JUNKET_TEST_VERCEL_API_URL");
     expect(childEnv.VERCEL_TOKEN).toBe("vca_test_token");
-    expect(childEnv.FX_SOUND).toBe("0");
+    expect(childEnv.JUNKET_SOUND).toBe("0");
 
     const probeEnv = { ...childEnv, VERCEL_TOKEN: "vca_probe" };
     expect(probeEnv.VERCEL_TOKEN).toBe("vca_probe");
-    expect(probeEnv.FX_SOUND).toBe("0");
-    expect(probeEnv).not.toHaveProperty("FX_HOME");
+    expect(probeEnv.JUNKET_SOUND).toBe("0");
+    expect(probeEnv).not.toHaveProperty("JUNKET_HOME");
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
@@ -1079,10 +1079,10 @@ test("runFx takes the process snapshot on a plain failure when asked", () => {
   expect(needsProcessSnapshot({ code: 0, signal: null, timedOut: false }, true)).toBe(false);
 });
 
-test.skipIf(!existsSync(FX_BIN))(
-  "runFx passes FX_HOME to fx only when the test sets it",
+test.skipIf(!existsSync(JUNKET_BIN))(
+  "runFx passes JUNKET_HOME to junket only when the test sets it",
   async () => {
-    const previous = process.env.FX_HOME;
+    const previous = process.env.JUNKET_HOME;
     let home: string | undefined;
     let fxHome: string | undefined;
     let bodyFailed = false;
@@ -1091,20 +1091,20 @@ test.skipIf(!existsSync(FX_BIN))(
       home = createIsolatedTestHome();
       fxHome = createIsolatedTestHome();
       writeFileSync(join(fxHome, "settings.json"), '{"effort":"high"}\n');
-      process.env.FX_HOME = fxHome;
+      process.env.JUNKET_HOME = fxHome;
       const env = {
         HOME: home,
         AI_GATEWAY_API_KEY: undefined,
         VERCEL_OIDC_TOKEN: undefined,
-        FX_DISABLE_KEYCHAIN: "1",
-        FX_SOUND: "0",
+        JUNKET_DISABLE_KEYCHAIN: "1",
+        JUNKET_SOUND: "0",
       };
 
       const inherited = await runFx(["status", "--json"], { env });
       expect(inherited.code).toBe(0);
       expect(JSON.parse(inherited.stdout).effort).toBe("auto");
 
-      const passed = await runFx(["status", "--json"], { env: { ...env, FX_HOME: fxHome } });
+      const passed = await runFx(["status", "--json"], { env: { ...env, JUNKET_HOME: fxHome } });
       expect(passed.code).toBe(0);
       expect(JSON.parse(passed.stdout).effort).toBe("high");
     } catch (err) {
@@ -1114,10 +1114,10 @@ test.skipIf(!existsSync(FX_BIN))(
       runTeardownSync(
         [
           [
-            "restore FX_HOME",
+            "restore JUNKET_HOME",
             () => {
-              if (previous === undefined) delete process.env.FX_HOME;
-              else process.env.FX_HOME = previous;
+              if (previous === undefined) delete process.env.JUNKET_HOME;
+              else process.env.JUNKET_HOME = previous;
             },
           ],
           ["cleanup fxHome", () => { if (fxHome) cleanupIsolatedTestHome(fxHome); }],
@@ -1421,21 +1421,21 @@ test("parseEndedJsonlLines throws on a damaged complete line", () => {
 });
 
 test("parseEndedJsonlLines throws on a blank line inside the log", () => {
-  expect(() => parseEndedJsonlLines('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
-  expect(() => parseEndedJsonlLines('{"seq":1}\n\r\n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
-  expect(() => parseEndedJsonlLines('{"seq":1}\n   \n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n\r\n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n   \n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
   // The first and the last line before the final newline are checked too.
-  expect(() => parseEndedJsonlLines('\n{"seq":1}\n')).toThrow(/^blank line in a log fx ended: line 1$/);
-  expect(() => parseEndedJsonlLines('{"seq":1}\n\n')).toThrow(/^blank line in a log fx ended: line 2$/);
-  expect(() => parseEndedJsonlLines("\n")).toThrow(/^blank line in a log fx ended: line 1$/);
+  expect(() => parseEndedJsonlLines('\n{"seq":1}\n')).toThrow(/^blank line in a log junket ended: line 1$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n\n')).toThrow(/^blank line in a log junket ended: line 2$/);
+  expect(() => parseEndedJsonlLines("\n")).toThrow(/^blank line in a log junket ended: line 1$/);
   expect(parseEndedJsonlLines<{ seq: number }>('{"seq":1}\r\n{"seq":2}\r\n')).toEqual([{ seq: 1 }, { seq: 2 }]);
 });
 
 test("endedJsonlLineTexts gives each line of an ended log as text without its newline, and throws as parseEndedJsonlLines does", () => {
   expect(endedJsonlLineTexts('{"seq":1}\n{"seq":2}\n')).toEqual(['{"seq":1}', '{"seq":2}']);
   expect(endedJsonlLineTexts("")).toEqual([]);
-  expect(() => endedJsonlLineTexts('{"seq":1}\n{"se')).toThrow(/^torn last line in a log fx ended: /);
-  expect(() => endedJsonlLineTexts('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
+  expect(() => endedJsonlLineTexts('{"seq":1}\n{"se')).toThrow(/^torn last line in a log junket ended: /);
+  expect(() => endedJsonlLineTexts('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
 });
 
 test("endedLogLines reads a session's ended log strictly, and refuses a superseded turn as logLines does", () => {
@@ -1452,9 +1452,9 @@ test("endedLogLines reads a session's ended log strictly, and refuses a supersed
       writeFileSync(join(sessionDir(home, id), "log.jsonl"), text);
     }
     expect(endedLogLines(home, "s-ended").map((line) => line.seq)).toEqual([1, 2]);
-    expect(() => endedLogLines(home, "s-torn")).toThrow(/^torn last line in a log fx ended: /);
+    expect(() => endedLogLines(home, "s-torn")).toThrow(/^torn last line in a log junket ended: /);
     expect(logLines(home, "s-torn").map((line) => line.seq)).toEqual([1]);
-    expect(() => endedLogLines(home, "s-blank")).toThrow(/^blank line in a log fx ended: line 2$/);
+    expect(() => endedLogLines(home, "s-blank")).toThrow(/^blank line in a log junket ended: line 2$/);
     expect(() => endedLogLines(home, "s-superseded")).toThrow();
     expect(() => logLines(home, "s-superseded")).toThrow();
   } finally {
@@ -1721,7 +1721,7 @@ test("FXC-2321: turnSettled stays true on terminal cause_text rows and on a fini
 });
 
 test.skipIf(!tmuxAvailable())(
-  "FXC-2321: turnSettled stays false on live wrapped cause_text rows from the built fx and settles once the turn ends",
+  "FXC-2321: turnSettled stays false on live wrapped cause_text rows from the built junket and settles once the turn ends",
   async () => {
     const cases = [
       // Each width breaks the cause row inside its words. A word that ends
@@ -1792,10 +1792,10 @@ test("shellQuote reaches /bin/sh unchanged for spaces, quotes, and expansions", 
   expect(printed).toBe(hostile);
 });
 
-tmuxTest("TmuxSession.create launches its default cmd exactly as shellQuote(FX_BIN)", async () => {
+tmuxTest("TmuxSession.create launches its default cmd exactly as shellQuote(JUNKET_BIN)", async () => {
   const socketName = `fx-default-cmd-${process.pid}-${Date.now().toString(36)}`;
   const home = mkdtempSync(join(tmpdir(), "fx-default-cmd-home-"));
-  const env = { FX_HOME: join(home, "profile") };
+  const env = { JUNKET_HOME: join(home, "profile") };
   const sessions: TmuxSession[] = [];
   // The start command names its own session in the exit-status path, so the
   // name is masked before the default launch and the explicit launch compare.
@@ -1807,7 +1807,7 @@ tmuxTest("TmuxSession.create launches its default cmd exactly as shellQuote(FX_B
   try {
     const defaulted = await TmuxSession.create({ startupWaitMs: 0, socketName, env });
     sessions.push(defaulted);
-    const explicit = await TmuxSession.create({ cmd: shellQuote(FX_BIN), startupWaitMs: 0, socketName, env });
+    const explicit = await TmuxSession.create({ cmd: shellQuote(JUNKET_BIN), startupWaitMs: 0, socketName, env });
     sessions.push(explicit);
     expect(startCommand(defaulted)).toBe(startCommand(explicit));
     expect(readFileSync(join(tmpdir(), `${defaulted.name}.launch.sh`), "utf8")).toBe(
@@ -1836,14 +1836,14 @@ test("buildTmuxLaunchCommand keeps tmux new-session under 16 KiB for a large wor
 
   const secret = "explicit-credential-sentinel";
   const built = buildTmuxLaunchCommand({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/fx-ask-image-refused-taYC9i/workspace",
     env: fxChildEnv(
       {
         HOME: "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/fx-ask-image-copy-5hx64o/home",
         AI_GATEWAY_API_KEY: secret,
         GEMINI_API_KEY: "AIza-fake-gemini-key",
-        FX_TEST_GEMINI_BASE_URL: "http://127.0.0.1:51167",
+        JUNKET_TEST_GEMINI_BASE_URL: "http://127.0.0.1:51167",
       },
       { inherited: bigEnv },
     ),
@@ -1859,13 +1859,13 @@ test("buildTmuxLaunchCommand keeps tmux new-session under 16 KiB for a large wor
   expect(built.launchScript).not.toContain(secret);
   expect(built.sessionEnvArgs).toEqual(["-e", `AI_GATEWAY_API_KEY=${secret}`]);
   expect(built.launchScript).toContain("RUNNER_VAR_119=");
-  expect(built.launchScript).toContain("FX_TEST_GEMINI_BASE_URL=http://127.0.0.1:51167");
+  expect(built.launchScript).toContain("JUNKET_TEST_GEMINI_BASE_URL=http://127.0.0.1:51167");
 });
 
 // A pane's launch with `env`, with `inherited` as this process's environment.
 function launchWith(env: Record<string, string | undefined>, inherited: Record<string, string | undefined>) {
   return buildTmuxLaunchCommand({
-    cmd: shellQuote(FX_BIN),
+    cmd: shellQuote(JUNKET_BIN),
     cwd: "/tmp/fx-env-rule",
     env,
     exitStatusPath: "/tmp/fx-env-rule.exit-status",
@@ -1875,7 +1875,7 @@ function launchWith(env: Record<string, string | undefined>, inherited: Record<s
 }
 
 test("buildTmuxLaunchCommand refuses each form of a copy of the runner's environment", () => {
-  const inherited = { PATH: "/usr/bin", FX_DEBUG_RECORD: "1", FX_TEST_RUNNER_CANARY: "1" };
+  const inherited = { PATH: "/usr/bin", JUNKET_DEBUG_RECORD: "1", JUNKET_TEST_RUNNER_CANARY: "1" };
   const copies: Record<string, Record<string, string | undefined>> = {
     spread: { ...inherited },
     assign: Object.assign({}, inherited),
@@ -1884,14 +1884,14 @@ test("buildTmuxLaunchCommand refuses each form of a copy of the runner's environ
   };
   for (const [form, env] of Object.entries(copies)) {
     expect(() => launchWith(env, inherited), form).toThrow(
-      "TmuxSession env is a copy of process.env: it carries FX_TEST_RUNNER_CANARY.",
+      "TmuxSession env is a copy of process.env: it carries JUNKET_TEST_RUNNER_CANARY.",
     );
   }
 });
 
 test("buildTmuxLaunchCommand takes a test's own values even when the runner's shell holds the same ones", () => {
-  const own = { FX_DEBUG_RECORD: "1", FX_PERMISSION_MODE: "auto" };
-  const inherited = { PATH: "/usr/bin", ...own, FX_TEST_RUNNER_CANARY: "1" };
+  const own = { JUNKET_DEBUG_RECORD: "1", JUNKET_PERMISSION_MODE: "auto" };
+  const inherited = { PATH: "/usr/bin", ...own, JUNKET_TEST_RUNNER_CANARY: "1" };
   const built = launchWith({ HOME: "/Users/example", ...own }, inherited);
   for (const [key, value] of Object.entries(own)) {
     expect(built.launchScript).toContain(shellQuote(`${key}=${value}`));
@@ -1899,29 +1899,29 @@ test("buildTmuxLaunchCommand takes a test's own values even when the runner's sh
 });
 
 test("buildTmuxLaunchCommand takes fxChildEnv's environment and unsets the runner's names", () => {
-  const inherited = { PATH: "/usr/bin", FX_DEBUG_RECORD: "1", FX_TEST_RUNNER_CANARY: "1" };
+  const inherited = { PATH: "/usr/bin", JUNKET_DEBUG_RECORD: "1", JUNKET_TEST_RUNNER_CANARY: "1" };
   const built = launchWith(fxChildEnv({ FOO: "1" }, { inherited }), inherited);
-  expect(built.launchScript).toContain(`-u ${shellQuote("FX_DEBUG_RECORD")}`);
-  expect(built.launchScript).toContain(`-u ${shellQuote("FX_TEST_RUNNER_CANARY")}`);
+  expect(built.launchScript).toContain(`-u ${shellQuote("JUNKET_DEBUG_RECORD")}`);
+  expect(built.launchScript).toContain(`-u ${shellQuote("JUNKET_TEST_RUNNER_CANARY")}`);
   expect(built.launchScript).toContain(shellQuote("FOO=1"));
 });
 
-test("buildTmuxLaunchCommand takes a test's own FX_MODEL over the runner's", () => {
-  const inherited = { FX_MODEL: "runner/model", FX_TEST_RUNNER_CANARY: "1" };
-  const built = launchWith({ FX_MODEL: "test/model" }, inherited);
-  expect(built.launchScript).toContain(shellQuote("FX_MODEL=test/model"));
+test("buildTmuxLaunchCommand takes a test's own JUNKET_MODEL over the runner's", () => {
+  const inherited = { JUNKET_MODEL: "runner/model", JUNKET_TEST_RUNNER_CANARY: "1" };
+  const built = launchWith({ JUNKET_MODEL: "test/model" }, inherited);
+  expect(built.launchScript).toContain(shellQuote("JUNKET_MODEL=test/model"));
 });
 
 test("buildTmuxLaunchCommand passes a credential at the runner's value", () => {
-  const inherited = { AI_GATEWAY_API_KEY: "runner-key", FX_TEST_RUNNER_CANARY: "1" };
+  const inherited = { AI_GATEWAY_API_KEY: "runner-key", JUNKET_TEST_RUNNER_CANARY: "1" };
   const built = launchWith({ AI_GATEWAY_API_KEY: "runner-key" }, inherited);
   expect(built.sessionEnvArgs).toEqual(["-e", "AI_GATEWAY_API_KEY=runner-key"]);
 });
 
 test("buildTmuxLaunchCommand takes an explicit unset of a runner's name", () => {
-  const inherited = { FX_DEBUG_RECORD: "1", FX_TEST_RUNNER_CANARY: "1" };
-  const built = launchWith({ FX_DEBUG_RECORD: undefined }, inherited);
-  expect(built.launchScript).toContain(`-u ${shellQuote("FX_DEBUG_RECORD")}`);
+  const inherited = { JUNKET_DEBUG_RECORD: "1", JUNKET_TEST_RUNNER_CANARY: "1" };
+  const built = launchWith({ JUNKET_DEBUG_RECORD: undefined }, inherited);
+  expect(built.launchScript).toContain(`-u ${shellQuote("JUNKET_DEBUG_RECORD")}`);
 });
 
 test("TmuxSession.create refuses a copy of process.env before it starts tmux", async () => {
@@ -1929,23 +1929,23 @@ test("TmuxSession.create refuses a copy of process.env before it starts tmux", a
   try {
     await expect(
       TmuxSession.create({ cmd: "true", socketName, startupWaitMs: 0, env: { ...process.env } }),
-    ).rejects.toThrow("FX_TEST_RUNNER_CANARY");
+    ).rejects.toThrow("JUNKET_TEST_RUNNER_CANARY");
     expect(tmuxStatus(["list-sessions"], { server: socketName })).not.toBe(0);
   } finally {
     tmuxStatus(["kill-server"], { server: socketName });
   }
 });
 
-test("a process that loads tmux-helpers holds FX_TEST_RUNNER_CANARY, and fxChildEnv drops it", () => {
+test("a process that loads tmux-helpers holds JUNKET_TEST_RUNNER_CANARY, and fxChildEnv drops it", () => {
   const helpers = join(import.meta.dirname, "tmux-helpers.ts");
   const child = spawnSync(
     process.execPath,
-    ["--eval", `await import(${JSON.stringify(helpers)}); console.log(process.env.FX_TEST_RUNNER_CANARY ?? "unset");`],
+    ["--eval", `await import(${JSON.stringify(helpers)}); console.log(process.env.JUNKET_TEST_RUNNER_CANARY ?? "unset");`],
     { env: fxChildEnv(), encoding: "utf8" },
   );
   expect(child.stdout.trim(), child.stderr).toBe("1");
-  expect(process.env.FX_TEST_RUNNER_CANARY).toBe("1");
-  expect(fxChildEnv()).not.toHaveProperty("FX_TEST_RUNNER_CANARY");
+  expect(process.env.JUNKET_TEST_RUNNER_CANARY).toBe("1");
+  expect(fxChildEnv()).not.toHaveProperty("JUNKET_TEST_RUNNER_CANARY");
 });
 
 tmuxTest("TmuxSession.create launches with a 124-variable workflow_dispatch environment and removes its launch script on kill", async () => {
@@ -1963,7 +1963,7 @@ tmuxTest("TmuxSession.create launches with a 124-variable workflow_dispatch envi
   bigEnv.GITHUB_WORKFLOW_REF =
     "vercel-labs/fx/.github/workflows/macos.yml@refs/heads/fazxes/keep-all-mcp-test-homes-under-tmp";
   bigEnv.GITHUB_EVENT_NAME = "workflow_dispatch";
-  bigEnv.FX_TEST_GREP_RELEASE = "stale-hold-value";
+  bigEnv.JUNKET_TEST_GREP_RELEASE = "stale-hold-value";
 
   const secret = "large-env-credential-sentinel";
   writeFileSync(
@@ -1973,7 +1973,7 @@ tmuxTest("TmuxSession.create launches with a 124-variable workflow_dispatch envi
       `  AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY ?? null,\n` +
       `  RUNNER_VAR_119: process.env.RUNNER_VAR_119 ?? null,\n` +
       `  GITHUB_EVENT_NAME: process.env.GITHUB_EVENT_NAME ?? null,\n` +
-      `  FX_TEST_GREP_RELEASE: process.env.FX_TEST_GREP_RELEASE ?? null,\n` +
+      `  JUNKET_TEST_GREP_RELEASE: process.env.JUNKET_TEST_GREP_RELEASE ?? null,\n` +
       `}));\nawait Bun.sleep(5_000);\n`,
   );
 
@@ -2011,7 +2011,7 @@ tmuxTest("TmuxSession.create launches with a 124-variable workflow_dispatch envi
       AI_GATEWAY_API_KEY: secret,
       RUNNER_VAR_119: bigEnv.RUNNER_VAR_119,
       GITHUB_EVENT_NAME: "workflow_dispatch",
-      FX_TEST_GREP_RELEASE: null,
+      JUNKET_TEST_GREP_RELEASE: null,
     });
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   } finally {
@@ -2482,7 +2482,7 @@ test("a test's tmux commands name a server of its own and never tmux's default",
   expect(TEST_TMUX_SERVER).toBe(`fx-e2e-${process.pid}`);
   expect(tmuxArgv(["list-sessions"])).toEqual(["tmux", "-L", TEST_TMUX_SERVER, "list-sessions"]);
   expect(tmuxArgv(["list-sessions"], "fx-own")).toEqual(["tmux", "-L", "fx-own", "list-sessions"]);
-  expect(tmuxShell("fx own")).toBe("tmux -L 'fx own'");
+  expect(tmuxShell("junket own")).toBe("tmux -L 'junket own'");
   for (const server of ["default", ""]) {
     expect(() => tmuxArgv(["kill-server"], server)).toThrow("a test's tmux server needs a name of its own");
     expect(() => tmuxShell(server)).toThrow("a test's tmux server needs a name of its own");

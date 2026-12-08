@@ -43,7 +43,7 @@ describe("elfHasInterpreter", () => {
     expect(elfHasInterpreter(at("far-dynamic", elf64([PT_INTERP], 4096)))).toBe(true);
   });
 
-  // fx can't tell these apart from a dynamic file, so the fault tests run and fail loudly.
+  // junket can't tell these apart from a dynamic file, so the fault tests run and fail loudly.
   test.each([
     ["an empty file", Buffer.alloc(0)],
     ["a 16-byte ELF64 file", elf64([PT_LOAD]).subarray(0, 16)],

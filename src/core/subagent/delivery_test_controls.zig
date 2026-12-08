@@ -1,7 +1,7 @@
 //! A test control for the main loop's delivery of a subagent's report to the
 //! agent that owns its host (`deliverReports` in
 //! `src/core/app/app_agents_runtime.zig`). With
-//! `FX_TEST_REPORT_DELIVERY_HELD` and `FX_TEST_REPORT_DELIVERY_RELEASE` set,
+//! `JUNKET_TEST_REPORT_DELIVERY_HELD` and `JUNKET_TEST_REPORT_DELIVERY_RELEASE` set,
 //! the first pass that finds a report waiting in the hand-off writes
 //! `<held>.<n>` for the n-th such hold in the process, naming the child, and
 //! leaves the waiting reports where they are, pass after pass, until
@@ -41,7 +41,7 @@ pub fn deferred(child_id: []const u8) bool {
         const hook = test_defer orelse return false;
         return hook(child_id);
     }
-    const files = end_test_controls.holdFiles("FX_TEST_REPORT_DELIVERY_HELD", "FX_TEST_REPORT_DELIVERY_RELEASE") orelse return false;
+    const files = end_test_controls.holdFiles("JUNKET_TEST_REPORT_DELIVERY_HELD", "JUNKET_TEST_REPORT_DELIVERY_RELEASE") orelse return false;
     return deferOnFiles(files, child_id);
 }
 

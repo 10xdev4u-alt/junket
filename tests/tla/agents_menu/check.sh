@@ -9,7 +9,7 @@
 # the design and must pass. Each agents-menu-mutation-*.cfg plants one bug,
 # and the rule it names must catch it:
 #
-#   move-only      a move changes only the highlight (fx before)    PreviewOnMove
+#   move-only      a move changes only the highlight (junket before)    PreviewOnMove
 #   search-stays   a search edit moves the highlight unseen          PreviewOnSearch
 #   up-stays       Up on the first row stays there                   UpOnTopCloses
 #   close-parent   a close of the shown agent shows its instance     CloseShowsRowAbove
@@ -21,7 +21,7 @@
 #   row            the highlight stays on its row, not its agent     SelectionKept
 #   stale-sel      the highlight stays on an agent that closed       SelListed
 #   run-closes     a run of a close key that edited the search goes
-#                  on to arm and close a row (fx before the run)     RunNeverCloses
+#                  on to arm and close a row (junket before the run)     RunNeverCloses
 #
 # spec/RowOrder.tla models how a subagent's row changes when its turn ends: its
 # label comes from the worker and its place from the history the main loop
@@ -41,7 +41,7 @@
 #   end-sticks        a turn that completes does not clear an earlier failure
 #                     or stop                                  EndIsOfAppliedTurn
 #   restart-forgets   a restart shows every row idle, so a failed or stopped
-#                     row reads as done once fx runs again     RestartKeepsLabel
+#                     row reads as done once junket runs again     RestartKeepsLabel
 #
 # tests/tla/drivers/agents_menu/ runs the built zig-out/bin/fx along the model:
 # binary-to-spec.ts has TLC check seeded key sequences the binary ran

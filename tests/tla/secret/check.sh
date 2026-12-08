@@ -1,5 +1,5 @@
 #!/bin/sh
-# Model-check how fx gives memory that held a secret back to libc
+# Model-check how junket gives memory that held a secret back to libc
 # (SecretWipe.tla; secret.Wiping in src/core/auth/secret.zig, its callers in
 # src/core/auth/, and the API key copy in src/napi_core_main.zig) with TLC,
 # and require each config's expected verdict.
@@ -10,7 +10,7 @@
 # is the design before the Keychain read joined it: the reply buffer of
 # std.process.run keeps the caller's allocator, so a realloc that moves it
 # gives the old block back unwiped, and NoSecretMoved must catch that.
-# secret-wipe-today.cfg is fx before
+# secret-wipe-today.cfg is junket before
 # secret.Wiping, whose std.json arenas, request bodies, saved sessions,
 # Keychain replies, and API key copy reach libc unwiped. Each
 # secret-wipe-mutation-*.cfg plants one defect, and NoSecretReleased must
@@ -24,7 +24,7 @@
 #   reply-plain-free   a Keychain reply is wrapped, but the answer it returns is released with a plain free
 #   napi-plain-free    the libfx API key copy is released with a plain free
 #
-# SecretWipeTrace.tla checks runs of the built fx binary against the model;
+# SecretWipeTrace.tla checks runs of the built junket binary against the model;
 # tests/tla/drivers/secret/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

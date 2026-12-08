@@ -2,8 +2,8 @@
 
 Junket is a fork of [fx](https://github.com/vercel-labs/fx) (Apache-2.0) at
 commit `21f7415`, reworked into a Zig-only coding harness that talks to a model
-provider of the operator's choosing. The code in `src/` is still upstream's at
-this point; the documents here describe where it is going and why.
+provider of the operator's choosing. The rebrand has landed; stripping the
+remaining upstream services is tracked by the issues that name them.
 
 | Document | Read it when |
 |---|---|

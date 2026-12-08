@@ -210,7 +210,7 @@ pub const AgentStateTone = enum {
 /// One row of the agent list: an open instance or one of its subagents, and
 /// how it is doing.
 pub const AgentsMenuRow = struct {
-    /// How fx names it: "main", "fx 3" while several instances are open, or
+    /// How fx names it: "main", "junket 3" while several instances are open, or
     /// a subagent's own name, such as "reviewer".
     name: []const u8,
     /// A subagent, drawn on its instance's branch.
@@ -513,7 +513,7 @@ pub const RenderContext = struct {
     info_panel: InfoPanelProjection = .{},
     usage_menu: UsageMenuProjection = .{},
     workspace_menu: WorkspaceMenuProjection = .{},
-    /// The agent indicator on the footer's right, such as "fx 2/3 ↓": the
+    /// The agent indicator on the footer's right, such as "junket 2/3 ↓": the
     /// agent on screen and the key that opens the agent list. Empty with a
     /// single agent.
     agent_label: []const u8 = "",

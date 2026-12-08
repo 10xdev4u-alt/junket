@@ -252,7 +252,7 @@ pub const RunResult = union(enum) {
 /// Result for a command line fx can't accept; see `output_contracts.usage_exit_code`.
 const usage_failure: RunResult = .{ .handled_exit = output_contracts.usage_exit_code };
 
-const version_usage = "usage: fx --version\n";
+const version_usage = "usage: junket --version\n";
 
 pub const Config = struct {
     version: []const u8 = "",
@@ -530,7 +530,7 @@ fn applyAgentFlag(
 }
 
 fn writeBadAgentValue(alloc: Allocator, deps: RunDeps, command: []const u8, bad: BadAgentValue) !void {
-    const message = try alloc.print("fx {s}: invalid value for {s}: {f}\n", .{ command, bad.flag, text_utils.terminalSafe(bad.value) });
+    const message = try alloc.print("junket {s}: invalid value for {s}: {f}\n", .{ command, bad.flag, text_utils.terminalSafe(bad.value) });
     defer alloc.free(message);
     try writeStderr(deps, message);
 }
@@ -793,7 +793,7 @@ fn writeLaunchWordProblem(
     switch (err) {
         error.PrintFlagUseAsk => {
             const flag = if (std.mem.findScalar(u8, word, '=')) |at| word[0..at] else word;
-            try writer.print("fx: {s} isn't an fx flag; to run one request and exit, use fx ask ", .{flag});
+            try writer.print("junket: {s} isn't an junket flag; to run one request and exit, use junket ask ", .{flag});
             if (printFlagPrompt(remaining)) |prompt| {
                 try writer.print("\"{f}\"\n", .{text_utils.terminalSafe(prompt)});
             } else {
@@ -801,16 +801,16 @@ fn writeLaunchWordProblem(
             }
         },
         error.UnknownCommandTypo => {
-            try writer.print("fx: unknown command {f}", .{text_utils.terminalSafe(word)});
+            try writer.print("junket: unknown command {f}", .{text_utils.terminalSafe(word)});
             if (launchWordSuggestion(command_catalog, word)) |suggestion| {
                 try writer.print(" (did you mean {s}?)", .{suggestion});
             }
             try writer.writeAll("\n");
         },
-        error.EmptyLaunchPrompt => try writer.writeAll("fx: the prompt is empty\n"),
+        error.EmptyLaunchPrompt => try writer.writeAll("junket: the prompt is empty\n"),
         error.UnquotedPrompt => {
             // The shell split the prompt into words; show them quoted.
-            try writer.writeAll("fx: put the prompt in quotes: fx \"");
+            try writer.writeAll("junket: put the prompt in quotes: junket \"");
             var parser: cli_flags.Parser = .init(builtin_commands.launch_options, args);
             var first = true;
             while (parser.next() catch null) |item| switch (item) {
@@ -1231,7 +1231,7 @@ test "the stdout hang-up watch ends as soon as its request returns, and leaves a
     never_started.stop();
 }
 
-test "a command that ends because fx couldn't write its output reports that write" {
+test "a command that ends because junket couldn't write its output reports that write" {
     var output: OwnOutput = .{};
     // A failed write elsewhere, such as to the network, keeps its name.
     try std.testing.expectEqual(@as(anyerror, error.WriteFailed), output.commandError(error.WriteFailed));
@@ -1389,7 +1389,7 @@ fn writeProviderActivationError(
 ) !void {
     const message = try alloc.print(
         "{s}: {s}\n",
-        .{ if (caller == .provider_login) "fx login" else "fx provider", detail },
+        .{ if (caller == .provider_login) "junket login" else "junket provider", detail },
     );
     defer alloc.free(message);
     try writeStderr(deps, message);
@@ -1428,7 +1428,7 @@ fn formatLoginProviderSwitchNotice(
     };
     // The model comes from a catalog, and a configured name from the profile.
     return try alloc.print(
-        "New chats now use {f} with {f}. To go back, run fx provider {f}.",
+        "New chats now use {f} with {f}. To go back, run junket provider {f}.",
         .{ text_utils.terminalSafe(display_name), text_utils.terminalSafe(selected_model), text_utils.terminalSafe(previous_provider.label()) },
     );
 }
@@ -1460,7 +1460,7 @@ fn activateProviderSelection(
     };
 }
 
-/// `FX_TRACE` and `FX_TRACE_LOG` keep a trace for the auth commands, such as
+/// `JUNKET_TRACE` and `JUNKET_TRACE_LOG` keep a trace for the auth commands, such as
 /// why a sign-in starts on the first team, for `fx provider`, such as why the
 /// target's model list did not load, and for `fx acp`, such as the frames it
 /// refuses. Without a working directory the command goes on without one.
@@ -1491,9 +1491,9 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
         return;
     }
     try writeProviderActivationError(alloc, deps, caller, switch (err) {
-        error.ClientIdMissing => "missing FX_OAUTH_CLIENT_ID; configure the fx Vercel App client id first",
+        error.ClientIdMissing => "missing JUNKET_OAUTH_CLIENT_ID; configure the junket Vercel App client id first",
         error.AccessDenied, error.ChatGptAuthorizationFailed, error.GrokAuthorizationFailed => "authorization denied",
-        error.ExpiredToken, error.LoginTimedOut, error.ChatGptLoginTimedOut, error.GrokLoginTimedOut => "authorization expired; run fx login again",
+        error.ExpiredToken, error.LoginTimedOut, error.ChatGptLoginTimedOut, error.GrokLoginTimedOut => "authorization expired; run junket login again",
         error.TeamRequestFailed => "Vercel teams could not be loaded; the current credential is unchanged",
         else => "failed to sign in",
     });
@@ -1675,7 +1675,7 @@ fn activateProviderSelectionFallible(
     const previous_provider: ?model_provider.ProviderId = if (effective_selection) |selection| selection.provider else settings.provider;
     const already_selected = previous_provider != null and previous_provider.?.eql(target);
     // A selected provider without a persisted model still needs one chosen
-    // below; FX_MODEL only covers a single run, so it does not count here.
+    // below; JUNKET_MODEL only covers a single run, so it does not count here.
     const has_persisted_model = if (config_runtime.selectProviderModel(cfg.default_model, &settings, target, null)) |_| true else |_| false;
     if (caller == .provider_command and already_selected and has_persisted_model and
         (cfg.auth_mode == .host_managed or prepared_credential != null))
@@ -1718,9 +1718,9 @@ fn activateProviderSelectionFallible(
             switch (target) {
                 .codex => "Codex credential is unavailable",
                 .grok => "Grok credential is unavailable",
-                .google => "configure a Google credential first: run fx login google to use your Google AI Ultra plan, or, for a Gemini API key, run fx login google --api-key or set GEMINI_API_KEY",
+                .google => "configure a Google credential first: run junket login google to use your Google AI Ultra plan, or, for a Gemini API key, run junket login google --api-key or set GEMINI_API_KEY",
                 .gateway => "configure a Gateway credential first",
-                .configured => "configure the connection's auth in ~/.fx/settings.json first",
+                .configured => "configure the connection's auth in ~/.junket/settings.json first",
             },
         );
         return false;
@@ -1854,14 +1854,14 @@ fn runIfRequestedWithDeps(alloc: Allocator, args: []const [:0]const u8, cfg: Con
             else => {},
         }
         if (err == error.InvalidFlag or err == error.UnknownLaunchFlag) {
-            try writer.writer.writeAll("fx: ");
+            try writer.writer.writeAll("junket: ");
             const failure = if (err == error.InvalidFlag) launchFlagFailure(args) else unknownLaunchFlagFailure(args);
             if (failure) |found| try found.write(&writer.writer);
             try writer.writer.writeAll("\n");
         } else if (globalLaunchErrorMessage(err)) |message| {
-            try writer.writer.print("fx: {s}\n", .{message});
+            try writer.writer.print("junket: {s}\n", .{message});
         } else {
-            try writer.writer.print("fx: invalid global launch option: {s}\n", .{@errorName(err)});
+            try writer.writer.print("junket: invalid global launch option: {s}\n", .{@errorName(err)});
         }
         try writer.writer.writeAll(builtin_commands.launch_usage);
         try writeStderr(deps, writer.written());
@@ -1873,7 +1873,7 @@ fn runIfRequestedWithDeps(alloc: Allocator, args: []const [:0]const u8, cfg: Con
                 if (try resolveResumeFolder(alloc, target)) |folder| {
                     var message: std.Io.Writer.Allocating = .init(alloc);
                     defer message.deinit();
-                    try message.writer.print("fx: {f} is not a session folder in this profile\n", .{text_utils.terminalSafe(folder)});
+                    try message.writer.print("junket: {f} is not a session folder in this profile\n", .{text_utils.terminalSafe(folder)});
                     try writeStderr(deps, message.written());
                     launch.deinit(alloc);
                     return usage_failure;
@@ -1921,7 +1921,7 @@ fn runNonInteractiveWithDeps(
         else => false,
     };
     if (global_args.modifiers.profile_name != null) {
-        try writeStderr(deps, "fx: --profile applies to interactive sessions\n");
+        try writeStderr(deps, "junket: --profile applies to interactive sessions\n");
         return usage_failure;
     }
     if (global_args.modifiers.hasModelOverrides() and !acp_ultrafast_override) {
@@ -1929,7 +1929,7 @@ fn runNonInteractiveWithDeps(
         return usage_failure;
     }
     if (global_args.modifiers.instances != null) {
-        try writeStderr(deps, "fx: --instances applies to interactive sessions\n");
+        try writeStderr(deps, "junket: --instances applies to interactive sessions\n");
         return usage_failure;
     }
 
@@ -1979,12 +1979,12 @@ fn runNonInteractiveWithDeps(
                     } else {
                         try writeFlagFailure(alloc, deps, .acp, rest);
                     }
-                    try writeStderr(deps, "usage: fx " ++ builtin_commands.acp_usage ++ "\n");
+                    try writeStderr(deps, "usage: junket " ++ builtin_commands.acp_usage ++ "\n");
                     return usage_failure;
                 },
             };
             defer acp_opts.deinit(alloc);
-            // `--log-file` wins over FX_TRACE, FX_TRACE_LOG and FX_TRACE_STDERR:
+            // `--log-file` wins over JUNKET_TRACE, JUNKET_TRACE_LOG and JUNKET_TRACE_STDERR:
             // the server opens it, and the trace can be set up only once.
             if (acp_opts.log_file == null) configureCommandTrace(alloc);
             try cfg.acp_runner.run(alloc, .{
@@ -2028,10 +2028,10 @@ fn runNonInteractiveWithDeps(
         .login => |rest| {
             const login_args = parseLoginArgs(rest) catch |err| {
                 switch (err) {
-                    error.ApiKeyNeedsGoogle => try writeStderr(deps, "fx login: --api-key works only with google\n"),
+                    error.ApiKeyNeedsGoogle => try writeStderr(deps, "junket login: --api-key works only with google\n"),
                     error.InvalidLoginProviderArgs => {
                         try writeFlagFailure(alloc, deps, .login, rest);
-                        try writeStderr(deps, "usage: fx " ++ builtin_commands.login_usage ++ "\n");
+                        try writeStderr(deps, "usage: junket " ++ builtin_commands.login_usage ++ "\n");
                     },
                 }
                 return usage_failure;
@@ -2041,14 +2041,14 @@ fn runNonInteractiveWithDeps(
                 return .handled_success;
             }
             const login_provider = try loginProvider(alloc, deps, login_args) orelse {
-                try writeStderr(deps, "fx login: no provider selected\n");
+                try writeStderr(deps, "junket login: no provider selected\n");
                 return .handled_failure;
             };
             if (login_args.api_key) {
                 const saved = if (login_provider == .google)
-                    try runGeminiPasteSetup(alloc, deps, "fx login google")
+                    try runGeminiPasteSetup(alloc, deps, "junket login google")
                 else
-                    try runPasteSetup(alloc, cfg.secret_store, deps, "fx login");
+                    try runPasteSetup(alloc, cfg.secret_store, deps, "junket login");
                 return if (saved) .handled_success else .handled_failure;
             }
             // A hung-up terminal still ends the login before any request
@@ -2090,7 +2090,7 @@ fn runNonInteractiveWithDeps(
                 .codex => try writeStdout(deps, "Signed in with Codex.\n"),
                 .grok => try writeStdout(deps, "Signed in with Grok.\n"),
                 .google => unreachable,
-                .configured => try writeStdout(deps, "Custom connections configure auth in ~/.fx/settings.json.\n"),
+                .configured => try writeStdout(deps, "Custom connections configure auth in ~/.junket/settings.json.\n"),
             }
             try switch_notice.write(deps);
             return .handled_success;
@@ -2098,10 +2098,10 @@ fn runNonInteractiveWithDeps(
         .logout => |rest| {
             const logout_args = parseLogoutArgs(rest) catch |err| {
                 switch (err) {
-                    error.DisconnectNeedsGoogle => try writeStderr(deps, "fx logout: --disconnect works only with google\n"),
+                    error.DisconnectNeedsGoogle => try writeStderr(deps, "junket logout: --disconnect works only with google\n"),
                     error.InvalidLogoutArgs => {
                         try writeFlagFailure(alloc, deps, .logout, rest);
-                        try writeStderr(deps, "usage: fx " ++ builtin_commands.logout_usage ++ "\n");
+                        try writeStderr(deps, "usage: junket " ++ builtin_commands.logout_usage ++ "\n");
                     },
                 }
                 return usage_failure;
@@ -2117,14 +2117,14 @@ fn runNonInteractiveWithDeps(
             if (login_provider == .codex) {
                 const wait_line: LogoutWaitLine = .{ .deps = deps, .text = LogoutWaitLine.codex };
                 const outcome = chatgpt_oauth.logout(alloc, cfg.gateway_provider.oauth_transport, wait_line.notice()) catch {
-                    try writeStderr(deps, "fx logout: failed to durably remove saved Codex login\n");
+                    try writeStderr(deps, "junket logout: failed to durably remove saved Codex login\n");
                     return .handled_failure;
                 };
                 if (outcome.revocation_failed) {
                     try writeStderr(deps, if (outcome.retry_kept)
-                        "fx logout: local Codex session removed, but remote revocation could not be confirmed; " ++ pending_revocation.retry_later ++ "\n"
+                        "junket logout: local Codex session removed, but remote revocation could not be confirmed; " ++ pending_revocation.retry_later ++ "\n"
                     else
-                        "fx logout: local Codex session removed, but remote revocation could not be confirmed\n");
+                        "junket logout: local Codex session removed, but remote revocation could not be confirmed\n");
                 } else {
                     retryKeptSignOuts(alloc, cfg, deps, .codex);
                 }
@@ -2138,7 +2138,7 @@ fn runNonInteractiveWithDeps(
                         break :result .handled_success;
                     },
                     .deleted_not_durable => result: {
-                        try writeStderr(deps, "fx logout: failed to durably remove saved Codex login\n");
+                        try writeStderr(deps, "junket logout: failed to durably remove saved Codex login\n");
                         break :result .handled_failure;
                     },
                 };
@@ -2146,14 +2146,14 @@ fn runNonInteractiveWithDeps(
             if (login_provider == .grok) {
                 const wait_line: LogoutWaitLine = .{ .deps = deps, .text = LogoutWaitLine.grok };
                 const outcome = grok_oauth.logout(alloc, cfg.gateway_provider.oauth_transport, wait_line.notice()) catch {
-                    try writeStderr(deps, "fx logout: failed to durably remove saved Grok login\n");
+                    try writeStderr(deps, "junket logout: failed to durably remove saved Grok login\n");
                     return .handled_failure;
                 };
                 if (outcome.revocation_failed) {
                     try writeStderr(deps, if (outcome.retry_kept)
-                        "fx logout: local Grok session removed, but remote revocation could not be confirmed; " ++ pending_revocation.retry_later ++ "\n"
+                        "junket logout: local Grok session removed, but remote revocation could not be confirmed; " ++ pending_revocation.retry_later ++ "\n"
                     else
-                        "fx logout: local Grok session removed, but remote revocation could not be confirmed\n");
+                        "junket logout: local Grok session removed, but remote revocation could not be confirmed\n");
                 } else {
                     retryKeptSignOuts(alloc, cfg, deps, .grok);
                 }
@@ -2167,7 +2167,7 @@ fn runNonInteractiveWithDeps(
                         break :result .handled_success;
                     },
                     .deleted_not_durable => result: {
-                        try writeStderr(deps, "fx logout: failed to durably remove saved Grok login\n");
+                        try writeStderr(deps, "junket logout: failed to durably remove saved Grok login\n");
                         break :result .handled_failure;
                     },
                 };
@@ -2176,7 +2176,7 @@ fn runNonInteractiveWithDeps(
             const wait_line: LogoutWaitLine = .{ .deps = deps, .text = LogoutWaitLine.fx_login };
             const result = login_flow.logout(alloc, cfg.gateway_provider.oauth_transport, wait_line.notice()) catch |err| switch (err) {
                 error.SessionDeleteFailed => {
-                    try writeStderr(deps, "fx logout: failed to durably remove saved fx login\n");
+                    try writeStderr(deps, "junket logout: failed to durably remove saved junket login\n");
                     return .handled_failure;
                 },
             };
@@ -2194,17 +2194,17 @@ fn runNonInteractiveWithDeps(
                             "logout credential preference clear failed err={t}",
                             .{failure.err},
                         );
-                        try writeStderr(deps, "fx logout: signed out, but failed to clear the saved fx login selection\n");
+                        try writeStderr(deps, "junket logout: signed out, but failed to clear the saved junket login selection\n");
                         return .handled_failure;
                     },
                 }
             }
             if (result.local_durability_failed) {
-                try writeStderr(deps, "fx logout: failed to durably remove saved fx login\n");
+                try writeStderr(deps, "junket logout: failed to durably remove saved junket login\n");
             } else {
                 try writeStdout(
                     deps,
-                    if (result.session_deleted) "Signed out of fx.\n" else "No fx login session found.\n",
+                    if (result.session_deleted) "Signed out of junket.\n" else "No junket login session found.\n",
                 );
             }
             if (result.remote_revocation_failed) {
@@ -2217,7 +2217,7 @@ fn runNonInteractiveWithDeps(
         },
         .teams => |rest| {
             if (rest.len != 0) {
-                try writeStderr(deps, "usage: fx teams\n");
+                try writeStderr(deps, "usage: junket teams\n");
                 return usage_failure;
             }
             if (cfg.auth_mode == .host_managed) {
@@ -2256,23 +2256,23 @@ fn runNonInteractiveWithDeps(
                 if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
                 if (isTerminalOrOutputGone(err)) return err;
                 const message = switch (err) {
-                    error.NoSession => "fx teams: run fx login first\n",
-                    error.TeamNeedsSignIn => "fx teams: the selected team needs its own sign-in, such as SAML single sign-on; choose it with /login in fx\n",
-                    error.SessionChanged => "fx teams: authentication changed; try again\n",
-                    error.TeamRequestFailed => "fx teams: failed to list Vercel teams\n",
-                    error.InvalidTeamSelection => "fx teams: no team selected\n",
-                    error.AccessDenied => "fx teams: authorization denied\n",
-                    error.TeamValidationFailed => "fx teams: selected team could not access AI Gateway\n",
+                    error.NoSession => "junket teams: run junket login first\n",
+                    error.TeamNeedsSignIn => "junket teams: the selected team needs its own sign-in, such as SAML single sign-on; choose it with /login in junket\n",
+                    error.SessionChanged => "junket teams: authentication changed; try again\n",
+                    error.TeamRequestFailed => "junket teams: failed to list Vercel teams\n",
+                    error.InvalidTeamSelection => "junket teams: no team selected\n",
+                    error.AccessDenied => "junket teams: authorization denied\n",
+                    error.TeamValidationFailed => "junket teams: selected team could not access AI Gateway\n",
                     error.TeamUnanswered => {
                         const unanswered = validation_context.unanswered.?;
                         const reason = try login_flow.teamUnansweredSwitchText(alloc, unanswered.slug, unanswered.status);
                         defer alloc.free(reason);
-                        const text = try alloc.print("fx teams: {s}\n", .{reason});
+                        const text = try alloc.print("junket teams: {s}\n", .{reason});
                         defer alloc.free(text);
                         try writeStderr(deps, text);
                         return .handled_failure;
                     },
-                    else => "fx teams: failed to switch team\n",
+                    else => "junket teams: failed to switch team\n",
                 };
                 try writeStderr(deps, message);
                 return .handled_failure;
@@ -2286,7 +2286,7 @@ fn runNonInteractiveWithDeps(
                 switch (attempt) {
                     .failure => |failure| {
                         debug_trace.logf("config", "teams credential source save failed err={t}", .{failure.err});
-                        try writeStderr(deps, "fx teams: changed the team, but failed to save the fx login as the credential\n");
+                        try writeStderr(deps, "junket teams: changed the team, but failed to save the junket login as the credential\n");
                         return .handled_failure;
                     },
                     .outcome => {},
@@ -2314,11 +2314,11 @@ fn runNonInteractiveWithDeps(
         },
         .provider => |rest| {
             if (rest.len != 1) {
-                try writeStderr(deps, "usage: fx provider <name>\n");
+                try writeStderr(deps, "usage: junket provider <name>\n");
                 return usage_failure;
             }
             const target = model_provider.parse(rest[0]) orelse {
-                try writeStderr(deps, "fx provider: expected " ++ provider_catalog.provider_name_list ++ ", or a configured name\n");
+                try writeStderr(deps, "junket provider: expected " ++ provider_catalog.provider_name_list ++ ", or a configured name\n");
                 return usage_failure;
             };
             configureCommandTrace(alloc);
@@ -2480,11 +2480,11 @@ fn runNonInteractiveWithDeps(
             available_providers.definitions = startup.configured_providers.definitions;
             const catalog_provider = available_providers.select(startup.provider).cli_model_catalog orelse {
                 try writeStderr(deps, switch (startup.provider) {
-                    .gateway => "fx models: Gateway model catalog is unavailable\n",
-                    .codex => "fx models: Codex model catalog is unavailable\n",
-                    .grok => "fx models: Grok model catalog is unavailable\n",
-                    .google => "fx models: Google model catalog is unavailable\n",
-                    .configured => "fx models: Configured model catalog is unavailable\n",
+                    .gateway => "junket models: Gateway model catalog is unavailable\n",
+                    .codex => "junket models: Codex model catalog is unavailable\n",
+                    .grok => "junket models: Grok model catalog is unavailable\n",
+                    .google => "junket models: Google model catalog is unavailable\n",
+                    .configured => "junket models: Configured model catalog is unavailable\n",
                 });
                 return .handled_failure;
             };
@@ -2511,7 +2511,7 @@ fn runNonInteractiveWithDeps(
                             message,
                         );
                     } else {
-                        try writeStderr(deps, "fx models: ");
+                        try writeStderr(deps, "junket models: ");
                         try writeStderr(deps, message);
                         try writeStderr(deps, "\n");
                     }
@@ -2524,7 +2524,7 @@ fn runNonInteractiveWithDeps(
             defer model_catalog.freeModelCatalog(alloc, &entries);
             defer if (loaded.notice) |notice| alloc.free(notice);
             if (loaded.notice) |notice| {
-                try writeStderr(deps, "fx models: ");
+                try writeStderr(deps, "junket models: ");
                 try writeStderr(deps, notice);
                 try writeStderr(deps, "\n");
             }
@@ -2819,7 +2819,7 @@ fn runNonInteractiveWithDeps(
             const shell = if (rest.len == 1) completion.parseShell(rest[0]) else null;
             if (shell == null) {
                 if (rest.len == 1) {
-                    try writeStderrLine(alloc, deps, "fx completion: unknown shell {s}; choose bash, zsh, or fish\n", rest[0]);
+                    try writeStderrLine(alloc, deps, "junket completion: unknown shell {s}; choose bash, zsh, or fish\n", rest[0]);
                 }
                 try writeTopLevelUsage(cfg.command_catalog, deps, .completion);
                 return usage_failure;
@@ -2839,15 +2839,15 @@ fn runNonInteractiveWithDeps(
                         try writeJsonCommandFailure(alloc, deps, "config", err, text);
                         return usage_failure;
                     }
-                    try writeStderrLine(alloc, deps, "fx config: {s}\n", text);
+                    try writeStderrLine(alloc, deps, "junket config: {s}\n", text);
                 }
                 if (!argsContainJson(.config, rest)) {
                     if (unknown_key) |part| {
                         const message = try settings_messages.formatUnknownPath(alloc, part);
                         defer alloc.free(message);
-                        try writeStderrLine(alloc, deps, "fx config: {s}\n", message);
+                        try writeStderrLine(alloc, deps, "junket config: {s}\n", message);
                     } else if (err == error.WorkspaceConfigWrite) {
-                        try writeStderr(deps, "fx config: " ++ workspace_write_message ++ "\n");
+                        try writeStderr(deps, "junket config: " ++ workspace_write_message ++ "\n");
                     }
                 }
                 try writeUsageOrJsonError(alloc, cfg.command_catalog, deps, .config, "config", err, rest);
@@ -2864,7 +2864,7 @@ fn runNonInteractiveWithDeps(
             return if (exit_code == 0) .handled_success else .{ .handled_exit = exit_code };
         },
         .unknown => |command| {
-            try writeStderr(deps, "fx: unknown subcommand: ");
+            try writeStderr(deps, "junket: unknown subcommand: ");
             try writeStderr(deps, command);
             try writeStderr(deps, "\n\n");
             try writeTopLevelHelp(alloc, cfg.command_catalog, deps, cfg.version, .stderr);
@@ -2925,7 +2925,7 @@ fn runGithubWorkflow(
     const prompt = switch (workflow) {
         .pull_request => github_workflows.buildPrompt(alloc, workflow, workflowLanguagePlaceholder(), opts.context) catch |err| switch (err) {
             error.NotGitRepository => {
-                try writeStderr(deps, "fx pr: requires running inside a git repository\n");
+                try writeStderr(deps, "junket pr: requires running inside a git repository\n");
                 return .handled_failure;
             },
             else => return err,
@@ -2946,8 +2946,8 @@ fn runGithubWorkflow(
 
     const draft = draftFromRun(alloc, run_result) catch {
         try writeStderr(deps, switch (workflow) {
-            .pull_request => "fx pr: failed to parse drafted PR title/body\n",
-            .issue => "fx issue: failed to parse drafted issue title/body\n",
+            .pull_request => "junket pr: failed to parse drafted PR title/body\n",
+            .issue => "junket issue: failed to parse drafted issue title/body\n",
         });
         return .handled_failure;
     };
@@ -2960,8 +2960,8 @@ fn runGithubWorkflow(
     defer published.deinit(alloc);
     if (!published.ok) {
         try writeStderr(deps, switch (workflow) {
-            .pull_request => "fx pr: ",
-            .issue => "fx issue: ",
+            .pull_request => "junket pr: ",
+            .issue => "junket issue: ",
         });
         try writeStderr(deps, published.text);
         try writeStderr(deps, "\n");
@@ -2995,7 +2995,7 @@ fn runPasteSetup(
     command: []const u8,
 ) !bool {
     if (secret_store.isDisabled()) {
-        try writePasteFailure(alloc, deps, command, "stored API keys are disabled by FX_DISABLE_KEYCHAIN");
+        try writePasteFailure(alloc, deps, command, "stored API keys are disabled by JUNKET_DISABLE_KEYCHAIN");
         return false;
     }
     if (!try deps.setup_terminal_available(deps.setup_ctx)) {
@@ -3052,7 +3052,7 @@ fn runGooglePlanLogin(alloc: Allocator, cfg: Config, deps: RunDeps) !RunResult {
         error.GoogleScopeMissing => blk: {
             try writeStderr(deps, "Google did not grant permission to run Gemini models on your Google AI Ultra plan.\n");
             if (!try deps.setup_terminal_available(deps.setup_ctx)) {
-                try writeStderr(deps, "Run fx login google to try again.\n");
+                try writeStderr(deps, "Run junket login google to try again.\n");
                 return .handled_failure;
             }
             if (!try promptYesNoConsentRetry(deps)) {
@@ -3110,30 +3110,30 @@ fn handleGoogleLoginError(alloc: Allocator, deps: RunDeps, err: anyerror) !RunRe
         error.GoogleClientNotConfigured => {
             try writeStderr(
                 deps,
-                "fx login google: this build has no Google client secret, so it cannot sign in with Google. Use fx login google --api-key.\n",
+                "junket login google: this build has no Google client secret, so it cannot sign in with Google. Use junket login google --api-key.\n",
             );
             return .handled_failure;
         },
         error.GoogleScopeMissing => {
             try writeStderr(
                 deps,
-                "Google did not grant permission to run Gemini models on your Google AI Ultra plan. Run fx login google to try again.\n",
+                "Google did not grant permission to run Gemini models on your Google AI Ultra plan. Run junket login google to try again.\n",
             );
             return .handled_failure;
         },
         error.InvalidGoogleCallbackUrl => {
             try writeStderr(
                 deps,
-                "fx login google: paste the full callback URL from your browser (http://127.0.0.1:.../oauth2callback?...)\n",
+                "junket login google: paste the full callback URL from your browser (http://127.0.0.1:.../oauth2callback?...)\n",
             );
             return .handled_failure;
         },
         error.GoogleOAuthStateMismatch => {
-            try writeStderr(deps, "fx login google: sign-in state could not be verified\n");
+            try writeStderr(deps, "junket login google: sign-in state could not be verified\n");
             return .handled_failure;
         },
         error.LoginTimedOut => {
-            try writeStderr(deps, "fx login google: sign-in timed out; run fx login google to try again\n");
+            try writeStderr(deps, "junket login google: sign-in timed out; run junket login google to try again\n");
             return .handled_failure;
         },
         else => {
@@ -3220,11 +3220,11 @@ fn runGoogleLogout(alloc: Allocator, cfg: Config, deps: RunDeps, disconnect: boo
         const wait_line: LogoutWaitLine = .{ .deps = deps, .text = LogoutWaitLine.google };
         _ = wait_line;
         const disconnect_res = google_oauth.disconnectAccount(alloc, cfg.gateway_provider.oauth_transport, null) catch {
-            try writeStderr(deps, "fx logout: failed to durably remove saved Google session\n");
+            try writeStderr(deps, "junket logout: failed to durably remove saved Google session\n");
             return .handled_failure;
         };
         const key_deleted = gemini_api_key.delete(alloc) catch {
-            try writeStderr(deps, "fx logout: failed to durably remove saved Gemini API key\n");
+            try writeStderr(deps, "junket logout: failed to durably remove saved Gemini API key\n");
             return .handled_failure;
         };
         if (key_deleted) try writeStdout(deps, "Signed out of Google.\n");
@@ -3234,10 +3234,10 @@ fn runGoogleLogout(alloc: Allocator, cfg: Config, deps: RunDeps, disconnect: boo
                 try writeStdout(deps, "Disconnected your Google Account.\n");
             } else {
                 try writeStderr(deps, if (disconnect_res.retry_kept)
-                    "fx logout: local Google session removed, but remote revocation could not be confirmed; " ++ pending_revocation.retry_later ++ ".\n"
+                    "junket logout: local Google session removed, but remote revocation could not be confirmed; " ++ pending_revocation.retry_later ++ ".\n"
                 else
-                    "fx logout: local Google session removed, but remote revocation could not be confirmed.\n");
-                try writeStderr(deps, "You can also remove fx at " ++ google_oauth.connections_url ++ ".\n");
+                    "junket logout: local Google session removed, but remote revocation could not be confirmed.\n");
+                try writeStderr(deps, "You can also remove junket at " ++ google_oauth.connections_url ++ ".\n");
             }
             return .handled_success;
         }
@@ -3249,11 +3249,11 @@ fn runGoogleLogout(alloc: Allocator, cfg: Config, deps: RunDeps, disconnect: boo
     }
 
     const plan_deleted = google_oauth.signOutOnDevice(alloc, null) catch {
-        try writeStderr(deps, "fx logout: failed to durably remove saved Google session\n");
+        try writeStderr(deps, "junket logout: failed to durably remove saved Google session\n");
         return .handled_failure;
     };
     const key_deleted = gemini_api_key.delete(alloc) catch {
-        try writeStderr(deps, "fx logout: failed to durably remove saved Gemini API key\n");
+        try writeStderr(deps, "junket logout: failed to durably remove saved Gemini API key\n");
         return .handled_failure;
     };
     // Sign-outs that an earlier disconnect or a stopped sign-in kept are
@@ -3392,10 +3392,10 @@ fn writeConfigDiagnostics(
         if (note) |text| {
             // The same label `fx ask` and the TUI give this diagnostic.
             const label: []const u8 = if (diagnostic.isWarning()) "warning" else "note";
-            try notice_writer.writer.print("fx: {s}: {s}", .{ label, text });
+            try notice_writer.writer.print("junket: {s}: {s}", .{ label, text });
         } else {
             try notice_writer.writer.print(
-                "fx: config {s}: {s}",
+                "junket: config {s}: {s}",
                 .{ @tagName(diagnostic.layer), @tagName(diagnostic.cause) },
             );
             try config_runtime.writeDiagnosticMetadata(&notice_writer.writer, diagnostic);
@@ -3570,7 +3570,7 @@ fn environMapDefault(_: ?*anyopaque) ?*const std.process.Environ.Map {
 }
 
 fn writeTopLevelUsage(command_catalog: CommandCatalog, deps: RunDeps, kind: TopLevelKind) !void {
-    try writeStderr(deps, "usage: fx ");
+    try writeStderr(deps, "usage: junket ");
     try writeStderr(deps, command_specs.topLevelUsage(command_catalog, kind));
     try writeStderr(deps, "\n");
 }
@@ -3601,7 +3601,7 @@ fn runTopLevelHook(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, de
     // The same loader and the same `experimental.hooks` value `fx status` reads. Unlike the startup state
     // loader, it has no guard for a rejected profile, so a malformed file is a diagnostic, not a failure.
     var detailed = deps.load_hook_settings(alloc, workspace_root) catch |err| {
-        try writeStderrLine(alloc, deps, "fx hook: could not read settings: {s}\n", @errorName(err));
+        try writeStderrLine(alloc, deps, "junket hook: could not read settings: {s}\n", @errorName(err));
         return .handled_failure;
     };
     defer detailed.deinit(alloc);
@@ -3646,14 +3646,14 @@ fn printHookRun(
     };
 }
 
-test "fx hook with a malformed settings file treats hooks as off, names the problem, and still lists" {
+test "junket hook with a malformed settings file treats hooks as off, names the problem, and still lists" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, ".");
     defer alloc.free(home);
-    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
-    const settings_path = try std.Io.Dir.path.join(alloc, &.{ home, ".fx", "settings.json" });
+    try tmp.dir.createDirPath(io_mod.getIo(), ".junket");
+    const settings_path = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "settings.json" });
     defer alloc.free(settings_path);
     try io_mod.writeFileAtomic(alloc, settings_path, "{not json}");
 
@@ -3677,7 +3677,7 @@ test "fx hook with a malformed settings file treats hooks as off, names the prob
     try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "malformed_settings") != null);
 }
 
-test "fx hook reads list, ls, and show with --json" {
+test "junket hook reads list, ls, and show with --json" {
     switch (parse(testCommandCatalog(), &.{ @constCast("hooks"), @constCast("ls"), @constCast("--json") })) {
         .hook => |rest| try std.testing.expectEqual(@as(usize, 2), rest.len),
         else => return error.TestExpectedEqual,
@@ -3716,7 +3716,7 @@ fn runTopLevelMcp(
 fn runModVerbs(alloc: Allocator, rest: []const [:0]const u8, deps: RunDeps) !RunResult {
     if (comptime build_options.libfx) return .handled_failure;
     const home = io_mod.homeDir() orelse {
-        try writeStderr(deps, "fx mod: " ++ io_mod.no_home_dir_reason ++ "\n");
+        try writeStderr(deps, "junket mod: " ++ io_mod.no_home_dir_reason ++ "\n");
         return .handled_failure;
     };
     const workspace_root = try io_mod.realpathAlloc(alloc, ".");
@@ -3751,12 +3751,12 @@ fn runModVerbs(alloc: Allocator, rest: []const [:0]const u8, deps: RunDeps) !Run
 /// `fx mcp`: the verbs `/mcp` shares.
 fn runMcpVerbs(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, deps: RunDeps) !RunResult {
     const home = io_mod.homeDir() orelse {
-        try writeStderr(deps, "fx mcp: " ++ io_mod.no_home_dir_reason ++ "\n");
+        try writeStderr(deps, "junket mcp: " ++ io_mod.no_home_dir_reason ++ "\n");
         return .handled_failure;
     };
     const workspace_root = try io_mod.realpathAlloc(alloc, ".");
     defer alloc.free(workspace_root);
-    // `FX_TRACE` and `FX_TRACE_LOG` keep a trace here, as in the shell.
+    // `JUNKET_TRACE` and `JUNKET_TRACE_LOG` keep a trace here, as in the shell.
     debug_trace.configureFromEnv(alloc, workspace_root);
     const args = try alloc.alloc([]const u8, rest.len);
     defer alloc.free(args);
@@ -3904,7 +3904,7 @@ test "a deps writer drops its bytes once the stream it is quiet after hung up" {
     try err.emit("before");
     try std.testing.expectEqual(@as(usize, 6), recorder.bytes);
     try std.testing.expectError(error.WriteFailed, out.emit("listing"));
-    try err.emit("fx mod: something went wrong\n");
+    try err.emit("junket mod: something went wrong\n");
     try std.testing.expectEqual(@as(usize, 6), recorder.bytes);
     try std.testing.expect(err.failure == null);
 }
@@ -3919,7 +3919,7 @@ test "a deps writer still writes its stream when the stream it is quiet after fa
     err.quiet_after = &out;
 
     try std.testing.expectError(error.WriteFailed, out.emit("listing"));
-    const message = "fx mod: something went wrong\n";
+    const message = "junket mod: something went wrong\n";
     try err.emit(message);
     try std.testing.expectEqual(message.len, recorder.bytes);
     try std.testing.expect(err.failure == null);
@@ -3996,7 +3996,7 @@ test "a stderr deps writer whose quiet_after partner hung up reports the hang-up
     try std.testing.expectError(error.WriteFailed, out.emit("listing"));
     try std.testing.expect(!err.hungUp());
     try std.testing.expect(DepsWriter.hungUpProbe(&err));
-    try err.emit("fx mod: something went wrong\n");
+    try err.emit("junket mod: something went wrong\n");
     try std.testing.expectEqual(@as(usize, 0), recorder.bytes);
     try std.testing.expect(DepsWriter.hungUpProbe(&err));
 }
@@ -4030,7 +4030,7 @@ fn openTopLevelMcpUrl(
     try writeStdout(presentation.deps, "Open this URL to authenticate the MCP server:\n");
     try writeStdout(presentation.deps, encoded_url.bytes);
     try writeStdout(presentation.deps, "\n\nWaiting for browser authorization...\n");
-    if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) {
+    if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) {
         _ = try presentation.opener.open(alloc, url);
     }
     return true;
@@ -4057,7 +4057,7 @@ fn writeMcpProfileWarning(
     var out: std.Io.Writer.Allocating = .init(alloc);
     defer out.deinit();
     try out.writer.print(
-        "fx: {s}/mcp.json warning: {s}",
+        "junket: {s}/mcp.json warning: {s}",
         .{ profile_paths.displayRoot(), @tagName(warning.cause) },
     );
     if (warning.key()) |key| {
@@ -4119,7 +4119,7 @@ fn parsedOptions(kind: TopLevelKind) ?command_specs.PackedOptionList {
 fn writeFlagFailure(alloc: Allocator, deps: RunDeps, kind: TopLevelKind, args: anytype) !void {
     const problem = try flagProblem(alloc, kind, args) orelse return;
     defer alloc.free(problem);
-    try writeStderrLine(alloc, deps, "fx {s}: ", @tagName(kind));
+    try writeStderrLine(alloc, deps, "junket {s}: ", @tagName(kind));
     try writeStderr(deps, problem);
     try writeStderr(deps, "\n");
 }
@@ -4174,7 +4174,7 @@ fn writeUsageCommandFailure(
             message,
         );
     }
-    try writeStderr(deps, "fx usage: ");
+    try writeStderr(deps, "junket usage: ");
     try writeStderr(deps, message);
     try writeStderr(deps, "\n");
 }
@@ -4184,8 +4184,8 @@ fn usageFailureMessage(err: anyerror) []const u8 {
         error.HomeNotSet => io_mod.no_home_dir_reason,
         error.DurablePathUnsafe,
         error.PrivateStatePermissionsUnsupported,
-        => "the ~/.fx folder is unsafe",
-        else => "couldn't load the fx profile",
+        => "the ~/.junket folder is unsafe",
+        else => "couldn't load the junket profile",
     };
 }
 
@@ -4198,7 +4198,7 @@ fn writeWorkspaceCommandError(
 ) !void {
     if (!argsContainJson(.workspace, args)) {
         if (output_contracts.workspaceErrorMessage(err)) |message| {
-            try writeStderr(deps, "fx workspace: ");
+            try writeStderr(deps, "junket workspace: ");
             try writeStderr(deps, message);
             try writeStderr(deps, "\n");
             return;
@@ -4231,7 +4231,7 @@ fn writeWorkspaceIndeterminateError(
         .unconfirmed => "settings durability is uncertain; reloaded settings match neither the requested nor previous state",
     };
     if (!argsContainJson(.workspace, args)) {
-        try writeStderr(deps, "fx workspace: ");
+        try writeStderr(deps, "junket workspace: ");
         try writeStderr(deps, message);
         try writeStderr(deps, "\n");
         return;
@@ -4571,7 +4571,7 @@ fn writeLivePagingError(
     const message = try alloc.print("--live lists every live session, so it takes no {s}", .{flag});
     defer alloc.free(message);
     if (format == .json) return writeJsonCommandFailure(alloc, deps, "sessions", error.InvalidLocalSurfaceArgs, message);
-    try writeStderrLine(alloc, deps, "fx sessions: {s}\n", message);
+    try writeStderrLine(alloc, deps, "junket sessions: {s}\n", message);
     try writeTopLevelUsage(command_catalog, deps, .sessions);
 }
 
@@ -4786,7 +4786,7 @@ fn writeAgentAddressInvalid(
     defer message.deinit();
     try problem.describe(&message.writer, text);
     if (format == .json) return writeJsonCommandFailureCode(alloc, deps, "session", "InvalidAgentAddress", message.written());
-    try writeStderrLine(alloc, deps, "fx session: {s}\n", message.written());
+    try writeStderrLine(alloc, deps, "junket session: {s}\n", message.written());
 }
 
 /// No subagent of `parent` goes by `name`: says so, with the names its
@@ -4812,7 +4812,7 @@ fn writeAgentMissing(
         }
     }
     if (format == .json) return writeJsonCommandFailureCode(alloc, deps, "session", "AgentNotFound", message.written());
-    try writeStderrLine(alloc, deps, "fx session: {s}\n", message.written());
+    try writeStderrLine(alloc, deps, "junket session: {s}\n", message.written());
 }
 
 /// `fx session recover` on v2 (D15): a copy up to the last good turn.
@@ -4931,61 +4931,61 @@ fn writeLookupFailure(
 
     switch (err) {
         error.NoSavedSessions => {
-            try writeStderr(deps, "fx session: no saved sessions for this workspace\n");
+            try writeStderr(deps, "junket session: no saved sessions for this workspace\n");
         },
         error.NoReadableSessions => {
-            try writeStderr(deps, "fx session: saved sessions are unreadable; run `fx doctor` for recovery guidance\n");
+            try writeStderr(deps, "junket session: saved sessions are unreadable; run `junket doctor` for recovery guidance\n");
         },
         error.SessionNotFound => {
-            try writeStderr(deps, "fx session: record not found\n");
+            try writeStderr(deps, "junket session: record not found\n");
         },
         error.InvalidSessionFormat => {
             try writeStderr(
                 deps,
-                "fx session: record is corrupt; run `fx doctor` for recovery guidance\n",
+                "junket session: record is corrupt; run `junket doctor` for recovery guidance\n",
             );
         },
         error.UnsupportedSessionSchema => {
             try writeStderr(
                 deps,
-                "fx session: record uses an unsupported session version\n",
+                "junket session: record uses an unsupported session version\n",
             );
         },
         error.InvalidSessionId => {
-            try writeStderr(deps, "fx session: invalid session id\n");
+            try writeStderr(deps, "junket session: invalid session id\n");
         },
         error.NotInFxSession => {
-            try writeStderr(deps, "fx session: " ++ not_in_fx_session_message ++ "\n");
+            try writeStderr(deps, "junket session: " ++ not_in_fx_session_message ++ "\n");
         },
         error.SessionRecoveryNotNeeded => {
             try writeStderr(
                 deps,
-                "fx session: recovery was refused because the session has a valid commit boundary; resume it normally\n",
+                "junket session: recovery was refused because the session has a valid commit boundary; resume it normally\n",
             );
         },
         error.SessionRecoveryBoundaryInvalid => {
             try writeStderr(
                 deps,
-                "fx session: no exact trustworthy recovery boundary was found; the source was left unchanged\n",
+                "junket session: no exact trustworthy recovery boundary was found; the source was left unchanged\n",
             );
         },
         error.SessionBusy => {
             try writeStderr(
                 deps,
-                "fx session: session is busy or the filesystem cannot provide the required lock\n",
+                "junket session: session is busy or the filesystem cannot provide the required lock\n",
             );
         },
         error.DurablePathUnsafe => {
             try writeStderr(
                 deps,
-                "fx session: durable session storage is unsafe or does not support required private permissions\n",
+                "junket session: durable session storage is unsafe or does not support required private permissions\n",
             );
         },
         error.SessionStoreUnavailable => {
-            try writeStderr(deps, "fx session: durable session store is unavailable\n");
+            try writeStderr(deps, "junket session: durable session store is unavailable\n");
         },
         error.HomeNotSet => {
-            try writeStderr(deps, "fx ");
+            try writeStderr(deps, "junket ");
             try writeStderr(deps, kind);
             try writeStderr(deps, ": " ++ io_mod.no_home_dir_reason ++ "\n");
         },
@@ -5005,10 +5005,10 @@ fn writeSessionDetailFailure(
 ) !void {
     const message = switch (err) {
         error.InvalidSessionFormat => if (reason.len > 0) try alloc.print(
-            "session {s} can't be read: {s}; run `fx doctor`",
+            "session {s} can't be read: {s}; run `junket doctor`",
             .{ session_id, reason },
         ) else try alloc.print(
-            "session {s} is corrupt; run `fx session recover {s}`",
+            "session {s} is corrupt; run `junket session recover {s}`",
             .{ session_id, session_id },
         ),
         error.UnsupportedSessionSchema => try alloc.print(
@@ -5045,7 +5045,7 @@ fn writeSessionDetailFailure(
 /// bytes, so its line shows them as text (R4.6). JSON keeps the name as it
 /// is: its encoder escapes the bytes below U+0020, and a reader decodes it.
 fn writeSessionReasonLine(alloc: Allocator, deps: RunDeps, message: []const u8) !void {
-    const line = try alloc.print("fx session: {f}\n", .{text_utils.terminalSafeTextLine(message)});
+    const line = try alloc.print("junket session: {f}\n", .{text_utils.terminalSafeTextLine(message)});
     defer alloc.free(line);
     try writeStderr(deps, line);
 }
@@ -5070,14 +5070,14 @@ fn commandFailureMessage(err: anyerror) ?[]const u8 {
 }
 
 /// Why `fx session current` has no session to read.
-const not_in_fx_session_message = "FX_SESSION_ID is not set, so this command does not run in an fx session; use fx session last or fx session <id>";
+const not_in_fx_session_message = "JUNKET_SESSION_ID is not set, so this command does not run in an junket session; use junket session last or junket session <id>";
 
 fn lookupFailureMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.NoSavedSessions => "no saved sessions for this workspace",
-        error.NoReadableSessions => "saved sessions are unreadable; run `fx doctor` for recovery guidance",
+        error.NoReadableSessions => "saved sessions are unreadable; run `junket doctor` for recovery guidance",
         error.SessionNotFound => "record not found",
-        error.InvalidSessionFormat => "record is corrupt; run `fx doctor` for recovery guidance",
+        error.InvalidSessionFormat => "record is corrupt; run `junket doctor` for recovery guidance",
         error.UnsupportedSessionSchema => "record uses an unsupported session version",
         error.InvalidSessionId => "invalid session id",
         error.NotInFxSession => not_in_fx_session_message,
@@ -5099,14 +5099,14 @@ test "session detail failure names an older fx's damaged file and points at doct
     defer text.deinit();
     try writeSessionDetailFailure(std.testing.allocator, text.deps(), "old-session", error.InvalidSessionFormat, "events.jsonl can't be read (AccessDenied)", .text);
     try std.testing.expectEqualStrings(
-        "fx session: session old-session can't be read: events.jsonl can't be read (AccessDenied); run `fx doctor`\n",
+        "junket session: session old-session can't be read: events.jsonl can't be read (AccessDenied); run `junket doctor`\n",
         text.stderr.written(),
     );
     var json = CaptureOutput.init(std.testing.allocator);
     defer json.deinit();
     try writeSessionDetailFailure(std.testing.allocator, json.deps(), "old-session", error.InvalidSessionFormat, "events.jsonl can't be read (AccessDenied)", .json);
     try std.testing.expect(std.mem.find(u8, json.stdout.written(), "\"code\":\"InvalidSessionFormat\"") != null);
-    try std.testing.expect(std.mem.find(u8, json.stdout.written(), "run `fx doctor`") != null);
+    try std.testing.expect(std.mem.find(u8, json.stdout.written(), "run `junket doctor`") != null);
 }
 
 test "session detail failure shows a v1 file name's escape bytes as text and keeps them in JSON (R4.6)" {
@@ -5115,7 +5115,7 @@ test "session detail failure shows a v1 file name's escape bytes as text and kee
     defer text.deinit();
     try writeSessionDetailFailure(std.testing.allocator, text.deps(), "old-session", error.InvalidSessionFormat, reason, .text);
     try std.testing.expectEqualStrings(
-        "fx session: session old-session can't be read: images/bad\\x1b[31m\\x1b]999;owned\\x07img \u{1f469}\u{200d}\u{1f4bb}\\x0a.png can't be read (DurablePathUnsafe); run `fx doctor`\n",
+        "junket session: session old-session can't be read: images/bad\\x1b[31m\\x1b]999;owned\\x07img \u{1f469}\u{200d}\u{1f4bb}\\x0a.png can't be read (DurablePathUnsafe); run `junket doctor`\n",
         text.stderr.written(),
     );
 
@@ -5134,7 +5134,7 @@ test "an unsafe recovery's reason shows a v1 name's escape bytes as text and kee
     defer text.deinit();
     try writeRecoveryUnsafe(std.testing.allocator, text.deps(), "old-session", reason, .text);
     try std.testing.expectEqualStrings(
-        "fx session: session old-session can't be recovered safely: subagent/bad\\x1b]0;owned\\x07 \u{1f469}\u{200d}\u{1f4bb}\\x0a can be written by others\n",
+        "junket session: session old-session can't be recovered safely: subagent/bad\\x1b]0;owned\\x07 \u{1f469}\u{200d}\u{1f4bb}\\x0a can be written by others\n",
         text.stderr.written(),
     );
 
@@ -5161,7 +5161,7 @@ test "session detail failures separate corruption from unsupported schema" {
     );
     try std.testing.expectEqualStrings("", corrupt_text.stdout.written());
     try std.testing.expectEqualStrings(
-        "fx session: session broken-session is corrupt; run `fx session recover broken-session`\n",
+        "junket session: session broken-session is corrupt; run `junket session recover broken-session`\n",
         corrupt_text.stderr.written(),
     );
 
@@ -5180,7 +5180,7 @@ test "session detail failures separate corruption from unsupported schema" {
         std.mem.find(
             u8,
             corrupt_json.stdout.written(),
-            "\"error\":\"session broken-session is corrupt; run `fx session recover broken-session`\"",
+            "\"error\":\"session broken-session is corrupt; run `junket session recover broken-session`\"",
         ) != null,
     );
     try std.testing.expect(
@@ -5203,7 +5203,7 @@ test "session detail failures separate corruption from unsupported schema" {
     );
     try std.testing.expectEqualStrings("", unsupported_text.stdout.written());
     try std.testing.expectEqualStrings(
-        "fx session: session future-session uses an unsupported session version\n",
+        "junket session: session future-session uses an unsupported session version\n",
         unsupported_text.stderr.written(),
     );
 }
@@ -5220,7 +5220,7 @@ test "session recovery boundary failures keep stable text and json guidance" {
     );
     try std.testing.expectEqualStrings("", text_output.stdout.written());
     try std.testing.expectEqualStrings(
-        "fx session: no exact trustworthy recovery boundary was found; the source was left unchanged\n",
+        "junket session: no exact trustworthy recovery boundary was found; the source was left unchanged\n",
         text_output.stderr.written(),
     );
 
@@ -5300,7 +5300,7 @@ fn commandSupportsWorkspaceModifiers(command: Command) bool {
 fn writeWorkspaceModifierUsage(deps: RunDeps) !void {
     try writeStderr(
         deps,
-        "fx: --add-dir and --no-additional-dirs are only supported for interactive, resume, ask, ACP, PR, and issue launches\n",
+        "junket: --add-dir and --no-additional-dirs are only supported for interactive, resume, ask, ACP, PR, and issue launches\n",
     );
 }
 
@@ -5318,9 +5318,9 @@ fn writeModelModifierUsage(alloc: Allocator, deps: RunDeps, command: Command, mo
         else => null,
     };
     const message = if (target) |name|
-        try alloc.print("fx: put agent-run flags after the command, as in fx {s} {s}\n", .{ name, example })
+        try alloc.print("junket: put agent-run flags after the command, as in junket {s} {s}\n", .{ name, example })
     else
-        try alloc.print("fx: agent-run flags such as {s} apply to a session and to fx ask, fx pr, fx issue, and fx acp\n", .{example[0 .. std.mem.findScalar(u8, example, ' ') orelse example.len]});
+        try alloc.print("junket: agent-run flags such as {s} apply to a session and to junket ask, junket pr, junket issue, and junket acp\n", .{example[0 .. std.mem.findScalar(u8, example, ' ') orelse example.len]});
     defer alloc.free(message);
     try writeStderr(deps, message);
 }
@@ -5444,7 +5444,7 @@ fn runConfig(alloc: Allocator, cfg: Config, deps: RunDeps, opts: cli_config.Opti
         if (opts.format == .json) {
             try writeJsonCommandFailure(alloc, deps, "config", err, message);
         } else {
-            try writeStderrLine(alloc, deps, "fx config: {s}\n", message);
+            try writeStderrLine(alloc, deps, "junket config: {s}\n", message);
         }
         return .handled_failure;
     };
@@ -5480,7 +5480,7 @@ fn runConfig(alloc: Allocator, cfg: Config, deps: RunDeps, opts: cli_config.Opti
         for (snapshot.unknown) |unknown| {
             const message = try settings_messages.formatUnknownSetting(alloc, unknown.key, unknown.file);
             defer alloc.free(message);
-            try writeStderrLine(alloc, deps, "fx config: {s}\n", message);
+            try writeStderrLine(alloc, deps, "junket config: {s}\n", message);
         }
     }
 
@@ -5545,12 +5545,12 @@ const workspace_write_message = "preferences apply to every workspace, so set an
 fn runConfigWrite(alloc: Allocator, deps: RunDeps, opts: cli_config.Options) !RunResult {
     var problem: cli_config.WriteProblem = .none;
     const planned = cli_config.change(opts, &problem) catch |err| {
-        const message = try cli_config.formatWriteProblem(alloc, opts.key.?, opts.value, problem, "fx config");
+        const message = try cli_config.formatWriteProblem(alloc, opts.key.?, opts.value, problem, "junket config");
         defer alloc.free(message);
         if (opts.format == .json) {
             try writeJsonCommandFailure(alloc, deps, "config", err, message);
         } else {
-            try writeStderrLine(alloc, deps, "fx config: {s}\n", message);
+            try writeStderrLine(alloc, deps, "junket config: {s}\n", message);
         }
         return usage_failure;
     };
@@ -5559,7 +5559,7 @@ fn runConfigWrite(alloc: Allocator, deps: RunDeps, opts: cli_config.Options) !Ru
         if (opts.format == .json) {
             try writeJsonCommandFailure(alloc, deps, "config", error.InvalidConfigValue, message);
         } else {
-            try writeStderrLine(alloc, deps, "fx config: {s}\n", message);
+            try writeStderrLine(alloc, deps, "junket config: {s}\n", message);
         }
         return usage_failure;
     }
@@ -5570,7 +5570,7 @@ fn runConfigWrite(alloc: Allocator, deps: RunDeps, opts: cli_config.Options) !Ru
         if (opts.format == .json) {
             try writeJsonCommandFailure(alloc, deps, "config", err, message);
         } else {
-            try writeStderrLine(alloc, deps, "fx config: {s}\n", message);
+            try writeStderrLine(alloc, deps, "junket config: {s}\n", message);
         }
         return .handled_failure;
     };
@@ -5770,14 +5770,14 @@ const LogoutWaitLine = struct {
     const google = std.fmt.comptimePrint("disconnecting your Google Account (up to {d} s)...\n", .{request_s});
     /// The fx login asks for its issuer's endpoints, then revokes two tokens
     /// (`login_flow.revokeLoggedOutSession`), each request with its own limit.
-    const fx_login = std.fmt.comptimePrint("revoking the fx login at Vercel (up to {d} s)...\n", .{3 * request_s});
+    const fx_login = std.fmt.comptimePrint("revoking the junket login at Vercel (up to {d} s)...\n", .{3 * request_s});
 
     /// Before a retry of sign-outs that earlier logouts kept
     /// (`pending_revocation.retry`), which sends one sign-out after another.
     const codex_kept = std.fmt.comptimePrint("revoking earlier Codex sign-outs at OpenAI (up to {d} s each)...\n", .{request_s});
     const grok_kept = std.fmt.comptimePrint("revoking earlier Grok sign-outs at xAI (up to {d} s each)...\n", .{request_s});
     const google_kept = std.fmt.comptimePrint("revoking earlier Google sign-outs (up to {d} s each)...\n", .{request_s});
-    const fx_login_kept = std.fmt.comptimePrint("revoking earlier fx sign-outs at Vercel (up to {d} s each)...\n", .{3 * request_s});
+    const fx_login_kept = std.fmt.comptimePrint("revoking earlier junket sign-outs at Vercel (up to {d} s each)...\n", .{3 * request_s});
     const mcp_kept = std.fmt.comptimePrint("revoking earlier MCP sign-outs at their servers (up to {d} s each)...\n", .{request_s});
 
     fn notice(self: *const LogoutWaitLine) ?oauth.BeforeRevocation {
@@ -5831,7 +5831,7 @@ fn retryKeptSignOuts(alloc: Allocator, cfg: Config, deps: RunDeps, provider: mod
 fn writeDroppedKeptSignOuts(alloc: Allocator, deps: RunDeps, provider: []const u8, outcome: pending_revocation.RetryOutcome) void {
     if (outcome.dropped == 0) return;
     const notice: pending_revocation.DroppedNotice = .{ .count = outcome.dropped, .provider = provider };
-    const line = alloc.print("fx: {f}\n", .{notice}) catch |err| {
+    const line = alloc.print("junket: {f}\n", .{notice}) catch |err| {
         debug_trace.logf("auth", "dropped kept sign-outs not reported provider={s} count={d} err={s}", .{ provider, outcome.dropped, @errorName(err) });
         return;
     };
@@ -5865,7 +5865,7 @@ fn mergeDoctorChecks(
             if (verified_auth) continue;
             if (provider_asked) {
                 unconfirmed.* = try alloc.print("{s}; the provider did not confirm it", .{entry.detail});
-                try out.append(alloc, .{ .name = entry.name, .status = .warn, .detail = unconfirmed.*.?, .fix = "run fx doctor again once the provider check passes" });
+                try out.append(alloc, .{ .name = entry.name, .status = .warn, .detail = unconfirmed.*.?, .fix = "run junket doctor again once the provider check passes" });
                 continue;
             }
         }
@@ -5887,7 +5887,7 @@ fn runDoctor(alloc: Allocator, cfg: Config, deps: RunDeps, opts: DoctorOptions) 
     if (progress.enabled) progress.columns = terminal_env.stderrColumns();
     // Never leaves a progress line above the report, or above an error.
     defer progress.clear();
-    if (progress.erase) progress.line("checking fx setup...\n");
+    if (progress.erase) progress.line("checking junket setup...\n");
     var mcp_inspection = try cfg.inspect_mcp_local_config(alloc, workspace_root);
     defer mcp_inspection.deinit(alloc);
     var snapshot = try doctor_runtime.collect(
@@ -6125,19 +6125,19 @@ fn parseSessionListArgs(args: []const [:0]const u8) !SessionListOptions {
     return options;
 }
 
-test "fx sessions ls names the default list action" {
+test "junket sessions ls names the default list action" {
     try std.testing.expectEqual(@as(usize, 0), sessionListArgs(&.{"ls"}).len);
     try std.testing.expectEqualStrings("--json", sessionListArgs(&.{ "ls", "--json" })[0]);
     try std.testing.expectEqualStrings("--json", sessionListArgs(&.{"--json"})[0]);
 }
 
-test "fx models ls names the default list action" {
+test "junket models ls names the default list action" {
     try std.testing.expectEqual(@as(usize, 0), modelsListArgs(&.{"ls"}).len);
     try std.testing.expectEqualStrings("--json", modelsListArgs(&.{ "ls", "--json" })[0]);
     try std.testing.expectEqualStrings("--json", modelsListArgs(&.{"--json"})[0]);
 }
 
-test "fx sessions --live reads through the shared parser and names the paging flag it refuses" {
+test "junket sessions --live reads through the shared parser and names the paging flag it refuses" {
     const live = try parseSessionListArgs(&.{ "--live", "--all", "--json" });
     try std.testing.expect(live.live);
     try std.testing.expectEqual(session_store.SessionListScope.all_workspaces, live.scope);
@@ -6401,12 +6401,12 @@ pub fn resolveResumeFolder(alloc: Allocator, target: *ResumeTarget) !?[]const u8
 /// The hint for a removed spelling, such as `fx resume`, or null for any other error.
 fn removedSpellingHint(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.RemovedResumeLast => "fx: --resume-last was removed; use fx --resume last\n",
-        error.RemovedResumeIdAlias => "fx: --resume-<id> was removed; use fx --resume <id>\n",
-        error.RemovedResumeCommand => "fx: fx resume was removed; use fx --resume [last|<id>] or fx session resume [last|<id>]\n",
-        error.RemovedResumeIdFlag => "fx session resume: --id was removed; use fx session resume <id>\n",
-        error.RemovedResumeLastFlag => "fx session resume: --resume --last was removed; use fx session resume last\n",
-        error.RemovedSetupCommand => "fx: fx setup was removed; use fx login google --api-key\n",
+        error.RemovedResumeLast => "junket: --resume-last was removed; use junket --resume last\n",
+        error.RemovedResumeIdAlias => "junket: --resume-<id> was removed; use junket --resume <id>\n",
+        error.RemovedResumeCommand => "junket: junket resume was removed; use junket --resume [last|<id>] or junket session resume [last|<id>]\n",
+        error.RemovedResumeIdFlag => "junket session resume: --id was removed; use junket session resume <id>\n",
+        error.RemovedResumeLastFlag => "junket session resume: --resume --last was removed; use junket session resume last\n",
+        error.RemovedSetupCommand => "junket: junket setup was removed; use junket login google --api-key\n",
         else => null,
     };
 }
@@ -7275,7 +7275,7 @@ test "removed setup exits 2 with a hint that names its replacement, without a te
         .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
         else => return error.TestExpectedEqual,
     }
-    try std.testing.expectEqualStrings("fx: fx setup was removed; use fx login google --api-key\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket: junket setup was removed; use junket login google --api-key\n", capture.stderr.written());
     try std.testing.expectEqualStrings("", capture.stdout.written());
     try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
 }
@@ -7352,7 +7352,7 @@ test "runIfRequested refuses a resume folder outside the profile with a usage er
     );
     try std.testing.expectEqual(usage_failure, result);
     try std.testing.expectEqualStrings(
-        "fx: /Users/example/outside/session-789 is not a session folder in this profile\n",
+        "junket: /Users/example/outside/session-789 is not a session folder in this profile\n",
         capture.stderr.written(),
     );
     try std.testing.expectEqualStrings("", capture.stdout.written());
@@ -7471,7 +7471,7 @@ test "runIfRequested help writes top-level help" {
     try std.testing.expectEqualStrings("", capture.stderr.written());
 }
 
-// `builtins/mcp.zig` "fx mcp approve saves the approval of a project server"
+// `builtins/mcp.zig` "junket mcp approve saves the approval of a project server"
 // checks what approving saves.
 test "top-level MCP approve runs without interactive startup" {
     const alloc = std.testing.allocator;
@@ -7538,7 +7538,7 @@ test "workspace launch modifiers preserve supported command help" {
         deps,
     );
     try std.testing.expectEqual(RunResult.handled_success, result);
-    try std.testing.expect(std.mem.startsWith(u8, capture.stdout.written(), "fx ask\n\n"));
+    try std.testing.expect(std.mem.startsWith(u8, capture.stdout.written(), "junket ask\n\n"));
     try std.testing.expectEqualStrings("", capture.stderr.written());
 }
 
@@ -7565,15 +7565,15 @@ test "global workspace launch option errors use user-facing copy" {
     }{
         .{
             .args = &.{@constCast("--add-dir")},
-            .expected = "fx: --add-dir needs a value\n",
+            .expected = "junket: --add-dir needs a value\n",
         },
         .{
             .args = &.{@constCast("--add-dir=")},
-            .expected = "fx: --add-dir requires a directory path\n",
+            .expected = "junket: --add-dir requires a directory path\n",
         },
         .{
             .args = &.{@constCast("--fast=on")},
-            .expected = "fx: --fast doesn't take a value\n",
+            .expected = "junket: --fast doesn't take a value\n",
         },
     };
 
@@ -7667,7 +7667,7 @@ test "runIfRequested version flags reject extra args" {
         const result = try runIfRequestedWithDeps(std.testing.allocator, args, testConfig(), capture.deps());
         try std.testing.expectEqual(usage_failure, result);
         try std.testing.expectEqualStrings("", capture.stdout.written());
-        try std.testing.expectEqualStrings("usage: fx --version\n", capture.stderr.written());
+        try std.testing.expectEqualStrings("usage: junket --version\n", capture.stderr.written());
     }
 }
 
@@ -7685,7 +7685,7 @@ test "login --api-key without google is a usage failure and stores nothing" {
     );
 
     try std.testing.expectEqual(usage_failure, result);
-    try std.testing.expectEqualStrings("fx login: --api-key works only with google\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket login: --api-key works only with google\n", capture.stderr.written());
     try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
     try std.testing.expectEqual(@as(usize, 0), capture.setup_read_calls);
 }
@@ -7706,7 +7706,7 @@ test "login vercel --api-key is rejected as an unknown provider" {
 
         const result = try runIfRequestedWithDeps(std.testing.allocator, argv[0 .. rest.len + 1], cfg, capture.deps());
         try std.testing.expectEqual(usage_failure, result);
-        try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "usage: fx login [google|codex|grok] [--api-key]\n") != null);
+        try std.testing.expect(std.mem.find(u8, capture.stderr.written(), "usage: junket login [google|codex|grok] [--api-key]\n") != null);
         try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
     }
 }
@@ -7734,7 +7734,7 @@ test "logout arguments require one of the remaining providers" {
     try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutArgs(&.{ "codex", "--disconnect" }));
 }
 
-test "fx login asks for a provider only when none is named and no key is pasted" {
+test "junket login asks for a provider only when none is named and no key is pasted" {
     var capture = CaptureOutput.init(std.testing.allocator);
     defer capture.deinit();
     const deps = capture.deps();
@@ -7752,7 +7752,7 @@ test "fx login asks for a provider only when none is named and no key is pasted"
     try std.testing.expectEqual(@as(usize, 3), capture.login_pick_calls);
 }
 
-test "fx login stops without signing in when the provider question is left" {
+test "junket login stops without signing in when the provider question is left" {
     var capture = CaptureOutput.init(std.testing.allocator);
     defer capture.deinit();
     capture.login_choice = .cancelled;
@@ -7762,13 +7762,13 @@ test "fx login stops without signing in when the provider question is left" {
     try std.testing.expectEqual(RunResult.handled_failure, result);
     try std.testing.expectEqual(@as(usize, 1), capture.login_pick_calls);
     try std.testing.expectEqualStrings("", capture.stdout.written());
-    try std.testing.expectEqualStrings("fx login: no provider selected\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket login: no provider selected\n", capture.stderr.written());
 }
 
 fn putGeminiTestHome(environ: *std.process.Environ.Map, home: []const u8) !void {
     try environ.put("HOME", home);
     try environ.put("PATH", "");
-    try environ.put("FX_DISABLE_KEYCHAIN", "1");
+    try environ.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(environ);
 }
 
@@ -7864,7 +7864,7 @@ test "login google --api-key refuses without a terminal and saves nothing" {
     );
 
     try std.testing.expectEqual(RunResult.handled_failure, result);
-    try std.testing.expectEqualStrings("fx login google: an interactive terminal is required to paste an API key\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket login google: an interactive terminal is required to paste an API key\n", capture.stderr.written());
     try std.testing.expectEqualStrings("", capture.stdout.written());
     try std.testing.expectEqual(@as(usize, 0), capture.gemini_interactive_calls);
     try std.testing.expectEqual(@as(usize, 0), capture.setup_read_calls);
@@ -7924,7 +7924,7 @@ test "login google without --api-key exits 1 when the build has no Google client
 
     try std.testing.expectEqual(RunResult.handled_failure, result);
     try std.testing.expectEqualStrings(
-        "fx login google: this build has no Google client secret, so it cannot sign in with Google. Use fx login google --api-key.\n",
+        "junket login google: this build has no Google client secret, so it cannot sign in with Google. Use junket login google --api-key.\n",
         capture.stderr.written(),
     );
     try std.testing.expectEqualStrings("", capture.stdout.written());
@@ -7941,7 +7941,7 @@ test "logout --disconnect rejects non-google providers with usage failure" {
         capture.deps(),
     );
     try std.testing.expectEqual(usage_failure, result);
-    try std.testing.expectEqualStrings("fx logout: --disconnect works only with google\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket logout: --disconnect works only with google\n", capture.stderr.written());
 }
 
 test "logout google deletes the saved Gemini key and reports when none is left" {
@@ -7990,7 +7990,7 @@ test "provider google without a credential names the plan sign-in first, then th
 
     try std.testing.expectEqual(RunResult.handled_failure, result);
     try std.testing.expectEqualStrings(
-        "fx provider: configure a Google credential first: run fx login google to use your Google AI Ultra plan, or, for a Gemini API key, run fx login google --api-key or set GEMINI_API_KEY\n",
+        "junket provider: configure a Google credential first: run junket login google to use your Google AI Ultra plan, or, for a Gemini API key, run junket login google --api-key or set GEMINI_API_KEY\n",
         capture.stderr.written(),
     );
     try std.testing.expectEqualStrings("", capture.stdout.written());
@@ -8106,7 +8106,7 @@ test "runIfRequested rejects removed record flag as unknown input" {
         capture.deps(),
     );
     try std.testing.expectEqual(usage_failure, result);
-    try std.testing.expect(std.mem.startsWith(u8, capture.stderr.written(), "fx: unknown flag --record\nusage: fx "));
+    try std.testing.expect(std.mem.startsWith(u8, capture.stderr.written(), "junket: unknown flag --record\nusage: junket "));
 }
 
 test "global ultrafast launch modifier is ACP-only" {
@@ -8200,7 +8200,7 @@ test "CLI surface uses the supplied command catalog for parsing usage and help" 
         usage_capture.deps(),
     );
     try std.testing.expectEqual(usage_failure, result);
-    try std.testing.expectEqualStrings("usage: fx start\n", usage_capture.stderr.written());
+    try std.testing.expectEqualStrings("usage: junket start\n", usage_capture.stderr.written());
 }
 
 test "workflow config does not carry placeholder gateway tools" {
@@ -8227,7 +8227,7 @@ test "runIfRequested invalid local flags write usage" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("status"), @constCast("--wat") }, testConfig(), capture.deps());
     try std.testing.expectEqual(usage_failure, result);
     try std.testing.expectEqualStrings("", capture.stdout.written());
-    try std.testing.expectEqualStrings("fx status: unknown flag --wat\nusage: fx status [--json]\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket status: unknown flag --wat\nusage: junket status [--json]\n", capture.stderr.written());
 }
 
 test "runIfRequested names the bad flag after a session id that starts with a dash" {
@@ -8241,7 +8241,7 @@ test "runIfRequested names the bad flag after a session id that starts with a da
         capture.deps(),
     );
     try std.testing.expectEqual(usage_failure, result);
-    try std.testing.expect(std.mem.startsWith(u8, capture.stderr.written(), "fx session: unknown flag --jsno (did you mean --json?)\n"));
+    try std.testing.expect(std.mem.startsWith(u8, capture.stderr.written(), "junket session: unknown flag --jsno (did you mean --json?)\n"));
 }
 
 test "runIfRequested invalid json local flags write json error" {
@@ -8350,11 +8350,11 @@ test "runIfRequested top-level resume aliases return the existing target" {
 
 test "runIfRequested removed resume spellings exit with the replacement" {
     const cases = [_]struct { args: []const [:0]const u8, stderr: []const u8 }{
-        .{ .args = &.{"--resume-session.123"}, .stderr = "fx: --resume-<id> was removed; use fx --resume <id>\n" },
-        .{ .args = &.{"--resume-"}, .stderr = "fx: --resume-<id> was removed; use fx --resume <id>\n" },
-        .{ .args = &.{ "--resume-last", "unexpected" }, .stderr = "fx: --resume-last was removed; use fx --resume last\n" },
-        .{ .args = &.{ "resume", "--resume", "--last" }, .stderr = "fx: fx resume was removed; use fx --resume [last|<id>] or fx session resume [last|<id>]\n" },
-        .{ .args = &.{ "resume", "--resume" }, .stderr = "fx: fx resume was removed; use fx --resume [last|<id>] or fx session resume [last|<id>]\n" },
+        .{ .args = &.{"--resume-session.123"}, .stderr = "junket: --resume-<id> was removed; use junket --resume <id>\n" },
+        .{ .args = &.{"--resume-"}, .stderr = "junket: --resume-<id> was removed; use junket --resume <id>\n" },
+        .{ .args = &.{ "--resume-last", "unexpected" }, .stderr = "junket: --resume-last was removed; use junket --resume last\n" },
+        .{ .args = &.{ "resume", "--resume", "--last" }, .stderr = "junket: junket resume was removed; use junket --resume [last|<id>] or junket session resume [last|<id>]\n" },
+        .{ .args = &.{ "resume", "--resume" }, .stderr = "junket: junket resume was removed; use junket --resume [last|<id>] or junket session resume [last|<id>]\n" },
     };
     for (cases) |case| {
         var capture = CaptureOutput.init(std.testing.allocator);
@@ -8384,7 +8384,7 @@ test "runIfRequested rejects malformed resume aliases with canonical usage" {
         );
         try std.testing.expectEqual(usage_failure, result);
         try std.testing.expectEqualStrings(
-            "usage: fx session resume [last|<id>|<folder>] | -r, --resume [last|<id>|<folder>] | --continue | -c\n",
+            "usage: junket session resume [last|<id>|<folder>] | -r, --resume [last|<id>|<folder>] | --continue | -c\n",
             capture.stderr.written(),
         );
     }
@@ -8415,7 +8415,7 @@ test "runIfRequested invalid resume writes usage" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("--resume"), @constCast("a"), @constCast("b"), @constCast("c") }, testConfig(), capture.deps());
     try std.testing.expectEqual(usage_failure, result);
     try std.testing.expectEqualStrings(
-        "usage: fx session resume [last|<id>|<folder>] | -r, --resume [last|<id>|<folder>] | --continue | -c\n",
+        "usage: junket session resume [last|<id>|<folder>] | -r, --resume [last|<id>|<folder>] | --continue | -c\n",
         capture.stderr.written(),
     );
 }
@@ -8504,7 +8504,7 @@ test "runIfRequested takes a first prompt after a resume target" {
     defer empty_capture.deinit();
     const empty = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("-c"), @constCast(" ") }, testConfig(), empty_capture.deps());
     try std.testing.expectEqual(usage_failure, empty);
-    try std.testing.expectEqualStrings("fx: the prompt is empty\n", empty_capture.stderr.written());
+    try std.testing.expectEqualStrings("junket: the prompt is empty\n", empty_capture.stderr.written());
 }
 
 test "runIfRequested explains a first argument that is neither a command nor a prompt" {
@@ -8514,28 +8514,28 @@ test "runIfRequested explains a first argument that is neither a command nor a p
     }{
         .{
             .args = &.{ @constCast("fix"), @constCast("the"), @constCast("login"), @constCast("bug") },
-            .stderr = "fx: put the prompt in quotes: fx \"fix the login bug\"\n",
+            .stderr = "junket: put the prompt in quotes: junket \"fix the login bug\"\n",
         },
         .{
             .args = &.{ @constCast("--fast"), @constCast("fix"), @constCast("it") },
-            .stderr = "fx: put the prompt in quotes: fx \"fix it\"\n",
+            .stderr = "junket: put the prompt in quotes: junket \"fix it\"\n",
         },
-        .{ .args = &.{@constCast("stauts")}, .stderr = "fx: unknown command stauts (did you mean status?)\n" },
-        .{ .args = &.{ @constCast("sesions"), @constCast("--json") }, .stderr = "fx: unknown command sesions (did you mean sessions?)\n" },
-        .{ .args = &.{@constCast("version")}, .stderr = "fx: unknown command version (did you mean --version?)\n" },
+        .{ .args = &.{@constCast("stauts")}, .stderr = "junket: unknown command stauts (did you mean status?)\n" },
+        .{ .args = &.{ @constCast("sesions"), @constCast("--json") }, .stderr = "junket: unknown command sesions (did you mean sessions?)\n" },
+        .{ .args = &.{@constCast("version")}, .stderr = "junket: unknown command version (did you mean --version?)\n" },
         .{
             .args = &.{ @constCast("-p"), @constCast("fix the bug") },
-            .stderr = "fx: -p isn't an fx flag; to run one request and exit, use fx ask \"fix the bug\"\n",
+            .stderr = "junket: -p isn't an junket flag; to run one request and exit, use junket ask \"fix the bug\"\n",
         },
         .{
             .args = &.{@constCast("--print")},
-            .stderr = "fx: --print isn't an fx flag; to run one request and exit, use fx ask \"<prompt>\"\n",
+            .stderr = "junket: --print isn't an junket flag; to run one request and exit, use junket ask \"<prompt>\"\n",
         },
         .{
             .args = &.{@constCast("--print=fix it")},
-            .stderr = "fx: --print isn't an fx flag; to run one request and exit, use fx ask \"fix it\"\n",
+            .stderr = "junket: --print isn't an junket flag; to run one request and exit, use junket ask \"fix it\"\n",
         },
-        .{ .args = &.{@constCast(" ")}, .stderr = "fx: the prompt is empty\n" },
+        .{ .args = &.{@constCast(" ")}, .stderr = "junket: the prompt is empty\n" },
     };
     for (cases) |case| {
         var capture = CaptureOutput.init(std.testing.allocator);
@@ -8562,9 +8562,9 @@ test "with experimental.mods off, mod and mods are unknown words to parsing, hel
     var cfg = testConfig();
     cfg.command_catalog = dark;
     for ([_]struct { args: []const [:0]const u8, stderr: []const u8 }{
-        .{ .args = &.{ @constCast("mod"), @constCast("list") }, .stderr = "fx: put the prompt in quotes: fx \"mod list\"\n" },
-        .{ .args = &.{ @constCast("zzz"), @constCast("list") }, .stderr = "fx: put the prompt in quotes: fx \"zzz list\"\n" },
-        .{ .args = &.{ @constCast("mods"), @constCast("add"), @constCast("./x") }, .stderr = "fx: put the prompt in quotes: fx \"mods add ./x\"\n" },
+        .{ .args = &.{ @constCast("mod"), @constCast("list") }, .stderr = "junket: put the prompt in quotes: junket \"mod list\"\n" },
+        .{ .args = &.{ @constCast("zzz"), @constCast("list") }, .stderr = "junket: put the prompt in quotes: junket \"zzz list\"\n" },
+        .{ .args = &.{ @constCast("mods"), @constCast("add"), @constCast("./x") }, .stderr = "junket: put the prompt in quotes: junket \"mods add ./x\"\n" },
     }) |case| {
         var capture = CaptureOutput.init(alloc);
         defer capture.deinit();
@@ -8591,9 +8591,9 @@ test "runIfRequested suggests the nearest flag for an unknown one, before or aft
         args: []const [:0]const u8,
         first_line: []const u8,
     }{
-        .{ .args = &.{ @constCast("--modle"), @constCast("x") }, .first_line = "fx: unknown flag --modle (did you mean --model?)\n" },
-        .{ .args = &.{@constCast("--verison")}, .first_line = "fx: unknown flag --verison (did you mean --version?)\n" },
-        .{ .args = &.{ @constCast("fix it"), @constCast("--modle=x") }, .first_line = "fx: unknown flag --modle (did you mean --model?)\n" },
+        .{ .args = &.{ @constCast("--modle"), @constCast("x") }, .first_line = "junket: unknown flag --modle (did you mean --model?)\n" },
+        .{ .args = &.{@constCast("--verison")}, .first_line = "junket: unknown flag --verison (did you mean --version?)\n" },
+        .{ .args = &.{ @constCast("fix it"), @constCast("--modle=x") }, .first_line = "junket: unknown flag --modle (did you mean --model?)\n" },
     };
     for (cases) |case| {
         var capture = CaptureOutput.init(std.testing.allocator);
@@ -8618,7 +8618,7 @@ test "runIfRequested model fetch failure is handled" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{@constCast("models")}, cfg, deps);
     try std.testing.expectEqual(RunResult.handled_failure, result);
     try std.testing.expectEqualStrings(
-        "fx models: could not list models: Unavailable\n",
+        "junket models: could not list models: Unavailable\n",
         capture.stderr.written(),
     );
 }
@@ -8660,7 +8660,7 @@ test "runIfRequested model provider cancellation is handled" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{@constCast("models")}, cfg, deps);
     try std.testing.expectEqual(RunResult.handled_failure, result);
     try std.testing.expectEqualStrings(
-        "fx models: could not list models: the request was cancelled\n",
+        "junket models: could not list models: the request was cancelled\n",
         capture.stderr.written(),
     );
 }
@@ -8851,7 +8851,7 @@ test "runIfRequested local json success appends exactly one newline" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("status"), @constCast("--json") }, testConfig(), deps);
     try std.testing.expectEqual(RunResult.handled_success, result);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
         capture.stdout.written(),
     );
     try std.testing.expect(!std.mem.endsWith(u8, capture.stdout.written(), "\n\n"));
@@ -8937,7 +8937,7 @@ test "status and doctor inspect MCP configuration once per command" {
     try std.testing.expect(std.mem.find(
         u8,
         doctor_capture.stdout.written(),
-        "\"detail\":\"failed to load ~/.fx/mcp.json: McpConfigInvalidJson\"",
+        "\"detail\":\"failed to load ~/.junket/mcp.json: McpConfigInvalidJson\"",
     ) != null);
 }
 
@@ -8962,7 +8962,7 @@ test "writeRenderedJsonLine falls back to heap and appends exactly one newline" 
     );
 
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
         capture.stdout.written(),
     );
 }
@@ -9452,28 +9452,28 @@ test "formatLoginProviderSwitchNotice formats cross-provider switches and return
     const google_notice = (try formatLoginProviderSwitchNotice(alloc, .gateway, .google, "gemini-4-hydrogen")).?;
     defer alloc.free(google_notice);
     try std.testing.expectEqualStrings(
-        "New chats now use Google with gemini-4-hydrogen. To go back, run fx provider gateway.",
+        "New chats now use Google with gemini-4-hydrogen. To go back, run junket provider gateway.",
         google_notice,
     );
 
     const codex_notice = (try formatLoginProviderSwitchNotice(alloc, .gateway, .codex, "gpt-5.6-sol")).?;
     defer alloc.free(codex_notice);
     try std.testing.expectEqualStrings(
-        "New chats now use Codex with gpt-5.6-sol. To go back, run fx provider gateway.",
+        "New chats now use Codex with gpt-5.6-sol. To go back, run junket provider gateway.",
         codex_notice,
     );
 
     const grok_notice = (try formatLoginProviderSwitchNotice(alloc, .codex, .grok, "grok-4.20")).?;
     defer alloc.free(grok_notice);
     try std.testing.expectEqualStrings(
-        "New chats now use Grok with grok-4.20. To go back, run fx provider codex.",
+        "New chats now use Grok with grok-4.20. To go back, run junket provider codex.",
         grok_notice,
     );
 
     const gateway_notice = (try formatLoginProviderSwitchNotice(alloc, .google, .gateway, "spacexai/grok-4.7")).?;
     defer alloc.free(gateway_notice);
     try std.testing.expectEqualStrings(
-        "New chats now use Vercel AI Gateway with spacexai/grok-4.7. To go back, run fx provider google.",
+        "New chats now use Vercel AI Gateway with spacexai/grok-4.7. To go back, run junket provider google.",
         gateway_notice,
     );
 
@@ -9492,14 +9492,14 @@ test "formatLoginProviderSwitchNotice draws escapes in the model and provider na
     const to_named = (try formatLoginProviderSwitchNotice(alloc, .gateway, named, "acme/\x1b[31mred")).?;
     defer alloc.free(to_named);
     try std.testing.expectEqualStrings(
-        "New chats now use lab\\x1b]0;t\\x07 with acme/\\x1b[31mred. To go back, run fx provider gateway.",
+        "New chats now use lab\\x1b]0;t\\x07 with acme/\\x1b[31mred. To go back, run junket provider gateway.",
         to_named,
     );
     // Back from it: the name it leaves.
     const from_named = (try formatLoginProviderSwitchNotice(alloc, named, .gateway, "acme/plain")).?;
     defer alloc.free(from_named);
     try std.testing.expectEqualStrings(
-        "New chats now use Vercel AI Gateway with acme/plain. To go back, run fx provider lab\\x1b]0;t\\x07.",
+        "New chats now use Vercel AI Gateway with acme/plain. To go back, run junket provider lab\\x1b]0;t\\x07.",
         from_named,
     );
 }
@@ -9516,9 +9516,9 @@ test "activateProviderSelection reports switch notice when switching back to gat
     try environ.put("AI_GATEWAY_API_KEY", "test-gw-key");
     defer io_mod.resetEnvironForTest();
 
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = "{\"provider\":\"google\"}\n",
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -9558,7 +9558,7 @@ test "activateProviderSelection reports switch notice when switching back to gat
         &notice1,
     ));
     try std.testing.expectEqualStrings(
-        "New chats now use Vercel AI Gateway with google/gemini-4-neon. To go back, run fx provider google.",
+        "New chats now use Vercel AI Gateway with google/gemini-4-neon. To go back, run junket provider google.",
         notice1.line.?,
     );
 
@@ -9636,7 +9636,7 @@ test "FXC-2126: runGeminiPasteSetup propagates TerminalHungUp from read_masked_k
     var d = cap.deps();
     d.read_masked_key = readMaskedKeyHangup;
 
-    try std.testing.expectError(error.TerminalHungUp, runGeminiPasteSetup(alloc, d, "fx login google"));
+    try std.testing.expectError(error.TerminalHungUp, runGeminiPasteSetup(alloc, d, "junket login google"));
 }
 
 fn writeOutputReaderGone(_: ?*anyopaque, _: []const u8) !void {

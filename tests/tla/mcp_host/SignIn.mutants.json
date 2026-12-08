@@ -67,7 +67,7 @@
     "property": "KeptSignInGoesOn"
   },
   {
-    "description": "The token exchange saves and reports the login before the check request, as fx did before the fix",
+    "description": "The token exchange saves and reports the login before the check request, as junket did before the fix",
     "old": "          /\\ IF ok /\\ CheckFirst\n",
     "new": "          /\\ IF FALSE\n",
     "invariant": "SignedInOnlyAfterCheck"

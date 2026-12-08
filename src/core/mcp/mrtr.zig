@@ -445,7 +445,7 @@ test "a request that is no form is kept as the kind the engine read, with its ke
     try std.testing.expectEqualStrings("roots/list", requests[1].payload.method());
 }
 
-test "a round the engine read is refused when a key or a form is not one fx can show" {
+test "a round the engine read is refused when a key or a form is not one junket can show" {
     const alloc = std.testing.allocator;
     const long_key = "\"" ++ text_utils.repeat("k", 257) ++ "\"";
     const ok_key = "\"" ++ text_utils.repeat("k", 256) ++ "\"";
@@ -463,7 +463,7 @@ test "a round the engine read is refused when a key or a form is not one fx can 
     try std.testing.expectError(error.InvalidInputRequired, readRequests(alloc, &.{not_object}, "", .modern_mcp, .{}));
 }
 
-test "a URL question keeps the reason fx will not take its URL for, in the text form of a round and in the engine's slices" {
+test "a URL question keeps the reason junket will not take its URL for, in the text form of a round and in the engine's slices" {
     const alloc = std.testing.allocator;
     const cases = [_]struct { url: []const u8, want: []const u8 }{
         .{ .url = "https://example.test/x", .want = "ok" },
@@ -499,7 +499,7 @@ test "a URL question keeps the reason fx will not take its URL for, in the text 
     }
 }
 
-test "a question whose mode fx cannot take stays one error, and every other refusal keeps its own" {
+test "a question whose mode junket cannot take stays one error, and every other refusal keeps its own" {
     const alloc = std.testing.allocator;
     const form = "\"message\":\"m\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"boolean\"}}}";
     const url = "\"message\":\"m\",\"url\":\"https://example.test/x\",\"elicitationId\":\"e\"";

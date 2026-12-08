@@ -169,7 +169,7 @@ fn passingArgs(a: std.mem.Allocator, root: []const u8) !StartArgs {
     return .{
         .env = .{
             .rex_bin_dir = try std.Io.Dir.path.join(a, &.{ root, "bin" }),
-            .rex_block = "fx.block",
+            .rex_block = "junket.block",
             .rex_server = "unix:///tmp/rex.sock",
             .xdg_config_home = null,
             .home = try std.Io.Dir.path.join(a, &.{ root, "home" }),

@@ -375,7 +375,7 @@ pub fn unescapeCarried(alloc: std.mem.Allocator, text: []const u8) std.mem.Alloc
     return try out.toOwnedSlice(alloc);
 }
 
-test "only fx opens a carried block: every opening or closing tag is escaped (D93, D94, D95)" {
+test "only junket opens a carried block: every opening or closing tag is escaped (D93, D94, D95)" {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
     try writeCarriedEscaped(

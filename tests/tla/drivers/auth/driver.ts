@@ -1,7 +1,7 @@
-// Runs the built fx binary along tests/tla/auth/SubscriptionRefresh.tla and has
+// Runs the built junket binary along tests/tla/auth/SubscriptionRefresh.tla and has
 // TLC check every run it observes (SubscriptionRefreshTrace.tla).
 //
-// Each subscription run is one `fx status --json` or `fx ask --json --no-save`
+// Each subscription run is one `junket status --json` or `junket ask --json --no-save`
 // on a fresh profile whose saved Grok or Codex login has a chosen expiry,
 // against a local fake issuer and provider. The status runs cover the
 // expiries at the edges of i64 and of the one-minute margin. The ask runs
@@ -11,11 +11,11 @@
 // that works or fails because the auth file was made read-only. Two more ask
 // runs start from the smallest i64.
 //
-// Each MCP run is one `fx mcp show fixture --json` on a fresh profile whose
+// Each MCP run is one `junket mcp show fixture --json` on a fresh profile whose
 // saved MCP login has a chosen expires_at_ms and skew_ms, both at the edges of
 // i64 among them, against a local MCP server that takes the saved token and
 // the one a refresh brings, and a token endpoint that answers one refresh.
-// fx asks the saved expiry and skew before its first request: a login that is
+// junket asks the saved expiry and skew before its first request: a login that is
 // due is refreshed and saved first (due), and one that is not goes out as
 // saved (sent).
 //
@@ -24,12 +24,12 @@
 // save failed, the MCP request due or sent, an integer overflow abort, or any
 // other crash) and what is left of the saved login. TLC replays the runs
 // through the model's own actions. --self-check also replays them through the
-// model of fx before the PR (ClearAtTake and Saturating FALSE, SendAdd
+// model of junket before the PR (ClearAtTake and Saturating FALSE, SendAdd
 // "plain") and the model of this PR's head before the MCP fix (SendAdd
 // "plain"), which must each reject them.
 //
-// fx runs only through `env -i` with every variable written out: a temporary
-// HOME and FX_HOME, FX_DISABLE_KEYCHAIN=1, FX_SOUND=0, the fake endpoints, and
+// junket runs only through `env -i` with every variable written out: a temporary
+// HOME and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0, the fake endpoints, and
 // a fake gateway key and URL. The fake gateway counts every request it gets; a
 // run that reaches it, or that asks the fakes for anything the scenario does
 // not expect, fails the driver.
@@ -90,7 +90,7 @@ const EXPIRIES: Expiry[] = [
 const byName = (name: string) => EXPIRIES.find((e) => e.name === name)!;
 
 // The skew_ms an MCP login saves, as the credential holds it, and its place on
-// the same range. fx adds it to the clock (about 1.8e12 ms), so the model's Now
+// the same range. junket adds it to the clock (about 1.8e12 ms), so the model's Now
 // of 60 stands for that and each skew keeps its place against the sum's
 // overflow: the values from 2^63 - 1 - now upward overflow, the rest do not.
 type Skew = { name: string; json: string; model: number };
@@ -198,7 +198,7 @@ function startFakes(c: SubscriptionCase, authPath: string, helpers: any) {
       }
       if (path === "/token") {
         tokenRequests += 1;
-        if (c.cmd !== "ask") unexpected.push("token request from fx status");
+        if (c.cmd !== "ask") unexpected.push("token request from junket status");
         if (reply.save === "fail") chmodSync(authPath, 0o400);
         return new Response(tokenReply(c), { headers: { "content-type": "application/json" } });
       }
@@ -231,25 +231,25 @@ function startFakes(c: SubscriptionCase, authPath: string, helpers: any) {
   const gatewayBase = `http://127.0.0.1:${gateway.port}`;
   const env: Record<string, string> = c.provider === "codex"
     ? {
-      FX_PROVIDER: "codex",
-      FX_MODEL: "gpt-5.4-mini",
-      FX_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
-      FX_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
-      FX_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_CODEX_CLIENT_VERSION: "0.153.0",
+      JUNKET_PROVIDER: "codex",
+      JUNKET_MODEL: "gpt-5.4-mini",
+      JUNKET_TEST_CHATGPT_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_CODEX_CLIENT_VERSION: "0.153.0",
     }
     : {
-      FX_PROVIDER: "grok",
-      FX_MODEL: "grok-4.20",
-      FX_TEST_GROK_TOKEN_URL: `${base}/token`,
-      FX_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
-      FX_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
-      FX_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
-      FX_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
-      FX_TEST_GROK_CLIENT_VERSION: "1.0.6",
+      JUNKET_PROVIDER: "grok",
+      JUNKET_MODEL: "grok-4.20",
+      JUNKET_TEST_GROK_TOKEN_URL: `${base}/token`,
+      JUNKET_TEST_GROK_USERINFO_URL: `${base}/userinfo`,
+      JUNKET_TEST_XAI_GROK_MODELS_URL: `${base}/models`,
+      JUNKET_TEST_XAI_GROK_MODALITIES_URL: `${base}/modalities`,
+      JUNKET_TEST_XAI_GROK_RESPONSES_URL: `${base}/responses`,
+      JUNKET_TEST_GROK_CLIENT_VERSION: "1.0.6",
     };
   return {
-    env: { ...env, FX_GATEWAY_BASE_URL: gatewayBase, FX_GATEWAY_CHAT_URL: `${gatewayBase}/v1/chat/completions` },
+    env: { ...env, JUNKET_GATEWAY_BASE_URL: gatewayBase, JUNKET_GATEWAY_CHAT_URL: `${gatewayBase}/v1/chat/completions` },
     requests,
     unexpected,
     gatewayRequests,
@@ -262,7 +262,7 @@ function startFakes(c: SubscriptionCase, authPath: string, helpers: any) {
 }
 
 function seedLogin(home: string, c: SubscriptionCase): string {
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const authPath = join(fxDir, c.provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json");
@@ -305,7 +305,7 @@ function classify(c: SubscriptionCase, exit: number | null, signal: string | nul
   if (exit === 0 && typeof json?.output === "string" && json.output.includes(ANSWER)) return "answered";
   if (exit === 1) {
     switch (json?.error) {
-      // The failed refresh deleted the login, so fx asks to sign in again.
+      // The failed refresh deleted the login, so junket asks to sign in again.
       case "MissingCredentials":
         return "signed_out";
       case "CredentialAuthorityChanged":
@@ -339,11 +339,11 @@ async function runSubscriptionCaseIn(root: string, c: SubscriptionCase, helpers:
     HOME: home,
     PATH: "/usr/bin:/bin",
     TMPDIR: tmp,
-    FX_HOME: join(home, ".fx"),
-    FX_DISABLE_KEYCHAIN: "1",
-    FX_SOUND: "0",
-    FX_E2E_DISABLE_DOTENV: "1",
-    FX_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_HOME: join(home, ".junket"),
+    JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_SOUND: "0",
+    JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
     NO_COLOR: "1",
     AI_GATEWAY_API_KEY: "fake-auth-driver-key",
     ...fakes.env,
@@ -456,7 +456,7 @@ async function startMcpFakes() {
   };
 }
 
-/** The login store as fx saved it: the refresh token it holds tells whether a refresh ran. */
+/** The login store as junket saved it: the refresh token it holds tells whether a refresh ran. */
 function mcpFileState(storePath: string): FileState {
   if (!existsSync(storePath)) return "deleted";
   try {
@@ -502,7 +502,7 @@ async function runMcpCaseIn(root: string, c: McpCase): Promise<Observation> {
   const tmp = join(root, "tmp");
   mkdirSync(home, { recursive: true });
   mkdirSync(tmp, { recursive: true });
-  const fxDir = join(home, ".fx");
+  const fxDir = join(home, ".junket");
   mkdirSync(join(fxDir, "mcp-credentials"), { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const fakes = await startMcpFakes();
@@ -522,15 +522,15 @@ async function runMcpCaseIn(root: string, c: McpCase): Promise<Observation> {
       HOME: home,
       PATH: "/usr/bin:/bin",
       TMPDIR: tmp,
-      FX_HOME: fxDir,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_SOUND: "0",
-      FX_E2E_DISABLE_DOTENV: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_HOME: fxDir,
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_SOUND: "0",
+      JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       NO_COLOR: "1",
       AI_GATEWAY_API_KEY: "fake-auth-driver-key",
-      FX_GATEWAY_BASE_URL: fakes.gatewayBase,
-      FX_GATEWAY_CHAT_URL: `${fakes.gatewayBase}/v1/chat/completions`,
+      JUNKET_GATEWAY_BASE_URL: fakes.gatewayBase,
+      JUNKET_GATEWAY_CHAT_URL: `${fakes.gatewayBase}/v1/chat/completions`,
     };
     const argv = ["/usr/bin/env", "-i", ...Object.entries(vars).map(([k, v]) => `${k}=${v}`), binary, "mcp", "show", "fixture", "--json"];
     const started = performance.now();
@@ -586,7 +586,7 @@ function observedModule(observations: Observation[]): string {
   ].join("\n");
 }
 
-// The model the runs are replayed through: the design, or fx as it was.
+// The model the runs are replayed through: the design, or junket as it was.
 type Model = "design" | "before-pr" | "before-mcp-fix";
 const MODELS: Record<Model, { fixed: "TRUE" | "FALSE"; sendAdd: string }> = {
   design: { fixed: "TRUE", sendAdd: "saturate" },
@@ -640,7 +640,7 @@ async function firstMismatch(observations: Observation[], model: Model, parent: 
 
 async function main(): Promise<number> {
   if (!existsSync(binary)) {
-    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set FX_TLA_BIN`);
+    console.log(`TOOL_ERROR: missing ${binary}; run zig build first or set JUNKET_TLA_BIN`);
     return 2;
   }
   const helpers = await targetHelpers();
@@ -683,7 +683,7 @@ async function main(): Promise<number> {
     return 1;
   }
   if (options.selfCheck) {
-    for (const [model, name] of [["before-pr", "fx before the PR"], ["before-mcp-fix", "the PR's head before the MCP fix"]] as const) {
+    for (const [model, name] of [["before-pr", "junket before the PR"], ["before-mcp-fix", "the PR's head before the MCP fix"]] as const) {
       const old = await runTrace(observations, model, out);
       console.log(`self-check, the model of ${name}: ${old.verdict} (must be REJECTED)`);
       if (old.verdict !== "REJECTED") return old.verdict === "TOOL_ERROR" ? 2 : 1;

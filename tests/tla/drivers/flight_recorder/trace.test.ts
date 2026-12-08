@@ -105,7 +105,7 @@ const SEG_CAP = 2;
 const MAX_U64 = 0xffff_ffff_ffff_ffffn;
 
 const labBinary =
-  process.env.FX_FLIGHT_RECORDER_LAB ?? join(worktree, "zig-out", "bin", "flight-recorder-lab");
+  process.env.JUNKET_FLIGHT_RECORDER_LAB ?? join(worktree, "zig-out", "bin", "flight-recorder-lab");
 
 function ensureLabBinary() {
   if (!existsSync(labBinary)) {

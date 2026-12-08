@@ -1,17 +1,17 @@
-// Runs the built fx binary along tests/tla/session_title/SessionTitle.tla and
+// Runs the built junket binary along tests/tla/session_title/SessionTitle.tla and
 // has TLC check every run it observes (SessionTitleTrace.tla).
 //
-// Each run is one schedule of the model's environment: another fx process
+// Each run is one schedule of the model's environment: another junket process
 // refreshing the shared login (the old token kept or revoked by the gateway)
 // or signing it in to another team, the gateway revoking the stored token,
 // and a second prompt interrupting the first turn. The driver plays the
 // environment with a fake gateway, a fake issuer, and edits to
-// ~/.fx/auth.json, then runs one surface of fx:
+// ~/.junket/auth.json, then runs one surface of junket:
 //
-//   ask      fx ask, whose title request runs beside the turn
+//   ask      junket ask, whose title request runs beside the turn
 //   tui      the interactive terminal in tmux; the environment can act after launch
 //   catalog  the interactive terminal's model list, reloaded by /model
-//   acp      fx acp, a session/new followed by one session/prompt
+//   acp      junket acp, a session/new followed by one session/prompt
 //
 // It records, in the order they happen, every title and model list request
 // with the token it carried (as a version: 1 is the launch token, and each
@@ -24,14 +24,14 @@
 //
 // Modes:
 //   (default)       every enumerated schedule; the design model must accept every run
-//   --self-check    also replays each run through the model of fx before the change
+//   --self-check    also replays each run through the model of junket before the change
 //                   (Bug = "today"), which must reject at least one
 //   --base          for a build without the change: the today model must accept
 //                   every run and the design model must reject at least one
 //   --fuzz N        N seeded random schedules with random delays at the gateway's
 //                   title channel; rejected schedules are saved under the output folder
 //   --replay FILE   runs the schedules saved in FILE (a JSON array)
-//   --stress N      N fx ask processes in one profile while the login rotates every
+//   --stress N      N junket ask processes in one profile while the login rotates every
 //                   50 ms; checks every rule on the observations and prints wall
 //                   time and peak memory
 //   --only a,b      limits the enumeration to these surfaces
@@ -59,7 +59,7 @@ type Schedule = {
   /// Environment steps after launch and before the prompt (for ask: before launch,
   /// where only revoke differs from a fresh login).
   before: EnvEvent[];
-  /// Another fx refreshes the login, or signs it in to another team, when the
+  /// Another junket refreshes the login, or signs it in to another team, when the
   /// first title request arrives (catalog: the first model list request).
   onFirstTitle: "none" | "rotate_keep" | "rotate_revoke" | "team_switch";
   /// Plays onFirstTitle on every title request, not only the first.
@@ -204,7 +204,7 @@ function randomSchedules(count: number, seed: number): Schedule[] {
     for (let j = 0; j < length; j++) {
       before.push(refreshable ? pick(["rotate_keep", "rotate_revoke", "revoke", "team_switch"] as const) : "revoke");
     }
-    // Another fx signs in to another team at most once.
+    // Another junket signs in to another team at most once.
     const firstSwitch = before.indexOf("team_switch");
     const once = before.filter((event, index) => event !== "team_switch" || index === firstSwitch);
     out.push(schedule({
@@ -329,7 +329,7 @@ async function waitUntil(condition: () => boolean, timeoutMs: number): Promise<b
 }
 
 function sessionTitles(saved: any, home: string): string[] {
-  const root = join(home, ".fx", "sessions");
+  const root = join(home, ".junket", "sessions");
   if (!existsSync(root)) return [];
   return saved.rootSessionIds(home).flatMap((id: string) => {
     const lines = saved.logLines(home, id) as any[];
@@ -366,20 +366,20 @@ function catalogOutcome(world: World): string {
   return world.catalogFellBack ? "failed" : "pending";
 }
 
-/// Title requests fx started, from its trace: a second request for the same
+/// Title requests junket started, from its trace: a second request for the same
 /// prompt counts too.
 function starts(trace: string): number {
   return trace.split("\n").filter((line) => line.includes("event=title_generation_started")).length;
 }
 
-/// One run of fx under `schedule`, with every event it produced.
+/// One run of junket under `schedule`, with every event it produced.
 async function runSchedule(helpers: any, fakes: any, saved: any, s: Schedule, scratch: string): Promise<Event[]> {
   const root = realpathSync(mkdtempSync(join(scratch, `${s.surface}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ status_line: { session: true } }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ status_line: { session: true } }));
   const tracePath = join(root, "trace.log");
   let world!: World;
   const issuer = fakes.startFakeIssuer({ refresh: () => world.refresh() });
@@ -418,19 +418,19 @@ async function runSchedule(helpers: any, fakes: any, saved: any, s: Schedule, sc
   });
   const env = testEnvironment({
     HOME: home,
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_MAX_AGENT_STEPS: "2",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    ...(s.surface === "catalog" ? {} : { FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` }),
-    FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-    FX_OAUTH_CLIENT_ID: "test-client",
-    FX_NO_OPEN_BROWSER: "1",
-    FX_TRACE_LOG: tracePath,
-    FX_TRACE_SCOPES: "session,auth,catalog",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_MAX_AGENT_STEPS: "2",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    ...(s.surface === "catalog" ? {} : { JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` }),
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+    JUNKET_OAUTH_CLIENT_ID: "test-client",
+    JUNKET_NO_OPEN_BROWSER: "1",
+    JUNKET_TRACE_LOG: tracePath,
+    JUNKET_TRACE_SCOPES: "session,auth,catalog",
     ...(s.refreshable ? {} : { AI_GATEWAY_API_KEY: world.stored }),
   });
   const end = (installed: boolean, keptFirstPrompt = true) => {
@@ -450,9 +450,9 @@ async function runSchedule(helpers: any, fakes: any, saved: any, s: Schedule, sc
       const exit = await Promise.race([proc.exited, Bun.sleep(45_000).then(() => null)]);
       if (exit === null) {
         proc.kill("SIGKILL");
-        throw new Error("fx ask did not exit");
+        throw new Error("junket ask did not exit");
       }
-      if (exit !== 0) throw new Error(`fx ask exited ${exit}: ${await new Response(proc.stderr).text()}`);
+      if (exit !== 0) throw new Error(`junket ask exited ${exit}: ${await new Response(proc.stderr).text()}`);
       const titles = sessionTitles(saved, home);
       end(titles.includes(GENERATED_TITLE), titles.includes(PROMPTS[0]!));
     } else if (s.surface === "acp") {
@@ -462,8 +462,8 @@ async function runSchedule(helpers: any, fakes: any, saved: any, s: Schedule, sc
       tui = await helpers.TmuxSession.create({ cmd: JSON.stringify(binary), cwd: workspace, isolated: true, remainOnExit: true, env });
       await tui.waitForStableComposer(20_000);
       if (s.surface === "catalog") {
-        // The model list fx loaded at launch is not part of the run.
-        if (!await waitUntil(() => world.modelRequests >= 1, 15_000)) throw new Error("fx loaded no model list at launch");
+        // The model list junket loaded at launch is not part of the run.
+        if (!await waitUntil(() => world.modelRequests >= 1, 15_000)) throw new Error("junket loaded no model list at launch");
         await Bun.sleep(200);
         world.armed = true;
         for (const event of s.before) world.apply(event);
@@ -530,17 +530,17 @@ async function runAcp(env: Record<string, string>, workspace: string, world: Wor
         continue;
       }
       const chunk = await reader.read();
-      if (chunk.done) throw new Error("fx acp closed its output");
+      if (chunk.done) throw new Error("junket acp closed its output");
       buffered += decoder.decode(chunk.value, { stream: true });
     }
-    throw new Error(`fx acp did not answer request ${id}`);
+    throw new Error(`junket acp did not answer request ${id}`);
   };
   try {
     send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
     await until(1);
     send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: workspace, mcpServers: [] } });
     const sessionId = (await until(2)).at(-1)?.result?.sessionId;
-    if (typeof sessionId !== "string") throw new Error("fx acp returned no session id");
+    if (typeof sessionId !== "string") throw new Error("junket acp returned no session id");
     for (const event of s.before) world.apply(event);
     world.events.push({ kind: "prompt", n: 1 });
     send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: PROMPTS[0] }] } });
@@ -610,7 +610,7 @@ async function runAll(schedules: Schedule[], out: string, wantToday: boolean): P
   const fakes = await targetModule("fx-login-fakes.ts");
   const saved = await targetModule("saved-sessions.ts");
   const scratch = mkdtempSync(join(out, "runs-"));
-  // TUI runs share tmux; keep them fewer at once than the fx ask runs.
+  // TUI runs share tmux; keep them fewer at once than the junket ask runs.
   return await pool(schedules, options.jobs, async (s, index) => {
     const started = performance.now();
     const dir = join(out, "tlc", `${String(index).padStart(3, "0")}-${s.id}`);
@@ -628,7 +628,7 @@ async function runAll(schedules: Schedule[], out: string, wantToday: boolean): P
   });
 }
 
-/// N fx ask processes in one profile while the login rotates every 50 ms.
+/// N junket ask processes in one profile while the login rotates every 50 ms.
 async function stress(count: number, out: string): Promise<number> {
   const helpers = await targetHelpers();
   const fakes = await targetModule("fx-login-fakes.ts");
@@ -636,9 +636,9 @@ async function stress(count: number, out: string): Promise<number> {
   const root = realpathSync(mkdtempSync(join(out, "stress-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   let version = 1;
   const accepted = new Set(["tok-v1"]);
   let refreshes = 0;
@@ -674,7 +674,7 @@ async function stress(count: number, out: string): Promise<number> {
       return ok ? helpers.fakeGatewayFinalText(`Stress Title ${key}`) : fakes.unauthorized();
     }),
   });
-  // Another fx keeps refreshing the login; the gateway keeps the newest two.
+  // Another junket keeps refreshing the login; the gateway keeps the newest two.
   let rotating = true;
   const rotator = (async () => {
     while (rotating) {
@@ -688,23 +688,23 @@ async function stress(count: number, out: string): Promise<number> {
   })();
   const env = testEnvironment({
     HOME: home,
-    FX_TEST_SKIP_ONBOARDING: "1",
-    FX_MODEL: MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_MAX_AGENT_STEPS: "2",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    FX_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-    FX_OAUTH_CLIENT_ID: "test-client",
+    JUNKET_TEST_SKIP_ONBOARDING: "1",
+    JUNKET_MODEL: MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_MAX_AGENT_STEPS: "2",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
+    JUNKET_OAUTH_CLIENT_ID: "test-client",
   });
   const timeTool = existsSync("/usr/bin/time") ? ["/usr/bin/time", process.platform === "darwin" ? "-l" : "-v"] : [];
   const started = performance.now();
   const results = await Promise.all(Array.from({ length: count }, async (_, i) => {
     const proc = Bun.spawn([...timeTool, binary, "ask", `stress prompt ${i}: ${PROMPTS[0]}`], {
       cwd: workspace,
-      env: { ...env, FX_TRACE_LOG: tracePaths[i]!, FX_TRACE_SCOPES: "session" },
+      env: { ...env, JUNKET_TRACE_LOG: tracePaths[i]!, JUNKET_TRACE_SCOPES: "session" },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -798,7 +798,7 @@ async function main(): Promise<number> {
   }
   if (designRejected.length > 0) return 1;
   if (options.selfCheck && todayRejected.length === 0) {
-    console.log("self-check failed: the model of fx before the change accepts every run");
+    console.log("self-check failed: the model of junket before the change accepts every run");
     return 1;
   }
   return 0;

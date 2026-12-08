@@ -91,7 +91,7 @@ BENCHMARK_USE_FLAGS = (
     f"-passes={PROFILE_PREPARATION_PASSES},default<O2>,mergefunc",
 )
 
-FX_CODEGEN_FLAGS = (
+JUNKET_CODEGEN_FLAGS = (
     "-machine-outliner-reruns=1",
     "-homogeneous-prolog-epilog",
 )
@@ -387,8 +387,8 @@ def _runtime_environment(paths: PipelinePaths) -> dict[str, str]:
     environment = hermetic_environment(paths.runtime_home)
     environment.update(
         {
-            "FX_TEST_SKIP_ONBOARDING": "1",
-            "FX_SOUND": "0",
+            "JUNKET_TEST_SKIP_ONBOARDING": "1",
+            "JUNKET_SOUND": "0",
             "HOME": str(paths.runtime_home),
         }
     )
@@ -543,7 +543,7 @@ def candidate_object_argv(
     # gates measure the code generation fx ships. A benchmark trained on its
     # own workload keeps the default code generation.
     production = production_flags or paths.selector == "fx"
-    codegen_flags = FX_CODEGEN_FLAGS if production else ()
+    codegen_flags = JUNKET_CODEGEN_FLAGS if production else ()
     return (
         str(toolchain.llc),
         "-filetype=obj",

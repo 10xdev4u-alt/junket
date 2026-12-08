@@ -79,7 +79,7 @@ fn writeJsonCommandFailureCode(alloc: Allocator, ctx: Context, kind: []const u8,
 
 /// The usage line for `fx hook`.
 fn writeUsage(ctx: Context) !void {
-    try writeStderr(ctx, "usage: fx ");
+    try writeStderr(ctx, "usage: junket ");
     try writeStderr(ctx, command_specs.topLevelUsage(builtin_commands.top_level_registry, .hook));
     try writeStderr(ctx, "\n");
 }
@@ -100,7 +100,7 @@ fn flagProblem(alloc: Allocator, args: []const [:0]const u8) !?[]u8 {
 fn writeFlagProblem(alloc: Allocator, ctx: Context, args: []const [:0]const u8) !void {
     const problem = try flagProblem(alloc, args) orelse return;
     defer alloc.free(problem);
-    try writeStderr(ctx, "fx hook: ");
+    try writeStderr(ctx, "junket hook: ");
     try writeStderr(ctx, problem);
     try writeStderr(ctx, "\n");
 }
@@ -385,7 +385,7 @@ fn hookListSnapshot(
     }
     const checked = try arena.alloc([]const u8, 2);
     checked[0] = try profile_paths.rootPath(arena, home, &.{"hooks.json"});
-    checked[1] = try std.Io.Dir.path.join(arena, &.{ workspace_root, ".fx/hooks.json" });
+    checked[1] = try std.Io.Dir.path.join(arena, &.{ workspace_root, ".junket/hooks.json" });
     return .{
         .enabled = enabled,
         .workspace = workspace_root,
@@ -468,17 +468,17 @@ fn runHookTest(
     const name = test_opts.event orelse {
         const events = try hookEventList(arena);
         const shown = try encodeSafe(arena, test_opts.event_word);
-        const message = try concatText(arena, &.{ "fx hook test: unknown event \"", shown, "\". The events are: ", events });
+        const message = try concatText(arena, &.{ "junket hook test: unknown event \"", shown, "\". The events are: ", events });
         _ = try writeHookFailure(alloc, ctx, json, "hook_test", "UnknownHookEvent", message);
         return exit_usage;
     };
     const fields = parseHookInput(arena, test_opts.input orelse "{}") catch |err| switch (err) {
         error.InvalidHookInput => {
-            _ = try writeHookFailure(alloc, ctx, json, "hook_test", "InvalidHookInput", "fx hook test: --input must be a JSON object");
+            _ = try writeHookFailure(alloc, ctx, json, "hook_test", "InvalidHookInput", "junket hook test: --input must be a JSON object");
             return exit_usage;
         },
         error.HookInputTooDeep => {
-            _ = try writeHookFailure(alloc, ctx, json, "hook_test", "HookInputTooDeep", "fx hook test: --input nests too deeply");
+            _ = try writeHookFailure(alloc, ctx, json, "hook_test", "HookInputTooDeep", "junket hook test: --input nests too deeply");
             return exit_usage;
         },
         else => return err,
@@ -824,9 +824,9 @@ fn runHookUntrust(alloc: Allocator, ctx: Context, arena: Allocator, json: bool, 
 fn writeTrustStepFailure(alloc: Allocator, ctx: Context, json: bool, kind: []const u8, err: folder_trust.ApplyError) !u8 {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.TrustRefused => writeHookFailure(alloc, ctx, json, kind, "TrustFileRefused", "The trust file was refused: fx could not read it"),
+        error.TrustRefused => writeHookFailure(alloc, ctx, json, kind, "TrustFileRefused", "The trust file was refused: junket could not read it"),
         error.TrustFileBusy => writeHookFailure(alloc, ctx, json, kind, "TrustFileBusy", "the trust file is busy; try again"),
-        error.HooksChanged => writeHookFailure(alloc, ctx, json, kind, "HooksChanged", "a hook file changed while fx read it; run the command again"),
+        error.HooksChanged => writeHookFailure(alloc, ctx, json, kind, "HooksChanged", "a hook file changed while junket read it; run the command again"),
         error.TrustFileNotSaved => writeHookFailure(alloc, ctx, json, kind, "TrustFileNotSaved", "could not save the trust file"),
     };
 }
@@ -851,7 +851,7 @@ fn runHookState(
     defer lock.release();
     var store = hooks_host.trust.load(alloc, trust_file) catch |err| {
         if (err == error.OutOfMemory) return err;
-        return writeHookFailure(alloc, ctx, json, "hook_state", "TrustFileRefused", "The trust file was refused: fx could not read it");
+        return writeHookFailure(alloc, ctx, json, "hook_state", "TrustFileRefused", "The trust file was refused: junket could not read it");
     };
     defer store.deinit(alloc);
     // A disabled record can outlive its hook file. Enable clears such a stranded record; disable needs a loaded hook.
@@ -868,7 +868,7 @@ fn runHookState(
     return writeRendered(alloc, ctx, snapshot, format);
 }
 
-test "fx hook log reads --limit and --json, and refuses a limit below one" {
+test "junket hook log reads --limit and --json, and refuses a limit below one" {
     const logged = try parseHookArgs(&.{ "log", "--limit", "5", "--json" });
     try std.testing.expect(logged.json);
     switch (logged.command) {
@@ -889,20 +889,20 @@ test "a failed trust save says why in plain words, and names the folder when no 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try std.testing.expectEqualStrings(
-        "could not save the trust file: no free temporary name in /Users/example/.fx",
-        try trustSaveMessage(arena, "/Users/example/.fx/hooks-trust.json", error.NoFreeTempName),
+        "could not save the trust file: no free temporary name in /Users/example/.junket",
+        try trustSaveMessage(arena, "/Users/example/.junket/hooks-trust.json", error.NoFreeTempName),
     );
     try std.testing.expectEqualStrings(
         "could not save the trust file: permission denied",
-        try trustSaveMessage(arena, "/Users/example/.fx/hooks-trust.json", error.AccessDenied),
+        try trustSaveMessage(arena, "/Users/example/.junket/hooks-trust.json", error.AccessDenied),
     );
     try std.testing.expectEqualStrings(
         "could not save the trust file: path already exists",
-        try trustSaveMessage(arena, "/Users/example/.fx/hooks-trust.json", error.PathAlreadyExists),
+        try trustSaveMessage(arena, "/Users/example/.junket/hooks-trust.json", error.PathAlreadyExists),
     );
 }
 
-test "fx hook test accepts only user events" {
+test "junket hook test accepts only user events" {
     try std.testing.expect(hookEventNamed("PreToolUse") != null);
     try std.testing.expect(hookEventNamed("TurnEnd") == null);
     switch ((try parseHookArgs(&.{ "test", "TurnEnd" })).command) {
@@ -915,7 +915,7 @@ test "fx hook test accepts only user events" {
     try std.testing.expect(std.mem.find(u8, names, "PreToolUse") != null);
 }
 
-test "fx hook log skips a line that is not a run" {
+test "junket hook log skips a line that is not a run" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -925,7 +925,7 @@ test "fx hook log skips a line that is not a run" {
     try std.testing.expect((try parseHookLogLine(arena, "{\"time_ms\":1}")) == null);
 }
 
-test "fx hook test parses its event, match, and input" {
+test "junket hook test parses its event, match, and input" {
     const tested = try parseHookArgs(&.{ "test", "PreToolUse", "--match", "shell", "--input", "{\"tool_name\":\"shell\"}", "--json" });
     try std.testing.expect(tested.json);
     switch (tested.command) {
@@ -950,7 +950,7 @@ test "fx hook test parses its event, match, and input" {
     try std.testing.expectError(error.InvalidHookFlag, parseHookArgs(&.{ "trust", "--input", "{}" }));
 }
 
-test "fx hook test reads --input as a JSON object of raw fields" {
+test "junket hook test reads --input as a JSON object of raw fields" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -964,7 +964,7 @@ test "fx hook test reads --input as a JSON object of raw fields" {
     try std.testing.expectError(error.InvalidHookInput, parseHookInput(arena, "not json"));
 }
 
-test "fx hook test refuses an --input nested past the stringify limit" {
+test "junket hook test refuses an --input nested past the stringify limit" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -985,7 +985,7 @@ fn nestedHookInputArrays(arena: Allocator, count: usize) ![]u8 {
     return text;
 }
 
-test "fx hook parses trust, untrust, enable, and disable" {
+test "junket hook parses trust, untrust, enable, and disable" {
     const trusted = try parseHookArgs(&.{ "trust", "--json" });
     try std.testing.expect(trusted.json);
     try std.testing.expect(trusted.command == .trust);
@@ -1021,7 +1021,7 @@ fn writeHookUsageError(ctx: Context, alloc: Allocator, args: []const [:0]const u
     } else {
         const message = try hookUsageMessage(alloc, args, err);
         defer alloc.free(message);
-        try writeStderr(ctx, "fx hook: ");
+        try writeStderr(ctx, "junket hook: ");
         try writeStderr(ctx, message);
         try writeStderr(ctx, "\n");
     }
@@ -1040,7 +1040,7 @@ pub fn needsSettings(args: []const [:0]const u8, agent_is_fx: bool) bool {
 pub fn run(ctx: Context, args: []const [:0]const u8) u8 {
     return runChecked(ctx, args) catch |err| {
         // The exit code below still says the command failed, so a message that cannot be written is dropped.
-        ctx.err.print("fx hook: {s}\n", .{@errorName(err)}) catch {};
+        ctx.err.print("junket hook: {s}\n", .{@errorName(err)}) catch {};
         return exit_failure;
     };
 }
@@ -1055,13 +1055,13 @@ fn runChecked(ctx: Context, args: []const [:0]const u8) !u8 {
     // or any file is read, so the answer does not depend on them.
     if (ctx.agent_is_fx) {
         if (agentRefusedWord(opts.command)) |word| {
-            const message = try alloc.print("fx hook {s} needs a person, so it does not run inside fx's own agent.", .{word});
+            const message = try alloc.print("junket hook {s} needs a person, so it does not run inside fx's own agent.", .{word});
             defer alloc.free(message);
             return writeHookFailure(alloc, ctx, opts.json, hookOutputKind(args), "TrustNeedsPerson", message);
         }
     }
     const home = ctx.home orelse {
-        try writeStderr(ctx, "fx hook: " ++ io_mod.no_home_dir_reason ++ "\n");
+        try writeStderr(ctx, "junket hook: " ++ io_mod.no_home_dir_reason ++ "\n");
         return exit_failure;
     };
     var arena_state = std.heap.ArenaAllocator.init(alloc);
@@ -1145,7 +1145,7 @@ test "a /hook test run the way the TUI job runs it leaves the SIGTERM handler al
         "\"}]}]}}",
     });
     defer alloc.free(text);
-    try tmp.dir.createDirPath(io, ".fx");
+    try tmp.dir.createDirPath(io, ".junket");
     const hooks_file = try profile_paths.rootPath(alloc, home, &.{"hooks.json"});
     defer alloc.free(hooks_file);
     try io_mod.writeFileAtomic(alloc, hooks_file, text);
@@ -1192,7 +1192,7 @@ test "fx's own agent is refused trust, untrust, enable, and disable before the h
     try std.testing.expectEqual(exit_failure, run(ctx, &.{ "untrust", "--json" }));
     try std.testing.expectEqual(exit_failure, run(ctx, &.{ "enable", "lint", "--json" }));
     try std.testing.expectEqual(@as(usize, 4), std.mem.count(u8, out.written(), "\"code\":\"TrustNeedsPerson\""));
-    try std.testing.expect(std.mem.find(u8, out.written(), "fx hook enable needs a person, so it does not run inside fx's own agent.") != null);
+    try std.testing.expect(std.mem.find(u8, out.written(), "junket hook enable needs a person, so it does not run inside fx's own agent.") != null);
     try std.testing.expectEqual(@as(usize, 0), err.written().len);
     try std.testing.expect(!needsSettings(&.{ "disable", "lint" }, true));
     try std.testing.expect(!needsSettings(&.{"trust"}, true));
@@ -1207,15 +1207,15 @@ test "the trust step refuses a trust file it cannot read before it trusts any .m
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
-    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
+    try tmp.dir.createDirPath(io_mod.getIo(), "workspace/.junket");
     const home = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "home");
     defer alloc.free(home);
     const workspace = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "workspace");
     defer alloc.free(workspace);
     try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "workspace/.mcp.json", .data = "{\"mcpServers\":{\"docs\":{\"command\":\"true\"}}}" });
     // The trust file turns unreadable after the command's first read: the step itself must still refuse it.
-    try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "home/.fx/hooks-trust.json", .data = "not json" });
+    try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = "home/.junket/hooks-trust.json", .data = "not json" });
     var env = std.process.Environ.Map.init(alloc);
     defer env.deinit();
     try env.put("HOME", home);
@@ -1242,7 +1242,7 @@ test "the trust step refuses a trust file it cannot read before it trusts any .m
     try std.testing.expectEqual(exit_failure, try runHookTrust(alloc, ctx, arena_state.allocator(), true, home, trust_file, .json));
     try std.testing.expect(std.mem.find(u8, out.written(), "\"code\":\"TrustFileRefused\"") != null);
     // Nothing was trusted: no settings file, so no .mcp.json flag.
-    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "home/.fx/settings.json", .{}));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io_mod.getIo(), "home/.junket/settings.json", .{}));
 }
 
 test "golden byte-exact hook_verbs usage and error formatting" {

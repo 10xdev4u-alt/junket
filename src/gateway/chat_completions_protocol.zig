@@ -3070,7 +3070,7 @@ fn test_call_ids(alloc: Allocator, calls: []const types.ToolCall) ![]u8 {
     return out.toOwnedSlice(alloc);
 }
 
-test "chat completions gives a call the id an earlier step used an fx id" {
+test "chat completions gives a call the id an earlier step used an junket id" {
     const alloc = std.testing.allocator;
     var request = test_tool_request();
     const earlier = [_]types.ToolCall{.{ .id = "dup", .name = "read_file", .arguments_json = "{\"path\":\"old\"}" }};
@@ -3114,7 +3114,7 @@ test "chat completions keeps the id of a call sent again with an earlier call's 
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(result.completed.completion));
 }
 
-test "chat completions gives repeated, missing, empty, and oversized call ids fx ids, and sends them back" {
+test "chat completions gives repeated, missing, empty, and oversized call ids junket ids, and sends them back" {
     const alloc = std.testing.allocator;
     const provider = test_provider();
     var reducer = try Reducer.init(alloc, test_tool_request(), .{});

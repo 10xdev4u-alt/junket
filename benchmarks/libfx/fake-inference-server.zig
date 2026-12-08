@@ -64,7 +64,7 @@ fn serveConnectionFallible(io: std.Io, stream: std.Io.net.Stream) !void {
             return;
         }
         const protocol: Protocol = if (std.mem.eql(u8, request.head.target, "/fx"))
-            .fx
+            .junket
         else if (std.mem.eql(u8, request.head.target, "/v1/responses"))
             .openai
         else {
@@ -101,7 +101,7 @@ fn writeResponse(request: *std.http.Server.Request, protocol: Protocol, keep_ali
     try response.writer.flush();
     try request.server.out.flush();
     switch (protocol) {
-        .fx => try response.writer.writeAll(
+        .junket => try response.writer.writeAll(
             "data: {\"type\":\"text-delta\",\"id\":\"0\",\"delta\":\"xxxxx\"}\n\n" ++
                 "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"stop\",\"raw\":\"stop\"},\"usage\":{\"inputTokens\":{\"total\":1},\"outputTokens\":{\"total\":1}}}\n\n" ++
                 "data: [DONE]\n\n",

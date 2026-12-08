@@ -1,4 +1,4 @@
-// Binary to spec: drives the built fx binary through three compaction cycles
+// Binary to spec: drives the built junket binary through three compaction cycles
 // (the transcript window is always on), resizes the terminal, walks Ctrl+O
 // over every cycle, quits, resumes in a new process, and walks Ctrl+O again. It reads the steps the binary traced (the `transcript_window` scope),
 // replays each window's events through the harness around the core, checks
@@ -150,14 +150,14 @@ async function runScenario(bin: string, dir: string) {
     HOME: home,
     AI_GATEWAY_API_KEY: "fake-tla-transcript-window",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
-    FX_PERMISSION_MODE: "full-access",
-    FX_SOUND: "0",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
+    JUNKET_SOUND: "0",
     NO_COLOR: "1",
-    FX_TRACE_LOG: trace,
-    FX_TRACE_SCOPES: "transcript_window,full_transcript_cache",
+    JUNKET_TRACE_LOG: trace,
+    JUNKET_TRACE_SCOPES: "transcript_window,full_transcript_cache",
   };
   const shown: Record<string, string[]> = {};
   let session: TmuxSession | null = null;
@@ -341,7 +341,7 @@ export async function binaryToSpec(options: { bin: string; dir: string }): Promi
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const binIndex = args.indexOf("--bin");
-  const bin = binIndex >= 0 ? args[binIndex + 1]! : join(REPO_ROOT, "zig-out", "bin", "fx");
+  const bin = binIndex >= 0 ? args[binIndex + 1]! : join(REPO_ROOT, "zig-out", "bin", "junket");
   const dir = join(outDir("transcript_window"), "binary-to-spec");
   const result = await binaryToSpec({ bin, dir });
   writeJson(join(dir, "result.json"), result);

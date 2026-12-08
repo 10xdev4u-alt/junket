@@ -204,7 +204,7 @@ const test_profiles = [_]Profile{.{ .name = "media", .args = &media_args }};
 const test_launch: Launch = .{
     .provider = &test_provider,
     .provider_args = &test_provider_args,
-    .state_dir = "/Users/example/.fx/sandbox/state",
+    .state_dir = "/Users/example/.junket/sandbox/state",
     .workspace_root = "/Users/example/repo",
     .env = &test_env,
     .profiles = &test_profiles,
@@ -216,7 +216,7 @@ const test_include = [_][]const u8{"vendor"};
 const test_bring_back = [_][]const u8{"zig-out/bin"};
 const builtin_launch: Launch = .{
     .provider = &.{ "/usr/local/bin/fx", "__fx_runner__" },
-    .state_dir = "/Users/example/.fx/sandbox/state/0123456789abcdef",
+    .state_dir = "/Users/example/.junket/sandbox/state/0123456789abcdef",
     .workspace_root = "/Users/example/repo",
     .env = &test_env,
     .profiles = &test_profiles,
@@ -248,7 +248,7 @@ test "remote invocation names the provider, folders, and env" {
     );
     try testing.expectEqualStrings(
         "exec /opt/fx/vercel.sh --scope team run --mode remote --root /Users/example/repo " ++
-            "--cwd /Users/example/repo/app --state /Users/example/.fx/sandbox/state " ++
+            "--cwd /Users/example/repo/app --state /Users/example/.junket/sandbox/state " ++
             "--env CI_TOKEN_1 --env PATH -- 'zig build test'",
         text,
     );
@@ -261,7 +261,7 @@ test "isolated invocation names the profile arguments and passes no env" {
     const media = try invocation(arena, &test_launch, "convert a b", "/Users/example/repo", .isolated, "media", null);
     try testing.expectEqualStrings(
         "exec /opt/fx/vercel.sh --scope team run --mode isolated --root /Users/example/repo " ++
-            "--cwd /Users/example/repo --state /Users/example/.fx/sandbox/state " ++
+            "--cwd /Users/example/repo --state /Users/example/.junket/sandbox/state " ++
             "--profile media --gpu -- 'convert a b'",
         media,
     );
@@ -270,13 +270,13 @@ test "isolated invocation names the profile arguments and passes no env" {
     const default = try invocation(arena, &test_launch, "ls", "/Users/example/repo", .isolated, null, null);
     try testing.expectEqualStrings(
         "exec /opt/fx/vercel.sh --scope team run --mode isolated --root /Users/example/repo " ++
-            "--cwd /Users/example/repo --state /Users/example/.fx/sandbox/state " ++
+            "--cwd /Users/example/repo --state /Users/example/.junket/sandbox/state " ++
             "--profile default -- ls",
         default,
     );
 }
 
-test "built-in invocation runs fx __fx_runner__ with the L1 values, and the token only as its hash" {
+test "built-in invocation runs junket __fx_runner__ with the L1 values, and the token only as its hash" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const text = try invocation(
@@ -290,7 +290,7 @@ test "built-in invocation runs fx __fx_runner__ with the L1 values, and the toke
     );
     try testing.expectEqualStrings(
         "exec /usr/local/bin/fx __fx_runner__ run --contract 1 --mode remote --root /Users/example/repo " ++
-            "--cwd /Users/example/repo/app --state /Users/example/.fx/sandbox/state/0123456789abcdef " ++
+            "--cwd /Users/example/repo/app --state /Users/example/.junket/sandbox/state/0123456789abcdef " ++
             "--team team_1 --project prj_1 --token-sha256 " ++ test_digest ++ " --team-slug acme " ++
             "--project-name repo --user-id usr_1 --grace-ms 5000 --timeout-ms 600000 --include vendor " ++
             "--bring-back zig-out/bin --vcpus 4 --env CI_TOKEN_1 --env PATH -- 'zig build test'",
@@ -354,7 +354,7 @@ test "invocation quotes a command with quotes, dollars, spaces, and newlines" {
     // Each `'` becomes `'\''`, and the newline stays inside the quotes.
     try testing.expectEqualStrings(
         "exec /opt/fx/vercel.sh --scope team run --mode isolated --root /Users/example/repo " ++
-            "--cwd /Users/example/repo --state /Users/example/.fx/sandbox/state " ++
+            "--cwd /Users/example/repo --state /Users/example/.junket/sandbox/state " ++
             "--profile default -- 'printf '\\''%s'\\'' $HOME\nls it'\\''s'",
         text,
     );
@@ -411,7 +411,7 @@ test "invocation under the caller's allocator frees its quoted words" {
     defer testing.allocator.free(text);
     try testing.expectEqualStrings(
         "exec /opt/fx/vercel.sh --scope team run --mode remote --root /Users/example/repo " ++
-            "--cwd /Users/example/repo --state /Users/example/.fx/sandbox/state " ++
+            "--cwd /Users/example/repo --state /Users/example/.junket/sandbox/state " ++
             "--env CI_TOKEN_1 --env PATH -- 'printf '\\''%s'\\'' $HOME'",
         text,
     );
@@ -430,7 +430,7 @@ test "invocation under the caller's allocator frees the isolated profile words" 
     defer testing.allocator.free(text);
     try testing.expectEqualStrings(
         "exec /opt/fx/vercel.sh --scope team run --mode isolated --root /Users/example/repo " ++
-            "--cwd /Users/example/repo --state /Users/example/.fx/sandbox/state " ++
+            "--cwd /Users/example/repo --state /Users/example/.junket/sandbox/state " ++
             "--profile media --gpu -- 'convert a b'",
         text,
     );

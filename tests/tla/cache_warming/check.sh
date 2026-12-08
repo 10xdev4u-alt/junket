@@ -13,7 +13,7 @@
 #   stale-finish        a stale ping's answer stops a newer arm         NoStaleStop
 #   ping-while-sending  pings while a real request is out               NoPingWhileSending
 #   no-shutdown-cancel  a ping survives shutdown                        NoPingAfterShutdown
-#   short-ping-deadline fx gives up on a slow ping that reads the entry  NoDeadlineOnLivePing
+#   short-ping-deadline junket gives up on a slow ping that reads the entry  NoDeadlineOnLivePing
 #   resend-stale        resends a refused ping after the session moved on NoStaleResend
 #   resend-late         resends a refused ping past the late cutoff     NoWritingPing
 #

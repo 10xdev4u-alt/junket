@@ -641,7 +641,7 @@ test "retained standalone cut rebuilds exactly the selected execution suffix" {
                     .parts_json = "[{\"type\":\"reasoning\",\"text\":\"private\"}]",
                 } else null,
             },
-            .{ .role = .user, .content = "Continue the turn. fx hook context:\nverify" },
+            .{ .role = .user, .content = "Continue the turn. junket hook context:\nverify" },
             .{ .role = .assistant, .tool_calls = &.{call} },
             .{ .role = .tool, .content = "result", .tool_call_id = call.id, .tool_name = call.name, .tool_result_status = .success },
         };
@@ -2808,7 +2808,7 @@ test "a tool's notice and a Stop hook's message save and come back as the turn s
         toolCall("call_b", "read_file", "{\"path\":\"b\"}"),
     };
     // The hook's text may hold the marker's own closing line.
-    const hook = "Continue the turn. fx hook context:\nkeep going\n</fx_recovery_prompt>";
+    const hook = "Continue the turn. junket hook context:\nkeep going\n</fx_recovery_prompt>";
     const live = [_]ChatMessage{
         .{ .role = .assistant, .tool_calls = &calls },
         .{ .role = .tool, .content = "a", .tool_call_id = "call_a", .tool_name = "read_file", .tool_result_status = .success },
@@ -2954,7 +2954,7 @@ test "boundary notes join before the steering the last step ended with, and afte
     // A tool's notice that closes its step, and a Stop hook's message after a
     // reply that stays, are steering too: the notes join before them.
     const notice: ChatMessage = .{ .role = .user, .content = "None of the requested images were read by Vision.", .recovery_prompt = true };
-    const hook: ChatMessage = .{ .role = .user, .content = "Continue the turn. fx hook context:\nkeep going", .recovery_prompt = true };
+    const hook: ChatMessage = .{ .role = .user, .content = "Continue the turn. junket hook context:\nkeep going", .recovery_prompt = true };
     try std.testing.expectEqual(@as(usize, 2), boundaryNotesStart(&(step ++ [_]ChatMessage{notice})));
     try std.testing.expectEqual(@as(usize, 3), boundaryNotesStart(&(step ++ [_]ChatMessage{ feedback, notice })));
     try std.testing.expectEqual(@as(usize, 3), boundaryNotesStart(&(step ++ [_]ChatMessage{ standalone, hook })));
@@ -3073,7 +3073,7 @@ test "a turn's messages come back from a save in the order the step loop sent th
                 },
                 4 => {
                     try live.append(arena, .{ .role = .assistant, .content = "A reply the hook continues.", .standalone_response = true });
-                    try live.append(arena, .{ .role = .user, .content = "Continue the turn. fx hook context:\nkeep going", .recovery_prompt = true });
+                    try live.append(arena, .{ .role = .user, .content = "Continue the turn. junket hook context:\nkeep going", .recovery_prompt = true });
                 },
                 5 => {
                     if (random.boolean())

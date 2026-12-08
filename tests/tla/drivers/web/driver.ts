@@ -8,19 +8,19 @@
 //     NAT64 addresses that wrap private ones, the RFC 8215 local-use prefix,
 //     IPv4-compatible and IPv4-mapped forms, answer sets that mix them) and
 //     seeded random sets drawn from a pool that covers every address form.
-//   - The built fx binary (FX_TLA_BIN, or zig-out/bin/fx) runs `fx ask` against a
+//   - The built junket binary (JUNKET_TLA_BIN, or zig-out/bin/fx) runs `junket ask` against a
 //     local fake gateway that asks for web_fetch on IP literals. The run goes
 //     through `env -i` and, on macOS, `sandbox-exec` with outbound connections
 //     allowed only to localhost, so an admitted address fails at its dial on
-//     this machine and fx reports a transport failure; a refused one never
+//     this machine and junket reports a transport failure; a refused one never
 //     gets there. Elsewhere the binary part is skipped.
 //
 // The driver maps each address to the model's [form, v4] record with its own
-// table of the RFC prefixes, apart from fx's code, then writes the hops as
+// table of the RFC prefixes, apart from junket's code, then writes the hops as
 // FetchAdmissionObserved.tla. The run is ACCEPTED when the design (Rule
 // "fixed") can produce every hop.
 //
-// --self-check also requires the model of fx before the change (Rule "today")
+// --self-check also requires the model of junket before the change (Rule "today")
 // to reject the same hops, and builds the lab on copies of src/ with a planted
 // bug in isPublicIpv6, each of which the design must reject.
 //
@@ -280,7 +280,7 @@ const LITERALS = [
   "64:ff9b:1::5db8:d822", "64:ff9b::1:5db8:d822", "0064:FF9B:0000:0000:0000:0000:7F00:0001", "::a9fe:a9fe",
   "::ffff:64.239.123.65", "2606:4700:4700::1111",
 ];
-// Spellings std.Io.net.Ip6Address.parse does not read; fx must refuse them.
+// Spellings std.Io.net.Ip6Address.parse does not read; junket must refuse them.
 const MALFORMED = ["64:ff9b::127.0.0.1", "64:ff9b::64.239.123.65", "::ffff:40ef:7b41"];
 const SANDBOX = "(version 1)(allow default)(deny network-outbound (remote ip \"*:*\"))(allow network-outbound (remote ip \"localhost:*\"))";
 
@@ -338,10 +338,10 @@ async function runBinary(dir: string): Promise<Observation[] | null> {
     const base = `http://127.0.0.1:${server.port}`;
     const argv = [
       "/usr/bin/env", "-i",
-      `HOME=${join(root, "home")}`, "PATH=/usr/bin:/bin", `FX_HOME=${join(root, "fx-home")}`,
-      "FX_DISABLE_KEYCHAIN=1", "FX_SOUND=0", "FX_E2E_DISABLE_DOTENV=1", "NO_COLOR=1",
-      `FX_GATEWAY_BASE_URL=${base}`, `FX_GATEWAY_CHAT_URL=${base}/v4/ai/language-model`,
-      "AI_GATEWAY_API_KEY=fake-web-fetch-key", "FX_MODEL=openai/gpt-5",
+      `HOME=${join(root, "home")}`, "PATH=/usr/bin:/bin", `JUNKET_HOME=${join(root, "fx-home")}`,
+      "JUNKET_DISABLE_KEYCHAIN=1", "JUNKET_SOUND=0", "JUNKET_E2E_DISABLE_DOTENV=1", "NO_COLOR=1",
+      `JUNKET_GATEWAY_BASE_URL=${base}`, `JUNKET_GATEWAY_CHAT_URL=${base}/v4/ai/language-model`,
+      "AI_GATEWAY_API_KEY=fake-web-fetch-key", "JUNKET_MODEL=openai/gpt-5",
       "/usr/bin/sandbox-exec", "-p", SANDBOX,
       fxBin(), "ask", "--full-access", "--json", "--no-save", "Fetch the NAT64 URLs.",
     ];
@@ -351,7 +351,7 @@ async function runBinary(dir: string): Promise<Observation[] | null> {
     clearTimeout(timer);
     writeFileSync(join(dir, "binary.log"), `${argv.join(" ")}\nexit ${exit}\n--- stdout\n${stdout}\n--- stderr\n${stderr}\n`);
     writeJson(join(dir, "binary-outputs.json"), Object.fromEntries(outputs));
-    if (exit !== 0) fail(2, `binary: fx exited ${exit}; see ${join(dir, "binary.log")}`);
+    if (exit !== 0) fail(2, `binary: junket exited ${exit}; see ${join(dir, "binary.log")}`);
     if (chatRequests !== 2) fail(2, `binary: the fake gateway counted ${chatRequests} chat requests, want 2`);
     if (outputs.size !== urls.length) fail(2, `binary: ${outputs.size} of ${urls.length} tool results came back`);
   } finally {
@@ -486,7 +486,7 @@ async function main(): Promise<number> {
 
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out, "today");
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
     const policy = readFileSync(join(REPO_ROOT, "src", "tools", "web", "url_policy.zig"), "utf8");
     for (const bug of PLANTED) {

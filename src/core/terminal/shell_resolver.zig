@@ -992,7 +992,7 @@ test "bootstrap quotes private paths and separates command completion" {
     );
     defer std.testing.allocator.free(commandless);
     try std.testing.expectEqualStrings(
-        "set +x; export AI_AGENT='fx'; unset FX_SESSION_ID; unset FX_AGENT; unset FX_PARENT_SESSION_ID; unset FX_BIN; '/tmp/fx'\"'\"'bin' '--fx-internal-terminal-control' " ++
+        "set +x; export AI_AGENT='junket'; unset JUNKET_SESSION_ID; unset JUNKET_AGENT; unset JUNKET_PARENT_SESSION_ID; unset JUNKET_BIN; '/tmp/fx'\"'\"'bin' '--fx-internal-terminal-control' " ++
             "'/tmp/control' 'nonce' 'shell-ready' || exit 125\n",
         commandless,
     );
@@ -1008,7 +1008,7 @@ test "bootstrap quotes private paths and separates command completion" {
     );
     defer std.testing.allocator.free(empty_session);
     try std.testing.expectEqualStrings(
-        "set +x; export AI_AGENT='fx'; unset FX_SESSION_ID; unset FX_AGENT; unset FX_PARENT_SESSION_ID; unset FX_BIN; '/tmp/fx' '--fx-internal-terminal-control' " ++
+        "set +x; export AI_AGENT='junket'; unset JUNKET_SESSION_ID; unset JUNKET_AGENT; unset JUNKET_PARENT_SESSION_ID; unset JUNKET_BIN; '/tmp/fx' '--fx-internal-terminal-control' " ++
             "'/tmp/control' 'nonce' 'shell-ready' || exit 125\n",
         empty_session,
     );
@@ -1024,8 +1024,8 @@ test "bootstrap quotes private paths and separates command completion" {
     );
     defer std.testing.allocator.free(with_session);
     try std.testing.expectEqualStrings(
-        "set +x; export AI_AGENT='fx'; export FX_SESSION_ID='chat'\"'\"'1'; export FX_AGENT='reviewer/helper'; " ++
-            "export FX_PARENT_SESSION_ID='outer'\"'\"'chat'; export FX_BIN='/opt/fx'\"'\"'bin'; '/tmp/fx' '--fx-internal-terminal-control' " ++
+        "set +x; export AI_AGENT='junket'; export JUNKET_SESSION_ID='chat'\"'\"'1'; export JUNKET_AGENT='reviewer/helper'; " ++
+            "export JUNKET_PARENT_SESSION_ID='outer'\"'\"'chat'; export JUNKET_BIN='/opt/fx'\"'\"'bin'; '/tmp/fx' '--fx-internal-terminal-control' " ++
             "'/tmp/control' 'nonce' 'shell-ready' || exit 125\n",
         with_session,
     );

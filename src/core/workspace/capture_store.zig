@@ -9,7 +9,7 @@
 //! (`worktreeIdentity`), gets its own capture index, lock and scratch
 //! directory. A capture lists the worktree, applies `workspace_capture`'s
 //! policy, writes a tree, and appends a commit to the ref for the session and
-//! worktree, `refs/fx/sessions/<session key>/<worktree key>`, with
+//! worktree, `refs/junket/sessions/<session key>/<worktree key>`, with
 //! compare-and-swap, and `encodeRecord` turns the outcome into the session's
 //! `workspace_capture` item (D98). git reads the user's repository through
 //! `safe_git`'s read-only route, and the store reads the user's objects
@@ -93,7 +93,7 @@ pub const Repository = struct {
 pub const Phase = enum { start, end };
 
 pub const Request = struct {
-    /// The fx profile root, such as `~/.fx`.
+    /// The fx profile root, such as `~/.junket`.
     profile_root: []const u8,
     /// An absolute folder inside the worktree to capture, such as the
     /// session's working directory. The whole worktree that holds it is
@@ -583,7 +583,7 @@ const Run = struct {
         return null;
     }
 
-    /// Finds fx's own profile folder, `~/.fx` or `$FX_HOME`, in the work
+    /// Finds fx's own profile folder, `~/.junket` or `$JUNKET_HOME`, in the work
     /// tree. It holds sessions, credentials and this very store, so a capture
     /// never lists it: otherwise every capture would list the objects the
     /// earlier ones wrote. A work tree that is the profile folder itself
@@ -817,7 +817,7 @@ const Run = struct {
             .failed => |failure| return self.gitFail(failure),
         };
         const parent: ?[]const u8 = if (parent_out.len == 0) null else parent_out;
-        const message = try fmt_rt.allocPrint(arena, "fx capture {s} {s}\n", .{ self.request.session_id, @tagName(self.request.phase) });
+        const message = try fmt_rt.allocPrint(arena, "junket capture {s} {s}\n", .{ self.request.session_id, @tagName(self.request.phase) });
         const commit_oid = switch (try storeOutput(arena, self.store_ready, self.store, .{ .commit_tree = .{ .tree = tree, .parent = parent, .message = message, .unix_seconds = self.request.unix_seconds } }, self.limits())) {
             .ok => |stdout| std.mem.trimEnd(u8, stdout, "\n"),
             .failed => |failure| return self.gitFail(failure),
@@ -1003,7 +1003,7 @@ fn resolvedPath(arena: Allocator, path: []const u8) Allocator.Error!?[]const u8 
 /// `worktree`. Both parts are hashes, so any id fx accepts fits git's ref
 /// rules and `safe_git`'s two-segment ref check.
 fn sessionRefName(arena: Allocator, session_id: []const u8, worktree: []const u8) Allocator.Error![]const u8 {
-    return fmt_rt.allocPrint(arena, "refs/fx/sessions/{s}/{s}", .{ try sessionKey(arena, session_id), try pathKey(arena, worktree) });
+    return fmt_rt.allocPrint(arena, "refs/junket/sessions/{s}/{s}", .{ try sessionKey(arena, session_id), try pathKey(arena, worktree) });
 }
 
 /// The ref segment that names `session_id`: the first 16 bytes of its
@@ -1411,7 +1411,7 @@ const PackIndex = struct {
 
 /// One `list_refs` line.
 pub const RefLine = struct {
-    /// `refs/fx/sessions/<key>/<worktree>`.
+    /// `refs/junket/sessions/<key>/<worktree>`.
     name: []const u8,
     /// The session's `sessionKey`.
     key: []const u8,
@@ -1427,7 +1427,7 @@ pub const RefLine = struct {
 const ref_key_len = 32;
 
 /// Parses one line of `list_refs` output,
-/// `refs/fx/sessions/<key>/<worktree> <object> <unix seconds>`, where both
+/// `refs/junket/sessions/<key>/<worktree> <object> <unix seconds>`, where both
 /// keys are `ref_key_len` lowercase hex characters and the object a SHA-1 or
 /// SHA-256 ID. Null for anything else, such as an extra field or segment.
 /// Slices borrow `line`.
@@ -1437,7 +1437,7 @@ pub fn parseRefLine(line: []const u8) ?RefLine {
     const oid = fields.next() orelse return null;
     const seconds = std.fmt.parseInt(i64, fields.next() orelse return null, 10) catch return null;
     if (fields.next() != null) return null;
-    const prefix = "refs/fx/sessions/";
+    const prefix = "refs/junket/sessions/";
     if (!std.mem.startsWith(u8, name, prefix)) return null;
     var segments = std.mem.splitScalar(u8, name[prefix.len..], '/');
     const key = segments.next() orelse return null;
@@ -2151,7 +2151,7 @@ fn pathKey(arena: Allocator, path: []const u8) Allocator.Error![]const u8 {
 }
 
 pub const CopyRequest = struct {
-    /// The fx profile root, such as `~/.fx`.
+    /// The fx profile root, such as `~/.junket`.
     profile_root: []const u8,
     /// The session whose captures are copied. Its refs are only read.
     from_session_id: []const u8,
@@ -2205,7 +2205,7 @@ pub fn copySessionRefs(arena: Allocator, request: CopyRequest) CopyError!CopyRes
             return result;
         },
     };
-    const from_prefix = try fmt_rt.allocPrint(arena, "refs/fx/sessions/{s}/", .{try sessionKey(arena, request.from_session_id)});
+    const from_prefix = try fmt_rt.allocPrint(arena, "refs/junket/sessions/{s}/", .{try sessionKey(arena, request.from_session_id)});
     const to_key = try sessionKey(arena, request.to_session_id);
     for (stores) |store_dir| {
         if (!try copyStoreRefs(arena, io, ready, store_dir, from_prefix, to_key, request.deadline, &result)) result.failed_stores += 1;
@@ -2247,7 +2247,7 @@ fn copyStoreRefs(
         }
     }
     for (sources.items) |source| {
-        const target = try fmt_rt.allocPrint(arena, "refs/fx/sessions/{s}/{s}", .{ to_key, source.worktree });
+        const target = try fmt_rt.allocPrint(arena, "refs/junket/sessions/{s}/{s}", .{ to_key, source.worktree });
         if (existing.get(target)) |oid| {
             if (std.mem.eql(u8, oid, source.oid)) result.existing += 1 else result.conflicting += 1;
             continue;
@@ -3946,10 +3946,10 @@ test "capture store: fx's profile folder inside the work tree is never listed an
     defer repos.deinit();
     try repos.makeShapes("repo");
     // A profile kept in the repository, which then holds the capture store.
-    try repos.write("repo/.fx/sessions/s1/log.jsonl", "prompt\n");
+    try repos.write("repo/.junket/sessions/s1/log.jsonl", "prompt\n");
     const repo = try repos.repository("repo");
     var request = repos.request(repo, "d", .{});
-    request.profile_root = try std.Io.Dir.path.join(repos.arena, &.{ repo.work_tree, ".fx" });
+    request.profile_root = try std.Io.Dir.path.join(repos.arena, &.{ repo.work_tree, ".junket" });
     const store = try storeGitDir(repos.arena, try storeDir(repos.arena, request.profile_root, repo.common_dir));
     // Each capture writes objects into the store under the profile; none of
     // them, nor fx's sessions, is listed or recorded, so every capture stays
@@ -3962,13 +3962,13 @@ test "capture store: fx's profile folder inside the work tree is never listed an
         try testing.expectEqual(@as(usize, 0), outcome.excluded.len);
         try testing.expectEqual(Listing.git, outcome.listing.?);
         const listed = try repos.git(repos.root, &.{ "--git-dir", store, "ls-tree", "-r", "--name-only", tree });
-        try testing.expect(std.mem.find(u8, listed, ".fx/") == null);
+        try testing.expect(std.mem.find(u8, listed, ".junket/") == null);
         try testing.expect(std.mem.find(u8, listed, "a.txt") != null);
     }
     // A file the user's git tracks in the profile is left out too, and the
     // folder is recorded once, however many files it holds.
-    try repos.write("repo/.fx/settings.json", "{\"secret\":true}\n");
-    _ = try repos.gitIn("repo", &.{ "add", "-f", ".fx/settings.json" });
+    try repos.write("repo/.junket/settings.json", "{\"secret\":true}\n");
+    _ = try repos.gitIn("repo", &.{ "add", "-f", ".junket/settings.json" });
     try repos.commit("repo", "profile");
     for (0..2) |_| {
         const outcome = try capture(repos.arena, request);
@@ -3976,9 +3976,9 @@ test "capture store: fx's profile folder inside the work tree is never listed an
         try testing.expectEqual(Status.partial, outcome.status);
         try testing.expectEqual(policy.Reason.sensitive, outcome.reason.?);
         try testing.expectEqual(@as(usize, 1), outcome.excluded.len);
-        try expectExcluded(outcome, ".fx", .sensitive);
+        try expectExcluded(outcome, ".junket", .sensitive);
         const listed = try repos.git(repos.root, &.{ "--git-dir", store, "ls-tree", "-r", "--name-only", tree });
-        try testing.expect(std.mem.find(u8, listed, ".fx/") == null);
+        try testing.expect(std.mem.find(u8, listed, ".junket/") == null);
     }
     try testing.expect((try profileWithin(repos.arena, repo.work_tree, repos.profile)) == null);
     // A work tree that is the profile folder itself is never captured.
@@ -4336,7 +4336,7 @@ test "capture store: a folder no repository holds is unavailable, not a failed c
     try testing.expect(outcome.repository == null and outcome.head == .unknown and outcome.object_format == null);
 }
 
-test "capture store: every session id fx accepts names its own ref" {
+test "capture store: every session id junket accepts names its own ref" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     var tmp = testing.tmpDir(.{});
@@ -4505,7 +4505,7 @@ test "capture store: the record of a capture names its repository, ref, head and
         .status = .partial,
         .reason = .sensitive,
         .repository = .{ .work_tree = "/Users/example/repo", .git_dir = "/Users/example/repo/.git", .common_dir = "/Users/example/repo/.git" },
-        .ref = "refs/fx/sessions/00/11",
+        .ref = "refs/junket/sessions/00/11",
         .head = .{ .commit = record_oid },
         .object_format = .sha1,
         .listing = .indexer,
@@ -4524,7 +4524,7 @@ test "capture store: the record of a capture names its repository, ref, head and
     try testing.expectEqualStrings("partial", o.get("status").?.string);
     try testing.expectEqualStrings("sensitive", o.get("reason").?.string);
     try testing.expectEqualStrings("/Users/example/repo", o.get("work_tree").?.string);
-    try testing.expectEqualStrings("refs/fx/sessions/00/11", o.get("ref").?.string);
+    try testing.expectEqualStrings("refs/junket/sessions/00/11", o.get("ref").?.string);
     try testing.expectEqualStrings("commit", o.get("head_state").?.string);
     try testing.expectEqualStrings(record_oid, o.get("head").?.string);
     try testing.expectEqualStrings(record_oid, o.get("tree").?.string);
@@ -5479,9 +5479,9 @@ test "capture selection: list_refs lines parse only when well formed, and the ne
     const other = "89abcdef0123456789abcdef0123456789abcdef";
     const key = "00112233445566778899aabbccddeeff";
     const wt = "ffeeddccbbaa99887766554433221100";
-    const good = "refs/fx/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " 1700000000";
+    const good = "refs/junket/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " 1700000000";
     const parsed = parseRefLine(good).?;
-    try testing.expectEqualStrings("refs/fx/sessions/" ++ key ++ "/" ++ wt, parsed.name);
+    try testing.expectEqualStrings("refs/junket/sessions/" ++ key ++ "/" ++ wt, parsed.name);
     try testing.expectEqualStrings(key, parsed.key);
     try testing.expectEqualStrings(wt, parsed.worktree);
     try testing.expectEqualStrings(oid, parsed.oid);
@@ -5489,21 +5489,21 @@ test "capture selection: list_refs lines parse only when well formed, and the ne
     const bad = [_][]const u8{
         "",
         "refs/heads/main " ++ oid ++ " 1",
-        "refs/fx/sessions/" ++ key ++ " " ++ oid ++ " 1",
-        "refs/fx/sessions/" ++ key ++ "/" ++ wt ++ "/x " ++ oid ++ " 1",
-        "refs/fx/sessions/" ++ key ++ "/" ++ wt ++ " nothex 1",
-        "refs/fx/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " soon",
-        "refs/fx/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " 1 extra",
-        "refs/fx/sessions/ABCDEF33445566778899aabbccddeeff/" ++ wt ++ " " ++ oid ++ " 1",
-        "refs/fx/sessions/" ++ key ++ "/short " ++ oid ++ " 1",
+        "refs/junket/sessions/" ++ key ++ " " ++ oid ++ " 1",
+        "refs/junket/sessions/" ++ key ++ "/" ++ wt ++ "/x " ++ oid ++ " 1",
+        "refs/junket/sessions/" ++ key ++ "/" ++ wt ++ " nothex 1",
+        "refs/junket/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " soon",
+        "refs/junket/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " 1 extra",
+        "refs/junket/sessions/ABCDEF33445566778899aabbccddeeff/" ++ wt ++ " " ++ oid ++ " 1",
+        "refs/junket/sessions/" ++ key ++ "/short " ++ oid ++ " 1",
     };
     for (bad) |line| try testing.expect(parseRefLine(line) == null);
 
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
-    const listing = "refs/fx/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " 5\n" ++
+    const listing = "refs/junket/sessions/" ++ key ++ "/" ++ wt ++ " " ++ oid ++ " 5\n" ++
         bad[6] ++ "\n" ++
-        "refs/fx/sessions/" ++ wt ++ "/" ++ key ++ " " ++ other ++ " 9\n";
+        "refs/junket/sessions/" ++ wt ++ "/" ++ key ++ " " ++ other ++ " 9\n";
     const newest = try newestCaptures(arena_state.allocator(), listing, .sha1);
     try testing.expectEqual(@as(usize, 2), newest.len);
     try testing.expectEqualStrings(other, newest[0]);

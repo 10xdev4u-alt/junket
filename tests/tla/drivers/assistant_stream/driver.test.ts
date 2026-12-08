@@ -1,12 +1,12 @@
-// Runs the built fx along the token sequences of tests/tla/assistant_stream/
-// StreamTail.tla. Each sequence is one `fx ask` reply on a terminal, streamed one
+// Runs the built junket along the token sequences of tests/tla/assistant_stream/
+// StreamTail.tla. Each sequence is one `junket ask` reply on a terminal, streamed one
 // token per piece through a held fake gateway. After every piece and after the
 // end, the screen is read back as cells and checked against the model.
 //
-//   FX_TLA_ASSISTANT_STREAM_VARIANT   design_a (default) or current
-//   FX_TLA_ASSISTANT_STREAM_ALL=1     every sequence up to 4 tokens, not the cover
-//   FX_TLA_ASSISTANT_STREAM_SEQUENCES "w nl w|o c", a list of sequences to run instead
-//   FX_WORKTREE, FX_TLA_BIN, FX_TLA_OUT   see ../lib/context.ts
+//   JUNKET_TLA_ASSISTANT_STREAM_VARIANT   design_a (default) or current
+//   JUNKET_TLA_ASSISTANT_STREAM_ALL=1     every sequence up to 4 tokens, not the cover
+//   JUNKET_TLA_ASSISTANT_STREAM_SEQUENCES "w nl w|o c", a list of sequences to run instead
+//   JUNKET_WORKTREE, JUNKET_TLA_BIN, JUNKET_TLA_OUT   see ../lib/context.ts
 import { beforeAll, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,25 +35,25 @@ const WINDOWS_UP_TO_5 = 77;
 const COVER_UP_TO_5 = 27;
 
 function variantFromEnv(): Variant {
-  const value = process.env.FX_TLA_ASSISTANT_STREAM_VARIANT ?? "design_a";
+  const value = process.env.JUNKET_TLA_ASSISTANT_STREAM_VARIANT ?? "design_a";
   if (value === "design_a" || value === "current") return value;
-  throw new Error(`FX_TLA_ASSISTANT_STREAM_VARIANT must be design_a or current, got ${value}`);
+  throw new Error(`JUNKET_TLA_ASSISTANT_STREAM_VARIANT must be design_a or current, got ${value}`);
 }
 
 function sequencesFromEnv(): Sequence[] | undefined {
-  const value = process.env.FX_TLA_ASSISTANT_STREAM_SEQUENCES;
+  const value = process.env.JUNKET_TLA_ASSISTANT_STREAM_SEQUENCES;
   if (!value) return undefined;
   return value.split("|").map((text) => {
     const seq = text.trim().split(/\s+/) as Tok[];
     if (!seq.every((tok) => TOKENS.includes(tok)) || !isWellFormed(seq)) {
-      throw new Error(`FX_TLA_ASSISTANT_STREAM_SEQUENCES has a bad sequence: ${text}`);
+      throw new Error(`JUNKET_TLA_ASSISTANT_STREAM_SEQUENCES has a bad sequence: ${text}`);
     }
     return seq;
   });
 }
 
 const variant = variantFromEnv();
-const sequences: Sequence[] = sequencesFromEnv() ?? (process.env.FX_TLA_ASSISTANT_STREAM_ALL === "1"
+const sequences: Sequence[] = sequencesFromEnv() ?? (process.env.JUNKET_TLA_ASSISTANT_STREAM_ALL === "1"
   ? sourcesUpTo(4)
   : coverSequences(5));
 

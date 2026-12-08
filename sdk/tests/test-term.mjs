@@ -119,7 +119,7 @@ const runtime = await createFxTerminal({
     set(configId, value) { persistedConfig.set(configId, value); },
   },
   onEvent(event) { events.push(event); },
-  traceWasi: process.env.FX_WASI_TRACE === "1",
+  traceWasi: process.env.JUNKET_WASI_TRACE === "1",
   stderr(bytes) { process.stderr.write(bytes); },
 });
 await Promise.race([

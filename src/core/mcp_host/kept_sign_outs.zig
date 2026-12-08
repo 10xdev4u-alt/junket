@@ -376,7 +376,7 @@ fn endLogoutIn(tmp: *testing.TmpDir, home: *[]u8, end: SentEnd, failed_lease: Fa
     return store;
 }
 
-test "a refused revocation of a shell's logout gives its lease back, so the next retry in any fx sends it" {
+test "a refused revocation of a shell's logout gives its lease back, so the next retry in any junket sends it" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     var home: []u8 = &.{};
@@ -392,7 +392,7 @@ test "a refused revocation of a shell's logout gives its lease back, so the next
     try pending_revocation.expectKept(placeOf(store), &.{});
 }
 
-test "fx mcp logout holds a refused revocation's lease, so its own retry right after leaves it" {
+test "junket mcp logout holds a refused revocation's lease, so its own retry right after leaves it" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     var home: []u8 = &.{};

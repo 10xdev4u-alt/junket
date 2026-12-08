@@ -1,4 +1,4 @@
-// `bun run verify` from tests/tla/mcp_call/: the one gate for the `fx mcp
+// `bun run verify` from tests/tla/mcp_call/: the one gate for the `junket mcp
 // call` bridge design. In order, and every step must pass:
 //
 //   1. the pinned TLC and the Java that runs it;
@@ -16,10 +16,10 @@
 //      and rejects designs that drop one.
 //
 // The binary stage in design/FINISH.md (D1) is still open, so nothing here runs
-// the fx binary yet.
+// the junket binary yet.
 //
-// Settings: FX_MCP_CALL_SEED (default 20261029), FX_MCP_CALL_TRACES (random
-// traces, default 300), FX_TLA_OUT (where the report goes).
+// Settings: JUNKET_MCP_CALL_SEED (default 20261029), JUNKET_MCP_CALL_TRACES (random
+// traces, default 300), JUNKET_TLA_OUT (where the report goes).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { REPO_ROOT, outDir, writeJson } from "../lib/tlc.ts";
@@ -29,8 +29,8 @@ import { codeMutations, specMutations, type Graph } from "./mutations.ts";
 import { specToCode } from "./spec-to-code.ts";
 import { checkTraceability } from "./traceability.ts";
 
-const seed = Number(process.env.FX_MCP_CALL_SEED ?? "20261029");
-const randomTraces = Number(process.env.FX_MCP_CALL_TRACES ?? "300");
+const seed = Number(process.env.JUNKET_MCP_CALL_SEED ?? "20261029");
+const randomTraces = Number(process.env.JUNKET_MCP_CALL_TRACES ?? "300");
 // TLC's distinct-state count does not depend on the worker count.
 const workers = ["-workers", "auto"];
 const out = outDir("mcp-call");

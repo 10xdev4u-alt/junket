@@ -103,8 +103,8 @@ fn hasStringValue(values: std.json.Value, want: []const u8) bool {
 
 /// The regular expressions that `sh-fx.schema.json` gives for sh.fx names. Zig has no regular
 /// expression engine, so `isMethodName` and `isKeyName` check the same forms by hand.
-const method_name_pattern = "^_sh\\.fx/[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$";
-const key_name_pattern = "^sh\\.fx/[a-z][A-Za-z0-9]*$";
+const method_name_pattern = "^_sh\\.junket/[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$";
+const key_name_pattern = "^sh\\.junket/[a-z][A-Za-z0-9]*$";
 
 /// Reports whether `name` is `_sh.fx/` followed by an `<area>/<action>` pair of snake_case segments.
 fn isMethodName(name: []const u8) bool {
@@ -330,12 +330,12 @@ test "the capability maps in sh-fx.schema.json check sh.fx keys and leave other 
         const property_names = try requireField(def, fx_schema.path, "propertyNames");
         const if_pattern = try requireStringField(try requireField(property_names, fx_schema.path, "if"), fx_schema.path, "pattern");
         const then_pattern = try requireStringField(try requireField(property_names, fx_schema.path, "then"), fx_schema.path, "pattern");
-        try std.testing.expectEqualStrings("^sh\\.fx/", if_pattern);
+        try std.testing.expectEqualStrings("^sh\\.junket/", if_pattern);
         try std.testing.expectEqualStrings(key_name_pattern, then_pattern);
 
         const pattern_properties = try requireField(def, fx_schema.path, "patternProperties");
         try std.testing.expect(pattern_properties == .object and pattern_properties.object.count() == 1);
-        try std.testing.expectEqualStrings("^sh\\.fx/", pattern_properties.object.keys()[0]);
+        try std.testing.expectEqualStrings("^sh\\.junket/", pattern_properties.object.keys()[0]);
         try expectCapabilityValue(pattern_properties.object.values()[0]);
     }
     const capability = try requireField(defs, fx_schema.path, "Capability");
@@ -601,7 +601,7 @@ fn expectNamesTableError(expected: anyerror, table: []const u8) !void {
 fn printTableFailure(name: []const u8, max_rows_name: []const u8, max_rows: usize, err: anyerror, failure: TableFailure) void {
     switch (err) {
         error.MalformedTableRow => std.debug.print("sh-fx.md has a malformed row in its {s}: {s}\n", .{ name, failure.line }),
-        error.UnknownDirection => std.debug.print("sh-fx.md {s} row has an unknown direction, which must be client to fx or fx to client, then request or notification: {s}\n", .{ name, failure.line }),
+        error.UnknownDirection => std.debug.print("sh-fx.md {s} row has an unknown direction, which must be client to junket or junket to client, then request or notification: {s}\n", .{ name, failure.line }),
         error.OldNameIsShFxName => std.debug.print("sh-fx.md {s} row renames a name that is already an sh.fx name: {s}\n", .{ name, failure.line }),
         error.TodayIsShFxKey => std.debug.print("sh-fx.md {s} row renames a key that is already an sh.fx key: {s}\n", .{ name, failure.line }),
         error.NewNameNotValid => std.debug.print("sh-fx.md {s} row's new name is neither an sh.fx method name nor a standard ACP method sent the same way: {s}\n", .{ name, failure.line }),
@@ -621,7 +621,7 @@ fn namesTableWithRows(comptime count: usize) []const u8 {
     var table: []const u8 = "";
     for (0..count) |index| {
         table = table ++ std.fmt.comptimePrint(
-            "| `libfx/op{d}` | client to fx, request | `_sh.fx/session/op{d}` | Does one thing |\n",
+            "| `libfx/op{d}` | client to junket, request | `_sh.fx/session/op{d}` | Does one thing |\n",
             .{ index, index },
         );
     }
@@ -641,41 +641,41 @@ test "the table of names in use today gives each name one valid new name" {
 }
 
 test "a names table row has both outer bars and exactly four cells" {
-    try std.testing.expect(tableRowCells(names_table_cells, "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |") != null);
+    try std.testing.expect(tableRowCells(names_table_cells, "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |") != null);
     for ([_][]const u8{
-        "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text | extra",
-        "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds | text",
-        "`libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |",
+        "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text | extra",
+        "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds | text",
+        "`libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |",
     }) |line| try std.testing.expect(tableRowCells(names_table_cells, line) == null);
 }
 
 test "a table row trims tabs as well as spaces, so a cell of only a tab is empty" {
     try std.testing.expect(tableRowCells(names_table_cells, "| `libfx/steer` | \t | `_sh.fx/session/steer` | Adds text |") == null);
-    try std.testing.expect(tableRowCells(names_table_cells, "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` |\t|") == null);
-    const cells = tableRowCells(names_table_cells, "\t|\t`libfx/steer`\t| client to fx, request | `_sh.fx/session/steer` | Adds text\t|\t");
+    try std.testing.expect(tableRowCells(names_table_cells, "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` |\t|") == null);
+    const cells = tableRowCells(names_table_cells, "\t|\t`libfx/steer`\t| client to junket, request | `_sh.fx/session/steer` | Adds text\t|\t");
     try std.testing.expect(cells != null);
     try std.testing.expectEqualStrings("`libfx/steer`", cells.?[0]);
     try std.testing.expectEqualStrings("Adds text", cells.?[3]);
 }
 
 test "a names table rejects a row without an opening bar" {
-    try expectNamesTableError(error.MalformedTableRow, "`libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |");
+    try expectNamesTableError(error.MalformedTableRow, "`libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |");
 }
 
 test "a names table rejects a row without a closing bar" {
-    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text");
+    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text");
 }
 
 test "a names table rejects a row with an extra cell" {
-    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text | extra |");
+    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text | extra |");
 }
 
 test "a names table rejects a row with an empty cell" {
-    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to fx, request |  | Adds text |");
+    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to junket, request |  | Adds text |");
 }
 
 test "a names table rejects a line with no bar right after a row" {
-    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |\nAdds text.");
+    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |\nAdds text.");
 }
 
 test "a names table with no rows fails" {
@@ -684,16 +684,16 @@ test "a names table with no rows fails" {
 
 test "a names table rejects a repeated old name" {
     try expectNamesTableError(error.RepeatedOldName,
-        \\| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |
-        \\| `libfx/steer` | client to fx, request | `_sh.fx/session/other` | Adds text |
+        \\| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |
+        \\| `libfx/steer` | client to junket, request | `_sh.fx/session/other` | Adds text |
         \\
     );
 }
 
 test "a names table rejects a repeated new name" {
     try expectNamesTableError(error.RepeatedNewName,
-        \\| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |
-        \\| `libfx/other` | client to fx, request | `_sh.fx/session/steer` | Adds text |
+        \\| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |
+        \\| `libfx/other` | client to junket, request | `_sh.fx/session/steer` | Adds text |
         \\
     );
 }
@@ -703,40 +703,40 @@ test "a names table rejects an unknown direction" {
 }
 
 test "a names table rejects an old name that is already an sh.fx name" {
-    try expectNamesTableError(error.OldNameIsShFxName, "| `_sh.fx/session/old` | client to fx, request | `_sh.fx/session/new` | Adds text |");
+    try expectNamesTableError(error.OldNameIsShFxName, "| `_sh.fx/session/old` | client to junket, request | `_sh.fx/session/new` | Adds text |");
 }
 
 test "a names table rejects an invalid new name" {
-    try expectNamesTableError(error.NewNameNotValid, "| `libfx/steer` | client to fx, request | `_sh.fx/session/Steer` | Adds text |");
+    try expectNamesTableError(error.NewNameNotValid, "| `libfx/steer` | client to junket, request | `_sh.fx/session/Steer` | Adds text |");
 }
 
-test "a names table rejects an agent method as the new name of a fx to client row" {
-    try expectNamesTableError(error.NewNameNotValid, "| `libfx/journal_flush` | fx to client, request | `session/delete` | Waits for the host |");
+test "a names table rejects an agent method as the new name of a junket to client row" {
+    try expectNamesTableError(error.NewNameNotValid, "| `libfx/journal_flush` | junket to client, request | `session/delete` | Waits for the host |");
 }
 
-test "a names table rejects a client method as the new name of a client to fx row" {
-    try expectNamesTableError(error.NewNameNotValid, "| `libfx/steer` | client to fx, request | `session/update` | Adds text |");
+test "a names table rejects a client method as the new name of a client to junket row" {
+    try expectNamesTableError(error.NewNameNotValid, "| `libfx/steer` | client to junket, request | `session/update` | Adds text |");
 }
 
 test "a names table rejects a blank old name" {
-    try expectNamesTableError(error.MalformedTableRow, "| `  ` | client to fx, request | `_sh.fx/session/steer` | Adds text |");
+    try expectNamesTableError(error.MalformedTableRow, "| `  ` | client to junket, request | `_sh.fx/session/steer` | Adds text |");
 }
 
 test "a names table rejects a standard ACP method renamed to itself" {
-    try expectNamesTableError(error.SameStandardName, "| `session/delete` | client to fx, request | `session/delete` | Deletes a session |");
+    try expectNamesTableError(error.SameStandardName, "| `session/delete` | client to junket, request | `session/delete` | Deletes a session |");
 }
 
 test "a names table rejects a code cell that is empty, unquoted, or has text outside its backticks" {
     for ([_][]const u8{
-        "| `` | client to fx, request | `_sh.fx/session/steer` | Adds text |",
-        "| libfx/steer | client to fx, request | `_sh.fx/session/steer` | Adds text |",
-        "| x`libfx/steer` | client to fx, request | `_sh.fx/session/steer` | Adds text |",
-        "| `libfx/steer` x | client to fx, request | `_sh.fx/session/steer` | Adds text |",
+        "| `` | client to junket, request | `_sh.fx/session/steer` | Adds text |",
+        "| libfx/steer | client to junket, request | `_sh.fx/session/steer` | Adds text |",
+        "| x`libfx/steer` | client to junket, request | `_sh.fx/session/steer` | Adds text |",
+        "| `libfx/steer` x | client to junket, request | `_sh.fx/session/steer` | Adds text |",
     }) |line| try expectNamesTableError(error.MalformedTableRow, line);
 }
 
 test "a names table rejects an empty What it does cell" {
-    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to fx, request | `_sh.fx/session/steer` |   |");
+    try expectNamesTableError(error.MalformedTableRow, "| `libfx/steer` | client to junket, request | `_sh.fx/session/steer` |   |");
 }
 
 test "a names table of exactly the row cap passes and one more row fails" {
@@ -766,8 +766,8 @@ fn checkNameRow(
     RepeatedOldName,
     RepeatedNewName,
 }!void {
-    const to_fx = std.mem.cutPrefix(u8, direction, "client to fx, ");
-    const kind = to_fx orelse std.mem.cutPrefix(u8, direction, "fx to client, ") orelse "";
+    const to_fx = std.mem.cutPrefix(u8, direction, "client to junket, ");
+    const kind = to_fx orelse std.mem.cutPrefix(u8, direction, "junket to client, ") orelse "";
     if (!std.mem.eql(u8, kind, "request") and !std.mem.eql(u8, kind, "notification")) return error.UnknownDirection;
     if (isMethodName(old)) return error.OldNameIsShFxName;
     const standard = hasStringValue(if (to_fx != null) agent_methods else client_methods, new);
@@ -924,7 +924,7 @@ test "a keys table rejects two distinct rows of one kind with the same new name"
 test "a keys table accepts one name as a capability and as a _meta key" {
     var failure: TableFailure = .{};
     const rows = try checkKeysTable(
-        \\| `_meta.fx.hooksVersion` | `session/new` response | `sh.fx/hooks` | capability | That fx supports hooks |
+        \\| `_meta.fx.hooksVersion` | `session/new` response | `sh.fx/hooks` | capability | That junket supports hooks |
         \\| `_meta.fx.hooks` | `session/new` params | `sh.fx/hooks` | `_meta` key | The client's hook settings |
         \\
     , &failure);

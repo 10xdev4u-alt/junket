@@ -1,7 +1,7 @@
 // Runtime bridge for the prompt-delivery driver: an ACP stdio client that
 // keeps several requests open at once, a fake Gateway whose replies the
 // driver holds and releases, a shell tool call that waits until the driver
-// lets it end, and fx's trace log, which shows when fx queued a steer.
+// lets it end, and junket's trace log, which shows when junket queued a steer.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ export class Acp {
   private readonly waiters = new Map<number, (message: any) => void>();
   private closed = false;
   stderr = "";
-  /// Every notification fx sent, in order.
+  /// Every notification junket sent, in order.
   readonly notifications: Array<{ method: string; params: any }> = [];
   readonly exited: Promise<number>;
 
@@ -25,7 +25,7 @@ export class Acp {
     this.exited = (async () => {
       const code = await proc.exited;
       this.closed = true;
-      for (const resolve of this.waiters.values()) resolve({ error: { code: 0, message: "fx acp exited" } });
+      for (const resolve of this.waiters.values()) resolve({ error: { code: 0, message: "junket acp exited" } });
       this.waiters.clear();
       return code;
     })();
@@ -70,7 +70,7 @@ export class Acp {
 
   /// Sends a request and returns its answer when it comes.
   request(method: string, params: Record<string, unknown>): Promise<any> {
-    if (this.closed) return Promise.resolve({ error: { code: 0, message: "fx acp exited" } });
+    if (this.closed) return Promise.resolve({ error: { code: 0, message: "junket acp exited" } });
     const id = this.nextId++;
     this.log({ dir: "out", id, method, params });
     const answer = new Promise<any>((resolve) => this.waiters.set(id, resolve));
@@ -117,9 +117,9 @@ export async function waitFor<T>(what: string, probe: () => T | null | undefined
   throw new Error(`timed out waiting for ${what}`);
 }
 
-// -------------------------------------------------------------- fx fixture --
+// -------------------------------------------------------------- junket fixture --
 
-/// An isolated fx home in full-access mode (the tool runs without asking),
+/// An isolated junket home in full-access mode (the tool runs without asking),
 /// a workspace, and a fake Gateway whose every reply the driver holds.
 export class Fixture {
   readonly root: string;
@@ -130,7 +130,7 @@ export class Fixture {
   readonly holds: Hold[] = [];
   readonly processes: Array<{ exit: number; stderr: string }> = [];
   acp: Acp | null = null;
-  /// Other fx processes on this home, started by startPeer.
+  /// Other junket processes on this home, started by startPeer.
   readonly peers: Acp[] = [];
   private gateway: any = null;
   private tools = 0;
@@ -140,9 +140,9 @@ export class Fixture {
     this.home = join(this.root, "home");
     this.workspace = join(this.root, "workspace");
     this.traceLog = join(this.root, "fx-trace.log");
-    mkdirSync(join(this.home, ".fx"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(this.home, ".junket"), { recursive: true, mode: 0o700 });
     mkdirSync(this.workspace, { recursive: true, mode: 0o700 });
-    writeFileSync(join(this.home, ".fx", "settings.json"), `${JSON.stringify({ session_titles: false, permission_mode: "full-access" })}\n`, { mode: 0o600 });
+    writeFileSync(join(this.home, ".junket", "settings.json"), `${JSON.stringify({ session_titles: false, permission_mode: "full-access" })}\n`, { mode: 0o600 });
   }
 
   async init() {
@@ -192,7 +192,7 @@ export class Fixture {
 
   get toolCount() { return this.tools; }
 
-  /// How many steers fx has queued so far, from its trace log.
+  /// How many steers junket has queued so far, from its trace log.
   queuedSteers(): number {
     if (!existsSync(this.traceLog)) return 0;
     return readFileSync(this.traceLog, "utf8").split("\n").filter((line) => line.includes("queued steering prompt")).length;
@@ -203,7 +203,7 @@ export class Fixture {
     return this.acp;
   }
 
-  /// Starts another `fx acp` on this home. It reads the session index that the
+  /// Starts another `junket acp` on this home. It reads the session index that the
   /// first process writes, as a second window does.
   async startPeer(init: Record<string, unknown> = { protocolVersion: 1 }): Promise<Acp> {
     const peer = await this.spawnAcp(init);
@@ -216,13 +216,13 @@ export class Fixture {
       NO_COLOR: "1",
       HOME: this.home,
       AI_GATEWAY_API_KEY: "acp-prompt-delivery-fake-key",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      FX_TRACE_LOG: this.traceLog,
-      FX_TRACE_SCOPES: "acp",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+      JUNKET_TRACE_LOG: this.traceLog,
+      JUNKET_TRACE_SCOPES: "acp",
     });
     const acp = new Acp(
       Bun.spawn([this.fxBin, "acp"], { cwd: this.workspace, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }),
@@ -234,7 +234,7 @@ export class Fixture {
   }
 
   async dispose() {
-    // Let any tool still waiting end, so fx can stop.
+    // Let any tool still waiting end, so junket can stop.
     for (let n = 1; n <= this.tools; n += 1) writeFileSync(this.toolFiles(n).go, "");
     for (const hold of this.holds) hold.end("final");
     if (this.acp) this.processes.push(await this.acp.close());

@@ -1,17 +1,17 @@
-// Runs the built fx ask along tests/tla/subagent/MainMail.tla. The driver
+// Runs the built junket ask along tests/tla/subagent/MainMail.tla. The driver
 // plays main and every subagent: it answers main's requests from a walk and
-// holds each subagent's model request until the walk finishes it. fx writes
+// holds each subagent's model request until the walk finishes it. junket writes
 // a worker trace line for every change to main's queue, under the worker's
 // lock, so the trace orders them as the queue saw them; the driver turns
 // those lines into observations, and TLC checks that the run is a behavior
 // of the model and keeps its rules (MainMailTrace.tla).
 //
 //   bun test ./tests/tla/drivers/subagent/main-mail.test.ts
-//   FX_TLA_MAIL_RANDOM=20 FX_TLA_MAIL_SEED=7   adds 20 random walks
-//   FX_TLA_MAIL_STRESS=64                      adds a walk with 64 subagents whose reports join one turn, then
+//   JUNKET_TLA_MAIL_RANDOM=20 JUNKET_TLA_MAIL_SEED=7   adds 20 random walks
+//   JUNKET_TLA_MAIL_STRESS=64                      adds a walk with 64 subagents whose reports join one turn, then
 //                                              a turn that lists them all; it logs the list's size and build time
-//   FX_TLA_REPEAT=3                            runs each walk 3 times
-//   FX_TLA_BIN=<binary>                        drives another build
+//   JUNKET_TLA_REPEAT=3                            runs each walk 3 times
+//   JUNKET_TLA_BIN=<binary>                        drives another build
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,7 +83,7 @@ function rng(seed: number): () => number {
 }
 
 // A random walk over three subagents. After a final answer or a wait that
-// can block, the walk lets a subagent finish before main acts again, so fx
+// can block, the walk lets a subagent finish before main acts again, so junket
 // always has something to bring main.
 function randomWalk(seed: number): Walk {
   const next = rng(seed);
@@ -147,7 +147,7 @@ async function poll<T>(probe: () => T | undefined | false, ms: number): Promise<
   }
 }
 
-// The worker lines of fx's trace, as observations.
+// The worker lines of junket's trace, as observations.
 function observe(trace: string): Obs[] {
   const observations: Obs[] = [];
   const row = (o: Partial<Obs> & { op: string }): Obs => ({ m: "none", joined: false, count: 0, said: "none", ...o });
@@ -217,9 +217,9 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
   const works = new Map<string, number>();
   const held = new Map<string, (response: Response) => void>();
@@ -275,15 +275,15 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-main-mail-driver-key",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_MODEL: fakeModel,
-      FX_MAX_AGENT_STEPS: "0",
-      FX_SOUND: "0",
-      FX_TRACE_LOG: tracePath,
-      FX_TRACE_SCOPES: "worker,mailbox,subagent",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: fakeModel,
+      JUNKET_MAX_AGENT_STEPS: "0",
+      JUNKET_SOUND: "0",
+      JUNKET_TRACE_LOG: tracePath,
+      JUNKET_TRACE_SCOPES: "worker,mailbox,subagent",
     }),
     stdin: "ignore",
     stdout: "pipe",
@@ -295,11 +295,11 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     for (const action of walk.actions) {
       if ("main" in action) {
         const request = await nextMain();
-        if (request === null) throw new Error(`${walk.name}: fx ended before main's step`);
+        if (request === null) throw new Error(`${walk.name}: junket ended before main's step`);
         request.resolve(calls(action.main, works));
       } else if ("final" in action) {
         const request = await nextMain();
-        if (request === null) throw new Error(`${walk.name}: fx ended before main's answer`);
+        if (request === null) throw new Error(`${walk.name}: junket ended before main's answer`);
         request.resolve(text("MMW_TURN_DONE"));
       } else if ("closed" in action) {
         // A turn ends once every turn that began has finished; main gets
@@ -422,16 +422,16 @@ async function runAndCheck(walk: Walk, repeat: number): Promise<Result> {
   expect(result.exit).toBe(0);
   expect(result.stderr).not.toContain("panic");
   // No walk fails or cancels a turn, so every turn must close at its final
-  // boundary; one that ends without a close line is fx skipping that take,
+  // boundary; one that ends without a close line is junket skipping that take,
   // which the model would excuse as an early end.
   expect(result.observations.filter((o) => o.op === "abort")).toHaveLength(0);
   expect(verdict).toBe("ACCEPTED");
   return result;
 }
 
-const random = Number(process.env.FX_TLA_MAIL_RANDOM ?? "0");
-const seed = Number(process.env.FX_TLA_MAIL_SEED ?? "1");
-const stress = Number(process.env.FX_TLA_MAIL_STRESS ?? "0");
+const random = Number(process.env.JUNKET_TLA_MAIL_RANDOM ?? "0");
+const seed = Number(process.env.JUNKET_TLA_MAIL_SEED ?? "1");
+const stress = Number(process.env.JUNKET_TLA_MAIL_STRESS ?? "0");
 const walks = [...WALKS, ...Array.from({ length: random }, (_, i) => randomWalk(seed + i))];
 
 for (const walk of walks) {
@@ -456,7 +456,7 @@ if (stress > 0) {
   }, 600_000);
 }
 
-// The trace check rejects a run that fx would show if the delivery were
+// The trace check rejects a run that junket would show if the delivery were
 // wrong, so an accepted run means something.
 test("the trace check rejects planted changes to a run", async () => {
   const dir = join(artifacts, "main-mail", "planted");
@@ -467,7 +467,7 @@ test("the trace check rejects planted changes to a run", async () => {
   };
   expect((await checkTrace(base("join-in-wait"), join(dir, "kept"))).verdict).toBe("ACCEPTED");
   const planted: Record<string, Obs[]> = {};
-  // The report waited instead of joining the open turn, as fx ask did before.
+  // The report waited instead of joining the open turn, as junket ask did before.
   planted.waited = base("join-at-next-step").map((o) => (o.op === "post" ? { ...o, joined: false } : o));
   // wait said the report starts the next turn, though it joined this one.
   planted["wait-says-next"] = base("join-in-wait").map((o) => (o.op === "wait" ? { ...o, said: "next" } : o));

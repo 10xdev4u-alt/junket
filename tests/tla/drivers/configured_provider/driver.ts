@@ -1,24 +1,24 @@
-// Runs fx along the custom model connection models in
+// Runs junket along the custom model connection models in
 // tests/tla/configured_provider/ and has TLC check what it observes.
 //
-//   request    One `fx ask` per session against a local fake server, for every
+//   request    One `junket ask` per session against a local fake server, for every
 //              shape of model metadata the model knows (declared levels and
 //              their order, request fields, effort fields, an output limit,
 //              the field that carries it), every configured effort, and a
 //              script of replies: tool calls, a reply cut off by the output
 //              limit, a final answer. The driver records what each request
-//              carried and how many effort notices fx printed (the design
+//              carried and how many effort notices junket printed (the design
 //              prints none), and TLC
 //              replays the sessions through ConfiguredRequest's own actions
 //              (ConfiguredRequestTrace.tla).
-//   catalog    One `fx models` per run, on one of two connections, with
+//   catalog    One `junket models` per run, on one of two connections, with
 //              fetch_models on or off and a server that lists its models,
 //              refuses, or never answers. TLC replays the runs through
 //              ConfiguredCatalog's actions (ConfiguredCatalogTrace.tla).
 //   resume     A session saved on one connection, then the connection edited in
 //              settings (its protocol, base_url, or auth, a field outside
 //              those, or the whole connection removed), then resumed. The
-//              driver records what fx sent and to which binding, and what it
+//              driver records what junket sent and to which binding, and what it
 //              said; TLC replays the runs through ConfiguredResume's actions
 //              (ConfiguredResumeTrace.tla).
 //   deadlines  Walks src/gateway/request_deadlines.zig along every edge of
@@ -32,13 +32,13 @@
 //              request's phase, reason, token, and refreshes, and each connection's
 //              cache, runs, waiters, and generations) must match the model's next
 //              state.
-//   auth       Runs `fx ask` sessions with a command-auth helper (`fake-helper.ts`)
+//   auth       Runs `junket ask` sessions with a command-auth helper (`fake-helper.ts`)
 //              against a local fake server (fresh, revoked, refused twice, helper
 //              exits non-zero, helper prints garbage, near-expiry, and helper hang
-//              past fx's timeout) and has TLC replay each run's ordered log through
+//              past junket's timeout) and has TLC replay each run's ordered log through
 //              ConfiguredAuth.tla (`ConfiguredAuthTrace.tla`).
 //
-// --self-check also replays the observations through the model of fx before
+// --self-check also replays the observations through the model of junket before
 // the change (Bug = "today"), which must reject them, expects a tampered
 // expectation to be rejected, and plants bugs in a copy of
 // request_deadlines.zig and command_token.zig, each of which the walks must catch.
@@ -157,7 +157,7 @@ async function firstMismatch<T>(items: T[], check: (prefix: T[]) => Promise<Verd
 }
 
 // ---------------------------------------------------------------------------
-// request: sessions of `fx ask`, checked against ConfiguredRequest.tla.
+// request: sessions of `junket ask`, checked against ConfiguredRequest.tla.
 
 const LEVELS = ["low", "high"];
 const MODEL = "local-model";
@@ -208,7 +208,7 @@ function metadataOf(def: Definition): Record<string, unknown> {
 function sentOf(body: any, afterCut: boolean): Sent {
   const source = (key: string): string => {
     const value = body[key];
-    if (key === "model") return value === MODEL ? "fx" : value === "other-request" ? "request" : value === "other-level" ? "level" : "unknown";
+    if (key === "model") return value === MODEL ? "junket" : value === "other-request" ? "request" : value === "other-level" ? "level" : "unknown";
     if (value === undefined) return "absent";
     if (key === "temperature") return value === 0.2 ? "request" : value === 0.7 ? "level" : "unknown";
     return value === "request" ? "request" : LEVELS.includes(value) ? "level" : "unknown";
@@ -254,7 +254,7 @@ async function runSession(fixtures: any, id: string, def: Definition, configured
     f.save();
     const child = Bun.spawn([binary, "ask", "--json", "--no-save", "Read note.txt"], {
       cwd: f.workspace,
-      env: testEnvironment({ HOME: f.home, FX_MAX_AGENT_STEPS: String(steps), NO_COLOR: "1" }),
+      env: testEnvironment({ HOME: f.home, JUNKET_MAX_AGENT_STEPS: String(steps), NO_COLOR: "1" }),
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const timer = setTimeout(() => child.kill(9), script.length > 50 ? 600_000 : 60_000);
@@ -367,10 +367,10 @@ async function requestPart(out: string): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await check(sessions, "today");
-    console.log(`self-check, request, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, request, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
     const dropped = await check(sessions, "drop_undeclared");
-    console.log(`self-check, request, the model of fx that left out an undeclared effort: ${dropped.verdict} (must be REJECTED)`);
+    console.log(`self-check, request, the model of junket that left out an undeclared effort: ${dropped.verdict} (must be REJECTED)`);
     if (dropped.verdict !== "REJECTED") return dropped.verdict === "TOOL_ERROR" ? 2 : 1;
     // One notice added to a session whose configured effort the model does
     // not declare: the design prints none.
@@ -388,7 +388,7 @@ async function requestPart(out: string): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
-// catalog: runs of `fx models`, checked against ConfiguredCatalog.tla.
+// catalog: runs of `junket models`, checked against ConfiguredCatalog.tla.
 
 type Server = "lists" | "refuses" | "silent";
 type CatalogRun = {
@@ -428,17 +428,17 @@ async function runCatalog(id: string, fetch: Record<string, boolean>, selected: 
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   const providers = Object.fromEntries(CONNS.map((conn) => [conn, {
     protocol: "openai-chat-completions",
     base_url: `http://127.0.0.1:${host.port}/${conn}/v1`,
-    auth: { type: "bearer", env: `FX_TEST_TOKEN_${conn.toUpperCase()}` },
+    auth: { type: "bearer", env: `JUNKET_TEST_TOKEN_${conn.toUpperCase()}` },
     fetch_models: fetch[conn],
     timeouts: { connect_ms: 2000, first_response_ms: 300 },
     model_metadata: { [`${conn}-declared`]: { context_window: 32768 } },
   }]));
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({
     provider: selected, providers,
     models: Object.fromEntries(CONNS.map((conn) => [conn, `${conn}-declared`])),
   }));
@@ -446,7 +446,7 @@ async function runCatalog(id: string, fetch: Record<string, boolean>, selected: 
     const started = performance.now();
     const child = Bun.spawn([binary, "models", "--json"], {
       cwd: workspace,
-      env: testEnvironment({ HOME: home, FX_TEST_TOKEN_A: "token-a", FX_TEST_TOKEN_B: "token-b", NO_COLOR: "1" }),
+      env: testEnvironment({ HOME: home, JUNKET_TEST_TOKEN_A: "token-a", JUNKET_TEST_TOKEN_B: "token-b", NO_COLOR: "1" }),
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const timer = setTimeout(() => child.kill(9), 30_000);
@@ -516,7 +516,7 @@ async function catalogPart(out: string): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await check(runs, "today");
-    console.log(`self-check, catalog, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, catalog, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   return 0;
@@ -564,16 +564,16 @@ function connectionOf(binding: Binding, port: number, other: boolean): Record<st
   return {
     protocol: binding.protocol,
     base_url: `http://127.0.0.1:${port}/${binding.url}/v1`,
-    auth: binding.auth === "key" ? { type: "bearer", env: "FX_TEST_TOKEN_RESUME" } : { type: "none" },
+    auth: binding.auth === "key" ? { type: "bearer", env: "JUNKET_TEST_TOKEN_RESUME" } : { type: "none" },
     model_metadata: { m: { context_window: 32768, max_output_tokens: 1024 } },
-    ...(other ? { timeouts: { stall_ms: 60000 }, headers: { "X-Org": { env: "FX_TEST_ORG" } } } : {}),
+    ...(other ? { timeouts: { stall_ms: 60000 }, headers: { "X-Org": { env: "JUNKET_TEST_ORG" } } } : {}),
   };
 }
 
 async function runFxJson(args: string[], cwd: string, home: string): Promise<{ exit: number; error: string | null; session: string | null; tail: string }> {
   const child = Bun.spawn([binary, ...args], {
     cwd,
-    env: testEnvironment({ HOME: home, FX_TEST_TOKEN_RESUME: "resume-token", FX_TEST_ORG: "org", NO_COLOR: "1" }),
+    env: testEnvironment({ HOME: home, JUNKET_TEST_TOKEN_RESUME: "resume-token", JUNKET_TEST_ORG: "org", NO_COLOR: "1" }),
     stdin: "ignore", stdout: "pipe", stderr: "pipe",
   });
   const timer = setTimeout(() => child.kill(9), 60_000);
@@ -608,9 +608,9 @@ async function runResume(id: string, saved: Binding, edit: ResumeEdit, scratch: 
   const root = mkdtempSync(join(scratch, `${id}-`));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  const settingsPath = join(home, ".fx", "settings.json");
+  const settingsPath = join(home, ".junket", "settings.json");
   // A removed connection leaves another one selected, so the resume itself,
   // not the settings, finds it gone.
   const write = (binding: Binding | null, other: boolean) => writeFileSync(settingsPath, JSON.stringify({
@@ -705,7 +705,7 @@ async function resumePart(out: string): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await check(runs, "today");
-    console.log(`self-check, resume, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, resume, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   return 0;
@@ -867,7 +867,7 @@ function mismatchesOf(walks: Hop[][], graph: Graph, results: LabState[], tamper:
 
 async function deadlinesPart(out: string): Promise<number> {
   if (!existsSync(deadlinesModule)) {
-    console.log(`REJECTED: deadlines: ${deadlinesModule} does not exist, so fx has no per-connection bounds to walk`);
+    console.log(`REJECTED: deadlines: ${deadlinesModule} does not exist, so junket has no per-connection bounds to walk`);
     return 1;
   }
   const lab = buildLab(deadlinesLab, "request_deadlines", deadlinesModule, out, "configured_deadlines_lab");
@@ -1245,7 +1245,7 @@ async function authWalkPart(out: string): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
-// auth: end-to-end runs of `fx ask` with a command-auth helper, checked
+// auth: end-to-end runs of `junket ask` with a command-auth helper, checked
 // against ConfiguredAuth.tla through ConfiguredAuthTrace.tla.
 
 type AuthHelperStep =
@@ -1451,7 +1451,7 @@ async function runAuth(fixtures: any, scenario: AuthScenario, out: string): Prom
 
     const child = Bun.spawn([binary, "ask", "--json", "--no-save", "Read note.txt"], {
       cwd: f.workspace,
-      env: testEnvironment({ HOME: f.home, FX_SOUND: "0", NO_COLOR: "1" }),
+      env: testEnvironment({ HOME: f.home, JUNKET_SOUND: "0", NO_COLOR: "1" }),
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const timer = setTimeout(() => child.kill(9), scenario.timeout_ms ?? 30_000);
@@ -1473,7 +1473,7 @@ async function runAuth(fixtures: any, scenario: AuthScenario, out: string): Prom
       scenario: scenario.id,
       raw_log: log,
       observations,
-      fx: { exit, error, auth_http_status: authHttpStatus, tail: `${stdout}\n${stderr}`.slice(-300) },
+      junket: { exit, error, auth_http_status: authHttpStatus, tail: `${stdout}\n${stderr}`.slice(-300) },
     });
 
     const helperStarts = log.filter((e) => e.kind === "helper_start").length;

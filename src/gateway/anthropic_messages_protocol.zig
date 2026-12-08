@@ -1869,7 +1869,7 @@ fn test_block_stop(comptime index: []const u8) []const u8 {
     return "{\"type\":\"content_block_stop\",\"index\":" ++ index ++ "}";
 }
 
-test "anthropic messages gives a call the id an earlier step used an fx id" {
+test "anthropic messages gives a call the id an earlier step used an junket id" {
     const alloc = std.testing.allocator;
     var request = test_tool_request();
     const earlier = [_]types.ToolCall{.{ .id = "toolu_1", .name = "read_file", .arguments_json = "{}" }};
@@ -1909,7 +1909,7 @@ test "anthropic messages keeps the id of a call sent again with an earlier call'
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(result.completed.completion));
 }
 
-test "anthropic messages gives repeated, missing, empty, and oversized call ids fx ids" {
+test "anthropic messages gives repeated, missing, empty, and oversized call ids junket ids" {
     const alloc = std.testing.allocator;
     const wire = comptime sse_wire(&.{
         test_start,

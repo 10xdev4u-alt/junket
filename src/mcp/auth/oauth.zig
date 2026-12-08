@@ -30,7 +30,7 @@ pub const Pkce = struct {
 };
 
 /// The state: 32 random bytes in base64url, as long as the PKCE verifier;
-/// a bridge such as fx.sh's Slack sign-in takes no shorter one.
+/// a bridge such as github.com/10xdev4u-alt/junket's Slack sign-in takes no shorter one.
 pub fn state(random: [32]u8) [43]u8 {
     var out: [43]u8 = undefined;
     _ = b64.encode(&out, &random);
@@ -467,7 +467,7 @@ test "PKCE S256 and the state (RFC 7636 appendix B)" {
     const p: Pkce = .init(random);
     try testing.expectEqualStrings("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", &p.verifier);
     try testing.expectEqualStrings("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", &p.challenge);
-    // As long as the verifier: a bridge such as fx.sh's takes no shorter one.
+    // As long as the verifier: a bridge such as github.com/10xdev4u-alt/junket's takes no shorter one.
     try testing.expectEqual(@as(usize, 43), state(@splat(7)).len);
 }
 
@@ -519,8 +519,8 @@ test "registration, and the client authentication it leads to" {
     defer arena.deinit();
     const a = arena.allocator();
     var out: std.Io.Writer.Allocating = .init(a);
-    try writeRegistration(&out.writer, "fx", "http://127.0.0.1:5000/callback");
-    try testing.expectEqualStrings("{\"client_name\":\"fx\",\"redirect_uris\":[\"http://127.0.0.1:5000/callback\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\",\"application_type\":\"native\"}", out.written());
+    try writeRegistration(&out.writer, "junket", "http://127.0.0.1:5000/callback");
+    try testing.expectEqualStrings("{\"client_name\":\"junket\",\"redirect_uris\":[\"http://127.0.0.1:5000/callback\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\",\"application_type\":\"native\"}", out.written());
     const r = try parseRegistration(a, "{\"client_id\":\"c\",\"client_secret\":\"s\",\"token_endpoint_auth_method\":\"client_secret_post\"}");
     try testing.expectEqual(Method.client_secret_post, chooseMethod(r.method, true, "[\"client_secret_basic\"]"));
     try testing.expectEqual(Method.none, chooseMethod(null, false, "[\"client_secret_basic\"]"));

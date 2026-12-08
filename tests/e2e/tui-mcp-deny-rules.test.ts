@@ -1,4 +1,4 @@
-// The terminal UI builds its tool context apart from fx ask, so the rule of
+// The terminal UI builds its tool context apart from junket ask, so the rule of
 // full access (no MCP deny rule hides or blocks an MCP tool) is checked here
 // too, with the mode changing in a running session and with a rule the
 // person saved for the session. The wider matrix of paths and modes is in
@@ -58,13 +58,13 @@ async function launch(mode: "full-access" | "auto", settings: Record<string, unk
   root = realpathSync(mkdtempSync(join("/tmp", "fx-tui-mcp-rules-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify(settings));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify(settings));
   // The TUI can show forms, so it declares elicitation to every server.
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
-    JSON.stringify({ mcp: { fixture: { type: "local", command: [process.execPath, FIXTURE], enabled: true, environment: { FX_MCP_EXPECT_ELICITATION: "both" } } } }),
+    join(home, ".junket", "mcp.json"),
+    JSON.stringify({ mcp: { fixture: { type: "local", command: [process.execPath, FIXTURE], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } } }),
   );
   const active = startFakeGateway(responders, { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
   gateway = active;
@@ -78,11 +78,11 @@ async function launch(mode: "full-access" | "auto", settings: Record<string, unk
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-tui-mcp-rules-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_PERMISSION_MODE: mode,
-      FX_GATEWAY_BASE_URL: active.baseUrl,
-      FX_GATEWAY_CHAT_URL: active.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: active.chatUrl,
-      FX_MODEL: MODEL,
+      JUNKET_PERMISSION_MODE: mode,
+      JUNKET_GATEWAY_BASE_URL: active.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: active.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: active.chatUrl,
+      JUNKET_MODEL: MODEL,
     },
   });
   await tui.waitForComposer(15_000);

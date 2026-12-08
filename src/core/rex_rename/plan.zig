@@ -142,7 +142,7 @@ test "a long title is cut at a whole character after the label limit" {
     try std.testing.expectEqualStrings(text_utils.repeat("y", max_label_chars - 1), spaced);
 }
 
-test "fx renames only Rex's own label or the label it last applied" {
+test "junket renames only Rex's own label or the label it last applied" {
     try std.testing.expectEqual(Decision.rename, decide("morning-atoll", "Fix login", null));
     try std.testing.expectEqual(Decision.rename, decide("Fix login", "Fix logout", "Fix login"));
     try std.testing.expectEqual(Decision.already_named, decide("Fix login", "Fix login", null));

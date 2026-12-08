@@ -52,7 +52,7 @@ pub const State = struct {
         var argv = command_lex.tokenize_argv(a, rest) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {
-                self.pushNotice(try a.dupe(u8, "/mods: that command line has an unmatched quote or a character fx does not take here."), true);
+                self.pushNotice(try a.dupe(u8, "/mods: that command line has an unmatched quote or a character junket does not take here."), true);
                 return;
             },
         };
@@ -187,7 +187,7 @@ test "app_mods_runtime keeps the cancel set for a job that outlives the exit wai
 test "app_mods_runtime records skills refresh only on a successful mod change" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io_mod.getIo(), "home/.fx");
+    try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "src");
     try tmp.dir.writeFile(io_mod.getIo(), .{
         .sub_path = "src/mod.json",

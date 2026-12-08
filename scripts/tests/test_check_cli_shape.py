@@ -64,7 +64,7 @@ fn wantsJson(args: []const []const u8) bool {
 
 test "tests may use odd arguments" {
     _ = "--Weird_Flag";
-    _ = "FX_ONLY_IN_TESTS";
+    _ = "JUNKET_ONLY_IN_TESTS";
     _ = std.mem.eql(u8, arg, "--only-in-tests");
     _ = .{ .text = "}" };
 }
@@ -113,13 +113,13 @@ export interface FxModelOptions {
 """
 
 ENV = """\
-const model = io_mod.getenv("FX_MODEL");
+const model = io_mod.getenv("JUNKET_MODEL");
 const home = io_mod.getenv("HOME");
 """
 
 ENV_SETTINGS = """\
 pub fn collect(arena: Allocator) ![]Override {
-    if (getenv("FX_MODEL")) |value| try list.append(arena, .{ .variable = "FX_MODEL", .key = "model", .value = value });
+    if (getenv("JUNKET_MODEL")) |value| try list.append(arena, .{ .variable = "JUNKET_MODEL", .key = "model", .value = value });
     return list.toOwnedSlice(arena);
 }
 """
@@ -127,12 +127,12 @@ pub fn collect(arena: Allocator) ![]Override {
 
 def registry() -> dict:
     return {
-        "env": {"FX_MODEL": {"job": "setting-override", "stability": "stable"}},
+        "env": {"JUNKET_MODEL": {"job": "setting-override", "stability": "stable"}},
         "not_env": {},
         "external_env": ["HOME"],
         "hand_parsed_flags": {"--json": "picks the error format"},
         "run_options": {
-            "model": {"flag": "--model", "setting": "model", "env": "FX_MODEL", "acp": "model", "libfx": "model.id"},
+            "model": {"flag": "--model", "setting": "model", "env": "JUNKET_MODEL", "acp": "model", "libfx": "model.id"},
         },
         "exceptions": {"flag_names": {}, "setting_keys": {}},
     }
@@ -264,57 +264,57 @@ class CheckCliShapeTests(unittest.TestCase):
         self.assertEqual([], self.run_check())
 
     def test_unregistered_env_var_fails(self) -> None:
-        self.files["src/env.zig"] += 'const extra = io_mod.getenv("FX_FAST_DIFF");\n'
+        self.files["src/env.zig"] += 'const extra = io_mod.getenv("JUNKET_FAST_DIFF");\n'
         problems = self.run_check()
-        self.assertOnly(problems, "env", "FX_FAST_DIFF is not in")
+        self.assertOnly(problems, "env", "JUNKET_FAST_DIFF is not in")
         self.assertEqual(("src/env.zig", 3), (problems[0].path, problems[0].number))
 
     def test_a_problem_is_on_its_line_as_zig_counts_lines(self) -> None:
         # The deep review of #4221: str.splitlines() also broke at U+2028 and
         # the others below, and read_text() made a lone carriage return a line
         # feed, so every problem after one was reported a line too late.
-        env = self.files["src/env.zig"] + 'const extra = io_mod.getenv("FX_FAST_DIFF");\n'
+        env = self.files["src/env.zig"] + 'const extra = io_mod.getenv("JUNKET_FAST_DIFF");\n'
         for odd in ("\u2028", "\u2029", "\u0085", "\x1c", "\x1d", "\x1e", "\x0b", "\x0c", "\r"):
             with self.subTest(odd=repr(odd)):
                 self.files["src/env.zig"] = f"// a note{odd}that Zig reads as one line\n" + env
                 problems = self.run_check()
-                self.assertOnly(problems, "env", "FX_FAST_DIFF is not in")
+                self.assertOnly(problems, "env", "JUNKET_FAST_DIFF is not in")
                 self.assertEqual(("src/env.zig", 4), (problems[0].path, problems[0].number))
 
     def test_env_name_read_through_a_constant_still_counts(self) -> None:
-        self.files["src/env.zig"] += 'const name = "FX_HIDDEN";\nconst value = io_mod.getenv(name);\n'
-        self.assertOnly(self.run_check(), "env", "FX_HIDDEN is not in")
+        self.files["src/env.zig"] += 'const name = "JUNKET_HIDDEN";\nconst value = io_mod.getenv(name);\n'
+        self.assertOnly(self.run_check(), "env", "JUNKET_HIDDEN is not in")
 
     def test_not_env_literal_is_accepted_and_stale_entries_fail(self) -> None:
-        self.files["src/env.zig"] += 'const service = "FX_KEYCHAIN_SERVICE";\n'
-        self.registry["not_env"] = {"FX_KEYCHAIN_SERVICE": "keychain service name"}
+        self.files["src/env.zig"] += 'const service = "JUNKET_KEYCHAIN_SERVICE";\n'
+        self.registry["not_env"] = {"JUNKET_KEYCHAIN_SERVICE": "keychain service name"}
         self.assertEqual([], self.run_check())
-        self.registry["not_env"]["FX_GONE"] = "no longer used"
-        self.assertOnly(self.run_check(), "env", "not_env lists FX_GONE")
+        self.registry["not_env"]["JUNKET_GONE"] = "no longer used"
+        self.assertOnly(self.run_check(), "env", "not_env lists JUNKET_GONE")
 
     def test_stale_and_malformed_env_entries_fail(self) -> None:
-        self.registry["env"]["FX_TEST_GONE"] = {"job": "test", "stability": "internal"}
-        self.assertOnly(self.run_check(), "env", "FX_TEST_GONE is registered but no longer appears")
-        del self.registry["env"]["FX_TEST_GONE"]
-        self.registry["env"]["FX_MODEL"]["job"] = "setting"
-        self.assertOnly(self.run_check(), "env", "FX_MODEL has job 'setting'")
+        self.registry["env"]["JUNKET_TEST_GONE"] = {"job": "test", "stability": "internal"}
+        self.assertOnly(self.run_check(), "env", "JUNKET_TEST_GONE is registered but no longer appears")
+        del self.registry["env"]["JUNKET_TEST_GONE"]
+        self.registry["env"]["JUNKET_MODEL"]["job"] = "setting"
+        self.assertOnly(self.run_check(), "env", "JUNKET_MODEL has job 'setting'")
 
     def test_test_hooks_and_only_test_hooks_use_the_test_prefix(self) -> None:
-        self.files["src/env.zig"] += 'const hook = io_mod.getenv("FX_E2E_GATEWAY_CHAT_URL");\n'
-        self.registry["env"]["FX_E2E_GATEWAY_CHAT_URL"] = {"job": "test", "stability": "internal"}
-        self.assertOnly(self.run_check(), "env", "FX_E2E_GATEWAY_CHAT_URL has job 'test'")
-        self.files["src/env.zig"] = self.files["src/env.zig"].replace("FX_E2E_", "FX_TEST_")
-        self.registry["env"]["FX_TEST_GATEWAY_CHAT_URL"] = self.registry["env"].pop("FX_E2E_GATEWAY_CHAT_URL")
+        self.files["src/env.zig"] += 'const hook = io_mod.getenv("JUNKET_E2E_GATEWAY_CHAT_URL");\n'
+        self.registry["env"]["JUNKET_E2E_GATEWAY_CHAT_URL"] = {"job": "test", "stability": "internal"}
+        self.assertOnly(self.run_check(), "env", "JUNKET_E2E_GATEWAY_CHAT_URL has job 'test'")
+        self.files["src/env.zig"] = self.files["src/env.zig"].replace("JUNKET_E2E_", "JUNKET_TEST_")
+        self.registry["env"]["JUNKET_TEST_GATEWAY_CHAT_URL"] = self.registry["env"].pop("JUNKET_E2E_GATEWAY_CHAT_URL")
         self.assertEqual([], self.run_check())
-        self.registry["env"]["FX_TEST_GATEWAY_CHAT_URL"]["job"] = "integration"
-        self.assertOnly(self.run_check(), "env", "FX_TEST_GATEWAY_CHAT_URL has job 'integration'")
+        self.registry["env"]["JUNKET_TEST_GATEWAY_CHAT_URL"]["job"] = "integration"
+        self.assertOnly(self.run_check(), "env", "JUNKET_TEST_GATEWAY_CHAT_URL has job 'integration'")
 
     def test_overrides_fx_config_list_reports_are_stable(self) -> None:
-        self.registry["env"]["FX_MODEL"]["stability"] = "internal"
+        self.registry["env"]["JUNKET_MODEL"]["stability"] = "internal"
         problems = self.run_check()
-        self.assertOnly(problems, "env", "FX_MODEL is an override fx config list reports")
+        self.assertOnly(problems, "env", "JUNKET_MODEL is an override fx config list reports")
         self.assertEqual((check_cli_shape.ENV_SETTINGS, 2), (problems[0].path, problems[0].number))
-        self.registry["env"]["FX_MODEL"]["stability"] = "stable"
+        self.registry["env"]["JUNKET_MODEL"]["stability"] = "stable"
         self.assertEqual([], self.run_check())
 
     def test_unprefixed_env_var_fails_unless_listed(self) -> None:
@@ -525,8 +525,8 @@ class CheckCliShapeTests(unittest.TestCase):
         self.assertOnly(self.run_check(), "names", "names flag --modle")
 
     def test_run_options_row_must_name_a_setting_override_variable(self) -> None:
-        self.registry["env"]["FX_MODEL"]["job"] = "internal"
-        self.assertOnly(self.run_check(), "names", "names FX_MODEL, which the registry doesn't list as a setting-override")
+        self.registry["env"]["JUNKET_MODEL"]["job"] = "internal"
+        self.assertOnly(self.run_check(), "names", "names JUNKET_MODEL, which the registry doesn't list as a setting-override")
 
 
 if __name__ == "__main__":

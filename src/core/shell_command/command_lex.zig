@@ -914,7 +914,7 @@ test "quoteWord leaves plain words bare and reads back every hostile word as one
         const quoted = try quoteWord(alloc, word);
         defer alloc.free(quoted);
         try std.testing.expect(quoted[0] == '\'');
-        const command = try std.mem.concat(alloc, u8, &.{ "fx mcp approve ", quoted });
+        const command = try std.mem.concat(alloc, u8, &.{ "junket mcp approve ", quoted });
         defer alloc.free(command);
         var argv = try tokenize_argv(alloc, command);
         defer argv.deinit(alloc);

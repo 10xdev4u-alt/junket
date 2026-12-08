@@ -12,7 +12,7 @@
 // store refuses every append as fenced, as it does when another worker took
 // the session over. With --hang-first-append the life's first append never
 // lands. --yield gives the turn a deadline long past, so it stops at its
-// first chance. The model gateway is FX_GATEWAY_BASE_URL and nothing else.
+// first chance. The model gateway is JUNKET_GATEWAY_BASE_URL and nothing else.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -33,7 +33,7 @@ const prompt = option("prompt");
 if (!storePath || (prompt === undefined) === !flag("resume")) {
   throw new Error("usage: resume_notice_run.mjs --store <file> (--prompt <text> | --resume)");
 }
-const base = new URL(process.env.FX_GATEWAY_BASE_URL);
+const base = new URL(process.env.JUNKET_GATEWAY_BASE_URL);
 const wasm = backend === "wasm" ? await readFile(resolve(root, "zig-out/bin/fx-core.wasm")) : undefined;
 
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -88,7 +88,7 @@ const agent = await createFxEngine({
   ...(wasm ? { wasm } : {}),
   fetch: localFetch,
   apiKey: process.env.AI_GATEWAY_API_KEY,
-  gatewayChatUrl: process.env.FX_GATEWAY_CHAT_URL,
+  gatewayChatUrl: process.env.JUNKET_GATEWAY_CHAT_URL,
   model: "journal/model",
   tools: [lookup],
   persistence,

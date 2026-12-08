@@ -60,7 +60,7 @@ describe("toolbox A/B helpers", () => {
     expect(check("added", "SEVEN")).toBe(false);
   });
 
-  test("a side's totals add its conversations and give the fx ask tasks' tool bytes", () => {
+  test("a side's totals add its conversations and give the junket ask tasks' tool bytes", () => {
     const row = (task: ConversationSummary["task"], side: string, toolLists: number, toolBytes: number, requests: number): ConversationSummary => ({
       task, side, model: "m", answerRight: true, exitedCleanly: true, requests, toolLists, toolBytes, laterInput: 100, laterCacheRead: 60, usageMissing: 0,
     });
@@ -89,35 +89,35 @@ describe("toolbox A/B helpers", () => {
     const root = mkdtempSync(join(tmpdir(), "fx-toolbox-ab-test-"));
     try {
       const { home, workspace } = writeTaskFixture(root, { mcp: true, manyUrl: "http://127.0.0.1:1/s/0/mcp" });
-      expect(readFileSync(join(home, ".fx", "skills", "live-review", "SKILL.md"), "utf8")).toContain(MARKERS.skill);
+      expect(readFileSync(join(home, ".junket", "skills", "live-review", "SKILL.md"), "utf8")).toContain(MARKERS.skill);
       expect(readFileSync(join(workspace, "docs", "plan.md"), "utf8")).toContain(MARKERS.file);
-      const servers = JSON.parse(readFileSync(join(home, ".fx", "mcp.json"), "utf8")).mcp;
+      const servers = JSON.parse(readFileSync(join(home, ".junket", "mcp.json"), "utf8")).mcp;
       expect(Object.keys(servers)).toEqual(["fixture", "s0000"]);
-      expect(servers.fixture.environment.FX_MCP_RESULT_TEXT).toBe(MARKERS.mcp);
+      expect(servers.fixture.environment.JUNKET_MCP_RESULT_TEXT).toBe(MARKERS.mcp);
       const bare = writeTaskFixture(join(root, "bare"), { mcp: false });
-      expect(existsSync(join(bare.home, ".fx", "mcp.json"))).toBe(false);
+      expect(existsSync(join(bare.home, ".junket", "mcp.json"))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
   test("the config names two absolute binaries, the models, and known tasks", () => {
-    expect(() => loadToolboxAbConfigFromEnv({})).toThrow("FX_TOOLBOX_AB_MODELS");
-    expect(() => loadToolboxAbConfigFromEnv({ FX_TOOLBOX_AB_MODELS: "a/b", FX_TOOLBOX_AB_BASELINE_BIN: "fx" })).toThrow("absolute");
+    expect(() => loadToolboxAbConfigFromEnv({})).toThrow("JUNKET_TOOLBOX_AB_MODELS");
+    expect(() => loadToolboxAbConfigFromEnv({ JUNKET_TOOLBOX_AB_MODELS: "a/b", JUNKET_TOOLBOX_AB_BASELINE_BIN: "junket" })).toThrow("absolute");
     expect(() =>
       loadToolboxAbConfigFromEnv({
-        FX_TOOLBOX_AB_MODELS: "a/b",
-        FX_TOOLBOX_AB_TASKS: "nope",
-        FX_TOOLBOX_AB_BASELINE_BIN: process.execPath,
-        FX_TOOLBOX_AB_CANDIDATE_BIN: process.execPath,
+        JUNKET_TOOLBOX_AB_MODELS: "a/b",
+        JUNKET_TOOLBOX_AB_TASKS: "nope",
+        JUNKET_TOOLBOX_AB_BASELINE_BIN: process.execPath,
+        JUNKET_TOOLBOX_AB_CANDIDATE_BIN: process.execPath,
       }),
     ).toThrow("unknown task nope");
     const config = loadToolboxAbConfigFromEnv({
-      FX_TOOLBOX_AB_MODELS: "a/b, c/d",
-      FX_TOOLBOX_AB_TASKS: "skill,many",
-      FX_TOOLBOX_AB_BASELINE_BIN: process.execPath,
-      FX_TOOLBOX_AB_CANDIDATE_BIN: process.execPath,
-      FX_TOOLBOX_AB_OUTPUT_DIR: "/tmp/out",
+      JUNKET_TOOLBOX_AB_MODELS: "a/b, c/d",
+      JUNKET_TOOLBOX_AB_TASKS: "skill,many",
+      JUNKET_TOOLBOX_AB_BASELINE_BIN: process.execPath,
+      JUNKET_TOOLBOX_AB_CANDIDATE_BIN: process.execPath,
+      JUNKET_TOOLBOX_AB_OUTPUT_DIR: "/tmp/out",
     });
     expect(config.models).toEqual(["a/b", "c/d"]);
     expect(config.tasks.map((t) => t.name)).toEqual(["skill", "many"]);
@@ -201,11 +201,11 @@ describe("toolbox A/B helpers", () => {
   });
 });
 
-// Live: FX_TOOLBOX_AB_BASELINE_BIN and FX_TOOLBOX_AB_CANDIDATE_BIN name two fx
-// builds, FX_TOOLBOX_AB_MODELS a comma-separated list of models. The added
+// Live: JUNKET_TOOLBOX_AB_BASELINE_BIN and JUNKET_TOOLBOX_AB_CANDIDATE_BIN name two junket
+// builds, JUNKET_TOOLBOX_AB_MODELS a comma-separated list of models. The added
 // task needs tmux. Billed calls.
 const live =
-  !!process.env.FX_TOOLBOX_AB_BASELINE_BIN && !!process.env.FX_TOOLBOX_AB_CANDIDATE_BIN && !!process.env.FX_TOOLBOX_AB_MODELS;
+  !!process.env.JUNKET_TOOLBOX_AB_BASELINE_BIN && !!process.env.JUNKET_TOOLBOX_AB_CANDIDATE_BIN && !!process.env.JUNKET_TOOLBOX_AB_MODELS;
 
 describe.skipIf(!live)("toolbox A/B (live models)", () => {
   test(

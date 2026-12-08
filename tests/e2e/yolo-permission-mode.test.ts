@@ -22,7 +22,7 @@ import {
 } from "./tmux-helpers";
 import { expectPermissionModeContext } from "./permission-mode-context";
 
-const WARNING = "Full access enabled: fx permission checks disabled";
+const WARNING = "Full access enabled: junket permission checks disabled";
 const COMPACT_WARNING = "Full access";
 const QUIT_HINT = "press ctrl+c again to exit";
 const COMMAND_APPROVAL_PROMPT = "Would you like to run the following command?";
@@ -49,14 +49,14 @@ function createFixture(prefix: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace);
   tempRoots.push(root);
   return {
     root,
     home,
     workspace: realpathSync(workspace),
-    settingsPath: join(home, ".fx", "settings.json"),
+    settingsPath: join(home, ".junket", "settings.json"),
   };
 }
 
@@ -109,11 +109,11 @@ describe("yolo permission mode", () => {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-yolo-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: fake.baseUrl,
-            FX_GATEWAY_CHAT_URL: fake.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           },
           timeoutMs: TIMEOUT,
         },
@@ -157,7 +157,7 @@ describe("yolo permission mode", () => {
       writeFileSync(fixture.settingsPath, JSON.stringify({ permission_mode: mode }));
       const env = {
         HOME: fixture.home,
-        FX_PERMISSION_MODE: undefined,
+        JUNKET_PERMISSION_MODE: undefined,
       };
       const configured = await runFx(["status", "--json"], { cwd: fixture.workspace, env });
       expect(configured.code).toBe(0);
@@ -170,9 +170,9 @@ describe("yolo permission mode", () => {
         env: {
           ...env,
           AI_GATEWAY_API_KEY: "fake-alias-key",
-          FX_GATEWAY_BASE_URL: fake.baseUrl,
-          FX_GATEWAY_CHAT_URL: fake.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         timeoutMs: TIMEOUT,
       });
@@ -186,13 +186,13 @@ describe("yolo permission mode", () => {
       writeFileSync(fixture.settingsPath, JSON.stringify({ permission_mode: "ask" }));
       const overridden = await runFx(["status", "--json"], {
         cwd: fixture.workspace,
-        env: { ...env, FX_PERMISSION_MODE: mode },
+        env: { ...env, JUNKET_PERMISSION_MODE: mode },
       });
       expect(overridden.code).toBe(0);
       expect(JSON.parse(overridden.stdout).permission_mode).toBe("full-access");
       const text = await runFx(["permissions"], {
         cwd: fixture.workspace,
-        env: { ...env, FX_PERMISSION_MODE: mode },
+        env: { ...env, JUNKET_PERMISSION_MODE: mode },
       });
       expect(text.code).toBe(0);
       expect(text.stdout).toContain("mode=full access");
@@ -220,7 +220,7 @@ describe("yolo permission mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: undefined,
+          JUNKET_PERMISSION_MODE: undefined,
         },
       });
 
@@ -268,9 +268,9 @@ describe("yolo permission mode", () => {
             HOME: fixture.home,
             AI_GATEWAY_API_KEY: "fake-yolo-key",
             VERCEL_OIDC_TOKEN: undefined,
-            FX_GATEWAY_BASE_URL: fake.baseUrl,
-            FX_GATEWAY_CHAT_URL: fake.chatUrl,
-            FX_MODEL: FAKE_GATEWAY_MODEL,
+            JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
+            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           timeoutMs: TIMEOUT,
         },
@@ -311,7 +311,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: undefined,
+          JUNKET_PERMISSION_MODE: undefined,
         },
       });
 
@@ -389,7 +389,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: undefined,
+          JUNKET_PERMISSION_MODE: undefined,
         },
       });
 
@@ -450,12 +450,12 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-live-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: fake.baseUrl,
-          FX_GATEWAY_CHAT_URL: fake.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: undefined,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission",
+          JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: undefined,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission",
         },
       });
 
@@ -528,12 +528,12 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: "fake-live-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: fake.baseUrl,
-          FX_GATEWAY_CHAT_URL: fake.chatUrl,
-          FX_MODEL: FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: undefined,
-          FX_TRACE_LOG: tracePath,
-          FX_TRACE_SCOPES: "permission",
+          JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
+          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: undefined,
+          JUNKET_TRACE_LOG: tracePath,
+          JUNKET_TRACE_SCOPES: "permission",
         },
       });
 
@@ -593,7 +593,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
           HOME: fixture.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_PERMISSION_MODE: undefined,
+          JUNKET_PERMISSION_MODE: undefined,
         },
       });
 

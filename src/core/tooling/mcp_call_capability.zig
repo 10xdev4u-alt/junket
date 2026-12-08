@@ -51,10 +51,10 @@ pub const CallStatus = enum { ok, tool_error, failed, busy, too_large };
 /// flight, and then on its MCP server.
 pub const room_wait_ms: u32 = 120_000;
 
-/// `room_wait_ms`, or a shorter wait that `FX_TEST_MCP_CALL_ROOM_WAIT_MS`
+/// `room_wait_ms`, or a shorter wait that `JUNKET_TEST_MCP_CALL_ROOM_WAIT_MS`
 /// names in milliseconds, for a test.
 pub fn roomWaitMs() u32 {
-    return parseRoomWaitMs(io_mod.getenv("FX_TEST_MCP_CALL_ROOM_WAIT_MS"));
+    return parseRoomWaitMs(io_mod.getenv("JUNKET_TEST_MCP_CALL_ROOM_WAIT_MS"));
 }
 
 fn parseRoomWaitMs(text: ?[]const u8) u32 {

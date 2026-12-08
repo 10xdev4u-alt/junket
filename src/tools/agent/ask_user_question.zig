@@ -20,8 +20,8 @@ const legacy_permission_request_sentinel =
 pub const cancel_sentinel = "(user cancelled the question)";
 /// What a subagent reads once its question went to its parent
 /// (`tests/tla/subagent/QuestionRoute.tla` NoChildAsksUser).
-pub const sent_to_parent_text = "fx sent your question to your parent, not to the user. Its answer arrives as a message from your parent, which starts your next turn once this one ends. End this turn now with a short status, unless other work in your task does not need the answer.";
-const not_sent_lead = "fx could not send your question to your parent: ";
+pub const sent_to_parent_text = "junket sent your question to your parent, not to the user. Its answer arrives as a message from your parent, which starts your next turn once this one ends. End this turn now with a short status, unless other work in your task does not need the answer.";
+const not_sent_lead = "junket could not send your question to your parent: ";
 const not_sent_tail = " Decide from your task, or end your turn with the question as your report.";
 pub const not_available_sentinel = "(ask_user_question is only available in the interactive shell; ask the user freeform instead)";
 
@@ -175,7 +175,7 @@ fn parentQuestionText(arena: Allocator, entries: []const core_types.QuestionBatc
 }
 
 fn writeParentQuestion(writer: *std.Io.Writer, entries: []const core_types.QuestionBatchEntry) std.Io.Writer.Error!void {
-    try writer.writeAll(if (entries.len == 1) "I have a question for you. fx sends it to you instead of the user.\n" else "I have questions for you. fx sends them to you instead of the user.\n");
+    try writer.writeAll(if (entries.len == 1) "I have a question for you. junket sends it to you instead of the user.\n" else "I have questions for you. junket sends them to you instead of the user.\n");
     for (entries, 1..) |entry, number| {
         try fmt_rt.print(writer, "\n{d}. {s}\n", .{ number, entry.question });
         for (entry.options) |option| {
@@ -870,7 +870,7 @@ test "ask_user_question keeps the lines of a question and a description" {
     var requester = MultilineRequester{ .arena = arena_state.allocator() };
 
     const args = try std.json.Stringify.valueAlloc(arena_state.allocator(), .{ .questions = .{.{
-        .question = "\n  Two ways to migrate:\r\n\r\n- **online**\r- `offline`\n\n```sh\n\tfx migrate\n```\n\nWhich one?  \n",
+        .question = "\n  Two ways to migrate:\r\n\r\n- **online**\r- `offline`\n\n```sh\n\tjunket migrate\n```\n\nWhich one?  \n",
         .options = .{
             .{ .label = "Online\nnow", .description = " No downtime.\n \t\n  Takes two\thours. \rSlow writes.\r\n" },
             .{ .label = "Offline", .description = "\n \n" },
@@ -886,7 +886,7 @@ test "ask_user_question keeps the lines of a question and a description" {
 
     try std.testing.expect(requester.markdown);
     try std.testing.expectEqualStrings(
-        "Two ways to migrate:\n\n- **online**\n- `offline`\n\n```sh\n    fx migrate\n```\n\nWhich one?",
+        "Two ways to migrate:\n\n- **online**\n- `offline`\n\n```sh\n    junket migrate\n```\n\nWhich one?",
         requester.question,
     );
     try std.testing.expectEqualStrings("Online now", requester.labels[0]);
@@ -1385,7 +1385,7 @@ test "a subagent's question goes to its parent as its message, with every option
     try std.testing.expect(!fixture.asked_user);
     try std.testing.expectEqualStrings("parent", fixture.agent.?);
     try std.testing.expectEqualStrings(
-        "I have a question for you. fx sends it to you instead of the user.\n\n1. What should I inspect?\n   - The open file: Name it.\n   - The workspace\n\n" ++
+        "I have a question for you. junket sends it to you instead of the user.\n\n1. What should I inspect?\n   - The open file: Name it.\n   - The workspace\n\n" ++
             "Answer with the subagent tool: action \"message\" to me, with the answer. If only the user can answer, ask the user with ask_user_question and tell them who asks and why, then send me their answer.",
         fixture.sent.?,
     );

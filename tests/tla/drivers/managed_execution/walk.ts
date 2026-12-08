@@ -1,4 +1,4 @@
-// Walks fx's quiet notice (src/core/execution/quiet_notice.zig) along its
+// Walks junket's quiet notice (src/core/execution/quiet_notice.zig) along its
 // model, tests/tla/managed_execution/QuietWait.tla.
 //
 // TLC writes the model's state graph. Three of its variables (`under`,

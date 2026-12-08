@@ -22,7 +22,7 @@ if (scenario) {
   // A blocked cooperative loop must fail the test, not hang the entire SDK lane.
   for (const name of scenarios) {
     const child = spawn(process.execPath, ["--experimental-wasm-jspi", script, wasmPath, name], {
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", FX_SOUND: "0", FX_E2E_DISABLE_DOTENV: "1" },
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", JUNKET_SOUND: "0", JUNKET_E2E_DISABLE_DOTENV: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "", stderr = "";
@@ -132,7 +132,7 @@ async function runScenario(name) {
     commit(id, bytes, expectedRevision) {
       const current = records.get(id);
       if (current?.revision !== expectedRevision) {
-        throw Object.assign(new Error("session revision conflict"), { code: "FX_SESSION_REVISION_CONFLICT" });
+        throw Object.assign(new Error("session revision conflict"), { code: "JUNKET_SESSION_REVISION_CONFLICT" });
       }
       const next = String(++revision);
       records.set(id, { bytes: bytes.slice(), revision: next, updatedAtMs: Date.now() });
@@ -210,8 +210,8 @@ async function runScenario(name) {
         },
       },
       env: {
-        AI_GATEWAY_API_KEY: "synthetic-host-compaction-key", FX_MODEL: "fixture/test-model",
-        FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_TEST_SKIP_ONBOARDING: "1",
+        AI_GATEWAY_API_KEY: "synthetic-host-compaction-key", JUNKET_MODEL: "fixture/test-model",
+        JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
       },
       fetch, sessionStore,
       configStore: { get(id) { return id === "model" ? "fixture/test-model" : null; }, set() {} },

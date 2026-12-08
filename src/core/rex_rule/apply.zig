@@ -39,7 +39,7 @@ const max_backup_suffix: usize = 100;
 
 const trace_scope = "rex_rule";
 const init_name = "init.lua";
-const fx_lua_name = "fx.lua";
+const fx_lua_name = "junket.lua";
 const lock_name = "lock";
 const state_name = "state.json";
 const backup_name_prefix = "init.lua.backup-";
@@ -414,7 +414,7 @@ fn addRuleEdits(edit: *Edit, paths: Paths, pid: u32, observed: Observed, state: 
     // so an undo can put it back.
     const fx_lua_now = try readFxLuaNow(a, files.fx_lua_path);
     if (fx_lua_now.state != observed.fx_lua) {
-        return traced(.skipped, "fx.lua changed while fx worked");
+        return traced(.skipped, "junket.lua changed while junket worked");
     }
     const text = try writeFxLua(a, files, paths);
     edit.fx_lua_created = observed.fx_lua == .missing;
@@ -427,11 +427,11 @@ fn addRuleEdits(edit: *Edit, paths: Paths, pid: u32, observed: Observed, state: 
 
     const unchanged = try initUnchanged(a, files.init_path, edit.original);
     if (!unchanged) {
-        if (edit.fx_lua_created) _ = deleteOwnFxLua(a, files.fx_lua_path, "undo fx.lua");
+        if (edit.fx_lua_created) _ = deleteOwnFxLua(a, files.fx_lua_path, "undo junket.lua");
         _ = restoreFxLua(edit);
         // fx did not write init.lua, so this attempt's backup is not needed.
         if (edit.backup_path) |path| deleteIfPresent(path) catch |err| traceStep("delete backup", err);
-        return traced(.skipped, "init.lua changed while fx worked");
+        return traced(.skipped, "init.lua changed while junket worked");
     }
 
     const next = try withRuleLine(a, edit.original);
@@ -467,7 +467,7 @@ fn addRuleEdits(edit: *Edit, paths: Paths, pid: u32, observed: Observed, state: 
         },
         .none => {
             rollback(edit);
-            return traced(.rolled_back, "Rex gave no answer for fx after reload");
+            return traced(.rolled_back, "Rex gave no answer for junket after reload");
         },
         .no_rule, .other => {
             rollback(edit);
@@ -498,7 +498,7 @@ fn rollback(edit: *Edit) void {
             files_restored = false;
         };
     }
-    if (edit.fx_lua_created and !deleteOwnFxLua(edit.alloc, edit.files.fx_lua_path, "delete fx.lua")) {
+    if (edit.fx_lua_created and !deleteOwnFxLua(edit.alloc, edit.files.fx_lua_path, "delete junket.lua")) {
         files_restored = false;
     }
     if (!restoreFxLua(edit)) files_restored = false;
@@ -549,7 +549,7 @@ fn removeRuleEdits(
     // The removal keeps its backup: only a rollback deletes one.
     _ = try writeBackup(a, files.state_dir, original);
     const unchanged = try initUnchanged(a, files.init_path, original);
-    if (!unchanged) return traced(.skipped, "init.lua changed while fx worked");
+    if (!unchanged) return traced(.skipped, "init.lua changed while junket worked");
 
     const buf = try a.alloc(u8, original.len);
     const removed = plan.removeLine(original, buf);
@@ -564,7 +564,7 @@ fn removeRuleEdits(
         }
     }
 
-    if (fx_lua == .ours) _ = deleteOwnFxLua(a, files.fx_lua_path, "delete fx.lua");
+    if (fx_lua == .ours) _ = deleteOwnFxLua(a, files.fx_lua_path, "delete junket.lua");
     _ = reloadRex(rex, "after the removal");
     var next_state = state;
     next_state.added = try withoutEntry(a, state.added, files.config_dir);
@@ -595,7 +595,7 @@ fn restoreFxLua(edit: *Edit) bool {
     if (!edit.fx_lua_replaced) return true;
     const path = edit.files.fx_lua_path;
     const now = readPlain(edit.alloc, path, max_small_file_bytes) catch |err| {
-        traceStep("read fx.lua for restore", err);
+        traceStep("read junket.lua for restore", err);
         return true;
     };
     const holds_our_text = switch (now) {
@@ -603,12 +603,12 @@ fn restoreFxLua(edit: *Edit) bool {
         else => false,
     };
     if (!holds_our_text) {
-        debug_trace.logf(trace_scope, "kept fx.lua: changed since fx wrote it", .{});
+        debug_trace.logf(trace_scope, "kept junket.lua: changed since junket wrote it", .{});
         return true;
     }
     // The same writer as writeFxLua, so fx.lua keeps the mode it had.
     io_mod.writeFileAtomic(edit.alloc, path, edit.fx_lua_prior) catch |err| {
-        traceStep("restore fx.lua", err);
+        traceStep("restore junket.lua", err);
         return false;
     };
     edit.fx_lua_replaced = false;
@@ -658,7 +658,7 @@ fn writeReplacingPrivate(a: std.mem.Allocator, path: []const u8, bytes: []const 
 fn deleteOwnFxLua(a: std.mem.Allocator, path: []const u8, step: []const u8) bool {
     const still_ours = (observeFxLua(a, path) catch .foreign) == .ours;
     if (!still_ours) {
-        debug_trace.logf(trace_scope, "kept fx.lua: it is no longer fx's own step={s}", .{step});
+        debug_trace.logf(trace_scope, "kept junket.lua: it is no longer fx's own step={s}", .{step});
         return true;
     }
     deleteIfPresent(path) catch |err| {
@@ -695,7 +695,7 @@ const testing = std.testing;
 const test_pid: u32 = 4242;
 const original_text = "-- mine\n";
 const user_line = "-- added by the user\n";
-const foreign_fx_lua_text = "-- the person's own fx.lua\n";
+const foreign_fx_lua_text = "-- the person's own junket.lua\n";
 const max_test_bytes: usize = 64 * 1024;
 
 const FakeRex = struct {
@@ -765,7 +765,7 @@ const FakeRex = struct {
         self.editDuringCheck(init_path, text);
         if (self.foreign_fx_lua_at) |path| {
             if (self.check_calls >= self.foreign_fx_lua_on_check) {
-                writeTestFile(path, foreign_fx_lua_text) catch @panic("foreign fx.lua failed to write");
+                writeTestFile(path, foreign_fx_lua_text) catch @panic("foreign junket.lua failed to write");
                 self.foreign_fx_lua_at = null;
             }
         }
@@ -1122,7 +1122,7 @@ test "rex apply: a symlinked init.lua is skipped and its target stays" {
     try testing.expectEqual(@as(usize, 0), rex_state.reload_calls);
 }
 
-test "rex apply: a foreign fx.lua is skipped" {
+test "rex apply: a foreign junket.lua is skipped" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1141,7 +1141,7 @@ test "rex apply: a foreign fx.lua is skipped" {
     try testing.expectEqual(@as(usize, 0), rex_state.reload_calls);
 }
 
-test "rex apply: an fx.lua the person writes while fx works is not written over" {
+test "rex apply: an junket.lua the person writes while junket works is not written over" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1159,7 +1159,7 @@ test "rex apply: an fx.lua the person writes while fx works is not written over"
     try testing.expectEqual(@as(usize, 0), rex_state.reload_calls);
 }
 
-test "rex apply: a rollback keeps an fx.lua the person wrote during the attempt" {
+test "rex apply: a rollback keeps an junket.lua the person wrote during the attempt" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1611,7 +1611,7 @@ test "rex apply: init.lua changed before fx's edit skips the run and keeps no ba
     try testing.expectEqual(@as(usize, 0), rex_state.reload_calls);
 }
 
-test "rex apply: an fx.lua that cannot be written skips the run without a reload" {
+test "rex apply: an junket.lua that cannot be written skips the run without a reload" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1636,7 +1636,7 @@ fn olderFxLua(buf: []u8, sessions_dir: []const u8) []const u8 {
     return plan.fxLua(buf, "/Users/example/old/fx", sessions_dir).?;
 }
 
-test "rex apply: a failed check after fx replaces its own fx.lua puts the old text back" {
+test "rex apply: a failed check after junket replaces its own junket.lua puts the old text back" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1655,7 +1655,7 @@ test "rex apply: a failed check after fx replaces its own fx.lua puts the old te
     try expectFile(a, init, plan.require_line ++ "\n");
 }
 
-test "rex apply: an fx.lua fx replaced is put back when init.lua changes during the attempt" {
+test "rex apply: an junket.lua junket replaced is put back when init.lua changes during the attempt" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1680,7 +1680,7 @@ test "rex apply: an fx.lua fx replaced is put back when init.lua changes during 
     try expectFile(a, init, plan.require_line ++ "\n" ++ user_line);
 }
 
-test "rex apply: an fx.lua fx replaced is put back when the verify stays no_rule" {
+test "rex apply: an junket.lua junket replaced is put back when the verify stays no_rule" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();
@@ -1699,7 +1699,7 @@ test "rex apply: an fx.lua fx replaced is put back when the verify stays no_rule
     try expectFile(a, init, plan.require_line ++ "\n");
 }
 
-test "rex apply: a rollback keeps an fx.lua the person wrote over fx's replacement" {
+test "rex apply: a rollback keeps an junket.lua the person wrote over fx's replacement" {
     var fx = try Fixture.create();
     defer fx.deinit();
     const a = fx.alloc();

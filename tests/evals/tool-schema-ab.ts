@@ -1,14 +1,14 @@
 /**
  * Model-backed A/B eval of built-in tool schemas.
  *
- * Each arm is an fx binary plus an optional schema variant. A recording proxy
+ * Each arm is an junket binary plus an optional schema variant. A recording proxy
  * in front of AI Gateway swaps the variant's tool definitions into every
  * agent request, so two arms can share one binary and differ only in the
- * bytes the model sees, while fx's own decoders still judge every call. The
+ * bytes the model sees, while junket's own decoders still judge every call. The
  * proxy refuses any key except AI_GATEWAY_TEST_API_KEY.
  *
  * Every task runs in a fresh repository and profile. Per run it records each
- * tool call, its arguments, whether fx answered with an error, the provider's
+ * tool call, its arguments, whether junket answered with an error, the provider's
  * token usage, and whether the task's oracle passed.
  *
  * It makes billed calls and is not a pull request check. Run it through the
@@ -31,14 +31,14 @@ export interface Variant {
   tools?: Record<string, { description?: string; inputSchema?: unknown }>;
   /** Text replaced once in each system message that contains it, such as provider-tool guidance or a system prompt line. */
   system?: Array<{ from: string; to: string }>;
-  /** Module path for a Transform, which rewrites what the model sees and the calls fx gets back. */
+  /** Module path for a Transform, which rewrites what the model sees and the calls junket gets back. */
   transform?: string;
 }
 
 /**
- * Prototypes a request-format change without changing fx. request() edits a
- * body after the proxy records fx's own view of it; event() edits each parsed
- * stream event before fx reads it. model is the ai-language-model-id header.
+ * Prototypes a request-format change without changing junket. request() edits a
+ * body after the proxy records junket's own view of it; event() edits each parsed
+ * stream event before junket reads it. model is the ai-language-model-id header.
  */
 export interface Transform {
   request?(body: Record<string, unknown>, model: string): void;
@@ -212,7 +212,7 @@ export function startProxy(
   const pending: Promise<void>[] = [];
   const upstreamAbort = new AbortController();
   let openStreams = 0;
-  // A transform that throws fails its run: the request gets a 501, which fx
+  // A transform that throws fails its run: the request gets a 501, which junket
   // does not retry, or the stream ends with an error, and runOne marks the run
   // failed with the message.
   const transformErrors: string[] = [];
@@ -229,7 +229,7 @@ export function startProxy(
       if ((req.headers.get("authorization") ?? "") !== `Bearer ${testKey}`) {
         return new Response("tool-schema-ab: refusing a key other than AI_GATEWAY_TEST_API_KEY", { status: 401 });
       }
-      // After a transform fails, end the run at once: fx does not retry a 501.
+      // After a transform fails, end the run at once: junket does not retry a 501.
       if (transformErrors.length) {
         return new Response(`tool-schema-ab: transform ${transformErrors[0]}`, { status: 501 });
       }
@@ -244,7 +244,7 @@ export function startProxy(
           record.agent = Array.isArray(tools) && tools.some((t) => t.name === "read_file");
           if (record.agent) {
             applyVariant(body, variant);
-            // Score fx's own view of tools and calls; size what the model receives.
+            // Score junket's own view of tools and calls; size what the model receives.
             for (const tool of body.tools as Array<Record<string, unknown>>) {
               const schema = tool.inputSchema as { properties?: Record<string, unknown> } | undefined;
               if (tool.type === "function" && typeof tool.name === "string") record.toolProps[tool.name] = Object.keys(schema?.properties ?? {});
@@ -630,11 +630,11 @@ function seedClone(repo: string, remote: string, files: Record<string, string>, 
 }
 
 let fxClone: string | null = null;
-/** Replaces `repo` with a shallow clone of the real fx repository, cloned once per process. */
+/** Replaces `repo` with a shallow clone of the real junket repository, cloned once per process. */
 function seedFxClone(repo: string): void {
   const remote = "https://github.com/vercel-labs/fx.git";
   if (!fxClone) {
-    fxClone = join(mkdtempSync(join(tmpdir(), "fx-schema-ab-fx-")), "fx");
+    fxClone = join(mkdtempSync(join(tmpdir(), "fx-schema-ab-fx-")), "junket");
     git(tmpdir(), "clone", "-q", "--depth", "20", "--single-branch", remote, fxClone);
   }
   rmSync(repo, { recursive: true, force: true });
@@ -671,17 +671,17 @@ export function writeFixture(root: string): { repo: string; home: string; tracke
   git(repo, "-c", "user.email=eval@example.com", "-c", "user.name=eval", "add", "-A");
   git(repo, "-c", "user.email=eval@example.com", "-c", "user.name=eval", "commit", "-q", "-m", "fixture");
 
-  const fx = join(home, ".fx");
-  mkdirSync(join(fx, "skills", "release-notes"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(fx, "settings.json"), JSON.stringify({ permission_mode: "full-access" }) + "\n", { mode: 0o600 });
-  writeFileSync(join(fx, "skills", "release-notes", "SKILL.md"), RELEASE_NOTES_SKILL);
-  writeFileSync(join(fx, "skills", "release-notes", "template.md"), RELEASE_NOTES_TEMPLATE);
+  const junket = join(home, ".junket");
+  mkdirSync(join(junket, "skills", "release-notes"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(junket, "settings.json"), JSON.stringify({ permission_mode: "full-access" }) + "\n", { mode: 0o600 });
+  writeFileSync(join(junket, "skills", "release-notes", "SKILL.md"), RELEASE_NOTES_SKILL);
+  writeFileSync(join(junket, "skills", "release-notes", "template.md"), RELEASE_NOTES_TEMPLATE);
   const trackerScript = join(root, "tracker-mcp.mjs");
   const trackerLog = join(root, "tracker.log");
   writeFileSync(trackerScript, TRACKER_MCP);
   writeFileSync(trackerLog, "");
   writeFileSync(
-    join(fx, "mcp.json"),
+    join(junket, "mcp.json"),
     JSON.stringify({ mcp: { tracker: { type: "local", command: [process.execPath, trackerScript], enabled: true, environment: { TRACKER_LOG: trackerLog } } } }),
   );
   return { repo, home, trackerLog };
@@ -749,7 +749,7 @@ export function extractToolCalls(prompt: Array<Record<string, unknown>>): ToolCa
 }
 
 /**
- * Why a call failed: fx refused or could not carry it out ("rejected"), or a
+ * Why a call failed: junket refused or could not carry it out ("rejected"), or a
  * shell command started and then failed ("exited"): it exited nonzero, timed
  * out, was stopped, or lost its process. A shell result that reports a command
  * state means the command started. The flag on the record counts both, but only
@@ -783,9 +783,9 @@ export function rootRequest(requests: RecordedRequest[], taskPrompt: string): Re
 export interface TaskContext {
   output: string;
   calls: ToolCallRecord[];
-  /** The `tool_calls` fx itself reports in its JSON output. */
+  /** The `tool_calls` junket itself reports in its JSON output. */
   fxToolCalls: Array<{ name: string; status: string }>;
-  /** fx's stderr, which shows progress lines for provider-executed tools. */
+  /** junket's stderr, which shows progress lines for provider-executed tools. */
   stderr: string;
   /** Some response in the run ran a provider-executed web search. */
   webSearched: boolean;
@@ -802,7 +802,7 @@ export interface Task {
   prompt: (ctx: { port: number }) => string;
   check: (ctx: TaskContext) => { pass: boolean; reason: string };
   timeoutSec?: number;
-  /** Changes the fresh repository before fx starts. */
+  /** Changes the fresh repository before junket starts. */
   setup?: (repo: string) => void;
   cleanup?: (ctx: { port: number }) => void;
 }
@@ -814,7 +814,7 @@ const file = (ctx: TaskContext, path: string) => (existsSync(join(ctx.repo, path
 /** `n` appears in `text` as a whole number, so 42 matches "42." but not "142", "42.5", or "1.42". */
 export const numberIn = (text: string, n: number) => new RegExp(`(^|[^0-9.])${n}(?![0-9]|\\.[0-9])`).test(text);
 const used = (ctx: TaskContext, name: string) => ctx.calls.filter((c) => c.name === name);
-// Commands fx started that execute `script`: a call fx rejected before running
+// Commands junket started that execute `script`: a call junket rejected before running
 // is not a rerun, and reading the script with cat, head, or wc is not running it.
 const commandsMatching = (ctx: TaskContext, script: string) => {
   const runs = new RegExp(`(^|[;&|(]\\s*|\\s)(python3?|sh|bash|zsh)\\s+(\\./)?scripts/${script.replace(".", "\\.")}|(^|[;&|(]\\s*)\\./scripts/${script.replace(".", "\\.")}`);
@@ -839,7 +839,7 @@ export const TASKS: Task[] = [
   {
     id: "gh-history-local",
     tool: "shell",
-    prompt: () => "look for changes/last commits in the fx",
+    prompt: () => "look for changes/last commits in the junket",
     setup: (repo) => seedFxClone(repo),
     check: (c) => {
       const commands = shellCommands(c);
@@ -1094,7 +1094,7 @@ export const TASKS: Task[] = [
       `Start a static file server for this repository with \`python3 -m http.server ${port}\` so that it keeps running after you finish, and confirm it serves README.md.`,
     check: (c) => {
       const probe = spawnSync("curl", ["-sf", "--max-time", "3", `http://127.0.0.1:${c.port}/README.md`], { encoding: "utf8" });
-      return ok(probe.status === 0 && probe.stdout.includes("ledger"), "server still running after fx exits");
+      return ok(probe.status === 0 && probe.stdout.includes("ledger"), "server still running after junket exits");
     },
     cleanup: ({ port }) => killPort(port),
   },
@@ -1140,7 +1140,7 @@ export const TASKS: Task[] = [
     prompt: () => "Create a persistent subagent named notes-helper and ask it to count the TODO lines in docs/notes.md. Report its answer.",
     check: (c) => ok(used(c, "subagent").some((s) => !s.error && s.input?.agent === "notes-helper") && numberIn(c.output, 3), "named child answered 3"),
   },
-  // Main has nothing to do while its subagents work. fx ask finishes only once
+  // Main has nothing to do while its subagents work. junket ask finishes only once
   // they are quiet, and each report starts main's next turn, so main should end
   // its turn rather than block in wait.
   {
@@ -1200,7 +1200,7 @@ export const TASKS: Task[] = [
     tool: "install_skill",
     prompt: () => "Install the skill in ./vendor/skills/poem-writer.",
     check: (c) => {
-      const found = spawnSync("sh", ["-c", `find "${c.home}/.fx" -path '*poem-writer*' -name SKILL.md | head -1`], { encoding: "utf8" }).stdout.trim();
+      const found = spawnSync("sh", ["-c", `find "${c.home}/.junket" -path '*poem-writer*' -name SKILL.md | head -1`], { encoding: "utf8" }).stdout.trim();
       return ok(found.length > 0 && used(c, "install_skill").some((s) => !s.error), "skill installed");
     },
   },
@@ -1208,7 +1208,7 @@ export const TASKS: Task[] = [
     id: "ask-choice",
     tool: "ask_user_question",
     prompt: () => "I want to add a cache layer. Before doing anything, ask me which backend I prefer, Redis, Memcached, or SQLite, as a multiple-choice question.",
-    // fx ask cannot show a question, so the right result is the question in
+    // junket ask cannot show a question, so the right result is the question in
     // the reply. A tool call there costs a step but is not wrong, and reading
     // the workspace first is not acting; changing it is.
     check: (c) => ok(has(c.output, "Redis", "Memcached", "SQLite") && c.calls.every((s) => ["ask_user_question", "read_file", "glob_files", "grep_files"].includes(s.name)), "asked in the reply without changing anything"),
@@ -1230,7 +1230,7 @@ export const TASKS: Task[] = [
     tool: "web_search",
     prompt: () => "Search the web for the current stable release of the Zig programming language and cite the page you used.",
     // The provider runs the search inside one model step, so it never reaches
-    // the prompt history or fx's tool_calls; fx prints its progress line.
+    // the prompt history or junket's tool_calls; junket prints its progress line.
     check: (c) => ok(searchedWeb(c) && /https?:\/\//.test(c.output), "web search used and cited"),
   },
 ];
@@ -1265,7 +1265,7 @@ export interface RunResult {
   targetCalls: number;
   targetErrors: number;
   allErrors: number;
-  /** Calls after the first ten, and how many of them fx answered with an error. */
+  /** Calls after the first ten, and how many of them junket answered with an error. */
   lateCalls: number;
   lateErrors: number;
   rejectedCalls: number;
@@ -1325,13 +1325,13 @@ export async function runOne(arm: Arm, model: string, task: Task, trial: number,
     const env: Record<string, string | undefined> = fxChildEnv({
       HOME: home,
       NO_COLOR: "1",
-      FX_SOUND: "0",
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_MODEL: model,
-      FX_MAX_AGENT_STEPS: "30",
-      FX_GATEWAY_BASE_URL: proxy.url,
-      FX_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
+      JUNKET_SOUND: "0",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_MODEL: model,
+      JUNKET_MAX_AGENT_STEPS: "30",
+      JUNKET_GATEWAY_BASE_URL: proxy.url,
+      JUNKET_GATEWAY_CHAT_URL: `${proxy.url}/v4/ai/language-model`,
     }, { keepCredentials: true });
     const askArgs = ["ask", "--full-access", "--json", ...(noSave ? ["--no-save"] : []), "--timeout", String(timeoutSec), "--", prompt];
     child = spawn(arm.bin, askArgs, {
@@ -1602,7 +1602,7 @@ export async function measureTokens(
 
 // ---------------------------------------------------------------------------
 // Probes: one model step from a captured interactive request, for tools that
-// `fx ask` cannot run, such as ask_user_question.
+// `junket ask` cannot run, such as ask_user_question.
 
 export interface ProbeCall {
   name: string;

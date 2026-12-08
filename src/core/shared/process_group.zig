@@ -1032,7 +1032,7 @@ fn countTerminalStop() void {
     _ = terminal_stops.fetchAdd(1, .seq_cst);
 }
 
-test "no signal from fx reaches a terminal's launcher, and the pass runs the terminal's own stop" {
+test "no signal from junket reaches a terminal's launcher, and the pass runs the terminal's own stop" {
     const io = std.testing.io;
     terminal_stops.store(0, .seq_cst);
     setTerminalStop(countTerminalStop);

@@ -3,7 +3,7 @@
 //! saved login and its request to the issuer, each prompt that stopped for
 //! its credential, and each team list with the teams fx cannot use and the
 //! team sign-ins it started. A shared trace then shows why a prompt waits for a
-//! sign-in even when FX_TRACE is off. Callers supply enum and error names,
+//! sign-in even when JUNKET_TRACE is off. Callers supply enum and error names,
 //! counts, and durations only, never a token, an account, or a prompt. A
 //! second ring keeps only the newest failed events, so a failure stays in the
 //! report however many successful events come after it.

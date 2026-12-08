@@ -232,7 +232,7 @@ fn connectOpened(
     return .{ .handle = fd, .address = try localAddress(fd) };
 }
 
-/// One FX_TRACE line per event under the scope `net`: the descriptor and the
+/// One JUNKET_TRACE line per event under the scope `net`: the descriptor and the
 /// outcome, never an address. tests/tla/drivers/mcp_host/connect.test.ts reads
 /// them and has TLC check each socket against tests/tla/mcp_host/Connect.tla.
 fn traceConnect(fd: posix.fd_t, comptime event: []const u8, result: ?[]const u8) void {

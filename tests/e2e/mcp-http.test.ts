@@ -81,14 +81,14 @@ function createRoot(
   cleanupRoot = root;
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   writeFileSync(
-    join(home, ".fx", "settings.json"),
+    join(home, ".junket", "settings.json"),
     JSON.stringify({}),
   );
   writeFileSync(
-    join(home, ".fx", "mcp.json"),
+    join(home, ".junket", "mcp.json"),
     JSON.stringify({
       mcp: {
         fixture: {
@@ -110,10 +110,10 @@ function createEmptyRoot(label: string) {
   cleanupRoot = root;
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({}));
-  writeFileSync(join(home, ".fx", "mcp.json"), JSON.stringify({ mcp: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({}));
+  writeFileSync(join(home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
   return { root, home, workspace, traceLogPath: join(root, "fx-trace.log") };
 }
 
@@ -125,13 +125,13 @@ function fixtureEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-mcp-http-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_PERMISSION_MODE: "auto",
-    FX_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    FX_MODEL: MODEL,
-    FX_TRACE_LOG: root.traceLogPath,
-    FX_TRACE_SCOPES: "mcp",
+    JUNKET_PERMISSION_MODE: "auto",
+    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
+    JUNKET_MODEL: MODEL,
+    JUNKET_TRACE_LOG: root.traceLogPath,
+    JUNKET_TRACE_SCOPES: "mcp",
   };
 }
 
@@ -203,7 +203,7 @@ function preserveHttpFailure(
       gatewayRequests: activeGateway.requests.map((request) => request.body),
     }, null, 2),
   );
-  throw new Error(`fx ${label} failed; retained artifacts: ${root.root}`);
+  throw new Error(`junket ${label} failed; retained artifacts: ${root.root}`);
 }
 
 function assertModernWire(
@@ -252,7 +252,7 @@ describe("modern MCP Streamable HTTP", () => {
       },
     });
     const root = createRoot("oauth-server-failure", { url: `http://127.0.0.1:${failing.port}/mcp` });
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({
       mcp: {
         fixture: {
           type: "http",
@@ -271,14 +271,14 @@ describe("modern MCP Streamable HTTP", () => {
         cwd: root.workspace,
         env: {
           HOME: root.home,
-          FX_DISABLE_KEYCHAIN: "1",
-          FX_TEST_SKIP_ONBOARDING: "1",
-          FX_SOUND: "0",
+          JUNKET_DISABLE_KEYCHAIN: "1",
+          JUNKET_TEST_SKIP_ONBOARDING: "1",
+          JUNKET_SOUND: "0",
           AI_GATEWAY_API_KEY: "local-fixture-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_MODEL: MODEL,
-          FX_GATEWAY_BASE_URL: gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+          JUNKET_MODEL: MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         },
         timeoutMs: 15_000,
       });
@@ -303,8 +303,8 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TRACE_LOG: root.traceLogPath,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_LOG: root.traceLogPath,
+          JUNKET_TRACE_SCOPES: "mcp",
         },
         timeoutMs: 20_000,
       },
@@ -335,8 +335,8 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TRACE_LOG: root.traceLogPath,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_LOG: root.traceLogPath,
+          JUNKET_TRACE_SCOPES: "mcp",
         },
         timeoutMs: 20_000,
       },
@@ -354,7 +354,7 @@ describe("modern MCP Streamable HTTP", () => {
     ]);
   }, 25_000);
 
-  test("a plain-text discovery rejection fails closed without aborting fx", async () => {
+  test("a plain-text discovery rejection fails closed without aborting junket", async () => {
     fixture = startModernMcpHttpFixture("legacy_plaintext_auth_rejection");
     const root = createRoot("plaintext-auth-rejection", fixture);
 
@@ -366,19 +366,19 @@ describe("modern MCP Streamable HTTP", () => {
           HOME: root.home,
           AI_GATEWAY_API_KEY: undefined,
           VERCEL_OIDC_TOKEN: undefined,
-          FX_TRACE_LOG: root.traceLogPath,
-          FX_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_LOG: root.traceLogPath,
+          JUNKET_TRACE_SCOPES: "mcp",
         },
         timeoutMs: 20_000,
       },
     );
 
     // A 400 with a body that isn't JSON-RPC means a 2025 server (VER-04), so
-    // fx tries initialize; that fails too, and the server is left unusable.
+    // junket tries initialize; that fails too, and the server is left unusable.
     // With no WWW-Authenticate challenge there is no sign-in to offer.
     expect(result.code).toBe(1);
     expect(result.stdout).toContain("status     retrying");
-    expect(result.stdout).toContain("error      it refused or never answered fx's initialize request");
+    expect(result.stdout).toContain("error      it refused or never answered junket's initialize request");
     expect(result.stdout + result.stderr).not.toContain("InvalidJsonResponse");
     expect(result.stderr).not.toContain("panic");
     expect(fixture.requests.map((entry) => entry.message.method)).toEqual([
@@ -397,8 +397,8 @@ describe("modern MCP Streamable HTTP", () => {
     const port = (listener.address() as AddressInfo).port;
     const url = `https://127.0.0.1:${port}/mcp`;
     const root = createRoot("bad-ssl-cert-file", { url });
-    // `fx mcp show` waits out the startup time of a server that is retrying.
-    writeFileSync(join(root.home, ".fx", "mcp.json"), JSON.stringify({
+    // `junket mcp show` waits out the startup time of a server that is retrying.
+    writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({
       mcp: { fixture: { type: "http", url, startup_timeout_ms: 1_000 } },
     }));
     try {
@@ -435,7 +435,7 @@ describe("modern MCP Streamable HTTP", () => {
       },
     );
     expect(added.code).toBe(0);
-    expect(added.stdout).toBe("Added fixture to ~/.fx/mcp.json.\n");
+    expect(added.stdout).toBe("Added fixture to ~/.junket/mcp.json.\n");
     const methods = (from: number) => fixture!.requests.slice(from).map((entry) => entry.message.method).filter((method) => method !== "subscriptions/listen");
     // add connects once to see whether the server needs a login; this one doesn't.
     expect(methods(0)).toEqual(["server/discover", "tools/list"]);
@@ -514,15 +514,15 @@ describe("modern MCP Streamable HTTP", () => {
   }
 
   // A load balancer drops a keep-alive connection once it sits idle, by
-  // resetting it or by closing it. fx keeps connections for the next request,
+  // resetting it or by closing it. junket keeps connections for the next request,
   // so each later call must find its connection gone and go out on a new one,
-  // once, instead of failing until fx restarts.
+  // once, instead of failing until junket restarts.
   for (const drop of ["reset", "close"] as const satisfies readonly IdleDrop[]) {
     test(`tool calls after the server ${drop === "reset" ? "reset" : "closed"} an idle connection go through, each once`, async () => {
       contentLengthFixture = await startContentLengthMcpHttpFixture("json");
       proxy = await startIdleDropProxy(contentLengthFixture.url, drop);
       const root = createRoot(`idle-${drop}`, proxy);
-      // Each call comes after the proxy dropped every connection fx kept.
+      // Each call comes after the proxy dropped every connection junket kept.
       const later = (id: string, text: string) => async () => {
         await Bun.sleep(600);
         return fakeGatewayToolCall(id, "toolbox", { run: TOOL_NAME, arguments: { text } });
@@ -783,7 +783,7 @@ describe("modern MCP Streamable HTTP", () => {
     const calls = fixture.requests.filter((entry) =>
       entry.message.method === "tools/call"
     );
-    // After list_changed the old tool is gone: fx re-fetches before the
+    // After list_changed the old tool is gone: junket re-fetches before the
     // call and refuses it unsent (CAT-05). Waits for N31.
     expect(calls.map((entry) => entry.message.params?.name)).toEqual(["fresh"]);
     expect(fixture.toolsListCalls).toBe(2);
@@ -911,7 +911,7 @@ describe("modern MCP Streamable HTTP", () => {
   }, 30_000);
 
   for (const mode of ["json", "sse"] as ModernHttpMode[]) {
-    test(`fresh fx ask calls the request-scoped ${mode.toUpperCase()} fixture`, async () => {
+    test(`fresh junket ask calls the request-scoped ${mode.toUpperCase()} fixture`, async () => {
       fixture = startModernMcpHttpFixture(mode);
       const root = createRoot(`ask-${mode}`, fixture);
       gateway = startToolGateway(`${mode} MCP HTTP complete.`);
@@ -936,7 +936,7 @@ describe("modern MCP Streamable HTTP", () => {
     }, 30_000);
   }
 
-  test("fresh fx ask delegates unsupported input and output schema assertions", async () => {
+  test("fresh junket ask delegates unsupported input and output schema assertions", async () => {
     fixture = startModernMcpHttpFixture("server_authoritative_schema");
     const root = createRoot("server-authoritative-schema", fixture, 5_000, true);
     gateway = startToolGateway("Server-authoritative schema complete.");
@@ -977,7 +977,7 @@ describe("modern MCP Streamable HTTP", () => {
     assertModernWire(fixture);
   }, 30_000);
 
-  test("fresh fx ask sends a structured tool result once when its text repeats it", async () => {
+  test("fresh junket ask sends a structured tool result once when its text repeats it", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate");
     const root = createRoot("structured-duplicate", fixture, 5_000, true);
     gateway = startToolGateway("Structured duplicate complete.");
@@ -1003,7 +1003,7 @@ describe("modern MCP Streamable HTTP", () => {
     assertModernWire(fixture);
   }, 30_000);
 
-  test("fresh fx ask keeps a text copy that carries annotations or _meta as the server sent it", async () => {
+  test("fresh junket ask keeps a text copy that carries annotations or _meta as the server sent it", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate_annotated");
     const root = createRoot("structured-duplicate-annotated", fixture, 5_000, true);
     gateway = startToolGateway("Structured annotated complete.");
@@ -1027,7 +1027,7 @@ describe("modern MCP Streamable HTTP", () => {
     assertModernWire(fixture);
   }, 30_000);
 
-  test("fresh fx ask gives the model an error result whole when its text repeats its structured content", async () => {
+  test("fresh junket ask gives the model an error result whole when its text repeats its structured content", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate_error");
     const root = createRoot("structured-duplicate-error", fixture, 5_000, true);
     gateway = startToolGateway("Structured error complete.");
@@ -1051,7 +1051,7 @@ describe("modern MCP Streamable HTTP", () => {
     assertModernWire(fixture);
   }, 30_000);
 
-  test("fresh fx ask keeps the text copy of a structured result too large to reach the model whole", async () => {
+  test("fresh junket ask keeps the text copy of a structured result too large to reach the model whole", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate_large");
     const root = createRoot("structured-duplicate-large", fixture, 5_000, true);
     gateway = startToolGateway("Structured large complete.");
@@ -1188,7 +1188,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("json");
     const root = createRoot("environment-headers", fixture);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -1230,7 +1230,7 @@ describe("modern MCP Streamable HTTP", () => {
     }
     expect(result.stdout).not.toContain("environment-bearer-secret");
     expect(result.stderr).not.toContain("environment-bearer-secret");
-    expect(readFileSync(join(root.home, ".fx", "mcp.json"), "utf8")).not
+    expect(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")).not
       .toContain("environment-bearer-secret");
   }, 30_000);
 
@@ -1238,7 +1238,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("json");
     const root = createRoot("workspace-expanded-headers", fixture);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({ mcp: {} }),
     );
     writeFileSync(
@@ -1325,7 +1325,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("json", undefined, 2);
     const root = createRoot("lost-restart", fixture);
     writeFileSync(
-      join(root.home, ".fx", "mcp.json"),
+      join(root.home, ".junket", "mcp.json"),
       JSON.stringify({
         mcp: {
           fixture: {
@@ -1418,11 +1418,11 @@ describe("modern MCP Streamable HTTP", () => {
     expect(fixture.cancelledCalls).toBe(1);
   }, 30_000);
 
-  test("fx closes a held-open SSE response once its answer arrives", async () => {
+  test("junket closes a held-open SSE response once its answer arrives", async () => {
     const heldOpen = startModernMcpHttpFixture("held_open_final");
     fixture = heldOpen;
     const root = createRoot("held-open-final-v2", heldOpen, 1_000);
-    // While the model answers, fx still runs and holds the tool's result: the
+    // While the model answers, junket still runs and holds the tool's result: the
     // stream the server never ended must be closed by then, not at exit.
     let closedWhileRunning = -1;
     gateway = startFakeGateway([

@@ -78,7 +78,7 @@ async function exercise(sdk) {
 async function run(entry, cwd, name) {
   const child = spawnSync(process.execPath, [entry], {
     cwd, encoding: "utf8", timeout: 30_000,
-    env: { PATH: process.env.PATH, NODE_PATH: "", NODE_OPTIONS: "", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1" },
+    env: { PATH: process.env.PATH, NODE_PATH: "", NODE_OPTIONS: "", JUNKET_SOUND: "0", JUNKET_DISABLE_KEYCHAIN: "1" },
   });
   await writeFile(join(root, `${name}.log`), `${child.stdout || ""}\n${child.stderr || ""}`);
   if (child.error) throw child.error;

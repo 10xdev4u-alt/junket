@@ -24,7 +24,7 @@
     "invariant": "FullAccessIgnoresRules"
   },
   {
-    "description": "The bridge is skipped: a denied tool runs through fx mcp call outside full access",
+    "description": "The bridge is skipped: a denied tool runs through junket mcp call outside full access",
     "old": "Shown(p, a, t) == Access(a, t) /\\ t \\notin RulesFor(p, ModeOf(a)) /\\ Gate(p, a, t)",
     "new": "Shown(p, a, t) == Access(a, t) /\\ (t \\notin RulesFor(p, ModeOf(a)) \\/ p = \"bridge_call\") /\\ Gate(p, a, t)",
     "invariant": "DenyHoldsOutside"

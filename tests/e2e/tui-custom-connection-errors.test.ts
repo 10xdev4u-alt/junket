@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { completion, createConfiguredProviderFixture as fixture, neverAnswers } from "./fixtures/chat-completions";
-import { FX_BIN, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GATEWAY_MODEL, TmuxSession, startFakeGateway, tmuxAvailable, shellQuote } from "./tmux-helpers";
 
-// The TUI reports a custom connection's wrong settings the way `fx ask` does:
+// The TUI reports a custom connection's wrong settings the way `junket ask` does:
 // the file, the setting's path, and what to do
 // (`tests/e2e/configured-providers.test.ts` covers the other surfaces).
-// tmux's exit line can push fx's message above the visible screen, so this
+// tmux's exit line can push junket's message above the visible screen, so this
 // reads the whole scrollback. The exit status comes from the pane's wrapper,
-// which records it as fx exits: tmux can leave a pane whose process exits this
+// which records it as junket exits: tmux can leave a pane whose process exits this
 // early unreaped, and so not dead, for many seconds.
 async function waitForExit(tui: TmuxSession, message: string): Promise<string> {
   const deadline = Date.now() + 15000;
@@ -23,7 +23,7 @@ async function waitForExit(tui: TmuxSession, message: string): Promise<string> {
   return screen;
 }
 
-// A refused FX_GATEWAY_BASE_URL is named at startup as a warning note, and the TUI still opens. Every gateway
+// A refused JUNKET_GATEWAY_BASE_URL is named at startup as a warning note, and the TUI still opens. Every gateway
 // override points at the fake gateway or at a closed port, so no request leaves the machine.
 describe("TUI gateway base URL", () => {
   function tuiEnv(
@@ -35,15 +35,15 @@ describe("TUI gateway base URL", () => {
       HOME: home,
       AI_GATEWAY_API_KEY: "fake-tui-gateway-key",
       VERCEL_OIDC_TOKEN: undefined,
-      FX_DISABLE_KEYCHAIN: "1",
-      FX_TEST_SKIP_ONBOARDING: "1",
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_PERMISSION_MODE: "auto",
-      FX_SOUND: "0",
-      FX_GATEWAY_BASE_URL: base,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
+      JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_PERMISSION_MODE: "auto",
+      JUNKET_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: base,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
     };
   }
 
@@ -60,12 +60,12 @@ describe("TUI gateway base URL", () => {
     }
   }
 
-  test.skipIf(!tmuxAvailable())("a refused FX_GATEWAY_BASE_URL is named at startup, and the TUI still opens", async () => {
+  test.skipIf(!tmuxAvailable())("a refused JUNKET_GATEWAY_BASE_URL is named at startup, and the TUI still opens", async () => {
     await withHome(async (home, gateway, workspace) => {
       let tui: TmuxSession | null = null;
       try {
         tui = await TmuxSession.create({ cwd: workspace, env: tuiEnv(home, gateway, "https://example.com/v1"), width: 240, height: 30 });
-        await tui.waitForText("FX_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address", 20000);
+        await tui.waitForText("JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address", 20000);
         await tui.waitForComposer(15000);
       } finally {
         await tui?.kill();
@@ -79,18 +79,18 @@ describe("TUI gateway base URL", () => {
       try {
         tui = await TmuxSession.create({ cwd: workspace, env: tuiEnv(home, gateway, base(gateway)), width: 240, height: 30 });
         await tui.waitForComposer(15000);
-        expect(await tui.captureFullScrollback()).not.toContain("FX_GATEWAY_BASE_URL=");
+        expect(await tui.captureFullScrollback()).not.toContain("JUNKET_GATEWAY_BASE_URL=");
       } finally {
         await tui?.kill();
       }
     });
   }
 
-  test.skipIf(!tmuxAvailable())("a loopback FX_GATEWAY_BASE_URL shows no gateway warning at startup", async () => {
+  test.skipIf(!tmuxAvailable())("a loopback JUNKET_GATEWAY_BASE_URL shows no gateway warning at startup", async () => {
     await expectNoGatewayWarning((gateway) => gateway.baseUrl);
   }, 60000);
 
-  test.skipIf(!tmuxAvailable())("an unset FX_GATEWAY_BASE_URL shows no gateway warning at startup", async () => {
+  test.skipIf(!tmuxAvailable())("an unset JUNKET_GATEWAY_BASE_URL shows no gateway warning at startup", async () => {
     await expectNoGatewayWarning(() => undefined);
   }, 60000);
 });
@@ -104,7 +104,7 @@ describe("TUI custom connection errors", () => {
       models["local-model"].request = { messages: [] };
       f.save();
       tui = await TmuxSession.create({ cwd: f.workspace, env: f.env, width: 160, height: 20, remainOnExit: true });
-      const message = "fx: ~/.fx/settings.json: providers.local.model_metadata.local-model.request.messages: fx writes this field itself; remove it";
+      const message = "junket: ~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: junket writes this field itself; remove it";
       expect(await waitForExit(tui, message)).toContain(message);
       expect(tui.recordedExitStatus()).toBe(1);
       expect(f.requests).toHaveLength(0);
@@ -118,13 +118,13 @@ describe("TUI custom connection errors", () => {
     const f = fixture();
     let tui: TmuxSession | null = null;
     try {
-      f.settings.providers.local.headers = { "X-Org": { env: "FX_PROBE_ORG" } };
+      f.settings.providers.local.headers = { "X-Org": { env: "JUNKET_PROBE_ORG" } };
       f.save();
       tui = await TmuxSession.create({ cwd: f.workspace, env: f.env, width: 200, height: 30 });
       await tui.waitForComposer(15000);
       await tui.sendText("hello");
       await tui.sendKeys("Enter");
-      await tui.waitForText("the header X-Org of connection local reads FX_PROBE_ORG, which is not set", 20000);
+      await tui.waitForText("the header X-Org of connection local reads JUNKET_PROBE_ORG, which is not set", 20000);
       expect(f.requests).toHaveLength(0);
     } finally {
       await tui?.kill();
@@ -133,14 +133,14 @@ describe("TUI custom connection errors", () => {
   }, 40000);
 
   // Opening a saved session in the TUI checks its connection before the
-  // first frame; a changed or removed one stops fx with what to do.
+  // first frame; a changed or removed one stops junket with what to do.
   test.skipIf(!tmuxAvailable()).each([
     ["changed its protocol", (f: ReturnType<typeof fixture>) => { f.settings.providers.local.protocol = "anthropic-messages"; },
-      "fx: This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session."],
+      "junket: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session."],
     ["was removed", (f: ReturnType<typeof fixture>) => {
       delete (f.settings.providers as Record<string, unknown>).local;
       (f.settings as Record<string, unknown>).provider = "remote";
-    }, "fx: This session's custom connection is no longer in ~/.fx/settings.json or an installed mod. Add it back, or start a new session."],
+    }, "junket: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session."],
   ] as const)("resume: a session whose connection %s says so before the first frame", async (_name, edit, message) => {
     const f = fixture();
     let tui: TmuxSession | null = null;
@@ -150,7 +150,7 @@ describe("TUI custom connection errors", () => {
       const session = JSON.parse(first.stdout).session_id;
       edit(f);
       f.save();
-      tui = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume ${session}`, cwd: f.workspace, env: f.env, width: 200, height: 20, remainOnExit: true });
+      tui = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume ${session}`, cwd: f.workspace, env: f.env, width: 200, height: 20, remainOnExit: true });
       expect(await waitForExit(tui, message)).toContain(message);
       expect(tui.recordedExitStatus()).toBe(1);
       expect(f.requests).toHaveLength(1);
@@ -173,7 +173,7 @@ describe("TUI custom connection errors", () => {
       await tui.sendText("/resume");
       // The only saved session is selected, so Enter opens it.
       await tui.sendKeys("Enter");
-      await tui.waitForText("This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved", 15000);
+      await tui.waitForText("This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved", 15000);
       expect(f.requests).toHaveLength(1);
     } finally {
       await tui?.kill();
@@ -217,7 +217,7 @@ describe("TUI custom connection errors", () => {
       f.save();
       await tui.sendText("second turn");
       await tui.sendKeys("Enter");
-      const screen = await tui.waitForText("This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved", 15000);
+      const screen = await tui.waitForText("This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved", 15000);
       expect(screen).not.toContain("press enter to retry");
       expect(f.requests).toHaveLength(1);
     } finally {
@@ -269,7 +269,7 @@ describe("TUI custom connection served model", () => {
       if (first.code !== 0) throw new Error(first.stdout + first.stderr);
       expect(first.stderr.split(notice).length - 1).toBe(1);
       const session = JSON.parse(first.stdout).session_id;
-      tui = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume ${session}`, cwd: f.workspace, env: f.env, width: 200, height: 40 });
+      tui = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume ${session}`, cwd: f.workspace, env: f.env, width: 200, height: 40 });
       await tui.waitForComposer(15000);
       await tui.sendText("again");
       await tui.sendKeys("Enter");

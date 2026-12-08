@@ -34,8 +34,8 @@ const catalogServer = createServer((request, response) => {
   }));
 });
 await new Promise((resolveListen) => catalogServer.listen(0, "127.0.0.1", resolveListen));
-const previousCatalogBaseUrl = process.env.FX_GATEWAY_BASE_URL;
-process.env.FX_GATEWAY_BASE_URL = `http://127.0.0.1:${catalogServer.address().port}`;
+const previousCatalogBaseUrl = process.env.JUNKET_GATEWAY_BASE_URL;
+process.env.JUNKET_GATEWAY_BASE_URL = `http://127.0.0.1:${catalogServer.address().port}`;
 
 const gatewayFetch = async (_url, init = {}) => {
   const method = init.method ?? "GET";
@@ -145,8 +145,8 @@ try {
 
   console.log(`${process.versions.bun ? "Bun" : "Node"} ${backend} Agent request context passed`);
 } finally {
-  if (previousCatalogBaseUrl === undefined) delete process.env.FX_GATEWAY_BASE_URL;
-  else process.env.FX_GATEWAY_BASE_URL = previousCatalogBaseUrl;
+  if (previousCatalogBaseUrl === undefined) delete process.env.JUNKET_GATEWAY_BASE_URL;
+  else process.env.JUNKET_GATEWAY_BASE_URL = previousCatalogBaseUrl;
   catalogServer.closeAllConnections();
   await new Promise((resolveClose) => catalogServer.close(resolveClose));
 }

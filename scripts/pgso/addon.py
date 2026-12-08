@@ -472,7 +472,7 @@ def build_instrumented(tools: Tools, paths: AddonPaths, compile_argv: Sequence[s
 def scenario_environment(paths: AddonPaths, scenario: Scenario, profile_pattern: pathlib.Path) -> dict[str, str]:
     """No model credentials, tracing, or caller profile path reach a training run."""
     environment = hermetic_environment(paths.home)
-    environment.update({"FX_SOUND": "0", "LLVM_PROFILE_FILE": str(profile_pattern), **dict(scenario.env)})
+    environment.update({"JUNKET_SOUND": "0", "LLVM_PROFILE_FILE": str(profile_pattern), **dict(scenario.env)})
     return environment
 
 
@@ -643,7 +643,7 @@ def summarize(rounds: Sequence[Round]) -> dict[str, dict[str, float]]:
 
 def _bench(paths: AddonPaths, repository: pathlib.Path, argv: Sequence[str], name: str) -> tuple[dict, float]:
     environment = hermetic_environment(paths.home)
-    environment["FX_SOUND"] = "0"
+    environment["JUNKET_SOUND"] = "0"
     result = run_checked(argv, cwd=repository, env=environment, timeout_s=SCENARIO_TIMEOUT_S, log_path=paths.logs / f"{name}.json")
     return json.loads(result.stdout), result.elapsed_seconds * 1000
 

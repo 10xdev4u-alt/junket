@@ -304,23 +304,23 @@ describe("prompt cache A/B helpers", () => {
   });
 
   test("the config names two absolute binaries, the models, and known scenarios", () => {
-    expect(() => loadCacheAbConfigFromEnv({})).toThrow("FX_CACHE_AB_MODELS");
-    expect(() => loadCacheAbConfigFromEnv({ FX_CACHE_AB_MODELS: "a/b", FX_CACHE_AB_BASELINE_BIN: "fx" })).toThrow("absolute");
+    expect(() => loadCacheAbConfigFromEnv({})).toThrow("JUNKET_CACHE_AB_MODELS");
+    expect(() => loadCacheAbConfigFromEnv({ JUNKET_CACHE_AB_MODELS: "a/b", JUNKET_CACHE_AB_BASELINE_BIN: "junket" })).toThrow("absolute");
     expect(() =>
       loadCacheAbConfigFromEnv({
-        FX_CACHE_AB_MODELS: "a/b",
-        FX_CACHE_AB_SCENARIOS: "nope",
-        FX_CACHE_AB_BASELINE_BIN: process.execPath,
-        FX_CACHE_AB_CANDIDATE_BIN: process.execPath,
+        JUNKET_CACHE_AB_MODELS: "a/b",
+        JUNKET_CACHE_AB_SCENARIOS: "nope",
+        JUNKET_CACHE_AB_BASELINE_BIN: process.execPath,
+        JUNKET_CACHE_AB_CANDIDATE_BIN: process.execPath,
       }),
     ).toThrow("unknown scenario");
   });
 });
 
-// Live: FX_CACHE_AB_BASELINE_BIN and FX_CACHE_AB_CANDIDATE_BIN name two fx
-// builds, FX_CACHE_AB_MODELS a comma-separated list of models. Billed calls.
+// Live: JUNKET_CACHE_AB_BASELINE_BIN and JUNKET_CACHE_AB_CANDIDATE_BIN name two junket
+// builds, JUNKET_CACHE_AB_MODELS a comma-separated list of models. Billed calls.
 const live =
-  !!process.env.FX_CACHE_AB_BASELINE_BIN && !!process.env.FX_CACHE_AB_CANDIDATE_BIN && !!process.env.FX_CACHE_AB_MODELS;
+  !!process.env.JUNKET_CACHE_AB_BASELINE_BIN && !!process.env.JUNKET_CACHE_AB_CANDIDATE_BIN && !!process.env.JUNKET_CACHE_AB_MODELS;
 
 describe.skipIf(!live)("prompt cache A/B (live models)", () => {
   test(

@@ -37,9 +37,9 @@ function rejectedGatewayEnv(
   return {
     ...REJECTED_GATEWAY_AUTH,
     HOME: home,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
   };
 }
 
@@ -125,7 +125,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const historyPath = join(home, ".fx", "history.jsonl");
+        const historyPath = join(home, ".junket", "history.jsonl");
         const history = readFileSync(historyPath, "utf8");
         expect(history).toContain("PLAN10_PROMPT_HISTORY_SENTINEL");
         expect(history).toContain("/help");
@@ -212,7 +212,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
             },
           });
           await session.waitForText("Run /help", TIMEOUT);
-          expect(existsSync(join(home, ".fx"))).toBe(false);
+          expect(existsSync(join(home, ".junket"))).toBe(false);
         } finally {
           chmodSync(home, 0o700);
         }
@@ -257,7 +257,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
           session = null;
         }
 
-        const historyPath = join(home, ".fx", "history.jsonl");
+        const historyPath = join(home, ".junket", "history.jsonl");
         expect(readFileSync(historyPath, "utf8")).toContain(
           "PLAN10_HISTORY_WORKSPACE_A",
         );
@@ -270,7 +270,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
           env: rejectedGatewayEnv(home, gateway),
         });
         await session.waitForText("Run /help", TIMEOUT);
-        await disablePromptHistory(session, join(home, ".fx", "settings.json"));
+        await disablePromptHistory(session, join(home, ".junket", "settings.json"));
         await session.sendText("PLAN10_HISTORY_DISABLED");
         await session.waitForText("HTTP 401", TIMEOUT);
         await session.waitForPane(hasEmptyComposer, TIMEOUT);
@@ -345,7 +345,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
         const home = join(root, "home");
         const workspaceA = join(root, "workspace-a");
         const workspaceB = join(root, "workspace-b");
-        mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
         mkdirSync(workspaceA);
         mkdirSync(workspaceB);
         const workspaceARoot = realpathSync(workspaceA);
@@ -370,11 +370,11 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
           }));
         }
         writeFileSync(
-          join(home, ".fx", "history.jsonl"),
+          join(home, ".junket", "history.jsonl"),
           records.join("\n") + "\n",
           { mode: 0o600 },
         );
-        writeFileSync(join(home, ".fx", "sessions"), "blocked\n", {
+        writeFileSync(join(home, ".junket", "sessions"), "blocked\n", {
           mode: 0o600,
         });
 

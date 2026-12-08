@@ -1,7 +1,7 @@
 #!/bin/sh
 # A stand-in for a remote sandbox for the sandbox driver. The driver starts it
-# before each run, in its own session, outside fx's process tree, as a remote
-# sandbox runs a command outside fx. fx's cleanup of its own descendants cannot
+# before each run, in its own session, outside junket's process tree, as a remote
+# sandbox runs a command outside junket. junket's cleanup of its own descendants cannot
 # reach a command that runs here.
 #
 # The provider fixture hands each command over through the spool folder:

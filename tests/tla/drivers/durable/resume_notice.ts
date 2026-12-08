@@ -21,7 +21,7 @@
 // unexpected session interruption." notice. From what the process did, the
 // driver writes the scenario as Resumption.tla actions, and TLC replays every
 // scenario through the model's own actions. --self-check also replays them
-// through the notice rule fx had before (#1584, Rule = "each") and the one
+// through the notice rule junket had before (#1584, Rule = "each") and the one
 // #1615 proposed (Rule = "moved"), which must each reject them. --direct
 // checks the same rules on the requests themselves instead of with TLC, for
 // long fuzz and stress runs.
@@ -33,8 +33,8 @@
 //   bun tests/tla/drivers/durable/resume_notice.ts --no-named --stress 100 [--direct]
 //   bun tests/tla/drivers/durable/resume_notice.ts --replay <out>/rejected.json
 //
-// Every process it starts gets a clean environment (FX_SOUND=0,
-// FX_DISABLE_KEYCHAIN=1, a temporary HOME and FX_HOME, a fake key) and reaches
+// Every process it starts gets a clean environment (JUNKET_SOUND=0,
+// JUNKET_DISABLE_KEYCHAIN=1, a temporary HOME and JUNKET_HOME, a fake key) and reaches
 // only the fake gateway. Exit codes: 0 every scenario accepted (and the
 // self-check rejected), 1 a scenario the model cannot produce, 2 a toolchain,
 // build, or harness failure.
@@ -284,10 +284,10 @@ async function runScenario(helpers: any, scenario: Scenario, scratch: string): P
   }, { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
   const env = testEnvironment({
     HOME: home,
-    FX_HOME: fxHome,
+    JUNKET_HOME: fxHome,
     AI_GATEWAY_API_KEY: "fake-resume-notice-key",
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
   });
 
   const acts: Act[] = [];

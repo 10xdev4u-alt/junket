@@ -8,13 +8,13 @@
 # request, and the note after a
 # reply that ran out of output tokens. configured-request.cfg,
 # configured-request-deep.cfg, and configured-request-off-ladder.cfg, whose
-# level name fx cannot place, are the design and must pass.
-# configured-request-today.cfg is fx before the change, where a level a custom
+# level name junket cannot place, are the design and must pass.
+# configured-request-today.cfg is junket before the change, where a level a custom
 # model declares was never sent (ConfiguredEffortSent). Each
 # configured-request-mutation-*.cfg plants one defect, and the rule it names
 # must catch it:
 #
-#   owned-key            a fragment replaces a field fx owns          OwnedKeysKeepFxValue
+#   owned-key            a fragment replaces a field junket owns          OwnedKeysKeepFxValue
 #   undeclared-effort    a level the model does not declare is sent   EffortOnlyWhenDeclared
 #   request-beats-level  the model's own field wins over the level's  LevelBeatsRequest
 #   drop-undeclared      an undeclared effort is sent as no level     EffortFitsTheWish
@@ -25,7 +25,7 @@
 #
 # ConfiguredCatalog.tla: the model list, with the server's own list fetched
 # only when the connection's settings ask for it. configured-catalog.cfg is the
-# design. configured-catalog-today.cfg is fx before the change, which never
+# design. configured-catalog-today.cfg is junket before the change, which never
 # asked the server (FetchOnAsks).
 #
 #   probe-when-off      a connection that did not ask is probed         NoRequestWhenOff
@@ -38,7 +38,7 @@
 #
 # ConfiguredDeadlines.tla: how long one request waits to connect, for the first
 # response, and for the next bytes. configured-deadlines.cfg is the design.
-# The two today configs are fx before the change: its built-in bounds wait too
+# The two today configs are junket before the change: its built-in bounds wait too
 # long for a connection that asked for less (NeverPastConfigured), and give up
 # on a local model that needs longer (NeverBeforeConfigured).
 #
@@ -48,7 +48,7 @@
 #   unnamed-failure              a timeout does not say which wait     FailureNamesItsWait
 #
 # ConfiguredResume.tla: resuming a session whose connection the person edited.
-# configured-resume.cfg is the design. configured-resume-today.cfg is fx before
+# configured-resume.cfg is the design. configured-resume-today.cfg is junket before
 # the change, which reported a changed binding as a credential that was
 # temporarily unavailable (ChangedBindingSaysSo).
 #
@@ -65,7 +65,7 @@
 # with Exits = FALSE: shutdown is checked by design-b and the shutdown
 # mutants; turning it on in the deep variant makes TLC generate 1.7 times the
 # states (33.6 million against 20.1 million) and take 1.6 times as long. The
-# today configs are fx before the change: the token comes from an
+# today configs are junket before the change: the token comes from an
 # environment variable (TokenFromHelper), no URL travels with it
 # (UrlFollowsToken), and the first 401 ends the request
 # (RejectedOnlyAfterRefresh). The simulate configs
@@ -74,7 +74,7 @@
 #   no-single-flight  two helper runs at once for one connection    OneRunPerConnection
 #   refresh-loop      a 401 runs the helper again and again         RefreshCapped
 #   resend-same       a 401 resends the refused token               ResendHasNewToken
-#   send-expired      a token fx knows has expired is sent          NoExpiredTokenSent
+#   send-expired      a token junket knows has expired is sent          NoExpiredTokenSent
 #   no-deadline       a helper that hangs is never stopped          RequestSettles
 #   orphan-helper     a cancel leaves the helper running            NoOrphanRun
 #   shared-cache      a request sends another connection's token    TokenStaysWithItsConnection
@@ -89,13 +89,13 @@
 #                     after shutdown (no closing check on re-lock)
 #   shutdown-no-wait  shutdown returns while a stopped task or an   ShutdownWaits
 #                     await is still going
-#   today-await       fx before the fix: commit-no-recheck and      NoRunAfterShutdown
+#   today-await       junket before the fix: commit-no-recheck and      NoRunAfterShutdown
 #                     shutdown-no-wait together
 #
-# configured-auth-today-waiter is fx before the fix: a request a run woke fails
+# configured-auth-today-waiter is junket before the fix: a request a run woke fails
 # with "lost" when another request's 401 dropped the token first (NoLostDelivery).
 #
-# tests/tla/drivers/configured_provider/driver.ts runs the built fx along
+# tests/tla/drivers/configured_provider/driver.ts runs the built junket along
 # these models.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

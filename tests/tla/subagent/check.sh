@@ -8,7 +8,7 @@
 # group in src/core/agent/runtime/parallel_execution.zig). stop-message.cfg and
 # stop-message-deep.cfg are the design and must pass, with every rule.
 # stop-message-today.cfg, -today-order.cfg, -today-loss.cfg and
-# -today-start.cfg are fx before it, one defect each. Each
+# -today-start.cfg are junket before it, one defect each. Each
 # stop-message-mutation-*.cfg plants one defect. A defect can break more than
 # one rule at about the same depth, so each of these configs checks only the
 # rule named for it:
@@ -44,16 +44,16 @@
 #   names-busy           a new subagent's start names every other open one      NamesTheIdle
 #   no-cap               a subagent's turn is continued past the hook's cap     ContinueCapped
 #
-# stop-message-before-idle.cfg and -before-names.cfg are fx before the idle
+# stop-message-before-idle.cfg and -before-names.cfg are junket before the idle
 # note: no report says its subagent is idle, and no start names any.
 #
-# StopMessageTrace.tla checks runs of the built fx binary against it;
+# StopMessageTrace.tla checks runs of the built junket binary against it;
 # tests/tla/drivers/subagent/stop-message.test.ts runs it.
 #
 # The SteerQueue configs:
 #
 # steer-queue.cfg and steer-queue-deep.cfg are the design and must pass.
-# steer-queue-today.cfg is fx before it: one list for every subagent, with
+# steer-queue-today.cfg is junket before it: one list for every subagent, with
 # settled entries counted and kept until the same subagent starts again, and
 # steer-queue-today-close.cfg its second defect, a closed subagent's entries
 # kept (both are reached at the same depth, so each config checks one). Each
@@ -67,12 +67,12 @@
 #   no-start-prune   a new work keeps the last work's entries      EntriesFromThisWork
 #   no-close-forget  a closed subagent keeps its entries            ClosedHoldsNothing
 #
-# SteerQueueTrace.tla checks runs of the built fx binary against the model;
+# SteerQueueTrace.tla checks runs of the built junket binary against the model;
 # tests/tla/drivers/subagent/driver.ts runs it.
 #
 # The QuietRelay configs:
 #
-# QuietRelay models fx's note to a parent when its subagent's shell command
+# QuietRelay models junket's note to a parent when its subagent's shell command
 # crosses the quiet limit (noteChildQuiet in tool_host.zig, raised by
 # agent_adapter.zig and app_worker_runtime.zig), and the parent's wait that
 # the note wakes. quiet-relay.cfg and quiet-relay-deep.cfg are the design and
@@ -98,9 +98,9 @@
 # (postMailWith, takeSteeringBoundaryIntoInner and finishProcessing in
 # src/core/agent/worker_runtime.zig, runAskTurn in src/core/cli/cli_ask.zig)
 # and what wait says about it (Runtime.waitForMail in tool_host.zig).
-# main-mail.cfg is the design where turns take mail, the app and fx ask;
+# main-mail.cfg is the design where turns take mail, the app and junket ask;
 # main-mail-acp.cfg is ACP, whose turns never do. Both must pass.
-# main-mail-today.cfg is fx ask before it: no turn takes mail, so a report
+# main-mail-today.cfg is junket ask before it: no turn takes mail, so a report
 # that reached an open turn waits for the next one. main-mail-today-acp.cfg
 # is ACP before it: wait says the report follows. Each
 # main-mail-mutation-*.cfg plants one defect:
@@ -110,7 +110,7 @@
 #   close-with-mail      a final boundary closes with mail unread      JoinsOpenTurn
 #   hangup-next-turn     the loop starts a turn after the terminal hung up  NoTurnAfterHangUp
 #
-# main-mail-hangup.cfg is fx ask with the terminal hang-up: a tool question
+# main-mail-hangup.cfg is junket ask with the terminal hang-up: a tool question
 # that finds it gone starts no turn after it (`HangUp`, `NoTurnAfterHangUp`).
 #
 # main-mail-commit.cfg is the design where the host commits a finished turn
@@ -124,9 +124,9 @@
 #   drop-unacknowledged  a finish the loop drops unsaved (a cancel, a            GateNeverStuck
 #                        session switch) leaves the count as it was
 #
-# tests/tla/drivers/subagent/main-mail.test.ts checks runs of the built fx
+# tests/tla/drivers/subagent/main-mail.test.ts checks runs of the built junket
 # against it (MainMailTrace.tla) where turns commit as they finish, as in
-# fx ask and ACP.
+# junket ask and ACP.
 #
 # main-mail-handoff.cfg is the design where the host hands a subagent's mail
 # to its main loop before the worker's queue, as the app does
@@ -147,13 +147,13 @@
 # to post (Runtime.waitForMail, workEnded, nudgeWaiter in tool_host.zig, and
 # WorkerRuntime.waitForPostOrNudge): wait always returns, so TLC never reaches
 # a blocked wait that nothing can wake (a deadlock). wait-nudge.cfg is the
-# design and must pass. wait-nudge-today.cfg is fx before it: the end nudged
+# design and must pass. wait-nudge-today.cfg is junket before it: the end nudged
 # before it cleared the busy flag, so a wait that began in between blocked for
 # good. wait-nudge-mutation-check-first.cfg plants one defect, a wait that
 # reads the busy flags before it registers. Both must reach a deadlock. No
-# trace driver runs fx along it: the inline tests in tool_host.zig and
+# trace driver runs junket along it: the inline tests in tool_host.zig and
 # "a wait that starts as a subagent's work ends with nothing to report still
-# returns" in tests/e2e/gateway-stream-lifecycle.test.ts hold fx in the gap.
+# returns" in tests/e2e/gateway-stream-lifecycle.test.ts hold junket in the gap.
 #
 # The ParentApproval configs:
 #
@@ -161,15 +161,15 @@
 # answering it (requestChildPermission and registerApproval in
 # src/core/subagent/execution.zig, noteChildApproval and answerApproval in
 # tool_host.zig, the registry in approval_registry.zig, awaitMailOrQuiet and
-# the fx ask loop in src/core/cli/cli_ask.zig). The request is registered
+# the junket ask loop in src/core/cli/cli_ask.zig). The request is registered
 # before its note is posted, and the mark that counts it noted runs only after
 # the post returned; a failed post refuses it at once. `PostNote` and
 # `MarkNoted` are separate because the ask loop can block between them
 # (`Block`), and only the mark's wake (or the loop's 50 ms re-check, `Wake`)
 # lets it look at the fallback again. approve runs the exact call through
-# main's own check, and fx ask's fallback refuses the waiting requests once
+# main's own check, and junket ask's fallback refuses the waiting requests once
 # main is idle with no mail and the loop is not blocked. parent-approval.cfg
-# is the design and must pass. parent-approval-today.cfg is fx before this
+# is the design and must pass. parent-approval-today.cfg is junket before this
 # change: no note and no approve, so a waiting request is never answered,
 # which TLC reports as a deadlock. Each parent-approval-mutation-*.cfg plants
 # one defect, and the rule or deadlock named for it must catch it:
@@ -186,12 +186,12 @@
 #                 request noted after the loop looked is never
 #                 answered                                           deadlock
 #   refuse-first  main's stop refuses the request before it cancels
-#                 the subagent's turn, as fx did before, so the
+#                 the subagent's turn, as junket did before, so the
 #                 subagent can save the call as refused              StopSavesCancelled
 #
-# No trace driver runs fx along it yet. The inline tests "a stop cancels the
+# No trace driver runs junket along it yet. The inline tests "a stop cancels the
 # child's turn before it refuses the request the child waits on" and "a close
-# cancels the child's turn ..." in tool_host.zig hold fx between the stop's two
+# cancels the child's turn ..." in tool_host.zig hold junket between the stop's two
 # steps.
 #
 # The QuestionRoute configs:
@@ -203,19 +203,19 @@
 # the user in its own box, with a nested child, a parent busy in a long tool,
 # Esc on the box, a stopped turn, a closed child, and a full mailbox.
 # question-route.cfg and question-route-deep.cfg are the design and must pass.
-# question-route-today.cfg is fx before it: the child's question opens a box
+# question-route-today.cfg is junket before it: the child's question opens a box
 # on the user's screen. Each question-route-mutation-*.cfg plants one defect,
 # and the rule it names must catch it:
 #
 #   route-to-main     a grandchild's question goes to main            QuestionsGoUp
 #   wrong-child       an answer goes to another open child             AnswersReachAsker
-#   silent-drop       a question fx cannot post is not read back       NoSilentLoss
+#   silent-drop       a question junket cannot post is not read back       NoSilentLoss
 #   no-cap            a question is posted past the mailbox bound      MailboxBounded
 #   mail-after-close  a closed child keeps its mail                    ClosedHoldsNothing
 #   idle-only         mail reaches only an idle parent, so a busy one
 #                     never reads the question                        temporal
 #
-# QuestionRouteTrace.tla checks runs of the built fx against it;
+# QuestionRouteTrace.tla checks runs of the built junket against it;
 # tests/tla/drivers/subagent/question-route.test.ts runs them.
 
 set -eu

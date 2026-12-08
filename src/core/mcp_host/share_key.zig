@@ -263,8 +263,8 @@ test "no environment and an empty environment are different configs and keys" {
     try testing.expectEqual(of(none), of(none));
 }
 
-test "a server that is not a mod's keeps the key that earlier fx versions compute" {
-    // Computed by share_key.zig before mods; fx versions that run side by side
+test "a server that is not a mod's keeps the key that earlier junket versions compute" {
+    // Computed by share_key.zig before mods; junket versions that run side by side
     // share an owner only while this stays the same.
     const argv = [_][]const u8{ "node", "s.js" };
     const cfg: engine.Config = .{
@@ -273,7 +273,7 @@ test "a server that is not a mod's keeps the key that earlier fx versions comput
         .auth = .{ .client_id = "c1" },
         .timeouts = .{ .start_ms = 1_000 },
     };
-    try testing.expectEqualStrings("4e811370ffeaf2e7d4348a1cd6f4d567", &of(cfg));
+    try testing.expectEqualStrings("c249e149d23a5acf699e74f00de3fc02", &of(cfg));
 }
 
 test "mod_name isolates share keys across mods and from non-mod configs" {

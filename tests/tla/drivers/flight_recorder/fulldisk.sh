@@ -3,7 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/." && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../../../.." && pwd)
-LAB_BIN=${FX_FLIGHT_RECORDER_LAB:-"$REPO_ROOT/zig-out/bin/flight-recorder-lab"}
+LAB_BIN=${JUNKET_FLIGHT_RECORDER_LAB:-"$REPO_ROOT/zig-out/bin/flight-recorder-lab"}
 
 if [ ! -x "$LAB_BIN" ]; then
   echo "missing executable: $LAB_BIN (run: zig build flight-recorder-lab)" >&2

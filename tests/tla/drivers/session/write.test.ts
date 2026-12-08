@@ -1,19 +1,19 @@
-// Runs the real fx binary along tests/tla/session/SessionWrite.tla: main's
-// turn grows until fx compacts it, and its subagents finish before the
-// compaction, while fx waits for the compaction's notes (the compactor has
+// Runs the real junket binary along tests/tla/session/SessionWrite.tla: main's
+// turn grows until junket compacts it, and its subagents finish before the
+// compaction, while junket waits for the compaction's notes (the compactor has
 // kept its records by then, so a subagent's finish line takes them), during
 // the compaction's write of main's session, or after it. The session's write
 // control (src/core/session/write_test_controls.zig) holds every write that
 // took due compactor records, so the driver lets the held writes go one at a
 // time, in the order a walk names, and waits for each one's batch to land
-// before the next. It records what fx did, from fx's own files only: each
+// before the next. It records what junket did, from junket's own files only: each
 // hold marker and the records count it holds, each batch in main's log that
-// lists records and whose line it carries, and whether fx died. TLC then
+// lists records and whose line it carries, and whether junket died. TLC then
 // replays the walk through the model with one write at a time
 // (SessionWriteTrace.tla). Planted changes to a kept walk must be rejected.
 //
-//   FX_TLA_WRITE_STRESS  subagents in the stress walk (default 12)
-//   FX_TLA_REPEAT        how many times each walk runs (default 1)
+//   JUNKET_TLA_WRITE_STRESS  subagents in the stress walk (default 12)
+//   JUNKET_TLA_REPEAT        how many times each walk runs (default 1)
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,7 +34,7 @@ type Writer = "main" | "child" | "any";
 type Observation = { op: "take" | "land" | "crash"; writer: Writer; count: number };
 type Verdict = "ACCEPTED" | "REJECTED" | "TOOL_ERROR";
 
-/// When the subagents finish: before main's compaction, while fx waits for
+/// When the subagents finish: before main's compaction, while junket waits for
 /// the compaction's notes, while the compaction's write holds the records,
 /// or once that write has landed.
 type When = "before" | "compacting" | "during" | "after";
@@ -132,7 +132,7 @@ function recordBatches(log: string): Array<{ writer: Writer; count: number }> {
   return batches;
 }
 
-/// `text` without the runtime context updates fx adds to a message. Main's
+/// `text` without the runtime context updates junket adds to a message. Main's
 /// update lists its subagents with their tasks, which must not route main's
 /// request as a subagent's.
 function withoutContextUpdates(text: string): string {
@@ -140,7 +140,7 @@ function withoutContextUpdates(text: string): string {
 }
 
 function mainLog(home: string): string {
-  const root = join(home, ".fx", "sessions", "v2");
+  const root = join(home, ".junket", "sessions", "v2");
   if (!existsSync(root)) return "";
   for (const id of readdirSync(root)) {
     const path = join(root, id, "log.jsonl");
@@ -158,14 +158,14 @@ async function until(done: () => boolean, ms: number) {
   return done();
 }
 
-/// Runs one walk of real fx and records what it did.
+/// Runs one walk of real junket and records what it did.
 async function runWalk(walk: Walk, dir: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-session-write-${walk.label}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   writeFileSync(join(workspace, "notes.txt"), "WRITE_WALK_SENTINEL\n");
   const heldMarker = join(root, "write-held");
   const release = join(root, "write-release");
@@ -215,12 +215,12 @@ async function runWalk(walk: Walk, dir: string) {
     env: testEnvironment({
       HOME: home,
       AI_GATEWAY_API_KEY: "synthetic-session-write",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_MODEL: MODEL,
-      FX_TEST_SESSION_WRITE_HELD: heldMarker,
-      FX_TEST_SESSION_WRITE_RELEASE: release,
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_MODEL: MODEL,
+      JUNKET_TEST_SESSION_WRITE_HELD: heldMarker,
+      JUNKET_TEST_SESSION_WRITE_RELEASE: release,
     }),
     stdout: "pipe",
     stderr: "pipe",
@@ -300,7 +300,7 @@ async function runWalk(walk: Walk, dir: string) {
   }
 }
 
-const stressChildren = Number(process.env.FX_TLA_WRITE_STRESS ?? "12");
+const stressChildren = Number(process.env.JUNKET_TLA_WRITE_STRESS ?? "12");
 const walks: Walk[] = [
   { label: "before", children: 1, when: "before", order: "first" },
   { label: "compacting-two", children: 2, when: "compacting", order: "first" },

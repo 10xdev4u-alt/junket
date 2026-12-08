@@ -498,7 +498,7 @@ fn decodeFileMutationInput(
 /// names the one command that changes it.
 fn targetFailureText(alloc: Allocator, failure: file_mutation_contract.FileTargetResolutionFailure) ![]const u8 {
     return switch (failure) {
-        .hooks_trust_file => try alloc.dupe(u8, "the hooks trust file changes only through fx hook trust"),
+        .hooks_trust_file => try alloc.dupe(u8, "the hooks trust file changes only through junket hook trust"),
         else => try fmt_rt.allocPrint(alloc, "file mutation target resolution failed: {s}", .{@tagName(failure)}),
     };
 }
@@ -2997,7 +2997,7 @@ fn defaultRunCommandPermissionOutcome(
 }
 
 const unsafe_git_hold_output =
-    "fx did not run this git command. It could not run git here with every program this repository's config " ++
+    "junket did not run this git command. It could not run git here with every program this repository's config " ++
     "names turned off, and plain git could start them. Inspect files with read_file, glob_files or grep_files, " ++
     "or ask the user to run git themselves.";
 
@@ -3065,7 +3065,7 @@ pub fn runCommandContext(
 pub const PlaceError = sandbox_policy.PlaceError;
 
 /// Every refusal fx gives a shell run before it starts begins with this text.
-pub const refusal_prefix = "fx did not run this command: ";
+pub const refusal_prefix = "junket did not run this command: ";
 /// E18: a built-in placement with no launch. It never runs locally.
 const runner_not_prepared_text = refusal_prefix ++
     "remote setup did not prepare the built-in runner for this run. Run it again.";
@@ -3074,8 +3074,8 @@ const runner_not_prepared_text = refusal_prefix ++
 pub const placement_changed_refusal = refusal_prefix ++
     "its sandbox placement changed after it was approved. Request it again.";
 
-const tty_sandbox_reason = "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.fx/sandbox/config.json.";
-const invalid_config_suffix = " Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.";
+const tty_sandbox_reason = "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.junket/sandbox/config.json.";
+const invalid_config_suffix = " Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.";
 
 /// Where a shell command runs. Without a policy, and for a host that runs its
 /// own commands (`native` false), the command runs here.
@@ -10533,8 +10533,8 @@ test "every placement error gives a refusal text that names its reason" {
         },
         .{
             .err = error.SandboxStateUnavailable,
-            .refusal = .{ .path = "/Users/example/.fx/sandbox/state/0123456789abcdef", .detail = "NotDir" },
-            .must_contain = "the sandbox state folder /Users/example/.fx/sandbox/state/0123456789abcdef could not be created: NotDir",
+            .refusal = .{ .path = "/Users/example/.junket/sandbox/state/0123456789abcdef", .detail = "NotDir" },
+            .must_contain = "the sandbox state folder /Users/example/.junket/sandbox/state/0123456789abcdef could not be created: NotDir",
         },
     };
     inline for (cases) |case| {
@@ -10543,16 +10543,16 @@ test "every placement error gives a refusal text that names its reason" {
         try std.testing.expect(std.mem.find(u8, text, case.must_contain) != null);
     }
     const e16 = (try placeErrorText(arena, unavailable, error.SandboxWorkspaceUnresolved, .{ .path = "/Users/example/work", .detail = "FileNotFound" }, false)).model;
-    try std.testing.expectEqualStrings("fx did not run this command: the workspace folder /Users/example/work could not be resolved: FileNotFound", e16);
+    try std.testing.expectEqualStrings("junket did not run this command: the workspace folder /Users/example/work could not be resolved: FileNotFound", e16);
     const e18 = (try placeErrorText(arena, unavailable, error.SandboxRunnerNotPrepared, .{}, false)).model;
     try std.testing.expectEqualStrings(
-        "fx did not run this command: remote setup did not prepare the built-in runner for this run. Run it again.",
+        "junket did not run this command: remote setup did not prepare the built-in runner for this run. Run it again.",
         e18,
     );
     const invalid = try loadSandboxTestPolicy(std.testing.allocator, tmp.dir, fx_home, "{");
     defer invalid.destroy();
     const invalid_text = (try placeErrorText(arena, invalid, error.SandboxConfigInvalid, .{}, false)).model;
-    try std.testing.expect(std.mem.find(u8, invalid_text, "Fix ~/.fx/sandbox/config.json") != null);
+    try std.testing.expect(std.mem.find(u8, invalid_text, "Fix ~/.junket/sandbox/config.json") != null);
 }
 
 test "FXC-2113: placeErrorText encodes SandboxConfigInvalid path and diagnostic" {
@@ -10610,7 +10610,7 @@ test "FXC-2113: placeErrorText encodes SandboxProviderUnavailable provider name"
         false,
     )).model;
     try std.testing.expectEqualStrings(
-        "fx did not run this command: the sandbox provider cannot be used: provider bad&#x1b;[31m&#x07;&#x0a;&quot;reason",
+        "junket did not run this command: the sandbox provider cannot be used: provider bad&#x1b;[31m&#x07;&#x0a;&quot;reason",
         direct,
     );
 }
@@ -10637,7 +10637,7 @@ test "FXC-2113: placeErrorText encodes SandboxWorkspaceUnresolved path" {
     try std.testing.expectEqual(@as(?usize, null), std.mem.findScalar(u8, text, '\n'));
     try std.testing.expectEqual(@as(?usize, null), std.mem.findScalar(u8, text, '"'));
     try std.testing.expectEqualStrings(
-        "fx did not run this command: the workspace folder /Users/example/bad&#x1b;[31m&#x07;&#x0a;&quot;ws could not be resolved: FileNotFound",
+        "junket did not run this command: the workspace folder /Users/example/bad&#x1b;[31m&#x07;&#x0a;&quot;ws could not be resolved: FileNotFound",
         text,
     );
 }
@@ -10664,7 +10664,7 @@ test "FXC-2113: placeErrorText encodes SandboxStateUnavailable path" {
     try std.testing.expectEqual(@as(?usize, null), std.mem.findScalar(u8, text, '\n'));
     try std.testing.expectEqual(@as(?usize, null), std.mem.findScalar(u8, text, '"'));
     try std.testing.expectEqualStrings(
-        "fx did not run this command: the sandbox state folder /Users/example/bad&#x1b;[31m&#x07;&#x0a;&quot;state could not be created: NotDir",
+        "junket did not run this command: the sandbox state folder /Users/example/bad&#x1b;[31m&#x07;&#x0a;&quot;state could not be created: NotDir",
         text,
     );
 }
@@ -10762,7 +10762,7 @@ test "FXC-2113: SandboxWorkspaceUnresolved refusal keeps the plain folder for di
 
     const texts = (try shellRunRefusalTexts(arena, policy, "/Users/example/bad\x1b[31m\x07\n\"ws", "zig build test", .{ .runner = .remote }, true)) orelse return error.TestExpectedRefusal;
     try std.testing.expectEqualStrings(
-        "fx did not run this command: the workspace folder /Users/example/bad&#x1b;[31m&#x07;&#x0a;&quot;ws could not be resolved: FileNotFound",
+        "junket did not run this command: the workspace folder /Users/example/bad&#x1b;[31m&#x07;&#x0a;&quot;ws could not be resolved: FileNotFound",
         texts.model,
     );
     try expectPlainDisplay(texts, "the workspace folder /Users/example/bad\x1b[31m\x07\n\"ws could not be resolved: FileNotFound");
@@ -10992,7 +10992,7 @@ test "a remote runner on a host without native tools is refused with E11 before 
     const refusal = try commandCallRefusal(input, arena, try runnerRunCall(arena, "ls", ",\"runner\":\"remote\""));
     const pair = refusal orelse return error.TestExpectedEqual;
     try std.testing.expectEqualStrings(
-        "fx did not run this command: remote runners are not available in this host.",
+        "junket did not run this command: remote runners are not available in this host.",
         pair.model,
     );
 }
@@ -11060,7 +11060,7 @@ test "an invalid sandbox config refuses a local shell run with its diagnostic" {
     try std.testing.expect(std.mem.endsWith(
         u8,
         text,
-        " Fix ~/.fx/sandbox/config.json, or turn off experimental.sandbox_execution.",
+        " Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
     ));
     try std.testing.expect(outcome.execution_authority == null);
 }
@@ -11113,7 +11113,7 @@ test "a tty shell run that the rules place in a sandbox is refused before any pr
     const outcome = try requestPermissionOutcome(input, arena, try shellRunCall(arena, "zig build test", true), .ask, &.{});
     const text = outcome.tool_failure orelse return error.TestExpectedRefusal;
     try std.testing.expectEqualStrings(
-        refusal_prefix ++ "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.fx/sandbox/config.json.",
+        refusal_prefix ++ "a tty=true command cannot run in a sandbox. Run it without tty, or change the rule in ~/.junket/sandbox/config.json.",
         text,
     );
     try std.testing.expect(outcome.execution_authority == null);

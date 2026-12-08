@@ -290,7 +290,7 @@ async function worker() {
     await agent.close();
   } catch (error) {
     // A worker released after a takeover (--race) stops on the fence.
-    if (error?.cause?.code !== "FX_FENCED") throw error;
+    if (error?.cause?.code !== "JUNKET_FENCED") throw error;
     process.stdout.write(`${JSON.stringify({ fenced: true })}\n`);
     await agent.close().catch(() => {});
   } finally {

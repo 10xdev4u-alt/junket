@@ -1,5 +1,5 @@
 //! A test control for the timed yield of a captured run. With
-//! `FX_TEST_SHELL_YIELD_HELD` and `FX_TEST_SHELL_YIELD_RELEASE` set, a run
+//! `JUNKET_TEST_SHELL_YIELD_HELD` and `JUNKET_TEST_SHELL_YIELD_RELEASE` set, a run
 //! whose yield time has passed writes `<held>`, then waits until `<release>`
 //! exists, for at most a minute, before it returns its command running. A
 //! test then knows the command's row cannot change until it lets the yield go
@@ -30,8 +30,8 @@ pub fn holdTimedYield() void {
         return;
     }
     if (comptime build_options.libfx) return;
-    const held = io_mod.getenvAbsolutePath("FX_TEST_SHELL_YIELD_HELD") orelse return;
-    const release = io_mod.getenvAbsolutePath("FX_TEST_SHELL_YIELD_RELEASE") orelse return;
+    const held = io_mod.getenvAbsolutePath("JUNKET_TEST_SHELL_YIELD_HELD") orelse return;
+    const release = io_mod.getenvAbsolutePath("JUNKET_TEST_SHELL_YIELD_RELEASE") orelse return;
     // A marker that cannot be written skips the hold; the test that set the
     // controls then fails on the missing marker.
     hold_marker.write(held, "timed_yield held") catch return;

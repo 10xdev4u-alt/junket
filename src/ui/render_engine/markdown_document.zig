@@ -176,7 +176,7 @@ test "markdown document renders blocks as the transcript does and fits every wid
         "- `offline`: ten minutes of downtime\n" ++
         "\n" ++
         "```sh\n" ++
-        "fx migrate --mode online\n" ++
+        "junket migrate --mode online\n" ++
         "```\n" ++
         "\n" ++
         "| Mode | Downtime |\n" ++
@@ -198,7 +198,7 @@ test "markdown document renders blocks as the transcript does and fits every wid
     const rows = try renderRows(alloc, source, 60, .{});
     defer alloc.free(rows);
     try std.testing.expect(std.mem.startsWith(u8, rows, "  The migration can run in \x1b[1mtwo\x1b[22m ways:\n\n"));
-    inline for (.{ "• ", "online", "every tenant", "fx", "migrate", "Downtime", "┌", "──────" }) |shown| {
+    inline for (.{ "• ", "online", "every tenant", "junket", "migrate", "Downtime", "┌", "──────" }) |shown| {
         try std.testing.expect(std.mem.find(u8, rows, shown) != null);
     }
     // No Markdown syntax is left as text.

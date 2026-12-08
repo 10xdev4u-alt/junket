@@ -25,7 +25,7 @@ const plan_path = "/v1beta/interactions:createPerUserQuota";
 const models_path = "/v1beta/models";
 /// Google returns at most 1000 models a page; one page holds the whole list.
 const models_page_size: u32 = 1000;
-pub const base_url_env = "FX_TEST_GEMINI_BASE_URL";
+pub const base_url_env = "JUNKET_TEST_GEMINI_BASE_URL";
 
 pub const max_error_body_bytes: usize = 256 * 1024;
 const connect_timeout_ms: i64 = 30_000;
@@ -37,7 +37,7 @@ const error_transfer_buffer_bytes: usize = 16 * 1024;
 const stream_transfer_buffer_bytes: usize = 256 * 1024;
 const max_refusal_detail_bytes: usize = 256;
 const max_refusal_parse_bytes: usize = 8 * 1024;
-const refused_api_key_cli_message = "Google refused this Gemini API key. Paste a valid key: fx login google --api-key.";
+const refused_api_key_cli_message = "Google refused this Gemini API key. Paste a valid key: junket login google --api-key.";
 const refused_api_key_tui_message = "Google refused this Gemini API key. Paste a valid key: /provider google api-key";
 
 pub const bundle_capabilities: provider_set.Bundle.Capabilities = .{ .sends_output_limit = false };
@@ -418,8 +418,8 @@ fn simpleFailurePlan(
     } = switch (tag) {
         .scope_missing => .{ .kind = .forbidden, .message = "Sign in with Google again.", .refused_on_api_key = true },
         .unauthenticated => .{ .kind = .unauthorized, .message = "Google authentication failed. Sign in with Google again.", .refused_on_api_key = true },
-        .client_not_authorized => .{ .kind = .forbidden, .message = "Google has turned off sign-in for fx. Use a Gemini API key, or update fx." },
-        .plan_setup_pending => .{ .kind = .forbidden, .message = "Google is still setting up your plan for fx. Try again in a few minutes.", .refused_on_api_key = true },
+        .client_not_authorized => .{ .kind = .forbidden, .message = "Google has turned off sign-in for junket. Use a Gemini API key, or update junket." },
+        .plan_setup_pending => .{ .kind = .forbidden, .message = "Google is still setting up your plan for junket. Try again in a few minutes.", .refused_on_api_key = true },
         .service_disabled => .{ .kind = .forbidden, .message = "Generative Language API is disabled for this Google project." },
         .project_not_allowlisted => .{ .kind = .provider_error, .message = "Gemini endpoint or project is not allowlisted (HTTP 404)." },
         .unsupported_location => .{ .kind = .invalid_request, .message = "Gemini API is not available in your current location." },
@@ -442,12 +442,12 @@ fn planRouteNotEntitledFailure(
     retry_after_seconds: ?u64,
 ) Allocator.Error!HttpFailurePlan {
     const message = try alloc.print(
-        "Your Google account needs an active Google AI Ultra subscription to use your plan in fx. Upgrade to Google AI Ultra: {s}. Or use a Gemini API key: fx login google --api-key.",
+        "Your Google account needs an active Google AI Ultra subscription to use your plan in junket. Upgrade to Google AI Ultra: {s}. Or use a Gemini API key: junket login google --api-key.",
         .{upgrade_url},
     );
     errdefer alloc.free(message);
     const interactive_message = try alloc.print(
-        "Your Google account needs an active Google AI Ultra subscription to use your plan in fx. Upgrade to Google AI Ultra: {s} \u{00b7} Use a Gemini API key: /provider google api-key",
+        "Your Google account needs an active Google AI Ultra subscription to use your plan in junket. Upgrade to Google AI Ultra: {s} \u{00b7} Use a Gemini API key: /provider google api-key",
         .{upgrade_url},
     );
     return .{
@@ -537,7 +537,7 @@ fn formatDailyLimitMessage(
     const suffix = if (route == .plan and interactive)
         ". Switch models: /model \u{00b7} Use a Gemini API key: /provider google api-key"
     else if (route == .plan)
-        ". Switch models or try again after reset. Or use a Gemini API key: fx login google --api-key."
+        ". Switch models or try again after reset. Or use a Gemini API key: junket login google --api-key."
     else
         ". Switch models or try again after reset.";
     return alloc.print("Daily limit reached for {s}{s}{s}{s}", .{
@@ -1106,7 +1106,7 @@ test "a model only the live list names sends no thinking level on auto and refus
     try std.testing.expectEqualStrings("gemini-3.8-flash does not support reasoning effort \"high\"; model has no known thinking levels", msg);
 }
 
-test "each Google model sends the exact thinking level for every fx effort or refuses it" {
+test "each Google model sends the exact thinking level for every junket effort or refuses it" {
     const alloc = std.testing.allocator;
     const literal = types.ReasoningEffort.literal;
     const efforts = [_]types.ReasoningEffort{
@@ -1381,7 +1381,7 @@ test "Google Gemini classifyHttpFailure covers every gemini_errors Classificatio
             .body = "{\"error\":{\"code\":\"too_many_requests\",\"message\":\"You've reached today's AI Ultra limit for gemini-4-hydrogen in third-party apps.\"}}",
             .retry_after = "45",
             .kind = .quota_exhausted,
-            .needle = "Daily limit reached for gemini-4-hydrogen; resets in under a minute. Switch models or try again after reset. Or use a Gemini API key: fx login google --api-key.",
+            .needle = "Daily limit reached for gemini-4-hydrogen; resets in under a minute. Switch models or try again after reset. Or use a Gemini API key: junket login google --api-key.",
             .interactive_needle = "Daily limit reached for gemini-4-hydrogen; resets in under a minute. Switch models: /model \u{00b7} Use a Gemini API key: /provider google api-key",
             .forbidden_needle = "one.google.com",
             .interactive_forbidden_needle = "one.google.com",
@@ -1398,7 +1398,7 @@ test "Google Gemini classifyHttpFailure covers every gemini_errors Classificatio
             .status = .payment_required,
             .body = "{\"error\":{\"message\":\"Plan required.\"}}",
             .kind = .forbidden,
-            .needle = "Your Google account needs an active Google AI Ultra subscription to use your plan in fx. Upgrade to Google AI Ultra: https://one.google.com/",
+            .needle = "Your Google account needs an active Google AI Ultra subscription to use your plan in junket. Upgrade to Google AI Ultra: https://one.google.com/",
             .interactive_needle = "Use a Gemini API key: /provider google api-key",
             .needs_account_change = true,
         },
@@ -1430,7 +1430,7 @@ test "Google Gemini classifyHttpFailure covers every gemini_errors Classificatio
             .status = .forbidden,
             .body = "{\"error\":{\"message\":\"OAuth client is not authorized.\"}}",
             .kind = .forbidden,
-            .needle = "Google has turned off sign-in for fx. Use a Gemini API key, or update fx.",
+            .needle = "Google has turned off sign-in for junket. Use a Gemini API key, or update junket.",
             .forbidden_needle = "OAuth",
         },
         .{
@@ -1495,7 +1495,7 @@ test "Google Gemini classifyHttpFailure covers every gemini_errors Classificatio
             .status = .bad_request,
             .body = "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"API_KEY_INVALID\",\"domain\":\"googleapis.com\"}]}}",
             .kind = .forbidden,
-            .needle = "Google refused this Gemini API key. Paste a valid key: fx login google --api-key.",
+            .needle = "Google refused this Gemini API key. Paste a valid key: junket login google --api-key.",
             .interactive_needle = "Google refused this Gemini API key. Paste a valid key: /provider google api-key",
             .needs_account_change = true,
             .forbidden_needle = "API key not valid",
@@ -1505,7 +1505,7 @@ test "Google Gemini classifyHttpFailure covers every gemini_errors Classificatio
             .status = .bad_request,
             .body = "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"API_KEY_INVALID\",\"domain\":\"googleapis.com\"}]}}",
             .kind = .forbidden,
-            .needle = "Your Google account needs an active Google AI Ultra subscription to use your plan in fx. Upgrade to Google AI Ultra: https://one.google.com/",
+            .needle = "Your Google account needs an active Google AI Ultra subscription to use your plan in junket. Upgrade to Google AI Ultra: https://one.google.com/",
             .interactive_needle = "Use a Gemini API key: /provider google api-key",
             .needs_account_change = true,
         },
@@ -1535,7 +1535,7 @@ test "Google Gemini classifyHttpFailure covers every gemini_errors Classificatio
     const plan_not_entitled = try classifyHttpFailure(alloc, .plan, .forbidden, "{\"error\":{\"message\":\"Plan required.\"}}", null, null);
     defer alloc.free(plan_not_entitled.message);
     defer if (plan_not_entitled.interactive_message) |msg| alloc.free(msg);
-    try std.testing.expect(std.mem.endsWith(u8, plan_not_entitled.message, "Or use a Gemini API key: fx login google --api-key."));
+    try std.testing.expect(std.mem.endsWith(u8, plan_not_entitled.message, "Or use a Gemini API key: junket login google --api-key."));
     try std.testing.expect(std.mem.find(u8, plan_not_entitled.interactive_message.?, "Upgrade to Google AI Ultra: https://one.google.com/") != null);
     try std.testing.expect(std.mem.find(u8, plan_not_entitled.interactive_message.?, "Google AI Ultra subscription") != null);
 }
@@ -1558,7 +1558,7 @@ test "Google Gemini refused API key 400 tells the person which key to paste" {
     try std.testing.expect(result.failed.needs_account_change);
     try std.testing.expectEqual(std.http.Status.bad_request, result.failed.http_status.?);
     try std.testing.expectEqualStrings(
-        "Google refused this Gemini API key. Paste a valid key: fx login google --api-key.",
+        "Google refused this Gemini API key. Paste a valid key: junket login google --api-key.",
         result.failed.detail.?,
     );
     try std.testing.expectEqualStrings(
@@ -1694,7 +1694,7 @@ test "a project permission 403 on the plan route says Google is still setting up
     const plan = try classifyHttpFailure(alloc, .plan, .forbidden, body, null, null);
     defer alloc.free(plan.message);
     defer if (plan.interactive_message) |msg| alloc.free(msg);
-    try std.testing.expectEqualStrings("Google is still setting up your plan for fx. Try again in a few minutes.", plan.message);
+    try std.testing.expectEqualStrings("Google is still setting up your plan for junket. Try again in a few minutes.", plan.message);
     try std.testing.expect(std.mem.find(u8, plan.message, "Ultra") == null);
 }
 

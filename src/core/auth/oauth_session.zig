@@ -20,9 +20,9 @@ const url_authority = @import("../shared/url_authority.zig");
 const Allocator = std.mem.Allocator;
 
 pub const issuer = "https://vercel.com";
-pub const client_id_env = "FX_OAUTH_CLIENT_ID";
+pub const client_id_env = "JUNKET_OAUTH_CLIENT_ID";
 pub const default_client_id = "cl_zzh5hiOZbwJ9bfqEcYqPIJv3TaPaEYL0";
-const e2e_issuer_url_env = "FX_TEST_OAUTH_ISSUER_URL";
+const e2e_issuer_url_env = "JUNKET_TEST_OAUTH_ISSUER_URL";
 pub const auth_file_name = profile_paths.auth_file_name;
 /// Keeps the Vercel team of the last fx login that fx retired, so a later
 /// sign-in in any fx process starts on the person's team. It holds the team's
@@ -224,7 +224,7 @@ const MutationLockProbe = struct {
 };
 
 fn signalE2ELockContention(fx_dir: std.Io.Dir) void {
-    const enabled = io_mod.getenv("FX_TEST_AUTH_LOCK_CONTENTION") orelse return;
+    const enabled = io_mod.getenv("JUNKET_TEST_AUTH_LOCK_CONTENTION") orelse return;
     if (!std.mem.eql(u8, enabled, "1")) return;
     var file = fx_dir.createFile(io_mod.getIo(), e2e_lock_contention_file_name, .{
         .truncate = true,
@@ -440,7 +440,7 @@ const NativeMutation = struct {
     /// has its whole budget from a fresh stamp. Keychain calls stamp it
     /// themselves (`stamped`).
     pub fn restamp(self: *NativeMutation) void {
-        self.stamp_ms = leased_lock.restamp(self.lock.file, "auth", "fx login");
+        self.stamp_ms = leased_lock.restamp(self.lock.file, "auth", "junket login");
     }
 
     /// `keychain`, stamping the lease before each call.
@@ -479,7 +479,7 @@ const NativeMutation = struct {
     }
 
     pub fn deinit(self: *Mutation) void {
-        debug_trace.logf("auth", "fx login lock released stamp={d} at={d}", .{ self.stamp_ms, io_mod.awakeMilliTimestamp() });
+        debug_trace.logf("auth", "junket login lock released stamp={d} at={d}", .{ self.stamp_ms, io_mod.awakeMilliTimestamp() });
         self.lock.release();
         self.fx_dir.close();
         self.* = undefined;
@@ -872,7 +872,7 @@ fn loadKeychainProfile(alloc: Allocator, fx_dir: io_mod.VerifiedDir, keychain: K
     };
     var mutation = lockMutationWithBackend(lock_dir, 0, .{}, .macos_keychain, keychain) catch |err| {
         if (err != error.LockBusy) return err;
-        debug_trace.logf("auth", "session load read without the fx login lock reason=lock_busy", .{});
+        debug_trace.logf("auth", "session load read without the junket login lock reason=lock_busy", .{});
         return loadKeychainUnlocked(alloc, &read_dir.dir, keychain);
     };
     defer mutation.deinit();
@@ -960,7 +960,7 @@ fn lockMutationWithBackend(
         wait_ms,
         ops,
         "auth",
-        "fx login",
+        "junket login",
     ) catch |err| {
         // A lock fx only tries (`wait_ms` 0) is not a wait, and its busy
         // answer is expected.
@@ -1470,7 +1470,7 @@ fn testKeychainMutation(dir: std.Io.Dir, keychain: KeychainBackend) !Mutation {
     );
 }
 
-test "the fx login lock is stamped before each Keychain call made under it" {
+test "the junket login lock is stamped before each Keychain call made under it" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1573,7 +1573,7 @@ test "OAuth migration keeps a valid file authoritative until verified cleanup" {
     try std.testing.expectEqualStrings("keychain-only-update", updated.access_token);
 }
 
-test "a Keychain login read never waits for another process's fx login lock and migrates once the lock is free" {
+test "a Keychain login read never waits for another process's junket login lock and migrates once the lock is free" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1600,7 +1600,7 @@ test "a Keychain login read never waits for another process's fx login lock and 
     try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(std.testing.io, auth_file_name, .{}));
 }
 
-test "a Keychain login read while another process holds the fx login lock returns the Keychain login" {
+test "a Keychain login read while another process holds the junket login lock returns the Keychain login" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1959,7 +1959,7 @@ test "OAuth session mutation lock serializes independent handles" {
     );
 }
 
-test "the fx login lock records each wait it makes, and none for a lock it only tries" {
+test "the junket login lock records each wait it makes, and none for a lock it only tries" {
     sign_in_trace.reset();
     defer sign_in_trace.reset();
     var tmp = std.testing.tmpDir(.{});

@@ -9,7 +9,7 @@
 //   bash 3.2 /bin/bash: eval: line 7: unexpected EOF while looking for matching `"'
 //
 // bash 5 sources the snapshot script from /dev/fd/0. bash 3.2 reads it with
-// `eval "$(< /dev/fd/0)"`, so it names itself, under the path fx started it
+// `eval "$(< /dev/fd/0)"`, so it names itself, under the path junket started it
 // by, and the line number depends on the startup files.
 // tests/tla/shell_eval_error/ShellEvalError.tla models which prefixes the
 // matcher must accept, and tests/tla/drivers/shell_eval_error/ runs real shells

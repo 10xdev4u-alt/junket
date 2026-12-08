@@ -1,5 +1,5 @@
 // Salvage of v1 sessions (D64) through the real binary, judged by TLC against
-// tests/tla/session_manager/V1Conversion.tla: `fx session recover` on a v1 id
+// tests/tla/session_manager/V1Conversion.tla: `junket session recover` on a v1 id
 // answers as today's v1 recover answers, copies the same start into a fresh v2
 // session when v1 salvages it, and never changes the v1 session. Each case's
 // oracle is today's v1 writer's own recover on a private copy of the profile,
@@ -31,7 +31,7 @@ function breakLine(f: Fixture, id: string, fromEnd: number) {
   writeFileSync(path, lines.join("\n"));
 }
 
-/// What `fx session recover --json` answered, from fx's own output.
+/// What `junket session recover --json` answered, from junket's own output.
 function recoverAnswer(run: { code: number | null; stdout: string; stderr: string }): { ans: Answer; copy: string | null } {
   let json: any = null;
   try { json = JSON.parse(run.stdout); } catch { /* not JSON */ }
@@ -64,9 +64,9 @@ async function writeSession(f: Fixture, tag: string | null, prompts: string[]) {
   let id: string | null = null;
   for (const prompt of prompts) {
     const run = await f.fx(false, ["ask", "--json", "--auto", ...(id ? ["--resume-id", id] : []), prompt], f.home, {}, bin);
-    assert.equal(run.code, 0, `fx ${tag ?? "v1"} ask failed: ${run.stderr}${run.stdout}`);
+    assert.equal(run.code, 0, `junket ${tag ?? "v1"} ask failed: ${run.stderr}${run.stdout}`);
     const said = JSON.parse(run.stdout).session_id || readdirSync(f.v1Root).find(n => existsSync(join(f.v1Root, n, "session.json"))) || null;
-    assert(!id || said === id, `fx ${tag ?? "v1"} did not continue ${id}, it wrote ${said}`);
+    assert(!id || said === id, `junket ${tag ?? "v1"} did not continue ${id}, it wrote ${said}`);
     id ??= said;
   }
   assert(id, "the v1 writer left no session");

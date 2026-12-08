@@ -485,7 +485,7 @@ fn test_call_ids(alloc: Allocator, completion: types.ModelCompletion) ![]u8 {
     return out.toOwnedSlice(alloc);
 }
 
-test "configured responses gives a call the id an earlier step used an fx id" {
+test "configured responses gives a call the id an earlier step used an junket id" {
     const alloc = std.testing.allocator;
     const earlier = [_]types.ToolCall{.{ .id = "dup", .name = "read_file", .arguments_json = "{\"path\":\"old\"}" }};
     const messages = [_]types.ChatMessage{
@@ -524,7 +524,7 @@ test "configured responses keeps the id of a call sent again with an earlier cal
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(completion));
 }
 
-test "configured responses gives repeated, missing, and empty call ids fx ids" {
+test "configured responses gives repeated, missing, and empty call ids junket ids" {
     const alloc = std.testing.allocator;
     const wire = comptime test_function_call("0", ",\"call_id\":\"same\"") ++
         test_function_call("1", ",\"call_id\":\"same\"") ++

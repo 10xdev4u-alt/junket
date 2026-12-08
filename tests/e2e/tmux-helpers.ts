@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import {
   CREDENTIAL_ENV_KEYS,
   DEFAULT_UNSET_ENV_KEYS,
-  FX_BIN,
+  JUNKET_BIN,
   fxChildEnv,
   fxEnvChanges,
   PANE_OWN_ENV_KEYS,
@@ -24,7 +24,7 @@ import { endPending, untilStopped } from "./fixtures/held-replies";
 
 // A pane inherits the tmux server's environment, which a developer's shell
 // may have filled, so a test's tmux launch drops the same names as every
-// other launcher of fx.
+// other launcher of junket.
 export { DEFAULT_UNSET_ENV_KEYS, fxChildEnv } from "../evals/eval-helpers";
 
 let sessionCounter = 0;
@@ -36,8 +36,8 @@ const COMPOSER_LINE = /^[ \t]*(?:┃|❯|>)(?:[ \t]|$)/;
 /// Names a pane takes from this process when the test does not set them.
 /// A name on `DEFAULT_UNSET_ENV_KEYS` never belongs here.
 export const MIRRORED_ENV_KEYS = [
-  "FX_GATEWAY_BASE_URL",
-  "FX_GATEWAY_CHAT_URL",
+  "JUNKET_GATEWAY_BASE_URL",
+  "JUNKET_GATEWAY_CHAT_URL",
 ] as const;
 
 export function canonicalSubagentIdForStore(childId: string): string {
@@ -267,7 +267,7 @@ const LIVE_TURN_RECOVERY_ROWS = [
   /^⚠ (?:(?:Offline|Connection lost|Unreadable reply|Gateway error|Rate limited|Conversation too long|Retrying) · retrying\b|Gateway refused the login ·(?: retrying\b|[ \t]*$)|Sign-in expired · waiting\b)/m,
 ];
 
-// The cause-text rules read only the status row just above the composer box, never transcript reply text. fx wraps that row to at most `max_static_status_activity_rows` lines (src/ui/footer/render_input.zig).
+// The cause-text rules read only the status row just above the composer box, never transcript reply text. junket wraps that row to at most `max_static_status_activity_rows` lines (src/ui/footer/render_input.zig).
 const MAX_STATUS_ROW_LINES = 3;
 // A steering message that waits for the next turn boundary sits between the status row and the composer (src/ui/footer/input_presentation.zig).
 const STEERING_BANNER_LINE = /^┋(?: |$)/;
@@ -321,7 +321,7 @@ function statusRowAboveComposer(pane: string): string[] {
 function isLiveCauseStatusRow(row: string[]): boolean {
   const first = row[0];
   if (first === undefined || !/^(?:⚠ |• |  )/.test(first)) return false;
-  // fx breaks a wrapped row at a space, or inside a word wider than the row, so read each break both ways.
+  // junket breaks a wrapped row at a space, or inside a word wider than the row, so read each break both ways.
   let joined = [first];
   for (const line of row.slice(1)) {
     const continuation = line.replace(/^  /, "");
@@ -385,10 +385,10 @@ export function fakeShellRun(
   });
 }
 
-// Marks a fake review decision that fx will hold, without reading its stream.
+// Marks a fake review decision that junket will hold, without reading its stream.
 const HELD_REVIEW_HEADER = "x-fake-review-held";
 
-// A caution without `evidence` reaches fx as an unproven caution, which fx
+// A caution without `evidence` reaches junket as an unproven caution, which junket
 // clears. Use fakeGatewayHeldDecision for a review that must hold the action.
 export function fakeGatewayPermissionDecision(
   decision: "clear" | "caution" = "clear",
@@ -407,7 +407,7 @@ export function fakeGatewayPermissionDecision(
   return response;
 }
 
-// fx holds an action only when the review names a harm and quotes evidence
+// junket holds an action only when the review names a harm and quotes evidence
 // found in the pending action, so this answers with a system-harm caution
 // that quotes the action line of the review request it receives.
 export function fakeGatewayHeldDecision(
@@ -418,7 +418,7 @@ export function fakeGatewayHeldDecision(
     fakeGatewayPermissionDecision("caution", toolCallId, rationale, reviewedActionEvidence(body));
 }
 
-// fx confirms a held decision with a second, identical review request. A fake
+// junket confirms a held decision with a second, identical review request. A fake
 // reviewer answers that confirmation the way it answered the first request,
 // and only that one request, so format and transport retries still take the
 // next queued answer.
@@ -503,7 +503,7 @@ export function heldFakeGatewayFinalText() {
   let timer: ReturnType<typeof setInterval> | undefined;
   let response: Response | undefined;
   let pendingText: string | undefined;
-  // Parts sent before fx opened the stream, in order.
+  // Parts sent before junket opened the stream, in order.
   const pendingParts: string[] = [];
 
   const stopTimer = () => {
@@ -585,7 +585,7 @@ export type FakeGatewayResponse =
   | ((body: string) => Response | Promise<Response>);
 
 // A title response can also read the request's headers, such as the bearer
-// token fx sent, to answer like a gateway that rejects a stale one.
+// token junket sent, to answer like a gateway that rejects a stale one.
 export type FakeGatewayTitleResponse =
   | Response
   | ((body: string, headers: Headers) => Response | Promise<Response>);
@@ -667,7 +667,7 @@ function serveFakeGateway(
 ) {
   const requests: Array<{ body: string; headers: Headers }> = [];
   const classifierRequests: Array<{ body: string; headers: Headers }> = [];
-  // fx's second, identical review of a held action, kept apart so
+  // junket's second, identical review of a held action, kept apart so
   // classifierRequests counts one entry per review.
   const confirmationRequests: Array<{ body: string; headers: Headers }> = [];
   const evaluationRequests: Array<{ body: string; headers: Headers }> = [];
@@ -787,7 +787,7 @@ function serveFakeGateway(
     heldReplyCount() {
       return pending.size;
     },
-    // `server.stop(true)` closes every connection at once, so fx sees a closed
+    // `server.stop(true)` closes every connection at once, so junket sees a closed
     // connection as before, and the replies ended here go nowhere.
     stop() {
       server.stop(true);
@@ -809,12 +809,12 @@ export function startFakeGateway(
   }, options);
 }
 
-// fx asks AI Gateway's credits endpoint for `/credits`. With no fake
+// junket asks AI Gateway's credits endpoint for `/credits`. With no fake
 // gateway, that request would reach the real AI Gateway, so it goes to a
 // closed loopback port, where it fails at once.
 export function localCreditsEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
-  if (env.FX_GATEWAY_BASE_URL || env.FX_TEST_GATEWAY_CREDITS_URL) return env;
-  return { ...env, FX_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits" };
+  if (env.JUNKET_GATEWAY_BASE_URL || env.JUNKET_TEST_GATEWAY_CREDITS_URL) return env;
+  return { ...env, JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits" };
 }
 
 // Same server and classifier handling as startFakeGateway, but every
@@ -901,11 +901,11 @@ export function buildTmuxLaunchCommand(opts: {
     value === undefined ? [] : [shellQuote(`${key}=${value}`)]
   );
   const defaultArgs = [
-    ["FX_DISABLE_KEYCHAIN", "1"],
-    ["FX_TEST_SKIP_ONBOARDING", "1"],
+    ["JUNKET_DISABLE_KEYCHAIN", "1"],
+    ["JUNKET_TEST_SKIP_ONBOARDING", "1"],
     ...Object.entries(fxEnvChanges().set),
-    // fx panics if it makes a network request on the input loop.
-    ["FX_TEST_INPUT_LOOP_NETWORK_GUARD", "1"],
+    // junket panics if it makes a network request on the input loop.
+    ["JUNKET_TEST_INPUT_LOOP_NETWORK_GUARD", "1"],
   ].flatMap(([key, value]) =>
     Object.prototype.hasOwnProperty.call(env, key) ? [] : [shellQuote(`${key}=${value}`)]
   );
@@ -920,7 +920,7 @@ export function buildTmuxLaunchCommand(opts: {
   const envStr = envArgs.length > 0 ? `/usr/bin/env ${envArgs.join(" ")}` : "";
   const command = envStr ? `${envStr} ${opts.cmd}` : opts.cmd;
   // Match buildObservedCommand's prior behavior: omit `exec` when stderrPath is
-  // unset so compound commands with `;` (e.g. `fx logout ...; echo ...; sleep 60`)
+  // unset so compound commands with `;` (e.g. `junket logout ...; echo ...; sleep 60`)
   // still run their trailing statements.
   const launchScript = opts.stderrPath ? `exec ${command}\n` : `${command}\n`;
   const observedCmd = buildObservedCommand(
@@ -991,7 +991,7 @@ export class TmuxSession {
     socketName?: string;
   }): Promise<TmuxSession> {
     const {
-      cmd = shellQuote(FX_BIN),
+      cmd = shellQuote(JUNKET_BIN),
       cwd = REPO_ROOT,
       env: requestedEnv = {},
       width = 120,
@@ -1035,8 +1035,8 @@ export class TmuxSession {
       startGate: gatedLaunch ? startGate : undefined,
     });
     // The tmux client's environment is the environment of a server it
-    // starts, which later panes start from, so it is muted as fx is.
-    const processEnv = fxChildEnv({ FX_DISABLE_KEYCHAIN: "1" });
+    // starts, which later panes start from, so it is muted as junket is.
+    const processEnv = fxChildEnv({ JUNKET_DISABLE_KEYCHAIN: "1" });
 
     const tmuxPrefix = tmuxServerArgs(TMUX_NO_CONFIG, resolvedSocketName);
     const setupSessionName = `${name}-setup`;
@@ -1391,7 +1391,7 @@ export class TmuxSession {
   }
 
   /**
-   * Complete pane history including the ANSI sequences emitted by fx.
+   * Complete pane history including the ANSI sequences emitted by junket.
    * Keep this separate from the viewport capture so transcript-order tests
    * inspect all committed output rather than only the visible rows.
    */
@@ -1413,7 +1413,7 @@ export class TmuxSession {
 
   /**
    * Current pane title, which is what a terminal renders as the tab label.
-   * fx sets it through OSC 2, so this reads back what the user would see.
+   * junket sets it through OSC 2, so this reads back what the user would see.
    */
   async paneTitle(): Promise<string> {
     try {
@@ -1431,7 +1431,7 @@ export class TmuxSession {
   }
 
   /**
-   * Resize the tmux window. Delivers a real SIGWINCH to fx, exercising the
+   * Resize the tmux window. Delivers a real SIGWINCH to junket, exercising the
    * resize pipeline end-to-end. Default post-resize sleep covers the 100 ms
    * debounce in src/main.zig.
    */
@@ -1840,7 +1840,7 @@ export class TmuxSession {
     execFileSync("tmux", this.tmuxArgs(["kill-pane", "-t", this.name]), { stdio: "pipe" });
   }
 
-  /// The fx process's exit status once the pane has ended, or null.
+  /// The junket process's exit status once the pane has ended, or null.
   recordedExitStatus(): number | null {
     try {
       const value = Number.parseInt(readFileSync(this.exitStatusPath, "utf8").trim(), 10);
@@ -1867,7 +1867,7 @@ export class TmuxSession {
 }
 
 /// Ends every session that is still running. The test preload calls this once
-/// per run, so a test whose body outlives its timeout cannot leave fx behind.
+/// per run, so a test whose body outlives its timeout cannot leave junket behind.
 export async function killLiveTmuxSessions(): Promise<void> {
   for (const session of [...liveSessions]) await session.kill();
 }

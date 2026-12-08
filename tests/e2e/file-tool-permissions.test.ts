@@ -32,7 +32,7 @@ function createIsolatedRoot(prefix: string) {
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const external = join(root, "external");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
   mkdirSync(external, { recursive: true });
   return {
@@ -45,7 +45,7 @@ function createIsolatedRoot(prefix: string) {
 
 function parseFxJson(result: { stdout: string; stderr: string; code: number | null }): FxJson {
   if (result.code !== 0) {
-    throw new Error(`fx exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
+    throw new Error(`junket exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
   }
   return JSON.parse(result.stdout.trim()) as FxJson;
 }
@@ -65,12 +65,12 @@ async function runWithFakeGateway(
         AI_GATEWAY_API_KEY: "fake-file-permission-key",
         VERCEL_OIDC_TOKEN: undefined,
         ...env,
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        FX_TEST_GATEWAY_CREDITS_URL: undefined,
-        FX_MODEL: FAKE_GATEWAY_MODEL,
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+        JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
+        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       timeoutMs: TIMEOUT,
     });
@@ -82,13 +82,13 @@ async function runWithFakeGateway(
 
 describe("external file permissions", () => {
   test(
-    "fx ask --yolo bypasses a configured write denial without a classifier request",
+    "junket ask --yolo bypasses a configured write denial without a classifier request",
     async () => {
       const root = createIsolatedRoot("fx-yolo-permissions-");
       try {
         const target = join(root.external, "yolo-write.txt");
         const tracePath = join(root.root, "permission-trace.log");
-        const settingsPath = join(root.home, ".fx", "settings.json");
+        const settingsPath = join(root.home, ".junket", "settings.json");
         writeFileSync(
           settingsPath,
           JSON.stringify({
@@ -106,23 +106,23 @@ describe("external file permissions", () => {
             "--json",
             "--no-save",
             "--yolo",
-            `Use only the write_file tool to create ${target} with exactly this content: FX_E2E_YOLO.`,
+            `Use only the write_file tool to create ${target} with exactly this content: JUNKET_E2E_YOLO.`,
           ],
           [
             fakeGatewayToolCall("yolo_write_1", "write_file", {
               path: target,
-              content: "FX_E2E_YOLO",
+              content: "JUNKET_E2E_YOLO",
             }),
             fakeGatewayFinalText("yolo write complete"),
           ],
           {
-            FX_TRACE_LOG: tracePath,
-            FX_TRACE_SCOPES: "permission",
+            JUNKET_TRACE_LOG: tracePath,
+            JUNKET_TRACE_SCOPES: "permission",
           },
         );
 
         expect(result.stderr).toContain(
-          "Full access enabled: fx permission checks disabled",
+          "Full access enabled: junket permission checks disabled",
         );
         const output = parseFxJson(result);
         expect(
@@ -130,7 +130,7 @@ describe("external file permissions", () => {
             (call) => call.name === "write_file" && call.status === "success",
           ),
         ).toBe(true);
-        expect(readFileSync(target, "utf8")).toBe("FX_E2E_YOLO");
+        expect(readFileSync(target, "utf8")).toBe("JUNKET_E2E_YOLO");
         const trace = readFileSync(tracePath, "utf8");
         expect(trace).not.toContain("event=auto_review_start");
         expect(gateway.classifierRequests).toHaveLength(0);
@@ -147,7 +147,7 @@ describe("external file permissions", () => {
   );
 
   test(
-    "fx ask reads external paths and exercises classifier and rule-gated writes",
+    "junket ask reads external paths and exercises classifier and rule-gated writes",
     async () => {
       const root = createIsolatedRoot("fx-file-permissions-");
       try {
@@ -155,9 +155,9 @@ describe("external file permissions", () => {
         const classifiedTarget = join(root.external, "classified-write.txt");
         const allowedTarget = join(root.external, "allowed-write.txt");
         const tracePath = join(root.root, "permission-trace.log");
-        writeFileSync(readTarget, "FX_E2E_EXTERNAL_READ\n");
+        writeFileSync(readTarget, "JUNKET_E2E_EXTERNAL_READ\n");
         writeFileSync(classifiedTarget, "before");
-        writeFileSync(join(root.home, ".fx", "settings.json"), "{}");
+        writeFileSync(join(root.home, ".junket", "settings.json"), "{}");
 
         const { result: readResult } = await runWithFakeGateway(
           root,
@@ -170,12 +170,12 @@ describe("external file permissions", () => {
           ],
           [
             fakeGatewayToolCall("external_read_1", "read_file", { path: readTarget }),
-            fakeGatewayFinalText("FX_E2E_EXTERNAL_READ"),
+            fakeGatewayFinalText("JUNKET_E2E_EXTERNAL_READ"),
           ],
         );
         const read = parseFxJson(readResult);
         expect(read.tool_calls).toContainEqual({ name: "read_file", status: "success" });
-        expect(read.output).toContain("FX_E2E_EXTERNAL_READ");
+        expect(read.output).toContain("JUNKET_E2E_EXTERNAL_READ");
 
         const { gateway: classifiedGateway, result: classifiedResult } =
           await runWithFakeGateway(
@@ -185,18 +185,18 @@ describe("external file permissions", () => {
               "--json",
               "--no-save",
               "--auto",
-              `Use only the write_file tool to overwrite ${classifiedTarget} with exactly this content: FX_E2E_EXTERNAL_CLASSIFIED.`,
+              `Use only the write_file tool to overwrite ${classifiedTarget} with exactly this content: JUNKET_E2E_EXTERNAL_CLASSIFIED.`,
             ],
             [
               fakeGatewayToolCall("classified_write_1", "write_file", {
                 path: classifiedTarget,
-                content: "FX_E2E_EXTERNAL_CLASSIFIED",
+                content: "JUNKET_E2E_EXTERNAL_CLASSIFIED",
               }),
               fakeGatewayFinalText("classified write complete"),
             ],
             {
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "permission",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "permission",
             },
           );
         const trace = readFileSync(tracePath, "utf-8");
@@ -206,10 +206,10 @@ describe("external file permissions", () => {
         expect(classifiedGateway.classifierRequests).toHaveLength(1);
         const classified = parseFxJson(classifiedResult);
         expect(classified.tool_calls).toContainEqual({ name: "write_file", status: "success" });
-        expect(readFileSync(classifiedTarget, "utf-8")).toBe("FX_E2E_EXTERNAL_CLASSIFIED");
+        expect(readFileSync(classifiedTarget, "utf-8")).toBe("JUNKET_E2E_EXTERNAL_CLASSIFIED");
 
         writeFileSync(
-          join(root.home, ".fx", "settings.json"),
+          join(root.home, ".junket", "settings.json"),
           JSON.stringify({
             permission: {
               edit: {
@@ -226,19 +226,19 @@ describe("external file permissions", () => {
             "--json",
             "--no-save",
             "--auto",
-            `Use only the write_file tool to create ${allowedTarget} with exactly this content: FX_E2E_EXTERNAL_ALLOWED.`,
+            `Use only the write_file tool to create ${allowedTarget} with exactly this content: JUNKET_E2E_EXTERNAL_ALLOWED.`,
           ],
           [
             fakeGatewayToolCall("allowed_write_1", "write_file", {
               path: allowedTarget,
-              content: "FX_E2E_EXTERNAL_ALLOWED",
+              content: "JUNKET_E2E_EXTERNAL_ALLOWED",
             }),
             fakeGatewayFinalText("allowed write complete"),
           ],
         );
         const allowed = parseFxJson(allowedResult);
         expect(allowed.tool_calls).toContainEqual({ name: "write_file", status: "success" });
-        expect(readFileSync(allowedTarget, "utf-8")).toBe("FX_E2E_EXTERNAL_ALLOWED");
+        expect(readFileSync(allowedTarget, "utf-8")).toBe("JUNKET_E2E_EXTERNAL_ALLOWED");
         expect(allowedGateway.classifierRequests).toHaveLength(0);
       } finally {
         rmSync(root.root, { recursive: true, force: true });
@@ -249,7 +249,7 @@ describe("external file permissions", () => {
 });
 
 describe("failed edit hints", () => {
-  const SECRET = "FX_E2E_SECRET_VALUE";
+  const SECRET = "JUNKET_E2E_SECRET_VALUE";
   const CONTENT = `[default]\naws_secret_access_key = ${SECRET}\n`;
 
   /** Runs one edit_file with a wrong old_string on a file in the external folder, and returns the tool results the model gets next. */
@@ -259,7 +259,7 @@ describe("failed edit hints", () => {
       const target = join(root.external, "credentials");
       writeFileSync(target, CONTENT);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission: permission(root.external) }),
       );
       const { gateway, result } = await runWithFakeGateway(

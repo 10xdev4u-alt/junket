@@ -18,6 +18,7 @@ that upstream carried is gone.
 | Taken | 2026-12-06, evening local time |
 | Host | AMD Ryzen 3 3250U, 4 logical cores, Linux |
 | Toolchain | Zig 0.17.1 through `mise exec zig@0.17.1 -- zig`, the version `build.zig.zon:28` pins |
+| Binary | `zig-out/bin/fx`, the name the build installed at that commit; the current build installs `junket` |
 
 The rows hold until something under `src/`, `build.zig`, or `build.zig.zon`
 changes. At the time of writing nothing has: every commit after `da00659`

@@ -54,7 +54,7 @@
     "invariant": "NoDeadRefresh"
   },
   {
-    "description": "A second rejection ends needing sign-in without a reason (fx before the fix: the refusal is lost)",
+    "description": "A second rejection ends needing sign-in without a reason (junket before the fix: the refusal is lost)",
     "old": "![k].phase = \"needs_sign_in\", ![k].why = \"refused\"]",
     "new": "![k].phase = \"needs_sign_in\"]",
     "invariant": "RefusalNamed"

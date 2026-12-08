@@ -58,7 +58,7 @@ function createStore(name, initial = new Map()) {
       const current = records.get(id);
       if (current?.revision !== expectedRevision) {
         const error = new Error("session revision conflict");
-        error.code = "FX_SESSION_REVISION_CONFLICT";
+        error.code = "JUNKET_SESSION_REVISION_CONFLICT";
         throw error;
       }
       const revision = `${name}-${++serial}`;
@@ -144,7 +144,7 @@ async function start(store, args, fetch, options = {}) {
     wasm,
     args,
     terminal: capture.terminal,
-    env: { AI_GATEWAY_API_KEY: "reload-mid-turn-test-key", FX_THEME: "dark" },
+    env: { AI_GATEWAY_API_KEY: "reload-mid-turn-test-key", JUNKET_THEME: "dark" },
     fetch,
     sessionStore: store,
     ...options,

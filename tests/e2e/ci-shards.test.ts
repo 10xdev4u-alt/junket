@@ -419,9 +419,9 @@ describe("macOS platform E2E list", () => {
     expect(overLimit).toEqual([]);
   });
 
-  // Tests build fx's environment from process.env, so the part's names must
+  // Tests build junket's environment from process.env, so the part's names must
   // not stay in it.
-  test("e2e-part.ts reads FX_E2E_PART and FX_E2E_PART_LIST, then removes them from the environment", () => {
+  test("e2e-part.ts reads JUNKET_E2E_PART and JUNKET_E2E_PART_LIST, then removes them from the environment", () => {
     const root = mkdtempSync(join(tmpdir(), "fx-e2e-part-env-"));
     try {
       const listPath = join(root, "tests.jsonl");
@@ -432,14 +432,14 @@ describe("macOS platform E2E list", () => {
         [
           `import { writeFileSync } from "node:fs";`,
           `import { test } from ${JSON.stringify(join(import.meta.dir, "e2e-part.ts"))};`,
-          `writeFileSync(${JSON.stringify(seenPath)}, JSON.stringify([process.env.FX_E2E_PART ?? null, process.env.FX_E2E_PART_LIST ?? null]));`,
+          `writeFileSync(${JSON.stringify(seenPath)}, JSON.stringify([process.env.JUNKET_E2E_PART ?? null, process.env.JUNKET_E2E_PART_LIST ?? null]));`,
           `test("probe", () => {});`,
         ].join("\n"),
       );
       const result = Bun.spawnSync({
         cmd: [process.execPath, "test", join(root, "probe.test.ts")],
         cwd: root,
-        env: { ...process.env, FX_E2E_PART: "1/1", FX_E2E_PART_LIST: listPath },
+        env: { ...process.env, JUNKET_E2E_PART: "1/1", JUNKET_E2E_PART_LIST: listPath },
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -452,7 +452,7 @@ describe("macOS platform E2E list", () => {
   });
 
   // e2e-part.ts lists the tests of a part instead of running them when
-  // FX_E2E_PART_LIST is set. The parts together must list each test name as
+  // JUNKET_E2E_PART_LIST is set. The parts together must list each test name as
   // many times as the whole file does: no test lost, none run twice.
   test("each file that a weight manifest splits into parts runs every one of its tests in exactly one part", () => {
     const split = new Map<string, { file: string; parts: number }>();
@@ -474,7 +474,7 @@ describe("macOS platform E2E list", () => {
         const result = Bun.spawnSync({
           cmd: [process.execPath, "test", `./${file}`],
           cwd: import.meta.dir,
-          env: { ...process.env, FX_E2E_PART: part, FX_E2E_PART_LIST: listPath },
+          env: { ...process.env, JUNKET_E2E_PART: part, JUNKET_E2E_PART_LIST: listPath },
           stdout: "pipe",
           stderr: "pipe",
         });
@@ -666,18 +666,18 @@ describe("parts of a split E2E file", () => {
         parsePart(raw);
         return true;
       } catch (error) {
-        return !String(error).includes("FX_E2E_PART must be <part>/<parts>");
+        return !String(error).includes("JUNKET_E2E_PART must be <part>/<parts>");
       }
     });
     expect(accepted).toEqual([]);
   });
 
   // Runs a copy of ci-run-files.sh in a new folder, with probe.test.ts beside
-  // it. Each run of the probe records the FX_E2E_PART it got. A run fails when
-  // its FX_E2E_PART is FAIL_ALWAYS, or is FAIL_ONCE on its first run.
+  // it. Each run of the probe records the JUNKET_E2E_PART it got. A run fails when
+  // its JUNKET_E2E_PART is FAIL_ALWAYS, or is FAIL_ONCE on its first run.
   function runFiles(
     args: string[],
-    env: { FX_E2E_PART?: string; FAIL_ONCE?: string; FAIL_ALWAYS?: string; TMUX?: string; TMUX_PANE?: string },
+    env: { JUNKET_E2E_PART?: string; FAIL_ONCE?: string; FAIL_ALWAYS?: string; TMUX?: string; TMUX_PANE?: string },
   ) {
     const root = mkdtempSync(join(tmpdir(), "fx-ci-run-files-"));
     try {
@@ -692,7 +692,7 @@ describe("parts of a split E2E file", () => {
         [
           `import { appendFileSync, existsSync, writeFileSync } from "node:fs";`,
           `import { test } from "bun:test";`,
-          `const part = process.env.FX_E2E_PART ?? null;`,
+          `const part = process.env.JUNKET_E2E_PART ?? null;`,
           `appendFileSync(${JSON.stringify(seenPath)}, JSON.stringify(part) + "\\n");`,
           `appendFileSync(${JSON.stringify(tmuxSeenPath)}, JSON.stringify(process.env.TMUX ?? null) + "\\n");`,
           `test("probe", () => {`,
@@ -709,7 +709,7 @@ describe("parts of a split E2E file", () => {
         PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}`,
         // ci-run-files.sh keeps its tmux servers under RUNNER_TEMP.
         RUNNER_TEMP: root,
-        FX_E2E_PART: env.FX_E2E_PART,
+        JUNKET_E2E_PART: env.JUNKET_E2E_PART,
         FAIL_ONCE: env.FAIL_ONCE,
         FAIL_ALWAYS: env.FAIL_ALWAYS,
         TMUX: env.TMUX,
@@ -741,8 +741,8 @@ describe("parts of a split E2E file", () => {
     }
   }
 
-  test("ci-run-files.sh runs a <file>#<part>/<parts> argument with FX_E2E_PART set, and a whole file without it", () => {
-    const run = runFiles(["probe.test.ts#1/2", "probe.test.ts#2/2", "probe.test.ts"], { FX_E2E_PART: "9/9" });
+  test("ci-run-files.sh runs a <file>#<part>/<parts> argument with JUNKET_E2E_PART set, and a whole file without it", () => {
+    const run = runFiles(["probe.test.ts#1/2", "probe.test.ts#2/2", "probe.test.ts"], { JUNKET_E2E_PART: "9/9" });
     expect(run.exitCode).toBe(0);
     expect(run.seen).toEqual(["1/2", "2/2", null]);
   }, 60_000);
@@ -829,7 +829,7 @@ describe("parts of a split E2E file", () => {
 });
 
 describe("TLA+ driver binary", () => {
-  test("the TLA+ drivers take their binary from FX_TLA_BIN, never from FX_BIN, which fx sets for every command", () => {
+  test("the TLA+ drivers take their binary from JUNKET_TLA_BIN, never from JUNKET_BIN, which junket sets for every command", () => {
     const repo = join(import.meta.dir, "..", "..");
     const sources: string[] = [];
     const walk = (dir: string) => {
@@ -842,16 +842,16 @@ describe("TLA+ driver binary", () => {
     };
     walk(join(repo, "tests", "tla"));
 
-    // A read of FX_BIN, or a value set for it, in a driver or its checker.
-    // FX_BIN alone in a driver is the constant from tests/evals/eval-helpers.ts.
-    const scriptUses = /\bFX_BIN=|\$\{?FX_BIN\b/;
-    const driverUses = /\b(?:process|Bun)\.env(?:\.FX_BIN\b|\[\s*["']FX_BIN["']\s*\])|\bFX_BIN\s*:|\bFX_BIN=/;
+    // A read of JUNKET_BIN, or a value set for it, in a driver or its checker.
+    // JUNKET_BIN alone in a driver is the constant from tests/evals/eval-helpers.ts.
+    const scriptUses = /\bFX_BIN=|\$\{?JUNKET_BIN\b/;
+    const driverUses = /\b(?:process|Bun)\.env(?:\.JUNKET_BIN\b|\[\s*["']JUNKET_BIN["']\s*\])|\bFX_BIN\s*:|\bFX_BIN=/;
     let reads = 0;
     const found: string[] = [];
     for (const path of sources) {
       const source = readFileSync(path, "utf8");
       const uses = path.endsWith(".sh") ? scriptUses : driverUses;
-      reads += source.match(/process\.env\.FX_TLA_BIN\b/g)?.length ?? 0;
+      reads += source.match(/process\.env\.JUNKET_TLA_BIN\b/g)?.length ?? 0;
       source.split("\n").forEach((line, index) => {
         if (uses.test(line)) found.push(`${relative(repo, path)}:${index + 1}`);
       });
@@ -875,7 +875,7 @@ describe("CI E2E file runner (ci-run-files.sh)", () => {
     const runScript = (files: string[]) =>
       Bun.spawnSync(["bash", scriptPath, ...files], {
         cwd: dir,
-        env: { ...process.env, RUNNER_TEMP: tmuxTemp, FX_SOUND: "0" },
+        env: { ...process.env, RUNNER_TEMP: tmuxTemp, JUNKET_SOUND: "0" },
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -1158,7 +1158,7 @@ describe(" outer ", () => {
 
       const res = Bun.spawnSync(["bash", scriptPath, "ws.test.ts"], {
         cwd: dir,
-        env: { ...process.env, RUNNER_TEMP: join(dir, "tmp"), FX_SOUND: "0", FORCE_COLOR: "1" },
+        env: { ...process.env, RUNNER_TEMP: join(dir, "tmp"), JUNKET_SOUND: "0", FORCE_COLOR: "1" },
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -1348,7 +1348,7 @@ test("always fails two", () => {
           ...process.env,
           PATH: `${shimDir}:${process.env.PATH ?? ""}`,
           RUNNER_TEMP: join(dir, "tmp"),
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -1421,7 +1421,7 @@ test("flaky two", () => {
           ...process.env,
           PATH: `${shimDir}:${process.env.PATH ?? ""}`,
           RUNNER_TEMP: join(dir, "tmp"),
-          FX_SOUND: "0",
+          JUNKET_SOUND: "0",
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -1508,7 +1508,7 @@ describe("", () => {
     });
   });
 
-  test("preserves FX_E2E_PART during targeted retry for file#part/parts units", () => {
+  test("preserves JUNKET_E2E_PART during targeted retry for file#part/parts units", () => {
     withFixtureDir((dir, runScript) => {
       const logPath = join(dir, "runs.log");
       const markerPath = join(dir, "part-flaky");
@@ -1519,12 +1519,12 @@ import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 const log = ${JSON.stringify(logPath)};
 const marker = ${JSON.stringify(markerPath)};
 test("part sibling", () => {
-  appendFileSync(log, \`sibling:\${process.env.FX_E2E_PART ?? ""}\\n\`);
-  expect(process.env.FX_E2E_PART).toBe("1/2");
+  appendFileSync(log, \`sibling:\${process.env.JUNKET_E2E_PART ?? ""}\\n\`);
+  expect(process.env.JUNKET_E2E_PART).toBe("1/2");
 });
 test("part flaky", () => {
-  appendFileSync(log, \`flaky:\${process.env.FX_E2E_PART ?? ""}\\n\`);
-  expect(process.env.FX_E2E_PART).toBe("1/2");
+  appendFileSync(log, \`flaky:\${process.env.JUNKET_E2E_PART ?? ""}\\n\`);
+  expect(process.env.JUNKET_E2E_PART).toBe("1/2");
   if (!existsSync(marker)) {
     writeFileSync(marker, "1");
     expect(1).toBe(2);

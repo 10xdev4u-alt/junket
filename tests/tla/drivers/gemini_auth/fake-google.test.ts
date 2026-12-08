@@ -77,7 +77,7 @@ test("the fake Google server's stop ends a token reply onTokenRequest still hold
 test("a fake Google world whose server fails to start leaves no watcher open", async () => {
   const home = mkdtempSync(join(tmpdir(), "fx-fake-google-start-"));
   afterTest.push(() => rmSync(home, { recursive: true, force: true }));
-  mkdirSync(join(home, ".fx"));
+  mkdirSync(join(home, ".junket"));
   const script = `
     import { startFakeGoogleWorld } from ${JSON.stringify(join(import.meta.dir, "fake-google.ts"))};
     Bun.serve = () => {

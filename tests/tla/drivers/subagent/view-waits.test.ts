@@ -1,11 +1,11 @@
-// Runs the built fx along tests/tla/subagent/ViewWaits.tla for the paths a
+// Runs the built junket along tests/tla/subagent/ViewWaits.tla for the paths a
 // person drives from the view: a hidden kind-E wait lent as a card and
 // answered, kind B's model switch (the picker that stands where the card
 // would), a stop while the card is lent, the alternate screen over the card,
 // and an instance's child.
 //
-// fx runs in tmux against a local gateway with its trace on. The driver reads
-// fx's pane, its trace and the gateway's requests, and checks each against the
+// junket runs in tmux against a local gateway with its trace on. The driver reads
+// junket's pane, its trace and the gateway's requests, and checks each against the
 // rule the model states for it: ShownWhenFree (the card is the tree's oldest
 // live item while the view is free), CardYieldsToPicker (no card for the child
 // whose picker is open), ActionReachesOwner and ModelChosen (the choice
@@ -16,7 +16,7 @@
 // than replayed through TLC.
 //
 //   bun test ./tests/tla/drivers/subagent/view-waits.test.ts
-//   FX_TLA_BIN=<binary>   drives another build (the fail-before run points it at a
+//   JUNKET_TLA_BIN=<binary>   drives another build (the fail-before run points it at a
 //                         scratch copy of b205b3bfd4)
 import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch } from "node:fs";
@@ -32,7 +32,7 @@ const CARD_ANSWERED = "event=wait_card_answered";
 /// The trace file in the isolated home; its writes are the signal `watch` waits on.
 const TRACE_FILE_NAME = "fx-trace.log";
 /// The scopes the driver reads: `host` carries the card's lend and answer,
-/// `subagent` and `mailbox` the child's turns. `fx` filters the trace by this,
+/// `subagent` and `mailbox` the child's turns. `junket` filters the trace by this,
 /// so every scope the driver watches must be named here.
 const TRACE_SCOPES = "host,subagent,worker,mailbox,input";
 
@@ -40,8 +40,8 @@ type Helpers = Awaited<ReturnType<typeof targetHelpers>>;
 type Session = Awaited<ReturnType<Helpers["TmuxSession"]["create"]>>;
 type Gateway = ReturnType<Helpers["startDynamicFakeGateway"]>;
 type Obs = { event: string; line: string };
-/** One request the gateway answered, as fx sent it. `role` is the subagent
- * the request is for, from fx's own system message, and null for main's. */
+/** One request the gateway answered, as junket sent it. `role` is the subagent
+ * the request is for, from junket's own system message, and null for main's. */
 type Seen = { body: string; model: string; role: string | null; users: string[] };
 
 function sse(helpers: Helpers, events: object[]): Response {
@@ -77,7 +77,7 @@ function outOfCredits(): Response {
   }), { status: 402, headers: { "content-type": "application/json" } });
 }
 
-/** The subagent a request is for, from fx's own system message. The body is
+/** The subagent a request is for, from junket's own system message. The body is
  * JSON, so the name's quotes are escaped. */
 function roleOf(body: string): string | null {
   const match = /You are the subagent \\?"([^"\\]+)\\?"/.exec(body);
@@ -101,7 +101,7 @@ function isMain(body: string): boolean {
   return roleOf(body) === null && usersOf(body).some((text) => text.includes("VW_MAIN"));
 }
 
-/** Every request the gateway answered, with its model from the header fx
+/** Every request the gateway answered, with its model from the header junket
  * sends (`ai-language-model-id`) and the subagent it is for. The body holds
  * only `prompt`, so the model is never read from it. */
 function seenRequests(gateway: Gateway): Seen[] {
@@ -133,7 +133,7 @@ function rule(name: string, check: () => void): void {
   }
 }
 
-/** One fx under tmux with its own profile, workspace, gateway and trace. */
+/** One junket under tmux with its own profile, workspace, gateway and trace. */
 class View {
   home = "";
   workspace = "";
@@ -148,7 +148,7 @@ class View {
     const helpers = this.helpers;
     const evals = await import(join(worktree, "tests", "evals", "eval-helpers.ts"));
     try {
-      // fx's own profile, as the E2E helpers and the agents_menu driver make it.
+      // junket's own profile, as the E2E helpers and the agents_menu driver make it.
       this.home = evals.createIsolatedTestHome();
       this.workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-view-ws-")));
       this.tracePath = join(this.home, TRACE_FILE_NAME);
@@ -166,14 +166,14 @@ class View {
           HOME: this.home,
           AI_GATEWAY_API_KEY: "fake-view-waits-key",
           VERCEL_OIDC_TOKEN: undefined,
-          FX_GATEWAY_BASE_URL: this.gateway.baseUrl,
-          FX_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-          FX_MODEL: helpers.FAKE_GATEWAY_MODEL,
-          FX_PERMISSION_MODE: "auto",
-          FX_SOUND: "0",
-          FX_TRACE_LOG: this.tracePath,
-          FX_TRACE_SCOPES: TRACE_SCOPES,
-          ...(this.instances > 1 ? { FX_TEST_INSTANCES: String(this.instances) } : {}),
+          JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
+          JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
+          JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
+          JUNKET_PERMISSION_MODE: "auto",
+          JUNKET_SOUND: "0",
+          JUNKET_TRACE_LOG: this.tracePath,
+          JUNKET_TRACE_SCOPES: TRACE_SCOPES,
+          ...(this.instances > 1 ? { JUNKET_TEST_INSTANCES: String(this.instances) } : {}),
         },
         width: 120,
         height: 40,
@@ -236,7 +236,7 @@ class View {
   }
 
   /** The events of `names` written since `newMark`, in order, under `label`,
-   * the rule they check. The signal is fx's own write to its trace file: each
+   * the rule they check. The signal is junket's own write to its trace file: each
    * change event re-reads the lines, so nothing here waits on a clock
    * (`RULES.md` R7.3). */
   async watch(names: string[], label = names.join(", "), ms = 30_000): Promise<Obs[]> {
@@ -485,24 +485,24 @@ test("ViewWaits: an instance's child shows in that instance's view only", async 
   }, 2);
   try {
     await view.start();
-    // The second instance starts the subagent, so the wait is fx 2's.
+    // The second instance starts the subagent, so the wait is junket 2's.
     await view.keys("C-x");
     await view.text("enter switch", 10_000);
     await view.keys("Down", "Enter");
     await view.session!.sendText("VW_MAIN start it");
     await view.text("VW_MAIN_DONE");
-    await view.matches(/scoped: The provider rejected this request/, "InstanceScope: fx 2 shows its child's card");
-    // Back on fx 1: InstanceScope, nothing of fx 2's item shows there.
+    await view.matches(/scoped: The provider rejected this request/, "InstanceScope: junket 2 shows its child's card");
+    // Back on junket 1: InstanceScope, nothing of junket 2's item shows there.
     await view.keys("C-x");
     await view.text("enter switch", 10_000);
     await view.keys("Up", "Enter");
     const first = await view.pane();
-    rule("InstanceScope: fx 1 shows nothing of fx 2's item", () => expect(cardShows(first, "scoped")).toBe(false));
-    // fx 2 shows its card.
+    rule("InstanceScope: junket 1 shows nothing of junket 2's item", () => expect(cardShows(first, "scoped")).toBe(false));
+    // junket 2 shows its card.
     await view.keys("C-x");
     await view.text("enter switch", 10_000);
     await view.keys("Down", "Enter");
-    await view.matches(/scoped: The provider rejected this request/, "InstanceScope: fx 2 shows its card again");
+    await view.matches(/scoped: The provider rejected this request/, "InstanceScope: junket 2 shows its card again");
   } catch (err) {
     await view.dump("InstanceScope: an instance's child");
     throw err;

@@ -19,22 +19,22 @@ import {
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FX_BIN, REPO_ROOT, runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, REPO_ROOT, runFx } from "../evals/eval-helpers";
 import { jpegHeader, paddedPng, solidPng } from "./fixtures/image-encoding";
 import { fakeGatewaySse, fakeGatewayTitleDefault, hasEmptyComposer, startDynamicFakeGateway, TITLE_GENERATION_MARKER, TmuxSession, tmuxAvailable, shellQuote } from "./tmux-helpers";
 import { copyV1Fixture, rootSessionIds, savedText, sessionDir } from "./saved-sessions";
 
 const TIMEOUT = 15_000;
-/** What fx says when it cannot connect to the model catalog and withholds
+/** What junket says when it cannot connect to the model catalog and withholds
  * earlier images (`catalogDownNotice` in `src/core/agent/runtime/orchestrator.zig`). */
 const CATALOG_CONNECT_IMAGE_NOTICE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model until it loads. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model until it loads. Check your network connection or firewall.";
 const CATALOG_CONNECT_IMAGE_FAST_NOTICE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model and fast mode is off until it loads. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model and fast mode is off until it loads. Check your network connection or firewall.";
 /** The line before the error for an image attached this turn
  * (`catalogUnreachableImageLine` in `src/core/agent/runtime/orchestrator.zig`). */
 const CATALOG_CONNECT_ATTACHED_IMAGE_LINE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.";
 const GLM_MODEL = "zai/glm-5.2-fast";
 const GEMINI_MODEL = "google/gemini-2.5-flash";
 const KIMI_MODEL = "moonshotai/kimi-k3";
@@ -286,9 +286,9 @@ function createIsolatedRoot() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-vision-route-e2e-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({ permission: {} }));
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ permission: {} }));
   return { root, home, workspace: realpathSync(workspace) };
 }
 
@@ -322,7 +322,7 @@ function writeMarkedImage(imagePath: string, marker: string) {
 // holds the image, and its digest is one no other image there shares, so
 // an identical copy saved as a blob cannot restore it (D89).
 function damageFirstV1Image(home: string, sessionId: string): void {
-  const folder = join(home, ".fx", "sessions", sessionId);
+  const folder = join(home, ".junket", "sessions", sessionId);
   const snapshot = readdirSync(join(folder, "images")).find((name) => name.startsWith("image-1-"));
   expect(snapshot).toBeDefined();
   writeFileSync(join(folder, "images", snapshot!), "corrupt");
@@ -350,7 +350,7 @@ function writeLegacyZeroImageSession(
   sessionId: string,
   imagePaths: [string, string, string, string],
 ) {
-  const sessionDir = join(root.home, ".fx", "sessions", sessionId);
+  const sessionDir = join(root.home, ".junket", "sessions", sessionId);
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
   writeFileSync(
     join(sessionDir, "session.json"),
@@ -422,9 +422,9 @@ function fakeGatewayEnv(
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-vision-route-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: model,
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: model,
   };
 }
 
@@ -446,11 +446,11 @@ async function expectNonRegularVisionPathFailure(
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: root.workspace,
       env: {
         ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-        FX_PERMISSION_MODE: "ask",
+        JUNKET_PERMISSION_MODE: "ask",
         NO_COLOR: "1",
       },
       stderrPath,
@@ -490,7 +490,7 @@ async function expectChangedCanonicalVisionPathFailure(
   writeMarkedImage(targetPath, "TMUX_APPROVED_TARGET_A");
   symlinkSync(targetPath, approvedPath);
   writeFileSync(
-    join(root.home, ".fx", "settings.json"),
+    join(root.home, ".junket", "settings.json"),
     JSON.stringify({ permission_mode: "ask", permission: {} }),
   );
   const gateway = startImageGateway([
@@ -506,11 +506,11 @@ async function expectChangedCanonicalVisionPathFailure(
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({
-      cmd: shellQuote(FX_BIN),
+      cmd: shellQuote(JUNKET_BIN),
       cwd: root.workspace,
       env: {
         ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-        FX_PERMISSION_MODE: "ask",
+        JUNKET_PERMISSION_MODE: "ask",
         NO_COLOR: "1",
       },
       stderrPath,
@@ -639,7 +639,7 @@ function toolResultText(body: string, toolCallId: string): string {
 
 describe("Vision route fake Gateway", () => {
   test(
-    "fx ask rejects missing images before Gateway startup in text and JSON modes",
+    "junket ask rejects missing images before Gateway startup in text and JSON modes",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startImageGateway([]);
@@ -710,7 +710,7 @@ describe("Vision route fake Gateway", () => {
         expect(gateway.chatRequests).toHaveLength(0);
 
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
@@ -740,7 +740,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask gates GLM images through Vision without leaking paths",
+    "junket ask gates GLM images through Vision without leaking paths",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -799,7 +799,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask recovers when the model rejects the post-Vision prompt as assistant prefill",
+    "junket ask recovers when the model rejects the post-Vision prompt as assistant prefill",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -863,7 +863,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask executes path-source Vision and cleans transient snapshots without failure telemetry",
+    "junket ask executes path-source Vision and cleans transient snapshots without failure telemetry",
     async () => {
       const root = createIsolatedRoot();
       const imagePath = join(root.workspace, "path-source.png");
@@ -894,8 +894,8 @@ describe("Vision route fake Gateway", () => {
             cwd: root.workspace,
             env: {
               ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-              FX_TRACE_LOG: tracePath,
-              FX_TRACE_SCOPES: "images",
+              JUNKET_TRACE_LOG: tracePath,
+              JUNKET_TRACE_SCOPES: "images",
             },
             timeoutMs: TIMEOUT,
           },
@@ -925,7 +925,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask returns a tool failure and goes on when two Vision paths name the same file",
+    "junket ask returns a tool failure and goes on when two Vision paths name the same file",
     async () => {
       const root = createIsolatedRoot();
       copyFileSync(IMAGE_PATH, join(root.workspace, "logo.png"));
@@ -1073,7 +1073,7 @@ describe("Vision route fake Gateway", () => {
             for (const imagePath of fixture.paths) expect(request.body).not.toContain(imagePath);
             expect(request.body).not.toContain("data:image");
             expect(request.body).not.toContain("fx-image-snapshots");
-            expect(request.body).not.toContain(".fx/sessions");
+            expect(request.body).not.toContain(".junket/sessions");
           }
         } finally {
           gateway.stop();
@@ -1147,7 +1147,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask preserves native image parts for Gemini",
+    "junket ask preserves native image parts for Gemini",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -1327,7 +1327,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask uses Kimi native vision without Vision tool",
+    "junket ask uses Kimi native vision without Vision tool",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -1369,7 +1369,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask withholds byte-oversized native images instead of normalizing or rejecting",
+    "junket ask withholds byte-oversized native images instead of normalizing or rejecting",
     async () => {
       const root = createIsolatedRoot();
       const oversizedPath = join(root.workspace, "encoded-oversized.png");
@@ -1414,7 +1414,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask sends single-request native PNG images byte-for-byte below the 8000-pixel limit",
+    "junket ask sends single-request native PNG images byte-for-byte below the 8000-pixel limit",
     async () => {
       const root = createIsolatedRoot();
       const widePath = join(root.workspace, "wide-screenshot.png");
@@ -1456,7 +1456,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask names the saved copy of an attached image but not its source path",
+    "junket ask names the saved copy of an attached image but not its source path",
     async () => {
       const root = createIsolatedRoot();
       const shotPath = join(root.workspace, "CleanShot 2026-10-18 at 4.36.41 PM@2x.png");
@@ -1483,7 +1483,7 @@ describe("Vision route fake Gateway", () => {
         expect(body).not.toContain(shotPath);
         // The saved copy outlives the run and holds the bytes the model saw.
         const saved = JSON.parse(note![1]!) as string;
-        expect(saved.startsWith(join(root.home, ".fx", "sessions"))).toBe(true);
+        expect(saved.startsWith(join(root.home, ".junket", "sessions"))).toBe(true);
         expect(readFileSync(saved)).toEqual(original);
       } finally {
         gateway.stop();
@@ -1494,7 +1494,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask withholds native JPEG images over the 8000-pixel limit with saved-path guidance",
+    "junket ask withholds native JPEG images over the 8000-pixel limit with saved-path guidance",
     async () => {
       const root = createIsolatedRoot();
       const photoPath = join(root.workspace, "photo.jpg");
@@ -1539,7 +1539,7 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GEMINI_MODEL),
@@ -1764,10 +1764,10 @@ describe("Vision route fake Gateway", () => {
 
       for (const entry of cases) {
         const root = createIsolatedRoot();
-        // A prompt image only an older fx's session file holds, damaged
+        // A prompt image only an older junket's session file holds, damaged
         // before the session converts on its next open.
         const [sessionId] = copyV1Fixture(root.home, "image", 1, root.workspace) as [string];
-        const imageDir = join(root.home, ".fx", "sessions", sessionId, "images");
+        const imageDir = join(root.home, ".junket", "sessions", sessionId, "images");
         const snapshotNames = readdirSync(imageDir).filter((name) => name.endsWith(".bin"));
         expect(snapshotNames).toHaveLength(1);
         entry.damage(join(imageDir, snapshotNames[0]));
@@ -1827,7 +1827,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask applies image_adapter_output_bytes to Vision provider capture",
+    "junket ask applies image_adapter_output_bytes to Vision provider capture",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -2043,7 +2043,7 @@ describe("Vision route fake Gateway", () => {
         expect(result.code).toBe(1);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(
-          "fx ask: Unable to verify image support for this model, so the image was not sent. Try again later, choose another model, or remove the image.\n",
+          "junket ask: Unable to verify image support for this model, so the image was not sent. Try again later, choose another model, or remove the image.\n",
         );
         expect(result.stderr).not.toContain("ModelImageCapabilityUnavailable");
         expect(gateway.catalogRequests).toBe(1);
@@ -2064,7 +2064,7 @@ describe("Vision route fake Gateway", () => {
       const gateway = startImageGateway([]);
       const env = {
         ...fakeGatewayEnv(root, gateway, KIMI_MODEL),
-        FX_TEST_GATEWAY_MODELS_URL: await refusedLoopbackUrl("/coding-agent/v1/models"),
+        JUNKET_TEST_GATEWAY_MODELS_URL: await refusedLoopbackUrl("/coding-agent/v1/models"),
       };
       try {
         const text = await runFx(
@@ -2193,7 +2193,7 @@ describe("Vision route fake Gateway", () => {
         expect(filePartCount(body)).toBe(0);
         expect(body).not.toContain(imageData);
         expect(body).not.toContain('"name":"vision"');
-        expect(body).toContain("[Image #1 was not sent with this request: fx could not confirm image input support");
+        expect(body).toContain("[Image #1 was not sent with this request: junket could not confirm image input support");
         expect(resumed.stderr.split("Earlier images aren't reaching the model right now")).toHaveLength(2);
         expect(resumed.stderr).not.toContain("Unable to verify image support");
       } finally {
@@ -2225,7 +2225,7 @@ describe("Vision route fake Gateway", () => {
         // connections, the first one with fast mode off.
         const env = {
           ...fakeGatewayEnv(root, down, KIMI_MODEL),
-          FX_TEST_GATEWAY_MODELS_URL: await refusedLoopbackUrl("/coding-agent/v1/models"),
+          JUNKET_TEST_GATEWAY_MODELS_URL: await refusedLoopbackUrl("/coding-agent/v1/models"),
         };
         const standard = await runFx(
           ["ask", "--json", "--auto", "--no-color", "--resume", firstJson.session_id, "Testing"],
@@ -2252,7 +2252,7 @@ describe("Vision route fake Gateway", () => {
         expect(down.chatRequests).toHaveLength(2);
         for (const request of down.chatRequests) {
           expect(request.body).not.toContain(imageData);
-          expect(request.body).toContain("[Image #1 was not sent with this request: fx could not confirm image input support");
+          expect(request.body).toContain("[Image #1 was not sent with this request: junket could not confirm image input support");
         }
       } finally {
         up.stop();
@@ -2963,7 +2963,7 @@ describe("Vision route fake Gateway", () => {
     "one corrupt image does not block its healthy sibling from Vision",
     async () => {
       const root = createIsolatedRoot();
-      // Twenty prompt images only an older fx's session file holds; one is
+      // Twenty prompt images only an older junket's session file holds; one is
       // damaged before the session converts on its next open.
       const [sessionId] = copyV1Fixture(root.home, "many-images", 1, root.workspace) as [string];
       damageFirstV1Image(root.home, sessionId);
@@ -3029,7 +3029,7 @@ describe("Vision route fake Gateway", () => {
     "one corrupt first-batch image keeps twenty-image provider batches at seven eight four",
     async () => {
       const root = createIsolatedRoot();
-      // Twenty prompt images only an older fx's session file holds; one is
+      // Twenty prompt images only an older junket's session file holds; one is
       // damaged before the session converts on its next open.
       const [sessionId] = copyV1Fixture(root.home, "many-images", 1, root.workspace) as [string];
       damageFirstV1Image(root.home, sessionId);
@@ -3169,7 +3169,7 @@ describe("Vision route fake Gateway", () => {
       const imagePath = join(desktop, "test.png");
       writeMarkedImage(imagePath, "TMUX_AT_HOME_IMAGE");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", permission: {} }),
       );
       const gateway = startImageGateway([
@@ -3182,11 +3182,11 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3239,7 +3239,7 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
@@ -3282,7 +3282,7 @@ describe("Vision route fake Gateway", () => {
       const imagePath = join(desktop, "test.png");
       writeMarkedImage(imagePath, "TMUX_PATH_SOURCE_APPROVAL");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", permission: {} }),
       );
       const gateway = startImageGateway([
@@ -3299,11 +3299,11 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3350,7 +3350,7 @@ describe("Vision route fake Gateway", () => {
       const payload = writeMarkedImage(sourcePath, "TMUX_HARD_LINKED_IMAGE");
       linkSync(sourcePath, approvedPath);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", permission: {} }),
       );
       const gateway = startImageGateway([
@@ -3367,11 +3367,11 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3420,7 +3420,7 @@ describe("Vision route fake Gateway", () => {
       const payloadB = writeMarkedImage(targetB, "TMUX_RETARGETED_TARGET_B");
       symlinkSync(targetA, approvedPath);
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", permission: {} }),
       );
       const gateway = startImageGateway([
@@ -3437,11 +3437,11 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3619,7 +3619,7 @@ describe("Vision route fake Gateway", () => {
       const imagePath = join(root.workspace, "feedback.png");
       writeMarkedImage(imagePath, "TMUX_PERMISSION_FEEDBACK");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", permission: {} }),
       );
       const feedback = "Do not modify any more files.";
@@ -3634,11 +3634,11 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3651,7 +3651,7 @@ describe("Vision route fake Gateway", () => {
         await session.sendText(rootRequest);
         await session.waitForText("Would you like to allow this action?", TIMEOUT);
         await session.sendKeys("Tab");
-        await session.waitForText("Yes, and tell fx what to do next", TIMEOUT);
+        await session.waitForText("Yes, and tell junket what to do next", TIMEOUT);
         await session.sendLiteralText(feedback);
         await session.waitForText(`Yes, ${feedback}`, TIMEOUT);
         await session.sendKeys("Enter");
@@ -3690,7 +3690,7 @@ describe("Vision route fake Gateway", () => {
       const firstMutatedPayload = writeMarkedImage(firstMutatedPath, "TMUX_PERMISSION_B");
       writeMarkedImage(secondImagePath, "TMUX_OUTAGE_A");
       writeFileSync(
-        join(root.home, ".fx", "settings.json"),
+        join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", permission: {} }),
       );
       const gateway = startImageGateway([
@@ -3708,11 +3708,11 @@ describe("Vision route fake Gateway", () => {
       let session: TmuxSession | null = null;
       try {
         session = await TmuxSession.create({
-          cmd: shellQuote(FX_BIN),
+          cmd: shellQuote(JUNKET_BIN),
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "ask",
+            JUNKET_PERMISSION_MODE: "ask",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3801,7 +3801,7 @@ describe("Vision route fake Gateway", () => {
           cwd: root.workspace,
           env: {
             ...fakeGatewayEnv(root, gateway, GLM_MODEL),
-            FX_PERMISSION_MODE: "auto",
+            JUNKET_PERMISSION_MODE: "auto",
             NO_COLOR: "1",
           },
           stderrPath,
@@ -3810,11 +3810,11 @@ describe("Vision route fake Gateway", () => {
         });
       let session: TmuxSession | null = null;
       try {
-        session = await launch(shellQuote(FX_BIN));
+        session = await launch(shellQuote(JUNKET_BIN));
         await session.waitForPane(hasEmptyComposer, TIMEOUT);
         await session.sendText("Describe the logo file in this folder.");
         const live = await session.waitForReplyAndTurnEnd("Vision unavailable final answer", TIMEOUT);
-        // fx sent the notice to the model on its own; the user never saw it.
+        // junket sent the notice to the model on its own; the user never saw it.
         expect(live).not.toContain("None of the requested images were read");
         const turnEnd = gateway.chatRequests.length - 1;
         expect(gateway.chatRequests[turnEnd].body).toContain(VISION_OUTAGE_NOTICE);
@@ -3822,7 +3822,7 @@ describe("Vision route fake Gateway", () => {
         expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
         session = null;
 
-        session = await launch(`${shellQuote(FX_BIN)} --resume last`);
+        session = await launch(`${shellQuote(JUNKET_BIN)} --resume last`);
         await session.waitForComposer(TIMEOUT);
         const screen = await session.waitForText("Vision unavailable final answer", TIMEOUT);
         expect(screen).not.toContain("None of the requested images were read");
@@ -3913,7 +3913,7 @@ test.skipIf(!tmuxAvailable())("TUI keeps a failed turn's image through a cold re
   let session: TmuxSession | null = null;
   const env = fakeGatewayEnv(root, gateway, GLM_MODEL);
   try {
-    session = await TmuxSession.create({ cmd: shellQuote(FX_BIN), cwd: root.workspace, env, isolated: true, remainOnExit: true });
+    session = await TmuxSession.create({ cmd: shellQuote(JUNKET_BIN), cwd: root.workspace, env, isolated: true, remainOnExit: true });
     await session.waitForStableComposer(TIMEOUT);
     await session.sendText(`/image ${input}`);
     await session.waitForText("attached image:", TIMEOUT);
@@ -3929,7 +3929,7 @@ test.skipIf(!tmuxAvailable())("TUI keeps a failed turn's image through a cold re
     await session.kill();
     session = null;
     rmSync(input);
-    session = await TmuxSession.create({ cmd: `${shellQuote(FX_BIN)} --resume ${id}`, cwd: root.workspace, env, isolated: true, remainOnExit: true });
+    session = await TmuxSession.create({ cmd: `${shellQuote(JUNKET_BIN)} --resume ${id}`, cwd: root.workspace, env, isolated: true, remainOnExit: true });
     await session.waitForStableComposer(TIMEOUT);
     // Nothing continues on its own (D54): a new prompt asks again.
     await session.sendText("Describe this image again.");
@@ -3963,7 +3963,7 @@ describe("request size budget", () => {
   const SIZE_NOTICE = "not sent to keep the request under the provider's size limit";
   const SIZE_PROMPT = "Read img01.png through img06.png one at a time with read_file.";
   // Bodies AI Gateway returned on 2026-10-07 for a request over Claude's
-  // limit, reduced to the fields fx reads.
+  // limit, reduced to the fields junket reads.
   const gatewayFallbackBody = JSON.stringify({
     error: { message: "Bad Request", type: "AI_APICallError", param: { statusCode: 400 } },
     providerMetadata: {
@@ -4025,7 +4025,7 @@ describe("request size budget", () => {
         if (status !== 200) {
           return new Response(rejection.body, { status, headers: { "content-type": "application/json" } });
         }
-        if (!tools) return sseText("Summary: the user asked fx to read six images.");
+        if (!tools) return sseText("Summary: the user asked junket to read six images.");
         if (answer === "describe") return sseText("done: described the images");
         if (issued < count) {
           issued += 1;
@@ -4040,9 +4040,9 @@ describe("request size budget", () => {
         HOME: root.home,
         AI_GATEWAY_API_KEY: "fake-size-budget-key",
         VERCEL_OIDC_TOKEN: undefined,
-        FX_GATEWAY_BASE_URL: `http://127.0.0.1:${server.port}`,
-        FX_GATEWAY_CHAT_URL: `http://127.0.0.1:${server.port}/v4/ai/language-model`,
-        FX_MODEL: model,
+        JUNKET_GATEWAY_BASE_URL: `http://127.0.0.1:${server.port}`,
+        JUNKET_GATEWAY_CHAT_URL: `http://127.0.0.1:${server.port}/v4/ai/language-model`,
+        JUNKET_MODEL: model,
       }),
       stop() {
         server.stop(true);
@@ -4157,7 +4157,7 @@ describe("request size budget", () => {
   test("a session past its size limit leaves its oldest images out a block at a time", async () => {
     const root = createIsolatedRoot();
     // 24 images of about 40 KB of base64 against a 600 KB limit: the first
-    // refusal teaches fx a limit of about 450 KB, which holds about ten of
+    // refusal teaches junket a limit of about 450 KB, which holds about ten of
     // them, and a block ends at a quarter of it, about three images.
     const count = 24;
     const images = writeSizeImages(root.workspace, count, 30_000);
@@ -4207,7 +4207,7 @@ describe("request size budget", () => {
     const root = createIsolatedRoot();
     const images = writeSizeImages(root.workspace);
     // Six images of about 1 MB in one prompt against a 1.5 MB limit: each
-    // refusal lowers fx's limit by a quarter, so the request fits only after
+    // refusal lowers junket's limit by a quarter, so the request fits only after
     // a third refusal leaves out all but the newest image.
     const cap = 1_500_000;
     const gateway = startSizeCappedGateway({ status: 413, body: payloadTooLargeBody }, images, { cap, answer: "describe" });
@@ -4258,10 +4258,10 @@ describe("vision: agent trace headers", () => {
     HOME: root.home,
     AI_GATEWAY_API_KEY: "fake-vision-trace-key",
     VERCEL_OIDC_TOKEN: undefined,
-    FX_GATEWAY_BASE_URL: gateway.baseUrl,
-    FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-    FX_MODEL: GLM_MODEL,
-    FX_PERMISSION_MODE: "full-access",
+    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_MODEL: GLM_MODEL,
+    JUNKET_PERMISSION_MODE: "full-access",
   });
 
   test("the main agent's Vision request names the main agent", async () => {
@@ -4318,7 +4318,7 @@ describe("vision: agent trace headers", () => {
     let session: TmuxSession | null = null;
     try {
       session = await TmuxSession.create({
-        cmd: shellQuote(FX_BIN),
+        cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: { ...traceEnv(root, gateway), NO_COLOR: "1" },
         width: 120,

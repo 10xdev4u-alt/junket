@@ -827,7 +827,7 @@ const fresh_generation = "fresh-generation";
 const seed_sandbox =
     "{\"name\":\"fx-test\",\"session_id\":\"sess_1\",\"expires_at_ms\":9999999999999,\"vcpus\":4,\"vcpus_requested\":null}";
 const write_ok = "{}";
-const user_out = "{\"stream\":\"stdout\",\"data\":\"fx\\n\"}\n{\"command\":{\"id\":\"cmd_1\",\"exitCode\":0}}\n";
+const user_out = "{\"stream\":\"stdout\",\"data\":\"junket\\n\"}\n{\"command\":{\"id\":\"cmd_1\",\"exitCode\":0}}\n";
 const exit_zero = "{\"command\":{\"id\":\"cmd_2\",\"exitCode\":0}}\n";
 const cannot_open_body = "{\"error\":{\"code\":\"bad_request\",\"message\":\"The submitted tarball could not be extracted\",\"stderr\":\"tar: /x: Cannot open: No such file or directory\\n\"}}";
 

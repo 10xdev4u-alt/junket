@@ -1,5 +1,5 @@
-// Stresses the quiet notice on the built fx, far past normal use, through
-// fx ask against a local gateway:
+// Stresses the quiet notice on the built junket, far past normal use, through
+// junket ask against a local gateway:
 //
 //   sessions   60 quiet sessions alive at once, near the runtime's 64, each
 //              result with its time fields, then each stopped
@@ -55,7 +55,7 @@ function shellResult(body: string, callId: string): Record<string, any> {
 
 type Step = (body: string, now: number, workspace: string) => Response | null;
 
-// Runs one fx ask that plays `next` as the model until it returns null, then
+// Runs one junket ask that plays `next` as the model until it returns null, then
 // ends the turn. Returns the failed checks.
 async function play(
   name: string,
@@ -68,9 +68,9 @@ async function play(
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   const tracePath = join(root, "trace.log");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   const failures: string[] = [];
   const gateway = startDynamicFakeGateway((body: string) => {
     if (failures.length > 0) return fakeGatewayFinalText("Stress failed.");
@@ -88,14 +88,14 @@ async function play(
       env: testEnvironment({
         HOME: home,
         AI_GATEWAY_API_KEY: "fake-quiet-stress-key",
-        FX_GATEWAY_BASE_URL: gateway.baseUrl,
-        FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        FX_MODEL: MODEL,
-        FX_MAX_AGENT_STEPS: "1000",
-        FX_TEST_SHELL_QUIET_NOTICE_MS: String(limitMs),
-        FX_TRACE_LOG: tracePath,
-        FX_TRACE_SCOPES: "shell",
+        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+        JUNKET_MODEL: MODEL,
+        JUNKET_MAX_AGENT_STEPS: "1000",
+        JUNKET_TEST_SHELL_QUIET_NOTICE_MS: String(limitMs),
+        JUNKET_TRACE_LOG: tracePath,
+        JUNKET_TRACE_SCOPES: "shell",
       }),
       stdout: "pipe",
       stderr: "pipe",
@@ -107,7 +107,7 @@ async function play(
     ]);
     const trace = existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
     writeFileSync(join(out, `${name}.log`), `${stdout}\n[stderr]\n${stderr}\n`);
-    if (exitCode !== 0) failures.push(`fx exited ${exitCode}: ${stderr.slice(0, 400)}`);
+    if (exitCode !== 0) failures.push(`junket exited ${exitCode}: ${stderr.slice(0, 400)}`);
     if (!stdout.includes("Stress done.") && failures.length === 0) failures.push("the turn did not end with the final reply");
     console.log(`${name}: ${failures.length === 0 ? "ok" : "FAIL"} in ${Math.round(performance.now() - started)} ms`);
     return { failures, trace };

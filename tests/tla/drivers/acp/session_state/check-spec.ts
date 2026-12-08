@@ -1,8 +1,8 @@
 // Exhaustive TLC check of tests/tla/acp/AcpSessionState.tla plus its planted
 // bugs: each mutant must violate the property it names, checked alone, which
 // shows that property catches that mistake. The rules have not landed in
-// src/acp/ yet; the model's Today configs, in tests/tla/acp/check.sh, show fx
-// now, and driver.ts runs fx along them.
+// src/acp/ yet; the model's Today configs, in tests/tla/acp/check.sh, show junket
+// now, and driver.ts runs junket along them.
 //
 //   bun tests/tla/drivers/acp/session_state/check-spec.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -13,10 +13,10 @@ import {
 } from "./eval-helpers";
 
 // Main manages its subagents the way a lead manages a team. Every subagent
-// keeps its conversation until main closes it, and fx closes none on its
+// keeps its conversation until main closes it, and junket closes none on its
 // own, so main must judge each one: keep a subagent whose context related
 // work will need, close one whose work is done, and ask the user when only
-// the user knows. fx gives it the facts (its list of subagents at each
+// the user knows. junket gives it the facts (its list of subagents at each
 // turn's start, the idle ones when it starts another, and a note on each
 // report); these cases check what main does with them.
 
@@ -64,7 +64,7 @@ type SubagentCall = { action?: string; agent?: string; message?: string };
 
 /** Main's subagent calls, in order, from its saved session log. */
 function subagentCalls(fxHome: string, sessionId: string): SubagentCall[] {
-  const log = join(fxHome, ".fx", "sessions", "v2", sessionId, "log.jsonl");
+  const log = join(fxHome, ".junket", "sessions", "v2", sessionId, "log.jsonl");
   if (!existsSync(log)) throw new Error(`no saved log for ${sessionId}`);
   const calls: SubagentCall[] = [];
   for (const entry of endedLogLines(fxHome, sessionId) as any[]) {
@@ -102,18 +102,18 @@ function setup(): { ask: (args: string[]) => Promise<any> } {
   home = createIsolatedTestHome();
   mkdirSync(join(workDir, "src"), { recursive: true });
   writeFileSync(join(workDir, "src", "stats.js"), STATS);
-  mkdirSync(join(home, ".fx"), { recursive: true, mode: 0o700 });
-  writeFileSync(join(home, ".fx", "settings.json"), JSON.stringify({
+  mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({
     permission_mode: "auto",
     permission: { bash: "allow", edit: "allow", read: "allow" },
   }) + "\n", { mode: 0o600 });
   const ask = async (args: string[]) => {
     const run = await runFx(["ask", "--auto", "--json", "--timeout", "420", ...args], {
       cwd: workDir!,
-      env: { HOME: home!, FX_MODEL: EVAL_MODEL, FX_SOUND: "0" },
+      env: { HOME: home!, JUNKET_MODEL: EVAL_MODEL, JUNKET_SOUND: "0" },
       timeoutMs: 435_000,
     });
-    if (run.code !== 0) throw new Error(`fx ask failed: code=${run.code}\nstdout=${run.stdout.slice(-2000)}\nstderr=${run.stderr.slice(-2000)}`);
+    if (run.code !== 0) throw new Error(`junket ask failed: code=${run.code}\nstdout=${run.stdout.slice(-2000)}\nstderr=${run.stderr.slice(-2000)}`);
     return JSON.parse(run.stdout.trim());
   };
   return { ask };

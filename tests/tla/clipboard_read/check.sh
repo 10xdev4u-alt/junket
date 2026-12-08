@@ -4,7 +4,7 @@
 # with TLC and require each config's expected verdict.
 #
 # clipboard-read.cfg is the design and must pass. clipboard-read-blocking*.cfg
-# is fx before it, where the input loop ran osascript itself (I414). Each
+# is junket before it, where the input loop ran osascript itself (I414). Each
 # clipboard-read-mutation-*.cfg plants one defect, and the rule it names must
 # catch it:
 #
@@ -23,9 +23,9 @@
 #
 # The trace-*.cfg configs check TraceClipboardRead, the checker the driver
 # uses, on the sample runs in ClipboardTraces.tla: four runs of the design
-# are accepted, two runs of fx before this change and a /paste that pastes
+# are accepted, two runs of junket before this change and a /paste that pastes
 # clipboard text are rejected with a deadlock.
-# tests/tla/drivers/clipboard_read/driver.ts checks runs of the built fx the
+# tests/tla/drivers/clipboard_read/driver.ts checks runs of the built junket the
 # same way.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

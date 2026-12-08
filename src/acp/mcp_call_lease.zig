@@ -88,7 +88,7 @@ pub const TurnLease = struct {
         self.mutex.unlock(io);
         // After this, no question of the turn starts (`startQuestion`).
         self.starting.lockUncancelable(io);
-        if (asking > 0) debug_trace.logf("mcp-call", "acp turn ended with {d} fx mcp call request(s) asking; their questions are taken back for the next turn", .{asking});
+        if (asking > 0) debug_trace.logf("mcp-call", "acp turn ended with {d} junket mcp call request(s) asking; their questions are taken back for the next turn", .{asking});
         withdraw(withdraw_context);
         self.starting.unlock(io);
         self.mutex.lockUncancelable(io);
@@ -187,7 +187,7 @@ fn requestLeased(
 fn retainLeased(raw: *anyopaque, tool_name: []const u8, target_path: []const u8, shell_epoch: u64) anyerror!void {
     const slot: *Slot = @ptrCast(@alignCast(raw));
     const use = slot.lease.enter() orelse {
-        debug_trace.logf("mcp-call", "fx mcp call approval for the session not kept: its turn ended dropped=session_grant", .{});
+        debug_trace.logf("mcp-call", "junket mcp call approval for the session not kept: its turn ended dropped=session_grant", .{});
         return;
     };
     defer _ = slot.lease.leave(use);

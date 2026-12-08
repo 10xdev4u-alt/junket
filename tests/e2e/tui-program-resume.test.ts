@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { FX_BIN } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { readTapeFrames, stdoutFrames, type TapeFrame } from "./render-lab/tape";
 import { rootSessionIds, waitForRootTurnCommitted } from "./saved-sessions";
 import {
@@ -50,9 +50,9 @@ function createFixtureRoot(label: string): FixtureRoot {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-program-resume-${label}-`)));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  mkdirSync(join(home, ".fx"), { recursive: true });
+  mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(workspace, { recursive: true });
-  writeFileSync(join(home, ".fx", "settings.json"), "{}");
+  writeFileSync(join(home, ".junket", "settings.json"), "{}");
   return {
     root,
     home,
@@ -75,7 +75,7 @@ function launchFx(
   options: LaunchOptions = {},
 ): Promise<TmuxSession> {
   return TmuxSession.create({
-    cmd: JSON.stringify(options.cmd ?? FX_BIN),
+    cmd: JSON.stringify(options.cmd ?? JUNKET_BIN),
     cwd: fixture.workspace,
     isolated: true,
     stderrPath: fixture.stderr,
@@ -83,16 +83,16 @@ function launchFx(
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       AI_GATEWAY_API_KEY: "synthetic-program-resume",
-      FX_MODEL: FAKE_GATEWAY_MODEL,
-      FX_PERMISSION_MODE: "full-access",
-      FX_SOUND: "0",
-      FX_GATEWAY_BASE_URL: gateway.baseUrl,
-      FX_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      FX_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      FX_RECORD: fixture.tape,
-      FX_TRACE_LOG: fixture.trace,
-      FX_TRACE_SCOPES: "agent,app,core,gateway,program_resume,stream",
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+      JUNKET_PERMISSION_MODE: "full-access",
+      JUNKET_SOUND: "0",
+      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_RECORD: fixture.tape,
+      JUNKET_TRACE_LOG: fixture.trace,
+      JUNKET_TRACE_SCOPES: "agent,app,core,gateway,program_resume,stream",
       OSC7577_TOKEN: token,
       ...options.env,
     },
@@ -165,14 +165,14 @@ function indexOfNth(text: string, needle: string, nth: number): number {
   return at;
 }
 
-/// The resume reports on a tape fx may still be writing. A frame cut short at
+/// The resume reports on a tape junket may still be writing. A frame cut short at
 /// the end is left out; a tape with no header yet has none.
 function resumeReportsSoFar(tapePath: string): string[] {
   if (!existsSync(tapePath)) return [];
   try {
     return reportsIn(readTapeFrames(tapePath, { ignoreTruncatedTail: true }).filter((frame) => frame.kind === 1));
   } catch {
-    // fx has not written the tape header yet.
+    // junket has not written the tape header yet.
     return [];
   }
 }
@@ -193,7 +193,7 @@ async function answerFirstPrompt(session: TmuxSession, fixture: FixtureRoot): Pr
   await session.waitForPane(turnSettled, TIMEOUT);
   await waitForRootTurnCommitted(fixture.home, 0, TIMEOUT);
   await waitUntil("the first resume report", () => countOf(readTrace(fixture.trace), RESUME_TRACE) >= 1);
-  // fx traces the report one line before it writes it, so wait for the tape too.
+  // junket traces the report one line before it writes it, so wait for the tape too.
   await waitUntil("the first resume report on the tape", () => resumeReportsSoFar(fixture.tape).length >= 1);
 }
 
@@ -255,9 +255,9 @@ test.skipIf(!tmuxAvailable())(
       expect(start.pid).toMatch(/^[1-9][0-9]*$/);
       expectRecentTime(start.time!);
       expect(start.argv!.split(",").map(decodeBase64)).toEqual([
-        realpathSync(FX_BIN),
+        realpathSync(JUNKET_BIN),
         "--resume",
-        realpathSync(join(fixture.home, ".fx", "sessions", "v2", sessionIds[0]!)),
+        realpathSync(join(fixture.home, ".junket", "sessions", "v2", sessionIds[0]!)),
       ]);
       expect(decodeBase64(start.cwd!)).toBe(fixture.workspace);
 
@@ -275,7 +275,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "keeps the token out of the programs fx starts and the files it writes",
+  "keeps the token out of the programs junket starts and the files it writes",
   async () => {
     const fixture = createFixtureRoot("token-secrecy");
     const gateway = startDynamicFakeGateway((body) => {
@@ -367,7 +367,7 @@ test.skipIf(!tmuxAvailable())(
       const pid = session.processPid();
 
       session.killPane();
-      await waitUntil("fx to exit after its terminal hung up", () => processGone(pid));
+      await waitUntil("junket to exit after its terminal hung up", () => processGone(pid));
 
       expectRecordKept(fixture, sessionIds[0]!, pid);
     } finally {

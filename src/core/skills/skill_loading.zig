@@ -40,7 +40,7 @@ pub fn resolveManagedSkillsDir(alloc: Allocator) Allocator.Error!?[]u8 {
     return try managedSkillsDirFor(alloc, home, profile_paths.fxHomeParent());
 }
 
-/// The managed skills directory. With `FX_HOME`, the folder that holds it is
+/// The managed skills directory. With `JUNKET_HOME`, the folder that holds it is
 /// resolved as `resolveSkillsHome` resolves HOME, so a symlinked parent such
 /// as macOS's /tmp does not make a missing skills folder read as a symlinked
 /// root. The caller owns the returned path.
@@ -138,7 +138,7 @@ test "loadSkills loads managed skills under HOME" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try writeTempFile(&tmp, "home/.fx/skills/demo/SKILL.md",
+    try writeTempFile(&tmp, "home/.junket/skills/demo/SKILL.md",
         \\---
         \\name: demo
         \\description: Demo skill
@@ -169,7 +169,7 @@ test "loadSkills loads managed skills under HOME" {
     try std.testing.expectEqual(@as(usize, 0), loaded.diagnostics.len);
 }
 
-test "the managed skills directory under FX_HOME resolves a symlinked parent" {
+test "the managed skills directory under JUNKET_HOME resolves a symlinked parent" {
     if (comptime @import("builtin").target.os.tag == .windows) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;

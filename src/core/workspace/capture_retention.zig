@@ -1,7 +1,7 @@
 //! Retention of workspace captures: captures stay while
 //! their session exists, within one budget for the whole profile.
 //!
-//! Before a capture writes, `check` reads the space `~/.fx/captures` takes
+//! Before a capture writes, `check` reads the space `~/.junket/captures` takes
 //! and never runs maintenance, so a turn never waits for it. When the space
 //! is over the budget and maintenance is due, or the measure ran out of
 //! time, `check` refuses the capture with `Admission.due` set, and the
@@ -1440,10 +1440,10 @@ test "capture retention: a cancel that lands in a helper still reaches maintenan
 test "capture retention reads back every ref line and usage it accepts on fuzzed bytes" {
     try std.testing.fuzz({}, fuzzParse, .{
         .corpus = &(@import("fuzz_seed").slices(.{
-            "refs/fx/sessions/00112233445566778899aabbccddeeff/ffeeddccbbaa99887766554433221100 0123456789abcdef0123456789abcdef01234567 1700000000",
-            "refs/fx/sessions/00112233445566778899aabbccddeeff/ffeeddccbbaa99887766554433221100 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -0_1",
-            "refs/fx/sessions/00112233445566778899aabbccddeeff/ffeeddccbbaa99887766554433221100/x 0123456789abcdef0123456789abcdef01234567 1",
-            "refs/fx/sessions/0011/ffee 0123 +1",
+            "refs/junket/sessions/00112233445566778899aabbccddeeff/ffeeddccbbaa99887766554433221100 0123456789abcdef0123456789abcdef01234567 1700000000",
+            "refs/junket/sessions/00112233445566778899aabbccddeeff/ffeeddccbbaa99887766554433221100 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -0_1",
+            "refs/junket/sessions/00112233445566778899aabbccddeeff/ffeeddccbbaa99887766554433221100/x 0123456789abcdef0123456789abcdef01234567 1",
+            "refs/junket/sessions/0011/ffee 0123 +1",
             "v2 5368709120 0\n00112233445566778899aabbccddeeff 4096 1700000000000 0123456789abcdef\nffeeddccbbaa99887766554433221100 8192 1700000000001 0000000000000000\n",
             "v2 +1_0 -7\n00112233445566778899aabbccddeeff 1_0 -0 ffffffffffffffff\n",
             "v2 1 0\n00112233445566778899aabbccddeeff 4096 1 0123456789abcdef\n",
@@ -1477,8 +1477,8 @@ fn fuzzParse(_: void, smith: *std.testing.Smith) anyerror!void {
     const bytes = buffer[0..@intCast(smith.slice(&buffer))];
     // An accepted ref line written back the way git lists it reads the same.
     if (capture_store.parseRefLine(bytes)) |parsed| {
-        try std.testing.expect(std.mem.startsWith(u8, parsed.name, "refs/fx/sessions/"));
-        try std.testing.expectEqualStrings(parsed.key, parsed.name["refs/fx/sessions/".len..][0..key_len]);
+        try std.testing.expect(std.mem.startsWith(u8, parsed.name, "refs/junket/sessions/"));
+        try std.testing.expectEqualStrings(parsed.key, parsed.name["refs/junket/sessions/".len..][0..key_len]);
         const again = try alloc.print("{s} {s} {d}", .{ parsed.name, parsed.oid, parsed.seconds });
         defer alloc.free(again);
         const reparsed = capture_store.parseRefLine(again) orelse return error.TestUnexpectedResult;

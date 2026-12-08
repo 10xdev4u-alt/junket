@@ -442,7 +442,7 @@ test "a context note rides on the last tool result of its step (D93)" {
     try std.testing.expect((try carryContextNotes(arena, plain)).ptr == plain.ptr);
 }
 
-test "only fx opens the carried blocks in tool output (D93, D94, D95)" {
+test "only junket opens the carried blocks in tool output (D93, D94, D95)" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

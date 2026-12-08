@@ -20,7 +20,7 @@ pub const clear_sequence = prefix ++ "state=clear" ++ terminator;
 
 const prefix = "\x1b]7501;";
 const terminator = "\x1b\\";
-const app_name = "fx";
+const app_name = "junket";
 /// The protocol's limits: a terminal discards a report that breaks one.
 const protocol_max_message_bytes = 2048;
 const protocol_max_encoded_message_bytes = 2732;
@@ -439,40 +439,40 @@ fn decodedMessage(report: []const u8, buffer: []u8) ![]const u8 {
 
 test "program status follows a turn from idle to its outcome" {
     var reporter = Reporter{};
-    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=junket\x1b\\");
     reporter.noteTurnStarted();
-    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=fx\x1b\\");
+    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=junket\x1b\\");
     try expectReport(
         &reporter,
         .{ .blocked = .{ .kind = .permission, .message = "shell.run git push" } },
-        "\x1b]7501;state=blocked:kind=permission:app=fx:msg=c2hlbGwucnVuIGdpdCBwdXNo\x1b\\",
+        "\x1b]7501;state=blocked:kind=permission:app=junket:msg=c2hlbGwucnVuIGdpdCBwdXNo\x1b\\",
     );
-    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=fx\x1b\\");
+    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=junket\x1b\\");
     reporter.noteTurnFinished(.completed);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=done:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=done:app=junket\x1b\\");
 
     reporter.noteTurnStarted();
-    try expectReport(&reporter, .{ .blocked = .{ .kind = .question, .message = "" } }, "\x1b]7501;state=blocked:kind=question:app=fx\x1b\\");
+    try expectReport(&reporter, .{ .blocked = .{ .kind = .question, .message = "" } }, "\x1b]7501;state=blocked:kind=question:app=junket\x1b\\");
     reporter.noteTurnFinished(.interrupted);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=junket\x1b\\");
 
     reporter.noteTurnStarted();
-    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=fx\x1b\\");
+    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=junket\x1b\\");
     reporter.noteTurnFinished(.paused);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=junket\x1b\\");
 
     reporter.noteTurnStarted();
     reporter.noteTurnFinished(.failed);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=junket\x1b\\");
     // A second failure in a row is reported again.
     reporter.noteTurnStarted();
     reporter.noteTurnFinished(.failed);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=junket\x1b\\");
     try std.testing.expect(reporter.update(.settled) == null);
     reporter.noteTurnStarted();
-    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=junket\x1b\\");
     reporter.noteFailure();
-    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=junket\x1b\\");
 }
 
 test "program status writes only changed reports until invalidated" {
@@ -480,7 +480,7 @@ test "program status writes only changed reports until invalidated" {
     try std.testing.expect(reporter.update(.working) != null);
     try std.testing.expect(reporter.update(.working) == null);
     reporter.invalidate();
-    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=fx\x1b\\");
+    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=junket\x1b\\");
 
     const question: Activity = .{ .blocked = .{ .kind = .question, .message = "First?" } };
     try std.testing.expect(reporter.update(question) != null);
@@ -489,14 +489,14 @@ test "program status writes only changed reports until invalidated" {
 }
 
 test "program status does not repeat a result the user already saw" {
-    const idle = "\x1b]7501;state=idle:app=fx\x1b\\";
-    const working = "\x1b]7501;state=working:app=fx\x1b\\";
-    const done = "\x1b]7501;state=done:app=fx\x1b\\";
+    const idle = "\x1b]7501;state=idle:app=junket\x1b\\";
+    const working = "\x1b]7501;state=working:app=junket\x1b\\";
+    const done = "\x1b]7501;state=done:app=junket\x1b\\";
     var reporter = Reporter{};
 
     reporter.noteTurnStarted();
     reporter.noteTurnFinished(.failed);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=junket\x1b\\");
     // `/compact` runs without starting a turn.
     try expectReport(&reporter, .working, working);
     try expectReport(&reporter, .settled, idle);
@@ -505,7 +505,7 @@ test "program status does not repeat a result the user already saw" {
     reporter.noteTurnFinished(.completed);
     try expectReport(&reporter, .settled, done);
     // `/permissions remember` asks for confirmation outside a turn.
-    try expectReport(&reporter, .{ .blocked = .{ .kind = .permission, .message = "" } }, "\x1b]7501;state=blocked:kind=permission:app=fx\x1b\\");
+    try expectReport(&reporter, .{ .blocked = .{ .kind = .permission, .message = "" } }, "\x1b]7501;state=blocked:kind=permission:app=junket\x1b\\");
     try expectReport(&reporter, .settled, idle);
 
     reporter.noteTurnStarted();
@@ -517,16 +517,16 @@ test "program status does not repeat a result the user already saw" {
 
 test "program status keeps an outcome noted before the turn was seen running" {
     var reporter = Reporter{};
-    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=junket\x1b\\");
     // A turn can start and fail within one drain of worker events.
     reporter.noteTurnStarted();
     reporter.noteTurnFinished(.failed);
-    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=fx\x1b\\");
-    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=fx\x1b\\");
+    try expectReport(&reporter, .working, "\x1b]7501;state=working:app=junket\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=junket\x1b\\");
 }
 
 test "program status reports each manual compaction result once" {
-    const working = "\x1b]7501;state=working:app=fx\x1b\\";
+    const working = "\x1b]7501;state=working:app=junket\x1b\\";
     var state = compaction_activity.State{};
     var reporter = Reporter{};
 
@@ -534,17 +534,17 @@ test "program status reports each manual compaction result once" {
     try expectReport(&reporter, .working, working);
     state.settle(failed, compaction_activity.failure(error.ConnectionRefused, .summary, false), 1);
     reporter.noteCompaction(state.snapshot);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=error:app=junket\x1b\\");
     // The snapshot keeps the failed operation after later work settles.
     try expectReport(&reporter, .working, working);
     reporter.noteCompaction(state.snapshot);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=idle:app=junket\x1b\\");
 
     const succeeded = state.begin(.manual, null, 2);
     try expectReport(&reporter, .working, working);
     state.settle(succeeded, .{ .outcome = .succeeded }, 3);
     reporter.noteCompaction(state.snapshot);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=done:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=done:app=junket\x1b\\");
 
     // Compaction inside a turn belongs to that turn's outcome.
     reporter.noteTurnStarted();
@@ -553,7 +553,7 @@ test "program status reports each manual compaction result once" {
     reporter.noteCompaction(state.snapshot);
     reporter.noteTurnFinished(.completed);
     try expectReport(&reporter, .working, working);
-    try expectReport(&reporter, .settled, "\x1b]7501;state=done:app=fx\x1b\\");
+    try expectReport(&reporter, .settled, "\x1b]7501;state=done:app=junket\x1b\\");
 }
 
 test "program status messages are one bounded line without control characters" {
@@ -580,7 +580,7 @@ test "program status reports a long question whole up to the protocol limit" {
     var reporter = Reporter{};
     var decoded: [max_message_bytes]u8 = undefined;
 
-    const long = text_utils.repeat("Which branch should fx push? ", 50);
+    const long = text_utils.repeat("Which branch should junket push? ", 50);
     const report = reporter.update(.{ .blocked = .{ .kind = .question, .message = long } }).?;
     try std.testing.expectEqualStrings(std.mem.trimEnd(u8, long, " "), try decodedMessage(report, &decoded));
 
@@ -689,20 +689,20 @@ test "program status reports a subagent in its own record until its work ends" {
     try std.testing.expect(record.update(&buffer, "Ab3_x-9.zQ+w", "reviewer", .settled) == null);
 
     // "reviewer" is cmV2aWV3ZXI=.
-    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=fx:title=cmV2aWV3ZXI=\x1b\\");
+    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=junket:title=cmV2aWV3ZXI=\x1b\\");
     try std.testing.expect(record.update(&buffer, "Ab3_x-9.zQ+w", "reviewer", .working) == null);
     // A subagent named after its first run gets its name as the new title.
     // "lead" is bGVhZA==.
-    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "lead", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=fx:title=bGVhZA==\x1b\\");
-    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=fx:title=cmV2aWV3ZXI=\x1b\\");
+    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "lead", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=junket:title=bGVhZA==\x1b\\");
+    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=junket:title=cmV2aWV3ZXI=\x1b\\");
     try expectSubagentReport(
         &record,
         "Ab3_x-9.zQ+w",
         "reviewer",
         .{ .blocked = .{ .kind = .question, .message = "Q1 of 1: Ship? [1] Yes" } },
-        "\x1b]7501;state=blocked:kind=question:id=subagent/Ab3_x-9.zQ+w:app=fx:title=cmV2aWV3ZXI=:msg=UTEgb2YgMTogU2hpcD8gWzFdIFllcw==\x1b\\",
+        "\x1b]7501;state=blocked:kind=question:id=subagent/Ab3_x-9.zQ+w:app=junket:title=cmV2aWV3ZXI=:msg=UTEgb2YgMTogU2hpcD8gWzFdIFllcw==\x1b\\",
     );
-    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=fx:title=cmV2aWV3ZXI=\x1b\\");
+    try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .working, "\x1b]7501;state=working:id=subagent/Ab3_x-9.zQ+w:app=junket:title=cmV2aWV3ZXI=\x1b\\");
     try expectSubagentReport(&record, "Ab3_x-9.zQ+w", "reviewer", .settled, "\x1b]7501;state=clear:id=subagent/Ab3_x-9.zQ+w\x1b\\");
     try std.testing.expect(record.update(&buffer, "Ab3_x-9.zQ+w", "reviewer", .settled) == null);
 

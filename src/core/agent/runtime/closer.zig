@@ -236,8 +236,8 @@ fn closerMain(wake_read: std.posix.fd_t, finish: Finish) void {
     if (!builtin.is_test) std.c._exit(signal_exit_base + sig_number);
 }
 
-/// Test-only, from the environment: with `FX_TEST_CLOSER_FINISH_HELD` and
-/// `FX_TEST_CLOSER_FINISH_RELEASE` set, the closer thread writes the held
+/// Test-only, from the environment: with `JUNKET_TEST_CLOSER_FINISH_HELD` and
+/// `JUNKET_TEST_CLOSER_FINISH_RELEASE` set, the closer thread writes the held
 /// marker after its save and waits until the release file exists, for at
 /// most a minute, before it ends fx. A test can end fx another way in that
 /// gap and check that only the closer ends it
@@ -245,8 +245,8 @@ fn closerMain(wake_read: std.posix.fd_t, finish: Finish) void {
 /// tests leave it out, and a build without the controls reads one variable.
 fn holdBeforeFinish() void {
     if (comptime build_options.libfx or builtin.is_test) return;
-    const held = io_mod.getenvAbsolutePath("FX_TEST_CLOSER_FINISH_HELD") orelse return;
-    const release = io_mod.getenvAbsolutePath("FX_TEST_CLOSER_FINISH_RELEASE") orelse return;
+    const held = io_mod.getenvAbsolutePath("JUNKET_TEST_CLOSER_FINISH_HELD") orelse return;
+    const release = io_mod.getenvAbsolutePath("JUNKET_TEST_CLOSER_FINISH_RELEASE") orelse return;
     hold_marker.write(held, "closer_finish_held") catch return;
     const deadline = io_mod.milliTimestamp() + 60 * std.time.ms_per_s;
     while (!test_markers.pathExists(release) and io_mod.milliTimestamp() < deadline) io_mod.sleep(std.time.ns_per_ms);
@@ -364,7 +364,7 @@ test "claimExit and claimClose hold once a close signal was taken, before the cl
     }
 }
 
-test "a close signal after the host claimed its exit ends fx by that signal at once" {
+test "a close signal after the host claimed its exit ends junket by that signal at once" {
     resetAll();
     defer resetAll();
     try std.testing.expect(start(TestFinish.finish));
@@ -411,7 +411,7 @@ test "installAll hands the closer each close signal, leaves one that starts igno
     for (after, starts) |now, start_action| try std.testing.expect(now.handler.handler == start_action.handler.handler);
 }
 
-test "a close signal after a close that fx started itself changes nothing" {
+test "a close signal after a close that junket started itself changes nothing" {
     for ([_]?std.posix.SIG{ null, .HUP }) |close| {
         resetAll();
         defer resetAll();

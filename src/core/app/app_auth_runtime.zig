@@ -145,17 +145,17 @@ test "a provider switch that stops at the model list says why, with the HTTP sta
     const alloc = std.testing.allocator;
     const Case = struct { target: model_provider.ProviderId, post_oauth: bool, failure: model_catalog.Failure, source: ?credentials.Source = null, want: []const u8 };
     const cases = [_]Case{
-        .{ .target = .codex, .post_oauth = false, .failure = .{ .category = .gateway_unavailable, .http_status = @fromBackingInt(@intCast(503)) }, .want = "Codex subscription did not answer (HTTP 503), so fx could not load its model list. Try again in a moment. The current provider is unchanged." },
-        .{ .target = .grok, .post_oauth = false, .failure = .{ .category = .rate_limited, .http_status = @fromBackingInt(@intCast(429)) }, .want = "Grok subscription is busy (HTTP 429), so fx could not load its model list. Try again in a moment. The current provider is unchanged." },
+        .{ .target = .codex, .post_oauth = false, .failure = .{ .category = .gateway_unavailable, .http_status = @fromBackingInt(@intCast(503)) }, .want = "Codex subscription did not answer (HTTP 503), so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
+        .{ .target = .grok, .post_oauth = false, .failure = .{ .category = .rate_limited, .http_status = @fromBackingInt(@intCast(429)) }, .want = "Grok subscription is busy (HTTP 429), so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .authentication, .http_status = @fromBackingInt(@intCast(401)) }, .want = "Vercel AI Gateway did not accept the sign-in for its model list (HTTP 401). Sign in again with /login, then switch again. The current provider is unchanged." },
-        .{ .target = .codex, .post_oauth = true, .failure = .{ .category = .malformed_response, .http_status = @fromBackingInt(@intCast(200)) }, .want = "Subscription sign-in completed, but Codex subscription sent a model list fx could not read (HTTP 200). Try again in a moment. The current provider is unchanged." },
+        .{ .target = .codex, .post_oauth = true, .failure = .{ .category = .malformed_response, .http_status = @fromBackingInt(@intCast(200)) }, .want = "Subscription sign-in completed, but Codex subscription sent a model list junket could not read (HTTP 200). Try again in a moment. The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .http_status, .http_status = @fromBackingInt(@intCast(404)) }, .want = "Vercel AI Gateway refused the model list request (HTTP 404). The current provider is unchanged." },
-        .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .gateway_unavailable }, .want = "Vercel AI Gateway did not answer, so fx could not load its model list. Try again in a moment. The current provider is unchanged." },
+        .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .gateway_unavailable }, .want = "Vercel AI Gateway did not answer, so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
         // These two keep the texts fx already shows.
-        .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .transport }, .want = "fx couldn't connect to AI Gateway to load the target provider catalog. Check your network connection or firewall. The current provider is unchanged." },
+        .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .transport }, .want = "junket couldn't connect to AI Gateway to load the target provider catalog. Check your network connection or firewall. The current provider is unchanged." },
         .{ .target = .codex, .post_oauth = false, .failure = .{ .category = .cancellation }, .want = "Provider switching was cancelled. The current provider is unchanged." },
-        .{ .target = .grok, .post_oauth = false, .failure = .{ .category = .resource_exhausted }, .want = "fx ran out of memory while it loaded the Grok subscription model list. The current provider is unchanged." },
-        .{ .target = .google, .post_oauth = false, .failure = .{ .category = .runtime }, .want = "fx could not load the Google model list because of an internal error. The current provider is unchanged." },
+        .{ .target = .grok, .post_oauth = false, .failure = .{ .category = .resource_exhausted }, .want = "junket ran out of memory while it loaded the Grok subscription model list. The current provider is unchanged." },
+        .{ .target = .google, .post_oauth = false, .failure = .{ .category = .runtime }, .want = "junket could not load the Google model list because of an internal error. The current provider is unchanged." },
         // An API key is not fixed by /login, and a 403 is not fixed by a new sign-in.
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .authentication, .http_status = @fromBackingInt(@intCast(401)) }, .source = .ai_gateway_api_key, .want = "Vercel AI Gateway did not accept the API key for its model list (HTTP 401). Check the API key, then switch again. The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .authentication, .http_status = @fromBackingInt(@intCast(403)) }, .source = .fx_login, .want = "Vercel AI Gateway refused access to its model list (HTTP 403). Check that this account or team can use Vercel AI Gateway, then switch again. The current provider is unchanged." },
@@ -187,9 +187,9 @@ fn teamSignInStartText(alloc: std.mem.Allocator, team: login_flow.Team) std.mem.
     const name = text_utils.terminalSafe(team.name);
     const slug = text_utils.terminalSafe(team.slug);
     if (saml) {
-        return alloc.print("{f} ({f}) uses SAML single sign-on. Sign in with SSO on the Vercel page, then approve fx. The current team stays until then; Esc cancels.", .{ name, slug });
+        return alloc.print("{f} ({f}) uses SAML single sign-on. Sign in with SSO on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", .{ name, slug });
     }
-    return alloc.print("{f} ({f}) needs you to sign in to it again. Sign in on the Vercel page, then approve fx. The current team stays until then; Esc cancels.", .{ name, slug });
+    return alloc.print("{f} ({f}) needs you to sign in to it again. Sign in on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", .{ name, slug });
 }
 
 /// Why a finished team sign-in kept the old login. `with_new_login` is the
@@ -214,7 +214,7 @@ fn teamSignInKeptText(
             defer alloc.free(refusal);
             return alloc.print("{s} The current team is unchanged.", .{refusal});
         },
-        .usable, .unchecked, .busy => return alloc.print("The sign-in finished, but fx kept the current team.", .{}),
+        .usable, .unchecked, .busy => return alloc.print("The sign-in finished, but junket kept the current team.", .{}),
     }
 }
 
@@ -238,7 +238,7 @@ fn teamsLostText(
         lost += 1;
     }
     if (lost == 0) return null;
-    return try alloc.print("With the new login, fx cannot use {s} as before: {s}.", .{ if (lost == 1) "this team" else "these teams", text.written() });
+    return try alloc.print("With the new login, junket cannot use {s} as before: {s}.", .{ if (lost == 1) "this team" else "these teams", text.written() });
 }
 
 fn teamWithId(teams: []const login_flow.Team, id: []const u8) ?login_flow.Team {
@@ -248,7 +248,7 @@ fn teamWithId(teams: []const login_flow.Team, id: []const u8) ?login_flow.Team {
     return null;
 }
 
-const login_refused_everywhere_text = "AI Gateway did not accept this fx login for any team (HTTP 401). Run /login to sign in again.";
+const login_refused_everywhere_text = "AI Gateway did not accept this junket login for any team (HTTP 401). Run /login to sign in again.";
 
 /// The notice for a team list where no team can serve and no sign-in can
 /// help, with one line for each team, or null when a team can serve or
@@ -287,10 +287,10 @@ test "a team sign-in says what to do in the browser, and that the current team s
     const alloc = std.testing.allocator;
     const saml = try teamSignInStartText(alloc, testTeam("team_p", "internal-playground", "Internal Playground", test_sso));
     defer alloc.free(saml);
-    try std.testing.expectEqualStrings("Internal Playground (internal-playground) uses SAML single sign-on. Sign in with SSO on the Vercel page, then approve fx. The current team stays until then; Esc cancels.", saml);
+    try std.testing.expectEqualStrings("Internal Playground (internal-playground) uses SAML single sign-on. Sign in with SSO on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", saml);
     const other = try teamSignInStartText(alloc, testTeam("team_m", "mfa", "MFA", .{ .needs_team_sign_in = .{ .saml = false } }));
     defer alloc.free(other);
-    try std.testing.expectEqualStrings("MFA (mfa) needs you to sign in to it again. Sign in on the Vercel page, then approve fx. The current team stays until then; Esc cancels.", other);
+    try std.testing.expectEqualStrings("MFA (mfa) needs you to sign in to it again. Sign in on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", other);
 }
 
 test "team notices draw escapes in a team's name and slug as text" {
@@ -367,7 +367,7 @@ test "a team sign-in names each team the old login could use and the new one can
     };
     const lost = (try teamsLostText(alloc, &old, &new)).?;
     defer alloc.free(lost);
-    try std.testing.expectEqualStrings("With the new login, fx cannot use these teams as before: Vercel Labs (vercel-labs): needs SSO sign-in; Field Team (field-team): not in the team list.", lost);
+    try std.testing.expectEqualStrings("With the new login, junket cannot use these teams as before: Vercel Labs (vercel-labs): needs SSO sign-in; Field Team (field-team): not in the team list.", lost);
     try std.testing.expectEqual(@as(?[]u8, null), try teamsLostText(alloc, new[1..], new[1..]));
 }
 
@@ -411,7 +411,7 @@ pub fn Runtime(comptime App: type) type {
                     try writeAuthNotice(app, .{
                         .topic = "auth",
                         .tone = .@"error",
-                        .body = "Repair profile settings and restart fx before sending a message.",
+                        .body = "Repair profile settings and restart junket before sending a message.",
                     });
                     return false;
                 }
@@ -491,7 +491,7 @@ pub fn Runtime(comptime App: type) type {
                         .codex => credentials.missing_chatgpt_interactive_credential_message,
                         .grok => credentials.missing_grok_interactive_credential_message,
                         .google => "Google authentication is unavailable.",
-                        .configured => "Configured provider authentication is unavailable. Check the connection's auth in ~/.fx/settings.json.",
+                        .configured => "Configured provider authentication is unavailable. Check the connection's auth in ~/.junket/settings.json.",
                     },
                 }, true),
                 .failed => |failure| {
@@ -511,7 +511,7 @@ pub fn Runtime(comptime App: type) type {
                     .topic = "auth",
                     .tone = .warning,
                     .body = if (provider == .configured)
-                        "Configured provider authentication is unavailable. Check the connection's auth in ~/.fx/settings.json."
+                        "Configured provider authentication is unavailable. Check the connection's auth in ~/.junket/settings.json."
                     else if (provider == .google)
                         "Google authentication is unavailable."
                     else if (provider == .grok)
@@ -548,7 +548,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "auth",
                     .tone = .warning,
-                    .body = "Set FX_API_KEY through createFxTerminal() to authenticate this WASM session.",
+                    .body = "Set JUNKET_API_KEY through createFxTerminal() to authenticate this WASM session.",
                 }, true);
                 return;
             }
@@ -804,7 +804,7 @@ pub fn Runtime(comptime App: type) type {
                     try writeAuthNotice(app, .{
                         .topic = "auth",
                         .tone = .@"error",
-                        .body = "Could not complete fx logout. The current source is unchanged.",
+                        .body = "Could not complete junket logout. The current source is unchanged.",
                     });
                     return;
                 },
@@ -878,7 +878,7 @@ pub fn Runtime(comptime App: type) type {
             const grok = "The local Grok session was removed, but remote revocation could not be confirmed.";
             const codex = "The local Codex session was removed, but remote revocation could not be confirmed.";
             const google_base = "The local Google session was removed, but remote revocation could not be confirmed.";
-            const google_connections = " You can also remove fx at " ++ google_oauth.connections_url ++ ".";
+            const google_connections = " You can also remove junket at " ++ google_oauth.connections_url ++ ".";
             const retry_later = " " ++ pending_revocation.retry_later ++ ".";
             try writeAuthNotice(app, .{
                 .topic = "auth",
@@ -1157,19 +1157,19 @@ pub fn Runtime(comptime App: type) type {
                 .{
                     .topic = "auth",
                     .tone = .warning,
-                    .body = "Could not confirm durable fx logout. The active source was recalculated.",
+                    .body = "Could not confirm durable junket logout. The active source was recalculated.",
                 }
             else if (result.session_deleted)
                 .{
                     .topic = "auth",
                     .tone = .neutral,
-                    .body = "Signed out of fx.",
+                    .body = "Signed out of junket.",
                 }
             else
                 .{
                     .topic = "auth",
                     .tone = .neutral,
-                    .body = "No fx login session found.",
+                    .body = "No junket login session found.",
                 });
             if (result.remote_revocation_failed) {
                 try writeAuthNotice(app, .{
@@ -1793,7 +1793,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1827,7 +1827,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1840,7 +1840,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1853,7 +1853,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1887,7 +1887,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -1921,7 +1921,7 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }) {
                 app.shell.render_requests.request(.footer);
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -2033,7 +2033,7 @@ pub fn Runtime(comptime App: type) type {
                 else
                     null,
                 .primary_model = if (intent == .post_oauth and provider_runtime.providerOf(app, agent).eql(target)) provider_runtime.modelOf(app, agent) else null,
-                .preferred_model = if (intent == .post_oauth) settings.models.get(target) else io_mod.getenv("FX_MODEL") orelse settings.models.get(target),
+                .preferred_model = if (intent == .post_oauth) settings.models.get(target) else io_mod.getenv("JUNKET_MODEL") orelse settings.models.get(target),
             });
         }
 
@@ -2111,7 +2111,7 @@ pub fn Runtime(comptime App: type) type {
             const model = settings.models.get(target) orelse configured_provider.firstDeclaredModel(definition) orelse {
                 const body = try app.alloc.print(
                     "{s} declares no models; save one under \"models\" in {s}, or add models to the connection.",
-                    .{ definition.id, profile_paths.displayText("~/.fx/settings.json") },
+                    .{ definition.id, profile_paths.displayText("~/.junket/settings.json") },
                 );
                 defer app.alloc.free(body);
                 try app.writeDomainNotice(.{ .topic = "provider", .tone = .warning, .body = body }, true);
@@ -2134,7 +2134,7 @@ pub fn Runtime(comptime App: type) type {
                 .missing => {
                     const body = try app.alloc.print(
                         "Configured provider authentication is unavailable. Check the connection's auth in {s}. The current provider is unchanged.",
-                        .{profile_paths.displayText("~/.fx/settings.json")},
+                        .{profile_paths.displayText("~/.junket/settings.json")},
                     );
                     defer app.alloc.free(body);
                     try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = body }, true);
@@ -2347,9 +2347,9 @@ pub fn Runtime(comptime App: type) type {
                         .body = if (intent == .post_oauth)
                             "Subscription sign-in completed, but its saved credential is unavailable. The current provider is unchanged."
                         else if (target == .codex)
-                            "Run fx login codex, then try switching again."
+                            "Run junket login codex, then try switching again."
                         else if (target == .grok)
-                            "Run fx login grok, then try switching again."
+                            "Run junket login grok, then try switching again."
                         else if (target == .google)
                             "Google authentication is unavailable."
                         else
@@ -2547,7 +2547,7 @@ pub fn Runtime(comptime App: type) type {
                     .topic = "auth",
                     .tone = .@"error",
                     .body = switch (err) {
-                        error.NoSession => "The fx login session is no longer available. Sign in to change teams.",
+                        error.NoSession => "The junket login session is no longer available. Sign in to change teams.",
                         error.NoTeams => "No Vercel teams are available for this account.",
                         else => "Could not load Vercel teams. The current team is unchanged.",
                     },
@@ -2629,7 +2629,7 @@ pub fn Runtime(comptime App: type) type {
             if (!started) return;
             app.shell.render_requests.request(.footer);
             try writeAuthNotice(app, .{ .topic = "auth", .tone = .neutral, .body = notice });
-            if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+            if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
         }
 
         /// Finishes a team sign-in whose new login `selection` holds: selects
@@ -2687,7 +2687,7 @@ pub fn Runtime(comptime App: type) type {
                     .topic = "auth",
                     .tone = .@"error",
                     .body = if (err == error.NoSession)
-                        "The fx login for this team list is no longer available. Run /login to sign in again. The current team is unchanged."
+                        "The junket login for this team list is no longer available. Run /login to sign in again. The current team is unchanged."
                     else
                         "That Vercel team is no longer in the team list. Open the team list again and choose a team. The current team is unchanged.",
                 }, true);
@@ -2704,7 +2704,7 @@ pub fn Runtime(comptime App: type) type {
                 defer settings.deinit(app.alloc);
                 try beginPreparation(app, .{
                     .intent = .{ .team = .{ .index = index, .activate_gateway = provider_runtime.providerOf(app, agent) != .gateway } },
-                    .preferred_model = io_mod.getenv("FX_MODEL") orelse settings.models.get(.gateway),
+                    .preferred_model = io_mod.getenv("JUNKET_MODEL") orelse settings.models.get(.gateway),
                     .catalog_provider = catalog_provider,
                     .models_path = app.model_cache.models_path,
                     .candidate = candidate,
@@ -2791,7 +2791,7 @@ pub fn Runtime(comptime App: type) type {
                     .topic = "auth",
                     .tone = .@"error",
                     .body = switch (err) {
-                        error.SessionChanged, error.NoSession => "The fx login session changed before the team could be saved.",
+                        error.SessionChanged, error.NoSession => "The junket login session changed before the team could be saved.",
                         else => "Could not change the Vercel team. The current team is unchanged.",
                     },
                 }, true);
@@ -2844,7 +2844,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "auth",
                     .tone = .@"error",
-                    .body = "Changed the Vercel team, but the fx login credential could not be loaded.",
+                    .body = "Changed the Vercel team, but the junket login credential could not be loaded.",
                 }, true);
                 return false;
             }
@@ -2965,8 +2965,8 @@ pub fn Runtime(comptime App: type) type {
                 app.shell.render_requests.request(.footer);
                 // Open the browser as soon as the device code is ready instead of
                 // waiting for Enter; Enter stays as a manual re-open, and
-                // FX_NO_OPEN_BROWSER opts out for headless/SSH sessions.
-                if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+                // JUNKET_NO_OPEN_BROWSER opts out for headless/SSH sessions.
+                if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
             }
         }
 
@@ -2976,7 +2976,7 @@ pub fn Runtime(comptime App: type) type {
             if (comptime !@hasDecl(@TypeOf(app.auth), "takeSignInBrowserPending")) return;
             if (!app.auth.takeSignInBrowserPending()) return;
             app.shell.render_requests.request(.footer);
-            if (io_mod.getenv("FX_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
+            if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
         }
 
         fn openSignInBrowser(app: *App) !void {
@@ -3030,7 +3030,7 @@ pub fn Runtime(comptime App: type) type {
                 try app.writeDomainNotice(.{
                     .topic = "auth",
                     .tone = .warning,
-                    .body = "Missing FX_API_KEY. Supply it through createFxTerminal().",
+                    .body = "Missing JUNKET_API_KEY. Supply it through createFxTerminal().",
                 }, true);
                 return false;
             }
@@ -3265,12 +3265,12 @@ pub fn Runtime(comptime App: type) type {
             if (comptime @hasDecl(@TypeOf(app.auth), "pickerView")) {
                 if (app.auth.pickerView().sign_in_source != source) return;
             }
-            debug_trace.logf("auth", "sign-in closed: the waiting request took the login another fx saved, and this sign-in's device code is dropped", .{});
+            debug_trace.logf("auth", "sign-in closed: the waiting request took the login another junket saved, and this sign-in's device code is dropped", .{});
             _ = app.auth.popPickerStage(app.alloc);
             try writeAuthNotice(app, .{
                 .topic = "auth",
                 .tone = .neutral,
-                .body = "Signed in from another fx session. Continuing with that login.",
+                .body = "Signed in from another junket session. Continuing with that login.",
             });
             app.shell.render_requests.request(.footer);
         }
@@ -3385,11 +3385,11 @@ pub fn Runtime(comptime App: type) type {
         fn expiredWhileWaitingNotice(source: credentials.Source, err: anyerror) ?[]const u8 {
             return switch (source) {
                 .chatgpt_subscription => switch (err) {
-                    error.ChatGptLoginTimedOut, error.LoginTimedOut => "Codex sign-in expired. Your current login is unchanged, and fx keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
+                    error.ChatGptLoginTimedOut, error.LoginTimedOut => "Codex sign-in expired. Your current login is unchanged, and junket keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
                     else => null,
                 },
                 .grok_subscription => switch (err) {
-                    error.GrokLoginTimedOut, error.LoginTimedOut => "Grok sign-in expired. Your current login is unchanged, and fx keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
+                    error.GrokLoginTimedOut, error.LoginTimedOut => "Grok sign-in expired. Your current login is unchanged, and junket keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
                     else => null,
                 },
                 .google_subscription => switch (err) {
@@ -3397,7 +3397,7 @@ pub fn Runtime(comptime App: type) type {
                     else => null,
                 },
                 else => switch (err) {
-                    error.ExpiredToken, error.LoginTimedOut => "The Vercel sign-in code expired. Your current login is unchanged, and fx keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
+                    error.ExpiredToken, error.LoginTimedOut => "The Vercel sign-in code expired. Your current login is unchanged, and junket keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
                     else => null,
                 },
             };
@@ -3450,7 +3450,7 @@ pub fn Runtime(comptime App: type) type {
                     else => .{ .topic = "auth", .tone = .@"error", .body = "Google sign-in failed. The current credential is unchanged." },
                 }
             else switch (err) {
-                error.ClientIdMissing => .{ .topic = "auth", .tone = .@"error", .body = "fx login is not configured yet. The current credential is unchanged." },
+                error.ClientIdMissing => .{ .topic = "auth", .tone = .@"error", .body = "junket login is not configured yet. The current credential is unchanged." },
                 error.AccessDenied => .{ .topic = "auth", .tone = .@"error", .body = "Vercel sign-in was denied. The current credential is unchanged." },
                 error.TeamRequestFailed => .{ .topic = "auth", .tone = .@"error", .body = "Your Vercel teams could not be loaded. The current credential is unchanged." },
                 error.ExpiredToken, error.LoginTimedOut => .{ .topic = "auth", .tone = .warning, .body = "The Vercel sign-in code expired. The current credential is unchanged; run /login to try again." },
@@ -4748,7 +4748,7 @@ test "completed credential switch emits exactly one transcript line" {
     try std.testing.expectEqualStrings(expected, app.transcript.items);
 }
 
-test "team change from an environment source activates and remembers fx login" {
+test "team change from an environment source activates and remembers junket login" {
     var app: TestApp = .{};
     defer app.deinit();
     app.auth.select_result = true;
@@ -4770,7 +4770,7 @@ test "team change from an environment source activates and remembers fx login" {
     );
 }
 
-test "team change on an active fx login reloads and remembers the selected credential" {
+test "team change on an active junket login reloads and remembers the selected credential" {
     var app: TestApp = .{};
     defer app.deinit();
     app.auth.active_source = .fx_login;
@@ -4870,7 +4870,7 @@ test "logout google removes the stored Gemini key and prints a one-line notice" 
     defer alloc.free(home);
     var env = try StartupCredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_DISABLE_KEYCHAIN", "1" },
+        .{ "JUNKET_DISABLE_KEYCHAIN", "1" },
     });
     defer env.deinit(alloc);
 
@@ -4921,7 +4921,7 @@ test "team catalog rejection preserves the previous authority before commit" {
 test "a team pick whose login or row is gone says what to do and keeps the team" {
     const Case = struct { err: error{ NoSession, InvalidTeamSelection }, want: []const u8 };
     for ([_]Case{
-        .{ .err = error.NoSession, .want = "The fx login for this team list is no longer available. Run /login to sign in again. The current team is unchanged.\n" },
+        .{ .err = error.NoSession, .want = "The junket login for this team list is no longer available. Run /login to sign in again. The current team is unchanged.\n" },
         .{ .err = error.InvalidTeamSelection, .want = "That Vercel team is no longer in the team list. Open the team list again and choose a team. The current team is unchanged.\n" },
     }) |case| {
         var app: TestApp = .{};
@@ -4962,14 +4962,14 @@ test "kept sign-outs the start retry dropped are told once" {
     try std.testing.expectEqualStrings("", app.transcript.items);
 
     app.auth.kept_sign_outs_dropped = 2;
-    const told = "2 earlier sign-outs were dropped before fx could revoke them; they may stay active until they expire.\n";
+    const told = "2 earlier sign-outs were dropped before junket could revoke them; they may stay active until they expire.\n";
     try Runtime(TestApp).collectRemoteRevocationFacts(&app);
     try std.testing.expectEqualStrings(told, app.transcript.items);
     try Runtime(TestApp).collectRemoteRevocationFacts(&app);
     try std.testing.expectEqualStrings(told, app.transcript.items);
 }
 
-test "a pick of a team fx knows it cannot use says why and sends no request" {
+test "a pick of a team junket knows it cannot use says why and sends no request" {
     var app: TestApp = .{};
     defer app.deinit();
     app.auth.team_selection.rows[0].state = .{ .refused = .{ .reason = .no_access, .http_status = 403 } };
@@ -5014,9 +5014,9 @@ test "a team pick that AI Gateway does not answer switches and warns, and keeps 
         try std.testing.expectEqual(credentials.Source.fx_login, app.auth.active_source.?);
         try std.testing.expect(std.mem.find(u8, app.transcript.items, "Changed Vercel team to Vercel Labs (vercel-labs).") != null);
         const warning = if (failure.http_status) |status|
-            try app.alloc.print("AI Gateway did not answer for Vercel Labs (HTTP {d}). fx switched to it and retries on your next prompt.", .{@backingInt(status)})
+            try app.alloc.print("AI Gateway did not answer for Vercel Labs (HTTP {d}). junket switched to it and retries on your next prompt.", .{@backingInt(status)})
         else
-            try app.alloc.dupe(u8, "fx could not reach AI Gateway to check Vercel Labs.");
+            try app.alloc.dupe(u8, "junket could not reach AI Gateway to check Vercel Labs.");
         defer app.alloc.free(warning);
         try std.testing.expect(std.mem.find(u8, app.transcript.items, warning) != null);
     }
@@ -5079,7 +5079,7 @@ test "logout result reconciles live auth and renders only sanitized notices" {
     try std.testing.expectEqual(@as(usize, 1), app.auth.logout_reconcile_count);
     try std.testing.expectEqual(@as(usize, 1), app.model_cache.reset_count);
     try std.testing.expectEqual(@as(usize, 1), app.model_cache_warmup_count);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Signed out of fx.") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Signed out of junket.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, login_flow.remote_revocation_warning) != null);
     for ([_][]const u8{ "access-secret", "refresh-secret", "RemoteRevokeFailed", "https://issuer.example" }) |detail| {
         try std.testing.expect(std.mem.find(u8, app.transcript.items, detail) == null);
@@ -5099,7 +5099,7 @@ test "logout durability failure still reconciles live auth" {
 
     try std.testing.expectEqual(@as(usize, 1), app.auth.logout_reconcile_count);
     try std.testing.expectEqual(@as(usize, 1), app.model_cache.reset_count);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Could not confirm durable fx logout.") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Could not confirm durable junket logout.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, login_flow.remote_revocation_warning) != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "current source is unchanged") == null);
 }
@@ -5149,7 +5149,7 @@ test "prompt credential refresh failure is recoverable and detail-free" {
     app.auth.refresh_error = error.OAuthRequestFailed;
 
     try std.testing.expect(!try Runtime(TestApp).preparePromptCredential(&app, (&app).agent()));
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "fx login credential refresh failed.") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "junket login credential refresh failed.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "press enter to retry.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Your prompt is saved.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Choose another source") == null);
@@ -5179,7 +5179,7 @@ test "permanent prompt credential failure is one repair episode" {
     );
     try std.testing.expectEqual(
         @as(usize, 1),
-        std.mem.count(u8, app.transcript.items, "fx login sign-in expired."),
+        std.mem.count(u8, app.transcript.items, "junket login sign-in expired."),
     );
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Your prompt is saved.") != null);
 }
@@ -5203,7 +5203,7 @@ test "prompt credential admission rejects a credential that remains unavailable"
 
     try std.testing.expect(!try Runtime(TestApp).preparePromptCredential(&app, (&app).agent()));
     try std.testing.expectEqual(@as(usize, 2), app.auth.refresh_count);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "fx login sign-in expired.") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "junket login sign-in expired.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "press enter to sign in again.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Your prompt is saved.") != null);
     try std.testing.expect(!app.auth.picker_opened);
@@ -5254,7 +5254,7 @@ test "queued prompt admission rejects a missing credential without refreshing" {
 
     try std.testing.expect(!try Runtime(TestApp).admitQueuedPromptCredential(&app, (&app).agent()));
     try std.testing.expectEqual(@as(usize, 0), app.auth.refresh_count);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "fx login sign-in expired.") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "junket login sign-in expired.") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Your prompt is saved.") != null);
 }
 
@@ -5305,8 +5305,8 @@ test "a resumed session whose custom connection changed or was removed names tha
         const text = try Runtime(TestApp).credentialFailureText(alloc, .{ .source = .configured, .err = err });
         defer alloc.free(text);
         const want = switch (err) {
-            error.ConfiguredProviderChanged => "configured provider: This session's custom connection changed in ~/.fx/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
-            error.ConfiguredProviderRemoved => "configured provider: This session's custom connection is no longer in ~/.fx/settings.json or an installed mod. Add it back, or start a new session.",
+            error.ConfiguredProviderChanged => "configured provider: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
+            error.ConfiguredProviderRemoved => "configured provider: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session.",
             else => unreachable,
         };
         try std.testing.expectEqualStrings(want, text);
@@ -5382,7 +5382,7 @@ test "compaction credential failure preserves the first ordinary recovery notice
     try std.testing.expect(!try runtime.recoverCredentialFailure(&app, (&app).agent(), .fx_login, error.OAuthRequestFailed));
     try std.testing.expectEqual(@as(usize, 1), app.notice_write_count);
     try std.testing.expectEqualStrings(
-        "fx login credential refresh failed.\npress enter to retry. Your prompt is saved.",
+        "junket login credential refresh failed.\npress enter to retry. Your prompt is saved.",
         app.transcript.items,
     );
     try std.testing.expectEqualStrings("keep this ordinary prompt", app.agent().submission.pending.?.draft.prompt);
@@ -5449,7 +5449,7 @@ test "retrying after a sign-in failure opens the repair without refreshing" {
     try std.testing.expectEqual(@as(usize, 1), app.auth.sign_in_start_count);
 }
 
-test "retrying a source fx cannot refresh rereads it in place" {
+test "retrying a source junket cannot refresh rereads it in place" {
     var app: TestApp = .{};
     defer app.deinit();
     app.auth.active_source = .stored_key;
@@ -5474,7 +5474,7 @@ const StartupCredentialTestEnv = struct {
         errdefer alloc.destroy(self);
         self.* = .{ .map = std.process.Environ.Map.init(alloc) };
         errdefer self.map.deinit();
-        try self.map.put("FX_DISABLE_KEYCHAIN", "1");
+        try self.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
         for (entries) |entry| try self.map.put(entry[0], entry[1]);
         io_mod.setEnvironMap(&self.map);
         return self;
@@ -5686,7 +5686,7 @@ test "logout google reconciles auth and starts remote revocation when Gemini key
     defer alloc.free(home);
     var env = try StartupCredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_DISABLE_KEYCHAIN", "1" },
+        .{ "JUNKET_DISABLE_KEYCHAIN", "1" },
     });
     defer env.deinit(alloc);
 
@@ -5720,8 +5720,8 @@ test "logout google reconciles auth and starts remote revocation when Gemini key
     // 1. --disconnect: removes Google session, reconciles auth, starts remote revoke, reports failure accurately.
     try saveAccount(alloc);
     // Make deleting gemini-api-key fail even under root by placing a directory at its path
-    // after saveAccount creates .fx with private 0o700 permissions.
-    try tmp.dir.createDirPath(std.testing.io, ".fx/gemini-api-key");
+    // after saveAccount creates .junket with private 0o700 permissions.
+    try tmp.dir.createDirPath(std.testing.io, ".junket/gemini-api-key");
     var disconnect_app: TestApp = .{};
     defer disconnect_app.deinit();
     disconnect_app.auth.active_source = .google_subscription;
@@ -5757,13 +5757,13 @@ test "gemini API key save switches to Google and persists preference despite dam
     defer alloc.free(home);
     var env = try StartupCredentialTestEnv.install(alloc, &.{
         .{ "HOME", home },
-        .{ "FX_DISABLE_KEYCHAIN", "1" },
+        .{ "JUNKET_DISABLE_KEYCHAIN", "1" },
     });
     defer env.deinit(alloc);
 
     try gemini_api_key.save(alloc, "AIza-saved-gemini-key");
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/google-auth.json",
+        .sub_path = ".junket/google-auth.json",
         .data = "not-valid-google-session",
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -5883,7 +5883,7 @@ test "gemini API key save switches to Google and persists preference despite dam
     const google_session = @import("../auth/google_session.zig");
     const oauth_transport = @import("../auth/oauth_transport.zig");
     const native_secret_store = @import("../hosts/native_secret_store.zig");
-    try tmp.dir.deleteFile(std.testing.io, ".fx/google-auth.json");
+    try tmp.dir.deleteFile(std.testing.io, ".junket/google-auth.json");
     {
         const seed: [dpop.seed_bytes]u8 = @splat(0x42);
         const kp = try dpop.keyPairFromSeed(seed);
@@ -5944,7 +5944,7 @@ test "gemini API key save switches to Google and persists preference despite dam
 const configured_switch_settings =
     "{\"provider\":\"gateway\",\"providers\":{" ++
     "\"local\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"none\"},\"model_metadata\":{\"local-model\":{}}}," ++
-    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"FX_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
+    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"JUNKET_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
     "\"models\":{\"local\":\"local-model\"}}";
 
 /// Runs the switch path with the real auth runtime, so credentials, settings,
@@ -6035,9 +6035,9 @@ fn openConfiguredSwitchAppWith(
     home: []const u8,
     settings: []const u8,
 ) !ConfiguredSwitchApp {
-    try tmp.dir.createDirPath(std.testing.io, ".fx");
+    try tmp.dir.createDirPath(std.testing.io, ".junket");
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = settings,
         .flags = .{ .permissions = .fromMode(0o600) },
     });
@@ -6117,7 +6117,7 @@ test "a configured switch while a provider preparation is pending is refused and
     defer env.deinit(alloc);
     var app = try openConfiguredSwitchApp(alloc, &tmp, home);
     defer app.deinit();
-    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_before);
 
     try app.auth.beginProviderPreparation(alloc, .{
@@ -6135,7 +6135,7 @@ test "a configured switch while a provider preparation is pending is refused and
 
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Provider preparation is still in progress. ctrl+c cancels.") != null);
     try std.testing.expect(app.provider_selection.selection().provider.eql(.gateway));
-    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_after);
     try std.testing.expectEqualStrings(settings_before, settings_after);
 }
@@ -6202,7 +6202,7 @@ test "a configured connection whose bearer variable is unset is refused and chan
     var app = try openConfiguredSwitchApp(alloc, &tmp, home);
     defer app.deinit();
     _ = try app.auth.selectForProvider(alloc, .gateway, null);
-    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_before = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_before);
 
     const vault = try bindConfiguredTest(&app, "vault");
@@ -6212,7 +6212,7 @@ test "a configured connection whose bearer variable is unset is refused and chan
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "The current provider is unchanged.") != null);
     try std.testing.expect(app.provider_selection.selection().provider.eql(.gateway));
     try std.testing.expectEqual(@as(?credentials.Source, .ai_gateway_api_key), app.auth.credentialSource());
-    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".fx/settings.json", alloc, .limited(1 << 16));
+    const settings_after = try tmp.dir.readFileAlloc(std.testing.io, ".junket/settings.json", alloc, .limited(1 << 16));
     defer alloc.free(settings_after);
     try std.testing.expectEqualStrings(settings_before, settings_after);
 }
@@ -6220,7 +6220,7 @@ test "a configured connection whose bearer variable is unset is refused and chan
 const configured_switch_settings_local_moved =
     "{\"provider\":\"gateway\",\"providers\":{" ++
     "\"local\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:2/v1\",\"auth\":{\"type\":\"none\"},\"model_metadata\":{\"local-model\":{}}}," ++
-    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"FX_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
+    "\"vault\":{\"protocol\":\"openai-chat-completions\",\"base_url\":\"http://127.0.0.1:1/v1\",\"auth\":{\"type\":\"bearer\",\"env\":\"JUNKET_TEST_VAULT_TOKEN\"},\"model_metadata\":{\"vault-model\":{}}}}," ++
     "\"models\":{\"local\":\"local-model\"}}";
 
 const configured_switch_settings_local_removed = "{\"provider\":\"gateway\",\"providers\":{},\"models\":{}}";
@@ -6238,14 +6238,14 @@ test "a configured switch after the connection's base_url changed on disk names 
     const local = try bindConfiguredTest(&app, "local");
 
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = configured_switch_settings_local_moved,
         .flags = .{ .permissions = .fromMode(0o600) },
     });
     try Runtime(ConfiguredSwitchApp).applyPickerChoice(&app, app.agent(), .{ .provider = local });
 
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "local: This custom connection changed in") != null);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "after fx started") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "after junket started") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "session was saved") == null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "temporarily unavailable") == null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "The current provider is unchanged.") != null);
@@ -6265,14 +6265,14 @@ test "a configured switch after the connection was removed from settings names t
     const local = try bindConfiguredTest(&app, "local");
 
     try tmp.dir.writeFile(std.testing.io, .{
-        .sub_path = ".fx/settings.json",
+        .sub_path = ".junket/settings.json",
         .data = configured_switch_settings_local_removed,
         .flags = .{ .permissions = .fromMode(0o600) },
     });
     try Runtime(ConfiguredSwitchApp).applyPickerChoice(&app, app.agent(), .{ .provider = local });
 
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "local: This custom connection is no longer in") != null);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Restart fx") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Restart junket") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "start a new session") == null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "temporarily unavailable") == null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "The current provider is unchanged.") != null);

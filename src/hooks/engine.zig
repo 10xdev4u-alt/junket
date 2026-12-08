@@ -11,7 +11,7 @@ const limits = @import("limits.zig");
 
 /// One of fx's own in-process handlers, such as sound. Builtins run before user hooks.
 pub const Builtin = struct {
-    /// Shown in traces and notices, such as "fx.sound".
+    /// Shown in traces and notices, such as "junket.sound".
     name: []const u8,
     /// The events it runs for.
     events: std.EnumSet(event.EventName),
@@ -202,8 +202,8 @@ fn failure(kind: answer.FailureKind, exit_code: ?u8, detail: []const u8) answer.
 /// and the subagent's names go in the request, and the host sets them.
 fn buildEnv(arena: std.mem.Allocator, ev: event.Event) std.mem.Allocator.Error![]const host.EnvVar {
     var list: std.ArrayList(host.EnvVar) = .empty;
-    try list.append(arena, .{ .name = "FX_PROJECT_DIR", .value = ev.scope.project_dir });
-    try list.append(arena, .{ .name = "FX_HOOK_EVENT", .value = ev.name.fileName() });
+    try list.append(arena, .{ .name = "JUNKET_PROJECT_DIR", .value = ev.scope.project_dir });
+    try list.append(arena, .{ .name = "JUNKET_HOOK_EVENT", .value = ev.name.fileName() });
     try list.append(arena, .{ .name = "CLAUDE_PROJECT_DIR", .value = ev.scope.project_dir });
     return try list.toOwnedSlice(arena);
 }
@@ -326,9 +326,9 @@ test "every hook gets the same input and environment" {
 
     const env = fake.calls.items[0].env;
     try std.testing.expectEqual(@as(usize, 3), env.len);
-    try std.testing.expectEqualStrings("FX_PROJECT_DIR", env[0].name);
+    try std.testing.expectEqualStrings("JUNKET_PROJECT_DIR", env[0].name);
     try std.testing.expectEqualStrings("/Users/example/p", env[0].value);
-    try std.testing.expectEqualStrings("FX_HOOK_EVENT", env[1].name);
+    try std.testing.expectEqualStrings("JUNKET_HOOK_EVENT", env[1].name);
     try std.testing.expectEqualStrings("PreToolUse", env[1].value);
     try std.testing.expectEqualStrings("CLAUDE_PROJECT_DIR", env[2].name);
     try std.testing.expectEqualStrings("/Users/example/p", env[2].value);
@@ -436,7 +436,7 @@ test "process endings become failures" {
     try std.testing.expectEqual(@as(usize, 4), outcome.notices.len);
     try std.testing.expectEqualStrings("slow failed: timed out", outcome.notices[0].text);
     try std.testing.expectEqualStrings("sig failed: was stopped by signal 9", outcome.notices[1].text);
-    try std.testing.expectEqualStrings("big failed: wrote more output than fx reads", outcome.notices[2].text);
+    try std.testing.expectEqualStrings("big failed: wrote more output than junket reads", outcome.notices[2].text);
     try std.testing.expectEqualStrings("blocker failed: timed out", outcome.notices[3].text);
 }
 
@@ -483,13 +483,13 @@ test "builtins run before user hooks" {
     var counter = Counter{};
     const builtins = [_]Builtin{
         .{
-            .name = "fx.test",
+            .name = "junket.test",
             .events = std.EnumSet(event.EventName).initOne(.notification),
             .ctx = &counter,
             .run = dingRun,
         },
         .{
-            .name = "fx.idle",
+            .name = "junket.idle",
             .events = std.EnumSet(event.EventName).initOne(.stop),
             .ctx = &counter,
             .run = countRun,
@@ -502,7 +502,7 @@ test "builtins run before user hooks" {
 
     try std.testing.expectEqual(@as(usize, 2), outcome.notices.len);
     try std.testing.expectEqual(answer.NoticeKind.message, outcome.notices[0].kind);
-    try std.testing.expectEqualStrings("fx.test", outcome.notices[0].hook_id);
+    try std.testing.expectEqualStrings("junket.test", outcome.notices[0].hook_id);
     try std.testing.expectEqualStrings("ding", outcome.notices[0].text);
     try std.testing.expectEqualStrings("user-hook", outcome.notices[1].hook_id);
     try std.testing.expectEqualStrings("user", outcome.notices[1].text);
@@ -527,7 +527,7 @@ test "a cancelled run starts no hook" {
     var counter = Counter{};
     const builtins = [_]Builtin{
         .{
-            .name = "fx.count",
+            .name = "junket.count",
             .events = std.EnumSet(event.EventName).initOne(.pre_tool_use),
             .ctx = &counter,
             .run = countRun,

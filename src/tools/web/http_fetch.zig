@@ -544,8 +544,8 @@ fn walkAwayResolve(job: *ResolveJob, err: anyerror) anyerror {
 
 fn dnsTestHold() void {
     if (comptime build_options.libfx) return;
-    const ready_path = io_mod.getenvAbsolutePath("FX_TEST_WEB_FETCH_DNS_READY") orelse return;
-    const release_path = io_mod.getenvAbsolutePath("FX_TEST_WEB_FETCH_DNS_RELEASE") orelse return;
+    const ready_path = io_mod.getenvAbsolutePath("JUNKET_TEST_WEB_FETCH_DNS_READY") orelse return;
+    const release_path = io_mod.getenvAbsolutePath("JUNKET_TEST_WEB_FETCH_DNS_RELEASE") orelse return;
     test_markers.pauseUntilRelease(ready_path, "dns_ready", release_path);
 }
 
@@ -741,7 +741,7 @@ fn writeRequest(writer: *std.Io.Writer, target: PinnedTarget, options: FetchOpti
     try writer.print(
         "GET {s} HTTP/1.1\r\n" ++
             "Host: {s}\r\n" ++
-            "User-Agent: fx (web_fetch; +https://github.com/vercel-labs/fx)\r\n" ++
+            "User-Agent: junket (web_fetch; +https://github.com/vercel-labs/fx)\r\n" ++
             "Accept: text/markdown, text/html, */*\r\n" ++
             "Accept-Encoding: gzip, deflate, zstd\r\n" ++
             "Connection: close\r\n" ++
@@ -3064,7 +3064,7 @@ test "web_fetch advertises supported content codings" {
     try std.testing.expectEqualStrings(
         "GET /docs?q=1 HTTP/1.1\r\n" ++
             "Host: example.com\r\n" ++
-            "User-Agent: fx (web_fetch; +https://github.com/vercel-labs/fx)\r\n" ++
+            "User-Agent: junket (web_fetch; +https://github.com/vercel-labs/fx)\r\n" ++
             "Accept: text/markdown, text/html, */*\r\n" ++
             "Accept-Encoding: gzip, deflate, zstd\r\n" ++
             "Connection: close\r\n" ++
@@ -3240,7 +3240,7 @@ test "web_fetch rejects mixed public private dns answers without dialing" {
 test "web_fetch nat64 dns64 answers for a public host are admitted and pinned" {
     const alloc = std.testing.allocator;
 
-    // What an IPv6-only network with DNS64 answers for fx.sh.
+    // What an IPv6-only network with DNS64 answers for github.com/10xdev4u-alt/junket.
     var resolver = FakeResolver{ .addresses = &.{
         try ip("64:ff9b::40ef:6d41", 443),
         try ip("64:ff9b::40ef:7b41", 443),
@@ -3251,7 +3251,7 @@ test "web_fetch nat64 dns64 answers for a public host are admitted and pinned" {
     var connector = FakeConnector{ .responses = &.{.{ .status = .ok, .body = "ok" }} };
     defer connector.deinit(alloc);
 
-    var target = try url_policy.normalize(alloc, "https://fx.sh/llms.txt");
+    var target = try url_policy.normalize(alloc, "https://github.com/10xdev4u-alt/junket");
     defer target.deinit(alloc);
 
     var result = try fetch(alloc, target, .{}, .{
@@ -3269,7 +3269,7 @@ test "web_fetch nat64 dns64 answers for a public host are admitted and pinned" {
 test "web_fetch nat64 fault hostile dns answers refuse the hop before any dial" {
     const alloc = std.testing.allocator;
 
-    var target = try url_policy.normalize(alloc, "https://fx.sh/llms.txt");
+    var target = try url_policy.normalize(alloc, "https://github.com/10xdev4u-alt/junket");
     defer target.deinit(alloc);
 
     // A public A record does not save an answer set that also wraps a

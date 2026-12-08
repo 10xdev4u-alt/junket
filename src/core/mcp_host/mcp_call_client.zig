@@ -173,7 +173,7 @@ fn readArguments(arena: Allocator, err: *Writer, arguments: ?[]const u8) !?[]con
         if (!std.mem.eql(u8, raw, "-")) break :blk raw;
         break :blk readStdinArguments(arena, std.Io.File.stdin()) catch |e| switch (e) {
             error.StreamTooLong => {
-                try fmt_rt.print(err, "fx mcp call: the arguments on stdin are larger than {d} bytes.\n", .{wire.max_request_bytes});
+                try fmt_rt.print(err, "junket mcp call: the arguments on stdin are larger than {d} bytes.\n", .{wire.max_request_bytes});
                 return null;
             },
             else => return e,
@@ -181,11 +181,11 @@ fn readArguments(arena: Allocator, err: *Writer, arguments: ?[]const u8) !?[]con
     };
     // Checked before the parse: the bridge refuses a deeper object, so the user learns why here and nothing is sent.
     if (json_depth.exceedsDepth(arguments_json, wire.max_arguments_depth)) {
-        try fmt_rt.print(err, "fx mcp call: the arguments nest deeper than {d} levels.\n", .{wire.max_arguments_depth});
+        try fmt_rt.print(err, "junket mcp call: the arguments nest deeper than {d} levels.\n", .{wire.max_arguments_depth});
         return null;
     }
     if (!(try isJsonObject(arena, arguments_json))) {
-        try err.writeAll("fx mcp call: the arguments must be one JSON object, such as '{\"team\":\"ENG\"}'.\n");
+        try err.writeAll("junket mcp call: the arguments must be one JSON object, such as '{\"team\":\"ENG\"}'.\n");
         return null;
     }
     return arguments_json;
@@ -224,7 +224,7 @@ test "FXC-2539: readArguments returns OutOfMemory when the JSON object check run
     try std.testing.expect(saw_non_oom);
 }
 
-test "fx mcp call reads stdin from a pipe as the arguments, and an empty pipe as empty text" {
+test "junket mcp call reads stdin from a pipe as the arguments, and an empty pipe as empty text" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -232,7 +232,7 @@ test "fx mcp call reads stdin from a pipe as the arguments, and an empty pipe as
     try std.testing.expectEqualStrings("", try readArgumentsFromPipeText(arena, ""));
 }
 
-test "fx mcp call stdin on a revoked terminal is a hang-up, not a read error" {
+test "junket mcp call stdin on a revoked terminal is a hang-up, not a read error" {
     const test_pty = @import("../shared/test_pty.zig");
     if (!test_pty.supports_test_pty) return error.SkipZigTest;
 
@@ -311,17 +311,17 @@ pub fn run(arena: Allocator, io: std.Io, out: *Writer, err: *Writer, command: Co
     const reply = call(arena, io, socket_path, token, operation) catch |e| switch (e) {
         error.OutOfMemory => return e,
         error.UnsupportedReply => {
-            try err.writeAll("fx mcp call: the running fx session is another fx version. Run the fx that started the session, or restart the session with this one.\n");
+            try err.writeAll("junket mcp call: the running junket session is another junket version. Run the junket that started the session, or restart the session with this one.\n");
             return exit.unavailable;
         },
         error.FxBusy => {
-            try err.writeAll("fx mcp call: fx did not take this call within ");
+            try err.writeAll("junket mcp call: junket did not take this call within ");
             try capability_mod.formatWait(capability_mod.roomWaitMs(), err);
-            try err.print(": it already had {d} fx mcp call requests open in this process and a full queue, or it stopped answering. Nothing ran; run it again when its calls finish.\n", .{mcp_call.max_entries});
+            try err.print(": it already had {d} junket mcp call requests open in this process and a full queue, or it stopped answering. Nothing ran; run it again when its calls finish.\n", .{mcp_call.max_entries});
             return exit.busy;
         },
         error.ConnectionLost, error.MalformedReply => {
-            try err.print("fx mcp call: the connection to fx was lost ({s}). The call may have run; check its effect before running it again.\n", .{@errorName(e)});
+            try err.print("junket mcp call: the connection to junket was lost ({s}). The call may have run; check its effect before running it again.\n", .{@errorName(e)});
             return exit.failed;
         },
         else => return commandEndedOrExited(err, e),
@@ -338,27 +338,27 @@ fn printReply(arena: Allocator, io: std.Io, out: *Writer, err: *Writer, operatio
             try out.writeAll(reply.bytes);
             // A lookup's text is already meant to be read.
             if (operation == .call and !stdoutIsTerminal(io)) {
-                try err.print("fx mcp call: {s}\n", .{try shapeSummary(arena, reply.bytes)});
+                try err.print("junket mcp call: {s}\n", .{try shapeSummary(arena, reply.bytes)});
             }
             return exit.ok;
         },
         .tool_error => {
-            try err.print("fx mcp call: {f} returned an error:\n", .{text_utils.terminalSafe(tool)});
+            try err.print("junket mcp call: {f} returned an error:\n", .{text_utils.terminalSafe(tool)});
             try writeTerminalSafeLine(arena, err, reply.bytes);
             return exit.tool_error;
         },
         .failed => {
-            try err.writeAll("fx mcp call: ");
+            try err.writeAll("junket mcp call: ");
             try writeTerminalSafeLine(arena, err, reply.bytes);
             return if (reply.header.too_large) exit.too_large else exit.failed;
         },
         .denied => {
-            try err.print("fx mcp call: {f} did not run. ", .{text_utils.terminalSafe(tool)});
+            try err.print("junket mcp call: {f} did not run. ", .{text_utils.terminalSafe(tool)});
             try writeTerminalSafeLine(arena, err, reply.bytes);
             return exit.denied;
         },
         .refused => {
-            try err.writeAll("fx mcp call: ");
+            try err.writeAll("junket mcp call: ");
             try writeTerminalSafeLine(arena, err, reply.bytes);
             return if (reply.header.reason == .busy) exit.busy else if (reply.header.reason == .malformed or reply.header.reason == .too_large) exit.usage else exit.unavailable;
         },
@@ -484,12 +484,12 @@ fn repeatedValues(items: []const std.json.Value, key: []const u8, out: *[max_hin
 }
 
 fn unavailable(err: *Writer) !u8 {
-    try err.writeAll("fx mcp call: no running fx shell command to reach. It works only in a command that fx's shell tool runs, until that command ends.\n");
+    try err.writeAll("junket mcp call: no running junket shell command to reach. It works only in a command that fx's shell tool runs, until that command ends.\n");
     return exit.unavailable;
 }
 
 fn commandEndedOrExited(err: *Writer, cause: anyerror) !u8 {
-    try err.print("fx mcp call: cannot reach fx ({s}). The command that ran this call has ended, or fx has exited.\n", .{@errorName(cause)});
+    try err.print("junket mcp call: cannot reach junket ({s}). The command that ran this call has ended, or junket has exited.\n", .{@errorName(cause)});
     return exit.unavailable;
 }
 
@@ -518,7 +518,7 @@ fn isJsonObject(arena: Allocator, text: []const u8) Allocator.Error!bool {
     return value == .object;
 }
 
-test "fx mcp call outside a shell command reports it is unavailable" {
+test "junket mcp call outside a shell command reports it is unavailable" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     var out: std.Io.Writer.Allocating = .init(arena_state.allocator());
@@ -526,7 +526,7 @@ test "fx mcp call outside a shell command reports it is unavailable" {
     if (io_mod.getenv(wire.socket_env) != null) return error.SkipZigTest;
     try std.testing.expectEqual(exit.unavailable, try run(arena_state.allocator(), std.testing.io, &out.writer, &err.writer, .{ .call = .{ .tool = "mcp_s_t", .arguments = null } }));
     try std.testing.expectEqual(@as(usize, 0), out.written().len);
-    try std.testing.expect(std.mem.find(u8, err.written(), "no running fx shell command") != null);
+    try std.testing.expect(std.mem.find(u8, err.written(), "no running junket shell command") != null);
     try std.testing.expectEqual(exit.usage, try run(arena_state.allocator(), std.testing.io, &out.writer, &err.writer, .{ .call = .{ .tool = "mcp_s_t", .arguments = "[1]" } }));
     // A lookup outside a shell command is unavailable too.
     try std.testing.expectEqual(exit.unavailable, try run(arena_state.allocator(), std.testing.io, &out.writer, &err.writer, .{ .list = "linear" }));
@@ -550,8 +550,8 @@ test "a tool error and a denial name the tool as visible escapes, not raw bytes"
         .bytes = "Boom",
     }));
     try std.testing.expectEqualStrings(
-        "fx mcp call: mcp_s_\\x1b]0;x\\x07\\x00t did not run. Nope\n" ++
-            "fx mcp call: mcp_s_\\x1b]0;x\\x07\\x00t returned an error:\nBoom\n",
+        "junket mcp call: mcp_s_\\x1b]0;x\\x07\\x00t did not run. Nope\n" ++
+            "junket mcp call: mcp_s_\\x1b]0;x\\x07\\x00t returned an error:\nBoom\n",
         err.written(),
     );
     try std.testing.expectEqual(@as(usize, 0), out.written().len);
@@ -564,12 +564,12 @@ test "a result too large exits 7 with its words on stderr and nothing on stdout"
     const asked: wire.Operation = .{ .call = .{ .tool = "mcp_s_t", .arguments_json = "{}" } };
     var out: std.Io.Writer.Allocating = .init(arena);
     var err: std.Io.Writer.Allocating = .init(arena);
-    const words = "mcp_s_t ran and returned more than 16 MiB, over the 16 MiB fx takes from one call; nothing was saved. Ask the tool for less, such as one page.";
+    const words = "mcp_s_t ran and returned more than 16 MiB, over the 16 MiB junket takes from one call; nothing was saved. Ask the tool for less, such as one page.";
     try std.testing.expectEqual(exit.too_large, try printReply(arena, std.testing.io, &out.writer, &err.writer, asked, .{
         .header = .{ .status = .failed, .too_large = true, .bytes = words.len },
         .bytes = words,
     }));
-    try std.testing.expectEqualStrings("fx mcp call: " ++ words ++ "\n", err.written());
+    try std.testing.expectEqualStrings("junket mcp call: " ++ words ++ "\n", err.written());
     try std.testing.expectEqual(@as(usize, 0), out.written().len);
 }
 
@@ -595,9 +595,9 @@ fn replyLines(arena: Allocator, status: wire.Status, text: []const u8) ![]const 
     }, code);
     try std.testing.expectEqual(@as(usize, 0), out.written().len);
     const first_words = switch (status) {
-        .tool_error => "fx mcp call: mcp_s_t returned an error:\n",
-        .failed, .refused => "fx mcp call: ",
-        .denied => "fx mcp call: mcp_s_t did not run. ",
+        .tool_error => "junket mcp call: mcp_s_t returned an error:\n",
+        .failed, .refused => "junket mcp call: ",
+        .denied => "junket mcp call: mcp_s_t did not run. ",
         .ok => unreachable,
     };
     try std.testing.expect(std.mem.startsWith(u8, err.written(), first_words));
@@ -642,7 +642,7 @@ test "a reply's text keeps its lines and shows every other control byte as a vis
         .{ .name = "an encoded surrogate", .text = "\xed\xa0\x80", .shown = "\\xed\\xa0\\x80\n" },
         // fx writes a name it escaped itself with a backslash, which stays.
         .{
-            .name = "a name fx escaped stays",
+            .name = "a name junket escaped stays",
             .text = "No MCP tool named mcp_s_\\x1b]0;x\\x07t is available.",
             .shown = "No MCP tool named mcp_s_\\x1b]0;x\\x07t is available.\n",
         },
@@ -798,7 +798,7 @@ fn nestedArguments(comptime levels: usize) []const u8 {
     return text_utils.repeat("{\"a\":", levels - 1) ++ "{}" ++ text_utils.repeat("}", levels - 1);
 }
 
-test "fx mcp call refuses arguments nested 129 levels, says why, and runs nothing" {
+test "junket mcp call refuses arguments nested 129 levels, says why, and runs nothing" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -808,11 +808,11 @@ test "fx mcp call refuses arguments nested 129 levels, says why, and runs nothin
         .tool = "mcp_s_t",
         .arguments = nestedArguments(129),
     } }));
-    try std.testing.expectEqualStrings("fx mcp call: the arguments nest deeper than 128 levels.\n", err.written());
+    try std.testing.expectEqualStrings("junket mcp call: the arguments nest deeper than 128 levels.\n", err.written());
     try std.testing.expectEqual(@as(usize, 0), out.written().len);
 }
 
-test "fx mcp call reads arguments nested 128 levels" {
+test "junket mcp call reads arguments nested 128 levels" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -864,7 +864,7 @@ const TestBridgeDir = struct {
     }
 };
 
-test "a socket that a killed fx left behind fails at once as unavailable, not busy after the wait" {
+test "a socket that a killed junket left behind fails at once as unavailable, not busy after the wait" {
     const io = std.testing.io;
     const paths = try TestBridgeDir.make(io);
     defer paths.remove(io);

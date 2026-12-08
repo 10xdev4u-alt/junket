@@ -1,4 +1,4 @@
-// The fx terminal for `libfx/browser`, with its packaged fx-term.wasm.
+// The junket terminal for `libfx/browser`, with its packaged fx-term.wasm.
 import { createFxTerminal as createWasmTerminal } from "./wasm-terminal.js";
 
 export function createFxTerminal(options = {}) {
