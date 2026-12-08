@@ -992,7 +992,7 @@ test "bootstrap quotes private paths and separates command completion" {
     );
     defer std.testing.allocator.free(commandless);
     try std.testing.expectEqualStrings(
-        "set +x; export AI_AGENT='fx'; unset JUNKET_SESSION_ID; unset JUNKET_AGENT; unset JUNKET_PARENT_SESSION_ID; unset JUNKET_BIN; '/tmp/fx'\"'\"'bin' '--fx-internal-terminal-control' " ++
+        "set +x; export AI_AGENT='junket'; unset JUNKET_SESSION_ID; unset JUNKET_AGENT; unset JUNKET_PARENT_SESSION_ID; unset JUNKET_BIN; '/tmp/fx'\"'\"'bin' '--fx-internal-terminal-control' " ++
             "'/tmp/control' 'nonce' 'shell-ready' || exit 125\n",
         commandless,
     );
@@ -1008,7 +1008,7 @@ test "bootstrap quotes private paths and separates command completion" {
     );
     defer std.testing.allocator.free(empty_session);
     try std.testing.expectEqualStrings(
-        "set +x; export AI_AGENT='fx'; unset JUNKET_SESSION_ID; unset JUNKET_AGENT; unset JUNKET_PARENT_SESSION_ID; unset JUNKET_BIN; '/tmp/fx' '--fx-internal-terminal-control' " ++
+        "set +x; export AI_AGENT='junket'; unset JUNKET_SESSION_ID; unset JUNKET_AGENT; unset JUNKET_PARENT_SESSION_ID; unset JUNKET_BIN; '/tmp/fx' '--fx-internal-terminal-control' " ++
             "'/tmp/control' 'nonce' 'shell-ready' || exit 125\n",
         empty_session,
     );

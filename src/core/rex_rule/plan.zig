@@ -403,13 +403,13 @@ test "scanLine finds our line, with or without a CR" {
 
 test "scanLine finds every foreign spelling of require junket" {
     const spellings = [_][]const u8{
-        "require(\"junket\")\n",
+        "require(\"fx\")\n",
         "require('fx')\n",
-        "require \"junket\"\n",
+        "require \"fx\"\n",
         "require 'fx'\n",
-        "require\"junket\"\n",
+        "require\"fx\"\n",
         "require'fx'\n",
-        "  \trequire \"junket\" -- mine\n",
+        "  \trequire \"fx\" -- mine\n",
     };
     for (spellings) |text| {
         try std.testing.expectEqual(LineState.foreign, scanLine(text));

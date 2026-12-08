@@ -6838,7 +6838,7 @@ test "joinedNotice keeps the present lines in order and gives nothing when none 
     const alloc = std.testing.allocator;
     const all = (try joinedNotice(alloc, &.{ "snapshot notice", "junket: ran on local because of your rule for echo*", "junket: timed out after 1000 ms" })).?;
     defer alloc.free(all);
-    try std.testing.expectEqualStrings("snapshot notice\nfx: ran on local because of your rule for echo*\nfx: timed out after 1000 ms", all);
+    try std.testing.expectEqualStrings("snapshot notice\njunket: ran on local because of your rule for echo*\njunket: timed out after 1000 ms", all);
     const reason_only = (try joinedNotice(alloc, &.{ null, "junket: ran isolated because of your folder rule for /w", null })).?;
     defer alloc.free(reason_only);
     try std.testing.expectEqualStrings("junket: ran isolated because of your folder rule for /w", reason_only);

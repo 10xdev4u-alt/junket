@@ -1695,7 +1695,7 @@ test "the install check names another junket on PATH, with the fix" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "bin");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "bin/fx", .data = "#!/bin/sh\n", .flags = .{ .permissions = .executable_file } });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "bin/junket", .data = "#!/bin/sh\n", .flags = .{ .permissions = .executable_file } });
     const bin_dir = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "bin");
     defer alloc.free(bin_dir);
     var env = std.process.Environ.Map.init(alloc);
