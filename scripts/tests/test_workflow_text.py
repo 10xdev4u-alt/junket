@@ -4,7 +4,14 @@ import pathlib
 import tempfile
 import unittest
 
-from scripts.tests.workflow_text import comment_out, has_line, workflow_files, workflow_jobs
+from scripts.tests.workflow_text import (
+    comment_out,
+    has_line,
+    workflow_files,
+    workflow_job,
+    workflow_jobs,
+    workflow_step,
+)
 
 
 class HasLineTests(unittest.TestCase):
@@ -64,8 +71,16 @@ class WorkflowFilesTests(unittest.TestCase):
             (folder / "z.yml").symlink_to(folder / "a.yml")
             self.assertEqual(["a.yml", "b.yaml"], [path.name for path in workflow_files(folder)])
 
-    def test_the_real_folder_has_workflows(self) -> None:
-        self.assertGreater(len(workflow_files()), 10)
+    def test_the_real_folder_has_the_shipped_workflows(self) -> None:
+        self.assertEqual(
+            {
+                "ci.yml",
+                "commits.yml",
+                "release.yml",
+                "tla-configured-provider.yml",
+            },
+            {path.name for path in workflow_files()},
+        )
 
 
 class WorkflowJobsTests(unittest.TestCase):
@@ -78,6 +93,107 @@ class WorkflowJobsTests(unittest.TestCase):
             with self.subTest(workflow=workflow):
                 with self.assertRaises(AssertionError):
                     workflow_jobs(workflow)
+
+
+class WorkflowSpansTests(unittest.TestCase):
+    def test_a_step_ends_at_the_next_step_or_job(self) -> None:
+        workflow = (
+            "jobs:\n"
+            "  one:\n"
+            "    steps:\n"
+            "      - name: First\n"
+            "        run: echo one\n"
+            "      - run: echo unnamed\n"
+            "      - name: Second\n"
+            "        run: echo two\n"
+            "      -\n"
+            "        run: echo bare\n"
+            "      - name: Empty\n"
+            "      - name: Third\n"
+            "        run: echo three\n"
+            "  two:\n"
+            "    steps:\n"
+            "      - name: Empty last\n"
+            "  three:\n"
+            "    steps:\n"
+            "      - name: Before a header with a trailing space\n"
+            "        run: echo spaced\n"
+            "  four: \n"
+            "    steps:\n"
+            "      - name: Before a header with a comment\n"
+            "        run: echo commented\n"
+            "  five:  # the last job\n"
+            "    steps:\n"
+            "      - name: Last\n"
+            "        run: echo last\n"
+            "env:\n"
+            "  GLOBAL: value\n"
+        )
+        for name, expected in (
+            ("First", "        run: echo one\n"),
+            ("Second", "        run: echo two\n"),
+            ("Empty", ""),
+            ("Third", "        run: echo three\n"),
+            ("Empty last", ""),
+            ("Before a header with a trailing space", "        run: echo spaced\n"),
+            ("Before a header with a comment", "        run: echo commented\n"),
+            ("Last", "        run: echo last\n"),
+        ):
+            with self.subTest(step=name):
+                self.assertEqual(expected, workflow_step(workflow, f"      - name: {name}\n"))
+
+    def test_a_job_ends_at_the_next_job_header_or_top_level_key(self) -> None:
+        workflow = (
+            "jobs:\n"
+            "  one:\n"
+            "    runs-on: ubuntu-latest\n"
+            "  two: \n"
+            "    runs-on: macos-latest\n"
+            "  three:  # the last job\n"
+            "    runs-on: windows-latest\n"
+            "env:\n"
+            "  GLOBAL: value\n"
+        )
+        for name, expected in (
+            ("one", "    runs-on: ubuntu-latest\n"),
+            ("two", "    runs-on: macos-latest\n"),
+            ("three", "    runs-on: windows-latest\n"),
+        ):
+            with self.subTest(job=name):
+                self.assertEqual(expected, workflow_job(workflow, name))
+        with self.subTest(job="no jobs: block"):
+            with self.assertRaises(AssertionError):
+                workflow_job("on:\n  one:\n    types: [published]\n", "one")
+        with self.subTest(job="missing"):
+            with self.assertRaises(AssertionError):
+                workflow_job(workflow, "four")
+        with self.subTest(job="a key under env:, not a job"):
+            with self.assertRaises(AssertionError):
+                workflow_job(workflow, "GLOBAL")
+
+    def test_a_job_reads_only_job_headers_inside_jobs(self) -> None:
+        for name, workflow, expected in (
+            ("an empty job", "jobs:\n  one:\n  two:\n    runs-on: b\n", ""),
+            ("an empty last job with no final newline", "jobs:\n  zero:\n    runs-on: a\n  one:", ""),
+            (
+                "the same name under on: before jobs:",
+                "on:\n  one:\n    types: [published]\njobs:\n  one:\n    runs-on: real\n",
+                "    runs-on: real\n",
+            ),
+            (
+                "the same name under env: before jobs:",
+                "env:\n  one: true\njobs:\n  one:\n    runs-on: real\n",
+                "    runs-on: real\n",
+            ),
+            (
+                "a key with no space after its colon",
+                "jobs:\n  one:not_a_header\n    runs-on: fake\n  one:\n    runs-on: real\n",
+                "    runs-on: real\n",
+            ),
+            ("a jobs: line with a comment", "jobs:  # all jobs\n  one:\n    runs-on: real\n", "    runs-on: real\n"),
+        ):
+            with self.subTest(workflow=name):
+                self.assertEqual(expected, workflow_job(workflow, "one"))
 
 
 if __name__ == "__main__":
