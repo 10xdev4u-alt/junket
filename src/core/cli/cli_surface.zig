@@ -1035,6 +1035,7 @@ pub fn parseInteractiveLaunch(
             .unknown_flag => return error.UnknownLaunchFlag,
             .command_typo => return error.UnknownCommandTypo,
             .removed_setup => return error.RemovedSetupCommand,
+            .removed_usage => return error.RemovedUsageCommand,
             .prompt => {
                 // Read the whole line again so launch flags may also follow
                 // the prompt, as in `junket "fix the bug" --model x`.
@@ -1097,16 +1098,20 @@ const LaunchWord = enum {
     command_typo,
     /// `junket setup`, a removed spelling that names its replacement.
     removed_setup,
+    /// `junket usage`, a removed command.
+    removed_usage,
     prompt,
 };
 
 /// Decides what plain `junket` does with a first argument that isn't a command.
 const removed_setup_word = "setup";
+const removed_usage_word = "usage";
 
 fn classifyLaunchWord(command_catalog: CommandCatalog, word: []const u8) LaunchWord {
     // `junket -- "-x"` lets a prompt start with a dash.
     if (std.mem.eql(u8, word, "--")) return .prompt;
     if (std.mem.eql(u8, word, removed_setup_word)) return .removed_setup;
+    if (std.mem.eql(u8, word, removed_usage_word)) return .removed_usage;
     if (word.len > 0 and word[0] == '-') {
         if (isVersionFlag(word)) return .command_line;
         if (isPrintFlag(word)) return .print_flag;
@@ -6357,6 +6362,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
         error.RemovedResumeIdFlag => "junket session resume: --id was removed; use junket session resume <id>\n",
         error.RemovedResumeLastFlag => "junket session resume: --resume --last was removed; use junket session resume last\n",
         error.RemovedSetupCommand => "junket: junket setup was removed; use junket login google --api-key\n",
+        error.RemovedUsageCommand => "junket: junket usage was removed; /status shows token counts and junket credits shows the gateway balance\n",
         else => null,
     };
 }
@@ -7198,6 +7204,27 @@ test "removed setup exits 2 with a hint that names its replacement, without a te
     try std.testing.expectEqualStrings("junket: junket setup was removed; use junket login google --api-key\n", capture.stderr.written());
     try std.testing.expectEqualStrings("", capture.stdout.written());
     try std.testing.expectEqual(@as(usize, 0), capture.setup_store_calls);
+}
+
+test "removed usage exits 2 with a hint that names what replaced it, without a terminal" {
+    var capture = CaptureOutput.init(std.testing.allocator);
+    defer capture.deinit();
+    var cfg = testConfig();
+    cfg.secret_store = capture.secretStore();
+
+    const result = try runIfRequestedWithDeps(
+        std.testing.allocator,
+        &.{@constCast("usage")},
+        cfg,
+        capture.deps(),
+    );
+
+    switch (result) {
+        .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
+        else => return error.TestExpectedEqual,
+    }
+    try std.testing.expectEqualStrings("junket: junket usage was removed; /status shows token counts and junket credits shows the gateway balance\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("", capture.stdout.written());
 }
 
 test "parse resume args accepts an operand on the top-level resume flag" {
