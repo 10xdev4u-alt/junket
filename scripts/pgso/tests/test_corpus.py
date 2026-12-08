@@ -103,8 +103,6 @@ VERIFICATION_E2E_TESTS = (
     "yolo-permission-mode.test.ts",
     "doctor.test.ts",
     "tui-custom-connection-errors.test.ts",
-    "sandbox-provider.test.ts",
-    "runner.test.ts",
     "mcp-shared.test.ts",
     "google-provider.test.ts",
     "google-sign-in.test.ts",
@@ -440,8 +438,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(36, len(corpus.scenarios))
-        self.assertEqual(89, len(corpus.candidate_scenarios))
+        self.assertEqual(35, len(corpus.scenarios))
+        self.assertEqual(86, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,

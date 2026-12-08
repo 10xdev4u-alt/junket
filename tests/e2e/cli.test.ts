@@ -43,7 +43,6 @@ import {
 } from "./tmux-helpers";
 import { onlySessionId, saveAsOlderFx, savedSession, savedText, sessionDir } from "./saved-sessions";
 import { PtySession } from "./pty-session";
-import { startRemoteSetupFixture } from "./remote-setup-fixture";
 import {
   codexBreakdownBody,
   codexProfileBody,
@@ -12534,61 +12533,6 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
       await holderErr.dispose();
     }
   }
-
-  test("a hang-up at the copy question of a shell command's runner setup ends the turn with 129", async () => {
-    const home = realpathSync(createIsolatedTestHome());
-    const workspace = join(home, "work");
-    mkdirSync(workspace);
-    writeFileSync(join(workspace, "a.txt"), "hello\n");
-    spawnSync("git", ["init", "-q"], { cwd: workspace });
-    spawnSync("git", ["add", "a.txt"], { cwd: workspace });
-    spawnSync("git", ["-c", "user.name=junket", "-c", "user.email=fx@example.com", "commit", "-q", "-m", "initial"], { cwd: workspace });
-    mkdirSync(join(home, ".junket", "sandbox"), { recursive: true });
-    writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { sandbox_execution: true } }));
-    writeFileSync(
-      join(home, ".junket", "sandbox", "config.json"),
-      JSON.stringify({
-        rules: [
-          { command: "echo isolated-one", runner: "isolated" },
-          { command: "echo isolated-two", runner: "isolated" },
-        ],
-      }),
-    );
-    const setup = startRemoteSetupFixture({ macRoots: [home] });
-    const gateway = startFakeGateway([
-      fakeGatewayToolCall("call-1", "shell", { command: "echo isolated-one" }),
-      fakeGatewayToolCall("call-2", "shell", { command: "echo isolated-two" }),
-      fakeGatewayFinalText("FU1_DONE\n"),
-    ]);
-    try {
-      const env = fxChildEnv({
-        HOME: home,
-        JUNKET_HOME: join(home, ".junket"),
-        AI_GATEWAY_API_KEY: "hangup-fake-gateway-key",
-        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_PERMISSION_MODE: "full-access",
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_TEST_SKIP_ONBOARDING: "1",
-        JUNKET_SOUND: "0",
-        JUNKET_NO_OPEN_BROWSER: "1",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        ...setup.env,
-      });
-      const run = await askThenHangUp(home, workspace, env, COPY_QUESTION, gateway);
-      expect(run.timedOut).toBe(false);
-      expect(run.code).toBe(129);
-      expect(run.elapsedMs).toBeLessThan(2_000);
-      expect(run.afterHangUp).toBe("");
-      expect(run.questions).toBe(1);
-      expect(run.modelRequests).toBe(1);
-    } finally {
-      setup.stop();
-      gateway.stop();
-      cleanupIsolatedTestHome(home);
-    }
-  }, 60_000);
 
   test("a hang-up at an MCP question of a shell command's junket mcp call ends the turn with 129", async () => {
     const home = realpathSync(createIsolatedTestHome());

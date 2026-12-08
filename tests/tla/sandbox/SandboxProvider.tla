@@ -1,8 +1,8 @@
 --------------------------- MODULE SandboxProvider ---------------------------
 (***************************************************************************)
-(* One shell call that fx may place in a sandbox, run through a provider   *)
-(* program that does all sandbox work: the built-in runner, or a          *)
-(* third-party provider that follows spec L2 (tests/tla/drivers/sandbox/). *)
+(* One shell call that fx may place in a sandbox, run through a provider  *)
+(* program that does all sandbox work, a third-party provider that        *)
+(* follows spec L2 (tests/tla/drivers/sandbox/).                          *)
 (* This models code that has not landed yet; the drivers in                *)
 (* tests/tla/drivers/sandbox/ that need it run only with --next.           *)
 (*                                                                         *)

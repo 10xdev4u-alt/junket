@@ -481,10 +481,6 @@
       "job": "test",
       "stability": "internal"
     },
-    "JUNKET_TEST_VERCEL_API_URL": {
-      "job": "test",
-      "stability": "internal"
-    },
     "JUNKET_TEST_WEB_FETCH_DNS_READY": {
       "job": "test",
       "stability": "internal"
@@ -596,13 +592,11 @@
     "TMUX_PANE",
     "USER",
     "USERPROFILE",
-    "VERCEL_TOKEN",
     "VTE_VERSION",
     "WAYLAND_DISPLAY",
     "WEZTERM_EXECUTABLE",
     "WT_SESSION",
     "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
     "ZDOTDIR",
     "ZELLIJ"
   ],
