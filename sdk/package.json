@@ -3,13 +3,14 @@
   "version": "0.0.0",
   "description": "Embed junket agents and terminals in JavaScript hosts",
   "type": "module",
+  "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vercel-labs/fx.git",
+    "url": "git+https://github.com/10xdev4u-alt/junket.git",
     "directory": "sdk"
   },
-  "homepage": "https://github.com/vercel-labs/fx/tree/main/sdk#readme",
-  "bugs": "https://github.com/vercel-labs/fx/issues",
+  "homepage": "https://github.com/10xdev4u-alt/junket/tree/main/sdk#readme",
+  "bugs": "https://github.com/10xdev4u-alt/junket/issues",
   "scripts": {
     "test:node-wasm": "node tests/test-node-wasm.mjs",
     "test:node-napi": "node tests/test-node-napi.mjs",
@@ -131,10 +132,6 @@
   "sideEffects": false,
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
-  },
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
   },
   "license": "Apache-2.0"
 }
