@@ -589,9 +589,9 @@ const top_level_specs_src = [_]TopLevelSpec{
         .options = &config_options,
         .details = &.{
             "Values come from .junket.json, ~/.junket/settings.json, and this workspace's override in it. When a key repeats, the last line is the one junket uses.",
-            "Keys are dotted, such as status_line.context. A flag or an FX_* variable can override a value for one run; junket status shows what a run uses.",
+            "Keys are dotted, such as status_line.context. A flag or a JUNKET_* variable can override a value for one run; junket status shows what a run uses.",
             "set and unset change plain preferences for every workspace, such as fast_mode, effort, theme, and status_line.context. Switches take true or false. Permission, model, provider, and account settings keep their own commands.",
-            "schema prints a JSON Schema that editors use to complete and check ~/.junket/settings.json, and --project prints the one for .junket.json. A file whose \"$schema\" names https://github.com/10xdev4u-alt/junket or https://github.com/10xdev4u-alt/junket gets the same check.",
+            "schema prints a JSON Schema that editors use to complete and check ~/.junket/settings.json, and --project prints the one for .junket.json. A file whose \"$schema\" names https://github.com/10xdev4u-alt/junket gets the same check.",
         },
     },
     command_specs.slack_install_spec,
