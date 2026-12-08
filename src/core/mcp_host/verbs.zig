@@ -1,4 +1,4 @@
-//! The MCP verbs. `fx mcp` and `/mcp`
+//! The MCP verbs. `junket mcp` and `/mcp`
 //! parse, run, and print through here, so both say the same things. They
 //! differ only in their surface, which decides `--json`, how `login` waits,
 //! and the name hints use, and in the `Hosts` they hand in.
@@ -50,7 +50,7 @@ pub const Surface = enum {
         };
     }
 
-    /// `prog` after its article, as said aloud: "an junket mcp", "a /mcp".
+    /// `prog` after its article, as said aloud: "a junket mcp", "a /mcp".
     fn progWithArticle(s: Surface) []const u8 {
         return switch (s) {
             .cli => "an junket mcp",
@@ -90,7 +90,7 @@ pub const Parsed = union(enum) {
     moved: []const u8,
 };
 
-/// Reads the arguments after `fx mcp` or `/mcp`. Slices point into `args`
+/// Reads the arguments after `junket mcp` or `/mcp`. Slices point into `args`
 /// or `arena`.
 pub fn parse(arena: Allocator, surface: Surface, args: []const []const u8) Allocator.Error!Parsed {
     const p = surface.prog();
@@ -186,7 +186,7 @@ pub fn parse(arena: Allocator, surface: Surface, args: []const []const u8) Alloc
                 if (pair_flag == .header) return usage(arena, verb, "--header is for HTTP servers; use --env for a command.", .{});
                 return .{ .command = .{ .add = .{ .name = name, .file = file, .entry = .{ .stdio = .{ .command = command[0], .args = command[1..], .env = pairs.items } } } } };
             }
-            // fx knows Slack's address, as `add slack` did before.
+            // junket knows Slack's address, as `add slack` did before.
             const url = if (n.len == 1 and std.mem.eql(u8, name, "slack")) slack.server_url else url: {
                 if (n.len != 2) return usage(arena, verb, "{s} add needs a URL, or -- and a command.", .{p});
                 break :url n[1];
@@ -243,7 +243,7 @@ fn isHelp(a: []const u8) bool {
 
 const Flag = enum { json, connect, global, profile, project, env, header, no_browser, no_login, all };
 
-// Each verb's flags, from the lists `fx mcp --help` and shell completion
+// Each verb's flags, from the lists `junket mcp --help` and shell completion
 // show. `--global` picks ~/.junket/mcp.json.
 const scope_options = builtin_commands.mcp_scope_options;
 const list_cli_options = builtin_commands.mcp_list_options;
@@ -436,15 +436,15 @@ pub const Context = struct {
     home: []const u8,
     workspace_root: []const u8,
     hosts: Hosts,
-    /// Whether fx's own agent runs the verb (`AI_AGENT=fx`, read by the caller). It may not approve a project server:
+    /// Whether junket's own agent runs the verb (`AI_AGENT=junket`, read by the caller). It may not approve a project server:
     /// trust comes only from the person.
     agent_is_fx: bool,
-    /// Ends a `show` still connecting, such as when fx quits.
+    /// Ends a `show` still connecting, such as when junket quits.
     cancel: ?*const std.atomic.Value(bool) = null,
     /// How a `login` or an `add` sends the sign-outs that earlier logouts
-    /// kept (`kept_sign_outs.zig`) before it signs in, as `fx login` does,
+    /// kept (`kept_sign_outs.zig`) before it signs in, as `junket login` does,
     /// and again once it signed in, and how every `logout` sends them. Null:
-    /// they wait for the next TUI start, or for an `fx mcp` command that has
+    /// they wait for the next TUI start, or for an `junket mcp` command that has
     /// this.
     kept_sign_outs: ?KeptSignOutRetry = null,
 };
@@ -456,7 +456,7 @@ const KeptSignOutRetry = struct {
 
     /// Sends those of the logins saved under `home`; one that fails stays
     /// kept for the next retry, and nothing is said, since the logout that
-    /// kept it already did. Sign-outs fx dropped before it could revoke them
+    /// kept it already did. Sign-outs junket dropped before it could revoke them
     /// get one line on `err`.
     fn run(retry: ?KeptSignOutRetry, alloc: Allocator, home: []const u8, err: *Writer) void {
         const r = retry orelse return;
@@ -472,7 +472,7 @@ const KeptSignOutRetry = struct {
     }
 };
 
-/// Runs `fx mcp ARGS` or `/mcp ARGS` and returns the exit code: 0 for
+/// Runs `junket mcp ARGS` or `/mcp ARGS` and returns the exit code: 0 for
 /// success, 1 for a failure, 2 for a usage mistake. `call` has more; see
 /// `mcp_call_client.exit`.
 pub fn run(c: Context, args: []const []const u8) u8 {
@@ -497,8 +497,8 @@ fn reportFailure(err_writer: *Writer, surface: Surface, err: anyerror) u8 {
     return 1;
 }
 
-/// `fx mcp list --json` and `show --json` report a usage error as the JSON
-/// other fx commands print for one, on stdout, so a script that asked for
+/// `junket mcp list --json` and `show --json` report a usage error as the JSON
+/// other junket commands print for one, on stdout, so a script that asked for
 /// JSON reads why it failed. Null when the line didn't ask for JSON.
 fn jsonUsageKind(surface: Surface, verb: ?Verb, args: []const []const u8) ?[]const u8 {
     if (surface != .cli) return null;
@@ -514,7 +514,7 @@ fn jsonUsageKind(surface: Surface, verb: ?Verb, args: []const []const u8) ?[]con
     return null;
 }
 
-/// The CLI's JSON usage failure, with the message's `fx mcp list: ` prefix
+/// The CLI's JSON usage failure, with the message's `junket mcp list: ` prefix
 /// dropped as the other commands drop it.
 fn writeJsonUsage(w: *std.Io.Writer, kind: []const u8, prefix: []const u8, message: []const u8) !void {
     const text = if (std.mem.startsWith(u8, message, prefix)) message[prefix.len..] else message;
@@ -544,15 +544,15 @@ fn runParsed(c: Context, arena: Allocator, args: []const []const u8) !u8 {
             return 2;
         },
     };
-    // Trust comes only from the person, so fx's own agent cannot approve a project server, by name or with --all.
-    // This is the one check for `fx mcp approve`, `/mcp approve`, and the /mcp menu's Approve, and it comes before any
+    // Trust comes only from the person, so junket's own agent cannot approve a project server, by name or with --all.
+    // This is the one check for `junket mcp approve`, `/mcp approve`, and the /mcp menu's Approve, and it comes before any
     // file is read. Rejecting a server only takes trust away, so the agent may.
     if (c.agent_is_fx and command == .approve) {
         try fmt_rt.print(c.err, "{s} approve needs a person, so it does not run inside fx's own agent.\n", .{c.surface.prog()});
         return 1;
     }
     // Every verb but help and call reads or writes under `~/.junket`; call talks
-    // to the running fx over its socket. The shell passes an empty home when
+    // to the running junket over its socket. The shell passes an empty home when
     // `io_mod.homeDir` has none, and a path built from it would land under
     // the current folder.
     switch (command) {
@@ -576,7 +576,7 @@ fn runParsed(c: Context, arena: Allocator, args: []const []const u8) !u8 {
     };
 }
 
-// How fx says an MCP file is unusable, after a subject such as "it" or
+// How junket says an MCP file is unusable, after a subject such as "it" or
 // "~/.junket/mcp.json".
 const not_plain_words = "isn't a plain file; replace it with one";
 const link_loop_words = "is a link that loops or passes through too many links; replace it with a plain file";
@@ -626,7 +626,7 @@ fn refusalToken(refusal: config_file.Refusal) []const u8 {
     };
 }
 
-/// fx's words for an error, never its name.
+/// junket's words for an error, never its name.
 pub fn describe(err: anyerror) []const u8 {
     return switch (err) {
         error.OutOfMemory => "out of memory",
@@ -650,7 +650,7 @@ pub fn describe(err: anyerror) []const u8 {
     };
 }
 
-/// fx's words for an error in ~/.junket/mcp.json itself, for a caller that would
+/// junket's words for an error in ~/.junket/mcp.json itself, for a caller that would
 /// otherwise print the error's name; null for any other error.
 pub fn profileConfigNotice(err: anyerror) ?[]const u8 {
     return if (isProfileConfigError(err)) describe(err) else null;
@@ -704,7 +704,7 @@ fn sourceFilePath(arena: Allocator, status: Status, p: Paths) Allocator.Error![]
 fn list(c: Context, arena: Allocator, json: bool) !u8 {
     const host = try c.hosts.get(c.hosts.context, null);
     defer if (host) |h| c.hosts.release(c.hosts.context, h);
-    // A login another fx saved since counts before statuses are read.
+    // A login another junket saved since counts before statuses are read.
     if (host) |h| h.runtime.pickUpLogins() catch |err| debug_trace.logf("mcp", "MCP saved logins not checked err={s}", .{@errorName(err)});
     const statuses = if (host) |h| try h.runtime.statuses(arena) else &.{};
     if (host) |h| try writeNotes(c, h);
@@ -800,22 +800,22 @@ pub fn statusThatFits(arena: Allocator, s: Status, width: usize) Allocator.Error
     return forms[n - 1];
 }
 
-/// Why fx left tools out of a server's list, in words: the one reason they share, or that there is more than one.
+/// Why junket left tools out of a server's list, in words: the one reason they share, or that there is more than one.
 /// `show`, its JSON and the `/mcp` screen all say it this way.
 fn droppedWhy(d: @FieldType(Status, "dropped")) []const u8 {
     return if (d.single()) |why| why.words() else "more than one reason";
 }
 
-/// How many tools fx left out of the server's list and why, as `show` and the `/mcp` screen say it after "left
-/// out": `1 tool: a field is written twice`. Null when fx kept every tool.
+/// How many tools junket left out of the server's list and why, as `show` and the `/mcp` screen say it after "left
+/// out": `1 tool: a field is written twice`. Null when junket kept every tool.
 pub fn droppedText(arena: Allocator, s: Status) Allocator.Error!?[]const u8 {
     const n = s.dropped.total();
     if (n == 0) return null;
     return try fmt_rt.allocPrint(arena, "{d} tool{s}: {s}", .{ n, if (n == 1) "" else "s", droppedWhy(s.dropped) });
 }
 
-/// The line `show` adds after the status when fx refused the server's tool list: the fixed reason, and, when
-/// an older accepted list is still served, that it is. Nothing for a list fx accepted.
+/// The line `show` adds after the status when junket refused the server's tool list: the fixed reason, and, when
+/// an older accepted list is still served, that it is. Nothing for a list junket accepted.
 fn writeListRefusal(w: *Writer, s: Status) !void {
     const why = s.tools_error orelse return;
     const kind = if (s.tools_unavailable == 0) "refused" else "unavailable";
@@ -823,7 +823,7 @@ fn writeListRefusal(w: *Writer, s: Status) !void {
     try fmt_rt.print(w, "  tool list  newer list {s}: {s}. junket still uses the older list of {d} tool{s}.\n", .{ kind, why, s.tools, if (s.tools == 1) "" else "s" });
 }
 
-/// The `status` word of `list --json` and `show --json`, which `fx doctor` reads from each check child (`src/core/cli/doctor_probes.zig`).
+/// The `status` word of `list --json` and `show --json`, which `junket doctor` reads from each check child (`src/core/cli/doctor_probes.zig`).
 pub fn statusToken(s: Status) []const u8 {
     return switch (s.state) {
         .disabled => "disabled",
@@ -885,7 +885,7 @@ noinline fn writeStatusFields(j: *JsonOut, arena: Allocator, s: Status, p: Paths
     try j.str("status", statusToken(s));
     try j.optStr("error", s.last_error);
     try j.optStr("tools_error", s.tools_error);
-    // Null when fx kept every tool of the list; else how many it left out and the one reason they share, or that
+    // Null when junket kept every tool of the list; else how many it left out and the one reason they share, or that
     // there is more than one.
     try j.key("tools_left_out");
     if (s.dropped.total() == 0) {
@@ -1055,13 +1055,13 @@ fn add(c: Context, arena: Allocator, name: []const u8, file: config_file.File, e
     return 0;
 }
 
-/// After `fx mcp add`: connects to the new server and, when it needs a
+/// After `junket mcp add`: connects to the new server and, when it needs a
 /// login, signs in the way `login` does, waiting for the browser. Without a
 /// browser to open, it names the command instead, since taking a pasted
 /// address back is `login`'s. The server stays added whatever happens here.
 /// The host may not list the server by now, and then there is nothing to sign
 /// in to: `add` saves only what the reader loads, but the reader holds a server
-/// back while a ${VAR} in it isn't set, and another fx may have changed the file.
+/// back while a ${VAR} in it isn't set, and another junket may have changed the file.
 fn signInAfterAdd(c: Context, arena: Allocator, name: []const u8) !void {
     var waiter: Waiter = .{ .gpa = c.gpa, .name = name };
     defer waiter.deinit();
@@ -1094,7 +1094,7 @@ fn defines(c: Context, arena: Allocator, file: config_file.File, path: []const u
 }
 
 /// What follows "No MCP server named NAME": the profile `text` has a server by that name under a key that
-/// looks like a misspelling of its servers key, so fx doesn't read it. The words of the key and the fix are
+/// looks like a misspelling of its servers key, so junket doesn't read it. The words of the key and the fix are
 /// the refusal's, which `add` and an edit of that profile give. Null when no such key holds the name.
 fn misspelledKeyHint(arena: Allocator, text: []const u8, name: []const u8) !?[]const u8 {
     const key = (try project_config.misspelledKeyHolding(arena, text, name)) orelse return null;
@@ -1112,7 +1112,7 @@ fn remove(c: Context, arena: Allocator, name: []const u8, only: ?config_file.Fil
     if (!in_profile and !in_project) {
         const where = if (only) |f| fileLabel(f) else profile_paths.displayText("~/.junket/mcp.json or .mcp.json");
         try fmt_rt.print(c.err, "No MCP server named {s} in {s}.\n", .{ try safe(arena, name), where });
-        // The profile may list the name under a servers key that fx doesn't read: say so, and write nothing.
+        // The profile may list the name under a servers key that junket doesn't read: say so, and write nothing.
         if (only == null or only == .profile) {
             if (try config_file.read(arena, p.profile)) |text| {
                 if (try misspelledKeyHint(arena, text, name)) |hint| try fmt_rt.print(c.err, "{s}\n", .{hint});
@@ -1152,7 +1152,7 @@ fn remove(c: Context, arena: Allocator, name: []const u8, only: ?config_file.Fil
         };
     }
     c.hosts.changed(c.hosts.context);
-    // The server is gone from the config, but every fx that adds it back
+    // The server is gone from the config, but every junket that adds it back
     // would sign in with the login still saved.
     if (kept) |k| {
         var buffer: [320]u8 = undefined;
@@ -1241,7 +1241,7 @@ fn logout(c: Context, arena: Allocator, name: []const u8) !u8 {
     }
     const was = findStatus(try host.runtime.statuses(arena), name) orelse return missing(c, arena, name);
     const store = credentials.Store.detect(arena, c.home);
-    // There's a login to sign out of when one is saved, by this fx or
+    // There's a login to sign out of when one is saved, by this junket or
     // another, or this session holds one. A running server needn't have one.
     const saved = store.get(arena, server.credentialKey()) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -1250,7 +1250,7 @@ fn logout(c: Context, arena: Allocator, name: []const u8) !u8 {
     defer if (saved) |v| secret.zeroAndFree(arena, v);
     // A logout with its own retry after it holds the lease on a sign-out its
     // server refused, so that retry leaves it. One without, as `/mcp logout`
-    // in the shell, gives it back, so another fx's retry sends it while the
+    // in the shell, gives it back, so another junket's retry sends it while the
     // shell stays open.
     const failed_lease: kept_sign_outs.FailedLease = if (c.kept_sign_outs == null) .release else .hold;
     const done: runtime_mod.Logout = host.runtime.logout(name, failed_lease) catch |err| switch (err) {
@@ -1290,7 +1290,7 @@ fn logout(c: Context, arena: Allocator, name: []const u8) !u8 {
     } else {
         try fmt_rt.print(c.out, "{s} wasn't signed in.\n", .{try safe(arena, name)});
     }
-    // The sign-out just kept is leased to this fx, so this retry leaves it
+    // The sign-out just kept is leased to this junket, so this retry leaves it
     // and sends only older ones.
     try c.out.flush();
     KeptSignOutRetry.run(c.kept_sign_outs, c.gpa, c.home, c.err);
@@ -1349,7 +1349,7 @@ const Waiter = struct {
     }
 };
 
-/// Whether fx can open a browser here: not over SSH or with
+/// Whether junket can open a browser here: not over SSH or with
 /// JUNKET_NO_OPEN_BROWSER set, and off macOS only with a display.
 pub fn canOpenBrowser() bool {
     if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") != null or io_mod.getenv("SSH_CONNECTION") != null) return false;
@@ -1598,7 +1598,7 @@ test "a verb that ends on a hang-up exits 129 and says nothing" {
     try testing.expectEqualStrings("", err.written());
 }
 
-test "a verb that fails for another reason says it in fx's words and exits 1" {
+test "a verb that fails for another reason says it in junket's words and exits 1" {
     var err: std.Io.Writer.Allocating = .init(testing.allocator);
     defer err.deinit();
     try testing.expectEqual(@as(u8, 1), reportFailure(&err.writer, .cli, error.OutOfMemory));
@@ -1768,7 +1768,7 @@ test "status words: an idle server says a saved login only when it holds one, he
     s.state = .ready;
     s.tools = 1;
     try testing.expectEqualStrings("ready, 1 tool", try statusText(a, s));
-    // fx refused the server's newest tool list: a ready server says so, with or without an older list still served.
+    // junket refused the server's newest tool list: a ready server says so, with or without an older list still served.
     s.tools_error = "a field is written twice";
     try testing.expectEqualStrings("ready, 1 tool, newer list refused", try statusText(a, s));
     s.tools = 2;
@@ -1829,7 +1829,7 @@ test "every verb that uses ~/.junket needs an absolute home" {
     }
 }
 
-test "fx's own agent cannot approve a project server on either surface, before any file is read" {
+test "junket's own agent cannot approve a project server on either surface, before any file is read" {
     const NoHosts = struct {
         fn get(_: *anyopaque, _: ?runtime_mod.Notify) anyerror!?*Host {
             return error.TestUnexpectedResult;
@@ -2021,7 +2021,7 @@ test "a refused add names a misspelled key by how it starts when it is too long 
     );
 }
 
-test "an MCP file junket can't read gets fx's words, and only mcp.json's own errors name it" {
+test "an MCP file junket can't read gets junket's words, and only mcp.json's own errors name it" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -2059,7 +2059,7 @@ test "a saved login is said by an idle server only, in words and in JSON, and a 
     saved.signed_in = true;
     try testing.expectEqualStrings("saved login", try statusText(a, saved));
     try testing.expectEqualStrings("saved_login", statusToken(saved));
-    // A server fx connected and that accepted the login is ready; it is not "saved login".
+    // A server junket connected and that accepted the login is ready; it is not "saved login".
     var connected = saved;
     connected.state = .ready;
     connected.tools = 2;

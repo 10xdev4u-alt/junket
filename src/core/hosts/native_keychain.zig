@@ -27,13 +27,13 @@ const FindGenericPasswordFn = *const fn (
 
 pub const service_name = "JUNKET_AI_GATEWAY_API_KEY";
 pub const gemini_api_key_service_name = "JUNKET_GEMINI_API_KEY";
-/// The sign-in credentials the MCP engine hands fx to keep, a different format.
-/// Not `JUNKET_MCP_OAUTH_CREDENTIALS_V2`: fx builds that still run read and
+/// The sign-in credentials the MCP engine hands junket to keep, a different format.
+/// Not `JUNKET_MCP_OAUTH_CREDENTIALS_V2`: junket builds that still run read and
 /// rewrite that item (`mcp_host/credentials.zig` says why).
 pub const mcp_host_credentials_service_name = "JUNKET_MCP_OAUTH_CREDENTIALS_V3";
 pub const oauth_session_service_name = "JUNKET_OAUTH_SESSION_V1";
 pub const google_session_service_name = "JUNKET_GOOGLE_SESSION_V1";
-/// The fx login's sign-outs that its issuer did not confirm, kept to revoke
+/// The junket login's sign-outs that its issuer did not confirm, kept to revoke
 /// later (`auth/pending_revocation.zig`).
 pub const oauth_pending_revocations_service_name = "JUNKET_OAUTH_PENDING_REVOCATIONS_V1";
 /// MCP logins' sign-outs that their server did not confirm, kept the same way.

@@ -1,5 +1,5 @@
-//! The values set in fx's settings files as dotted `key=value` entries, for
-//! `fx config list` and `fx config get`.
+//! The values set in junket's settings files as dotted `key=value` entries, for
+//! `junket config list` and `junket config get`.
 
 const std = @import("std");
 const env_settings = @import("env_settings.zig");
@@ -14,9 +14,9 @@ pub const Origin = enum {
     global,
     /// This workspace's override inside the profile `settings.json`.
     workspace,
-    /// An `FX_*` variable set for this process.
+    /// An `JUNKET_*` variable set for this process.
     env,
-    /// Nothing sets it, so fx uses its built-in value.
+    /// Nothing sets it, so junket uses its built-in value.
     default,
 };
 
@@ -81,8 +81,8 @@ pub fn collect(alloc: Allocator, files: Files, scope: Scope) !Entries {
     return .{ .items = try list.toOwnedSlice(alloc) };
 }
 
-/// Adds the `FX_*` setting overrides as the last, highest-precedence entries,
-/// as fx applies them. Their values stay borrowed from `overrides`.
+/// Adds the `JUNKET_*` setting overrides as the last, highest-precedence entries,
+/// as junket applies them. Their values stay borrowed from `overrides`.
 pub fn appendEnv(alloc: Allocator, entries: *Entries, overrides: []const env_settings.Override) !void {
     if (overrides.len == 0) return;
     const start = entries.items.len;
@@ -100,7 +100,7 @@ pub fn appendEnv(alloc: Allocator, entries: *Entries, overrides: []const env_set
 }
 
 /// The entries for `key` and the keys under it, such as every `status_line.*`
-/// for `status_line`, keeping only the entry fx uses for each. Caller frees the
+/// for `status_line`, keeping only the entry junket uses for each. Caller frees the
 /// returned slice; its entries borrow from `entries`.
 pub fn lookup(alloc: Allocator, entries: []const Entry, key: []const u8) ![]Entry {
     var found: std.ArrayList(Entry) = .empty;

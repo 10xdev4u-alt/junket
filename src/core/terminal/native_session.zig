@@ -34,9 +34,9 @@ const launcher_config_bytes: usize = contracts.max_command_bytes * 6 +
     4096;
 const wait_poll_ns: u64 = 5 * std.time.ns_per_ms;
 const graceful_close_ms: i64 = 800;
-/// Total time terminals get to leave after a hangup when fx exits.
+/// Total time terminals get to leave after a hangup when junket exits.
 const exit_grace_ms: i64 = 500;
-/// Bound on joining terminal backend threads when fx exits.
+/// Bound on joining terminal backend threads when junket exits.
 const exit_join_ms: i64 = 500;
 const control_poll_ms: i32 = 50;
 const marker_frame_timeout_ms: i64 = 5_000;
@@ -686,7 +686,7 @@ const SupportedRegistry = struct {
     alloc: Allocator,
     tracker: WorkTracker,
     profile: *terminal_store.ProfileStore,
-    /// Durable owner identity of this fx process instance, borrowed for the
+    /// Durable owner identity of this junket process instance, borrowed for the
     /// registry's lifetime. See `terminal_store.formatOwnerIdentity`.
     host_identity: []const u8,
     mutex: std.Io.Mutex = .init,
@@ -1355,7 +1355,7 @@ const SupportedRegistry = struct {
         ) catch return error.OutOfMemory;
     }
 
-    /// Records the terminals of this owner's earlier, now gone, fx process
+    /// Records the terminals of this owner's earlier, now gone, junket process
     /// instances as lost and finishes their interrupted closes. Terminals of a
     /// running instance, including this one, are left untouched.
     fn reconcileOwner(
@@ -1608,9 +1608,9 @@ const Session = struct {
     live_counted: bool = false,
     input_quiesced: bool = false,
     close_committed: bool = false,
-    /// Set when the owning fx process ends this terminal on exit. Its record
+    /// Set when the owning junket process ends this terminal on exit. Its record
     /// is then marked lost instead of exited, which a resume reports as
-    /// ended when fx exited.
+    /// ended when junket exited.
     ending_with_owner: bool = false,
     /// The process tree recorded when the owner's exit hangs this terminal
     /// up, so processes outside the shell's process group can be killed
@@ -1713,7 +1713,7 @@ const Session = struct {
     fn launch(self: *Session, request: contracts.StartRequest) !void {
         switch (request.backend) {
             .native => try self.launchNative(request),
-            // Only records written by earlier fx versions name tmux.
+            // Only records written by earlier junket versions name tmux.
             .tmux => return error.UnsupportedBackend,
         }
     }
@@ -1830,7 +1830,7 @@ const Session = struct {
         };
         // The launcher makes its own session; the door lists it as a
         // terminal's launcher until `reapLauncher` or `deinit` collects it.
-        // No signal from fx reaches it: a close ends the terminal by its own
+        // No signal from junket reaches it: a close ends the terminal by its own
         // stop (`client.closeEveryTerminal`), which then collects it
         // (`tests/tla/recovery/HeadlessClose.tla` StopsByKind).
         const spawned = try process_group.spawn(io_mod.getIo(), .{
@@ -4912,7 +4912,7 @@ test "resize recovery never reflows raw output at final dimensions" {
     try std.testing.expectEqualStrings("abcd", row.items);
 
     // Outside an escape, the checkpoint names revision three in its envelope
-    // and its payload, which fx before revision four restores too.
+    // and its payload, which junket before revision four restores too.
     const revision_three: u16 = 3;
     {
         var written = (try session.durable.load_checkpoint(alloc)).?;
@@ -5482,7 +5482,7 @@ fn expectListed(list: RecoveredCloseList) !void {
 }
 
 /// Starts a terminal for an owner whose process is gone, begins its close and
-/// leaves it unfinished, as an fx that was killed during the close would. Then
+/// leaves it unfinished, as a junket that was killed during the close would. Then
 /// lists the owner's terminals once for each of `answers`, with `answers[i]` as
 /// what the identity check says about the terminal's own process during the
 /// i-th `list`. The caller frees each `trace`.

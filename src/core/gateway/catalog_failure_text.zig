@@ -1,6 +1,6 @@
-//! The words fx shows when a provider switch stops because the target's model
+//! The words junket shows when a provider switch stops because the target's model
 //! list did not load: what failed, the HTTP status when there is one, and
-//! what to do next. The TUI, `fx login`, `fx provider` and ACP share them, so
+//! what to do next. The TUI, `junket login`, `junket provider` and ACP share them, so
 //! each surface gives the same reason for the same failure (RULES.md R1.4,
 //! R2.3).
 
@@ -16,7 +16,7 @@ pub const Surface = enum { tui, cli, acp };
 
 pub const Context = struct {
     surface: Surface,
-    /// The credential the switch used, when fx knows it. A rejected API key
+    /// The credential the switch used, when junket knows it. A rejected API key
     /// needs a different next step than a rejected sign-in.
     source: ?types.CredentialSource = null,
 };

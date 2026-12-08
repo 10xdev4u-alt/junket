@@ -1,8 +1,8 @@
-//! fx doctor's network and process checks, under one deadline.
+//! junket doctor's network and process checks, under one deadline.
 //!
 //! The provider catalog request runs as a `std.Io` task and writes only its
 //! own slot, then sets `done` with release. Each MCP server is checked by its
-//! own `fx mcp show NAME --json` child, so one process makes one connect, and
+//! own `junket mcp show NAME --json` child, so one process makes one connect, and
 //! at most `serverCap()` of them run at a time; the rest wait in a queue that
 //! `wait` starts from as slots free. In a repository, `gh repo view --json
 //! url` runs as one more child, outside that cap. Each child runs in its own
@@ -13,7 +13,7 @@
 //! when an ending signal arrives, it notes which probes finished in time,
 //! cancels the catalog request and awaits it, kills every child still running
 //! together with every process it started (also those in groups of their
-//! own, such as the stdio servers an `fx mcp show` child starts), and joins
+//! own, such as the stdio servers an `junket mcp show` child starts), and joins
 //! every waiter. The signal handler only records the signal; doctor's own
 //! thread does the stopping and then ends by the signal. The caller reads
 //! each result once, and a probe that finished after the deadline counts as
@@ -324,7 +324,7 @@ const max_stop_rounds: usize = 8;
 
 /// Kills the process group of `pid`, which `stopTrees` has stopped, and
 /// every process `pid` started outside it, such as the stdio MCP servers an
-/// `fx mcp show` child starts in groups of their own, and their helper. A
+/// `junket mcp show` child starts in groups of their own, and their helper. A
 /// group kill alone would leave a server the child had started but not yet
 /// told its helper about. A child that started nothing is only killed. Any
 /// other tree is stopped, looked at again until no process in it is new
@@ -449,7 +449,7 @@ pub fn endBySignal(sig: std.posix.SIG) void {
     _ = std.c.raise(sig);
 }
 
-/// `fx mcp show` and the other `fx mcp` commands read a name that starts
+/// `junket mcp show` and the other `junket mcp` commands read a name that starts
 /// with "-" as an option, and take no "--" before a name, so such a server
 /// gets no child and no command in its fix.
 fn readsAsOption(name: []const u8) bool {
@@ -535,7 +535,7 @@ pub const ServerChecks = struct {
     }
 };
 
-/// Queues one `fx mcp show NAME --json` check for each idle server, appends
+/// Queues one `junket mcp show NAME --json` check for each idle server, appends
 /// each to `processes`, and starts the first ones up to `cap`, as
 /// `ServerChecks.startMore` allows under `deadline`, which ends a limit of
 /// `limit_ms`; `wait` starts the rest. An unapproved, rejected, or disabled
@@ -578,7 +578,7 @@ pub fn startServerChildren(
 /// unless an ending signal or a hang-up came first (`stopping`), and appends
 /// it to `processes`. gh
 /// then reads the repository's remotes, the host, the active account,
-/// `GH_HOST`, and `GH_REPO` itself, as it does for `fx pr` and `fx issue`.
+/// `GH_HOST`, and `GH_REPO` itself, as it does for `junket pr` and `junket issue`.
 /// It gets the environment those get, with prompts and the update check
 /// turned off, so it never waits on a person or writes its update state.
 pub fn startGh(alloc: Allocator, waiters: *std.Io.Group, processes: *std.ArrayList(*ProcessProbe), hung_up: *const std.atomic.Value(bool)) !?*ProcessProbe {
@@ -777,7 +777,7 @@ const Found = struct {
     authentication: ServerResult.Authentication = .not_checked,
 };
 
-/// `fx mcp VERB NAME` with NAME quoted for a shell, so a name from a config
+/// `junket mcp VERB NAME` with NAME quoted for a shell, so a name from a config
 /// file is always one argument and never a command of its own. The caller
 /// owns it.
 fn mcpCommand(alloc: Allocator, verb: []const u8, name: []const u8) Allocator.Error![]u8 {
@@ -786,7 +786,7 @@ fn mcpCommand(alloc: Allocator, verb: []const u8, name: []const u8) Allocator.Er
     return fmt_rt.allocPrint(alloc, "junket mcp {s} {s}", .{ verb, quoted });
 }
 
-/// Appends a check whose fix is `fx mcp VERB NAME`. It takes `detail` and frees it when the fix cannot be made, which
+/// Appends a check whose fix is `junket mcp VERB NAME`. It takes `detail` and frees it when the fix cannot be made, which
 /// `appendCheck` could not do for a detail it never received.
 fn appendMcpCheck(checks: *std.ArrayList(Check), alloc: Allocator, status: CheckStatus, detail: []u8, verb: []const u8, name: []const u8) !void {
     const fix = mcpCommand(alloc, verb, name) catch |err| {
@@ -851,7 +851,7 @@ fn serverChildCheck(checks: *std.ArrayList(Check), alloc: Allocator, c: *const P
     }
 }
 
-/// The `status` words `fx mcp show NAME --json` writes: `statusToken` in `src/core/mcp_host/verbs.zig`, which a test here walks.
+/// The `status` words `junket mcp show NAME --json` writes: `statusToken` in `src/core/mcp_host/verbs.zig`, which a test here walks.
 const ChildWord = enum {
     ready,
     needs_login,
@@ -900,7 +900,7 @@ fn statusLine(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error!?struct {
     };
 }
 
-/// The fix on a server's status line. Every `fx mcp` command reads a name
+/// The fix on a server's status line. Every `junket mcp` command reads a name
 /// that starts with "-" as an option and takes no "--" before it, so such a
 /// server, whatever its state, can only be renamed in the file it comes
 /// from; that is decided before the state is. The caller owns it.
@@ -931,7 +931,7 @@ fn statusFix(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error![]u8 {
     };
 }
 
-/// The file a server's config comes from, as fx names it to the user. Only
+/// The file a server's config comes from, as junket names it to the user. Only
 /// an ACP client gives `acp` servers, and doctor never runs under one.
 fn configFile(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error![]u8 {
     return switch (s.source) {
@@ -1002,7 +1002,7 @@ test "catalog checks cover every outcome the slot can hold after wait" {
         .{ .done = true, .outcome = .{ .loaded = .{ .has_model = true, .refused_key = false, .public_only = null } }, .want = &.{ .{ "auth", .ok }, .{ "model", .ok } } },
         .{ .done = true, .outcome = .{ .loaded = .{ .has_model = true, .refused_key = true, .public_only = .authenticated_credential_rejected } }, .want = &.{ .{ "auth", .fail }, .{ "model", .ok } } },
         .{ .done = true, .outcome = .{ .loaded = .{ .has_model = false, .refused_key = false, .public_only = null } }, .want = &.{ .{ "auth", .ok }, .{ "model", .fail } } },
-        // A public list, such as an fx login with no team loads, never confirms the credential.
+        // A public list, such as a junket login with no team loads, never confirms the credential.
         .{ .done = true, .outcome = .{ .loaded = .{ .has_model = false, .refused_key = false, .public_only = .fx_login_team_required } }, .want = &.{ .{ "auth", .warn }, .{ "model", .warn } } },
         .{ .done = true, .outcome = .{ .loaded = .{ .has_model = true, .refused_key = false, .public_only = .no_credential } }, .want = &.{ .{ "auth", .warn }, .{ "model", .ok } } },
     };
@@ -1388,7 +1388,7 @@ test "doctor reads each status word that junket mcp show can write" {
 }
 
 /// One check of a server for each way `serverChildCheck` ends: every `status` word the child can write, a word from a
-/// newer fx, an answer that is no JSON, and each state of a child that never answered.
+/// newer junket, an answer that is no JSON, and each state of a child that never answered.
 fn checkEveryServerChildCheck(alloc: Allocator) !void {
     // Every word the child can write, from the enum `serverChildCheck` reads them with, and one it does not know.
     inline for (std.enums.values(ChildWord)) |word| try checkChildWord(alloc, @tagName(word));
@@ -1549,11 +1549,11 @@ test "a check killed at the deadline takes with it what it started in a group of
     defer alloc.free(dir);
     const pid_file = try std.Io.Dir.path.join(alloc, &.{ dir, "server.pid" });
     defer alloc.free(pid_file);
-    // Like an `fx mcp show` child and its stdio server: the server moves to a
+    // Like an `junket mcp show` child and its stdio server: the server moves to a
     // group of its own, ignores SIGTERM and holds the pipe, and the child
     // waits on it. It ignores SIGHUP too: the kernel hangs up a stopped
     // process in a group that its parent's death orphans, which would end it
-    // without fx's own kill of what a check started outside its group, and
+    // without junket's own kill of what a check started outside its group, and
     // this test must prove that kill.
     const script = "perl -MPOSIX -e '$SIG{HUP} = \"IGNORE\"; $SIG{TERM} = \"IGNORE\"; POSIX::setpgid(0, 0); open(F, \">\", $ARGV[0]) or exit 1; print F $$; close F; sleep 20' \"$0\" & wait";
     var waiters: std.Io.Group = .init;
@@ -2061,7 +2061,7 @@ test "stopping a check that keeps starting processes in groups of their own leav
     defer test_after_listing = null;
     defer holding_forker = null;
     // The forker starts a process about every millisecond, records its pid,
-    // moves it to a group of its own, like a stdio server an `fx mcp show`
+    // moves it to a group of its own, like a stdio server an `junket mcp show`
     // child starts, and writes a byte to a named pipe. It does all of that
     // itself, right after the fork, so that a byte says the process is out of
     // the group, and the pid is written first, so a process that is out of the
@@ -2082,7 +2082,7 @@ test "stopping a check that keeps starting processes in groups of their own leav
     // starting at the stop to fail a stop path that lists them before it
     // stops the forker. Each ignores SIGHUP from its birth: the kernel hangs
     // up a stopped process in a group that its parent's death orphans, which
-    // would end them without fx's own kill of what a check started outside
+    // would end them without junket's own kill of what a check started outside
     // its group, and this test must prove that kill. The forker starts no
     // more than `$ARGV[1]` and then waits for them, so a stop path that never
     // ends it cannot start thousands, and a stop that lands late still finds a
@@ -2262,7 +2262,7 @@ test "a process a check started whose stop lands late leaves none of what it sta
     defer test_after_relisting = null;
     defer late_owner_dir = null;
     defer moved_fd = -1;
-    // The check starts an owner in a session of its own, as an `fx mcp show`
+    // The check starts an owner in a session of its own, as an `junket mcp show`
     // child starts the MCP owner, which calls setsid, and waits. A session of
     // its own keeps the kernel from resuming the stopped owner when the
     // check's death would orphan its group. The owner records its pid, names

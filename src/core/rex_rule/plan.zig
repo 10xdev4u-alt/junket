@@ -1,9 +1,9 @@
-//! The decisions for fx's Rex resume rule.
+//! The decisions for junket's Rex resume rule.
 //!
-//! fx adds one `require("fx")` line to Rex's init.lua and writes fx.lua, which
-//! names fx's resume command. `decide` turns what fx observed into one `Step`,
+//! junket adds one `require("fx")` line to Rex's init.lua and writes junket.lua, which
+//! names junket's resume command. `decide` turns what junket observed into one `Step`,
 //! and the caller carries it out. This file performs no I/O, reads no clock,
-//! and never allocates: the edits and the fx.lua text go into buffers that the
+//! and never allocates: the edits and the junket.lua text go into buffers that the
 //! caller passes in. It imports only `std`.
 
 const std = @import("std");
@@ -52,7 +52,7 @@ const fx_lua_second_line = "-- Turn it off with the rex_resume_rule setting in j
 const newline_lf = "\n";
 const newline_crlf = "\r\n";
 
-/// Each prefix that starts a Lua require of the fx module, not counting ours.
+/// Each prefix that starts a Lua require of the junket module, not counting ours.
 const foreign_prefixes = [_][]const u8{
     "require(\"fx\")",
     "require('fx')",
@@ -151,7 +151,7 @@ pub fn isOurFxLua(text: []const u8) bool {
     return std.mem.eql(u8, withoutCr(text[0..lineEnd(text, 0)]), fx_lua_first_line);
 }
 
-/// Writes fx.lua into `out`, or returns null when `out` is too small.
+/// Writes junket.lua into `out`, or returns null when `out` is too small.
 pub fn fxLua(out: []u8, exe_path: ?[]const u8, sessions_dir: []const u8) ?[]const u8 {
     var sink: Sink = .{ .out = out };
     writeFxLua(&sink, exe_path, sessions_dir) catch return null;
@@ -358,7 +358,7 @@ test "decide skips a junket.lua that is foreign or not plain" {
     try expectSkip(.foreign_fx_lua, decide(obs));
 }
 
-test "decide skips when the user removed fx's line after junket added it" {
+test "decide skips when the user removed junket's line after junket added it" {
     var obs = fresh;
     obs.added_before = true;
     try expectSkip(.user_removed, decide(obs));

@@ -60,7 +60,7 @@ pub fn terminalActionFieldCorrectionJson(
     return try out.toOwnedSlice();
 }
 
-/// Code of the shell failure for a terminal that ended with the fx process
+/// Code of the shell failure for a terminal that ended with the junket process
 /// that started it. Such terminals are never reattached.
 pub const terminal_ended_error_code = "TerminalEnded";
 
@@ -225,7 +225,7 @@ pub fn toolReviewHeldJson(
 }
 
 /// The one-line text form of a denied or held tool result, for callers that
-/// print a message instead of returning JSON, such as `fx mcp call`. It says
+/// print a message instead of returning JSON, such as `junket mcp call`. It says
 /// what the agent would read in the JSON form: why the tool did not run, the
 /// reviewer's advice when there is any, and what to do next. Caller owns the
 /// returned slice.
@@ -264,7 +264,7 @@ fn heldByMalformedResponse(
 }
 
 /// Whether a review cleared the action but did not read the user's full stored
-/// answers, so fx holds it as unavailable.
+/// answers, so junket holds it as unavailable.
 fn heldByUnreadStoredAnswers(
     reason: types.ToolPermissionDenialReason,
     review_cause: ?auto_classifier.InvalidReason,
@@ -466,7 +466,7 @@ fn filesystemAccessDeniedSuggestion() []const u8 {
     return "Do not retry this path unchanged or propose a symlink. junket permissions cannot override the operating system. Ask the user to correct OS filesystem permissions or move/copy the project to an accessible location.";
 }
 
-/// Builds the model-facing result for arguments fx could not parse. The
+/// Builds the model-facing result for arguments junket could not parse. The
 /// conversation replays such a call with `{}`, so a diagnostic, when present,
 /// reports how much input arrived and where parsing stopped. Rejected
 /// argument bytes are never quoted.

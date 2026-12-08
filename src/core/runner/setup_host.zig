@@ -151,10 +151,10 @@ pub fn callFor(
     };
 }
 
-/// The running fx as one shell word for the fix commands that refusal texts
+/// The running junket as one shell word for the fix commands that refusal texts
 /// and the `/sandbox setup` prompt give the agent: in single quotes when a
 /// shell would split or expand the path, with terminal control bytes made
-/// visible, and `fx` when the path is empty. The caller owns the result.
+/// visible, and `junket` when the path is empty. The caller owns the result.
 pub fn fxCommandWord(alloc: std.mem.Allocator, fx_bin: []const u8) std.mem.Allocator.Error![]u8 {
     const word = try command_lex.quoteWord(alloc, if (fx_bin.len > 0) fx_bin else "junket");
     defer alloc.free(word);

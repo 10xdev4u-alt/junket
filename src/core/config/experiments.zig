@@ -3,7 +3,7 @@
 //! project's `.junket.json` or a workspace override can't turn one on. No list,
 //! schema, or completion names them.
 //!
-//! fx reads the profile once per process, the first time it asks, and a
+//! junket reads the profile once per process, the first time it asks, and a
 //! change takes effect at the next launch. Like the skill symlink
 //! authorities, the answer is process-wide because the features it gates are
 //! reached from every surface.
@@ -20,7 +20,7 @@ const io_mod = @import("../shared/io.zig");
 const profile_paths = @import("../shared/profile_paths.zig");
 
 pub const Experiment = enum {
-    /// Installed mods, `fx mod`, and `/mods`.
+    /// Installed mods, `junket mod`, and `/mods`.
     mods,
     /// The Google provider: Google sign-in and Gemini API keys.
     google,

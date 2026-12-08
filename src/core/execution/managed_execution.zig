@@ -1840,7 +1840,7 @@ pub const Runtime = struct {
 
     /// Process exit: force-kill every live command's process group instead of
     /// granting the cooperative termination grace, then wait only for each
-    /// worker thread to observe the kill so no command outlives fx. It also
+    /// worker thread to observe the kill so no command outlives junket. It also
     /// cancels the background tasks' terminal requests, since the caller
     /// closes every terminal next.
     pub fn terminateForProcessExit(self: *Runtime) void {

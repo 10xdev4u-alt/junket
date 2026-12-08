@@ -1,5 +1,5 @@
-//! fx's hooks runtime for one process: the loaded hook files, reloaded when
-//! they change, and the one call every fx event makes.
+//! junket's hooks runtime for one process: the loaded hook files, reloaded when
+//! they change, and the one call every junket event makes.
 
 const std = @import("std");
 const fmt_rt = @import("../shared/fmt_rt.zig");
@@ -21,15 +21,15 @@ const testing_fifo = @import("../shared/testing_fifo.zig");
 const testing_pid = @import("../shared/testing_pid.zig");
 
 pub const Options = struct {
-    /// The `experimental.hooks` setting. When false, fx reads no hook file and only builtins run.
+    /// The `experimental.hooks` setting. When false, junket reads no hook file and only builtins run.
     enabled: bool,
     home: ?[]const u8,
     workspace_root: []const u8,
-    /// fx's own in-process handlers. Borrowed; they must outlive the runtime.
+    /// junket's own in-process handlers. Borrowed; they must outlive the runtime.
     builtins: []const hooks.Builtin = &.{},
 };
 
-/// Counts for notices, `fx hook list`, and `fx status`.
+/// Counts for notices, `junket hook list`, and `junket status`.
 pub const Summary = struct { hooks: usize = 0, pending: usize = 0, problems: usize = 0, disabled: usize = 0 };
 
 /// What a surface knows about a session when it starts; copied by the runtime.
@@ -331,9 +331,9 @@ pub const Runtime = struct {
 
     /// `dispatch` through `host`, which starts the hook processes. The exit path passes an `ExitBudget` host.
     ///
-    /// Every hook fx runs, a user's or a builtin, in the foreground or the background, runs here. So once a
+    /// Every hook junket runs, a user's or a builtin, in the foreground or the background, runs here. So once a
     /// close saved the turns, no hook runs: each dispatch holds here, before it takes any lock, until the
-    /// closer ends fx (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose).
+    /// closer ends junket (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose).
     fn dispatchOn(
         self: *Runtime,
         alloc: std.mem.Allocator,
@@ -852,7 +852,7 @@ fn runLogLine(alloc: std.mem.Allocator, ev: hooks.Event, outcome: *const hooks.O
     try writeOptionalJsonText(w, ev.match_value);
     try fmt_rt.print(w, ",\"surface\":\"{s}\",\"session_id\":", .{@tagName(ev.scope.surface)});
     try writeOptionalJsonText(w, ev.scope.session_id);
-    // A cancelled run has no decision of its own: fx stopped its hooks, and a block on failure is not a deny.
+    // A cancelled run has no decision of its own: junket stopped its hooks, and a block on failure is not a deny.
     const decided = !outcome.cancelled;
     const decision: []const u8 = if (decided) outcome.decisionName() else "cancelled";
     const decider: ?[]const u8 = if (decided) outcome.decided_by else null;
@@ -897,7 +897,7 @@ fn appendRunLog(alloc: std.mem.Allocator, home: []const u8, line: []const u8) !v
     defer alloc.free(log_path);
 
     // One lock covers the size check, the move to the old file, and the append, so
-    // two fx processes never rotate or write the log at the same time. `log_mutex`
+    // two junket processes never rotate or write the log at the same time. `log_mutex`
     // already keeps the threads of this process apart.
     const lock = try trust.lockWriters(alloc, log_path, run_log_lock_wait_ms);
     defer lock.release();
@@ -916,7 +916,7 @@ fn appendRunLog(alloc: std.mem.Allocator, home: []const u8, line: []const u8) !v
 
 /// Whether the run log is past the cap. A log that cannot be read is treated as small, and the append decides.
 fn runLogTooLarge(io: std.Io, path: []const u8) bool {
-    // A stat never opens the file, so a FIFO here cannot block fx.
+    // A stat never opens the file, so a FIFO here cannot block junket.
     const stat = std.Io.Dir.cwd().statFile(io, path, .{}) catch return false;
     return stat.size > run_log_max_bytes;
 }
@@ -977,14 +977,14 @@ const ExitBudget = struct {
 /// Checks each hook right before the engine starts its process (`loader.stateNow`): a hook whose folder lost its trust
 /// waits and does not start, and a hook whose approved file changed does not start either, and denies on an event that
 /// can deny. The engine asks through `Host`, so this host wraps the one it was given and changes no engine code, as
-/// `ExitBudget` does. A run that does not need trust, such as a person's `fx hook test`, is not gated: the person asked
+/// `ExitBudget` does. A run that does not need trust, such as a person's `junket hook test`, is not gated: the person asked
 /// for that hook, so it runs. (`tests/tla/hooks/FolderTrust.tla` CheckBeforeRun.)
 const TrustGate = struct {
     inner: hooks.Host,
     /// The snapshot this run uses, which says which source each hook came from. Null when there is none.
     snapshot: ?*const loader.Snapshot,
     /// Whether this run needs trust, so a hook that does not run now must not start. False for a person's
-    /// `fx hook test`.
+    /// `junket hook test`.
     trust_required: bool,
 
     fn host(self: *TrustGate) hooks.Host {
@@ -1337,7 +1337,7 @@ test "a held-hooks notice is due once for each new key, and again after nothing 
     try std.testing.expect(!runtime.heldNoticeDue("not-started", 9));
 }
 
-/// Trusts the workspace and approves every hook source with the hash of its hooks now, as `fx hook trust` does.
+/// Trusts the workspace and approves every hook source with the hash of its hooks now, as `junket hook trust` does.
 const folder_trust = @import("folder_trust.zig");
 
 fn trustFolderNow(alloc: std.mem.Allocator, fixture: *const Fixture) !void {
@@ -1558,7 +1558,7 @@ test "a hook run writes one log line" {
 test "a run log line for a cancelled run has decision cancelled and no decider or reason" {
     const alloc = std.testing.allocator;
     const event = testEvent(".", &.{});
-    // A block on failure that fx cancelled: merge still sets the deny, but the log must not report it as one.
+    // A block on failure that junket cancelled: merge still sets the deny, but the log must not report it as one.
     var cancelled: hooks.Outcome = .{
         .decision = .deny,
         .reason = @constCast("slow-block failed and is set to block on failure: was cancelled"),

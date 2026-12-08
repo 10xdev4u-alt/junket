@@ -1,5 +1,5 @@
-//! A HOME holding a stored fx login, for tests of code that reads the sign-in
-//! every fx process shares. The keychain is off, so nothing reaches the
+//! A HOME holding a stored junket login, for tests of code that reads the sign-in
+//! every junket process shares. The keychain is off, so nothing reaches the
 //! developer's own login.
 const std = @import("std");
 const io_mod = @import("../shared/io.zig");
@@ -25,7 +25,7 @@ pub const StoredLoginHome = struct {
         io_mod.setEnvironMap(&self.map);
     }
 
-    /// Saves a login for `team` that expires at `expires_at_ms`, as another fx
+    /// Saves a login for `team` that expires at `expires_at_ms`, as another junket
     /// process's refresh or sign-in would.
     pub fn store(self: *StoredLoginHome, token: []const u8, team: []const u8, expires_at_ms: i64) !void {
         var buf: [512]u8 = undefined;

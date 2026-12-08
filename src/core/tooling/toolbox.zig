@@ -1,9 +1,9 @@
 //! The toolbox menu: one short line for each skill, MCP server, custom tool,
-//! and built-in tool that fx keeps out of the tools list, so the model sees
-//! what it can use without fx sending all of it. The `toolbox` tool opens and
+//! and built-in tool that junket keeps out of the tools list, so the model sees
+//! what it can use without junket sending all of it. The `toolbox` tool opens and
 //! runs what the menu lists.
 //!
-//! fx renders the menu once for a session and sends the same bytes on every
+//! junket renders the menu once for a session and sends the same bytes on every
 //! request, so a server going down, or a skill installed mid-session, never
 //! changes what an earlier request sent (`tests/tla/toolbox/Toolbox.tla`
 //! MenuFixed and PrefixStable). Changes reach the model as notes at the end
@@ -20,7 +20,7 @@ const build_options = @import("build_options");
 
 const Allocator = std.mem.Allocator;
 
-/// Whether this build has the toolbox tool. libfx builds have none of fx's
+/// Whether this build has the toolbox tool. libfx builds have none of junket's
 /// own tools.
 pub const built = build_options.builtin_tools;
 
@@ -48,10 +48,10 @@ pub inline fn isAdvertised(advertised_names: []const []const u8) bool {
     return false;
 }
 
-/// Built-in tools whose work toolbox does: fx doesn't send them.
+/// Built-in tools whose work toolbox does: junket doesn't send them.
 pub const replaced = [_][]const u8{ "capability_search", "mcp_select_tool", "skill" };
 
-/// Built-in tools fx lists in the menu and runs through toolbox instead of
+/// Built-in tools junket lists in the menu and runs through toolbox instead of
 /// sending them, unless settings say otherwise.
 pub const default_behind = [_][]const u8{"install_skill"};
 
@@ -102,7 +102,7 @@ pub fn lookupOf(
 }
 
 /// The name of the skill `target` opens, a name or a location, or null when
-/// it names no skill. A location fx can't resolve keeps its own text, so a
+/// it names no skill. A location junket can't resolve keeps its own text, so a
 /// rule for every skill still holds.
 fn skillNamed(arena: Allocator, locations: ?*const skill_contract.Locations, target: []const u8) Allocator.Error!?[]const u8 {
     const catalog = if (locations) |value| value.* else skill_contract.Locations{};
@@ -206,7 +206,7 @@ test "the MCP tool a call runs is its own name or the one its toolbox run carrie
 }
 
 /// The call a `toolbox {run}` of a built-in tool shows as on its rows: the
-/// call fx runs for it, of that tool with that tool's arguments under the
+/// call junket runs for it, of that tool with that tool's arguments under the
 /// toolbox call's id, so the rows read as a direct call of the tool from
 /// start to end, live and after a resume. Null for any other call, which
 /// keeps toolbox's own rows: an open or a search, a run of an MCP tool,
@@ -385,14 +385,14 @@ test "a toolbox run of a built-in tool shows as a direct call of it, and any oth
     try std.testing.expectEqualStrings("web_fetch", shown.name);
     try std.testing.expectEqualStrings("{\"url\":\"https://example.com/page\"}", shown.arguments_json);
     try std.testing.expectEqualStrings(tool_name, shown.carried_by.?);
-    // Arguments written as JSON text show as their object, as fx runs them.
+    // Arguments written as JSON text show as their object, as junket runs them.
     const text = (try shownBuiltinRun(arena, registry, .{ .id = "t", .name = tool_name, .arguments_json = "{\"run\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"notes.txt\\\"}\"}" })).?;
     try std.testing.expectEqualStrings("read_file", text.name);
     try std.testing.expectEqualStrings("{\"path\":\"notes.txt\"}", text.arguments_json);
     const kept = [_][]const u8{
         // An MCP tool's run already reads as a direct call of it.
         "{\"run\":\"mcp_fixture_echo\",\"arguments\":{}}",
-        // A name fx doesn't hold keeps toolbox's own row, which names it.
+        // A name junket doesn't hold keeps toolbox's own row, which names it.
         "{\"run\":\"no_such_tool\",\"arguments\":{}}",
         "{\"run\":\"toolbox\",\"arguments\":{\"open\":\"x\"}}",
         "{\"open\":\"read_file\"}",
@@ -421,7 +421,7 @@ pub const Entry = struct {
     name: []const u8,
     /// Free text from the entry's owner; the menu keeps its first sentence.
     description: []const u8 = "",
-    /// For an MCP server: how many tools it has, when fx knows.
+    /// For an MCP server: how many tools it has, when junket knows.
     tool_count: ?usize = null,
     /// What to open it as when `name` alone is ambiguous: the location of a
     /// skill that shares its name with another.
@@ -502,7 +502,7 @@ pub fn render(alloc: Allocator, entries: []const Entry, limits: Limits) Allocato
 }
 
 /// How to keep a large MCP result out of the conversation, for a menu that
-/// lists MCP servers. Empty where the `fx mcp call` bridge does not exist
+/// lists MCP servers. Empty where the `junket mcp call` bridge does not exist
 /// (`mcp_call_capability.supported`), so the model is never told to use it
 /// there.
 pub const mcp_call_hint = if (mcp_call_capability.supported)
@@ -916,7 +916,7 @@ fn fuzzMenu(_: void, smith: *std.testing.Smith) anyerror!void {
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, first, "<toolbox>"));
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, first, "</toolbox>"));
     // Escaping at most multiplies each input byte by six. The fixed text is
-    // the intro and, when the menu lists an MCP server, the `fx mcp call` hint.
+    // the intro and, when the menu lists an MCP server, the `junket mcp call` hint.
     try std.testing.expect(first.len <= intro.len + mcp_call_hint.len + 256 + 8 * input.len);
 }
 

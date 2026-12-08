@@ -123,7 +123,7 @@ fn reversibleAutoStage(raw_tokens: []const command_lex.ArgvToken) bool {
     return false;
 }
 
-/// `fx session current`, with `--json` and `--tail` counts from 1 to
+/// `junket session current`, with `--json` and `--tail` counts from 1 to
 /// `session_tail_max_turns` in any order: it reads the session the command
 /// runs in and changes nothing.
 fn readsCurrentSession(words: []const command_lex.ArgvToken) bool {
@@ -152,7 +152,7 @@ fn readsCurrentSession(words: []const command_lex.ArgvToken) bool {
     return true;
 }
 
-/// A turn count that `fx session --tail` takes: a whole number from 1 to
+/// A turn count that `junket session --tail` takes: a whole number from 1 to
 /// `session_tail_max_turns`.
 fn isTailCount(value: []const u8) bool {
     if (!boundedDecimal(value, builtin_commands.session_tail_max_turns)) return false;
@@ -160,7 +160,7 @@ fn isTailCount(value: []const u8) bool {
     return std.mem.trimStart(u8, value, "0").len > 0;
 }
 
-// `^` and `#` are globs in zsh with `extendedglob`, which fx replays from the
+// `^` and `#` are globs in zsh with `extendedglob`, which junket replays from the
 // user's startup files: `^x` matches every file not named `x`, and `x#`
 // matches any run of `x`, so a workspace file could supply the word. A word
 // that starts with an unquoted `#` also starts a comment in every shell.
@@ -316,7 +316,7 @@ const PrintfPolicy = struct {
 };
 
 test "an escaped blank at the end of a review-free command stays in its last word" {
-    // sh runs `which 'node '`, and fx reads the same words: a trim of the
+    // sh runs `which 'node '`, and junket reads the same words: a trim of the
     // command's ends would leave a `\` that escapes nothing.
     for ([_][]const u8{ "which node\\ ", "which node\\\t", "  which node\\  " }) |command| {
         try std.testing.expect(try knownReversibleAutoCommand(std.testing.allocator, command, false));
@@ -428,7 +428,7 @@ test "junket session current runs in auto mode without review, and no other junk
         "junket session current --tail 3",
         "junket session current --tail=3 --json",
         "junket session current --json --tail 1000",
-        // fx reads 01 as 1.
+        // junket reads 01 as 1.
         "junket session current --tail 01",
         "junket session current --tail 3 --tail 5",
         "junket session current 2>&1",
@@ -447,11 +447,11 @@ test "junket session current runs in auto mode without review, and no other junk
         "junket session current --tail x",
         "junket session current --tail=",
         "junket session current --tail 1001",
-        // fx refuses a tail of 0, so the form it would run is not this one.
+        // junket refuses a tail of 0, so the form it would run is not this one.
         "junket session current --tail 0",
         "junket session current --tail=0",
         "junket session current --tail 000 --json",
-        // fx checks every --tail it is given, so one it refuses is enough.
+        // junket checks every --tail it is given, so one it refuses is enough.
         "junket session current --tail 3 --tail 0",
         "junket session current --tail 3 --tail 1001",
         "junket session current --tail +1",
@@ -497,7 +497,7 @@ pub const ApprovalReason = enum {
     command_owned_input,
     unknown_command,
     planning_failure,
-    /// fx could not apply its git safety settings in this directory.
+    /// junket could not apply its git safety settings in this directory.
     unsafe_git,
 };
 
@@ -2175,18 +2175,18 @@ const ParityShell = struct {
     paths: []const []const u8,
     flags: []const []const u8,
     guards_special_builtins: bool,
-    /// Runs before anything else in the script. fx turns off zsh's `equals`
+    /// Runs before anything else in the script. junket turns off zsh's `equals`
     /// option before every command (`zsh_command_prelude` in
     /// `src/core/terminal/shell_resolver.zig`), so zsh here does too.
     prelude: []const u8 = "",
     /// Whether this shell stands in for options a user's startup files can
-    /// turn on. fx runs direct read-only commands without a shell, so only
+    /// turn on. junket runs direct read-only commands without a shell, so only
     /// the commands it hands to a shell are compared with this one.
     user_options: bool = false,
 };
 
 /// `/bin/sh` is dash on Debian and Ubuntu and bash in POSIX mode on macOS,
-/// so dash is listed on its own as well. fx replays a user's zsh glob
+/// so dash is listed on its own as well. junket replays a user's zsh glob
 /// options, and `extendedglob` makes `^` and `#` glob operators, so zsh also
 /// runs with it on.
 const parity_shells = [_]ParityShell{
@@ -2228,7 +2228,7 @@ const ParityExpectation = struct {
     /// Each stage's words, program first.
     stages: []const []const []const u8,
     order: ParityOrder,
-    /// Whether fx hands the command to a shell, rather than running it
+    /// Whether junket hands the command to a shell, rather than running it
     /// itself.
     runs_in_shell: bool,
 };
@@ -2244,7 +2244,7 @@ const ParityRun = struct {
 
 const ParityMode = enum { must_run_without_review, if_run_without_review };
 
-/// What fx parsed for each review-free path that accepts `command`. Empty
+/// What junket parsed for each review-free path that accepts `command`. Empty
 /// when both send it to review. Allocates from `arena`.
 fn parityExpectations(arena: std.mem.Allocator, command: []const u8) ![]const ParityExpectation {
     var expectations: std.ArrayList(ParityExpectation) = .empty;
@@ -2288,7 +2288,7 @@ fn checkShellParity(command: []const u8, mode: ParityMode) !void {
     const expectations = try parityExpectations(arena, command);
     if (expectations.len == 0) {
         if (mode == .if_run_without_review) return;
-        // The failure output names the command fx reviews.
+        // The failure output names the command junket reviews.
         std.testing.expectEqualStrings(
             try arena.print("junket runs without review: {s}", .{command}),
             try arena.print("junket reviews: {s}", .{command}),
@@ -2309,7 +2309,7 @@ fn checkShellParity(command: []const u8, mode: ParityMode) !void {
 /// the nightly Fuzz workflow install every shell and set
 /// `JUNKET_TEST_SHELL_PARITY_ALL_SHELLS`, so a missing shell there fails instead of
 /// quietly narrowing the check. Tests read the process environment from
-/// `std.testing.environ`, since fx's own environment is never set up in them.
+/// `std.testing.environ`, since junket's own environment is never set up in them.
 fn parityShellPath(shell: ParityShell) !?[]const u8 {
     for (shell.paths) |path| {
         std.Io.Dir.accessAbsolute(std.testing.io, path, .{}) catch continue;
@@ -2454,7 +2454,7 @@ fn expectParity(
     };
     if (exited_cleanly and run.created.len == 0 and sameParityRecords(expected, actual)) return;
 
-    // The failure output shows what fx parsed against what the shell ran.
+    // The failure output shows what junket parsed against what the shell ran.
     const term = switch (run.term) {
         .exited => |code| try arena.print("exited {d}", .{code}),
         else => try arena.print("{any}", .{run.term}),
@@ -2523,8 +2523,8 @@ fn sameParityRecords(expected: []const []const []const u8, actual: []const []con
     return true;
 }
 
-/// Every form of command that fx runs without review. Each must still be
-/// review-free and must run in every shell exactly as fx parsed it.
+/// Every form of command that junket runs without review. Each must still be
+/// review-free and must run in every shell exactly as junket parsed it.
 const parity_review_free_commands = [_][]const u8{
     "node -v",
     "node --version",
@@ -2598,8 +2598,8 @@ const parity_review_free_commands = [_][]const u8{
     "junket session current --tail=3 --json",
 };
 
-/// Near misses that fx may or may not run without review. When it does,
-/// they must still run as fx parsed them.
+/// Near misses that junket may or may not run without review. When it does,
+/// they must still run as junket parsed them.
 const parity_probe_commands = [_][]const u8{
     "git fetch '&&' git status",
     "git fetch \\&\\& git status --prune",
@@ -2658,7 +2658,7 @@ test "shell parity: junket runs every review-free command form as sh, dash, bash
     try std.testing.expectEqual(@as(usize, 0), failures);
 }
 
-/// Program words that start a generated stage, weighted toward commands fx
+/// Program words that start a generated stage, weighted toward commands junket
 /// runs without review.
 const parity_stage_starts = [_][]const u8{
     "node -v",  "which",   "git status",             "git remote -v", "git worktree list", "git fetch",

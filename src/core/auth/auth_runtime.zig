@@ -42,7 +42,7 @@ pub const CredentialRefreshMode = enum {
     /// it recently, as after the user signs in. Refreshes only an expired one.
     reload,
     /// Reads the stored credential as saved and never calls the issuer, as a
-    /// request that waits for a sign-in does to notice a login another fx
+    /// request that waits for a sign-in does to notice a login another junket
     /// process saved. With `rejected_token`, a stored credential that still
     /// holds that token counts as none.
     stored,
@@ -295,8 +295,8 @@ fn resetRequestPathCredentialVerification() void {
 /// Returns one complete owned credential after a provider-specific refresh.
 /// The caller owns every field and must call `Credential.deinit`.
 /// `rejected_token` is the access token the provider just answered 401 for.
-/// With `.force` the saved fx, Codex, or Grok login then rotates only while
-/// it still holds that token, so a login another fx already refreshed is used
+/// With `.force` the saved junket, Codex, or Grok login then rotates only while
+/// it still holds that token, so a login another junket already refreshed is used
 /// as it is (`oauth.rejectedLoginRotates`). With `.stored` a saved login that
 /// still holds it is returned as none.
 pub fn refreshCredentialForAccount(
@@ -357,14 +357,14 @@ pub fn refreshCredentialForAccount(
 }
 
 /// The sign-in a background request, such as a session title or the model
-/// list, sends with: a source fx can refresh, with its account and team. Every
-/// fx process shares one stored copy of it.
+/// list, sends with: a source junket can refresh, with its account and team. Every
+/// junket process shares one stored copy of it.
 pub const SharedSignIn = struct {
     source: credentials.Source,
     account_id: ?[]const u8 = null,
     team: ?[]const u8 = null,
 
-    /// The shared sign-in for `source`, or null when fx stores none for it.
+    /// The shared sign-in for `source`, or null when junket stores none for it.
     pub fn forSource(source: ?credentials.Source, account_id: ?[]const u8, team: ?[]const u8) ?SharedSignIn {
         const active = source orelse return null;
         if (!credentials.sourceRefreshable(active)) return null;
@@ -372,7 +372,7 @@ pub const SharedSignIn = struct {
     }
 
     /// Whether `stored` signs in as this sign-in: the same source, account,
-    /// and team. Another fx process can sign in to another team, and its token
+    /// and team. Another junket process can sign in to another team, and its token
     /// must not carry this request.
     fn accepts(self: SharedSignIn, stored: credentials.Credential) bool {
         return stored.source == self.source and
@@ -388,12 +388,12 @@ fn optionalBytesEqual(left: ?[]const u8, right: ?[]const u8) bool {
 }
 
 /// Reads the stored credential for a background request before it sends.
-/// Another fx process may have refreshed the shared sign-in after this one
+/// Another junket process may have refreshed the shared sign-in after this one
 /// read it, so the copy in memory can be rejected while the store already
 /// holds a newer token (tests/tla/session_title/SessionTitle.tla
 /// TitleFirstSendUsesStore). It never calls the issuer and never proves the
 /// request path's copy (`requestPathCredentialVerifiedRecently`): only the
-/// main turn refreshes the sign-in all fx processes share
+/// main turn refreshes the sign-in all junket processes share
 /// (tests/tla/session_title/SessionTitle.tla BackgroundNeverRefreshes). Null
 /// when nothing usable is stored, or when the stored sign-in belongs to
 /// another account or team, and the caller keeps the token it has. The caller
@@ -414,7 +414,7 @@ pub fn readStoredCredential(alloc: Allocator, sign_in: SharedSignIn) Allocator.E
 }
 
 /// The stored credential to send once more after the gateway rejected
-/// `rejected` with 401: only when another fx process has already replaced it
+/// `rejected` with 401: only when another junket process has already replaced it
 /// (tests/tla/session_title/SessionTitle.tla TitleGivesUpOnlyWhenUnrecoverable).
 /// Null when the store still holds `rejected`, as `readStoredCredential`
 /// returns null otherwise. The caller owns the result.
@@ -1147,7 +1147,7 @@ pub const PromptCredentialRefreshPoll = union(enum) {
 /// Refreshes the prompt's credential on its own thread. A refresh is never
 /// cut off once it starts (`oauth_transport.Request` `outlives_cancel`): an
 /// issuer that rotates the refresh token has already retired the stored one,
-/// so a dropped answer would sign out every fx process that shares the login.
+/// so a dropped answer would sign out every junket process that shares the login.
 /// A prompt that stops waiting hands the task to the runtime, which keeps it
 /// until the refresh ends and saves the new login
 /// (`Runtime.cancelPromptCredentialRefresh`).
@@ -1342,8 +1342,8 @@ pub const RemoteRevocation = union(enum) {
     }
 
     /// Frees a revocation that will not be sent, and gives back `kept`, this
-    /// fx's lease on its kept tokens, or null when they are not kept: no
-    /// request sends them now, so the next retry, in another fx too, sends
+    /// junket's lease on its kept tokens, or null when they are not kept: no
+    /// request sends them now, so the next retry, in another junket too, sends
     /// them while this one stays open.
     pub fn abandon(self: *RemoteRevocation, kept: ?pending_revocation.Lease) void {
         if (kept) |lease| pending_revocation.release(std.heap.c_allocator, self.keptSource(), self.refreshToken(), lease);
@@ -1354,10 +1354,10 @@ pub const RemoteRevocation = union(enum) {
 pub const RemoteRevocationOutcome = struct {
     source: credentials.Source,
     failed: bool,
-    /// The failed revocation's tokens are kept, and fx revokes them later.
+    /// The failed revocation's tokens are kept, and junket revokes them later.
     retry_kept: bool,
     /// A cancelled sign-in's revocation, which the person did not ask for,
-    /// so fx says nothing about it.
+    /// so junket says nothing about it.
     quiet: bool = false,
 };
 
@@ -1373,7 +1373,7 @@ const RemoteRevocationTask = struct {
     cancel: std.atomic.Value(bool) = .init(false),
     /// Written only by the worker; read only after `future.await`.
     failed: bool = false,
-    /// This fx's lease on `target`'s tokens, kept to revoke later
+    /// This junket's lease on `target`'s tokens, kept to revoke later
     /// (`pending_revocation`), or null when they are not kept: a confirmed
     /// revocation forgets them, and any other end leaves them for a later
     /// retry. Set before the worker starts and never changed, so shutdown
@@ -1414,8 +1414,8 @@ const RemoteRevocationTask = struct {
 
     /// The revocation failed with `err`. One that a retry could never send is
     /// forgotten. Any other stays kept, and its lease goes back, since no
-    /// request sends it now: the next retry, in another fx too, sends it while
-    /// this one stays open. On shutdown's cancel, the lease ends with this fx.
+    /// request sends it now: the next retry, in another junket too, sends it while
+    /// this one stays open. On shutdown's cancel, the lease ends with this junket.
     fn keepFailed(self: *RemoteRevocationTask, alloc: Allocator, err: anyerror, lease: pending_revocation.Lease) void {
         if (!pending_revocation.retryable(err)) {
             pending_revocation.forget(alloc, self.target.keptSource(), self.target.refreshToken());
@@ -1449,7 +1449,7 @@ const KeptSignOutRetryTask = struct {
     transport: oauth_transport.Provider,
     future: std.Io.Future(void) = undefined,
     cancel: std.atomic.Value(bool) = .init(false),
-    /// Sign-outs of every source that were dropped before fx could revoke
+    /// Sign-outs of every source that were dropped before junket could revoke
     /// them, set by the worker when it ends and taken once by the main
     /// thread (`takeDropped`).
     dropped: std.atomic.Value(u32) = .init(0),
@@ -2043,7 +2043,7 @@ const InventoryRefreshTask = struct {
 /// asked for it.
 const TeamListPurpose = enum { change_team, provider_picker };
 
-/// Asks AI Gateway for one team's model list, the request that tells fx
+/// Asks AI Gateway for one team's model list, the request that tells junket
 /// whether it can use the team (`login_flow.checkTeams`).
 pub const GatewayTeamCheck = struct {
     catalog_provider: model_catalog.Provider,
@@ -2079,7 +2079,7 @@ pub const GatewayTeamCheck = struct {
 };
 
 /// A team sign-in in progress: the team it is for, and the old login's
-/// teams with what fx knew about them, so fx can name the teams the new
+/// teams with what junket knew about them, so junket can name the teams the new
 /// login loses (`team_readiness.lostWithNewLogin`).
 pub const TeamSignInRequest = struct {
     target: login_flow.Team,
@@ -2165,7 +2165,7 @@ test "only a status AI Gateway answered with refuses a team; a reply junket coul
     }
 }
 
-/// Lists the fx login's Vercel teams off the input loop, then checks each
+/// Lists the junket login's Vercel teams off the input loop, then checks each
 /// team with AI Gateway. Listing can renew the session first, and every
 /// step talks to the network.
 const TeamListTask = struct {
@@ -2441,7 +2441,7 @@ pub const PickerView = struct {
                     "sign in first",
             },
             .team => |index| teamDetail: {
-                // Why fx cannot use a team says more than "current".
+                // Why junket cannot use a team says more than "current".
                 if (index < self.teams.len) {
                     const mark = team_readiness.rowMark(self.teams[index].state);
                     if (mark.len > 0) break :teamDetail mark;
@@ -2512,7 +2512,7 @@ fn connectionChoiceAt(index: usize) ?Choice {
     return if (index < actions.len) .{ .action = actions[index] } else null;
 }
 
-/// Teams match by name or slug, and keep their order, as every fx menu
+/// Teams match by name or slug, and keep their order, as every junket menu
 /// filters (`fuzzy_match.Filter`).
 const TeamMatches = struct {
     teams: []const login_flow.Team,
@@ -2794,9 +2794,9 @@ pub const GatewayCredential = struct {
     api_key: ?[]const u8,
     gateway_team: ?[]const u8,
     source: credentials.Source,
-    /// The fx login account, when the credential carries one.
+    /// The junket login account, when the credential carries one.
     account: ?[]const u8 = null,
-    /// The fx login team's slug, for display.
+    /// The junket login team's slug, for display.
     team_slug: ?[]const u8 = null,
 };
 
@@ -3096,7 +3096,7 @@ pub const Runtime = struct {
     }
 
     /// The selected sign-in as a background request sends with it, or null
-    /// when fx stores none for it.
+    /// when junket stores none for it.
     pub fn backgroundSignIn(self: *const Self) ?SharedSignIn {
         return SharedSignIn.forSource(self.credentialSource(), self.accountId(), self.gatewayTeam());
     }
@@ -3401,7 +3401,7 @@ pub const Runtime = struct {
         return .{ .ready = task.action };
     }
 
-    /// Starts listing the fx login's teams in a `std.Io` task, unless one is
+    /// Starts listing the junket login's teams in a `std.Io` task, unless one is
     /// loading; `takeTeamList` returns the result once to the screen that
     /// asked for it.
     pub fn beginTeamList(self: *Self, alloc: Allocator, purpose: TeamListPurpose, check: ?GatewayTeamCheck) !void {
@@ -3808,7 +3808,7 @@ pub const Runtime = struct {
         return true;
     }
 
-    /// Starts Vercel's sign-in for one team of the fx login, such as a team
+    /// Starts Vercel's sign-in for one team of the junket login, such as a team
     /// with SAML single sign-on, on the sign-in screen
     /// (`login_flow.SignInRuntime.startTeamSignIn`). Takes `request`, also
     /// when the sign-in does not start. `check` checks the teams with the
@@ -4440,7 +4440,7 @@ pub const Runtime = struct {
     /// Revokes a signed-out session's tokens on a worker and takes ownership
     /// of `target`. Returns false, after abandoning `target`, when the worker
     /// cannot start; the revocation then did not happen, and the tokens stay
-    /// kept for a retry. `kept` is this fx's lease on `target`'s tokens, kept
+    /// kept for a retry. `kept` is this junket's lease on `target`'s tokens, kept
     /// to revoke later (`pending_revocation`), or null when they are not kept.
     pub fn beginRemoteRevocation(self: *Self, target: RemoteRevocation, kept: ?pending_revocation.Lease) bool {
         return self.startRemoteRevocation(target, kept, false);
@@ -4477,7 +4477,7 @@ pub const Runtime = struct {
         };
     }
 
-    /// How many kept sign-outs the start retry found dropped before fx could
+    /// How many kept sign-outs the start retry found dropped before junket could
     /// revoke them, once; 0 until that retry ends.
     pub fn takeKeptSignOutsDropped(self: *Self) u32 {
         const task = self.kept_sign_out_retry_task orelse return 0;
@@ -4663,7 +4663,7 @@ pub const Runtime = struct {
         return null;
     }
 
-    /// The row the team list offers first: the saved team when fx can use
+    /// The row the team list offers first: the saved team when junket can use
     /// it, else the first team it can use (`team_readiness.defaultIndex`).
     fn defaultTeamChoice(self: *const Self) ?Choice {
         const teams = self.pickerView().teams;
@@ -5063,7 +5063,7 @@ test "a background request reads the stored sign-in without a refresh or a reque
     var home: stored_login_testing.StoredLoginHome = undefined;
     try home.install(alloc);
     defer home.deinit();
-    // Expired long ago, as a login no fx process has refreshed.
+    // Expired long ago, as a login no junket process has refreshed.
     try home.store("stored-token", "team-id", 1);
     resetRequestPathCredentialVerification();
     defer resetRequestPathCredentialVerification();
@@ -5098,12 +5098,12 @@ test "a stored read for a request waiting for a sign-in finds only a login other
     // No transport exists here, so a refresh would fail.
     const transport = oauth_transport.unavailable_provider;
 
-    // Nothing stored, as after another fx process removed the login.
+    // Nothing stored, as after another junket process removed the login.
     try std.testing.expect((try refreshCredentialForAccount(transport, alloc, .fx_login, .stored, null, "refused-token")) == null);
     // The store still holds the refused token.
     try home.store("refused-token", "team-id", stored_login_testing.far_future_ms);
     try std.testing.expect((try refreshCredentialForAccount(transport, alloc, .fx_login, .stored, null, "refused-token")) == null);
-    // Another fx process signed in, and its login is read as saved, even
+    // Another junket process signed in, and its login is read as saved, even
     // expired, without a refresh or a request-path proof.
     try home.store("another-fx-token", "team-id", 1);
     var found = (try refreshCredentialForAccount(transport, alloc, .fx_login, .stored, null, "refused-token")).?;
@@ -5461,7 +5461,7 @@ test "auth runtime never admits a teamless junket login credential" {
     try std.testing.expect(runtime.gatewayCredential() == null);
 }
 
-test "auth runtime withholds an junket credential across its expiry boundary" {
+test "auth runtime withholds a junket credential across its expiry boundary" {
     const alloc = std.testing.allocator;
     var runtime: Runtime = .{};
     defer runtime.deinit(alloc);
@@ -7131,7 +7131,7 @@ test "a dropped sign-in becomes the revocation its sign-in source needs" {
     try std.testing.expectEqualStrings("access", kept.access_token);
     try std.testing.expectEqualStrings("https://vercel.test", kept.issuer);
     try std.testing.expectEqualStrings("client", kept.client_id);
-    // A source fx cannot revoke, and tokens without a refresh token, give none.
+    // A source junket cannot revoke, and tokens without a refresh token, give none.
     try std.testing.expect((try RemoteRevocation.ofDiscardedSignIn(.ai_gateway_api_key, discarded)) == null);
     var without_refresh = try login_flow.DiscardedSignIn.copy(alloc, "access", null, "https://vercel.test", "client");
     defer without_refresh.deinit(alloc);
@@ -7152,7 +7152,7 @@ test "junket exit during a sign-in keeps its granted tokens, and the next start 
     defer io_mod.resetEnvironForTest();
 
     // A sign-in that a cancel dropped after Vercel granted its tokens, when
-    // fx exits: deinit keeps them instead of starting a revocation.
+    // junket exits: deinit keeps them instead of starting a revocation.
     {
         var runtime: Runtime = .{};
         defer runtime.deinit(alloc);
@@ -7281,7 +7281,7 @@ test "a refused revocation on a worker gives its lease back, so a retry while th
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
-    // As `/logout` keeps the Grok token, leased to this fx, then revokes it
+    // As `/logout` keeps the Grok token, leased to this junket, then revokes it
     // on a worker, which the issuer refuses for now.
     const kept = pending_revocation.keep(alloc, .grok, .{ .refresh_token = "grok-refused" }).?;
     var refusing: RevocationTestTransport = .{ .accept = false };
@@ -7298,7 +7298,7 @@ test "a refused revocation on a worker gives its lease back, so a retry while th
     try std.testing.expect(outcome.retry_kept);
     try pending_revocation.expectKept(pending_revocation.Place.of(.grok), &.{"grok-refused"});
 
-    // The runtime stays open. A retry, as another fx's `fx login grok` runs,
+    // The runtime stays open. A retry, as another junket's `junket login grok` runs,
     // finds no live lease on it and sends it.
     var accepting: RevocationTestTransport = .{ .accept = true };
     const retried = grok_oauth.retryKeptSignOuts(alloc, accepting.provider(), null);
@@ -7321,7 +7321,7 @@ test "a revocation whose worker cannot start gives its lease back, so a retry wh
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
 
-    // As `/logout` keeps the Grok token, leased to this fx, then finds no
+    // As `/logout` keeps the Grok token, leased to this junket, then finds no
     // worker to revoke it on, as in a single-threaded build.
     const kept = pending_revocation.keep(alloc, .grok, .{ .refresh_token = "grok-unstarted" }).?;
     var unused: RevocationTestTransport = .{ .accept = true };
@@ -7337,7 +7337,7 @@ test "a revocation whose worker cannot start gives its lease back, so a retry wh
     try std.testing.expectEqual(@as(usize, 0), unused.calls.load(.seq_cst));
     try pending_revocation.expectKept(pending_revocation.Place.of(.grok), &.{"grok-unstarted"});
 
-    // The runtime stays open. A retry, as another fx's `fx login grok` runs,
+    // The runtime stays open. A retry, as another junket's `junket login grok` runs,
     // finds no live lease on it and sends it.
     var accepting: RevocationTestTransport = .{ .accept = true };
     const retried = grok_oauth.retryKeptSignOuts(alloc, accepting.provider(), null);
@@ -7387,13 +7387,13 @@ test "shutdown that gives up on a revocation the issuer then refuses for good re
     try env.put("JUNKET_DISABLE_KEYCHAIN", "1");
     io_mod.setEnvironMap(&env);
     defer io_mod.resetEnvironForTest();
-    // In fx, tracing can be turned on, so shutdown's trace line reads the
+    // In junket, tracing can be turned on, so shutdown's trace line reads the
     // task. A filtered test build that never turns it on would drop that line
     // and its read. Turning it on would order the threads through the trace
     // lock, which hides the race, so this only keeps it possible.
     std.mem.doNotOptimizeAway(&debug_trace.configure);
 
-    // As TUI `/logout` keeps the fx login, leased to this fx, then revokes it
+    // As TUI `/logout` keeps the junket login, leased to this junket, then revokes it
     // on a worker, whose issuer answers only after shutdown's grace, and
     // without a revocation endpoint.
     var discarded = try login_flow.DiscardedSignIn.copy(alloc, "late-access", "late-refresh", "https://vercel.test", "client");

@@ -139,7 +139,7 @@ pub const SessionSink = union(enum) {
     }
 
     /// The person cancelled the open turn: the store marks it cancelling
-    /// before fx says it is cancelled (D108). The host set the flag that
+    /// before junket says it is cancelled (D108). The host set the flag that
     /// `watchCancel` gave the store; this wakes the cancel marker, which
     /// marks every watched session whose flag is set.
     pub fn turnCancelling(self: SessionSink) void {
@@ -245,7 +245,7 @@ pub const SessionSink = union(enum) {
         }
     }
 
-    /// The title fx generated for the session, for `history`. Whether the
+    /// The title junket generated for the session, for `history`. Whether the
     /// store took it, which it does only while no title is set.
     pub fn generatedTitle(self: SessionSink, history: []const types.HistoryTurn, title: []const u8) !bool {
         return switch (self) {

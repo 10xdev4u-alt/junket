@@ -158,7 +158,7 @@ pub fn parse_saved(value: std.json.Value) error{InvalidProviderBinding}!Provider
     return provider;
 }
 
-/// True when requests on `provider`'s route carry no credential of fx's
+/// True when requests on `provider`'s route carry no credential of junket's
 /// because the host adds one at its fetch edge: every route but Gateway, in a
 /// host that manages provider routes. ACP's agent and its subagents read it.
 pub fn hostManagesRoute(provider: ProviderId, host_manages_provider_routes: bool) bool {

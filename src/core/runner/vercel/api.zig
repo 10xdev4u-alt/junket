@@ -149,7 +149,7 @@ pub fn getTeam(arena: Allocator, link: Link, slug_or_id: []const u8) Allocator.E
     return getTeamBySlug(arena, link, slug_or_id);
 }
 
-/// The one rule for text that fx puts in a URL path as one segment. Escaping keeps a `/` from
+/// The one rule for text that junket puts in a URL path as one segment. Escaping keeps a `/` from
 /// adding a segment, but an empty, `.` or `..` segment still changes the path: the server or a
 /// proxy drops it or goes up one level, so the request reaches another resource.
 fn isSafePathSegment(segment: []const u8) bool {
@@ -177,7 +177,7 @@ pub fn pathSegment(arena: Allocator, text: []const u8) PathError![]u8 {
     return escapeComponent(arena, text);
 }
 
-/// A required id field of a reply that fx later puts in a path: `reply.textField`, and then
+/// A required id field of a reply that junket later puts in a path: `reply.textField`, and then
 /// `isSafePathSegment`, so the reply is refused by the field's name before the id is used.
 pub fn idField(arena: Allocator, value: ?std.json.Value, field: []const u8, max: usize, problem: *reply.Problem) reply.ParseError![]const u8 {
     const text = try reply.textField(arena, value, field, max, problem);
@@ -337,7 +337,7 @@ fn traceSendAgain(trace: credentials.Trace, step: []const u8, send_number: u8) v
     trace.write(text);
 }
 
-/// The outcome of a send fx keeps. The arena owns the reply body.
+/// The outcome of a send junket keeps. The arena owns the reply body.
 fn fetchedOf(step: []const u8, sent: transport.RequestError!transport.Response) Allocator.Error!Fetched {
     const response = sent catch |err| return requestFailure(step, err);
     if (response.status >= 200 and response.status <= 299) return .{ .body = response.body };
@@ -403,8 +403,8 @@ const TeamsPage = struct {
     next: ?[]const u8,
 };
 
-// The fields fx reads from a setup reply. A field is an optional JSON value so `requiredText`
-// checks its type and length; a field fx does not read is not in these structs, so it is
+// The fields junket reads from a setup reply. A field is an optional JSON value so `requiredText`
+// checks its type and length; a field junket does not read is not in these structs, so it is
 // skipped while parsing, never kept (U5).
 const UserEntry = struct {
     id: ?std.json.Value = null,

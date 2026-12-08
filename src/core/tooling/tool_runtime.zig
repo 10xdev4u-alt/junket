@@ -123,7 +123,7 @@ test {
 }
 
 /// Shows tool rows: a host's push of tool lifecycle events, and where it
-/// keeps the row of a call made through `fx mcp call`, so a resume shows it
+/// keeps the row of a call made through `junket mcp call`, so a resume shows it
 /// again. Null keeps none.
 pub const ToolLifecyclePublisher = struct {
     context: *anyopaque,
@@ -244,7 +244,7 @@ pub const Context = struct {
     mcp_review_schema_json: ?[]const u8 = null,
     mcp_access: tool_mcp_runtime.Access = .unrestricted,
     mcp_input_responder: ?tool_mcp_runtime.InputResponder = null,
-    /// What this agent lends a command's `fx mcp call` for the command's
+    /// What this agent lends a command's `junket mcp call` for the command's
     /// life, or null where commands get no bridge (`AgentBridge`).
     mcp_call_agent: ?mcp_call_capability.AgentCapability = null,
     mcp_progress_ctx: ?*anyopaque = null,
@@ -252,7 +252,7 @@ pub const Context = struct {
     tool_progress_ctx: ?*anyopaque = null,
     on_tool_progress: ?*const fn (*anyopaque, types.ToolLifecycleId, []const u8) void = null,
     /// Where a tool call shows rows for tool calls it makes itself: the MCP
-    /// calls of an `fx mcp call` its command runs. Null shows none.
+    /// calls of an `junket mcp call` its command runs. Null shows none.
     nested_tool_lifecycle: ?ToolLifecyclePublisher = null,
     subagent_status_renderer: ?types.SubagentStatusRenderer = null,
     advertised_dynamic_tool_names: []const []const u8 = &.{},
@@ -304,8 +304,8 @@ pub const Context = struct {
 
     /// The identity of the programs the tools start: `program_identity`, or
     /// else the agent's own session, which is then the chat. Every agent's
-    /// programs also get the outer fx's chat (`session_layout.outerChat`)
-    /// and this fx's own path (`self_exe.programPath`).
+    /// programs also get the outer junket's chat (`session_layout.outerChat`)
+    /// and this junket's own path (`self_exe.programPath`).
     pub fn programIdentity(self: Context) child_env.Identity {
         var identity = self.program_identity orelse child_env.Identity{ .session_id = self.lifecycle_scope.session_id };
         identity.parent_session_id = session_layout.outerChat(null);
@@ -1077,7 +1077,7 @@ fn executeRegisteredTool(
 }
 
 /// A permission check and MCP call over one context: this tool call's own,
-/// for `toolbox {run}`, or one an agent built for one `fx mcp call` request
+/// for `toolbox {run}`, or one an agent built for one `junket mcp call` request
 /// (`AgentBridge`) (`mcp_call_capability.zig`).
 const McpCallBridgeState = struct {
     runtime: Context,
@@ -1095,7 +1095,7 @@ const McpCallBridgeState = struct {
     }
 };
 
-/// The tool context one `fx mcp call` request of an agent runs in, which the
+/// The tool context one `junket mcp call` request of an agent runs in, which the
 /// surface that owns the agent built for it from the agent's state at that
 /// moment, with its own copy of every value the owner can change or free.
 pub const BridgeContext = struct {
@@ -1147,7 +1147,7 @@ fn authorizeBridgeCall(
     };
 }
 
-/// What `fx mcp call` and `fx mcp call help` hear for an MCP tool: the tool, or why the agent may not use it.
+/// What `junket mcp call` and `junket mcp call help` hear for an MCP tool: the tool, or why the agent may not use it.
 const BridgeTool = union(enum) {
     found: tool_mcp_runtime.SelectedTool,
     /// Terminal-safe words for the command's output.
@@ -1155,7 +1155,7 @@ const BridgeTool = union(enum) {
 };
 
 /// Resolves the tool a command names, as `toolbox {open}` does, so the reason a tool that exists can't be used
-/// now, such as its server needing a login or being down, reaches the command in the same words. A tool fx has
+/// now, such as its server needing a login or being down, reaches the command in the same words. A tool junket has
 /// none of for this agent, one outside its view or denied in its mode included, is the same answer on every path.
 fn resolveBridgeTool(ctx: Context, arena: Allocator, tool: []const u8) !BridgeTool {
     return switch (try lookupToolboxMcpTool(ctx, arena, tool)) {
@@ -1169,7 +1169,7 @@ fn resolveBridgeTool(ctx: Context, arena: Allocator, tool: []const u8) !BridgeTo
     };
 }
 
-/// What a command hears when fx has no MCP tool by that name for this agent; `fx mcp call` and `fx mcp call
+/// What a command hears when junket has no MCP tool by that name for this agent; `junket mcp call` and `junket mcp call
 /// help` both say it, and the way on is the command's own search, which a command can run.
 fn noMcpToolText(arena: Allocator, tool: []const u8) Allocator.Error![]const u8 {
     return arena.print("No MCP tool named {f} is available to this agent. Find tool names with junket mcp call search.", .{text_utils.terminalSafe(tool)});
@@ -1186,7 +1186,7 @@ const NestedCheck = union(enum) {
 };
 
 /// The permission check of a call the agent makes through another tool, a
-/// shell command's `fx mcp call` or `toolbox {run}`: it is checked as the
+/// shell command's `junket mcp call` or `toolbox {run}`: it is checked as the
 /// agent's own direct call of `call.name`, and the configured and saved
 /// rules, the prompt, and automatic review see exactly this call. An MCP
 /// tool the agent never selected, `mcp`, joins the names the check knows,
@@ -1354,7 +1354,7 @@ fn searchToolboxBuiltins(raw: *anyopaque, arena: Allocator, query: *const lexica
 
 /// Why `toolbox {run}` didn't run `tool`. The agent loop runs every tool a
 /// run can carry as its own direct call of it, so what reaches here is
-/// toolbox itself, a host's own tool, or one fx can't find or can't use now.
+/// toolbox itself, a host's own tool, or one junket can't find or can't use now.
 fn explainToolboxRunTexts(raw: *anyopaque, arena: Allocator, tool: []const u8) anyerror!model_context_encoding.ModelAndDisplay {
     const state: *ToolboxRunState = @ptrCast(@alignCast(raw));
     const ctx = state.runtime;
@@ -1592,7 +1592,7 @@ const max_bridge_list_pages = 100;
 /// may hold a whole page of tools.
 const bridge_search_page_bytes = 256 * 1024;
 
-/// Answers `fx mcp call list`, `search`, and `help` with the tools this agent
+/// Answers `junket mcp call list`, `search`, and `help` with the tools this agent
 /// may use: the same search and schemas as its own `toolbox` search, with
 /// the same access and permission rules.
 fn lookupBridge(
@@ -1979,7 +1979,7 @@ fn toolExecutionResultFromDispatch(
 
 /// The permission rules an MCP path uses in this context: none in full access
 /// (`permissions.mcpRules`), so one function decides it for search, open, run,
-/// `fx mcp call`, the per-step refresh, and the dispatch context's field.
+/// `junket mcp call`, the per-step refresh, and the dispatch context's field.
 fn mcpRulesOf(ctx: Context) types.PermissionRuleSet {
     return permissions.mcpRules(ctx.permission_mode, ctx.permission_rules);
 }
@@ -2188,7 +2188,7 @@ test "a command's junket mcp call and help hear why a tool can't be used, as too
     const escaped = try authorizeBridgeCall(&state, arena, "3", "mcp_fixture_echo", "{}");
     try std.testing.expectEqualStrings("MCP server 'fixture' is unavailable: it said \\x1b[31mno", escaped.deny);
 
-    // A tool fx has none of says one sentence from both, and the command can run the search it names.
+    // A tool junket has none of says one sentence from both, and the command can run the search it names.
     rt.mcp_tool_schema = goneMcpSchema;
     state.runtime = rt.context();
     const none = "No MCP tool named mcp_fixture_echo is available to this agent. Find tool names with junket mcp call search.";
@@ -2284,7 +2284,7 @@ fn recordContextNoticeForDispatch(raw_ctx: ?*anyopaque, notice: []const u8) erro
     try state.notices.append(state.allocator, duplicate);
 }
 
-/// The decline key of a main call with no saved session, such as `fx ask
+/// The decline key of a main call with no saved session, such as `junket ask
 /// --no-save`: one key for the process, so a decline holds for its turn (U4).
 const process_setup_key = "fx-process-setup";
 
@@ -9887,7 +9887,7 @@ const bridge_test_registry = tool_dispatch.Registry{ .tools = &.{test_builtin_to
 
 /// A shell call run through `executeToolCallAuthorized` on its own thread. Its
 /// command publishes the bridge's socket and token and holds until the test
-/// is done, so the test can make the command's `fx mcp call` itself.
+/// is done, so the test can make the command's `junket mcp call` itself.
 const HeldShellCall = struct {
     ctx: Context,
     request: tool_contracts.ToolExecutionRequest,
@@ -9898,7 +9898,7 @@ const HeldShellCall = struct {
     }
 };
 
-/// The agent a test's shell call runs as: each `fx mcp call` request is checked
+/// The agent a test's shell call runs as: each `junket mcp call` request is checked
 /// over `rt` with the approvals the agent has when the request comes.
 const TestBridgeAgent = struct {
     rt: *TestRuntime,
@@ -9917,7 +9917,7 @@ const TestBridgeAgent = struct {
     }
 };
 
-/// What the bridge answers `tool`, called as a shell command's `fx mcp call` is,
+/// What the bridge answers `tool`, called as a shell command's `junket mcp call` is,
 /// while a shell call runs under `rt` with `start_grants` in its request, and
 /// its agent has `call_grants` when the call comes: the answer of a check over
 /// the agent's state then, not the shell call's.

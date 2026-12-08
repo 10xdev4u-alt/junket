@@ -62,7 +62,7 @@ pub fn holdDueRecords(count: usize) void {
 
 /// Called by the cancel marker after a turn's cancel mark is synced (D108).
 /// With `JUNKET_TEST_CANCEL_MARK_SYNCED` set, writes that file, so a test can
-/// end fx in the moment after the sync and before the turn's own end.
+/// end junket in the moment after the sync and before the turn's own end.
 pub fn noteCancelMarkSynced() void {
     if (comptime build_options.libfx or builtin.is_test) return;
     const path = io_mod.getenvAbsolutePath("JUNKET_TEST_CANCEL_MARK_SYNCED") orelse return;
@@ -71,7 +71,7 @@ pub fn noteCancelMarkSynced() void {
 }
 
 /// With `JUNKET_TEST_CANCEL_MARK_DEFERRED=1`, the cancel marker leaves every mark
-/// to the close, so a test can close fx between the cancel and its mark.
+/// to the close, so a test can close junket between the cancel and its mark.
 pub fn cancelMarkDeferred() bool {
     if (comptime build_options.libfx or builtin.is_test) return false;
     const value = io_mod.getenv("JUNKET_TEST_CANCEL_MARK_DEFERRED") orelse return false;

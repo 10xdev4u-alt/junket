@@ -53,10 +53,10 @@ pub const SemanticNotice = struct {
     detail_visibility: NoticeVisibility = .compact_and_full,
     /// When what the notice reports happened, in Unix milliseconds, for a
     /// notice that shows after it, such as a model call's line, which waits
-    /// until fx knows what came of the call. Null for now.
+    /// until junket knows what came of the call. Null for now.
     at_ms: ?i64 = null,
     /// Whether the notice tells of the turn the person stopped with Esc,
-    /// after fx wrote that turn's `Cancelled` line, as the line of a call
+    /// after junket wrote that turn's `Cancelled` line, as the line of a call
     /// that settled as the turn stopped does. A notice that shows only in
     /// the full transcript goes just above that line, where a resume shows
     /// it; any other one, such as a later command's, goes after it.
@@ -287,7 +287,7 @@ pub const ToolOutcome = struct {
 };
 
 /// The MCP server a call's tool is on, by its configured name, and the tool's
-/// own name on it, before fx gives it an alias such as `mcp_slack_read`.
+/// own name on it, before junket gives it an alias such as `mcp_slack_read`.
 pub const McpToolName = struct {
     server: []const u8,
     tool: []const u8,
@@ -343,7 +343,7 @@ pub const ToolLifecycleEvent = union(enum) {
         /// else null. Only the terminal's transcript reads it, and keeps it
         /// as the call's arguments, as its provisional row and a resumed
         /// session do, so its rows name the command core's status line
-        /// names. Hosts never send it out of fx.
+        /// names. Hosts never send it out of junket.
         own_arguments_json: ?[]const u8 = null,
         place_after_current_transcript: bool = false,
         /// The call's `ToolCall.resolved_display_target`, for hosts that
@@ -464,7 +464,7 @@ pub const ModelRecoveryAction = enum {
     regenerating_tool,
     continuing_after_tool,
     reconciling_tool,
-    // Checkpoints saved by older versions may name the next three; fx no
+    // Checkpoints saved by older versions may name the next three; junket no
     // longer writes them, but they still parse.
     waiting_for_connectivity,
     checking_liveness,
@@ -521,14 +521,14 @@ pub const ModelFailureDiagnostic = struct {
     }
 };
 
-/// What each `FX_*` setting override accepts, which startup refuses when its
-/// value is not one of them (`config_runtime.applyEnvSettingOverrides`). fx
+/// What each `JUNKET_*` setting override accepts, which startup refuses when its
+/// value is not one of them (`config_runtime.applyEnvSettingOverrides`). junket
 /// shows it for the startup error and in the configuration diagnostic.
 pub const provider_order_override_rule = "JUNKET_PROVIDER_ORDER accepts comma-separated provider slugs (letters, digits, '-')";
 pub const provider_strict_override_rule = "JUNKET_PROVIDER_STRICT accepts 1, true, on, yes, 0, false, off, or no";
 pub const review_model_override_rule = std.fmt.comptimePrint("JUNKET_REVIEW_MODEL accepts a model id: UTF-8 text of at most {d} bytes with no control characters", .{durable_model.max_bytes});
 
-/// Plain words for an error name fx shows people: the phrase for a name it
+/// Plain words for an error name junket shows people: the phrase for a name it
 /// knows, else the name split into lowercase words, so `InvalidModelReply`
 /// reads "invalid model reply". Text that is not an error name, such as a
 /// provider's own message, passes through unchanged. Raw names stay in trace
@@ -572,7 +572,7 @@ pub fn plainErrorText(raw: []const u8, buf: []u8) []const u8 {
         .{ "GatewaySseEventTooLarge", "reply too large to read" },
         .{ "OpenAICodexSseEventTooLarge", "reply too large to read" },
         .{ "XaiGrokSseEventTooLarge", "reply too large to read" },
-        // Storage faults read as fx says them on startup and in ACP.
+        // Storage faults read as junket says them on startup and in ACP.
         .{ "AccessDenied", "permission denied" },
         .{ "ReadOnlyFileSystem", "the disk is read-only" },
         .{ "NoSpaceLeft", "the disk is full" },
@@ -581,12 +581,12 @@ pub fn plainErrorText(raw: []const u8, buf: []u8) []const u8 {
         // A compaction's save that may have reached the log
         // (`session_adapter.Session.commitCompaction`), as `/compact` says it.
         .{ "SessionPersistenceUncertain", "compaction could not confirm saved context; reopen the session before retrying" },
-        // A write to fx's own stdout or stderr, which a command reports in
+        // A write to junket's own stdout or stderr, which a command reports in
         // place of `WriteFailed` (`cli_surface.runIfRequested`).
         .{ "OutputWriteFailed", "couldn't write the output" },
         // A turn that needed a new summary a PreCompact hook stopped, whether it denied or had changed since trust.
         .{ "CompactionBlockedByHook", "a PreCompact hook stopped the summary this session needs" },
-        // Startup refuses a setting override fx cannot use.
+        // Startup refuses a setting override junket cannot use.
         .{ "InvalidProviderOrderOverride", provider_order_override_rule },
         .{ "InvalidProviderStrictOverride", provider_strict_override_rule },
         .{ "InvalidReviewModelOverride", review_model_override_rule },
@@ -634,17 +634,17 @@ pub const RouteRecoveryStatus = struct {
         retrying,
         need_user,
         /// The request succeeded after the module showed a status. It
-        /// carries the attempt that succeeded and the last failure fx
+        /// carries the attempt that succeeded and the last failure junket
         /// retried. Hosts that report a result show it; the TUI clears its
         /// status line.
         recovered,
         /// The request ended on an error after the module showed a status,
-        /// with no terminal status of fx's own. It carries the last attempt
-        /// and the last failure fx retried; the error reaches the host its
+        /// with no terminal status of junket's own. It carries the last attempt
+        /// and the last failure junket retried; the error reaches the host its
         /// usual way. Hosts that report a result show it; the TUI clears its
         /// status line.
         failed,
-        // Terminal outcomes fx reports itself.
+        // Terminal outcomes junket reports itself.
         terminal_provider_error,
         unsafe_assistant_output,
         unsafe_tool_start,
@@ -652,7 +652,7 @@ pub const RouteRecoveryStatus = struct {
     };
 
     kind: Kind,
-    /// Set with `need_user`: the prompt the module asks fx to show.
+    /// Set with `need_user`: the prompt the module asks junket to show.
     need: ?recovery.Status.Need = null,
     /// The module's wording, shared by every host. Empty for `recovered` and
     /// for terminal outcomes.
@@ -687,7 +687,7 @@ pub const RouteRecoveryStatus = struct {
         };
     }
 
-    /// A status the recovery module produced, as opposed to one fx composed.
+    /// A status the recovery module produced, as opposed to one junket composed.
     pub fn fromModule(self: RouteRecoveryStatus) bool {
         return switch (self.kind) {
             .waiting, .retrying, .need_user => true,
@@ -701,7 +701,7 @@ pub const RouteRecoveryStatus = struct {
         };
     }
 
-    /// What `fx ask --json` reports as `recovery` and ACP as
+    /// What `junket ask --json` reports as `recovery` and ACP as
     /// `_meta.fx.modelResponseRecovery`. Every key is one word, so both
     /// spell them the same way, and `need` keeps the module's snake_case
     /// tags.
@@ -747,15 +747,15 @@ pub const RouteRecoveryStatus = struct {
         };
     }
 
-    /// The `state` that `fx ask --json` and ACP report, written as its tag.
+    /// The `state` that `junket ask --json` and ACP report, written as its tag.
     pub const ReportedState = enum {
         waiting,
         retrying,
         need_user,
         recovered,
-        /// fx's terminal outcomes.
+        /// junket's terminal outcomes.
         failed,
-        /// A request an earlier fx process was running when it stopped, as
+        /// A request an earlier junket process was running when it stopped, as
         /// its saved recovery checkpoint reports it. No live status maps
         /// here: ACP reports it on session load.
         interrupted,
@@ -792,7 +792,7 @@ pub const RouteRecoveryStatus = struct {
         };
     }
 
-    /// The module's `text` when set; otherwise fx's own wording for a
+    /// The module's `text` when set; otherwise junket's own wording for a
     /// terminal outcome. The result lives in `buf`.
     pub fn label(self: RouteRecoveryStatus, buf: []u8) []const u8 {
         if (self.text.len > 0) {
@@ -970,12 +970,12 @@ test "recovery reports write the shape junket ask and ACP share" {
 test "model failure diagnostics read as plain words" {
     var buf: [ModelFailureDiagnostic.max_bytes]u8 = undefined;
     const cases = [_]struct { raw: []const u8, plain: []const u8 }{
-        // A name fx knows has its own phrase.
+        // A name junket knows has its own phrase.
         .{ .raw = "ReadFailed", .plain = "connection dropped" },
         .{ .raw = "TlsInitializationFailed", .plain = "couldn't make a secure connection" },
         .{ .raw = "NoSpaceLeft", .plain = "the disk is full" },
         .{ .raw = "SessionPersistenceUncertain", .plain = "compaction could not confirm saved context; reopen the session before retrying" },
-        // A failed write reads as a dropped connection unless fx knows the
+        // A failed write reads as a dropped connection unless junket knows the
         // write was to its own output.
         .{ .raw = "WriteFailed", .plain = "connection dropped" },
         .{ .raw = "OutputWriteFailed", .plain = "couldn't write the output" },
@@ -1081,7 +1081,7 @@ pub const SavedArguments = struct {
     argument_integrity: ToolArgumentIntegrity,
 };
 
-/// Arguments a saved call hands back, with the depth limit applied. A saved call was valid JSON when fx wrote it, so only the depth limit can refuse it now. Scanning depth alone keeps the load cheap, and the result matches parseToolCall in session_codec.zig.
+/// Arguments a saved call hands back, with the depth limit applied. A saved call was valid JSON when junket wrote it, so only the depth limit can refuse it now. Scanning depth alone keeps the load cheap, and the result matches parseToolCall in session_codec.zig.
 pub fn savedArguments(arguments_json: []const u8, argument_integrity: ToolArgumentIntegrity) SavedArguments {
     if (argument_integrity == .valid and json_depth.exceedsDepth(arguments_json, json_depth.stringify_max_depth)) {
         return .{ .arguments_json = "{}", .argument_integrity = .malformed_json };
@@ -1090,7 +1090,7 @@ pub fn savedArguments(arguments_json: []const u8, argument_integrity: ToolArgume
 }
 
 /// Explains why raw function arguments were `malformed_json`, captured before
-/// fx replaces them with `{}`. It carries positions only: rejected argument
+/// junket replaces them with `{}`. It carries positions only: rejected argument
 /// bytes never leave the parse step.
 pub const ToolArgumentDiagnostic = struct {
     pub const Failure = enum {
@@ -1169,7 +1169,7 @@ pub const ToolCall = struct {
     name: []const u8,
     arguments_json: []const u8,
     argument_integrity: ToolArgumentIntegrity = .valid,
-    /// Set when fx rejected the raw arguments as `malformed_json`. Copies keep
+    /// Set when junket rejected the raw arguments as `malformed_json`. Copies keep
     /// it; durable and provider encodings omit it.
     argument_diagnostic: ?ToolArgumentDiagnostic = null,
     provisional_id: ?[]const u8 = null,
@@ -1181,7 +1181,7 @@ pub const ToolCall = struct {
     /// only for this action. Copies and durable/provider encodings omit it.
     resolved_display_target: ?[]const u8 = null,
     /// The tool the model called when this is the call a `toolbox {run}`
-    /// carries: fx prepares, admits, and runs this call, and its result goes
+    /// carries: junket prepares, admits, and runs this call, and its result goes
     /// back under that name. Borrowed only for this action. Copies and
     /// durable/provider encodings omit it.
     carried_by: ?[]const u8 = null,
@@ -1200,11 +1200,11 @@ pub const ToolCall = struct {
     }
 };
 
-/// The prefix of every MCP tool name fx gives the model, which
+/// The prefix of every MCP tool name junket gives the model, which
 /// `src/core/mcp/tool_names.zig` builds.
 pub const mcp_tool_prefix = "mcp_";
 
-/// Whether `name` has the shape of an MCP tool name fx gives the model.
+/// Whether `name` has the shape of an MCP tool name junket gives the model.
 pub fn isMcpToolName(name: []const u8) bool {
     return std.mem.startsWith(u8, name, mcp_tool_prefix);
 }
@@ -1334,7 +1334,7 @@ pub const CommittedFilePresentation = struct {
 
     /// Writes every field as `std.json` would, except `review_lines` when it
     /// is null, so a presentation without rows encodes as it did before they
-    /// existed and older fx versions, which reject unknown fields, still read it.
+    /// existed and older junket versions, which reject unknown fields, still read it.
     pub fn jsonStringify(self: CommittedFilePresentation, writer: anytype) !void {
         try writer.beginObject();
         inline for (@typeInfo(CommittedFilePresentation).@"struct".field_names) |field_name| {
@@ -1408,11 +1408,11 @@ pub const OpenedRecord = struct {
 
     pub const Kind = enum { read, search, run, fetch, edit, write, mcp };
 
-    /// The most bytes of a target fx saves; a call named by more gets no
+    /// The most bytes of a target junket saves; a call named by more gets no
     /// record name.
     pub const max_target_bytes = 1024;
 
-    /// Whether fx saves `target`, and reads it back on resume.
+    /// Whether junket saves `target`, and reads it back on resume.
     pub fn validTarget(target: []const u8) bool {
         return target.len > 0 and target.len <= max_target_bytes and std.unicode.utf8ValidateSlice(target);
     }
@@ -1658,7 +1658,7 @@ pub const ToolResultMemory = struct {
     terminal_action_presentation: ?TerminalActionPresentation = null,
     /// Set on a running shell result whose wait ended past the quiet limit
     /// after seeing the command under it (`src/core/execution/quiet_notice.zig`),
-    /// for the note fx relays to a subagent's parent. Only the tool's end event
+    /// for the note junket relays to a subagent's parent. Only the tool's end event
     /// reads it; the session never saves it.
     quiet_crossing: ?QuietCrossing = null,
     /// A `subagent` message that made a new subagent, so its row reads
@@ -1699,14 +1699,14 @@ pub const PersistedSteering = struct {
 };
 
 /// An instruction file a context note delivered: its absolute path and a
-/// stamp of the file's metadata when fx delivered it. A stamp is never 0; 0
-/// means fx could not read it, so the stamp matches no file (D93).
+/// stamp of the file's metadata when junket delivered it. A stamp is never 0; 0
+/// means junket could not read it, so the stamp matches no file (D93).
 pub const ContextNoteSource = struct {
     path: []const u8,
     stamp: u64,
 };
 
-/// A system note fx added to the turn after its latest message, saved at the
+/// A system note junket added to the turn after its latest message, saved at the
 /// tool step boundary where the turn took it (D93). Owns `text`, `sources`,
 /// and each source path, so a later turn can count an unchanged file as
 /// delivered without reading the text.
@@ -1717,14 +1717,14 @@ pub const PersistedContextNote = struct {
 };
 
 /// What a model call was for: the turn's own request, or a compaction the
-/// turn ran. A record with a purpose this fx doesn't know is left out when
-/// read, as one written by a newer fx can be.
+/// turn ran. A record with a purpose this junket doesn't know is left out when
+/// read, as one written by a newer junket can be.
 pub const ModelCallPurpose = enum { turn, compaction };
 
 /// How a model call ended.
 pub const ModelCallOutcome = enum { completed, failed, cancelled };
 
-/// What fx estimated for one request before the provider answered: its
+/// What junket estimated for one request before the provider answered: its
 /// serialized size, its uncalibrated text tokens, its estimated input tokens,
 /// and the identity of its images (null when it has none).
 pub const RequestEstimate = struct {
@@ -1733,7 +1733,7 @@ pub const RequestEstimate = struct {
     estimated_input_tokens: u64,
     image_identity: ?[32]u8 = null,
     /// How many compactions the request's conversation had been through. A
-    /// later compaction replaced what it measured. Null when an fx from
+    /// later compaction replaced what it measured. Null when a junket from
     /// before this count saved the estimate; the call's place in the history
     /// then decides (`Agent.restoreRequestTokenCalibration`).
     compaction_count: ?u64 = null,
@@ -1768,9 +1768,9 @@ pub const ModelCallRecord = struct {
     /// The failure kind's name for a failed call.
     failure: ?[]const u8 = null,
     retry_after_s: ?u32 = null,
-    /// For a failed call shown live: the try fx sends the request again as,
-    /// on its own. Null when fx does not send it again by itself, so the
-    /// failure is final or waits for the user. fx learns it after the record
+    /// For a failed call shown live: the try junket sends the request again as,
+    /// on its own. Null when junket does not send it again by itself, so the
+    /// failure is final or waits for the user. junket learns it after the record
     /// is saved, and the session log never rewrites a record, so a saved one
     /// leaves it null; a resume sets it from the write before that send
     /// (`own_resend` items) or reads it from the call after
@@ -1784,22 +1784,22 @@ pub const ModelCallRecord = struct {
     /// For a call that answered on a later try than its request's first: the
     /// try that worked, counted as the status line counts it.
     recovered_on_try: ?u32 = null,
-    /// On the first record of a send fx made on its own after a failure: the
+    /// On the first record of a send junket made on its own after a failure: the
     /// try that send was. Null for a first send, a send the user asked for, a
-    /// resume, and a resend fx makes inside that try, such as after a
+    /// resume, and a resend junket makes inside that try, such as after a
     /// compaction. A replay reads from it that the failed call before it was
     /// retried (`full_transcript_metadata.savedNextTry`).
     resent_as_try: ?u32 = null,
     /// Beside `resent_as_try`: the status line's name for the failure that
     /// send went after, which a replay gives the failed call before it as
     /// its `retry_cause` (`full_transcript_metadata.savedRetryCause`). Null
-    /// in records an older fx saved.
+    /// in records an older junket saved.
     resent_cause: ?[]const u8 = null,
     /// The call's reply showed text before the call settled. Ctrl+O shows
     /// its line under that text, live and in a replay, which places the
     /// step's text above the last call that showed some
     /// (`full_transcript_metadata.stepModelCalls`). False in records an
-    /// older fx saved.
+    /// older junket saved.
     showed_text: bool = false,
     input_tokens: ?u64 = null,
     output_tokens: ?u64 = null,
@@ -1810,7 +1810,7 @@ pub const ModelCallRecord = struct {
     after_steering_count: usize = 0,
     /// The estimate of the turn request this call measured, saved beside its
     /// usage so a resumed process calibrates its first request the way the
-    /// process that made the call did. Absent in records an older fx wrote.
+    /// process that made the call did. Absent in records an older junket wrote.
     request_estimate: ?RequestEstimate = null,
 };
 
@@ -1908,7 +1908,7 @@ pub fn freeModelCallRecords(alloc: std.mem.Allocator, records: []const ModelCall
     alloc.free(records);
 }
 
-/// How a call a command made through `fx mcp call` ended.
+/// How a call a command made through `junket mcp call` ended.
 pub const BridgeCallOutcome = enum {
     completed,
     failed,
@@ -1923,7 +1923,7 @@ pub const BridgeCallOutcome = enum {
     }
 };
 
-/// A call a command made through `fx mcp call`, which the TUI showed as a
+/// A call a command made through `junket mcp call`, which the TUI showed as a
 /// row in its shell call's group. The session keeps it so a resume shows
 /// that row again: the tool's name and how the call ended, never its
 /// arguments or its result. Display data, never sent to the model.
@@ -2043,7 +2043,7 @@ pub const ExecutionMemory = struct {
     /// The turn's settled model calls, in order, for Ctrl+O. Display data:
     /// never part of what the model is sent.
     model_calls: []ModelCallRecord = &.{},
-    /// The calls the turn's commands made through `fx mcp call`, in the
+    /// The calls the turn's commands made through `junket mcp call`, in the
     /// order they ended, each naming its shell call. Only a resumed turn
     /// holds them, for the rows its replay shows; display data, never part
     /// of what the model is sent.
@@ -2281,7 +2281,7 @@ pub const ImageAttachment = struct {
     /// which the model's note names so its tools can open the image. An
     /// image saved as a blob keeps only this handle: readers load its bytes
     /// from the blob when they need them, checked against its digest. The
-    /// session store owns the file: fx never writes or deletes through this
+    /// session store owns the file: junket never writes or deletes through this
     /// path.
     blob_path: ?[]u8 = null,
 
@@ -2296,7 +2296,7 @@ pub const ImageAttachment = struct {
 /// Who wrote a message an agent receives. A model frames each message by its
 /// author, and only the user's words carry the user's authority.
 pub const MessageAuthor = enum {
-    /// The person at fx: typed on the agent's screen, or sent by an ACP client.
+    /// The person at junket: typed on the agent's screen, or sent by an ACP client.
     user,
     /// The agent that started this one, as its subagent.
     parent,
@@ -2326,7 +2326,7 @@ pub const UserTurn = struct {
 /// Borrows both strings; use dupeProviderReplay/freeProviderReplay for ownership.
 pub const ProviderReplay = struct {
     pub const max_bytes: usize = 4 * 1024 * 1024;
-    /// The longest model ID a replay keeps. A replay keeps the model fx sent,
+    /// The longest model ID a replay keeps. A replay keeps the model junket sent,
     /// which settings and custom connections allow up to
     /// `durable_model.max_bytes`. The rule stays `ConversationIdentity`'s,
     /// because a subagent override may hold control bytes and older sessions
@@ -2377,13 +2377,13 @@ pub const ChatMessage = struct {
     permission_feedback: bool = false,
     /// Checkpoint steering text has already had its envelope removed.
     restored_steering: bool = false,
-    /// A message fx sent the model on its own, as plain user text: a prompt
+    /// A message junket sent the model on its own, as plain user text: a prompt
     /// to a turn that stopped without a final answer, a tool's notice, or a
     /// Stop hook's message to continue. A save of the turn keeps it in the
     /// steering list inside a marker (`recovery_prompt.saved`), and a
     /// restored one comes back with this flag and the bare text.
     recovery_prompt: bool = false,
-    /// A `.system` message fx added after the conversation started, which
+    /// A `.system` message junket added after the conversation started, which
     /// only the messages lane carries (D93). Plain text content only.
     context_note: bool = false,
     /// The instruction files a context note delivers. Borrowed; never sent
@@ -2403,7 +2403,7 @@ pub const ChatMessage = struct {
     /// `PersistedSteering.input_id`. Never sent to providers or written to JSON.
     input_id: ?u64 = null,
     /// What a request to any model but the replay's own sends in place of
-    /// this message, as a user message: fx's exact text of the turns a
+    /// this message, as a user message: junket's exact text of the turns a
     /// provider's compaction block stands for, which only the model that
     /// wrote it can read (`tests/tla/compaction/ProviderCompaction.tla` Wire).
     replay_fallback: ?[]const u8 = null,
@@ -2411,14 +2411,14 @@ pub const ChatMessage = struct {
     /// as messages: the update the turn sent, which the Gateway request
     /// writer prints right before this message (D106).
     effort_update: ?ReasoningEffort = null,
-    /// The user's own answer to a question fx asked, which the security
+    /// The user's own answer to a question junket asked, which the security
     /// review and compaction take as the user's words. Set from the call
     /// that ran and its result (`isUserAnswer`), where the result is made and
     /// where a saved turn is rebuilt, so a question asked through toolbox
-    /// counts too and fx's note for a cancelled question never does. Never
+    /// counts too and junket's note for a cancelled question never does. Never
     /// saved or sent to a provider.
     user_answer: bool = false,
-    /// A question's result that fx stored outside the session behind a
+    /// A question's result that junket stored outside the session behind a
     /// preview (`ToolResultMemory.output_handle`), so its answers are not in
     /// `content`. The security review reads them by handle before it takes
     /// them as the user's words (`isStoredUserAnswer`). Never saved or sent
@@ -2430,9 +2430,9 @@ pub const ChatMessage = struct {
 pub const user_question_tool_name = "ask_user_question";
 
 /// The answered questions in a question tool's result, in its order. Null for
-/// any other text, such as fx's note that the user cancelled the question or
+/// any other text, such as junket's note that the user cancelled the question or
 /// that no one could answer it. Only the answers must be there; a missing
-/// question reads as empty. fx writes each question and answer as a JSON
+/// question reads as empty. junket writes each question and answer as a JSON
 /// string (`question_answer.encodeJson`), so a list with one as an array of
 /// numbers is no answer list. The strings borrow `output` or `arena`.
 pub fn answeredQuestions(arena: std.mem.Allocator, output: []const u8) std.mem.Allocator.Error!?[]const QuestionAnswer {
@@ -2452,7 +2452,7 @@ pub fn questionAnswers(arena: std.mem.Allocator, output: []const u8) std.mem.All
 }
 
 /// Whether a result with `status` and `output` is the user's own answer to a
-/// question fx asked: one that lists the user's answers (`questionAnswers`).
+/// question junket asked: one that lists the user's answers (`questionAnswers`).
 /// `ran_tool` is the tool that ran: for a toolbox run, the one it carries,
 /// not `toolbox`, the name its result goes back under.
 pub fn isUserAnswer(alloc: std.mem.Allocator, ran_tool: []const u8, status: ?PersistedToolStatus, output: []const u8) std.mem.Allocator.Error!bool {
@@ -2462,10 +2462,10 @@ pub fn isUserAnswer(alloc: std.mem.Allocator, ran_tool: []const u8, status: ?Per
     return try answeredQuestions(scratch.allocator(), output) != null;
 }
 
-/// Whether a result is a question's answers that fx stored behind a preview:
+/// Whether a result is a question's answers that junket stored behind a preview:
 /// the question tool ran (`ran_tool`, as for `isUserAnswer`), it did not
 /// fail, the model saw only a preview (`truncated`), and the whole output has
-/// a stored handle. fx saves a short result under a handle too, but the model
+/// a stored handle. junket saves a short result under a handle too, but the model
 /// sees all of it, so that result is not one.
 pub fn isStoredUserAnswer(ran_tool: []const u8, status: ?PersistedToolStatus, memory: ?ToolResultMemory) bool {
     if (!std.mem.eql(u8, ran_tool, user_question_tool_name) or status == .failure) return false;
@@ -2481,7 +2481,7 @@ test "only a question's listed answers are the user's answer" {
     try std.testing.expect(!try isUserAnswer(alloc, "ask_user_question", .failure, answered));
     try std.testing.expect(!try isUserAnswer(alloc, "toolbox", .success, answered));
     try std.testing.expect(!try isUserAnswer(alloc, "shell", .success, answered));
-    // fx's own notes, which the question tool returns as a success.
+    // junket's own notes, which the question tool returns as a success.
     for ([_][]const u8{
         "(user cancelled the question)",
         "(ask_user_question is only available in the interactive shell; ask the user freeform instead)",
@@ -2498,7 +2498,7 @@ fn fuzzAnsweredQuestions(_: void, smith: *std.testing.Smith) !void {
     const pairs = try answeredQuestions(arena_state.allocator(), output);
     // A result is the user's answer exactly when it lists answers.
     try std.testing.expectEqual(pairs != null, try isUserAnswer(std.testing.allocator, user_question_tool_name, .success, output));
-    // What lists answers holds text, as fx writes it.
+    // What lists answers holds text, as junket writes it.
     for (pairs orelse &.{}) |pair| {
         try std.testing.expect(std.unicode.utf8ValidateSlice(pair.question));
         try std.testing.expect(std.unicode.utf8ValidateSlice(pair.answer));
@@ -2512,7 +2512,7 @@ test "a question's saved result lists answers that are text, or none, on fuzzed 
             "[{\"answer\":\"Run tests\"}]",
             "[]",
             "(user cancelled the question)",
-            // Text as an array of numbers, which fx never writes, and an
+            // Text as an array of numbers, which junket never writes, and an
             // escape of half a surrogate pair.
             "[{\"question\":\"Ship?\",\"answer\":[121,101,115]}]",
             "[{\"answer\":[255]}]",
@@ -2540,7 +2540,7 @@ test "a question's result gives each question with its answer, in order" {
     try std.testing.expect(try answeredQuestions(arena, "(user cancelled the question)") == null);
     // A question that is not a string makes the text no answer list.
     try std.testing.expect(try answeredQuestions(arena, "[{\"question\":5,\"answer\":\"Run tests\"}]") == null);
-    // So does a question or an answer as an array of numbers, which fx never
+    // So does a question or an answer as an array of numbers, which junket never
     // writes: "yes", a byte that is not UTF-8, and "Ship?".
     for ([_][]const u8{
         "[{\"question\":\"Ship?\",\"answer\":[121,101,115]}]",
@@ -2582,7 +2582,7 @@ pub fn projectProviderReplay(
     return projected;
 }
 
-test "a compaction block another model cannot read goes as fx's text of the same turns" {
+test "a compaction block another model cannot read goes as junket's text of the same turns" {
     const alloc = std.testing.allocator;
     const writer = @import("../config/model_provider.zig").ProviderSelection{ .provider = .gateway, .model = "anthropic/claude-fable-5.2" };
     const messages = [_]ChatMessage{
@@ -2734,7 +2734,7 @@ pub const malformed_function_call_reason = "MALFORMED_FUNCTION_CALL";
 
 /// Whether a reply ended because the provider could not read the model's tool
 /// call. The reply's calls never ran, and the same request can fail the same
-/// way, so fx gives the model feedback instead of a plain resend.
+/// way, so junket gives the model feedback instead of a plain resend.
 pub fn isMalformedToolCallFinish(
     finish_reason: ?ProviderFinishReason,
     finish_reason_raw: ProviderFinishRaw,
@@ -2805,7 +2805,7 @@ pub const ProviderFailureCause = enum {
     non_retryable,
     rate_limited,
     /// A provider error whose error event gave neither a code nor a usable
-    /// HTTP status, so fx cannot tell whether a resend can succeed.
+    /// HTTP status, so junket cannot tell whether a resend can succeed.
     uncoded_error,
     /// A stream that finished with an error that no error event explained.
     unexplained_error_finish,
@@ -2894,7 +2894,7 @@ pub fn validGatewayTeam(team: []const u8) bool {
     return true;
 }
 
-/// The name fx shows for a Vercel team: the slug when it is a valid team
+/// The name junket shows for a Vercel team: the slug when it is a valid team
 /// name, else the id when it is, else none. A saved login's slug is not
 /// checked when it loads, so the refused-login notice, the status view's team
 /// (`displayTeam` in `auth_runtime.zig`), and the usage label name a team
@@ -2970,11 +2970,11 @@ pub const ProviderCompletionDisposition = enum {
     /// disposition: only the step-limit finish passes it, so a host can tell
     /// the stop from every other failed turn.
     step_limited,
-    /// The turn ended as failed and fx saved it, so the history holds its
+    /// The turn ended as failed and junket saved it, so the history holds its
     /// prompt, its tool calls, and the notice. No model request has this
     /// disposition: `TurnFinalizationGuard.finish` sets it for a failed finish
     /// that carries a finished prompt and no disposition of its own, so a host
-    /// can tell the turn from one fx left out of the history.
+    /// can tell the turn from one junket left out of the history.
     kept_failure,
 };
 
@@ -3387,11 +3387,11 @@ pub const AssistantHistoryTurn = struct {
     provider_replay: ?ProviderReplay = null,
     /// The whole turn, when a compaction inside it cut steps out of
     /// `execution`: the session log saves it, and resume leaves the cut steps
-    /// out again (D87). fx's history never keeps it (`dropSavedExecution`).
+    /// out again (D87). junket's history never keeps it (`dropSavedExecution`).
     saved_execution: ?ExecutionMemory = null,
 };
 
-/// A model request a previous fx process left unfinished, which a turn
+/// A model request a previous junket process left unfinished, which a turn
 /// resumes: the record its turn saved last, if any, and the turn's abrupt
 /// deaths that the host counted.
 pub const RecoveryResume = struct {
@@ -3417,7 +3417,7 @@ pub const SavedRecoveryRecord = struct {
     record: [32]u8,
     /// When the write goes before a send the recovery module made on its own
     /// after a failure: that send's try and cause. The session keeps them
-    /// beside the record, so a resume after fx died with the send on the
+    /// beside the record, so a resume after junket died with the send on the
     /// wire names the failed call before it `<cause> · retrying (try N)`, as
     /// Ctrl+O did live (`tests/tla/full_detail/RetryRows.tla` CrashKeepsLive).
     own_resend: ?OwnResend = null,
@@ -3470,11 +3470,11 @@ pub const InterruptedHistoryTurn = struct {
     cancelled_wait: ?CancelledWaitPresentation = null,
     terminal_reason: InterruptedTerminalReason = .cancelled,
     cancellation_origin: CancellationOrigin = .turn,
-    /// fx stopped before the turn ended, by a crash or a closed window,
+    /// junket stopped before the turn ended, by a crash or a closed window,
     /// rather than the turn failing or being cancelled. Only a session's
     /// replay sets it, and nothing saves it.
     stopped_by_exit: bool = false,
-    /// fx stopped the turn between steps for an upgrade's restart
+    /// junket stopped the turn between steps for an upgrade's restart
     /// (`turn_yielded`), and a later turn goes on from it. Only a session's
     /// replay sets it, and nothing saves it.
     yielded: bool = false,
@@ -3584,7 +3584,7 @@ pub const PermissionMode = enum {
         return null;
     }
 
-    /// The name fx saves and prints: `ask`, `auto`, or `full-access`.
+    /// The name junket saves and prints: `ask`, `auto`, or `full-access`.
     /// `parse` still reads the older `yolo`.
     pub fn label(self: PermissionMode) []const u8 {
         return switch (self) {
@@ -3844,7 +3844,7 @@ pub fn freeHistoryTurn(alloc: std.mem.Allocator, turn: HistoryTurn) void {
 }
 
 /// `turn` as the session log saves it: its whole execution in place of the
-/// part fx's history keeps, when a compaction inside it cut steps (D87).
+/// part junket's history keeps, when a compaction inside it cut steps (D87).
 /// Borrows `turn`.
 pub fn savedHistoryTurn(turn: HistoryTurn) HistoryTurn {
     var saved = turn;
@@ -3862,7 +3862,7 @@ pub fn savedHistoryTurn(turn: HistoryTurn) HistoryTurn {
     return saved;
 }
 
-/// Frees `turn`'s whole execution, which only the session log saves, so fx's
+/// Frees `turn`'s whole execution, which only the session log saves, so junket's
 /// history keeps what the model is sent and nothing more.
 pub fn dropSavedExecution(alloc: std.mem.Allocator, turn: *HistoryTurn) void {
     const saved = switch (turn.*) {

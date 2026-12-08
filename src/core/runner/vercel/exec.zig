@@ -18,7 +18,7 @@ const transport = @import("transport.zig");
 
 const Allocator = std.mem.Allocator;
 
-/// The wrapper of V6, run by bash as `bash -c W fx STAMP C cmd`. It applies the local
+/// The wrapper of V6, run by bash as `bash -c W junket STAMP C cmd`. It applies the local
 /// deletions, stamps the start, makes the folder, and runs the command.
 /// The wrapper's own refusal (V6, L6). A 125 that comes with this line means the command never ran.
 pub const cwd_refused_line = "junket: did not run: the sandbox could not prepare the cwd";
@@ -65,7 +65,7 @@ pub const Request = struct {
     /// `R/.git/fx-stamp-{run_id}`. The wrapper's first argument.
     stamp: []const u8,
     command: []const u8,
-    /// The `--env` names that are set in fx's environment, with their values (V6).
+    /// The `--env` names that are set in junket's environment, with their values (V6).
     env: []const Pair,
     /// `--timeout-ms`, when the call set one. The exec's timeout is this plus the grace.
     timeout_ms: ?i64,
@@ -96,7 +96,7 @@ pub const Outcome = union(enum) {
     /// The sandbox answered the command request with 404 or 410 before any command line, and the run cannot
     /// resume it (V3, V6). The command did not run. Exit 125, with the failure's N1 detail.
     sandbox_refused: sandbox.Failure,
-    /// The wrapper refused before the command ran: its own `fx:` line came with the 125 (L6).
+    /// The wrapper refused before the command ran: its own `junket:` line came with the 125 (L6).
     refused_by_wrapper,
 };
 

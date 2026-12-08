@@ -1,11 +1,11 @@
-//! The one door between fx and the session manager (sessions v2), fx's only
+//! The one door between junket and the session manager (sessions v2), junket's only
 //! session store.
 //!
-//! Hosts call this file; it is the only fx file that imports
+//! Hosts call this file; it is the only junket file that imports
 //! `session_manager`, and the boundary test at the bottom keeps it so. v1
 //! code is never called from here except for its encoders and its turn
 //! builder, so a session converted from v1 holds the same bytes for the same
-//! history as one fx started here.
+//! history as one junket started here.
 //!
 //! What goes where:
 //! - each completed piece of a turn is one `item` whose `type` is the v1
@@ -22,7 +22,7 @@
 //!   writable open (D47, `tests/tla/session_manager/MoveSideFiles.tla`).
 //!
 //! Models of the sessions v2 rollout, one per step that changed this file:
-//! - `tests/tla/session_manager/rollout/pr-1072/PR1072Ask.tla`: `fx ask`
+//! - `tests/tla/session_manager/rollout/pr-1072/PR1072Ask.tla`: `junket ask`
 //! - `tests/tla/session_manager/rollout/pr-1073/PR1073Interactive.tla`: resume and switch
 //! - `tests/tla/session_manager/rollout/pr-1076/PR1076RunningTools.tla`: running tool calls
 //! - `tests/tla/session_manager/rollout/pr-1079/PR1079ACP.tla`: ACP sessions
@@ -91,7 +91,7 @@ const PieceIdentity = struct {
 const PieceKind = std.meta.Tag(Event);
 
 /// A continuation of a stopped turn, from `Session.setContinuesYielded`
-/// until its turn commits or fx gives it up (`Session.endFailedContinuation`).
+/// until its turn commits or junket gives it up (`Session.endFailedContinuation`).
 /// Set and cleared whole, so nothing of it reaches the next turn.
 const Continuation = struct {
     /// The next turn this session opens is this continuation's: its first
@@ -110,8 +110,8 @@ const Continuation = struct {
     /// `setContinuesYielded`: the number an `extends` continuation keeps
     /// (RULES R1.8). Null when none was taken.
     from: ?u64,
-    /// fx's cut when the continuation began: the cut its stopped turn has
-    /// again if fx gives the continuation up (`givenUpStart`).
+    /// junket's cut when the continuation began: the cut its stopped turn has
+    /// again if junket gives the continuation up (`givenUpStart`).
     trim: Trim,
 
     /// The base is not empty, so the marker says `extends`.
@@ -136,10 +136,10 @@ const Continuation = struct {
 pub const files_dir_name = profile_paths.session_files_dir_name;
 /// Folder of v2 sessions' hosted terminal state, under `~/.junket` (D45).
 pub const terminal_dir_name = profile_paths.terminal_dir_name;
-/// The folder that holds fx's folder (`profile_paths.rootParent`), opened for
-/// listing and for making fx's folder in it. It follows symlinks: the folder
+/// The folder that holds junket's folder (`profile_paths.rootParent`), opened for
+/// listing and for making junket's folder in it. It follows symlinks: the folder
 /// belongs to the person, and a parent of `$JUNKET_HOME` may be a link, as macOS's
-/// `/tmp` is to `/private/tmp`. fx's own folders below it are opened without
+/// `/tmp` is to `/private/tmp`. junket's own folders below it are opened without
 /// following (D67). Creating `~/.junket` in it syncs it, and Linux cannot sync a
 /// folder opened any other way (`O_PATH`).
 fn openFxFolderParent(parent: []const u8) !io_mod.VerifiedDir {
@@ -173,7 +173,7 @@ pub const Child = struct {
     open: bool,
     /// How the newest finished work item ended; null before the first.
     outcome: ?ChildOutcome,
-    /// fx's data on the newest `child_spawned` and `child_finished`.
+    /// junket's data on the newest `child_spawned` and `child_finished`.
     spawn_data: ?[]u8,
     finish_data: ?[]u8,
     /// Seq of the newest line about this child.
@@ -276,7 +276,7 @@ pub const Store = struct {
     /// (D67): every write would fail on it. One that is missing is made by
     /// the first write; one that others can read converts (D61).
     fn checkSessionsPath(home: []const u8) !void {
-        // Start from the folder that holds fx's folder, so JUNKET_HOME is checked.
+        // Start from the folder that holds junket's folder, so JUNKET_HOME is checked.
         var parent = openFxFolderParent(profile_paths.rootParent(home)) catch |err| switch (err) {
             error.FileNotFound => {
                 // A link to nothing is refused as NotDir, as before; a missing folder is made later.
@@ -315,7 +315,7 @@ pub const Store = struct {
 
     /// `~/.junket/{name}`, or null when nothing has made it yet.
     /// Every caller is about to change the folder, so an existing `~/.junket` is
-    /// made `0700` as every other fx writer makes it: one made by hand or an
+    /// made `0700` as every other junket writer makes it: one made by hand or an
     /// install script keeps the default mode, and refusing it would refuse
     /// every resume.
     fn openProfileFolder(store: *Store, name: []const u8) !?io_mod.VerifiedDir {
@@ -583,9 +583,9 @@ fn traceDiagnostic(_: ?*anyopaque, event: sm.Diagnostic) void {
 }
 
 // ---------------------------------------------------------------------------
-// Commands: `fx session {id}`, `fx session recover`, doctor
+// Commands: `junket session {id}`, `junket session recover`, doctor
 
-/// What the session commands report, in the names fx's CLI knows.
+/// What the session commands report, in the names junket's CLI knows.
 pub const CommandError = error{
     SessionNotFound,
     InvalidSessionId,
@@ -643,7 +643,7 @@ pub fn commandError(err: anyerror) CommandError {
 }
 
 /// A saved root session as v1's state, read without its lock while another
-/// process may hold it (D37), for `fx session {id}`: every turn, with each
+/// process may hold it (D37), for `junket session {id}`: every turn, with each
 /// compaction's summary where it happened (D32). A missing session, a
 /// child, or an id that cannot name one is `error.SessionNotFound`. Caller
 /// owns the result.
@@ -671,7 +671,7 @@ pub fn readChild(store: *Store, alloc: Allocator, id: []const u8) !Resumed {
     return detailOf(store, alloc, id, peeked);
 }
 
-/// Every turn and setting of peeked session `id`, as `fx session` shows it.
+/// Every turn and setting of peeked session `id`, as `junket session` shows it.
 fn detailOf(store: *Store, alloc: Allocator, id: []const u8, peeked: sm.Peeked) !Resumed {
     var scratch = std.heap.ArenaAllocator.init(alloc);
     defer scratch.deinit();
@@ -850,7 +850,7 @@ fn countBefore(sorted: []const session_store.SessionSummary, summary: session_st
 // ---------------------------------------------------------------------------
 // Live sessions, and subagents by name
 
-/// How deep a live listing and an agent address follow subagents: fx nests
+/// How deep a live listing and an agent address follow subagents: junket nests
 /// two levels below a root, and this leaves room. A log that names a deeper
 /// chain, or a loop, stops here.
 const max_agent_depth = 4;
@@ -860,7 +860,7 @@ const max_agent_depth = 4;
 const live_scan_page = 4096;
 
 /// Every root session in `workspace`, or in every workspace when it is null,
-/// that an fx process has open right now, newest first, each with its
+/// that a junket process has open right now, newest first, each with its
 /// subagents (`tests/tla/session/LiveSessions.tla`). A session is live while
 /// a process holds its writer lock, which the kernel frees however the
 /// process ends. The scan tries each lock without waiting and lets a free
@@ -934,15 +934,15 @@ fn savedModel(arena: Allocator, prefs: ?[]const u8) Allocator.Error!?[]const u8 
     return if (saved.model) |model| model.text else null;
 }
 
-/// The totals a `set usage` value holds. A newer fx's extra fields are
-/// ignored. The caller decides what a value fx cannot read means.
+/// The totals a `set usage` value holds. A newer junket's extra fields are
+/// ignored. The caller decides what a value junket cannot read means.
 fn decodeUsage(a: Allocator, raw: []const u8) !types.Usage {
     return json_decode.parseFromSliceLeaky(types.Usage, a, raw, .{ .ignore_unknown_fields = true });
 }
 
 /// The blob a `moved_files` or `compaction_records` value names,
 /// `{"map":<digest>}`, with the digest read only from a JSON string. A newer
-/// fx's extra fields are ignored. Borrows from `a` or `raw`.
+/// junket's extra fields are ignored. Borrows from `a` or `raw`.
 fn decodeMapRef(a: Allocator, raw: []const u8) error{ OutOfMemory, InvalidSessionFormat }![]const u8 {
     const Value = struct { map: json_decode.Text };
     const value = json_decode.parseFromSliceLeaky(Value, a, raw, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
@@ -1044,24 +1044,24 @@ pub const AgentAddress = struct {
     }
 };
 
-/// What `fx session <target>` names, before any session is read.
+/// What `junket session <target>` names, before any session is read.
 pub const SessionTarget = union(enum) {
     /// No `/`: a session id alone.
     session,
     agent: AgentAddress,
-    /// An address `fx session` cannot follow.
+    /// An address `junket session` cannot follow.
     invalid: AddressProblem,
 };
 
 /// Why an agent address names no subagent, before any session is read.
 pub const AddressProblem = union(enum) {
-    /// The first part below the root that is not a name fx gives a
+    /// The first part below the root that is not a name junket gives a
     /// subagent; empty when the address has an empty part.
     bad_name: []const u8,
     /// More names than `max_agent_depth`.
     too_deep,
 
-    /// The problem as `fx session` says it, quoting the part at fault or
+    /// The problem as `junket session` says it, quoting the part at fault or
     /// `text`, the address, as a terminal can show it.
     pub fn describe(problem: AddressProblem, writer: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
         switch (problem) {
@@ -1077,7 +1077,7 @@ pub const AddressProblem = union(enum) {
     }
 };
 
-/// Pure: what `text` names as a `fx session` target. Borrows `text`.
+/// Pure: what `text` names as a `junket session` target. Borrows `text`.
 /// `error.InvalidSessionId` when the part before the first `/` is not a
 /// session id.
 pub fn parseSessionTarget(text: []const u8) error{InvalidSessionId}!SessionTarget {
@@ -1256,7 +1256,7 @@ pub const Recovered = struct {
     }
 };
 
-/// `fx session recover` (D15): a new root session copied from `id` up to
+/// `junket session recover` (D15): a new root session copied from `id` up to
 /// its last turn that ended before any damage, with a copy of its side
 /// files. The source is never changed, and may be held by another process.
 /// A v1 session is salvaged as v1's recover salvaged it (D64). Caller owns
@@ -1290,7 +1290,7 @@ pub fn recover(store: *Store, alloc: Allocator, id: []const u8) !Recovered {
     return .{ .id = copy_id, .history_len = restored.history.len, .files_complete = store.copyFiles(id, copy_id) };
 }
 
-/// `fx session recover` on a session only v1 holds (D64). Caller owns the
+/// `junket session recover` on a session only v1 holds (D64). Caller owns the
 /// result.
 fn salvageV1(store: *Store, alloc: Allocator, id: []const u8) !Recovered {
     var conversion: Conversion = .{ .store = store, .alloc = alloc, .host = .ask, .started = io_mod.nanoTimestamp(), .notice = store.notice };
@@ -1315,9 +1315,9 @@ pub const Forked = struct {
     }
 };
 
-/// `fx session fork`: a new root session copied from root `id` up to its
+/// `junket session fork`: a new root session copied from root `id` up to its
 /// last finished turn, or an empty fork when no turn has finished (D5).
-/// Reads the source without its lock, so it works while another fx has it
+/// Reads the source without its lock, so it works while another junket has it
 /// open. Copies the subagents a fork can take (D97), marks the title as a
 /// fork (D58), copies the unmoved side files, and closes the fork so a
 /// caller can resume it at once. The source is never changed. Caller owns
@@ -1457,18 +1457,18 @@ pub const Doctor = struct {
     /// Sessions within the limit whose check the caller's stop cut short or
     /// never started, with no damage found in what was read.
     unfinished: usize = 0,
-    /// The caller's stop ended the scan of the sessions an older fx saved,
+    /// The caller's stop ended the scan of the sessions an older junket saved,
     /// so `unconverted`, `keeps_left_out`, and `kept_children` count only
     /// the folders read before it.
     v1_incomplete: bool = false,
     /// Side folders removed because their session is gone.
     removed: usize = 0,
-    /// Side folders whose session is gone that `fx doctor --fix` would
+    /// Side folders whose session is gone that `junket doctor --fix` would
     /// remove; counted only when the sweep does not remove.
     removable: usize = 0,
     /// Side folders with no session that could not be removed.
     kept: usize = 0,
-    /// Roots an older fx saved that v2 does not hold yet; each converts
+    /// Roots an older junket saved that v2 does not hold yet; each converts
     /// when it is first opened (D73).
     unconverted: usize = 0,
     /// v1 folders of converted sessions and subagents, kept subagents among
@@ -1483,7 +1483,7 @@ pub const Doctor = struct {
         id: []u8,
         /// The file and the reason the conversion refuses it.
         reason: []u8,
-        /// What `fx session recover` copies of it.
+        /// What `junket session recover` copies of it.
         recover: enum { without_rules, good_turns, nothing },
     };
 
@@ -1505,15 +1505,15 @@ pub const Doctor = struct {
 /// turn has not created its log yet (D36).
 const orphan_min_age_ms: i64 = 24 * std.time.ms_per_hour;
 
-/// What `fx doctor` does with a side folder whose session is gone.
+/// What `junket doctor` does with a side folder whose session is gone.
 pub const OrphanSweep = enum {
-    /// Counts it as removable: plain `fx doctor`.
+    /// Counts it as removable: plain `junket doctor`.
     count,
-    /// Removes it: `fx doctor --fix`.
+    /// Removes it: `junket doctor --fix`.
     remove,
 };
 
-/// `fx doctor` on v2 (D36): verifies up to `limit` sessions and finds side
+/// `junket doctor` on v2 (D36): verifies up to `limit` sessions and finds side
 /// folders whose session is gone, counting or removing them as `orphans`
 /// says. Rebuilds nothing. Caller owns the report.
 pub fn doctor(store: *Store, alloc: Allocator, limit: usize, now_ms: i64, orphans: OrphanSweep) !Doctor {
@@ -1627,8 +1627,8 @@ pub fn doctorWith(store: *Store, alloc: Allocator, options: DoctorOptions) !Doct
     return report;
 }
 
-/// Counts the roots an older fx saved that v2 does not hold yet, and names
-/// each checked one that can't be converted with what `fx session recover`
+/// Counts the roots an older junket saved that v2 does not hold yet, and names
+/// each checked one that can't be converted with what `junket session recover`
 /// copies of it (D73). Reads only; a busy family is left out.
 fn doctorV1(store: *Store, alloc: Allocator, report: *Doctor, limit: usize, stop: ?sm.Stop) !void {
     var complete = true;
@@ -1769,7 +1769,7 @@ pub const Target = union(enum) {
     id: []const u8,
     /// The newest updated root session in the workspace.
     last,
-    /// The session this host last worked in, in the workspace (`fx -c`, D104).
+    /// The session this host last worked in, in the workspace (`junket -c`, D104).
     last_opened,
 };
 
@@ -1805,7 +1805,7 @@ pub const Resumed = struct {
     }
 };
 
-/// A session's blobs as fx's stores reach them (D44), shared by every
+/// A session's blobs as junket's stores reach them (D44), shared by every
 /// capability over the session, including the copies a background reader or
 /// a running command keeps. It lives until the last holder releases it.
 /// Once the session closes it stores nothing more; reads go to the
@@ -2128,9 +2128,9 @@ fn movedFolder(kind: session_child_store.ManagedChildKind) ?[]const u8 {
 /// A moved name's key: a folder of a few bytes and a handle of at most 160.
 const movedKeyMax = 256;
 
-/// Whether the session `fx -c` opens in `workspace` left its newest turn
+/// Whether the session `junket -c` opens in `workspace` left its newest turn
 /// unfinished: still open, or ended by a crash or a closed window. A session
-/// another fx has open is working, not interrupted. Reads the index, the
+/// another junket has open is working, not interrupted. Reads the index, the
 /// session's lock, and its log tail, and writes nothing.
 pub fn hasInterruptedTurn(store: *Store, alloc: Allocator, workspace: []const u8) bool {
     const id = (store.manager.lastOpened(alloc, workspace, .app) catch return false) orelse return false;
@@ -2175,7 +2175,7 @@ fn unregisterOpenTurn(session: *Session) void {
     session.open_registered = false;
 }
 
-/// Marks every open v2 turn in this process as closed by fx's close, for the
+/// Marks every open v2 turn in this process as closed by junket's close, for the
 /// closer in `src/core/agent/runtime/closer.zig`. A turn the person cancelled
 /// gets its cancel mark first, every such turn within one shared wait of at
 /// most `io_mod.close_wait_ms`, and no close mark (D108,
@@ -2205,12 +2205,12 @@ pub fn closeOpenTurns() usize {
     return marked;
 }
 
-/// Set once fx starts closing, so a test that defers the cancel marks to the
+/// Set once junket starts closing, so a test that defers the cancel marks to the
 /// close (`write_test_controls.cancelMarkDeferred`) gets them written then.
 var closing_marks: std.atomic.Value(bool) = .init(false);
 
 /// Wakes the cancel marker after a host set an open turn's cancel flag
-/// (`Session.watchCancel`). Async-signal-safe, so `fx ask`'s SIGINT handler
+/// (`Session.watchCancel`). Async-signal-safe, so `junket ask`'s SIGINT handler
 /// calls it, and it never waits on the disk, so the input threads do (D108).
 pub fn wakeCancelMarker() void {
     cancel_marker.wake();
@@ -2295,7 +2295,7 @@ pub const Session = struct {
     /// (D108).
     turn_cancel_marked: bool = false,
     /// The close reached this session (`markClosing`): from then on, until
-    /// fx exits, `admit` refuses every end of a turn that did not
+    /// junket exits, `admit` refuses every end of a turn that did not
     /// complete, but the close's own, as it does for every session once the
     /// close began its marks (`close_latch.marksBegan`). Set and read only
     /// with `host.write_lock` held, which every write of the session holds,
@@ -2313,7 +2313,7 @@ pub const Session = struct {
     /// Highest turn number started; the manager numbers turns the same way.
     last_turn: u64 = 0,
     /// The continuation under way, if any, owned: set by
-    /// `setContinuesYielded`, cleared when its turn commits or fx gives it
+    /// `setContinuesYielded`, cleared when its turn commits or junket gives it
     /// up (`endFailedContinuation`).
     continuation: ?Continuation = null,
     /// The history start of a give-up whose close has not reached the log
@@ -2327,17 +2327,17 @@ pub const Session = struct {
     /// (`supersedeOpenTurn`, RULES R1.8).
     open_continued: bool = false,
     /// The open log turn is a copy written after a supersede, once a
-    /// compaction inside the turn cut steps, so it holds fx's view after the
+    /// compaction inside the turn cut steps, so it holds junket's view after the
     /// cut; every later write of the turn keeps to that view (`TurnView`).
     open_cut_copy: bool = false,
     /// How many open turns this session closed as superseded. A write
     /// compares it before and after its checks to tell that it starts its
     /// turn afresh.
     supersedes: u64 = 0,
-    /// The v2 turn behind each of fx's history turns, in order; null for a
+    /// The v2 turn behind each of junket's history turns, in order; null for a
     /// compacted summary.
     turn_numbers: std.ArrayList(?u64) = .empty,
-    /// What fx's history leaves out of its first kept turn (D87).
+    /// What junket's history leaves out of its first kept turn (D87).
     trim: Trim = .{},
     /// The language tag last written, owned.
     language: ?[]u8 = null,
@@ -2482,7 +2482,7 @@ pub const Session = struct {
 
     /// As `resumeSession`, but SessionBusy at once when another process has
     /// the session open, for the session picker (D38) and ACP's
-    /// `session/load` and `session/resume` (D109). An fx that is exiting
+    /// `session/load` and `session/resume` (D109). A junket that is exiting
     /// still holds the lock for a few ms, so this one try can say busy just
     /// before the session frees. That is safe for ACP: the desktop app
     /// watches the holder's PID with a kernel exit event and loads again the
@@ -2621,7 +2621,7 @@ pub const Session = struct {
     ///
     /// Once the close began its marks (`close_latch.marksBegan`) or reached
     /// the session (`markClosing`), a turn that did not complete never ends
-    /// but by the close, until fx exits: a cancel, a failure, a supersede,
+    /// but by the close, until junket exits: a cancel, a failure, a supersede,
     /// and a drop are refused here, so the turn stays open for the next
     /// launch to continue (`tests/tla/recovery/HeadlessClose.tla`
     /// CloseResumes, NoStepAfterClose). That holds for a session the marks
@@ -2701,7 +2701,7 @@ pub const Session = struct {
         return lines.items;
     }
 
-    /// The session is on disk, so `fx --resume` opens it: from its first
+    /// The session is on disk, so `junket --resume` opens it: from its first
     /// turn, ended or open, or from its open when it was resumed or forked.
     /// A fork before the first prompt holds no turn and is saved (D90).
     pub fn saved(self: *const Session) bool {
@@ -2729,7 +2729,7 @@ pub const Session = struct {
         }
         // A turn the person cancelled gets its cancel mark, if the marker has
         // not written it yet, and the handle's close ends it as cancelled
-        // (D108). Any other turn fx closes here must not count as a crash
+        // (D108). Any other turn junket closes here must not count as a crash
         // at the next launch. The closer marks the turns of registered
         // sessions through their handles, so this one marks its own turn and
         // leaves the registry before its handle closes.
@@ -2745,7 +2745,7 @@ pub const Session = struct {
         if (builtin.is_test) if (test_handle_closing) |hook| hook();
         // The handle's close ends the open turn (`turn_interrupted` closed),
         // a write `writeHeld` never sees. Once the close began its marks, it
-        // holds here until the closer ends fx, and the turn stays as the
+        // holds here until the closer ends junket, and the turn stays as the
         // close left it. The marks are read only now, after the session left
         // the closer's list: a close that read them earlier could be marked
         // by the closer and still end the turn. A read that finds them not
@@ -3217,7 +3217,7 @@ pub const Session = struct {
     }
 
     /// `appendProgress`, with the whole turn as `saved_execution` once a
-    /// compaction inside it cut steps out of `execution`, fx's view (D87),
+    /// compaction inside it cut steps out of `execution`, junket's view (D87),
     /// and the recovery module's record for the send this write goes before
     /// (`recovery_type`). The log streams `saved_execution`, except into a
     /// copy written after a supersede (`TurnView`).
@@ -3307,7 +3307,7 @@ pub const Session = struct {
     /// whole turn, and resume leaves out what a compaction inside it cut
     /// (D87). It finds that turn by its number, and a copy written after a
     /// supersede has a new one, so resume cannot trim the copy: a copy of a
-    /// turn with a cut holds fx's view after the cut, and every later write
+    /// turn with a cut holds junket's view after the cut, and every later write
     /// of the turn keeps to it. The model never gets the summarized steps
     /// back; the transcript loses them, which `traceCutCopy` logs.
     const TurnView = struct {
@@ -3531,7 +3531,7 @@ pub const Session = struct {
         self.logDroppedCaptures(reason, self.droppedCaptureCounts(turn));
     }
 
-    /// Saves a call a command made through `fx mcp call` in the open turn,
+    /// Saves a call a command made through `junket mcp call` in the open turn,
     /// as it ends (`bridge_call_type`). The shell call that follows the
     /// command is still running, so the turn is open; with none open,
     /// nothing is written and the caller logs the row as dropped.
@@ -3718,12 +3718,12 @@ pub const Session = struct {
         self.continuation.?.base = identities;
     }
 
-    /// Ends a continuation that did not reach fx's history, such as one whose
+    /// Ends a continuation that did not reach junket's history, such as one whose
     /// commit failed. Its open log turn is dropped (`dropOpenTurn`): it closes
     /// as superseded, which readers drop whole, so the stopped turn stands
     /// again for a resume (`interruptedRequest`) and the next turn continues
     /// nothing. The stopped turn's number goes back into `turn_numbers`, the
-    /// caller puts the turn back as it took it, and fx's cut is the one the
+    /// caller puts the turn back as it took it, and junket's cut is the one the
     /// give-up's superseded item says, which a reload reads too
     /// (`givenUpStart`). A supersede that cannot be written leaves the turn
     /// open and stale, so the next write closes it first (D98).
@@ -3746,7 +3746,7 @@ pub const Session = struct {
         var dropped: anyerror!void = {};
         const start = self.givenUpStart();
         if (self.turn_open and self.open_continued) {
-            // Dropped as any turn fx leaves out is, with its captures and no
+            // Dropped as any turn junket leaves out is, with its captures and no
             // marker for the next turn.
             self.dropOpenTurnLocked("failed_continuation") catch |err| {
                 // A drop the close refused leaves a turn that is not stale:
@@ -3773,7 +3773,7 @@ pub const Session = struct {
             debug_trace.logf("session", "event=sessions_v2_continued_number_lost session={s} err={s}", .{ self.id(), @errorName(err) });
     }
 
-    /// Forgets the continuation, once its turn commits or fx gives it up.
+    /// Forgets the continuation, once its turn commits or junket gives it up.
     fn clearContinuation(self: *Session) void {
         if (self.continuation) |*continuation| continuation.deinit(self.alloc);
         self.continuation = null;
@@ -3792,12 +3792,12 @@ pub const Session = struct {
         return if (continuation.marker_pending) continuation else null;
     }
 
-    /// Where fx's history starts once it leaves the open continuation out:
-    /// the kept turns, then the stopped turn as fx took it, with the cut it
+    /// Where junket's history starts once it leaves the open continuation out:
+    /// the kept turns, then the stopped turn as junket took it, with the cut it
     /// had when the continuation began. A compaction inside the continuation
     /// that kept no turn before the stopped one cut its chain, and that cut
     /// goes with the continuation. One value: the give-up's superseded item
-    /// carries it, fx's history takes its cut from it, and a reload starts
+    /// carries it, junket's history takes its cut from it, and a reload starts
     /// there (`tests/tla/session/HistoryReadBack.tla` LiveIsReload).
     fn givenUpStart(self: *const Session) HistoryStart {
         const from = self.continuedFrom();
@@ -3828,8 +3828,8 @@ pub const Session = struct {
     }
 
     /// The record's item, and after it, when the write goes before a send
-    /// fx made on its own, that send's `own_resend` item. The record keeps
-    /// the form every fx reads (`parseRecoveryRecord`).
+    /// junket made on its own, that send's `own_resend` item. The record keeps
+    /// the form every junket reads (`parseRecoveryRecord`).
     fn appendRecoveryItems(self: *Session, a: Allocator, items: *std.ArrayList(sm.Event), record: types.RecoveryRecordWrite) !void {
         const bytes: []u8 = switch (record) {
             .keep => return,
@@ -4705,7 +4705,7 @@ pub const Session = struct {
         const token = self.turn_token;
         // The supersede marks the open turn's captures as not written, so they are counted first.
         const dropped = self.droppedCaptureCounts(token);
-        // A continuation fx leaves out is given up: its close says where the history starts now.
+        // A continuation junket leaves out is given up: its close says where the history starts now.
         if (self.open_continued) self.given_up_start = self.givenUpStart();
         try self.supersedeOpenTurn(reason);
         if (token != 0) {
@@ -4801,7 +4801,7 @@ pub const Session = struct {
             keep_from = if (self.open_extends) self.continuedFrom() orelse self.last_turn else self.last_turn;
             cut_turn = true;
         }
-        // A cut inside a turn counts from where fx's view of that turn starts,
+        // A cut inside a turn counts from where junket's view of that turn starts,
         // past what an earlier compaction inside it covered (D87).
         const trim: Trim = if (!cut_turn) .{} else if (self.trim.turn == keep_from) .{
             .turn = keep_from,
@@ -4830,7 +4830,7 @@ pub const Session = struct {
             return err;
         };
         self.trim = if (trim.tool_steps != 0 or trim.steering != 0) trim else .{};
-        // fx's history is now the summary, then the retained turns.
+        // junket's history is now the summary, then the retained turns.
         var kept: std.ArrayList(?u64) = .empty;
         errdefer kept.deinit(self.alloc);
         try kept.append(self.alloc, null);
@@ -4839,7 +4839,7 @@ pub const Session = struct {
         self.turn_numbers = kept;
     }
 
-    /// Where fx's raw history turn `turn` sits in `numbers`. A compaction cut
+    /// Where junket's raw history turn `turn` sits in `numbers`. A compaction cut
     /// counts only raw turns, while `numbers` also holds the summary's slot.
     /// Returns `numbers.len` when the history has no such turn.
     fn turnSlot(numbers: []const ?u64, turn: usize) usize {
@@ -4998,7 +4998,7 @@ pub const Session = struct {
     }
 
     /// The totals the log's newest `set usage` holds. A value written
-    /// before D92, or one fx cannot read, counts from zero.
+    /// before D92, or one junket cannot read, counts from zero.
     fn savedUsage(self: *Session, sa: Allocator) !types.Usage {
         const raw = (try self.handle.state(sa)).usage orelse return .{};
         return decodeUsage(sa, raw) catch |err| switch (err) {
@@ -5047,7 +5047,7 @@ pub const Session = struct {
 
     // -- resume --------------------------------------------------------------
 
-    /// Rebuilds fx's history and settings from the open log (`restoreFrom`),
+    /// Rebuilds junket's history and settings from the open log (`restoreFrom`),
     /// and keeps what later appends compare against: the last turn, the turn
     /// behind each history entry, and the stored usage and language.
     pub fn restore(self: *Session, alloc: Allocator) !Restored {
@@ -5209,7 +5209,7 @@ pub const Session = struct {
     }
 
     /// What this session's log says about its subagents' reports, oldest
-    /// first: every work spawned and finished, with fx's data, and every
+    /// first: every work spawned and finished, with junket's data, and every
     /// report it took (`child_report`). Read from the start, past any
     /// compaction, since a report can stay owed across one. A fork's lines up
     /// to its fork point are its source's, and so are the subagents and
@@ -5593,7 +5593,7 @@ const Body = struct {
 };
 
 /// Lists each regular file of `side/{folder}`, keeping the folder open in
-/// `dirs`. Anything else there is not fx's and is left for the side
+/// `dirs`. Anything else there is not junket's and is left for the side
 /// folder's removal, with a trace.
 fn listFolder(a: Allocator, handle: sm.Session, side: *io_mod.VerifiedDir, folder: []const u8, dirs: *std.ArrayList(std.Io.Dir), bodies: *std.ArrayList(Body)) !void {
     const io = io_mod.getIo();
@@ -5766,7 +5766,7 @@ const Source = struct {
     /// The history start the give-up of the continuation that holds the
     /// compaction line at `line`, in log turn `turn`, wrote
     /// (`Session.givenUpStart`); null for a continuation that ended any other
-    /// way, or whose superseded item an older fx wrote as `{}`. A write that
+    /// way, or whose superseded item an older junket wrote as `{}`. A write that
     /// read back changed closes the continuation's log turn as superseded and
     /// writes it again as a copy that opens with the marker (D106), so the
     /// read follows that copy to the turn that ends the continuation, as
@@ -6002,7 +6002,7 @@ pub const slow_conversion_text = "Converting this session from the previous sess
 /// fingerprint its removal checks (D60), and what its copy left out (D56,
 /// D62), the first `max_records` files by name and how many in all, which
 /// its v1 folder keeps and no removal then takes. The fingerprint is empty
-/// then, so an older fx, which removes a v1 folder whose fingerprint
+/// then, so an older junket, which removes a v1 folder whose fingerprint
 /// matches, never takes that folder either.
 const V1Source = struct {
     fingerprint: json_decode.Text = .{ .text = "" },
@@ -6809,7 +6809,7 @@ fn newestListed(store: *Store, alloc: Allocator, workspace: []const u8) !?[]u8 {
     return try alloc.dupe(u8, page.summaries.items[0].id);
 }
 
-/// What `fx sessions convert` did (D61).
+/// What `junket sessions convert` did (D61).
 pub const ConvertReport = struct {
     converted: usize = 0,
     busy: usize = 0,
@@ -6942,8 +6942,8 @@ pub fn convertAll(store: *Store, alloc: Allocator) !ConvertReport {
     return report;
 }
 
-/// A session an older fx saved as a subagent that no conversion takes, and
-/// why no fx opens it (D88). Its v1 folder is kept as it is.
+/// A session an older junket saved as a subagent that no conversion takes, and
+/// why no junket opens it (D88). Its v1 folder is kept as it is.
 pub const KeptChild = struct {
     id: []u8,
     reason: []u8,
@@ -6960,7 +6960,7 @@ pub fn freeKeptChildren(alloc: Allocator, kept: []KeptChild) void {
     alloc.free(kept);
 }
 
-/// Each v1 child whose parent is not a v1 root, with why no fx opens it
+/// Each v1 child whose parent is not a v1 root, with why no junket opens it
 /// (D88): one v2 already holds, whose folder a cleanup kept (D60), a child
 /// of an earlier subagent, which v1 never let a subagent message, or one
 /// whose parent is gone or does not list it. Reads only. Caller owns the
@@ -7008,7 +7008,7 @@ fn keptChildrenUntil(store: *Store, alloc: Allocator, stop: ?sm.Stop, complete: 
 
 const StrayVerdict = struct { reason: []u8, keeps: bool = false };
 
-/// Why no fx opens `stray`, for `keptChildren`, and whether its folder
+/// Why no junket opens `stray`, for `keptChildren`, and whether its folder
 /// keeps something its converted copy left out. Caller owns the reason.
 fn strayReason(store: *Store, alloc: Allocator, stray: v1_conversion.Stray) !StrayVerdict {
     if (store.manager.peek(alloc, stray.id)) |peeked_value| {
@@ -7069,7 +7069,7 @@ fn copyFailed(id: []const u8, err: anyerror) bool {
 }
 
 /// Side folders are a few levels deep (a kind, then files); deeper trees
-/// are not fx's and are left out.
+/// are not junket's and are left out.
 const max_copy_depth = 8;
 
 /// `openSource` opens each folder below `source`, never through a symlink.
@@ -7131,7 +7131,7 @@ const TurnNumbers = struct {
     trim: *Trim,
 };
 
-/// Rebuilds fx's history and settings from `state` and its log: the newest
+/// Rebuilds junket's history and settings from `state` and its log: the newest
 /// compaction's summary, then every turn after it (or after the turn it
 /// kept). A turn a crash or close ended has no `interruption` item and
 /// comes back interrupted: `failed` after a crash, `cancelled` after a
@@ -7173,7 +7173,7 @@ fn restoreFrom(src: Source, alloc: Allocator, sa: Allocator, state: sm.State, nu
         if (compacted.keep_from_turn) |turn| from = .{ .at = try src.findTurnStart(sa, cursor, turn) };
         covered = .{ .tool_steps = compacted.keep_tool_steps, .steering = compacted.keep_steering };
         keep_from_turn = compacted.keep_from_turn;
-        // A continuation fx gave up after this compaction inside it moved the
+        // A continuation junket gave up after this compaction inside it moved the
         // history start, and the superseded item that closed it says where
         // (`Session.givenUpStart`).
         if (line_turn) |turn| if (try src.givenUpStart(sa, cursor, turn)) |start| {
@@ -7191,8 +7191,8 @@ fn restoreFrom(src: Source, alloc: Allocator, sa: Allocator, state: sm.State, nu
     if (skip_offset != null) history.items[0].compacted_summary.kept_turns = kept.count;
     if (numbers) |n| n.trim.* = .{};
     // The cut covers steps of the turn the compaction names. A turn
-    // superseded after the cut and written again afresh, as fx wrote one
-    // before it saved such turns whole, holds only fx's view after the cut,
+    // superseded after the cut and written again afresh, as junket wrote one
+    // before it saved such turns whole, holds only junket's view after the cut,
     // and trimming it would drop steps the compaction never covered.
     const cut_turn_kept = sink.first_turn == null or sink.first_turn.? == keep_from_turn;
     if ((covered.tool_steps != 0 or covered.steering != 0) and !cut_turn_kept) {
@@ -7207,7 +7207,7 @@ fn restoreFrom(src: Source, alloc: Allocator, sa: Allocator, state: sm.State, nu
 }
 
 /// Leaves out of the first kept turn the steps and steering messages a
-/// compaction inside it summarized, as fx's history leaves them out when it
+/// compaction inside it summarized, as junket's history leaves them out when it
 /// compacts (D87). A turn that does not have them stays whole, with a trace
 /// line, so a resume is never refused for it. Returns whether it trimmed.
 fn trimFirstKept(alloc: Allocator, sa: Allocator, history: *std.ArrayList(types.HistoryTurn), covered: types.ContextHistoryCut, id: []const u8) !bool {
@@ -7225,7 +7225,7 @@ fn trimFirstKept(alloc: Allocator, sa: Allocator, history: *std.ArrayList(types.
     return true;
 }
 
-/// fx's settings from `state`, with an empty history. Caller owns the result.
+/// junket's settings from `state`, with an empty history. Caller owns the result.
 fn settingsFrom(alloc: Allocator, sa: Allocator, state: sm.State) !Restored {
     const language = if (state.language) |raw| try decodeLanguage(sa, raw) else types.ConversationLanguage.default();
     var restored: Restored = .{
@@ -7242,7 +7242,7 @@ fn settingsFrom(alloc: Allocator, sa: Allocator, state: sm.State) !Restored {
 }
 
 /// Every turn in the log, oldest first, with each compaction's summary where
-/// its line sits, as v1's archive lists them for `fx session {id}` (D32).
+/// its line sits, as v1's archive lists them for `junket session {id}` (D32).
 /// Pages are freed as they are read. Caller owns the result.
 fn detailHistory(src: Source, alloc: Allocator) ![]types.HistoryTurn {
     var history: std.ArrayList(types.HistoryTurn) = .empty;
@@ -7426,7 +7426,7 @@ fn hasUnfinishedRunning(running: []const session_event.ConversationToolCall, rep
 
 /// A superseded turn the skipped compaction kept: its prompt, the ids of the
 /// calls it saved, and the replies it saved with the provider's state. The
-/// write that supersedes it, as fx did before it saved a cut turn whole, or
+/// write that supersedes it, as junket did before it saved a cut turn whole, or
 /// when a cut's view no longer matches the stream (`writeSupersededReference`,
 /// `writeCutCopy`), starts a fresh copy: the same prompt, calls, and replies
 /// under a new number, so the copy is the kept turn. A turn that only
@@ -7504,8 +7504,8 @@ fn releaseHeld(sink: ReplaySink, held: *?HeldTurn, waiting: *WaitingSummaries) !
 
 /// Compaction summaries a replay read while a stopped turn waited for its
 /// continuation, or while that continuation ran. Only a turn that stays ends
-/// that wait, as only such a turn joins fx's history: a turn fx drops, a
-/// continuation fx gives up, or a compaction leaves the stopped turn waiting
+/// that wait, as only such a turn joins junket's history: a turn junket drops, a
+/// continuation junket gives up, or a compaction leaves the stopped turn waiting
 /// (`tests/tla/session/HistoryReadBack.tla` LiveIsReload). The summaries go
 /// to the sink when the wait ends, in log order (`endStayingTurn`).
 const WaitingSummaries = struct {
@@ -7899,9 +7899,9 @@ noinline fn replay(
                     if (std.mem.eql(u8, piece.type, recovery_type)) continue;
                     // A close's mark, which only a launch reads.
                     if (std.mem.eql(u8, piece.type, closing_type)) continue;
-                    // fx sent the request again on its own: the failed call
+                    // junket sent the request again on its own: the failed call
                     // before it says so in Ctrl+O, even if that send never
-                    // settled because fx died.
+                    // settled because junket died.
                     if (std.mem.eql(u8, piece.type, own_resend_type)) {
                         if (try parseOwnResend(pa, try src.pieceData(pa, piece))) |resend| {
                             try builder.noteOwnResend(resend.try_number, resend.cause);
@@ -8007,7 +8007,7 @@ noinline fn replay(
                         builder.user.?.sent_at_ms = std.math.cast(i64, entry.ts_ms) orelse 0;
                         continue;
                     }
-                    // A call record only shows in Ctrl+O, so one fx can't
+                    // A call record only shows in Ctrl+O, so one junket can't
                     // read costs that record, never the session.
                     if (kind == .model_call) {
                         if (try decodeModelCall(pa, data)) |record| {
@@ -8116,7 +8116,7 @@ noinline fn replay(
                     // compaction read while a stopped turn waits for its
                     // continuation, or while that continuation runs, waits with
                     // it: a later continuation still joins the stopped turn, and
-                    // one fx gives up leaves the stopped turn before the summary.
+                    // one junket gives up leaves the stopped turn before the summary.
                     if (waiting.waits() or held != null or replaced != null) {
                         try waiting.add(line.data);
                     } else try sink.summary(line.data);
@@ -8427,7 +8427,7 @@ fn resumeError(err: sm.OpenError, target: Target) ResumeError {
             .last => error.NoSavedSessions,
             .last_opened => error.NoRememberedSession,
         },
-        // A child is resumed only through its parent, and fx says so, as v1
+        // A child is resumed only through its parent, and junket says so, as v1
         // did (D71).
         error.ChildSession => error.OneOffSessionNotResumable,
         error.Busy => error.SessionBusy,
@@ -8448,12 +8448,12 @@ const yielded_type = "turn_yielded";
 /// drops the yielded turn, whose pieces this turn repeats.
 const continued_type = "turn_continued";
 const continued_extends_data = "{\"extends\":true}";
-/// The mark the closer writes into an open turn when fx is closed (`closeOpenTurns`).
+/// The mark the closer writes into an open turn when junket is closed (`closeOpenTurns`).
 /// A launch reads it as a close, not a death (`interruptedRequest`).
 const closing_type = "turn_closing";
 
 /// Holds the calling thread when the close refused its end of a turn
-/// (`Session.admit`), until the closer ends fx: whatever it would do
+/// (`Session.admit`), until the closer ends junket: whatever it would do
 /// next, such as close its session, answer its client, or print the error,
 /// would say the turn ended, which the close left open
 /// (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose). Call it once
@@ -8562,19 +8562,19 @@ fn withoutSkipped(a: Allocator, events: []const Event, encoded: []const []u8, sk
 /// A tool call saved before it runs (D28); its data is a `tool_call` piece.
 /// The item after a turn's user piece when someone other than the user
 /// wrote that message, such as a subagent's report that woke its parent.
-/// Older fx drops it as an unknown item and reads the turn as before.
+/// Older junket drops it as an unknown item and reads the turn as before.
 const author_type = "author";
 
 /// The item after a piece that carries a subagent's report into this
 /// session's history, `{"child":…,"work_id":…}`: the opening message of a
 /// turn the report started, or the steering a boundary took. It marks the
-/// report taken (`reportLines`). Older fx drops it as an unknown item.
+/// report taken (`reportLines`). Older junket drops it as an unknown item.
 const child_report_type = "child_report";
 
 const ChildReportData = struct { child: []const u8, work_id: []const u8 };
 
 /// The subagent and work a `child_report` item's data names, or null when
-/// it cannot be read. A newer fx's extra fields are ignored. Strings are in
+/// it cannot be read. A newer junket's extra fields are ignored. Strings are in
 /// `a`.
 fn decodeChildReport(a: Allocator, data: []const u8) Allocator.Error!?ChildReportData {
     return json_decode.text_only.parseFromSliceLeaky(ChildReportData, a, data, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
@@ -8628,7 +8628,7 @@ fn openingAuthor(turn: types.HistoryTurn) types.MessageAuthor {
     };
 }
 
-/// fx's view of `turn`: after a compaction inside it, only the part after
+/// junket's view of `turn`: after a compaction inside it, only the part after
 /// the cut.
 fn executionOf(turn: types.HistoryTurn) types.ExecutionMemory {
     return switch (turn) {
@@ -8639,7 +8639,7 @@ fn executionOf(turn: types.HistoryTurn) types.ExecutionMemory {
 }
 
 /// The whole turn the log saves, when a compaction inside `turn` cut
-/// steps out of fx's view (`types.savedHistoryTurn`); null otherwise.
+/// steps out of junket's view (`types.savedHistoryTurn`); null otherwise.
 fn savedExecutionOf(turn: types.HistoryTurn) ?types.ExecutionMemory {
     return switch (turn) {
         .assistant => |entry| entry.saved_execution,
@@ -8657,10 +8657,10 @@ const running_assistant_type = "assistant_running";
 /// the newest one (`interruptedRequest`). Older builds drop the piece as an
 /// unknown item.
 const recovery_type = "recovery";
-/// A model request's recovery status, as `fx ask --json` reports it
+/// A model request's recovery status, as `junket ask --json` reports it
 /// (`types.RouteRecoveryStatus.Report`), saved when the status's kind or
 /// attempt changes and for its outcome, so the log shows when a request
-/// failed, why, how long fx waited, and how it ended. No reader of the
+/// failed, why, how long junket waited, and how it ended. No reader of the
 /// conversation reads it. Older builds drop the piece as an unknown item.
 const model_recovery_type = "model_recovery";
 
@@ -8668,13 +8668,13 @@ const model_recovery_type = "model_recovery";
 /// try N, which the recovery module made on its own after the failure the
 /// status line named so. It follows that write's `recovery` item, so a
 /// resume names the failed call before it `<cause> · retrying (try N)` even
-/// when fx died before the send settled. `cause` is left out when the
-/// status line named none, and fx before it wrote none. Older builds drop
+/// when junket died before the send settled. `cause` is left out when the
+/// status line named none, and junket before it wrote none. Older builds drop
 /// the piece as an unknown item.
 const own_resend_type = "own_resend";
 
 /// What an `own_resend` item says. `cause` is in the arena it was read
-/// into, and null when the item has none fx may show.
+/// into, and null when the item has none junket may show.
 const OwnResendItem = struct {
     try_number: u32,
     cause: ?[]const u8 = null,
@@ -8688,10 +8688,10 @@ fn ownResendData(a: Allocator, resend: types.OwnResend) ![]u8 {
     return out.toOwnedSlice();
 }
 
-/// An `own_resend` item, or null for one fx cannot read or one that names
+/// An `own_resend` item, or null for one junket cannot read or one that names
 /// no try after the first. A cause that is not text a call record may show
 /// (`types.validModelCallText`) is left out, and the try still counts. A
-/// newer fx's extra fields are ignored. Only running out of memory is an
+/// newer junket's extra fields are ignored. Only running out of memory is an
 /// error.
 fn parseOwnResend(arena: Allocator, data: []const u8) Allocator.Error!?OwnResendItem {
     const Wire = struct { @"try": u32, cause: ?std.json.Value = null };
@@ -8727,7 +8727,7 @@ fn parseRecoveryRecord(data: []const u8) ?[32]u8 {
     return record;
 }
 
-/// One repository's workspace capture at a turn's start or end (D98): fx's
+/// One repository's workspace capture at a turn's start or end (D98): junket's
 /// own JSON object, which no reader of the conversation reads. Older
 /// builds drop the piece as an unknown item.
 const workspace_capture_type = "workspace_capture";
@@ -8746,12 +8746,12 @@ fn checkWorkspaceCapture(alloc: Allocator, payload: []const u8) error{ OutOfMemo
     if (!try std.json.validate(alloc, payload)) return error.InvalidWorkspaceCapture;
 }
 
-/// A call a command made through `fx mcp call`, saved in the open turn as it
+/// A call a command made through `junket mcp call`, saved in the open turn as it
 /// ends, while the shell call that follows its command still runs. Its data is a
 /// `types.BridgeCallRecord`: the shell call's id, the request id, the tool's
 /// name, and how the call ended, never its arguments or its result. Replay
 /// gives it to the turn, and a resume shows its row in its shell call's
-/// group (D99). Older fx drops it as an unknown item.
+/// group (D99). Older junket drops it as an unknown item.
 const bridge_call_type = "mcp_bridge_call";
 
 /// The `mcp_bridge_call` item data for `record`, owned by `a`.
@@ -8764,7 +8764,7 @@ fn encodeBridgeCall(a: Allocator, record: types.BridgeCallRecord) ![]u8 {
 }
 
 /// A bridge call's record from the log, or null when it can't be parsed or
-/// fails its checks, as a newer fx's outcome would. A newer fx's extra
+/// fails its checks, as a newer junket's outcome would. A newer junket's extra
 /// fields are ignored. Strings are in `arena`.
 fn decodeBridgeCall(arena: Allocator, data: []const u8) Allocator.Error!?types.BridgeCallRecord {
     const record = json_decode.text_only.parseFromSliceLeaky(types.BridgeCallRecord, arena, data, .{
@@ -8798,7 +8798,7 @@ fn attachBridgeCall(src: Source, a: Allocator, builder: *session_log.Conversatio
 /// The item right before an `interruption` piece when the turn cancelled a
 /// command that saved no output, `{"call_id":…}`: the piece names neither a
 /// command replay nor an artifact, so only this says the command ran, and a
-/// resume shows its row (D100). Older fx versions reject an unknown field in
+/// resume shows its row (D100). Older junket versions reject an unknown field in
 /// the piece but skip an unknown item, so they read the turn as before.
 const cancelled_command_type = "cancelled_command";
 
@@ -8838,7 +8838,7 @@ fn noteCancelledCommand(src: Source, a: Allocator, builder: *session_log.Convers
 }
 
 /// The call id a `cancelled_command` item's data names, or null when the
-/// data isn't one. Fields a newer fx adds are ignored.
+/// data isn't one. Fields a newer junket adds are ignored.
 fn decodeCancelledCommand(a: Allocator, data: []const u8) Allocator.Error!?[]const u8 {
     const value = json_decode.text_only.parseFromSliceLeaky(CancelledCommandData, a, data, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -8852,7 +8852,7 @@ fn decodeCancelledCommand(a: Allocator, data: []const u8) Allocator.Error!?[]con
 /// `subagent` wait while it waited, `{"call_id":…,"subagents":"lander"}`:
 /// the wait has no result, so only this keeps its row on resume and names
 /// the subagents its row named (D102). `subagents` is absent when the host
-/// named none. Older fx versions skip the unknown item and read the turn as
+/// named none. Older junket versions skip the unknown item and read the turn as
 /// before.
 const cancelled_wait_type = "cancelled_wait";
 
@@ -8910,7 +8910,7 @@ fn noteCancelledWait(src: Source, a: Allocator, builder: *session_log.Conversati
 }
 
 /// What a `cancelled_wait` item's data names, or null when the data isn't
-/// one. Fields a newer fx adds are ignored. The strings are in `a`.
+/// one. Fields a newer junket adds are ignored. The strings are in `a`.
 fn decodeCancelledWait(a: Allocator, data: []const u8) error{OutOfMemory}!?CancelledWaitData {
     const value = json_decode.text_only.parseFromSliceLeaky(CancelledWaitData, a, data, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -8923,7 +8923,7 @@ fn decodeCancelledWait(a: Allocator, data: []const u8) error{OutOfMemory}!?Cance
 
 /// The item right after the `tool_result` of a `subagent` message that made a
 /// new subagent, `{"call_id":…}`, so a resume reads its row as "Started" and
-/// not "Messaged" (D101). The result piece keeps its bytes: older fx versions
+/// not "Messaged" (D101). The result piece keeps its bytes: older junket versions
 /// reject an unknown field in a piece but skip an unknown item.
 const subagent_started_type = "subagent_started";
 
@@ -8965,7 +8965,7 @@ fn noteSubagentStarted(src: Source, a: Allocator, builder: *session_log.Conversa
 }
 
 /// The call id a `subagent_started` item's data names, or null when the data
-/// isn't one. Fields a newer fx adds are ignored. The id is in `a`.
+/// isn't one. Fields a newer junket adds are ignored. The id is in `a`.
 fn decodeSubagentStarted(a: Allocator, data: []const u8) error{OutOfMemory}!?[]const u8 {
     const value = json_decode.text_only.parseFromSliceLeaky(SubagentStartedData, a, data, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -8978,7 +8978,7 @@ fn decodeSubagentStarted(a: Allocator, data: []const u8) error{OutOfMemory}!?[]c
 /// The item right after the `tool_result` of a `read_tool_result` call that
 /// reopened a saved tool call, `{"call_id":…,"kind":"read","target":…}`, so a
 /// resume names the saved call as the live row did (D105). The result piece
-/// keeps its bytes: older fx versions reject an unknown field in a piece but
+/// keeps its bytes: older junket versions reject an unknown field in a piece but
 /// skip an unknown item.
 const opened_record_type = "opened_record";
 
@@ -9020,8 +9020,8 @@ fn noteOpenedRecord(src: Source, a: Allocator, builder: *session_log.Conversatio
 }
 
 /// The call and saved call an `opened_record` item's data names, or null
-/// when the data isn't one, such as a kind a newer fx added. Fields a newer
-/// fx adds are ignored. The strings are in `a`.
+/// when the data isn't one, such as a kind a newer junket added. Fields a newer
+/// junket adds are ignored. The strings are in `a`.
 fn decodeOpenedRecord(a: Allocator, data: []const u8) error{OutOfMemory}!?struct { call_id: []const u8, record: types.OpenedRecord } {
     const value = json_decode.text_only.parseFromSliceLeaky(OpenedRecordData, a, data, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -9035,7 +9035,7 @@ fn decodeOpenedRecord(a: Allocator, data: []const u8) error{OutOfMemory}!?struct
 
 /// The plain human-facing output of a failed tool call when it differs from
 /// the scalar-encoded model `output`, saved right after its `tool_result` item
-/// rather than inside it. Older fx versions reject unknown fields in a piece
+/// rather than inside it. Older junket versions reject unknown fields in a piece
 /// but skip unknown item types.
 const tool_display_output_type = "tool_display_output";
 
@@ -9086,7 +9086,7 @@ fn decodeToolDisplayOutput(a: Allocator, data: []const u8) error{OutOfMemory}!?T
 }
 
 /// An edit's full-diff rows, saved right after its `tool_result` item rather
-/// than inside it. Older fx versions reject unknown fields in a piece but
+/// than inside it. Older junket versions reject unknown fields in a piece but
 /// skip unknown item types, so they still read the result and show the
 /// edit's preview; its data is a `FileReview`.
 const file_review_type = "file_review";
@@ -9098,7 +9098,7 @@ const FileReview = struct {
 };
 
 /// `result` without its edit's rows and their lifecycle id, which
-/// `encodeFileReview` saves beside it, so the piece has the shape older fx
+/// `encodeFileReview` saves beside it, so the piece has the shape older junket
 /// versions read. Checks the whole result first.
 fn withoutReviewLines(result: session_event.ConversationToolResult) !session_event.ConversationToolResult {
     var presentation = result.committed_file_presentation orelse return result;
@@ -9136,7 +9136,7 @@ const FileReviewData = union(enum) {
     invalid: []const u8,
 };
 
-/// The rows a `file_review` item's data holds. A newer fx's extra fields
+/// The rows a `file_review` item's data holds. A newer junket's extra fields
 /// are ignored. Strings are in `a` or `data`.
 fn decodeFileReview(a: Allocator, data: []const u8) Allocator.Error!FileReviewData {
     const review = json_decode.text_only.parseFromSliceLeaky(FileReview, a, data, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
@@ -9191,7 +9191,7 @@ fn blobRefOf(data: []const u8) ?[]const u8 {
 }
 
 /// A `compacted` line's data. A line it cannot read, such as one with a
-/// field this fx doesn't know, as the replay has always refused, or with a
+/// field this junket doesn't know, as the replay has always refused, or with a
 /// summary that is not a JSON string, damages the session. Strings are in
 /// `a` or `data`.
 fn decodeCompacted(a: Allocator, data: []const u8) error{ OutOfMemory, InvalidSessionFormat }!CompactedData {
@@ -9208,25 +9208,25 @@ const CompactedData = struct {
     /// The first turn the compaction kept, read back to on resume.
     keep_from_turn: ?u64 = null,
     /// The steps and steering messages of the first kept turn that the
-    /// summary covers, which fx's history leaves out of that turn, as it
+    /// summary covers, which junket's history leaves out of that turn, as it
     /// does when it compacts inside a turn (D87). Older lines have neither,
     /// and keep the turn whole.
     keep_tool_steps: usize = 0,
     keep_steering: usize = 0,
 };
 
-/// Where fx's history starts after its summary once fx gave up a
+/// Where junket's history starts after its summary once junket gave up a
 /// continuation: the first kept turn and what the summary covers of it, in
 /// a `compacted` line's terms (D87). The superseded item that closes the
-/// given-up turn carries it, so a reload reads the start fx's history has
-/// (`Session.givenUpStart`, `Source.givenUpStart`). An older fx wrote `{}`.
+/// given-up turn carries it, so a reload reads the start junket's history has
+/// (`Session.givenUpStart`, `Source.givenUpStart`). An older junket wrote `{}`.
 const HistoryStart = struct {
     keep_from_turn: ?u64 = null,
     keep_tool_steps: usize = 0,
     keep_steering: usize = 0,
 };
 
-/// What fx's history leaves out of its first kept turn (D87): none, or the
+/// What junket's history leaves out of its first kept turn (D87): none, or the
 /// steps and steering messages of `turn` a compaction covers.
 const Trim = struct {
     turn: ?u64 = null,
@@ -9250,9 +9250,9 @@ fn compactedData(page: *const sm.Page) ?[]const u8 {
 // ---------------------------------------------------------------------------
 // Encodings (pure)
 
-/// The item types that are messages: what the person sent, what fx answered,
+/// The item types that are messages: what the person sent, what junket answered,
 /// and a steering note. A subagent's report reaches its parent as one of
-/// them, a `user` or a `steering` item. A session's time in `fx -r`, `/resume`, `fx sessions` and ACP
+/// them, a `user` or a `steering` item. A session's time in `junket -r`, `/resume`, `junket sessions` and ACP
 /// `session/list` is its newest one, so tool calls, recovery notes and the
 /// turn a resume sends again move nothing (D110).
 pub const message_item_types = [_][]const u8{ "user", "assistant", "steering" };
@@ -9268,7 +9268,7 @@ fn itemType(kind: PieceKind) ?[]const u8 {
         .turn_completed => "turn_end",
         .interrupted => "interruption",
         .context_checkpoint => null,
-        // An older fx leaves out an item type it does not know (D17, D93, D94,
+        // An older junket leaves out an item type it does not know (D17, D93, D94,
         // D103, D106).
         .context_note => "context_note",
         .runtime_context => "runtime_context",
@@ -9345,7 +9345,7 @@ fn encodePiece(alloc: Allocator, event: Event) ![]u8 {
 }
 
 /// A call record from the log, or null when it can't be parsed or fails its
-/// checks. A newer fx's extra fields are ignored. Retry causes Ctrl+O may
+/// checks. A newer junket's extra fields are ignored. Retry causes Ctrl+O may
 /// not show, as a foreign or damaged file can hold, are left out first, so
 /// the record and its tries still read (`types.withShowableRetryCauses`).
 /// Strings are in `arena`.
@@ -9385,7 +9385,7 @@ test "v2 conversation pieces stay bounded under fuzzed bytes" {
             "",
             "{}",
             "{\"text\":\"ok\"}",
-            // Text as an array of numbers, which fx never writes: "ok", the
+            // Text as an array of numbers, which junket never writes: "ok", the
             // escape ESC [2J, a byte that is not UTF-8, and nested text.
             "{\"text\":[111,107]}",
             "{\"text\":[27,91,50,74]}",
@@ -9397,7 +9397,7 @@ test "v2 conversation pieces stay bounded under fuzzed bytes" {
             "{\"text\":\"n\",\"sources\":[{\"path\":\"\",\"stamp\":0}]}",
             "{\"messages\":[\"<fx-turn-context>\\ngit_branch: main\\n</fx-turn-context>\",\"Runtime context: permission mode is auto.\"]}",
             "{\"messages\":[]}",
-            // Model call records: as fx writes one, one with a newer fx's
+            // Model call records: as junket writes one, one with a newer junket's
             // extra field, and ones whose provider text must be refused.
             "{\"at_ms\":1762300000000,\"elapsed_ms\":2140,\"purpose\":\"turn\",\"outcome\":\"completed\",\"provider\":\"gateway\",\"model\":\"anthropic/claude-opus-4.8\",\"served_by\":null,\"generation_id\":\"gen_01JC7P5XQ2M8VZ000000000001\",\"finish\":\"stop\",\"failure\":null,\"retry_after_s\":null,\"input_tokens\":1204,\"output_tokens\":188,\"after_tool_step_count\":0}",
             "{\"at_ms\":1,\"provider\":\"gateway\",\"model\":\"m\",\"cost_usd\":0.01}",
@@ -9408,18 +9408,18 @@ test "v2 conversation pieces stay bounded under fuzzed bytes" {
             // A cancelled wait (D102), with names and with names to refuse.
             "{\"call_id\":\"call-wait\",\"subagents\":\"lander, scout\"}",
             "{\"call_id\":\"call-wait\",\"subagents\":\"lander\\u001b[2J\"}",
-            // A reopened record (D105), and one with a kind this fx doesn't know.
+            // A reopened record (D105), and one with a kind this junket doesn't know.
             "{\"call_id\":\"call-open\",\"kind\":\"read\",\"target\":\"src/client.rs\"}",
             "{\"call_id\":\"call-open\",\"kind\":\"teleport\",\"target\":\"\\u001b[2J\"}",
             // A failure's plain display text, as v2 writes it, with a newer
-            // fx's extra field, and ones to refuse.
+            // junket's extra field, and ones to refuse.
             "{\"call_id\":\"call-read\",\"display_output\":\"Path not found: nowhere\\\"dir\"}",
             "{\"call_id\":\"call-read\",\"display_output\":\"plain\",\"future\":1}",
             "{\"call_id\":\"\",\"display_output\":\"x\"}",
             "{\"call_id\":\"call-read\",\"display_output\":\"\"}",
             "{\"call_id\":\"call-read\",\"display_output\":\"\\ud800\"}",
-            // An own resend, as v2 writes it, with a newer fx's extra field,
-            // and ones that name no try after the first or that fx cannot read.
+            // An own resend, as v2 writes it, with a newer junket's extra field,
+            // and ones that name no try after the first or that junket cannot read.
             "{\"try\":2}",
             "{\"try\":3,\"future\":1}",
             "{\"try\":1}",
@@ -9429,7 +9429,7 @@ test "v2 conversation pieces stay bounded under fuzzed bytes" {
             "{\"try\":true}",
             "[]",
             // Who wrote a message (`author`), as v2 writes it, one a newer
-            // fx could write, and ones fx reads as a subagent's.
+            // junket could write, and ones junket reads as a subagent's.
             "{\"by\":\"user\"}",
             "{\"by\":\"parent\"}",
             "{\"by\":\"someone_new\"}",
@@ -9442,18 +9442,18 @@ test "v2 conversation pieces stay bounded under fuzzed bytes" {
             "{\"record\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\"}",
             "{\"record\":null}",
             "{\"record\":\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}",
-            // A bridge call's record, one with an outcome this fx doesn't
+            // A bridge call's record, one with an outcome this junket doesn't
             // know, and one with a name to refuse.
             "{\"call_id\":\"call-shell\",\"request_id\":\"req-1\",\"tool\":\"github.search\",\"outcome\":\"completed\"}",
             "{\"call_id\":\"call-shell\",\"request_id\":\"req-1\",\"tool\":\"t\",\"outcome\":\"teleported\"}",
             "{\"call_id\":\"call-shell\",\"request_id\":\"req-1\",\"tool\":\"t\\u001b[2J\",\"outcome\":\"failed\"}",
-            // A cancelled command (D100), with a newer fx's extra field.
+            // A cancelled command (D100), with a newer junket's extra field.
             "{\"call_id\":\"call-cmd\",\"future\":1}",
             // An edit's review rows, and ones to refuse.
             "{\"call_id\":\"call-edit\",\"lifecycle_id\":{\"turn_id\":1,\"call_id\":\"call-edit\"},\"rows\":[{\"kind\":\"addition\",\"new_line\":3,\"text\":\"x = 1\"}]}",
             "{\"call_id\":\"\",\"lifecycle_id\":{\"turn_id\":1,\"call_id\":\"call-edit\"},\"rows\":[]}",
             "{\"call_id\":\"call-edit\",\"lifecycle_id\":{\"turn_id\":1,\"call_id\":\"call-edit\"},\"rows\":[{\"kind\":\"addition\",\"text\":\"\\ud800\"}]}",
-            // A continued turn's marker, and one fx reads as not extending.
+            // A continued turn's marker, and one junket reads as not extending.
             "{\"extends\":true}",
             "{\"extends\":\"yes\"}",
             // A subagent report the history took.
@@ -9470,8 +9470,8 @@ test "a turn_continued marker's crash count reads as junket wrote it or as none 
         .corpus = &(@import("fuzz_seed").slices(.{
             "",
             "{}",
-            // As fx writes it, with and without `extends`, and ones a newer
-            // fx or a damaged log could hold.
+            // As junket writes it, with and without `extends`, and ones a newer
+            // junket or a damaged log could hold.
             "{\"crashes\":2}",
             "{\"extends\":true,\"crashes\":1}",
             "{\"crashes\":255}",
@@ -9491,7 +9491,7 @@ test "every saved input of the continued_crashes fuzz target starts with the len
 }
 
 /// Reads the bytes as a `turn_continued` marker's data, as replay does: any
-/// count it reads, the marker fx writes for that count reads back the same.
+/// count it reads, the marker junket writes for that count reads back the same.
 fn fuzzContinuedCrashes(_: void, smith: *std.testing.Smith) !void {
     var buffer: [512]u8 = undefined;
     const len: usize = @intCast(smith.slice(&buffer));
@@ -9552,11 +9552,11 @@ fn fuzzConversationPiece(_: void, smith: *std.testing.Smith) !void {
     // An author item names a person only in JSON that reads; anything
     // else is a subagent's.
     if (try decodeAuthor(a, data) != .child) try std.testing.expect(try std.json.validate(a, data));
-    // A recovery record reads back the same from the form fx writes.
+    // A recovery record reads back the same from the form junket writes.
     if (parseRecoveryRecord(data)) |record| {
         try std.testing.expectEqual(record, parseRecoveryRecord(try recoveryRecordData(a, record)).?);
     }
-    // A bridge call's record is one fx may show and could save again.
+    // A bridge call's record is one junket may show and could save again.
     if (try decodeBridgeCall(a, data)) |record| {
         try std.testing.expect(types.validBridgeCallRecord(record));
         _ = try encodeBridgeCall(a, record);
@@ -9566,7 +9566,7 @@ fn fuzzConversationPiece(_: void, smith: *std.testing.Smith) !void {
         try std.testing.expect(call_id.len > 0 and call_id.len <= session_event.max_conversation_identity_bytes);
     }
     // An edit's review rows pass the checks a tool result's rows do, and a
-    // review fx refuses says why.
+    // review junket refuses says why.
     switch (try decodeFileReview(a, data)) {
         .review => |review| try session_event.validateCommittedFileReview(review.call_id, review.lifecycle_id, review.rows),
         .invalid => |reason| try std.testing.expect(reason.len > 0),
@@ -9593,13 +9593,13 @@ test "v2 session settings and compaction lines stay bounded under fuzzed bytes" 
             "null",
             "[]",
             "{}",
-            // A title as v2 writes it, a fork's, an empty one, and text fx
+            // A title as v2 writes it, a fork's, an empty one, and text junket
             // cannot show.
             "\"Plan\"",
             "\"Plan (fork)\"",
             "\"\"",
             "\"\\ud800\"",
-            // Arrays of numbers, which fx never writes: no text is read from them.
+            // Arrays of numbers, which junket never writes: no text is read from them.
             "{\"model\":[255]}",
             "{\"model\":[27,91,50,74]}",
             "{\"summary\":[255],\"removed_turn_count\":2,\"compaction_count\":1}",
@@ -9609,8 +9609,8 @@ test "v2 session settings and compaction lines stay bounded under fuzzed bytes" 
             "[101,110]",
             // A saved workspace.
             "\"/w/sub\"",
-            // Preferences as fx writes them, with a child's instructions,
-            // and with fields this fx doesn't know or can't read.
+            // Preferences as junket writes them, with a child's instructions,
+            // and with fields this junket doesn't know or can't read.
             "{\"provider\":\"gateway\",\"model\":\"anthropic/claude-opus-4.8\",\"effort\":\"auto\",\"fast_mode\":false}",
             "{\"provider\":\"gateway\",\"model\":\"m\",\"effort\":\"high\",\"fast_mode\":true,\"ultrafast_mode\":true,\"instructions\":\"be brief\"}",
             "{\"provider\":\"gateway\",\"model\":\"m\",\"effort\":\"auto\",\"fast_mode\":false,\"instructions\":7,\"future\":1}",
@@ -9631,11 +9631,11 @@ test "v2 session settings and compaction lines stay bounded under fuzzed bytes" 
             "{\"fingerprint\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"left_out\":[],\"left_out_total\":0}",
             "{\"fingerprint\":\"short\"}",
             // A map's digest, a map blob's, and a v1 source's file name as
-            // arrays of numbers, which fx never writes.
+            // arrays of numbers, which junket never writes.
             "{\"map\":[27,91,50,74]}",
             "{\"a.txt\":[27,91,50,74]}",
             "{\"left_out\":[{\"file\":[27,91,50,74],\"cause\":\"too_large\"}],\"left_out_total\":1}",
-            // Permission rules as fx writes them.
+            // Permission rules as junket writes them.
             "{\"schema_version\":1,\"next_generation\":1,\"rules\":[]}",
         }) ++ @import("fuzz_corpus").session_settings.*),
     });
@@ -9646,7 +9646,7 @@ test "every saved input of the session_settings fuzz target starts with the leng
 }
 
 /// Reads the bytes as every `set` value and `compacted` line a v2 reader
-/// decodes, as a resume, a fork, a listing and a conversion do. Results fx
+/// decodes, as a resume, a fork, a listing and a conversion do. Results junket
 /// owns go through `std.testing.allocator`, so a decoder that leaks when it
 /// fails fails the test.
 fn fuzzSessionSetting(_: void, smith: *std.testing.Smith) !void {
@@ -9659,7 +9659,7 @@ fn fuzzSessionSetting(_: void, smith: *std.testing.Smith) !void {
     const a = arena_state.allocator();
 
     // A title, a client prompt and a saved workspace are JSON text, so what
-    // fx shows of them is valid UTF-8.
+    // junket shows of them is valid UTF-8.
     if (try decodeOptionalTitle(a, data)) |title| try std.testing.expect(std.unicode.utf8ValidateSlice(title));
     const workspace = try resolveSessionWorkspace(a, "/w", data);
     try std.testing.expect(workspace.len > 0 and std.unicode.utf8ValidateSlice(workspace));
@@ -9699,7 +9699,7 @@ fn fuzzSessionSetting(_: void, smith: *std.testing.Smith) !void {
         for (source.left_out) |record| try std.testing.expect(std.unicode.utf8ValidateSlice(record.file.text));
     }
     // Every setting a resume restores at once. Each field in turn holds the
-    // bytes while the others hold settings fx writes, so each decode can
+    // bytes while the others hold settings junket writes, so each decode can
     // fail after the ones before it succeeded, and the whole restore can
     // succeed; a failure frees what the others decoded.
     inline for (.{ "language", "title", "prefs", "permissions" }) |field| {
@@ -9712,7 +9712,7 @@ fn fuzzSessionSetting(_: void, smith: *std.testing.Smith) !void {
     }
 }
 
-/// Settings in the form fx writes them, which `fuzzSessionSetting` keeps in
+/// Settings in the form junket writes them, which `fuzzSessionSetting` keeps in
 /// every field of a restore but the one it fills.
 const fuzz_saved_settings = .{
     .language = "\"en\"",
@@ -10629,7 +10629,7 @@ test "the settings the session_settings fuzz target keeps are the ones junket wr
     try testing.expectEqualStrings("Plan", restored.title.?);
     try testing.expectEqualStrings("openai/gpt-5", restored.preferences.?.model);
     try testing.expect(restored.permission_state != null);
-    // Each setting fx cannot read fails the restore after the ones before it
+    // Each setting junket cannot read fails the restore after the ones before it
     // decoded; the testing allocator finds anything left unfreed.
     inline for (.{ "language", "title", "prefs", "permissions" }) |field| {
         var state = try fuzzSavedState(a);
@@ -10652,7 +10652,7 @@ test "a session's usage, compaction and map values read as junket writes them" {
     const compacted = try decodeCompacted(a, "{\"summary\":\"s\",\"removed_turn_count\":2,\"compaction_count\":1}");
     try testing.expectEqualStrings("s", compacted.summary.text);
     try testing.expectEqual(@as(usize, 0), compacted.keep_tool_steps);
-    // fx writes the summary as a JSON string, as it reads it.
+    // junket writes the summary as a JSON string, as it reads it.
     try testing.expectEqualStrings("{\"summary\":\"s\",\"removed_turn_count\":2,\"compaction_count\":1,\"keep_from_turn\":null,\"keep_tool_steps\":0,\"keep_steering\":0}", try jsonValue(a, compacted));
     try testing.expectError(error.InvalidSessionFormat, decodeCompacted(a, "{\"summary\":\"s\",\"removed_turn_count\":2,\"compaction_count\":1,\"future\":1}"));
     // An array of numbers is not a summary, even when its bytes are UTF-8.
@@ -10674,7 +10674,7 @@ test "a saved item's or piece's text reads only from a JSON string" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // Each reads text as fx writes it, a JSON string, and refuses the same
+    // Each reads text as junket writes it, a JSON string, and refuses the same
     // text as an array of numbers, even of bytes that are UTF-8. "user" as
     // bytes must not make an item the user's words.
     try testing.expectEqual(types.MessageAuthor.user, try decodeAuthor(a, "{\"by\":\"user\"}"));
@@ -10807,7 +10807,7 @@ test "a send's record rides with the turn's first write, and a reopen finds the 
     try testing.expectEqualStrings("go", restored.history[0].interrupted.user.text);
 }
 
-test "the write before fx's own retry keeps its try for the failed call before it when junket dies" {
+test "the write before junket's own retry keeps its try for the failed call before it when junket dies" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -10818,7 +10818,7 @@ test "the write before fx's own retry keeps its try for the failed call before i
         .{ .at_ms = 1, .outcome = .failed, .provider = "gateway", .model = "m", .failure = "unavailable" },
         .{ .at_ms = 2, .outcome = .failed, .provider = "gateway", .model = "m", .failure = "invalid_request" },
     };
-    // The first try fails and is saved; then the write before fx sends the
+    // The first try fails and is saved; then the write before junket sends the
     // request again on its own, as try 2.
     try s.appendProgressWithRecord(user, .{ .model_calls = calls[0..1] }, null, .{}, .{ .save = .{ .record = @splat(0x22) } });
     var gateway_error: types.OwnResend = .{ .try_number = 2 };
@@ -10826,18 +10826,18 @@ test "the write before fx's own retry keeps its try for the failed call before i
     @memcpy(gateway_error.cause.bytes[0..words.len], words);
     gateway_error.cause.len = words.len;
     try s.appendProgressWithRecord(user, .{ .model_calls = calls[0..1] }, null, .{}, .{ .save = .{ .record = @splat(0x33), .own_resend = gateway_error } });
-    // Try 2 fails too, and the user's answer sends try 3: no try of fx's own.
+    // Try 2 fails too, and the user's answer sends try 3: no try of junket's own.
     try s.appendProgressWithRecord(user, .{ .model_calls = &calls }, null, .{}, .{ .save = .{ .record = @splat(0x44) } });
     try testing.expectEqual(@as(usize, 3), try countItems(t.store.manager, s.id(), recovery_type));
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, s.id(), own_resend_type));
     const id = try testing.allocator.dupe(u8, s.id());
     defer testing.allocator.free(id);
-    // fx dies with try 3 on the wire: nothing more is written.
+    // junket dies with try 3 on the wire: nothing more is written.
     s.close();
 
     const r = try Session.resumeSession(testing.allocator, &t.store, .{ .id = id }, "/w", .app);
     defer r.close();
-    // The send's record keeps the form every fx reads.
+    // The send's record keeps the form every junket reads.
     try testing.expectEqual(@as([32]u8, @splat(0x44)), (try r.interruptedRequest()).?.record.?);
     var restored = try r.restore(testing.allocator);
     defer restored.deinit(testing.allocator);
@@ -10877,7 +10877,7 @@ test "an own_resend item keeps its cause through a write and a read, and one wit
     try testing.expectEqual(@as(u32, 3), read.try_number);
     try testing.expectEqualStrings(words, read.cause.?);
     // A resend the status line names no failure for writes the try alone,
-    // the form fx before the cause wrote.
+    // the form junket before the cause wrote.
     try testing.expectEqualStrings("{\"try\":4}", try ownResendData(a, .{ .try_number = 4 }));
     // A cause another writer left that Ctrl+O may not show, or that is no
     // text at all, is left out; the try still counts.
@@ -11006,8 +11006,8 @@ test "a resume reads past own_resend items that name no resend or that it cannot
         .{ .at_ms = 1, .outcome = .failed, .provider = "gateway", .model = "m", .failure = "unavailable" },
     };
     try s.appendProgressWithRecord(user, .{ .model_calls = &calls }, null, .{}, .{ .save = .{ .record = @splat(0x22) } });
-    // Items that name no resend or that fx cannot read, as another writer
-    // can leave (the log takes only JSON), then the one fx writes before
+    // Items that name no resend or that junket cannot read, as another writer
+    // can leave (the log takes only JSON), then the one junket writes before
     // its own try 3. Had one of the first counted, the failed call would
     // keep its try instead.
     _ = try s.handle.append(&.{
@@ -11512,7 +11512,7 @@ test "a turn killed after its cancel mark is not one to continue (D108)" {
     const id = try killAfterTurnStart(&t, true);
     defer testing.allocator.free(id);
     try testing.expectEqual(@as(usize, 1), try countKind(t.store.manager, id, .turn_cancelling));
-    // `fx -c` offers nothing to continue, before and after the reopen.
+    // `junket -c` offers nothing to continue, before and after the reopen.
     try testing.expect(!hasInterruptedTurn(&t.store, testing.allocator, "/w"));
     const r = try Session.resumeSession(testing.allocator, &t.store, .{ .id = id }, "/w", .app);
     defer r.close();
@@ -12461,7 +12461,7 @@ test "a give-up whose close cannot be written leaves the next prompt its own tur
     try testing.expectEqual(@as(usize, 2), final.history.len);
     try testing.expectEqualStrings(stopped_json, try historyJson(a, final.history[0..1]));
     try testing.expectEqualStrings("next", final.history[1].assistant.user.text);
-    // Every turn of the log, as `fx session` and an ACP load read it.
+    // Every turn of the log, as `junket session` and an ACP load read it.
     const detail = try detailHistory(.{ .store = &t.store, .id = id }, testing.allocator);
     defer types.freeHistoryTurnSlice(testing.allocator, detail);
     try testing.expectEqual(@as(usize, 2), detail.len);
@@ -12499,9 +12499,9 @@ test "a continuation that compacts and then fails leaves its stopped turn whole,
         // The continuation reads the notice, as steering after the stopped steps.
         var notice = [_]types.PersistedSteering{.{ .text = @constCast("notice"), .after_tool_step_count = steps }};
         try c.appendProgress(user, .{ .tool_steps = try stepsUpTo(a, steps + 1), .steering = &notice }, .{});
-        // fx's history without the stopped turn holds the first turn only: the
+        // junket's history without the stopped turn holds the first turn only: the
         // compaction keeps it, or cuts the continuation's first step and notice
-        // as fx does live.
+        // as junket does live.
         const cut: types.ContextHistoryCut = switch (case) {
             .kept_history => .{ .turns = 0 },
             .cut_chain => .{ .turns = 1, .tool_steps = 1, .steering = 1 },
@@ -12509,14 +12509,14 @@ test "a continuation that compacts and then fails leaves its stopped turn whole,
         };
         try c.commitCompaction(.{ .summary = &summary, .removed_turn_count = 1, .compaction_count = 1 }, true, cut);
         c.endFailedContinuation();
-        // fx's turn numbers hold the summary's slot, the kept turns, and the stopped turn.
+        // junket's turn numbers hold the summary's slot, the kept turns, and the stopped turn.
         const kept: usize = if (case == .kept_history) 3 else 2;
         try testing.expectEqual(kept, c.turn_numbers.items.len);
         try testing.expectEqual(@as(usize, 0), c.trim.tool_steps + c.trim.steering);
         const stopped_json = try historyJson(a, &stopped);
         c.close();
 
-        // A resume reads the stopped turn back whole, as fx's history kept it,
+        // A resume reads the stopped turn back whole, as junket's history kept it,
         // and a second continuation of it finishes.
         const c2 = try Session.resumeSession(testing.allocator, &t.store, .{ .id = id }, "/w", .app);
         var reread = try c2.restore(testing.allocator);
@@ -12546,7 +12546,7 @@ test "a continuation that compacts and then fails leaves its stopped turn whole,
     }
 }
 
-test "a given-up continuation of a turn that crashed twice, or that a compaction cut before it stopped, reads back as fx's history kept it" {
+test "a given-up continuation of a turn that crashed twice, or that a compaction cut before it stopped, reads back as junket's history kept it" {
     const Case = enum { two_crashes, cut_before };
     for ([_]Case{ .two_crashes, .cut_before }) |case| {
         var t: TestHome = undefined;
@@ -12563,7 +12563,7 @@ test "a given-up continuation of a turn that crashed twice, or that a compaction
         try commitPlainTurn(s, "first");
         switch (case) {
             .two_crashes => try s.appendProgress(user, .{ .tool_steps = steps[0..1] }, .{}),
-            // A compaction inside the turn's run takes its first two steps out of fx's view.
+            // A compaction inside the turn's run takes its first two steps out of junket's view.
             .cut_before => {
                 try s.appendProgress(user, .{ .tool_steps = steps[0..3] }, .{});
                 try s.commitCompaction(.{ .summary = &summary, .removed_turn_count = 1, .compaction_count = 1 }, true, .{ .turns = 1, .tool_steps = 2 });
@@ -12593,7 +12593,7 @@ test "a given-up continuation of a turn that crashed twice, or that a compaction
         const cut_before_continuation = c.trim;
         c.setContinuesYielded(&restored.history[1].interrupted.execution, crashes);
         try c.beginTurn();
-        // The continuation runs one more step past fx's view of the stopped turn.
+        // The continuation runs one more step past junket's view of the stopped turn.
         const run = switch (case) {
             .two_crashes => steps[0..3],
             .cut_before => steps[2..4],
@@ -12603,7 +12603,7 @@ test "a given-up continuation of a turn that crashed twice, or that a compaction
         const turns_before: usize = if (case == .two_crashes) 1 else 0;
         try c.commitCompaction(.{ .summary = &summary, .removed_turn_count = 1, .compaction_count = 2 }, true, .{ .turns = turns_before, .tool_steps = 1 });
         c.endFailedContinuation();
-        // fx's history holds the stopped turn as it took it, with the cut it had then.
+        // junket's history holds the stopped turn as it took it, with the cut it had then.
         try testing.expectEqualDeep(cut_before_continuation, c.trim);
         const stopped_json = try historyJson(a, &stopped);
         c.close();
@@ -12619,7 +12619,7 @@ test "a given-up continuation of a turn that crashed twice, or that a compaction
     }
 }
 
-test "a given-up continuation whose log turn a mismatch wrote again after its compaction reads back as fx's history kept it" {
+test "a given-up continuation whose log turn a mismatch wrote again after its compaction reads back as junket's history kept it" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -12632,7 +12632,7 @@ test "a given-up continuation whose log turn a mismatch wrote again after its co
     const steps = try stepsUpTo(a, 4);
     const s = try Session.create(testing.allocator, &t.store, "/w", .app, testSeed(&model));
     try commitPlainTurn(s, "first");
-    // A compaction inside the turn's run takes its first two steps out of fx's view.
+    // A compaction inside the turn's run takes its first two steps out of junket's view.
     try s.appendProgress(user, .{ .tool_steps = steps[0..3] }, .{});
     try s.commitCompaction(.{ .summary = &summary, .removed_turn_count = 1, .compaction_count = 1 }, true, .{ .turns = 1, .tool_steps = 2 });
     const id = try testing.allocator.dupe(u8, s.id());
@@ -12704,7 +12704,7 @@ test "a summary read while a stopped turn waits keeps its place, and a turn junk
         switch (case) {
             .next_turn_stays => try c.commitTurn(.{ .assistant = .{ .user = next_user, .assistant = @constCast("next done") } }, types.ConversationLanguage.default()),
             .next_turn_dropped, .continuation_stops => {
-                // Its request fails and fx leaves it out, and the stopped turn goes on.
+                // Its request fails and junket leaves it out, and the stopped turn goes on.
                 try c.dropOpenTurn("dropped_failure");
                 c.setContinuesYielded(&restored.history[1].interrupted.execution, 1);
                 try c.beginTurn();
@@ -12714,7 +12714,7 @@ test "a summary read while a stopped turn waits keeps its place, and a turn junk
         }
         c.close();
 
-        // Every turn of the log, as `fx session` and an ACP load read it.
+        // Every turn of the log, as `junket session` and an ACP load read it.
         const detail = try detailHistory(.{ .store = &t.store, .id = id }, testing.allocator);
         defer types.freeHistoryTurnSlice(testing.allocator, detail);
         try testing.expectEqualStrings("first", detail[0].assistant.user.text);
@@ -12781,7 +12781,7 @@ test "a summary read inside a continuation that junket gives up comes after the 
     defer testing.allocator.free(id);
     s.close();
 
-    // The continuation compacts inside, and then fx gives it up.
+    // The continuation compacts inside, and then junket gives it up.
     const c = try resumeContinuingStopped(&t, id);
     try c.appendProgress(user, .{ .tool_steps = try stepsUpTo(a, 2) }, .{});
     try c.commitCompaction(.{ .summary = &summary, .removed_turn_count = 1, .compaction_count = 1 }, true, .{ .turns = 1 });
@@ -12822,7 +12822,7 @@ test "a continuation that compacts inside and commits reads back as one turn aft
     try c.commitTurn(.{ .assistant = .{ .user = user, .assistant = @constCast("done"), .execution = .{ .tool_steps = try stepsUpTo(a, 3) } } }, types.ConversationLanguage.default());
     c.close();
 
-    // Every turn of the log, as `fx session` and an ACP load read it.
+    // Every turn of the log, as `junket session` and an ACP load read it.
     const detail = try detailHistory(.{ .store = &t.store, .id = id }, testing.allocator);
     defer types.freeHistoryTurnSlice(testing.allocator, detail);
     try testing.expectEqual(@as(usize, 3), detail.len);
@@ -13558,12 +13558,12 @@ test "a continuation superseded after a compaction commits its fresh copy" {
     try testing.expectEqualStrings(try restoredJson(&t, a, reference_id), try restoredJson(&t, a, id));
 }
 
-/// Turn 2 streams step 1, then a compaction cuts it out of fx's view. The
-/// whole turn fx gives next no longer matches the stream, as after a bug:
+/// Turn 2 streams step 1, then a compaction cuts it out of junket's view. The
+/// whole turn junket gives next no longer matches the stream, as after a bug:
 /// step 1's call has other arguments. With `at_stream`, the next stream
-/// shows the mismatch while fx's view is still empty, and one more stream
+/// shows the mismatch while junket's view is still empty, and one more stream
 /// adds step 2; otherwise the commit shows it. The turn ends with steps 1
-/// to 3 whole and 2 and 3 in fx's view. Returns its session id, owned by
+/// to 3 whole and 2 and 3 in junket's view. Returns its session id, owned by
 /// the caller.
 fn writeCutCopy(t: *TestHome, a: Allocator, user: types.UserTurn, at_stream: bool) ![]u8 {
     var model = "m".*;
@@ -13591,7 +13591,7 @@ fn writeCutCopy(t: *TestHome, a: Allocator, user: types.UserTurn, at_stream: boo
     return id;
 }
 
-test "a turn whose commit no longer matches its stream after a cut saves fx's view in its fresh copy" {
+test "a turn whose commit no longer matches its stream after a cut saves junket's view in its fresh copy" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -13604,7 +13604,7 @@ test "a turn whose commit no longer matches its stream after a cut saves fx's vi
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, id, superseded_type));
 
     // The copy has a new number, so resume cannot trim it; it holds only
-    // what fx kept after the cut, as a copy main wrote does.
+    // what junket kept after the cut, as a copy main wrote does.
     const reference_id = try writeSupersededReference(&t, a, user);
     defer testing.allocator.free(reference_id);
     const got = try restoredKept(&t, a, id);
@@ -13613,7 +13613,7 @@ test "a turn whose commit no longer matches its stream after a cut saves fx's vi
     try testing.expectEqualStrings(want.steps, got.steps);
 }
 
-test "a turn whose stream no longer matches after a cut keeps fx's view in its fresh copy to the commit" {
+test "a turn whose stream no longer matches after a cut keeps junket's view in its fresh copy to the commit" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -13789,7 +13789,7 @@ test "a fresh copy counts as kept when the step it kept from before the summary 
     const reply = try signedReply(a, "step 2", "SIG_reply");
 
     // Turn 2 saves a tool step and a reply. The cut covers the tool step and
-    // keeps the reply; fx's view after it, the reply and step 3, no longer
+    // keeps the reply; junket's view after it, the reply and step 3, no longer
     // matches the stream, so turn 2 is superseded and its copy holds them.
     const s = try Session.create(testing.allocator, &t.store, "/w", .app, testSeed(&model));
     try commitPlainTurn(s, "first");
@@ -13833,8 +13833,8 @@ test "a fresh copy counts as kept when a reply without tool calls is the only st
     drifted.assistant = try a.dupe(u8, "step 1, as a bug saved it");
 
     // Turn 2 saves only the reply before the cut, which covers none of its
-    // steps. The whole turn fx gives next no longer matches the stream, so
-    // turn 2 is superseded and its copy holds fx's view: the reply and a
+    // steps. The whole turn junket gives next no longer matches the stream, so
+    // turn 2 is superseded and its copy holds junket's view: the reply and a
     // tool step.
     const s = try Session.create(testing.allocator, &t.store, "/w", .app, testSeed(&model));
     try commitPlainTurn(s, "first");
@@ -14043,7 +14043,7 @@ test "workspace capture: a failed commit with no retry loses its captures to the
     // Fails each allocation of the commit in turn, until one commits. Every
     // failure here comes before the batch reaches the log. A write that
     // lands and still reports an I/O fault (`writeMayHaveLanded`) is not
-    // covered: fx builds the manager without the storage fault hooks its own
+    // covered: junket builds the manager without the storage fault hooks its own
     // tests use, and after such a fault the manager refuses further writes
     // (D40), so no later turn could hold the failed turn's captures.
     var extra: usize = 0;
@@ -14754,13 +14754,13 @@ test "workspace capture: a reader that does not know the item type skips it" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // An older fx maps item types to pieces with `pieceKind` and leaves
+    // An older junket maps item types to pieces with `pieceKind` and leaves
     // out a type it has no piece for (D17); this build has none for it either.
     try testing.expectEqual(@as(?PieceKind, null), pieceKind(workspace_capture_type));
     var model = "m".*;
     const s = try Session.create(testing.allocator, &t.store, "/w", .app, testSeed(&model));
     try commitCaptured(s, assistantTurn("first", "1"), types.ConversationLanguage.default());
-    // Items no reader of this build knows, written as a newer fx would,
+    // Items no reader of this build knows, written as a newer junket would,
     // around the pieces of a turn.
     const user_piece = try encodePiece(a, .{ .user = .{ .text = "second" } });
     const end_piece = try encodePiece(a, .{ .turn_completed = .{} });
@@ -15555,7 +15555,7 @@ test "a crash answers only the running calls its turn does not already hold" {
     try testing.expectEqualStrings(unfinished_tool_output, step.tool_results[0].output);
 }
 
-/// A running item whose call's arguments nest `depth` levels, the shape an older fx saved.
+/// A running item whose call's arguments nest `depth` levels, the shape an older junket saved.
 fn nestedRunningPiece(alloc: Allocator, call_id: []const u8, depth: usize) ![]u8 {
     const opening = try alloc.alloc(u8, depth - 1);
     @memset(opening, '[');
@@ -15672,7 +15672,7 @@ test "a turn end that the close overtakes before it takes the session's lock is 
         try s.appendProgress(user, .{}, .{});
         Close.marked = 0;
         test_before_turn_end_lock = Close.run;
-        // The refused end holds its thread until fx ends (`holdIfRefused`).
+        // The refused end holds its thread until junket ends (`holdIfRefused`).
         var ending = EndOnThread{ .session = s, .end = end };
         const held = try ending.start();
         defer ending.finish();
@@ -16208,7 +16208,7 @@ test "a session whose first turn never ended takes its first prompt as title at 
     try s.appendProgress(.{ .text = @constCast("Why is the sky orange at dusk?") }, .{}, .{});
     const id = try testing.allocator.dupe(u8, s.id());
     defer testing.allocator.free(id);
-    // The first turn never ends through fx, as when fx is killed.
+    // The first turn never ends through junket, as when junket is killed.
     s.close();
     try testing.expectEqual(@as(usize, 0), try countTitleSets(t.store.manager, id));
 
@@ -16745,7 +16745,7 @@ test "an edit's review rows are saved beside its tool result in the shape older 
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, id, "tool_result"));
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, id, file_review_type));
 
-    // The result's presentation has only the fields older fx versions know,
+    // The result's presentation has only the fields older junket versions know,
     // and no lifecycle id: the preview-only shape they write themselves.
     const data = try firstItemData(t.store.manager, id, "tool_result");
     defer testing.allocator.free(data);
@@ -17029,7 +17029,7 @@ test "each later compaction keeps only the turns after its cut" {
     try s.commitTurn(assistantTurn("two", "2"), language);
     var first = "turn one".*;
     try s.commitCompaction(.{ .summary = &first, .removed_turn_count = 1, .compaction_count = 1 }, false, .{ .turns = 1 });
-    // From here fx's history starts with the summary, and each cut counts
+    // From here junket's history starts with the summary, and each cut counts
     // only the raw turns after it, so `.turns = 1` keeps the newest turn.
     try s.commitTurn(assistantTurn("three", "3"), language);
     var second = "turns one and two".*;
@@ -17093,7 +17093,7 @@ test "a compaction inside a turn leaves the steps it covers out of that turn on 
     defer testing.allocator.free(id);
     s.close();
 
-    // As fx's history after the compaction: the summary, then the turn's
+    // As junket's history after the compaction: the summary, then the turn's
     // prompt and what came after the cut.
     {
         const r = try Session.resumeSession(testing.allocator, &t.store, .{ .id = id }, "/w", .ask);
@@ -17109,7 +17109,7 @@ test "a compaction inside a turn leaves the steps it covers out of that turn on 
         try testing.expectEqual(@as(usize, 1), kept.execution.steering.len);
         try testing.expectEqualStrings("after two", kept.execution.steering[0].text);
         try testing.expectEqual(@as(usize, 0), kept.execution.steering[0].after_tool_step_count);
-        // fx's cut counts from the turn as its history now shows it.
+        // junket's cut counts from the turn as its history now shows it.
         var second = "all three steps".*;
         try r.commitCompaction(.{ .summary = &second, .removed_turn_count = 0, .compaction_count = 2 }, false, .{ .tool_steps = 1, .steering = 1 });
     }
@@ -17144,7 +17144,7 @@ test "a turn an older junket wrote again after a compaction inside it resumes as
         .{ .tool_calls = calls[1..2], .tool_results = results[1..2] },
     };
     const user: types.UserTurn = .{ .text = @constCast("two steps") };
-    // That fx streamed the turn's first step, compacted it, then saved only
+    // That junket streamed the turn's first step, compacted it, then saved only
     // the step after the cut, so the turn was superseded and written afresh.
     try s.appendProgress(user, .{ .tool_steps = steps[0..1] }, .{});
     var summary = "the first step".*;
@@ -17461,7 +17461,7 @@ test "a turn's effort and update come back on resume, saved once right after its
     // A turn on a model without effort updates saves none.
     try testing.expect(restored.history[2].assistant.execution.turn_effort == null);
 }
-test "a turn stopped right after fx's summary cut it comes back with its runtime context, and the summary with the copy it saved (D94)" {
+test "a turn stopped right after junket's summary cut it comes back with its runtime context, and the summary with the copy it saved (D94)" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -17617,7 +17617,7 @@ test "a model call record keeps its request estimate through the session log" {
     try testing.expectEqual(@as(u64, 950), estimate.estimated_input_tokens);
     try testing.expectEqual(@as(?[32]u8, identity), estimate.image_identity);
 
-    // A record an older fx wrote has no estimate, and still reads.
+    // A record an older junket wrote has no estimate, and still reads.
     const older = (try decodeModelCall(a, "{\"at_ms\":1,\"provider\":\"gateway\",\"model\":\"m\",\"input_tokens\":12}")) orelse return error.TestUnexpectedResult;
     try testing.expectEqual(@as(?types.RequestEstimate, null), older.request_estimate);
     try testing.expectEqual(@as(?u64, 12), older.input_tokens);
@@ -17629,7 +17629,7 @@ test "replay keeps a model call record a newer junket wrote and leaves out one i
     const a = arena_state.allocator();
     const newer = (try decodeModelCall(a, "{\"at_ms\":1,\"provider\":\"gateway\",\"model\":\"m\",\"cost_usd\":0.01}")).?;
     try testing.expectEqualStrings("gateway", newer.provider);
-    // Escape bytes from a provider, an outcome this fx doesn't know, a
+    // Escape bytes from a provider, an outcome this junket doesn't know, a
     // negative time, and bytes that aren't JSON.
     try testing.expect((try decodeModelCall(a, "{\"at_ms\":1,\"provider\":\"gateway\",\"model\":\"m\",\"generation_id\":\"gen_\\u001b[2J\"}")) == null);
     try testing.expect((try decodeModelCall(a, "{\"at_ms\":1,\"provider\":\"gateway\",\"model\":\"m\",\"outcome\":\"exploded\"}")) == null);
@@ -17656,7 +17656,7 @@ test "the calls a command made through junket mcp call come back on resume with 
         .{ .call_id = "call-1", .request_id = "fx-mcp-call-3", .tool = "mcp_fixture_echo", .outcome = .failed },
     };
     for (records) |record| try s.saveBridgeCall(record);
-    // A record a newer fx wrote with an outcome this one doesn't know.
+    // A record a newer junket wrote with an outcome this one doesn't know.
     _ = try s.write(&.{.{ .item = .{ .type = bridge_call_type, .data = "{\"call_id\":\"call-1\",\"request_id\":\"fx-mcp-call-4\",\"tool\":\"mcp_fixture_echo\",\"outcome\":\"retried\"}" } }});
     try testing.expectError(error.InvalidBridgeCall, s.saveBridgeCall(.{ .call_id = "call-1", .request_id = "fx-mcp-call-5", .tool = "mcp_\x1b[2J", .outcome = .completed }));
     try s.commitTurn(.{ .assistant = .{
@@ -17960,7 +17960,7 @@ test "a message that made its subagent keeps its start on resume, in an item old
     s.close();
 
     // One item, for the call that made the subagent, on the line right after
-    // its result, whose piece holds only the fields older fx versions read.
+    // its result, whose piece holds only the fields older junket versions read.
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, id, subagent_started_type));
     const io = io_mod.getIo();
     const log_path = try std.Io.Dir.path.join(testing.allocator, &.{ ".junket", "sessions", "v2", id, "log.jsonl" });
@@ -18026,7 +18026,7 @@ test "a reopened record keeps what its saved call did on resume, in an item olde
     s.close();
 
     // One item, on the line right after its result, whose piece holds only
-    // the fields older fx versions read.
+    // the fields older junket versions read.
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, id, opened_record_type));
     const io = io_mod.getIo();
     const log_path = try std.Io.Dir.path.join(testing.allocator, &.{ ".junket", "sessions", "v2", id, "log.jsonl" });
@@ -18119,7 +18119,7 @@ test "a tool result piece that holds a reopened record's name fails resume as an
     const saved = try t.tmp.dir.readFileAlloc(io, log_path, testing.allocator, .limited(1 << 20));
     defer testing.allocator.free(saved);
 
-    // A key no fx writes in the piece fails resume.
+    // A key no junket writes in the piece fails resume.
     const unknown = try logWithToolResultFieldForTest(testing.allocator, saved, "call-open", "\"future_field\":true");
     defer testing.allocator.free(unknown);
     try t.tmp.dir.writeFile(io, .{ .sub_path = log_path, .data = unknown });
@@ -18153,7 +18153,7 @@ test "replay reads a reopened record a newer junket wrote and leaves out one it 
     try testing.expectEqualStrings("c", newer.call_id);
     try testing.expectEqual(types.OpenedRecord.Kind.run, newer.record.kind);
     try testing.expectEqualStrings("git log", newer.record.target);
-    // A kind this fx doesn't know, an empty or too long target, an empty
+    // A kind this junket doesn't know, an empty or too long target, an empty
     // call id, a missing field, and bytes that aren't JSON.
     try testing.expect(try decodeOpenedRecord(a, "{\"call_id\":\"c\",\"kind\":\"teleport\",\"target\":\"x\"}") == null);
     try testing.expect(try decodeOpenedRecord(a, "{\"call_id\":\"c\",\"kind\":\"read\",\"target\":\"\"}") == null);
@@ -18172,7 +18172,7 @@ test "replay keeps a bridge call record a newer junket wrote and leaves out one 
     const newer = (try decodeBridgeCall(a, "{\"call_id\":\"c\",\"request_id\":\"r\",\"tool\":\"mcp_s_t\",\"outcome\":\"cancelled\",\"elapsed_ms\":4}")).?;
     try testing.expectEqualStrings("mcp_s_t", newer.tool);
     try testing.expectEqual(types.BridgeCallOutcome.cancelled, newer.outcome);
-    // An outcome this fx doesn't know, escape bytes, an empty name, a
+    // An outcome this junket doesn't know, escape bytes, an empty name, a
     // missing field, and bytes that aren't JSON.
     try testing.expect((try decodeBridgeCall(a, "{\"call_id\":\"c\",\"request_id\":\"r\",\"tool\":\"t\",\"outcome\":\"exploded\"}")) == null);
     try testing.expect((try decodeBridgeCall(a, "{\"call_id\":\"c\",\"request_id\":\"r\",\"tool\":\"t\\u001b]0;x\\u0007\",\"outcome\":\"failed\"}")) == null);
@@ -18279,7 +18279,7 @@ test "junket session lists every turn with each summary where it happened, as v1
     const s = try Session.create(testing.allocator, &t.store, "/w", .ask, testSeed(&model));
     try s.commitTurn(assistantTurn("one", "1"), language);
     try s.commitTurn(assistantTurn("two", "2"), language);
-    // fx's own count differs from the log's; the listing counts the log.
+    // junket's own count differs from the log's; the listing counts the log.
     var first = "turn one".*;
     try s.commitCompaction(.{ .summary = &first, .removed_turn_count = 1, .compaction_count = 1 }, false, .{ .turns = 1 });
     try s.commitTurn(assistantTurn("three", "3"), language);
@@ -19972,7 +19972,7 @@ fn writeRecovery(v1: *V1Home, id: []const u8, seq: u64, user: []const u8, partia
 
 test "a v1 turn left open comes back unfinished exactly as v1 shows it (D56)" {
     const alloc = testing.allocator;
-    // A turn v1 left open when fx was killed mid-reply, its unfinished reply
+    // A turn v1 left open when junket was killed mid-reply, its unfinished reply
     // in recovery.json; that turn without the checkpoint; and a finished
     // session whose checkpoint names a turn the log has since ended.
     for ([_]enum { checkpoint, open, stale }{ .checkpoint, .open, .stale }) |variant| {
@@ -20248,7 +20248,7 @@ test "recover copies a v1 conversation without saved rules it can't read and lea
     }
 }
 
-test "doctor told to stop leaves no older-fx scan unfinished when no older junket saved anything" {
+test "doctor told to stop leaves no older junket scan unfinished when no older junket saved anything" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -20320,7 +20320,7 @@ test "doctor told to stop counts the sessions it did not finish, and reports its
         .progress = .{ .context = &stopped, .report = Watch.report },
     });
     defer cut.deinit(alloc);
-    // However many of the older fx's sessions a read converted, the stop
+    // However many of the older junket's sessions a read converted, the stop
     // leaves every saved session unchecked and the older scan unfinished.
     const total = cut.sessions;
     try testing.expect(total >= 2);
@@ -20345,7 +20345,7 @@ test "doctor told to stop counts the sessions it did not finish, and reports its
         .stop = .{ .context = &running, .requested = Watch.requested },
     });
     defer whole.deinit(alloc);
-    // The limit's count covers the older fx's unconverted sessions too (D73).
+    // The limit's count covers the older junket's unconverted sessions too (D73).
     try testing.expectEqual(whole.sessions + whole.unconverted, whole.checked);
     try testing.expectEqual(@as(usize, 0), whole.unfinished);
     try testing.expect(!whole.v1_incomplete);
@@ -21055,7 +21055,7 @@ test "junket sessions convert says a v1 subagent's own subagent stays with a par
     try testing.expectEqualStrings(try std.mem.print(&expected, "its parent session {s} can't be read, so it stays with it", .{family[1]}), report.kept_children[0].reason);
 }
 
-/// Makes `family`'s third member the second's own subagent, as fx made
+/// Makes `family`'s third member the second's own subagent, as junket made
 /// them before a subagent lost the subagent tool.
 fn nestThirdChild(v1: *V1Home, family: []const []const u8) !void {
     const a = v1.arena.allocator();
@@ -21086,7 +21086,7 @@ test "junket sessions convert says a converted v1 child whose folder a cleanup k
     const s = try openConverted(&t, family[0]);
     s.close();
     try testing.expect(!V1Home.exists(&t, child));
-    // The child's folder as a cleanup keeps it when an older fx changed it
+    // The child's folder as a cleanup keeps it when an older junket changed it
     // after its conversion: its parent's folder is gone.
     try copy.restore(&v1, child);
     try v1.put(child, "subagent", "owner.json", owner);
@@ -21175,7 +21175,7 @@ test "junket doctor counts each v1 folder a family's conversion kept, a subagent
     defer doctor_report.deinit(alloc);
     try testing.expectEqual(@as(usize, 2), doctor_report.keeps_left_out);
     // Each copy names what it left out and keeps no fingerprint, which an
-    // older fx would match to remove the folder.
+    // older junket would match to remove the folder.
     var scratch = std.heap.ArenaAllocator.init(alloc);
     defer scratch.deinit();
     for (family) |id| {
@@ -21285,7 +21285,7 @@ test "a v1 session whose folder others can write is refused as unsafe by show, r
     try testing.expect(!V1Home.exists(&t, id));
 }
 
-/// `t.store.problem` is exactly the reason fx gives when others can write
+/// `t.store.problem` is exactly the reason junket gives when others can write
 /// `id`'s v1 folder, or `entry` in it, naming the subagent when `child` is
 /// set, with the command that makes the folder private (D61).
 fn expectUnsafeProblem(t: *TestHome, child: []const u8, id: []const u8, entry: []const u8) !void {
@@ -21652,13 +21652,13 @@ test "a child an earlier try published keeps its v1 folder when that try left a 
     var expected: [320]u8 = undefined;
     try testing.expect(std.mem.find(u8, told.items, try std.mem.print(&expected, "converted without logs/commands/replay.bin of its subagent {s} because", .{child})) != null);
 
-    // fx sessions convert names the kept folder and what it keeps.
+    // junket sessions convert names the kept folder and what it keeps.
     var report = try convertAll(&t.store, alloc);
     defer report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), report.kept_children.len);
     try testing.expectEqualStrings(child, report.kept_children[0].id);
     try testing.expectEqualStrings("junket converted it already without logs/commands/replay.bin, so this folder keeps it", report.kept_children[0].reason);
-    // fx doctor counts that folder, though its root's folder is gone.
+    // junket doctor counts that folder, though its root's folder is gone.
     var doctor_report = try doctor(&t.store, alloc, 64, 0, .count);
     defer doctor_report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), doctor_report.keeps_left_out);
@@ -21970,7 +21970,7 @@ test "a v1 side file larger than one v2 blob is left out and named, its v1 folde
     defer restored.deinit(alloc);
     try testing.expectEqual(@as(usize, 2), restored.history.len);
 
-    // Converted by `fx sessions convert`: the report names it.
+    // Converted by `junket sessions convert`: the report names it.
     var report = try convertAll(&t.store, alloc);
     defer report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), report.converted);

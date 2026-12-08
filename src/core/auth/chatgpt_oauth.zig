@@ -39,7 +39,7 @@ pub const RefreshMode = union(enum) {
     force,
     stored,
     /// OpenAI rejected this access token: rotate only as
-    /// `oauth.rejectedLoginRotates` decides, so a login another fx already
+    /// `oauth.rejectedLoginRotates` decides, so a login another junket already
     /// refreshed is used as it is.
     replace_rejected: []const u8,
 };
@@ -337,7 +337,7 @@ pub fn runLogin(
     var runtime: login_flow.SignInRuntime = .{};
     defer {
         // A Ctrl+C or a hang-up after the grant leaves its tokens to the next
-        // `fx login`, `fx logout`, or TUI start, which revokes them.
+        // `junket login`, `junket logout`, or TUI start, which revokes them.
         _ = runtime.cancel(alloc);
         runtime.keepDiscarded(alloc, .codex);
         runtime.deinit(alloc);
@@ -448,7 +448,7 @@ fn refreshSession(
     try body.writer.writeAll(",\"grant_type\":\"refresh_token\",\"refresh_token\":");
     try text_utils.writeJsonCompact(session.refresh_token, &body.writer);
     try body.writer.writeByte('}');
-    // The request has its whole budget from a fresh stamp, so another fx
+    // The request has its whole budget from a fresh stamp, so another junket
     // waits for this one however slowly the issuer answers.
     mutation.restamp();
     var token = requestRefreshToken(alloc, transport, body.written()) catch |err| switch (err) {

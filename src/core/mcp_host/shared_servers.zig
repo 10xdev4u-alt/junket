@@ -488,7 +488,7 @@ pub const Shared = struct {
                 slot.tools_pending = false;
                 // A listing replaces the list, even with none: an old list
                 // must not outlive the server saying it has no tools. A
-                // listing fx could not read, or could not keep, changes
+                // listing junket could not read, or could not keep, changes
                 // nothing: the last accepted list stays in place.
                 if (page.ok) {
                     slot.tools_store.discard();
@@ -919,7 +919,7 @@ test "a refused tool list's words reach this session's status, and an accepted l
     const a = arena.allocator();
 
     // The owner answers a list it refused: the words come with the list, so a
-    // session says why fx refused it, as one that runs the server itself does.
+    // session says why junket refused it, as one that runs the server itself does.
     const refused: wire.OwnerMessage = .{ .tools = .{ .key = key, .ok = false, .fresh = false, .needs_auth = false, .list_refusal = "\"tools\" is not a list" } };
     try feedOwner(&shared, a, refused);
     try testing.expectEqualStrings("\"tools\" is not a list", shared.status("fake").list_refusal.?);
@@ -1081,7 +1081,7 @@ test "a call in flight when the connection closes ends as lost, and its server r
         testing.io.sleep(.fromMilliseconds(10), .awake) catch {};
     }
 
-    // A new owner serves the same fx home.
+    // A new owner serves the same junket home.
     var stop_next = std.atomic.Value(bool).init(false);
     const next_owner = try std.Thread.spawn(.{}, serveOnThread, .{ testing.io, alloc, home, &stop_next });
     defer {
@@ -1266,7 +1266,7 @@ test "a refused call ends as never run, and the other calls stay in flight" {
     joined = true;
 }
 
-test "an junket home whose socket path is too long cannot share" {
+test "a junket home whose socket path is too long cannot share" {
     // The adapter refuses it at start, so the session runs every server
     // itself rather than failing.
     const long = "/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/home";

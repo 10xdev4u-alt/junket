@@ -20,7 +20,7 @@ const self_exe = @import("../shared/self_exe.zig");
 /// Why the read loop stopped before both streams ended.
 const Stop = enum { none, cancelled, timed_out, too_much_output };
 
-/// How much input fx writes in the calling task when it cannot start one.
+/// How much input junket writes in the calling task when it cannot start one.
 const inline_stdin_bytes = 16 * 1024;
 
 /// How long the read loop waits for data before it looks at the deadline and the cancel flag.
@@ -31,7 +31,7 @@ const read_room_bytes = 256;
 /// Runs one hook process to its end: writes `request.stdin`, reads stdout and
 /// stderr up to their limits, and stops the whole process group on timeout,
 /// cancel, or too much output. Buffers in the result are allocated with `alloc`.
-/// `base_env` is the environment the hook starts from; null means fx's own. `owner` is the runtime that starts
+/// `base_env` is the environment the hook starts from; null means junket's own. `owner` is the runtime that starts
 /// the hook, so its group is stopped with that runtime and no other.
 pub fn run(
     alloc: std.mem.Allocator,
@@ -59,7 +59,7 @@ pub fn run(
         };
     defer env.deinit();
     // The event agent's chat and names, as every program of that agent gets
-    // them, so the ones fx inherited from an outer fx are removed.
+    // them, so the ones junket inherited from an outer junket are removed.
     try child_env.apply(&env, .{
         .session_id = request.session_id,
         .agent = request.agent,
@@ -71,7 +71,7 @@ pub fn run(
     // The door lists the group at once, so a signal handler or a close can
     // stop it, and from a close's save on no hook starts: not even the next
     // hook of a chain whose first one ended after the save
-    // (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose). fx does not
+    // (`tests/tla/recovery/HeadlessClose.tla` NoStepAfterClose). junket does not
     // run a hook it could not stop.
     const spawned = process_group.spawn(io, .{
         .argv = request.argv,

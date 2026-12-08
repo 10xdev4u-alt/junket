@@ -75,7 +75,7 @@ pub fn writtenCommand(config: *const McpServerConfig) ?[]const u8 {
     return command[dir.len + 1 ..];
 }
 
-/// The names of the person's environment variables that fx reads for a mod
+/// The names of the person's environment variables that junket reads for a mod
 /// server, each once and in order: `${NAME}` and `${NAME:-default}` in its
 /// command, arguments, env values, and header values, then each header
 /// environment name, the bearer token name, and the OAuth client secret name.
@@ -412,7 +412,7 @@ test "variableNames lists each name a mod server reads once, and writtenCommand 
     try std.testing.expectEqualStrings("GLM_TEAM", remote_names[1]);
     try std.testing.expectEqualStrings("MCP_TOKEN", remote_names[2]);
 
-    // fx reads the OAuth client secret from the person's environment and sends it.
+    // junket reads the OAuth client secret from the person's environment and sends it.
     const signin_names = try variableNames(arena, signin);
     try std.testing.expectEqual(@as(usize, 1), signin_names.len);
     try std.testing.expectEqualStrings("MCP_CLIENT_SECRET", signin_names[0]);

@@ -19,7 +19,7 @@ pub const Connection = struct {
     identity: [32]u8,
     /// Borrowed for the call.
     argv: []const []const u8,
-    /// Borrowed for the call; null inherits fx's own directory.
+    /// Borrowed for the call; null inherits junket's own directory.
     cwd: ?[]const u8 = null,
 };
 
@@ -205,7 +205,7 @@ pub fn lastFailure(alloc: std.mem.Allocator, identity: [32]u8) std.mem.Allocator
 }
 
 /// Signals every running helper to stop and awaits every stored task so no
-/// helper process outlives fx (`RULES.md` R3.9). It returns only after every
+/// helper process outlives junket (`RULES.md` R3.9). It returns only after every
 /// start that was awaiting an earlier task has left that await, and no start
 /// after this one spawns a helper.
 pub fn shutdown() void {
@@ -1197,7 +1197,7 @@ test "a woken waiter re-plans instead of taking a token marked expired" {
             mutex.lockUncancelable(io);
             defer mutex.unlock(io);
             const entry = findEntryLocked(id) orelse return error.TestEntryMissing;
-            // The run prints the token and wakes R2. Before R2 takes the lock, fx
+            // The run prints the token and wakes R2. Before R2 takes the lock, junket
             // learns that the token has expired.
             _ = command_token.printed(&entry.state);
             entry.replaceHeld(try std.heap.c_allocator.dupe(u8, "expired-t1"), null, null, &.{}, 1);

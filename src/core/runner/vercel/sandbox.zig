@@ -513,7 +513,7 @@ const ExtendBody = struct {
     duration: i64,
 };
 
-/// `POST …/extend-timeout` (V12). Returns the status; a caller reports a failure as one `fx:` line.
+/// `POST …/extend-timeout` (V12). Returns the status; a caller reports a failure as one `junket:` line.
 /// An ordinary call: its deadline is the buffered call's (V11).
 pub fn extendTime(alloc: Allocator, cancel: *std.atomic.Value(bool), base: transport.BaseUrl, token: credentials.Token, trace: credentials.Trace, team_id: []const u8, session_id: []const u8) (stream.StreamError || api.PathError)!u16 {
     const path = try sessionPath(alloc, team_id, session_id, "extend-timeout", "");
@@ -734,7 +734,7 @@ fn detailFallback(err: reply.ParseError) Allocator.Error![]const u8 {
     };
 }
 
-/// A sandbox answer, read in the order fx needs its fields. A field that fails is recorded in
+/// A sandbox answer, read in the order junket needs its fields. A field that fails is recorded in
 /// `problem` by its path, so the N1 line can name it (V3).
 fn parseSandbox(arena: Allocator, bytes: []const u8, problem: *reply.Problem) reply.ParseError!Answer {
     const root = try reply.rootOf(arena, bytes, problem);

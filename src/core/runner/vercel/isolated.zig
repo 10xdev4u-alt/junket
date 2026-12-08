@@ -42,7 +42,7 @@ pub const Network = union(enum) {
 
 pub const Parsed = union(enum) {
     policy: Network,
-    /// The first word fx does not understand, as the user wrote it (N27).
+    /// The first word junket does not understand, as the user wrote it (N27).
     unknown_argument: []const u8,
 };
 

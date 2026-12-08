@@ -45,7 +45,7 @@ const Options = struct {
     /// The index is rewritten with one line per id past this size, once at
     /// least half its lines are stale.
     index_compact_bytes: u64 = 1 << 20,
-    /// The item types that are messages, such as fx's `user`, `assistant`
+    /// The item types that are messages, such as junket's `user`, `assistant`
     /// and `steering`. A session's `updated_ms` is the time of its newest
     /// item of one of these types (D110). The host names them; the manager
     /// only compares names (D17). Must outlive the manager.
@@ -186,7 +186,7 @@ const Phase = union(enum) {
 
 /// The last written seq, which `syncThrough` reads without `mutex` so that
 /// appends go on during an fsync. A 64-bit atomic where the target has one;
-/// on 32-bit targets such as fx's wasm build, a value behind its own brief
+/// on 32-bit targets such as junket's wasm build, a value behind its own brief
 /// lock (never held across an fsync).
 const SeqCell = if (@bitSizeOf(usize) >= 64) struct {
     value: std.atomic.Value(u64) = .init(0),
@@ -422,7 +422,7 @@ pub const Session = struct {
         /// The batch holds the open turn's first message, after a start
         /// that held none, as a prompt too large to inline is written. The
         /// index takes it once, so `-c` credits the host with the message's
-        /// time even if fx dies before the turn ends (D104, D110).
+        /// time even if junket dies before the turn ends (D104, D110).
         first_message: bool,
     };
 
@@ -1148,7 +1148,7 @@ pub const Session = struct {
     }
 };
 
-/// Blobs above this size are refused; the adapter keeps fx's own, smaller limits.
+/// Blobs above this size are refused; the adapter keeps junket's own, smaller limits.
 pub const max_blob_bytes: usize = 512 << 20;
 
 /// An I/O fault as one byte, so a sync on another thread can hand its cause
@@ -1324,11 +1324,11 @@ fn hasTurnStart(bodies: []const schema.Body) bool {
 /// Durability points (`tests/tla/session_manager/system-design.md` "Durable State And Schema").
 fn needsSync(bodies: []const schema.Body) bool {
     for (bodies) |body| switch (body) {
-        // A cancel mark is synced before fx says the turn is cancelled (D108).
+        // A cancel mark is synced before junket says the turn is cancelled (D108).
         .turn_committed, .turn_interrupted, .turn_cancelling, .child_spawned, .child_finished => return true,
-        // Usage is durable before fx clears its usage-recovery marker
+        // Usage is durable before junket clears its usage-recovery marker
         // (`tests/tla/session_manager/Wiring.tla` UsageNeverSilent).
-        // fx removes the side folder only once the move is durable (D47).
+        // junket removes the side folder only once the move is durable (D47).
         // Compactor records need no sync of their own: the compaction line
         // that cites them comes later in the log, which keeps a prefix (D50).
         .set => |s| switch (s.key) {
@@ -1746,7 +1746,7 @@ test "a saved workspace that is not text leaves line 1's workspace in effect" {
     const arena = arena_state.allocator();
     var state: fold.State = .{};
     // An array of numbers, and a JSON string with bytes that are not UTF-8:
-    // neither is a path fx can show or write to the index again.
+    // neither is a path junket can show or write to the index again.
     for ([_][]const u8{ "[255]", "[47,120]", "\"/w\x8f\"" }) |raw| {
         state.workspace = try arena.dupe(u8, raw);
         try std.testing.expectEqualStrings("/w", try currentWorkspace(&state, "/w", arena));
@@ -2010,7 +2010,7 @@ fn blobIsWhole(env: *const Env, id_: []const u8, hash: []const u8) (error{OutOfM
 pub const ForkPoint = union(enum) {
     /// The end of this turn; 0 means before the first turn.
     turn: u64,
-    /// The last turn that ended before any damage (`fx session recover`, D15).
+    /// The last turn that ended before any damage (`junket session recover`, D15).
     last_good,
 };
 
@@ -2026,7 +2026,7 @@ const ForkOptions = struct {
 pub const ChildCopy = struct {
     /// The source's child session.
     id: []const u8,
-    /// The copy's registration in the fork; `data` is fx's, byte for byte.
+    /// The copy's registration in the fork; `data` is junket's, byte for byte.
     work_id: []const u8,
     outcome: schema.Outcome,
     spawn_data: ?[]const u8 = null,
@@ -2984,7 +2984,7 @@ const session_tests = struct {
         }
     };
 
-    /// fx dies: nothing more is written, and the kernel drops the flock.
+    /// junket dies: nothing more is written, and the kernel drops the flock.
     fn crash(t: *TestEnv, s: *Session) void {
         t.crashed = true;
         s.abandon();
@@ -3113,7 +3113,7 @@ const session_tests = struct {
         const s = try newRoot(&t);
         _ = try s.append(&.{ .turn_started, item });
         const marked_seq = try s.append(&.{.turn_cancelling});
-        // The mark returns only after its own sync, so fx may then say the
+        // The mark returns only after its own sync, so junket may then say the
         // turn is cancelled.
         s.sync_mutex.lockUncancelable(io);
         const synced = s.synced_seq;
@@ -3189,7 +3189,7 @@ const session_tests = struct {
         crash(&t, s);
 
         // The crash repair, the move to another workspace, a title, and the
-        // close are lines fx writes later; none of them is a message.
+        // close are lines junket writes later; none of them is a message.
         try nextMillisecond();
         const r = try session_mod.openResume(&t.env, .{ .id = id, .workspace = "/x", .host = .app });
         _ = try r.append(&.{.{ .set = .{ .key = .title, .value = "\"later\"" } }});
@@ -5284,7 +5284,7 @@ const session_model_tests = struct {
             t.emit(m[1], labels[i]);
         }
 
-        /// fx dies: every unfinished publish stops for good.
+        /// junket dies: every unfinished publish stops for good.
         fn crashed(t: *LifecycleTracer, event: []const u8) void {
             for (&t.step) |*step| {
                 if (!std.mem.eql(u8, step.*, "idle") and !std.mem.eql(u8, step.*, "done")) step.* = "dead";

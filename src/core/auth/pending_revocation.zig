@@ -1,24 +1,24 @@
-//! Sign-outs that a provider did not confirm, kept so that fx can revoke
+//! Sign-outs that a provider did not confirm, kept so that junket can revoke
 //! their tokens later.
 //!
 //! A logout keeps the tokens here before it sends the revocation and forgets
 //! them once the provider confirms it, so a refused, unanswered, or
-//! interrupted revocation leaves them kept. The next `fx login` or
-//! `fx logout` for the same provider sends them again (`retry`), and so does
+//! interrupted revocation leaves them kept. The next `junket login` or
+//! `junket logout` for the same provider sends them again (`retry`), and so does
 //! every TUI start, on a worker. A sign-out kept longer than `max_age_ms` is
 //! dropped without a request.
 //!
-//! A sign-out dropped before fx could revoke it for any other reason, past
-//! `max_entries` or `max_record_bytes` or in a record fx could not read, is
+//! A sign-out dropped before junket could revoke it for any other reason, past
+//! `max_entries` or `max_record_bytes` or in a record junket could not read, is
 //! counted in the record (`List.dropped`), and the next retry reports the
 //! count once, so its caller can tell the person (`DroppedNotice`).
 //!
 //! MCP logins keep theirs the same way, with what their revocation needs
-//! (`mcp_host/kept_sign_outs.zig`), and `fx mcp login` and `fx mcp logout`
+//! (`mcp_host/kept_sign_outs.zig`), and `junket mcp login` and `junket mcp logout`
 //! retry them.
 //!
 //! Codex and Grok keep theirs in a private file in the profile folder, next to
-//! their logins. The fx login keeps its in the macOS Keychain when its login is
+//! their logins. The junket login keeps its in the macOS Keychain when its login is
 //! there, and MCP logins keep theirs where their credential store is
 //! (`mcpPlace`), each with a marker file that holds no token, so that a start
 //! with nothing kept reads no Keychain item; otherwise in a private profile
@@ -26,10 +26,10 @@
 //! held for one read and one write but never across a request to the
 //! provider.
 //!
-//! The fx that sends a sign-out leases it for as long as that can take, so
-//! another fx's retry at the same time does not send it again. A sender whose
+//! The junket that sends a sign-out leases it for as long as that can take, so
+//! another junket's retry at the same time does not send it again. A sender whose
 //! request failed gives its lease back (`release`), so the next retry sends
-//! it while that fx stays open. A lease whose process is gone, killed during
+//! it while that junket stays open. A lease whose process is gone, killed during
 //! the request, no longer holds it back.
 
 const std = @import("std");
@@ -103,7 +103,7 @@ pub const Tokens = struct {
     /// Identifies the sign-out. For an MCP login, the token its revocation
     /// sends: the refresh token when it has one, else the access token.
     refresh_token: []const u8,
-    /// The fx login's access token and issuer, and the client id of the fx
+    /// The junket login's access token and issuer, and the client id of the junket
     /// login and of an MCP login.
     access_token: []const u8 = "",
     issuer: []const u8 = "",
@@ -136,7 +136,7 @@ comptime {
     std.debug.assert(optional_field_names.len + 1 == field_names.len);
 }
 
-/// The fx that is sending a sign-out now, until `until_ms` on the wall clock.
+/// The junket that is sending a sign-out now, until `until_ms` on the wall clock.
 /// `keep` returns the one it takes, so its sender can give it back (`release`).
 pub const Lease = struct {
     pid: i64,
@@ -150,7 +150,7 @@ pub const Lease = struct {
 };
 
 /// How long sending one sign-out can take: each of its requests within the
-/// transport's limit, plus the lock's slack. The fx login asks for its
+/// transport's limit, plus the lock's slack. The junket login asks for its
 /// issuer's endpoints, then revokes two tokens (`login_flow.revokeTokens`).
 fn sendBudgetMs(source: Source) i64 {
     const requests: i64 = if (source == .fx_login) 3 else 1;
@@ -162,7 +162,7 @@ fn processId() i64 {
     return std.c.getpid();
 }
 
-/// A zombie, an fx that exited before its parent reaped it, counts as gone.
+/// A zombie, a junket that exited before its parent reaped it, counts as gone.
 /// A check that fails counts as alive, so the lease still ends at its time.
 fn processAlive(alloc: Allocator, pid: i64) bool {
     if (comptime host_target.is_wasm or builtin.target.os.tag == .windows) return false;
@@ -193,7 +193,7 @@ const Entry = struct {
         return copy;
     }
 
-    /// Whether a live fx, this one included, is sending it now.
+    /// Whether a live junket, this one included, is sending it now.
     fn beingSent(self: Entry, alloc: Allocator, now_ms: i64) bool {
         const lease = self.lease orelse return false;
         return lease.until_ms > now_ms and processAlive(alloc, lease.pid);
@@ -225,9 +225,9 @@ const Entry = struct {
 /// The kept sign-outs of one source, oldest first.
 const List = struct {
     entries: std.ArrayList(Entry) = .empty,
-    /// Sign-outs dropped before fx could revoke them, which no retry has
+    /// Sign-outs dropped before junket could revoke them, which no retry has
     /// reported yet: past `max_entries` or `max_record_bytes`, or in a record
-    /// fx could not read, which counts as one since its count is unknown.
+    /// junket could not read, which counts as one since its count is unknown.
     /// Expired and unusable sign-outs are dropped on purpose and not counted.
     dropped: u32 = 0,
 
@@ -307,7 +307,7 @@ const List = struct {
 
 /// Reads a record that `stringify` wrote. A sign-out whose refresh token came
 /// earlier is skipped, and past `max_entries` the oldest are dropped and
-/// counted. A record without `dropped`, from an older fx, counts none.
+/// counted. A record without `dropped`, from an older junket, counts none.
 fn parse(alloc: Allocator, bytes: []const u8) !List {
     if (bytes.len > max_record_bytes) return error.InvalidKeptSignOuts;
     // The parse's arena holds the tokens, so every block it gives back is wiped.
@@ -402,7 +402,7 @@ fn fittedText(alloc: Allocator, source: Source, list: *List) ![]u8 {
     }
 }
 
-/// Holds the fx login's record in the Keychain.
+/// Holds the junket login's record in the Keychain.
 const KeychainBackend = struct {
     context: ?*anyopaque = null,
     /// Null when there is no item.
@@ -460,7 +460,7 @@ const Open = enum { existing, create };
 /// Where a source's record is.
 pub const Place = struct {
     source: Source,
-    /// Set for the fx login when its login is in the Keychain, and for MCP
+    /// Set for the junket login when its login is in the Keychain, and for MCP
     /// logins when their credential store is.
     keychain: ?KeychainBackend = null,
     /// The home folder whose profile folder holds the record; null for the
@@ -499,7 +499,7 @@ pub const Place = struct {
     }
 
     /// Whether a record seems to exist, checked without the lock: a record
-    /// that another fx writes at the same time waits for the next retry.
+    /// that another junket writes at the same time waits for the next retry.
     fn recordExists(self: Place) !bool {
         var fx_dir = (try self.openProfile(.existing)) orelse return false;
         defer fx_dir.close();
@@ -643,7 +643,7 @@ pub fn keep(alloc: Allocator, source: Source, tokens: Tokens) ?Lease {
 }
 
 /// Keeps a sign-out's tokens without a lease, for when no request sends them
-/// now, such as when fx exits. The next `retry`, in this process or another,
+/// now, such as when junket exits. The next `retry`, in this process or another,
 /// sends them. Returns whether they were kept; when they were not, the debug
 /// trace says why. Not for `.mcp`.
 pub fn keepUnleased(alloc: Allocator, source: Source, tokens: Tokens) bool {
@@ -668,7 +668,7 @@ pub fn keepIn(alloc: Allocator, place: Place, tokens: Tokens) ?Lease {
 
 /// Gives back `lease`, which `keep` returned, on the kept sign-out of
 /// `refresh_token` once its revocation failed: no request sends it now, so
-/// the next retry, in this fx or another, sends it again. A lease another
+/// the next retry, in this junket or another, sends it again. A lease another
 /// sender took meanwhile stays. A lease that cannot be given back ends at
 /// its time.
 pub fn release(alloc: Allocator, source: Source, refresh_token: []const u8, lease: Lease) void {
@@ -766,14 +766,14 @@ pub const RetryOutcome = struct {
     revoked: usize = 0,
     /// A revocation failed; it and the ones after it stay kept.
     failed: bool = false,
-    /// Sign-outs dropped before fx could revoke them since a retry last
+    /// Sign-outs dropped before junket could revoke them since a retry last
     /// reported them (`List.dropped`). The caller tells the person, with
     /// `DroppedNotice`.
     dropped: u32 = 0,
 };
 
-/// What fx tells the person about kept sign-outs it dropped before it could
-/// revoke them: "2 earlier Codex sign-outs were dropped before fx could revoke
+/// What junket tells the person about kept sign-outs it dropped before it could
+/// revoke them: "2 earlier Codex sign-outs were dropped before junket could revoke
 /// them; they may stay active until they expire." Format it with `{f}`.
 pub const DroppedNotice = struct {
     count: u32,
@@ -792,13 +792,13 @@ pub const DroppedNotice = struct {
 };
 
 /// Revokes every sign-out kept for `source`, oldest first, and forgets each
-/// one that its provider confirms. It leaves alone the ones another live fx
+/// one that its provider confirms. It leaves alone the ones another live junket
 /// is sending, and leases the rest while it sends them. A failure leaves the
 /// rest of that provider's sign-outs for the next retry, since it is likely
 /// down: for an MCP login, the rest of that server's, so the other servers'
 /// still go. It gives back the lease on the ones a failure leaves kept, so
-/// the next retry, also in this fx, sends them again, such as the one
-/// `fx login` runs once it signed in. Runs `before` once, before the first
+/// the next retry, also in this junket, sends them again, such as the one
+/// `junket login` runs once it signed in. Runs `before` once, before the first
 /// request. Reports, once,
 /// how many sign-outs were dropped unrevoked since the last retry; a retry
 /// that fails before it saves the record leaves that count for the next one.
@@ -847,7 +847,7 @@ fn retryAt(alloc: Allocator, place: Place, now_ms: i64, revoker: Revoker, before
     if (before) |notice| notice.run(notice.context);
     // The servers that failed this retry, by `server_url`: each one is likely
     // down, so its later sign-outs wait for the next retry. Codex, Grok, and
-    // the fx login keep no server URL, so their first failure stops the
+    // the junket login keep no server URL, so their first failure stops the
     // retry; one MCP server that fails leaves the others to go on.
     var failed_servers: std.ArrayList([]const u8) = .empty;
     defer failed_servers.deinit(alloc);
@@ -900,7 +900,7 @@ const Released = union(enum) {
 
 /// Gives back `lease` on the kept sign-outs `released` names once their
 /// revocation failed: no request sends them now, so the next retry, in this
-/// fx too, sends them again. A lease another sender took meanwhile stays.
+/// junket too, sends them again. A lease another sender took meanwhile stays.
 fn releaseLease(alloc: Allocator, place: Place, lease: Lease, released: Released) void {
     releaseLeaseAt(alloc, place, lease, released) catch |err| {
         debug_trace.logf("auth", "kept sign-out lease not given back source={t} err={s}; it ends at its time", .{ place.source, @errorName(err) });
@@ -929,7 +929,7 @@ fn releaseLeaseAt(alloc: Allocator, place: Place, lease: Lease, released: Releas
 
 const testing = std.testing;
 const day_ms = std.time.ms_per_day;
-/// The fx login's marker file while its record is in the Keychain.
+/// The junket login's marker file while its record is in the Keychain.
 const keychain_marker = Source.fx_login.files().keychain_marker;
 
 fn testPlace(tmp: *testing.TmpDir, source: Source) Place {
@@ -963,7 +963,7 @@ pub fn expectKept(place: Place, expected: []const []const u8) !void {
 }
 
 /// A revoker that refuses the tokens in `refuse`, records the ones it was
-/// sent, and runs `during` once, before its first answer, as another fx can.
+/// sent, and runs `during` once, before its first answer, as another junket can.
 const FakeRevoker = struct {
     refuse: []const []const u8 = &.{},
     unusable: []const []const u8 = &.{},
@@ -1096,7 +1096,7 @@ test "an MCP server that refuses keeps only its own sign-outs back, and the othe
     try expectKept(place, &.{ "refused-1", "refused-2" });
 
     // The refusing server's sign-outs are no longer leased, so the next
-    // retry in this fx sends both.
+    // retry in this junket sends both.
     var again: FakeRevoker = .{};
     defer again.deinit();
     const next = try retryAt(testing.allocator, place, 6, again.revoker(), null);
@@ -1454,7 +1454,7 @@ test "an MCP Keychain record has its own marker, apart from the junket login's" 
     try testing.expectEqual(@as(?u32, 0o600), try recordMode(&tmp, "mcp-revocations.keychain"));
     try testing.expectEqual(@as(?u32, null), try recordMode(&tmp, keychain_marker));
     try testing.expectEqual(@as(?u32, null), try recordMode(&tmp, "mcp-revocations.json"));
-    // The fx login's record, which is somewhere else, still reads as empty.
+    // The junket login's record, which is somewhere else, still reads as empty.
     var fake: FakeRevoker = .{};
     defer fake.deinit();
     _ = try retryAt(testing.allocator, testPlace(&tmp, .fx_login), 2, fake.revoker(), null);
@@ -1481,7 +1481,7 @@ test "a sign-out whose sender is gone is sent at once" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const place = testPlace(&tmp, .grok);
-    // No process has this ID: its fx was killed while it sent the sign-out.
+    // No process has this ID: its junket was killed while it sent the sign-out.
     const gone: i64 = std.math.maxInt(i32);
     try keepAt(testing.allocator, place, .{ .refresh_token = "orphan" }, 1_000, .{ .pid = gone, .until_ms = 50_000 });
     var fake: FakeRevoker = .{};
@@ -1515,7 +1515,7 @@ test "a sign-out whose sender exited but is not reaped yet is sent at once" {
     try testing.expectEqual(@as(usize, 1), outcome.revoked);
 }
 
-/// Another retry in this fx while `fake` sends its first sign-out. It must
+/// Another retry in this junket while `fake` sends its first sign-out. It must
 /// find that sign-out leased and send nothing.
 fn retryMeanwhile(fake: *FakeRevoker) anyerror!void {
     var meanwhile: FakeRevoker = .{};
@@ -1554,7 +1554,7 @@ test "a retry that a refusal ends gives its lease back, so the next retry in thi
     try expectKept(place, &.{ "refused", "after" });
 
     // The provider confirms again within the first lease's time, as for
-    // the retry `fx login` runs once it signed in.
+    // the retry `junket login` runs once it signed in.
     var second: FakeRevoker = .{};
     defer second.deinit();
     const confirmed = try retryAt(testing.allocator, place, 11, second.revoker(), null);
@@ -1564,7 +1564,7 @@ test "a retry that a refusal ends gives its lease back, so the next retry in thi
     try expectKept(place, &.{});
 }
 
-/// Another sender, in this fx, leases the sign-out `fake` sends while its
+/// Another sender, in this junket, leases the sign-out `fake` sends while its
 /// request is out.
 fn leaseMeanwhile(fake: *FakeRevoker) anyerror!void {
     try keepAt(testing.allocator, fake.place.?, .{ .refresh_token = "contested" }, 5, .{ .pid = processId(), .until_ms = 99_999 });
@@ -1614,7 +1614,7 @@ test "keep returns the lease it takes, which release gives back" {
     const place = testPlace(&tmp, .grok);
     const lease = keepIn(testing.allocator, place, .{ .refresh_token = "logout" }).?;
     try testing.expectEqual(processId(), lease.pid);
-    // Leased to this live fx: a retry now leaves it.
+    // Leased to this live junket: a retry now leaves it.
     var before: FakeRevoker = .{};
     defer before.deinit();
     _ = retryIn(testing.allocator, place, before.revoker(), null);
@@ -1651,7 +1651,7 @@ test "a sign-out another junket keeps during a retry survives the retry's remova
     defer tmp.cleanup();
     const place = testPlace(&tmp, .codex);
     try keepAt(testing.allocator, place, .{ .refresh_token = "first" }, 1, null);
-    // While the retry waits for the provider, another fx's logout keeps a
+    // While the retry waits for the provider, another junket's logout keeps a
     // new sign-out. The retry then forgets only the one it revoked.
     var fake: FakeRevoker = .{ .during = keepAnother, .place = place };
     defer fake.deinit();
@@ -1660,7 +1660,7 @@ test "a sign-out another junket keeps during a retry survives the retry's remova
     try expectKept(place, &.{"added-meanwhile"});
 }
 
-/// An in-memory Keychain item for the fx login's record.
+/// An in-memory Keychain item for the junket login's record.
 const MemoryKeychain = struct {
     value: ?[]u8 = null,
     loads: usize = 0,

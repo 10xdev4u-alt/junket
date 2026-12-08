@@ -575,7 +575,7 @@ pub fn queryContainsCompleteIdentity(query: []const u8, identity: []const u8) bo
 pub const AuthenticationRequired = union(enum) {
     /// What the user runs to sign in.
     oauth: []const u8,
-    /// The variable to set before starting fx.
+    /// The variable to set before starting junket.
     bearer_environment: []const u8,
 };
 
@@ -989,7 +989,7 @@ test "a search with arguments in its result gives each row its tool's input sche
     f.init(.{ 100, 100, 100 });
     var result = try searchWithArguments(&f, alloc, .{});
     defer result.deinit(alloc);
-    // Nothing is loaded for the next step: the tools fx sends never change.
+    // Nothing is loaded for the next step: the tools junket sends never change.
     try std.testing.expectEqual(@as(usize, 0), result.selected_tools.len);
     var parsed = try std.json.parseFromSlice(std.json.Value, alloc, result.model_output, .{});
     defer parsed.deinit();

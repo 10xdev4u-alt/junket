@@ -1,6 +1,6 @@
 //! The state a run starts from: its workspace, model, provider,
 //! credentials, permission mode, and settings, and the loaders that read
-//! them. The terminal app, `fx ask`, `fx acp`, and libfx all start from it,
+//! them. The terminal app, `junket ask`, `junket acp`, and libfx all start from it,
 //! so it imports nothing from the screen.
 
 const std = @import("std");
@@ -136,7 +136,7 @@ pub const StartupState = struct {
     /// and freed in `deinit`.
     personal_shortcuts: ?*shortcut_rules.Map = null,
     theme_source: themes.Source = .{},
-    /// Why fx shows its own colors in place of the configured theme, for the
+    /// Why junket shows its own colors in place of the configured theme, for the
     /// first frame's notices. Null when the theme shows.
     theme_notice: ?[]u8 = null,
 
@@ -333,7 +333,7 @@ pub const StartupState = struct {
     }
 };
 
-/// Where `fx status` found the selected model.
+/// Where `junket status` found the selected model.
 pub const ModelOrigin = enum {
     env,
     settings,
@@ -367,7 +367,7 @@ pub const StartupStatus = struct {
     permission_mode: PermissionMode,
     agent_step_limit: usize,
     config_diagnostics: []config_runtime.ConfigDiagnostic = &.{},
-    /// Resolved `experimental.hooks`; `fx status` and `fx doctor` report the hooks state with it.
+    /// Resolved `experimental.hooks`; `junket status` and `junket doctor` report the hooks state with it.
     experimental_hooks: bool = false,
 
     pub fn deinit(self: *StartupStatus, alloc: Allocator) void {
@@ -434,7 +434,7 @@ pub fn loadStartupStateForRun(
 }
 
 /// `loadStartupStateForRun` with one run's `--config` values applied as the top
-/// settings layer (`fx ask --config key=value`).
+/// settings layer (`junket ask --config key=value`).
 pub fn loadStartupStateForRunWithOverrides(
     alloc: Allocator,
     transport: oauth_transport.Provider,
@@ -845,8 +845,8 @@ fn loadStartupStateWithKeychainRead(
     return state;
 }
 
-/// Turns merged settings into the values a run uses, defaults and `FX_*`
-/// overrides included. The session and `fx config get` both read settings
+/// Turns merged settings into the values a run uses, defaults and `JUNKET_*`
+/// overrides included. The session and `junket config get` both read settings
 /// through it, so the two can't disagree. Call it with `state.agent_step_limit`
 /// holding the default and `state.model_source` already set.
 pub fn resolveSettings(alloc: Allocator, state: *StartupState, detailed: *const config_runtime.DetailedSettings) !void {
@@ -964,7 +964,7 @@ fn loadPermissionMode(configured: ?PermissionMode) PermissionMode {
 
 /// The permission mode startup would load now, including `JUNKET_PERMISSION_MODE`.
 /// Long-running hosts read it when a session starts, so a mode saved by
-/// another fx process since startup applies. `home_dir` defaults to `HOME`.
+/// another junket process since startup applies. `home_dir` defaults to `HOME`.
 pub fn loadSavedPermissionMode(alloc: Allocator, home_dir: ?[]const u8, workspace_root: []const u8) !PermissionMode {
     var paths = if (home_dir) |home|
         try config_runtime.discoverPathsFromHome(alloc, home, workspace_root)
@@ -1081,7 +1081,7 @@ test "loadStartupState seeds a provider without a saved model from the launch --
     });
     defer env.deinit();
 
-    // fx --provider codex --model gpt-flag from a Gateway-only profile: the
+    // junket --provider codex --model gpt-flag from a Gateway-only profile: the
     // flag outranks JUNKET_MODEL as the seeded preference; callers apply it last.
     var state = try loadStartupStateFromOwnedWorkspace(
         alloc,
@@ -1372,7 +1372,7 @@ test "ultrafast startup separates profile preferences from process overrides" {
     );
 }
 
-test "startup refuses an JUNKET_PROVIDER_ORDER, JUNKET_PROVIDER_STRICT or JUNKET_REVIEW_MODEL value junket cannot use" {
+test "startup refuses a JUNKET_PROVIDER_ORDER, JUNKET_PROVIDER_STRICT or JUNKET_REVIEW_MODEL value junket cannot use" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1706,7 +1706,7 @@ test "interactive launch leaves a Keychain credential unresolved for the caller"
             try std.testing.expectEqual(@as(?credentials.Source, .fx_login), request.preferred);
             try std.testing.expectEqual(credentials.FxLoginReadStatus.not_attempted, state.fx_login_status);
         } else {
-            // Test builds keep the fx login in the profile, where it is absent.
+            // Test builds keep the junket login in the profile, where it is absent.
             try std.testing.expect(state.deferred_credential == null);
             try std.testing.expectEqual(credentials.FxLoginReadStatus.absent, state.fx_login_status);
         }
@@ -1719,7 +1719,7 @@ fn writeFixtureFile(dir: std.Io.Dir, sub_path: []const u8, text: []const u8) !vo
     try file.writeStreamingAll(io_mod.getIo(), text);
 }
 
-/// A startup state that read an fx login for the Gateway with `.fx_login`
+/// A startup state that read a junket login for the Gateway with `.fx_login`
 /// preferred. The caller frees it with `deinit`.
 fn testStartupWithRead(alloc: Allocator, refresh_after_ms: ?i64) Allocator.Error!StartupState {
     return .{

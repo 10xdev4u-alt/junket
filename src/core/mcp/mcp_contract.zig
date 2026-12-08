@@ -174,7 +174,7 @@ pub const McpServerConfig = struct {
     transport: McpTransport = .stdio,
     command: ?[]const u8 = null,
     args: []const []const u8 = &.{},
-    /// Working directory for a stdio server; null inherits fx's own.
+    /// Working directory for a stdio server; null inherits junket's own.
     cwd: ?[]const u8 = null,
     url: ?[]const u8 = null,
     env: []McpEnvVar = &.{},
@@ -184,7 +184,7 @@ pub const McpServerConfig = struct {
     auth: ?McpAuthConfig = null,
     allow_stored_credentials: bool = false,
     enabled: bool = true,
-    /// Run one copy of this stdio server for every fx session whose launch
+    /// Run one copy of this stdio server for every junket session whose launch
     /// config matches (`src/core/mcp_host/share_key.zig`); false keeps one
     /// copy per session, as before (`tests/tla/mcp_host/SharedServers.tla`).
     shared: bool = true,

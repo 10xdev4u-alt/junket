@@ -1,5 +1,5 @@
 //! Saved-input checks for the session manager's fuzz targets. The session
-//! manager imports nothing from fx, so it cannot use `fuzz_seed`.
+//! manager imports nothing from junket, so it cannot use `fuzz_seed`.
 const std = @import("std");
 
 /// The session manager's form of `fuzz_seed.expectSavedSlicesWithin`: fails

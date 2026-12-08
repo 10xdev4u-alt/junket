@@ -20,10 +20,10 @@ pub const Child = struct {
     open: bool = true,
     /// How the newest finished work item ended; null before the first finish.
     outcome: ?schema.Outcome = null,
-    /// fx's `data` from the newest `child_spawned` and `child_finished`.
+    /// junket's `data` from the newest `child_spawned` and `child_finished`.
     spawn_data: ?[]u8 = null,
     finish_data: ?[]u8 = null,
-    /// Seq of the newest line about this child; fx uses it as a generation.
+    /// Seq of the newest line about this child; junket uses it as a generation.
     seq: u64,
 
     fn deinit(child: Child, gpa: std.mem.Allocator) void {
@@ -82,7 +82,7 @@ pub const State = struct {
     /// Every child spawned in this session, in first-spawn order (D22).
     children: std.ArrayList(Child) = .empty,
     last_compaction_seq: ?u64 = null,
-    /// Byte offset of the newest `compacted` line. fx's `data` there may
+    /// Byte offset of the newest `compacted` line. junket's `data` there may
     /// keep a tail of earlier lines, which the adapter reads back to.
     compaction_offset: ?u64 = null,
     /// The last line is `closed`.
@@ -278,9 +278,9 @@ pub const Event = union(enum) {
     input_withdrawn: schema.Body.InputRef,
 };
 
-/// One completed piece of a turn: fx's data, and the blobs it refers to.
+/// One completed piece of a turn: junket's data, and the blobs it refers to.
 pub const Piece = struct {
-    /// fx's name for the piece, such as `steering` or `tool_result` (D17).
+    /// junket's name for the piece, such as `steering` or `tool_result` (D17).
     type: []const u8,
     data: []const u8,
     blobs: []const []const u8 = &.{},
@@ -373,7 +373,7 @@ fn openWorkAt(state: *const State, earlier: []const Event, child: []const u8) ?[
 pub fn encodeState(gpa: std.mem.Allocator, out: *std.ArrayList(u8), state: *const State) error{OutOfMemory}!void {
     try out.print(gpa, "{{\"open_turn\":", .{});
     try printOptional(gpa, out, state.open_turn);
-    // Written only when set, so a snapshot an older fx wrote, without the
+    // Written only when set, so a snapshot an older junket wrote, without the
     // field, reads the same (D108).
     if (state.open_turn_cancelling) try out.appendSlice(gpa, ",\"open_turn_cancelling\":true");
     try out.print(gpa, ",\"last_turn\":{d},\"committed\":{d},\"interrupted\":{d},\"last_interrupted\":", .{
@@ -788,13 +788,13 @@ test "older reader: a log with turn_cancelling folds to the same turn, still ope
         const kind = h.kind.?;
         const body = try schema.parseBody(arena.allocator(), kind, raw[h.len..]);
         try apply(testing.allocator, &current, 0, .{ .seq = h.seq, .offset = 0, .body = body });
-        // An fx without the kind parses it with a null kind and skips it.
+        // A junket without the kind parses it with a null kind and skips it.
         if (kind == .turn_cancelling) continue;
         try apply(testing.allocator, &older, 0, .{ .seq = h.seq, .offset = 0, .body = body });
     }
     try testing.expectEqual(@as(?u64, 1), current.open_turn);
     try testing.expect(current.open_turn_cancelling);
-    // The downgrade limit: an older fx sees an open turn with no mark.
+    // The downgrade limit: an older junket sees an open turn with no mark.
     try testing.expectEqual(current.open_turn, older.open_turn);
     try testing.expect(!older.open_turn_cancelling);
 }

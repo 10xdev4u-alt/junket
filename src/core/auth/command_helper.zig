@@ -168,7 +168,7 @@ pub const Result = union(enum) {
 };
 
 /// Runs `argv` without a shell and returns the decoded token, or why none came.
-/// The caller owns the result and calls `deinit`. A null `cwd` inherits fx's
+/// The caller owns the result and calls `deinit`. A null `cwd` inherits junket's
 /// directory, and a null `cancel_flag` means the run cannot be cancelled.
 pub fn run(
     alloc: std.mem.Allocator,

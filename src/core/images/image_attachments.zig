@@ -1413,7 +1413,7 @@ const ImageFile = struct {
         return stat.kind == .file and (source.blob or stat.nlink == 1);
     }
 
-    /// A blob is in fx's own private store, so the folders on its path are
+    /// A blob is in junket's own private store, so the folders on its path are
     /// opened as the path names them, symlinks and all. A snapshot in the
     /// shared temporary folder has no symlink anywhere on its path. Neither
     /// file may itself be a symlink.
@@ -1620,7 +1620,7 @@ pub fn inlineCapturedSnapshots(alloc: std.mem.Allocator, attachments: []types.Im
 /// inline or in its session's blob is those bytes (D84), so its clone
 /// carries them inline and writes no file: a saved session then saves it as
 /// a blob as it does any prompt image, where a copy in the process's
-/// temporary folder would be gone once fx exits (D89).
+/// temporary folder would be gone once junket exits (D89).
 pub fn cloneVerifiedImageAttachment(
     alloc: std.mem.Allocator,
     attachment: types.ImageAttachment,
@@ -2261,9 +2261,9 @@ pub const ClipboardImageAttachment = struct {
     }
 };
 
-/// Whether fx can read the clipboard image itself, which only a local macOS
+/// Whether junket can read the clipboard image itself, which only a local macOS
 /// session can. Over SSH, `osascript` would read the clipboard of the machine
-/// fx runs on, not the user's; the terminal must send the image instead.
+/// junket runs on, not the user's; the terminal must send the image instead.
 pub fn nativeClipboardImageReadable() bool {
     return builtin.target.os.tag == .macos and !terminal_env.sshSession();
 }

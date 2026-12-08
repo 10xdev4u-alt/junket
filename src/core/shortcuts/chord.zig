@@ -66,7 +66,7 @@ pub const Chord = struct {
         return chord;
     }
 
-    /// Why fx keeps this key for itself, or null when a profile may bind it.
+    /// Why junket keeps this key for itself, or null when a profile may bind it.
     pub fn reservedReason(self: Chord) ?[]const u8 {
         for (reserved) |entry| {
             if (entry.chord.eql(self)) return entry.why;
@@ -74,7 +74,7 @@ pub const Chord = struct {
         return null;
     }
 
-    /// `ctrl+c is reserved for fx: interrupts a running turn and exits`, written into `buf`.
+    /// `ctrl+c is reserved for junket: interrupts a running turn and exits`, written into `buf`.
     pub fn reservedMessage(self: Chord, buf: []u8) ?[]const u8 {
         const why = self.reservedReason() orelse return null;
         const name = self.format(buf) orelse return null;
@@ -127,7 +127,7 @@ pub const Chord = struct {
 
 pub const ParseError = error{ Malformed, Reserved };
 
-/// A key fx keeps for itself. Each has its own handler in fx, and a profile
+/// A key junket keeps for itself. Each has its own handler in junket, and a profile
 /// binding it would shadow that handler. Composer editing keys (Ctrl+A, Ctrl+E,
 /// Ctrl+F, Ctrl+K, and the rest) are not here: a bound chord takes them only
 /// while the composer owns the keyboard, which is how Ctrl+F can switch fast mode.

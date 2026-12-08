@@ -27,7 +27,7 @@ const lock_name = "config.lock";
 const temp_prefix = ".config.json.tmp.";
 const symlink_text = "{s} is a symbolic link; junket does not write through links. Replace it with a regular file, or add the remote section by hand.";
 
-/// The fx home that holds `sandbox/`, and the user's home for `~/` in the config.
+/// The junket home that holds `sandbox/`, and the user's home for `~/` in the config.
 pub const Paths = struct {
     fx_home: []const u8,
     home: []const u8,
@@ -383,7 +383,7 @@ test "isoTime keeps a normal time and refuses a clock past 9999-12-31T23:59:59" 
     try std.testing.expectError(error.InvalidClock, isoTime(arena, std.math.maxInt(i64)));
 }
 
-test "a first write into an junket home with no sandbox folder creates it, and the write succeeds" {
+test "a first write into a junket home with no sandbox folder creates it, and the write succeeds" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const alloc = testing.allocator;

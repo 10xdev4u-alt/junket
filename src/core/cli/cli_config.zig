@@ -1,4 +1,4 @@
-//! `fx config`: show the values set in fx's settings files in git's
+//! `junket config`: show the values set in junket's settings files in git's
 //! `key=value` format, and set or unset the plain preferences in the profile.
 
 const std = @import("std");
@@ -49,7 +49,7 @@ pub const Options = struct {
 const ConfigFlag = enum { global, workspace, show_origin, json, project };
 const config_flag_ids = cli_flags.idTable(ConfigFlag, builtin_commands.config_parse_options);
 
-/// Parses `fx config [list|get <key>|set <key> <value>|unset <key>]` and its
+/// Parses `junket config [list|get <key>|set <key> <value>|unset <key>]` and its
 /// flags. On a key that names no setting, sets `unknown_key` to the part that
 /// isn't known; on other mistakes in the words, sets `problem` to what is
 /// wrong. A value may start with a dash, as `-5` does. Slices borrow from
@@ -112,7 +112,7 @@ pub fn parseArgs(
     options.key = key;
     if (options.action == .get) return options;
 
-    // Writes go to the profile's top level only: fx treats preferences in a
+    // Writes go to the profile's top level only: junket treats preferences in a
     // workspace override as legacy and removes them when it saves.
     if (options.show_origin) return wordsProblem(problem, "--show-origin goes with list and get");
     if (options.scope == .workspace) return error.WorkspaceConfigWrite;
@@ -122,7 +122,7 @@ pub fn parseArgs(
 
 /// The plain preferences `set` and `unset` change, named by their dotted keys.
 /// Security and account keys aren't here on purpose: an agent can run
-/// `fx config` through its shell tool, so it must not be able to raise its own
+/// `junket config` through its shell tool, so it must not be able to raise its own
 /// permissions or swap the model behind permission reviews.
 const Writable = enum {
     auto_compact_percent,
@@ -164,16 +164,16 @@ pub const Change = struct {
 
 pub const WriteProblem = union(enum) {
     none,
-    /// The key isn't changed with `fx config`; what to use instead.
+    /// The key isn't changed with `junket config`; what to use instead.
     refused: []const u8,
     /// The value doesn't fit the key; what the key takes.
     invalid_value: []const u8,
-    /// The chord is one fx keeps for itself; the chord module says why.
+    /// The chord is one junket keeps for itself; the chord module says why.
     reserved: shortcut_rules.Reserved,
 };
 
 /// The profile change `set` or `unset` makes for `options`. Sets `problem` and
-/// fails for a key `fx config` doesn't change or a value the key can't take.
+/// fails for a key `junket config` doesn't change or a value the key can't take.
 pub fn change(options: Options, problem: *WriteProblem) error{ RefusedConfigSetting, InvalidConfigValue }!Change {
     const key = options.key.?;
     if (shortcutKeyOf(key)) |chord_key| return shortcutChange(options, chord_key, problem);
@@ -307,7 +307,7 @@ fn wordsProblem(problem: *?[]const u8, text: []const u8) error{InvalidConfigArgs
     return error.InvalidConfigArgs;
 }
 
-/// Whether `fx config set` and `unset` change `key`.
+/// Whether `junket config set` and `unset` change `key`.
 pub fn settable(key: []const u8) bool {
     return std.meta.stringToEnum(Writable, key) != null or
         config_runtime.tool_placement.toolOfKey(key) != null or
@@ -369,7 +369,7 @@ fn unsetChord(entry: []const u8) ?shortcut_rules.Chord {
     };
 }
 
-/// Refuses a chord fx keeps for itself, with the reason from the chord module.
+/// Refuses a chord junket keeps for itself, with the reason from the chord module.
 fn refuseReserved(problem: *WriteProblem, entry: []const u8) error{RefusedConfigSetting} {
     problem.* = if (shortcut_rules.reservedEntry(entry)) |reserved|
         WriteProblem{ .reserved = reserved }
@@ -418,7 +418,7 @@ fn groupHint(comptime group: []const u8) []const u8 {
     };
 }
 
-/// What to use instead of `fx config` for a setting it doesn't change.
+/// What to use instead of `junket config` for a setting it doesn't change.
 fn ownerHint(key: []const u8) []const u8 {
     if (std.mem.eql(u8, key, "experimental")) return groupHint("experimental");
     const head = key[0 .. std.mem.findScalar(u8, key, '.') orelse key.len];
@@ -449,10 +449,10 @@ fn ownerHint(key: []const u8) []const u8 {
     return profile_paths.displayText("edit ~/.junket/settings.json");
 }
 
-/// `can't change permission_mode with fx config; use /permissions ...` or
+/// `can't change permission_mode with junket config; use /permissions ...` or
 /// `invalid value for fast_mode: maybe (use true or false)`, where `via` names
-/// the surface, such as `fx config` or `--config`. Caller owns the result.
-/// Why `fx config set theme` must not save `patch`'s theme, or null when it
+/// the surface, such as `junket config` or `--config`. Caller owns the result.
+/// Why `junket config set theme` must not save `patch`'s theme, or null when it
 /// can: a name no theme source has, or a theme file that does not load. It
 /// reads the theme folders, which `change` leaves alone. The caller owns the
 /// message.
@@ -513,7 +513,7 @@ const one_run_sandbox_reason = "the sandbox destination is saved with junket con
 
 fn oneRunOverrideRefusal(key: []const u8) ?[]const u8 {
     if (shortcutKeyOf(key) != null) return "shortcuts are saved with junket config set, never for one run";
-    // fx reads these once from the profile file, so a one-run value would do nothing.
+    // junket reads these once from the profile file, so a one-run value would do nothing.
     if (secretExperiment(key) != null) return "this setting is saved with junket config set, never for one run";
     for (one_run_sandbox_keys) |name| {
         if (std.mem.eql(u8, key, name)) return one_run_sandbox_reason;
@@ -521,8 +521,8 @@ fn oneRunOverrideRefusal(key: []const u8) ?[]const u8 {
     return null;
 }
 
-/// Parses one `--config key=value` for `fx ask`, with the keys, values, and
-/// checks of `fx config set`. On failure, `problem` says why. Slices borrow
+/// Parses one `--config key=value` for `junket ask`, with the keys, values, and
+/// checks of `junket config set`. On failure, `problem` says why. Slices borrow
 /// from `text`.
 pub fn parseOverride(text: []const u8, problem: *OverrideProblem) error{InvalidConfigOverride}!config_runtime.SettingOverride {
     const at = std.mem.findScalar(u8, text, '=') orelse return overrideProblem(problem, .malformed);
@@ -564,7 +564,7 @@ pub const Loaded = struct {
     project: ?std.json.Parsed(std.json.Value) = null,
     entries: settings_entries.Entries,
     unknown: []output_contracts.ConfigUnknownSetting,
-    /// Holds the values of the `FX_*` entries.
+    /// Holds the values of the `JUNKET_*` entries.
     env: std.heap.ArenaAllocator,
 
     pub fn deinit(self: *Loaded, alloc: Allocator) void {
@@ -578,8 +578,8 @@ pub const Loaded = struct {
 };
 
 /// Reads the settings files in `paths` and collects the entries and unknown
-/// keys for `scope`. Without a scope, the `FX_*` setting overrides set in this
-/// process come last, as fx applies them. When a file can't be read or parsed,
+/// keys for `scope`. Without a scope, the `JUNKET_*` setting overrides set in this
+/// process come last, as junket applies them. When a file can't be read or parsed,
 /// sets `failed_file` to its display name and returns the error. Caller deinits
 /// the result.
 pub fn load(
@@ -645,17 +645,17 @@ pub fn load(
     };
 }
 
-/// A key's value in a run, as `fx config` reports it.
+/// A key's value in a run, as `junket config` reports it.
 pub const Effective = union(enum) {
-    /// fx resolves the key where `fx config` doesn't look, so it reports the
+    /// junket resolves the key where `junket config` doesn't look, so it reports the
     /// value the files set.
     unresolved,
-    /// fx uses no value, such as an unset theme.
+    /// junket uses no value, such as an unset theme.
     none,
     value: std.json.Value,
 };
 
-/// The keys `fx config` reads from the resolved state instead of the files.
+/// The keys `junket config` reads from the resolved state instead of the files.
 /// A test checks that each plain key is here or in `files_only_keys`.
 pub const resolved_keys = [_][]const u8{
     "auto_compact_percent",           "cache_warming",
@@ -677,8 +677,8 @@ pub const resolved_keys = [_][]const u8{
     "theme",                          "ultrafast_mode",
 };
 
-/// Keys `fx config` shows as the files set them: objects fx checks with its
-/// own rules, model choices, editor hints, and values fx manages itself.
+/// Keys `junket config` shows as the files set them: objects junket checks with its
+/// own rules, model choices, editor hints, and values junket manages itself.
 const files_only_keys = [_][]const u8{
     "$schema",                    "additional_directories", "codex_model",
     "context_limits",             "credential_source",      "disabledMcpjsonServers",
@@ -745,8 +745,8 @@ pub fn effectiveValue(
         return string(@tagName(config_runtime.tool_placement.placementOf(state.tool_placement, tool)));
     }
     if (shortcutKeyOf(key)) |entry| {
-        // The file's lines show only for a chord a run uses; an entry fx ignores
-        // shows nothing, and `fx doctor` names it.
+        // The file's lines show only for a chord a run uses; an entry junket ignores
+        // shows nothing, and `junket doctor` names it.
         const split = splitShortcutEntry(entry) orelse return .none;
         return if (state.personal_shortcuts) |map| (if (map.find(split.chord) != null) .unresolved else .none) else .none;
     }
@@ -782,7 +782,7 @@ pub fn sameEntryKey(entry_key: []const u8, requested_key: []const u8) bool {
     return entry.chord.eql(query.chord) and std.mem.eql(u8, entry.suffix, query.suffix);
 }
 
-/// The entries `fx config get <key>` shows. A shortcut key matches by its chord
+/// The entries `junket config get <key>` shows. A shortcut key matches by its chord
 /// in any spelling, such as `ALT+ctrl+k`, and by its field; the file's own
 /// keys are shown as written. Any other key uses the plain dotted lookup.
 pub fn lookupEntries(alloc: Allocator, entries: []const settings_entries.Entry, key: []const u8) ![]settings_entries.Entry {
@@ -827,12 +827,12 @@ fn integer(arena: Allocator, value: usize) Allocator.Error!Effective {
     return .{ .value = .{ .number_string = try arena.print("{d}", .{value}) } };
 }
 
-/// The entries `fx config get` looks a key up in when no scope is chosen.
-/// `set` holds the values the files and `FX_*` variables set, lowest
+/// The entries `junket config get` looks a key up in when no scope is chosen.
+/// `set` holds the values the files and `JUNKET_*` variables set, lowest
 /// precedence first. Every resolved key gets the value a run uses, labeled
 /// with the highest layer that sets that value, or `default` when none does,
-/// as when nothing sets it or fx rejects or ignores what a file says. A key
-/// fx doesn't resolve keeps its last entry in `set`. Everything is in `arena`.
+/// as when nothing sets it or junket rejects or ignores what a file says. A key
+/// junket doesn't resolve keeps its last entry in `set`. Everything is in `arena`.
 pub fn effectiveEntries(
     arena: Allocator,
     state: *const startup_state.StartupState,
@@ -951,7 +951,7 @@ pub fn loadFailureReason(err: anyerror) []const u8 {
 
 /// Why saving the profile's settings file failed, in words, with what to do
 /// where there is something, as in `failed to save ~/.junket/settings.json:
-/// another fx is saving settings; try again`.
+/// another junket is saving settings; try again`.
 pub fn saveFailureReason(err: anyerror) []const u8 {
     return switch (err) {
         error.DurablePathUnsafe => unsafe_settings_path,
@@ -1124,7 +1124,7 @@ test "a group's hint names every key junket config sets in it" {
     try std.testing.expectEqualStrings("set status_line.context, status_line.session, or status_line.workspace", ownerHint("status_line"));
     try std.testing.expectEqualStrings("set sound.attention_required, sound.max, or sound.turn_end", ownerHint("sound"));
     try std.testing.expectEqualStrings("set prompt_history.enabled", ownerHint("prompt_history"));
-    // A key under a group that fx config doesn't set keeps the general hint.
+    // A key under a group that junket config doesn't set keeps the general hint.
     try std.testing.expect(std.mem.find(u8, ownerHint("experimental.workspace_capture"), "edit") != null);
 }
 
@@ -1230,7 +1230,7 @@ test "load reads both files and keeps unknown keys for the scope" {
     try std.testing.expectEqualStrings("fast_mdoe", global.unknown[0].key.name);
 }
 
-test "load ends with the FX_* overrides junket applies, only without a scope" {
+test "load ends with the JUNKET_* overrides junket applies, only without a scope" {
     const alloc = std.testing.allocator;
     const io_mod = @import("../shared/io.zig");
     var tmp = std.testing.tmpDir(.{});

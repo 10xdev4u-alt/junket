@@ -24,7 +24,7 @@ pub const SetupPromptContext = struct {
 };
 
 /// Builds the `/sandbox setup` prompt as the user's turn from the current settings,
-/// the last saved destination, and the running fx binary path. Pure (no I/O).
+/// the last saved destination, and the running junket binary path. Pure (no I/O).
 pub fn setupPrompt(alloc: std.mem.Allocator, ctx: SetupPromptContext) std.mem.Allocator.Error![]u8 {
     const bin = try setup_host.fxCommandWord(alloc, ctx.fx_bin);
     defer alloc.free(bin);
@@ -160,7 +160,7 @@ test "setupPrompt includes junket path, settings, last destination, and no-guess
     try std.testing.expect(std.mem.find(u8, configured, "Last destination used: old-team / junket-sandbox") != null);
 }
 
-test "setupPrompt quotes an junket path that a shell would split" {
+test "setupPrompt quotes a junket path that a shell would split" {
     const alloc = std.testing.allocator;
     const prompt = try setupPrompt(alloc, .{ .fx_bin = "/Users/example/My Tools/fx" });
     defer alloc.free(prompt);

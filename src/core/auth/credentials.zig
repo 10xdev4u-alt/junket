@@ -279,10 +279,10 @@ pub fn catalogAccessForCredentialAndAccount(
 pub const stored_key_backend_label = if (builtin.target.os.tag == .macos) "macOS Keychain" else "profile file";
 
 /// Both modes resolve the same source set; the mode selects only whether an expired
-/// fx login session is refreshed first.
+/// junket login session is refreshed first.
 pub const LoadMode = enum { stored, refresh_if_needed };
 
-/// When `refreshFxLoginCredentialLocked` rotates the saved fx login.
+/// When `refreshFxLoginCredentialLocked` rotates the saved junket login.
 const FxLoginRefreshMode = union(enum) {
     /// Only when the saved login is past its refresh deadline.
     if_needed,
@@ -386,7 +386,7 @@ pub const StoredKeyReadStatus = enum {
     unavailable,
 };
 
-/// Why the fx login produced no credential. Only meaningful once resolution has
+/// Why the junket login produced no credential. Only meaningful once resolution has
 /// reached the fx-login step and it stayed silent. `unavailable` means the
 /// session could not be loaded or its refresh failed, which is different from
 /// having no session at all: the login exists and may still be repairable.
@@ -538,7 +538,7 @@ pub fn resolvePreferring(
     // reason to abandon resolution: the sources on either side of it already
     // fall through on failure, and a rejected refresh token must not hide a
     // stored key that works. OutOfMemory stays fatal, as it does for them,
-    // and a cancel ends resolution, so a stopped fx reads no stored key.
+    // and a cancel ends resolution, so a stopped junket reads no stored key.
     var fx_login_status: FxLoginReadStatus = .absent;
     var failure: ?LoadFailure = null;
     const fx_login = loadFxLoginForPrecedence(alloc, transport, mode) catch |err| blk: {
@@ -609,7 +609,7 @@ fn loadFxLoginForPrecedence(
     };
 }
 
-/// `loadSource` always refreshes an expired fx login, which `.stored` mode
+/// `loadSource` always refreshes an expired junket login, which `.stored` mode
 /// forbids: a diagnostic must not rewrite the session file or make an OAuth
 /// request. Honour the mode for the preferred source too.
 fn loadPreferredSource(
@@ -933,7 +933,7 @@ fn loadStoredFxLoginCredential(alloc: std.mem.Allocator) !?Credential {
     return takeCredentialFromSession(&session, null);
 }
 
-/// Reads the stored credential of a source fx can refresh, as saved, and
+/// Reads the stored credential of a source junket can refresh, as saved, and
 /// never calls the issuer, even for an expired one. Null for every other
 /// source and when nothing is stored. The caller owns the result.
 pub fn loadStoredSource(alloc: std.mem.Allocator, source: Source) !?Credential {
@@ -946,9 +946,9 @@ pub fn loadStoredSource(alloc: std.mem.Allocator, source: Source) !?Credential {
     };
 }
 
-/// Refreshes the saved fx login after the gateway rejected `rejected_token`.
+/// Refreshes the saved junket login after the gateway rejected `rejected_token`.
 /// The login rotates only while it still holds that token or is past its
-/// refresh deadline; when another fx already replaced it, the saved login is
+/// refresh deadline; when another junket already replaced it, the saved login is
 /// returned as it is. Null rotates it whatever it holds.
 pub fn refreshFxLoginCredential(
     alloc: std.mem.Allocator,
@@ -960,7 +960,7 @@ pub fn refreshFxLoginCredential(
 }
 
 /// Refreshes the saved Codex login after OpenAI rejected `rejected_token`,
-/// as `refreshFxLoginCredential` does for the fx login. Null rotates it
+/// as `refreshFxLoginCredential` does for the junket login. Null rotates it
 /// whatever it holds.
 pub fn refreshChatGptCredential(
     alloc: std.mem.Allocator,
@@ -972,7 +972,7 @@ pub fn refreshChatGptCredential(
 }
 
 /// Refreshes the saved Grok login after xAI rejected `rejected_token`, as
-/// `refreshFxLoginCredential` does for the fx login. Null rotates it
+/// `refreshFxLoginCredential` does for the junket login. Null rotates it
 /// whatever it holds.
 pub fn refreshGrokCredential(
     alloc: std.mem.Allocator,
@@ -1056,7 +1056,7 @@ fn refreshFxLoginCredentialSteps(
     return takeCredentialFromSession(&session, refreshed_at_ms);
 }
 
-/// How far a refresh of the saved fx login got, for its `/trace` record.
+/// How far a refresh of the saved junket login got, for its `/trace` record.
 const FxLoginRefreshStep = enum { storage, lock, load, issuer };
 
 /// Whether a refresh in `mode` rotates the saved login, which holds
@@ -1103,7 +1103,7 @@ fn refreshFxSessionSteps(
 ) !void {
     const issuer_url = session.issuer;
     // Each request to the issuer has its whole budget from a fresh stamp, so
-    // another fx waits for this one however slowly the issuer answers.
+    // another junket waits for this one however slowly the issuer answers.
     mutation.restamp();
     var metadata = try oauth.discover(alloc, transport, issuer_url);
     defer metadata.deinit(alloc);
@@ -1217,7 +1217,7 @@ fn retire_fx_session(
     if (result.local_cleanup_failed) return error.OAuthSessionCleanupUncertain;
 }
 
-/// A later sign-in, in this fx process or another, starts on the retired
+/// A later sign-in, in this junket process or another, starts on the retired
 /// login's team; a login without one leaves no older team behind. A failure
 /// only changes which team that sign-in starts on, so it is traced, not
 /// returned.
@@ -1488,7 +1488,7 @@ const CredentialTestEnv = struct {
     /// The Keychain is force-disabled: it is keyed by service and account, not
     /// by `HOME`, so without this a fixture session written under a tmp HOME
     /// migrates into the developer's real `JUNKET_OAUTH_SESSION_V1` item and
-    /// destroys their fx login.
+    /// destroys their junket login.
     fn install(alloc: std.mem.Allocator, entries: []const [2][]const u8) !*CredentialTestEnv {
         const self = try alloc.create(CredentialTestEnv);
         errdefer alloc.destroy(self);
@@ -1819,7 +1819,7 @@ test "a failed fx-login refresh is still reported when nothing else resolves" {
     try std.testing.expectEqual(StoredKeyReadStatus.not_found, resolution.stored_key_status);
 }
 
-/// A HOME holding an fx login whose session is expired and whose refresh token
+/// A HOME holding a junket login whose session is expired and whose refresh token
 /// the issuer rejects, which is what an expired or revoked login looks like on
 /// disk. Paired with `oauth_transport.unavailable_provider`, the refresh fails.
 const ExpiredFxLoginFixture = struct {
@@ -1906,7 +1906,7 @@ test "the stored junket login is read as saved, without a refresh" {
     }
 }
 
-/// A HOME holding one saved login file, as another fx would have left it:
+/// A HOME holding one saved login file, as another junket would have left it:
 /// `login` written as JSON to `~/.junket/<file_name>`.
 const SavedLoginFixture = struct {
     alloc: std.mem.Allocator,
@@ -1952,7 +1952,7 @@ const SavedLoginFixture = struct {
     }
 };
 
-/// An fx login whose saved tokens and expiry the test chooses.
+/// A junket login whose saved tokens and expiry the test chooses.
 fn savedFxLogin(alloc: std.mem.Allocator, access_token: []const u8, refresh_token: []const u8, expires_at_ms: i64) !SavedLoginFixture {
     return SavedLoginFixture.install(alloc, profile_paths.auth_file_name, .{
         .version = 1,
@@ -2103,7 +2103,7 @@ const rejected_login_seeds = seeds: {
     };
 };
 
-/// `rejected_login_seeds` as inputs of the fx login target, after the empty input.
+/// `rejected_login_seeds` as inputs of the junket login target, after the empty input.
 fn fxLoginSeeds() [1 + rejected_login_seeds.len][]const u8 {
     return comptime seeds: {
         var out: [1 + rejected_login_seeds.len][]const u8 = undefined;
@@ -2283,7 +2283,7 @@ test "an invalid junket login refresh retires the rejected session" {
     try std.testing.expect(persisted == null);
 }
 
-test "an junket login refresh without a rotated refresh token retires the session" {
+test "a junket login refresh without a rotated refresh token retires the session" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2328,7 +2328,7 @@ test "a malformed successful junket login refresh retires the session" {
     try std.testing.expect(persisted == null);
 }
 
-test "an junket login refresh retires the consumed token when durable replacement fails" {
+test "a junket login refresh retires the consumed token when durable replacement fails" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2352,7 +2352,7 @@ test "an junket login refresh retires the consumed token when durable replacemen
     try expectIssuerFailure("step=save err=OAuthSessionCleanupUncertain", "login_deleted=true");
 }
 
-test "an junket login refresh whose save and delete both fail says the login was not deleted" {
+test "a junket login refresh whose save and delete both fail says the login was not deleted" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2409,7 +2409,7 @@ test "a disabled store still reports why the junket login was silent" {
     try std.testing.expectEqual(StoredKeyReadStatus.not_attempted, resolution.stored_key_status);
 }
 
-/// Answers an fx login refresh. A cancel arrives while the token request is
+/// Answers a junket login refresh. A cancel arrives while the token request is
 /// on the wire, and a request that carries the cancelled flag is cut off, as
 /// the real transport does.
 const CancelDuringFxLoginRefresh = struct {
@@ -2434,7 +2434,7 @@ const CancelDuringFxLoginRefresh = struct {
     }
 };
 
-test "a cancel while an junket login refresh is on the wire never cuts it off, and the new login is saved" {
+test "a cancel while a junket login refresh is on the wire never cuts it off, and the new login is saved" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2451,7 +2451,7 @@ test "a cancel while an junket login refresh is on the wire never cuts it off, a
     try std.testing.expectEqualStrings("renewed-refresh", persisted.refresh_token);
 }
 
-/// Answers an fx login's discovery, then gets a cancel before the token
+/// Answers a junket login's discovery, then gets a cancel before the token
 /// request sends, as a Ctrl-C does while the connect to the issuer stalls.
 const CancelBeforeFxLoginSend = struct {
     cancel: *std.atomic.Value(bool),

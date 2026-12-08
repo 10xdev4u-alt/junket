@@ -648,7 +648,7 @@ fn preflightPreparedFileMutation(
         policy_targets_owned = false;
         return .{ .allowed = authorization };
     }
-    // A hook's answer still prepares the change before fx reports that no prompter is present.
+    // A hook's answer still prepares the change before junket reports that no prompter is present.
     if (!request.can_prompt and edit_prompt_required and equality_prompt_required and !request.hook_asks and !request.hook_allows) {
         input_owned = false;
         policy_targets_owned = false;
@@ -1307,10 +1307,10 @@ fn unavailableReviewExplanation(
     };
 }
 
-/// Whether fx asks about an action whose review gave no decision. Only a
+/// Whether junket asks about an action whose review gave no decision. Only a
 /// person or a fresh check may let it run: the terminal's and an ACP
 /// client's prompters reach a person, and a subagent's reaches its parent,
-/// which answers only through its own check. Elsewhere, as in `fx ask`, the
+/// which answers only through its own check. Elsewhere, as in `junket ask`, the
 /// hold stands (`tests/tla/auto_classifier/ReviewWait.tla`
 /// OnlyPersonOrParentAsked, NoSilentHold).
 fn unavailableReviewAsks(input: Input, outcome: command_admission.PermissionOutcome) bool {
@@ -1414,7 +1414,7 @@ fn automaticReviewOutcome(
         file_authorization,
     ) catch |err| {
         // Input cannot reach a session that has ended, so nothing would run
-        // and there is nothing to review. Only fx's own shell input tool ends that way.
+        // and there is nothing to review. Only junket's own shell input tool ends that way.
         if (builtin_tools_built and err == error.ShellInputSessionEnded) return .{ .tool_failure = try shellInputSessionEndedText(arena, call) };
         return err;
     };
@@ -1785,7 +1785,7 @@ fn requestPermissionOutcomeResolved(
         (input.tool_registry.lookup(call.name) == null or
             input.tool_registry.lookup(call.name).?.executor_kind != .host))
     {
-        // libfx builds leave fx's file edits out, so the call fails as an unregistered one does.
+        // libfx builds leave junket's file edits out, so the call fails as an unregistered one does.
         if (!builtin_tools_built) return .{ .tool_failure = "file mutation tool is not registered" };
         return requestFileMutationPermissionOutcome(
             input,
@@ -1807,7 +1807,7 @@ fn requestPermissionOutcomeResolved(
             return (try permissionTargetRefusal(arena, call, err)) orelse return err;
         if (refusal) |texts| return .{ .tool_failure = texts.model, .display_output = texts.display };
     }
-    // A rule that takes the tool away from the tools fx sends refuses its
+    // A rule that takes the tool away from the tools junket sends refuses its
     // call too, by name or through toolbox: a shell or monitor call is
     // otherwise judged only as `bash` or `terminal`, which a rule keyed
     // `shell` never names (FXC-2496).
@@ -2856,7 +2856,7 @@ fn promptPermissionOutcome(
     auto_review_result: ?permission_auto_classifier.Result,
     label_override: ?[]const u8,
     unavailable_requirement: command_admission.PermissionRequirement,
-    /// Why fx asks, shown with the prompt; null for the usual reason.
+    /// Why junket asks, shown with the prompt; null for the usual reason.
     explanation: ?[]const u8,
 ) !command_admission.PermissionOutcome {
     var request = try interactivePermissionRequest(input, arena, call, label_override);
@@ -2987,7 +2987,7 @@ fn defaultRunCommandPermissionOutcome(
             .execution_authority = .{ .run_command = .{ .direct_only = fingerprint } },
         },
         // Review cannot see a repository's git config, and the routine-command
-        // rule would run plain git, so an automatic git command that fx could
+        // rule would run plain git, so an automatic git command that junket could
         // not make safe does not run at all.
         .approval_required => |reason| if (reason == .unsafe_git and permission_mode == .auto)
             .{ .tool_failure = unsafe_git_hold_output }
@@ -3064,7 +3064,7 @@ pub fn runCommandContext(
 
 pub const PlaceError = sandbox_policy.PlaceError;
 
-/// Every refusal fx gives a shell run before it starts begins with this text.
+/// Every refusal junket gives a shell run before it starts begins with this text.
 pub const refusal_prefix = "junket did not run this command: ";
 /// E18: a built-in placement with no launch. It never runs locally.
 const runner_not_prepared_text = refusal_prefix ++
@@ -3119,7 +3119,7 @@ fn cwdInsideRoot(arena: Allocator, workspace_root: []const u8, cwd_arg: ?[]const
     return pathing.pathInside(workspace_root, resolved);
 }
 
-/// The refusal texts for a shell run that fx must not start, or null when it may
+/// The refusal texts for a shell run that junket must not start, or null when it may
 /// start. `native` is whether this host runs the command itself. A run placed
 /// away from this machine is refused for a field that applies only here (E3),
 /// then for a terminal (E12), then for a cwd outside the workspace (E13).
@@ -3244,12 +3244,12 @@ pub fn placementAsApproved(
 }
 
 /// LOG-01: one trace line for a refusal that stops a shell run before it starts. It names the site and
-/// the refusal text fx gives the model. The command itself is never traced.
+/// the refusal text junket gives the model. The command itself is never traced.
 pub fn traceRefusal(site: []const u8, text: []const u8) void {
     debug_trace.logf("permission", "event=shell_refused site={s} reason={f}", .{ site, text_utils.terminalSafe(text) });
 }
 
-/// Refuses a shell run that fx must not start, before any prompt: a run the
+/// Refuses a shell run that junket must not start, before any prompt: a run the
 /// fields make impossible away from this machine, or any run while the sandbox
 /// config is invalid or its provider cannot run.
 fn commandCallRefusal(input: Input, arena: Allocator, call: ToolCall) !?model_context_encoding.ModelAndDisplay {
@@ -6070,7 +6070,7 @@ test "an unavailable review asks a person who can answer, and says why" {
         .arguments_json = "{\"action\":\"run\",\"command\":\"touch created.txt\"}",
     };
 
-    // A prompter no person answers, as in `fx ask`, never sees the action:
+    // A prompter no person answers, as in `junket ask`, never sees the action:
     // the hold stands.
     input.permission_prompter = recording.prompter();
     const held = try requestPermissionOutcome(input, arena, call, .auto, &.{});
@@ -8138,7 +8138,7 @@ test "automatic git that safe git refuses is held instead of running plain git" 
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    // The repository config includes a file through a symlink, which fx's
+    // The repository config includes a file through a symlink, which junket's
     // config reader refuses, so safe git cannot prepare and no git starts.
     try tmp.dir.createDirPath(std.testing.io, "workspace/.git/objects");
     try tmp.dir.createDirPath(std.testing.io, "workspace/.git/refs");
@@ -10487,7 +10487,7 @@ test "session command keys keep local keys and bind sandbox placements" {
     try std.testing.expectEqualStrings("@fx-placement:isolated/media:setup:zig build test", try commandStateIdentity(arena, isolated_captured));
 }
 
-/// Creates the test fx home under `dir` and returns its absolute path. With
+/// Creates the test junket home under `dir` and returns its absolute path. With
 /// `provider_ready`, the home holds an executable provider named `fake-cli`.
 fn sandboxTestHome(arena: Allocator, dir: std.Io.Dir, provider_ready: bool) ![]const u8 {
     try dir.createDirPath(io_mod.getIo(), "fxhome/sandbox");

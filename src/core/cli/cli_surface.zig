@@ -124,7 +124,7 @@ pub const Command = union(enum) {
 const ResumeInvocation = struct {
     args: []const [:0]const u8,
     top_level_alias: bool = false,
-    /// Set for `fx resume`, which was removed: every use fails.
+    /// Set for `junket resume`, which was removed: every use fails.
     legacy_command: bool = false,
 };
 
@@ -173,7 +173,7 @@ pub const LaunchModifiers = struct {
 
     /// `--profile <name>`: the agent profile main runs in. Owned.
     profile_name: ?[]u8 = null,
-    /// `--instances <n>`: how many fx instances the host opens at startup,
+    /// `--instances <n>`: how many junket instances the host opens at startup,
     /// each with its own session.
     instances: ?usize = null,
 
@@ -229,7 +229,7 @@ pub const InteractiveLaunch = struct {
     /// Why the session the launch resumes could not be converted from v1
     /// (D61), for the message the launch exits with. Owned.
     resume_refusal: ?[]u8 = null,
-    /// `fx "<prompt>"`: sent once the session's first frame is on screen.
+    /// `junket "<prompt>"`: sent once the session's first frame is on screen.
     /// Owned by the allocator that parsed the launch.
     initial_prompt: ?[]u8 = null,
 
@@ -249,7 +249,7 @@ pub const RunResult = union(enum) {
     handled_exit: u8,
 };
 
-/// Result for a command line fx can't accept; see `output_contracts.usage_exit_code`.
+/// Result for a command line junket can't accept; see `output_contracts.usage_exit_code`.
 const usage_failure: RunResult = .{ .handled_exit = output_contracts.usage_exit_code };
 
 const version_usage = "usage: junket --version\n";
@@ -309,7 +309,7 @@ const LoginArgs = struct {
 const LoginFlag = enum { api_key };
 const login_flag_ids = cli_flags.idTable(LoginFlag, builtin_commands.login_options);
 
-/// `fx login [<provider>] [--api-key]`, in either order.
+/// `junket login [<provider>] [--api-key]`, in either order.
 fn parseLoginArgs(rest: []const [:0]const u8) error{ InvalidLoginProviderArgs, ApiKeyNeedsGoogle }!LoginArgs {
     var parsed: LoginArgs = .{};
     var provider_arg: ?[]const u8 = null;
@@ -333,7 +333,7 @@ fn parseLoginArgs(rest: []const [:0]const u8) error{ InvalidLoginProviderArgs, A
     return parsed;
 }
 
-/// The provider `fx login` signs in to. With none named, fx asks in a
+/// The provider `junket login` signs in to. With none named, junket asks in a
 /// terminal, as `/login` does in the TUI. With no terminal there is no
 /// second choice to fall back to, so the run stops instead of signing in
 /// to a provider nobody picked. Null when the person leaves the question
@@ -368,7 +368,7 @@ const LogoutArgs = struct {
 const LogoutFlag = enum { disconnect };
 const logout_flag_ids = cli_flags.idTable(LogoutFlag, builtin_commands.google_logout_options);
 
-/// `fx logout <provider> [--disconnect]`, in either order. A provider is
+/// `junket logout <provider> [--disconnect]`, in either order. A provider is
 /// required: with none named there is no default left to sign out of.
 fn parseLogoutArgs(rest: []const [:0]const u8) error{ InvalidLogoutArgs, DisconnectNeedsGoogle }!LogoutArgs {
     var parsed: LogoutArgs = .{};
@@ -408,7 +408,7 @@ const SessionListOptions = struct {
     scope: session_store.SessionListScope = .current_workspace,
     limit: usize = session_store.session_list_default_limit,
     continuation: ?session_store.ResumableSessionContinuation = null,
-    /// `--live`: only the sessions an fx process has open now.
+    /// `--live`: only the sessions a junket process has open now.
     live: bool = false,
     /// The first paging flag given, which `--live` refuses.
     paging_flag: ?[]const u8 = null,
@@ -426,7 +426,7 @@ const WorkspaceOptions = struct {
 
 const SessionDetailTarget = union(enum) {
     last,
-    /// The session of the command that runs `fx session`: the one its
+    /// The session of the command that runs `junket session`: the one its
     /// environment names (`child_env.sessionTarget`).
     current,
     id: []u8,
@@ -462,7 +462,7 @@ const SessionRecoveryOptions = struct {
     }
 };
 
-/// What `fx session fork` copies: the newest session here, or an id.
+/// What `junket session fork` copies: the newest session here, or an id.
 const SessionForkTarget = union(enum) {
     last,
     id: []u8,
@@ -567,9 +567,9 @@ const RunDeps = struct {
     load_catalog_startup_state_with_auth_mode: LoadCatalogStartupStateWithAuthModeFn = startup_state.loadCatalogStartupStateWithAuthMode,
     load_startup_status_with_auth_mode: LoadStartupStatusWithAuthModeFn = startup_state.loadStartupStatusWithAuthMode,
     load_hook_settings: LoadHookSettingsFn = config_runtime.loadMergedSettingsDetailed,
-    /// The hooks `fx status` shows. Tests stand in for it, so no test reads a real profile.
+    /// The hooks `junket status` shows. Tests stand in for it, so no test reads a real profile.
     status_hooks: StatusHooksFn = hook_verbs.statusHooks,
-    /// The hooks `fx doctor` checks. Tests stand in for it, so no test reads a real profile.
+    /// The hooks `junket doctor` checks. Tests stand in for it, so no test reads a real profile.
     summarize_hooks: doctor_runtime.HookSummaryFn = hook_verbs.loadSummary,
     environ_map: EnvironMapFn = environMapDefault,
     read_masked_key: ReadMaskedKeyFn = readMaskedKeyDefault,
@@ -586,7 +586,7 @@ fn stdoutIsTerminal(deps: RunDeps) bool {
 const GlobalLaunchArgs = struct {
     remaining: []const [:0]const u8,
     modifiers: LaunchModifiers = .{},
-    /// The one positional argument of `fx [flags] "<prompt>" [flags]`, borrowed
+    /// The one positional argument of `junket [flags] "<prompt>" [flags]`, borrowed
     /// from the arguments. Only set by `parseLaunchFlags(.around_prompt)`.
     prompt: ?[]const u8 = null,
 
@@ -638,10 +638,10 @@ fn parseGlobalLaunchArgs(alloc: Allocator, args: []const [:0]const u8) !GlobalLa
 }
 
 const LaunchFlagMode = enum {
-    /// `fx [flags] <command> ...`: stop at the first argument that isn't a
+    /// `junket [flags] <command> ...`: stop at the first argument that isn't a
     /// launch flag, since it and everything after belong to the command.
     before_command,
-    /// `fx [flags] "<prompt>" [flags]`: launch flags anywhere, and exactly one
+    /// `junket [flags] "<prompt>" [flags]`: launch flags anywhere, and exactly one
     /// positional argument, the first prompt.
     around_prompt,
 };
@@ -750,12 +750,12 @@ pub fn commandAfterGlobalLaunchArgs(args: []const [:0]const u8) ?[]const u8 {
 }
 
 /// Why the global flags in `args` failed to parse, or null when they parse.
-/// A flag after a first prompt, as in `fx "fix it" --jsno`, is past the
+/// A flag after a first prompt, as in `junket "fix it" --jsno`, is past the
 /// launch prefix, so the whole line is checked as well.
 fn launchFlagFailure(args: []const [:0]const u8) ?cli_flags.Failure {
     var parser: cli_flags.Parser = .initPrefix(builtin_commands.launch_options, args);
     while (parser.next() catch return parser.failure) |_| {}
-    // Flags may also follow a resume word and its target, as in `fx -c --model x`.
+    // Flags may also follow a resume word and its target, as in `junket -c --model x`.
     const rest = args[parser.index..];
     if (rest.len > 0 and isResumeWord(rest[0])) {
         return cli_flags.firstFailure(builtin_commands.launch_options, rest[resumeHeadLen(rest, true)..]);
@@ -763,7 +763,7 @@ fn launchFlagFailure(args: []const [:0]const u8) ?cli_flags.Failure {
     return cli_flags.firstFailure(builtin_commands.launch_options, args);
 }
 
-/// Every flag plain `fx` reads, so an unknown one can get a suggestion.
+/// Every flag plain `junket` reads, so an unknown one can get a suggestion.
 const launch_suggestion_options = command_specs.packOptions(&(builtin_commands.launch_option_docs ++ [_]command_specs.OptionDoc{
     .{ .flag = "--help", .description = "" },
     .{ .flag = "--version", .description = "" },
@@ -772,7 +772,7 @@ const launch_suggestion_options = command_specs.packOptions(&(builtin_commands.l
 }));
 
 /// The unknown flag that follows the launch flags in `args`, with the
-/// nearest flag `fx` knows. Slices borrow from `args`.
+/// nearest flag `junket` knows. Slices borrow from `args`.
 fn unknownLaunchFlagFailure(args: []const [:0]const u8) ?cli_flags.Failure {
     const remaining = argsAfterGlobalLaunchArgs(args);
     if (remaining.len == 0) return null;
@@ -780,7 +780,7 @@ fn unknownLaunchFlagFailure(args: []const [:0]const u8) ?cli_flags.Failure {
         .{ .unknown = .{ .flag = remaining[0], .suggestion = null } };
 }
 
-/// Writes the line for a first argument that plain `fx` can't take as a
+/// Writes the line for a first argument that plain `junket` can't take as a
 /// command, a flag, or a prompt.
 fn writeLaunchWordProblem(
     writer: *std.Io.Writer,
@@ -827,7 +827,7 @@ fn writeLaunchWordProblem(
     }
 }
 
-/// The prompt given with `-p` or `--print`, for the `fx ask` hint.
+/// The prompt given with `-p` or `--print`, for the `junket ask` hint.
 fn printFlagPrompt(remaining: []const [:0]const u8) ?[]const u8 {
     if (remaining.len == 0) return null;
     if (std.mem.startsWith(u8, remaining[0], "--print=")) {
@@ -987,7 +987,7 @@ pub fn parseInteractiveLaunch(
             var prompt: ?[]const u8 = null;
             if (resume_line.len > head_len) {
                 // Launch flags may follow the resume word and its target, as in
-                // `fx -c --model x` or `fx session resume last --fast`. They're
+                // `junket -c --model x` or `junket session resume last --fast`. They're
                 // read together with the flags before the resume word, so the
                 // last one still wins.
                 const before = args[0 .. args.len - effective_args.len];
@@ -1010,7 +1010,7 @@ pub fn parseInteractiveLaunch(
                     }
                     return err;
                 };
-                // `fx -c` and `fx -r` take a first prompt; `fx session resume`
+                // `junket -c` and `junket -r` take a first prompt; `junket session resume`
                 // doesn't.
                 if (launch.prompt != null and !invocation.top_level_alias) {
                     launch.deinit(alloc);
@@ -1045,7 +1045,7 @@ pub fn parseInteractiveLaunch(
             .removed_setup => return error.RemovedSetupCommand,
             .prompt => {
                 // Read the whole line again so launch flags may also follow
-                // the prompt, as in `fx "fix the bug" --model x`.
+                // the prompt, as in `junket "fix the bug" --model x`.
                 var with_prompt = try parseLaunchFlags(alloc, args, .around_prompt);
                 errdefer with_prompt.deinit(alloc);
                 var initial_prompt: ?[]u8 = null;
@@ -1073,7 +1073,7 @@ pub fn parseInteractiveLaunch(
 /// word, when `has_resume_word` (`-c`, `-r`, `--resume`), and its target.
 /// `-c`, `--continue`, and `--resume=<id>` carry their target. `-r` and
 /// `--resume` take the next word as theirs unless it's a long flag, because
-/// a session ID can start with a single dash; `fx session resume` does the
+/// a session ID can start with a single dash; `junket session resume` does the
 /// same with its first word. Every word after these is a launch flag or, for
 /// the resume flags, the first prompt.
 fn resumeHeadLen(line: []const [:0]const u8, has_resume_word: bool) usize {
@@ -1103,16 +1103,16 @@ const LaunchWord = enum {
     /// A near miss for a command name, such as `stauts`, or a flag name
     /// typed without its dashes, such as `version`.
     command_typo,
-    /// `fx setup`, a removed spelling that names its replacement.
+    /// `junket setup`, a removed spelling that names its replacement.
     removed_setup,
     prompt,
 };
 
-/// Decides what plain `fx` does with a first argument that isn't a command.
+/// Decides what plain `junket` does with a first argument that isn't a command.
 const removed_setup_word = "setup";
 
 fn classifyLaunchWord(command_catalog: CommandCatalog, word: []const u8) LaunchWord {
-    // `fx -- "-x"` lets a prompt start with a dash.
+    // `junket -- "-x"` lets a prompt start with a dash.
     if (std.mem.eql(u8, word, "--")) return .prompt;
     if (std.mem.eql(u8, word, removed_setup_word)) return .removed_setup;
     if (word.len > 0 and word[0] == '-') {
@@ -1147,7 +1147,7 @@ fn launchWordSuggestion(command_catalog: CommandCatalog, word: []const u8) ?[]co
     var nearest: cli_flags.Nearest = .{ .word = word, .max_edits = if (word.len <= 4) 1 else 2 };
     for (command_catalog.specs) |spec| {
         if (command_catalog.skipsKind(spec.kind)) continue;
-        // `fx resume` is removed; its typos shouldn't point back to it.
+        // `junket resume` is removed; its typos shouldn't point back to it.
         if (spec.kind == .@"resume") continue;
         const token = spec.token.slice(command_catalog.blob);
         if (token.len > 0 and token[0] != '-') nearest.offer(token);
@@ -1160,14 +1160,14 @@ fn launchWordSuggestion(command_catalog: CommandCatalog, word: []const u8) ?[]co
     return nearest.best;
 }
 
-/// Detects `fx <subcommand> --help` / `-h` and returns the subcommand kind so the
-/// caller can render command-specific help. Top-level `fx --help`/`fx help` are
+/// Detects `junket <subcommand> --help` / `-h` and returns the subcommand kind so the
+/// caller can render command-specific help. Top-level `junket --help`/`junket help` are
 /// handled separately and intentionally excluded here.
 fn topLevelHelpRequest(command_catalog: CommandCatalog, args: []const [:0]const u8) ?TopLevelKind {
     if (args.len < 2) return null;
     const kind = command_specs.topLevelKindFromToken(command_catalog, args[0]) orelse return null;
     if (kind == .help) return null;
-    // `fx resume` was removed, so its help request gets the removal hint.
+    // `junket resume` was removed, so its help request gets the removal hint.
     if (kind == .@"resume" and std.mem.eql(u8, args[0], "resume")) return null;
     for (args[1..]) |arg| {
         if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) return kind;
@@ -1175,7 +1175,7 @@ fn topLevelHelpRequest(command_catalog: CommandCatalog, args: []const [:0]const 
     return null;
 }
 
-/// Runs the command `args` name. A command that ends because fx couldn't
+/// Runs the command `args` name. A command that ends because junket couldn't
 /// write its own output, stdout or stderr, returns `error.OutputWriteFailed`
 /// in place of the `error.WriteFailed` a failed write gives, which on its own
 /// reads as a dropped connection, and one whose output reader went away, as
@@ -1187,7 +1187,7 @@ pub fn runIfRequested(alloc: Allocator, args: []const [:0]const u8, cfg: Config)
     };
 }
 
-/// Whether a write to fx's own stdout or stderr failed during a command, or
+/// Whether a write to junket's own stdout or stderr failed during a command, or
 /// found its reader gone.
 const OwnOutput = struct {
     failed: std.atomic.Value(bool) = .init(false),
@@ -1313,7 +1313,7 @@ const CliTeamValidationContext = struct {
     /// What AI Gateway answered when it did not serve the pick: the HTTP
     /// status, or 0 for no connection, and the team's slug. Owns `slug`.
     unanswered: ?struct { status: u16, slug: []u8 } = null,
-    /// Watches stdout for all of `fx teams`'s waits. When the terminal hangs
+    /// Watches stdout for all of `junket teams`'s waits. When the terminal hangs
     /// up while the pick's check waits, the check stops and the pick is
     /// refused with nothing saved.
     hangup_watch: *StdoutHangupWatch,
@@ -1353,10 +1353,10 @@ fn validateCliTeamCredential(
         .failure => |failure| failed: {
             // The same line as the TUI team pick's check
             // (`app_auth_runtime.zig` `validateTeamCatalog`), so a trace shows
-            // why `fx teams` kept or refused the picked team.
+            // why `junket teams` kept or refused the picked team.
             debug_trace.logf("auth", "team catalog failed category={t} http_status={d}", .{ failure.category, if (failure.http_status) |code| @backingInt(code) else 0 });
             // The terminal hung up while the check waited: a refused pick
-            // saves nothing, and `fx teams` then exits quietly.
+            // saves nothing, and `junket teams` then exits quietly.
             if (context.hangup_watch.hung_up.load(.seq_cst)) break :failed .rejected;
             // The pick's request is the team's last try: only a lasting answer
             // refuses it (`tests/tla/team_readiness/TeamPick.tla` PassingNeverRefused).
@@ -1461,8 +1461,8 @@ fn activateProviderSelection(
 }
 
 /// `JUNKET_TRACE` and `JUNKET_TRACE_LOG` keep a trace for the auth commands, such as
-/// why a sign-in starts on the first team, for `fx provider`, such as why the
-/// target's model list did not load, and for `fx acp`, such as the frames it
+/// why a sign-in starts on the first team, for `junket provider`, such as why the
+/// target's model list did not load, and for `junket acp`, such as the frames it
 /// refuses. Without a working directory the command goes on without one.
 fn configureCommandTrace(alloc: Allocator) void {
     const workspace_root = io_mod.realpathAlloc(alloc, ".") catch return;
@@ -1470,7 +1470,7 @@ fn configureCommandTrace(alloc: Allocator) void {
     debug_trace.configureFromEnv(alloc, workspace_root);
 }
 
-/// Its callers, `fx login` and `fx provider`, start the command trace first.
+/// Its callers, `junket login` and `junket provider`, start the command trace first.
 fn runProviderLogin(alloc: Allocator, cfg: Config, provider: model_provider.ProviderId) !void {
     switch (provider) {
         .gateway => try login_flow.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
@@ -1500,10 +1500,10 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
 }
 
 /// Watches stdout while a CLI command waits on requests: the sign-in refresh,
-/// the model list, and the team's credits of `fx login` and `fx provider`,
-/// the sign-in refresh and the list or lookup of `fx models`, `fx credits`,
-/// and `fx usage`, the team list and checks of `fx teams`, and the checks of
-/// `fx doctor`. When the terminal hangs up, it sets `cancel`,
+/// the model list, and the team's credits of `junket login` and `junket provider`,
+/// the sign-in refresh and the list or lookup of `junket models`, `junket credits`,
+/// and `junket usage`, the team list and checks of `junket teams`, and the checks of
+/// `junket doctor`. When the terminal hangs up, it sets `cancel`,
 /// which the requests watch, so the command exits 129 quietly instead of
 /// waiting out a request that hangs (`tests/tla/cli_hangup/CliHangup.tla`
 /// `GoneIsQuiet`). It checks stdout, as a sign-in wait does: a stdin that
@@ -1577,7 +1577,7 @@ const StdoutHangupWatch = struct {
 };
 
 /// `auth_runtime.prepareCredential` over `sign_in_transport`, which stops a
-/// refresh that has not started to send when the terminal hangs up. Then fx
+/// refresh that has not started to send when the terminal hangs up. Then junket
 /// exits quietly before any other request (`tests/tla/cli_hangup/CliHangup.tla`
 /// `GoneIsQuiet`), whatever the refresh returned.
 fn prepareCredentialUnlessHungUp(
@@ -1625,7 +1625,7 @@ fn activateProviderSelectionFallible(
                 const detail = try config_runtime.unknownProviderMessage(alloc, target.label());
                 defer alloc.free(detail);
                 try writeProviderActivationError(alloc, deps, caller, detail);
-                // A name fx doesn't know is a bad argument, so the caller
+                // A name junket doesn't know is a bad argument, so the caller
                 // exits as a usage error.
                 return error.UnknownConfiguredProvider;
             },
@@ -1692,7 +1692,7 @@ fn activateProviderSelectionFallible(
 
     var performed_login: ?model_provider.ProviderId = null;
     if (cfg.auth_mode == .local and prepared_credential == null and provider_catalog.find(target).subscription and caller == .provider_command) {
-        // As in `fx login`: a hung-up terminal ends the sign-in before any
+        // As in `junket login`: a hung-up terminal ends the sign-in before any
         // request (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`), and
         // the sign-outs that earlier stopped logins kept are sent first.
         try failIfLoginTerminalHungUp();
@@ -1768,7 +1768,7 @@ fn activateProviderSelectionFallible(
             const http_status: u16 = if (failure.failure.http_status) |code| @backingInt(code) else 0;
             debug_trace.logf("catalog", "provider selection catalog failed provider={s} category={s} http_status={d}", .{ @tagName(target), @tagName(failure.failure.category), http_status });
             // The terminal hung up while the list loaded: the login stays
-            // saved, the provider stays unchanged, and fx exits quietly.
+            // saved, the provider stays unchanged, and junket exits quietly.
             if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
             // A lost connection keeps its own words, which scripts may match.
             const detail = if (failure.failure.category == .transport)
@@ -1813,7 +1813,7 @@ fn activateProviderSelectionFallible(
             dest.line = try formatLoginProviderSwitchNotice(alloc, previous, target, selected_model);
         }
     }
-    // As `fx login` does once it signed in: the sign-outs a refused retry
+    // As `junket login` does once it signed in: the sign-outs a refused retry
     // before the sign-in left kept go again.
     if (performed_login) |provider| retryKeptSignOuts(alloc, cfg, deps, provider);
     if (performed_login) |provider| switch (provider) {
@@ -2064,7 +2064,7 @@ fn runNonInteractiveWithDeps(
             if (login_provider == .google) {
                 return runGooglePlanLogin(alloc, cfg, deps);
             }
-            // Preserve the original `fx login` behavior for scripts and users.
+            // Preserve the original `junket login` behavior for scripts and users.
             runProviderLogin(alloc, cfg, login_provider) catch |err| {
                 if (isTerminalOrOutputGone(err)) return err;
                 try writeProviderLoginFailure(alloc, deps, login_provider, .provider_login, err);
@@ -2111,7 +2111,7 @@ fn runNonInteractiveWithDeps(
                 return .handled_success;
             }
             configureCommandTrace(alloc);
-            // Preserve the original `fx logout` behavior for scripts and users.
+            // Preserve the original `junket logout` behavior for scripts and users.
             // `parseLogoutArgs` required a provider, so this unwrap is safe.
             const login_provider = logout_args.provider.?;
             if (login_provider == .codex) {
@@ -2251,7 +2251,7 @@ fn runNonInteractiveWithDeps(
             hangup_watch.stop();
             teams_result catch |err| {
                 // The terminal hung up while the team list, a team's check,
-                // or the pick's check waited: fx saves no team and exits
+                // or the pick's check waited: junket saves no team and exits
                 // quietly.
                 if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
                 if (isTerminalOrOutputGone(err)) return err;
@@ -2368,7 +2368,7 @@ fn runNonInteractiveWithDeps(
             const fx_home = try profile_paths.activeRoot(alloc, io_mod.homeDir());
             defer if (fx_home) |path| alloc.free(path);
             snapshot.fx_home = fx_home;
-            // The hooks line reads the same files `fx hook list` reads. Its strings live until this command returns.
+            // The hooks line reads the same files `junket hook list` reads. Its strings live until this command returns.
             var hooks_arena = std.heap.ArenaAllocator.init(alloc);
             defer hooks_arena.deinit();
             snapshot.hooks = deps.status_hooks(hooks_arena.allocator(), startup.experimental_hooks, io_mod.homeDir(), startup.workspace_root);
@@ -2470,7 +2470,7 @@ fn runNonInteractiveWithDeps(
                 return err;
             };
             defer startup.deinit(alloc);
-            // The terminal hung up while a sign-in refresh waited: fx exits
+            // The terminal hung up while a sign-in refresh waited: junket exits
             // quietly before it asks for the list.
             if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
             try writeConfigDiagnostics(alloc, deps, startup.config_diagnostics);
@@ -2497,7 +2497,7 @@ fn runNonInteractiveWithDeps(
             const loaded = switch (fetch_result) {
                 .loaded => |loaded| loaded,
                 .failure => |failure| {
-                    // The terminal hung up while the list loaded: fx exits quietly.
+                    // The terminal hung up while the list loaded: junket exits quietly.
                     if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
                     const error_name = @errorName(failure.failure.asError());
                     const message = try modelListFailureMessage(alloc, failure.failure, startup.provider);
@@ -2717,7 +2717,7 @@ fn runNonInteractiveWithDeps(
                 return err;
             };
             defer startup.deinit(alloc);
-            // The terminal hung up while a sign-in refresh waited: fx exits
+            // The terminal hung up while a sign-in refresh waited: junket exits
             // quietly before it asks for the credits.
             if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
             try writeConfigDiagnostics(alloc, deps, startup.config_diagnostics);
@@ -2737,7 +2737,7 @@ fn runNonInteractiveWithDeps(
             });
             hangup_watch.stop();
             defer snapshot.deinit(alloc);
-            // The terminal hung up while the lookup waited: fx exits quietly.
+            // The terminal hung up while the lookup waited: junket exits quietly.
             if (snapshot.err_message != null and hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
             const text = try snapshot.render(alloc, opts.format);
             defer alloc.free(text);
@@ -2787,7 +2787,7 @@ fn runNonInteractiveWithDeps(
                 return .handled_failure;
             };
             defer startup.deinit(alloc);
-            // The terminal hung up while a sign-in refresh waited: fx exits
+            // The terminal hung up while a sign-in refresh waited: junket exits
             // quietly before it asks for the usage.
             if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
 
@@ -2804,7 +2804,7 @@ fn runNonInteractiveWithDeps(
                 dashboard.openUnavailable(.no_gateway_sign_in);
             }
             dashboard.waitForFetchUnless(&hangup_watch.hung_up);
-            // The terminal hung up while the usage loaded: fx cancelled the
+            // The terminal hung up while the usage loaded: junket cancelled the
             // fetch and exits quietly.
             if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
             hangup_watch.stop();
@@ -2987,7 +2987,7 @@ fn writeStderr(deps: RunDeps, text: []const u8) !void {
 }
 
 /// Reads and stores an AI Gateway API key. `command` names the command in
-/// failure messages, such as `fx login`.
+/// failure messages, such as `junket login`.
 fn runPasteSetup(
     alloc: Allocator,
     secret_store: host.SecretStore,
@@ -3046,7 +3046,7 @@ fn writePasteFailure(alloc: Allocator, deps: RunDeps, command: []const u8, probl
     try writeStderr(deps, message);
 }
 
-/// `fx login google`, which starts the command trace first.
+/// `junket login google`, which starts the command trace first.
 fn runGooglePlanLogin(alloc: Allocator, cfg: Config, deps: RunDeps) !RunResult {
     const email = runGoogleLoginAttempt(alloc, cfg, deps, false) catch |err| switch (err) {
         error.GoogleScopeMissing => blk: {
@@ -3257,7 +3257,7 @@ fn runGoogleLogout(alloc: Allocator, cfg: Config, deps: RunDeps, disconnect: boo
         return .handled_failure;
     };
     // Sign-outs that an earlier disconnect or a stopped sign-in kept are
-    // sent now, as `fx logout codex` and `fx logout grok` do.
+    // sent now, as `junket logout codex` and `junket logout grok` do.
     retryKeptSignOuts(alloc, cfg, deps, .google);
     if (plan_deleted) try writeStdout(deps, "Signed out of Google AI Ultra plan on this device.\n");
     if (key_deleted) try writeStdout(deps, "Signed out of Google.\n");
@@ -3390,7 +3390,7 @@ fn writeConfigDiagnostics(
         var notice_writer: std.Io.Writer.Allocating = .init(alloc);
         defer notice_writer.deinit();
         if (note) |text| {
-            // The same label `fx ask` and the TUI give this diagnostic.
+            // The same label `junket ask` and the TUI give this diagnostic.
             const label: []const u8 = if (diagnostic.isWarning()) "warning" else "note";
             try notice_writer.writer.print("junket: {s}: {s}", .{ label, text });
         } else {
@@ -3585,10 +3585,10 @@ fn localMcpView(
     };
 }
 
-/// `fx hook`: runs the verbs in `hook_verbs.zig`, the same code the TUI's `/hook` runs. The settings and
-/// the workspace are read only when a verb runs. A usage error, and fx's own agent asking for a refused
+/// `junket hook`: runs the verbs in `hook_verbs.zig`, the same code the TUI's `/hook` runs. The settings and
+/// the workspace are read only when a verb runs. A usage error, and junket's own agent asking for a refused
 /// trust change, read nothing. A settings file that does not parse is ignored with its diagnostic, as
-/// `fx status` ignores it: hooks stay off and the verb still runs.
+/// `junket status` ignores it: hooks stay off and the verb still runs.
 fn runTopLevelHook(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, deps: RunDeps) !RunResult {
     _ = cfg;
     const agent_is_fx = hooks_host.trust.refusedForAgent(io_mod.getenv("AI_AGENT"));
@@ -3598,7 +3598,7 @@ fn runTopLevelHook(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, de
     const workspace_root = try io_mod.realpathAlloc(alloc, ".");
     defer alloc.free(workspace_root);
     debug_trace.configureFromEnv(alloc, workspace_root);
-    // The same loader and the same `experimental.hooks` value `fx status` reads. Unlike the startup state
+    // The same loader and the same `experimental.hooks` value `junket status` reads. Unlike the startup state
     // loader, it has no guard for a rejected profile, so a malformed file is a diagnostic, not a failure.
     var detailed = deps.load_hook_settings(alloc, workspace_root) catch |err| {
         try writeStderrLine(alloc, deps, "junket hook: could not read settings: {s}\n", @errorName(err));
@@ -3748,7 +3748,7 @@ fn runModVerbs(alloc: Allocator, rest: []const [:0]const u8, deps: RunDeps) !Run
     };
 }
 
-/// `fx mcp`: the verbs `/mcp` shares.
+/// `junket mcp`: the verbs `/mcp` shares.
 fn runMcpVerbs(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, deps: RunDeps) !RunResult {
     const home = io_mod.homeDir() orelse {
         try writeStderr(deps, "junket mcp: " ++ io_mod.no_home_dir_reason ++ "\n");
@@ -3789,7 +3789,7 @@ fn runMcpVerbs(alloc: Allocator, rest: []const [:0]const u8, cfg: Config, deps: 
     };
 }
 
-/// A host made for one `fx mcp` command.
+/// A host made for one `junket mcp` command.
 const CliMcpHosts = struct {
     alloc: Allocator,
     cfg: Config,
@@ -3801,7 +3801,7 @@ const CliMcpHosts = struct {
         return load(self.alloc, self.workspace_root, self.cfg.tool_set.registry, .{ .notify = notify });
     }
 
-    /// `fx mcp` exits after its one command, so nothing waits for the
+    /// `junket mcp` exits after its one command, so nothing waits for the
     /// servers; a logout already waited for its revocation.
     fn release(_: *anyopaque, _: *mcp_host.Host) void {
         mcp_host.signalServersForExit();
@@ -4115,7 +4115,7 @@ fn parsedOptions(kind: TopLevelKind) ?command_specs.PackedOptionList {
     };
 }
 
-/// Writes `fx <command>: <problem>` when `flagProblem` finds one.
+/// Writes `junket <command>: <problem>` when `flagProblem` finds one.
 fn writeFlagFailure(alloc: Allocator, deps: RunDeps, kind: TopLevelKind, args: anytype) !void {
     const problem = try flagProblem(alloc, kind, args) orelse return;
     defer alloc.free(problem);
@@ -4129,7 +4129,7 @@ fn writeFlagFailure(alloc: Allocator, deps: RunDeps, kind: TopLevelKind, args: a
 /// Null when the flags are fine. The caller frees the result.
 fn flagProblem(alloc: Allocator, kind: TopLevelKind, args: anytype) !?[]u8 {
     const docs = parsedOptions(kind) orelse return null;
-    // `fx session` and `fx config` read operands that may start with a dash,
+    // `junket session` and `junket config` read operands that may start with a dash,
     // such as an ID or `-5`; report what their parsers hit.
     const parser: cli_flags.Parser = switch (kind) {
         .session, .config => .initDashOperands(docs, args),
@@ -4263,7 +4263,7 @@ fn workflowLanguagePlaceholder() types.ConversationLanguage {
     return types.ConversationLanguage.default();
 }
 
-/// The session modes `fx status` reports, so a client can show the mode
+/// The session modes `junket status` reports, so a client can show the mode
 /// choice before an ACP session exists. Null for a registry without modes.
 fn statusModes(registry: mode_registry.Registry, permission_mode: types.PermissionMode) ?output_contracts.StatusSnapshot.SessionModes {
     if (registry.modes.len == 0) return null;
@@ -4348,7 +4348,7 @@ fn modelDetails(
     return details;
 }
 
-/// What `fx models` says when it could not load the catalog. A connection fx
+/// What `junket models` says when it could not load the catalog. A connection junket
 /// could not make is named as one. The caller owns the text.
 fn modelListFailureMessage(alloc: Allocator, failure: model_catalog.Failure, provider: model_provider.ProviderId) Allocator.Error![]u8 {
     if (failure.category == .transport) {
@@ -4414,7 +4414,7 @@ fn writeJsonCommandFailureCode(
     try writeJsonLine(deps, json);
 }
 
-/// How `fx sessions` prints for a person: in color and fitted to the window
+/// How `junket sessions` prints for a person: in color and fitted to the window
 /// when it writes to a terminal that takes color, with ages counted from
 /// now. A pipe, `NO_COLOR`, or `TERM=dumb` gets plain text with whole titles,
 /// and output a test captures is plain, so it reads the same everywhere.
@@ -4508,7 +4508,7 @@ fn writeSessionFork(
     return .handled_success;
 }
 
-/// `fx sessions` on v2: the page v1 shows, from the v2 catalog.
+/// `junket sessions` on v2: the page v1 shows, from the v2 catalog.
 fn runSessionList(alloc: Allocator, deps: RunDeps, opts: SessionListOptions) !RunResult {
     var store = session_adapter.Store.openFromEnv(alloc) catch |err| {
         try writeLookupFailure(alloc, deps, "sessions", session_adapter.commandError(err), opts.format);
@@ -4529,7 +4529,7 @@ fn runSessionList(alloc: Allocator, deps: RunDeps, opts: SessionListOptions) !Ru
     return writeSessionList(alloc, deps, page, opts);
 }
 
-/// `fx sessions --live`: the sessions an fx process has open now, with
+/// `junket sessions --live`: the sessions a junket process has open now, with
 /// their subagents (`session_adapter.listLive`). Reads every session in the
 /// scope and writes none.
 fn runLiveSessionList(alloc: Allocator, deps: RunDeps, opts: SessionListOptions) !RunResult {
@@ -4598,7 +4598,7 @@ test "sessions convert reads its flags through the shared parser" {
     try std.testing.expectError(error.InvalidLocalSurfaceArgs, parseSessionConvertArgs(&.{"extra"}));
 }
 
-/// `fx sessions convert`: converts every v1 session v2 does not hold yet,
+/// `junket sessions convert`: converts every v1 session v2 does not hold yet,
 /// and fails when it skipped any (D61).
 fn runSessionConvert(alloc: Allocator, deps: RunDeps, format: output_contracts.OutputFormat) !RunResult {
     // Each conversion is traced (`[convert]`), as an open's is.
@@ -4648,10 +4648,10 @@ fn runSessionConvert(alloc: Allocator, deps: RunDeps, format: output_contracts.O
     return if (skipped.len == 0) .handled_success else .handled_failure;
 }
 
-/// `fx session last|current|{id}|{id}/{agent}` on v2, read without the
+/// `junket session last|current|{id}|{id}/{agent}` on v2, read without the
 /// session's lock (D37). `last` alone is a summary; with `--tail` it is the
 /// newest session's last turns. `current` reads `{id}` or `{id}/{agent}` from
-/// the environment that fx gives its agent's commands.
+/// the environment that junket gives its agent's commands.
 fn runSessionDetail(
     alloc: Allocator,
     deps: RunDeps,
@@ -4703,7 +4703,7 @@ fn runSessionDetail(
     }
 }
 
-/// `fx session {id}` or `fx session {id}/{agent}`.
+/// `junket session {id}` or `junket session {id}/{agent}`.
 fn writeTargetDetail(
     alloc: Allocator,
     deps: RunDeps,
@@ -4742,7 +4742,7 @@ fn writeRootDetail(
     return writeSessionDetail(alloc, deps, resumed.state, format, tail, null);
 }
 
-/// `fx session {id}/{agent}`: a subagent by the names its parents gave it.
+/// `junket session {id}/{agent}`: a subagent by the names its parents gave it.
 fn writeAgentDetail(
     alloc: Allocator,
     deps: RunDeps,
@@ -4815,7 +4815,7 @@ fn writeAgentMissing(
     try writeStderrLine(alloc, deps, "junket session: {s}\n", message.written());
 }
 
-/// `fx session recover` on v2 (D15): a copy up to the last good turn.
+/// `junket session recover` on v2 (D15): a copy up to the last good turn.
 fn runSessionRecovery(alloc: Allocator, deps: RunDeps, recovery: SessionRecoveryOptions) !RunResult {
     var store = session_adapter.Store.openFromEnv(alloc) catch |err| {
         try writeLookupFailure(alloc, deps, "session", session_adapter.commandError(err), recovery.format);
@@ -4863,7 +4863,7 @@ fn writeRecoveryUnsafe(
     try writeSessionReasonLine(alloc, deps, message);
 }
 
-/// `fx session fork <last|id>` (D5): copies a saved or live root session up
+/// `junket session fork <last|id>` (D5): copies a saved or live root session up
 /// to its last finished turn. The result borrows the source id and the fork,
 /// which this function frees.
 fn runSessionFork(alloc: Allocator, deps: RunDeps, fork: SessionForkOptions) !RunResult {
@@ -5069,7 +5069,7 @@ fn commandFailureMessage(err: anyerror) ?[]const u8 {
     };
 }
 
-/// Why `fx session current` has no session to read.
+/// Why `junket session current` has no session to read.
 const not_in_fx_session_message = "JUNKET_SESSION_ID is not set, so this command does not run in an junket session; use junket session last or junket session <id>";
 
 fn lookupFailureMessage(err: anyerror) ?[]const u8 {
@@ -5094,7 +5094,7 @@ fn lookupFailureMessage(err: anyerror) ?[]const u8 {
     };
 }
 
-test "session detail failure names an older fx's damaged file and points at doctor (D78)" {
+test "session detail failure names an older junket's damaged file and points at doctor (D78)" {
     var text = CaptureOutput.init(std.testing.allocator);
     defer text.deinit();
     try writeSessionDetailFailure(std.testing.allocator, text.deps(), "old-session", error.InvalidSessionFormat, "events.jsonl can't be read (AccessDenied)", .text);
@@ -5305,7 +5305,7 @@ fn writeWorkspaceModifierUsage(deps: RunDeps) !void {
 }
 
 /// For an agent-run flag before a command, says where it goes, as in
-/// `fx: put agent-run flags after the command, as in fx ask --model <id>`.
+/// `junket: put agent-run flags after the command, as in junket ask --model <id>`.
 fn writeModelModifierUsage(alloc: Allocator, deps: RunDeps, command: Command, modifiers: LaunchModifiers) !void {
     const example = firstAgentRunFlag(modifiers);
     const routing = modifiers.provider_order_override != null or modifiers.provider_strict_override != null;
@@ -5420,7 +5420,7 @@ test "pr and issue take the agent-run flags before their context" {
     try std.testing.expectEqualStrings("--permission-mode", bad.?.flag);
 }
 
-/// Prints the settings `fx config list` or `fx config get` asks for. `get` of a
+/// Prints the settings `junket config list` or `junket config get` asks for. `get` of a
 /// key that isn't set prints nothing and fails, as `git config get` does.
 fn runConfigSchema(alloc: Allocator, deps: RunDeps, opts: cli_config.Options) !RunResult {
     var out: std.Io.Writer.Allocating = .init(alloc);
@@ -5498,7 +5498,7 @@ fn runConfig(alloc: Allocator, cfg: Config, deps: RunDeps, opts: cli_config.Opti
     return if (opts.key != null and entries.len == 0) .handled_failure else .handled_success;
 }
 
-/// The entries `fx config get` looks a key up in without a scope: each value
+/// The entries `junket config get` looks a key up in without a scope: each value
 /// as a run resolves it, through the same `resolveSettings` the session uses.
 fn resolvedConfigEntries(
     alloc: Allocator,
@@ -5511,7 +5511,7 @@ fn resolvedConfigEntries(
 ) ![]settings_entries.Entry {
     var detailed = try config_runtime.loadMergedSettingsDetailed(alloc, workspace_root);
     defer detailed.deinit(alloc);
-    // The same warnings fx status prints, such as a profile fx rejects, which
+    // The same warnings junket status prints, such as a profile junket rejects, which
     // explain a value shown as the default.
     if (format == .text) try writeConfigDiagnostics(alloc, deps, detailed.diagnostics);
     var state = startup_state.StartupState{ .agent_step_limit = cfg.default_agent_step_limit };
@@ -5540,7 +5540,7 @@ fn dupeJsonValue(arena: Allocator, value: std.json.Value) !std.json.Value {
 
 const workspace_write_message = "preferences apply to every workspace, so set and unset don't take --workspace";
 
-/// Saves what `fx config set` or `fx config unset` asks for to the profile's
+/// Saves what `junket config set` or `junket config unset` asks for to the profile's
 /// top level and prints one line naming the key, the value, and the file.
 fn runConfigWrite(alloc: Allocator, deps: RunDeps, opts: cli_config.Options) !RunResult {
     var problem: cli_config.WriteProblem = .none;
@@ -5631,7 +5631,7 @@ fn parseDoctorArgs(args: []const [:0]const u8) !DoctorOptions {
     return options;
 }
 
-/// The network and process checks `fx doctor` started, until `wait` stops
+/// The network and process checks `junket doctor` started, until `wait` stops
 /// and joins them. Probes are allocated with `std.heap.c_allocator` and left
 /// to the process exit, which follows the report.
 const DoctorProbes = struct {
@@ -5678,7 +5678,7 @@ const DoctorProbes = struct {
                 self.mcp_checked = true;
             }
         }
-        // gh matters only to fx pr and fx issue, which need a repository; outside
+        // gh matters only to junket pr and junket issue, which need a repository; outside
         // one, doctor does not run it, so gh writes nothing on its behalf. Unit
         // tests run inside this repository and must not reach GitHub.
         if (snapshot.in_git_repository and !builtin.is_test) {
@@ -5757,7 +5757,7 @@ const DoctorProbes = struct {
     }
 };
 
-/// The line `fx logout` writes to a terminal's stderr while it waits for the
+/// The line `junket logout` writes to a terminal's stderr while it waits for the
 /// provider to revoke the login, so a slow provider does not look like a hang.
 /// Like doctor's wait notice, pipes and unit tests never get it.
 const LogoutWaitLine = struct {
@@ -5768,7 +5768,7 @@ const LogoutWaitLine = struct {
     const codex = std.fmt.comptimePrint("revoking the Codex login at OpenAI (up to {d} s)...\n", .{request_s});
     const grok = std.fmt.comptimePrint("revoking the Grok login at xAI (up to {d} s)...\n", .{request_s});
     const google = std.fmt.comptimePrint("disconnecting your Google Account (up to {d} s)...\n", .{request_s});
-    /// The fx login asks for its issuer's endpoints, then revokes two tokens
+    /// The junket login asks for its issuer's endpoints, then revokes two tokens
     /// (`login_flow.revokeLoggedOutSession`), each request with its own limit.
     const fx_login = std.fmt.comptimePrint("revoking the junket login at Vercel (up to {d} s)...\n", .{3 * request_s});
 
@@ -5793,7 +5793,7 @@ const LogoutWaitLine = struct {
     }
 };
 
-/// Ends `fx login`, or the sign-in of `fx provider`, before its first request
+/// Ends `junket login`, or the sign-in of `junket provider`, before its first request
 /// when its terminal hung up, with the same check each sign-in starts with.
 fn failIfLoginTerminalHungUp() error{TerminalHungUp}!void {
     try login_flow.failIfTerminalHungUp(std.posix.STDIN_FILENO, std.posix.STDOUT_FILENO);
@@ -5802,7 +5802,7 @@ fn failIfLoginTerminalHungUp() error{TerminalHungUp}!void {
 /// Revokes the provider's sign-outs that earlier logouts kept because it did
 /// not confirm them (`pending_revocation`). A refused retry keeps them for the
 /// next one and prints nothing: the logout that kept them already warned.
-/// Sign-outs fx dropped before it could revoke them get one stderr line.
+/// Sign-outs junket dropped before it could revoke them get one stderr line.
 fn retryKeptSignOuts(alloc: Allocator, cfg: Config, deps: RunDeps, provider: model_provider.ProviderId) void {
     const transport = cfg.gateway_provider.oauth_transport;
     switch (provider) {
@@ -5826,7 +5826,7 @@ fn retryKeptSignOuts(alloc: Allocator, cfg: Config, deps: RunDeps, provider: mod
     }
 }
 
-/// Tells the person on stderr how many of `provider`'s kept sign-outs fx
+/// Tells the person on stderr how many of `provider`'s kept sign-outs junket
 /// dropped before it could revoke them, when the retry reports any.
 fn writeDroppedKeptSignOuts(alloc: Allocator, deps: RunDeps, provider: []const u8, outcome: pending_revocation.RetryOutcome) void {
     if (outcome.dropped == 0) return;
@@ -5874,7 +5874,7 @@ fn mergeDoctorChecks(
     try out.appendSlice(alloc, probe_checks);
 }
 
-/// `fx doctor`: the local checks, then the provider, MCP, and gh checks
+/// `junket doctor`: the local checks, then the provider, MCP, and gh checks
 /// under one deadline (`doctor_probes.zig`). Exits 1 when a check fails.
 fn runDoctor(alloc: Allocator, cfg: Config, deps: RunDeps, opts: DoctorOptions) !RunResult {
     const workspace_root = try io_mod.realpathAlloc(alloc, ".");
@@ -6093,8 +6093,8 @@ fn writeDoctorReport(alloc: Allocator, deps: RunDeps, snapshot: output_contracts
 const SessionListFlag = enum { live, all, limit, cursor, json };
 const session_list_flag_ids = cli_flags.idTable(SessionListFlag, builtin_commands.sessions_options);
 
-/// The `sessions` arguments that name the list action. `fx sessions` lists by
-/// default, and `fx sessions ls` names the same action.
+/// The `sessions` arguments that name the list action. `junket sessions` lists by
+/// default, and `junket sessions ls` names the same action.
 fn sessionListArgs(rest: []const [:0]const u8) []const [:0]const u8 {
     if (rest.len > 0 and std.mem.eql(u8, rest[0], "ls")) return rest[1..];
     return rest;
@@ -6248,8 +6248,8 @@ fn parseWorkspaceArgs(args: []const [:0]const u8) !WorkspaceOptions {
 const SessionFlag = enum { id, tail, json };
 const session_flag_ids = cli_flags.idTable(SessionFlag, builtin_commands.session_options);
 
-/// The flags and the one target shared by `fx session` and
-/// `fx session recover`. A repeated `--id` keeps its last value; two
+/// The flags and the one target shared by `junket session` and
+/// `junket session recover`. A repeated `--id` keeps its last value; two
 /// targets, or a positional target with `--id`, are an error.
 const SessionTargetArgs = struct {
     format: output_contracts.OutputFormat = .text,
@@ -6257,7 +6257,7 @@ const SessionTargetArgs = struct {
     target: ?[]const u8 = null,
     /// The target came from `--id`, so `last` and `current` are literal IDs.
     exact_id: bool = false,
-    /// `--tail`, from 1 to `session_tail_max_turns`; only `fx session` takes it.
+    /// `--tail`, from 1 to `session_tail_max_turns`; only `junket session` takes it.
     tail: ?usize = null,
 };
 
@@ -6398,7 +6398,7 @@ pub fn resolveResumeFolder(alloc: Allocator, target: *ResumeTarget) !?[]const u8
     return null;
 }
 
-/// The hint for a removed spelling, such as `fx resume`, or null for any other error.
+/// The hint for a removed spelling, such as `junket resume`, or null for any other error.
 fn removedSpellingHint(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.RemovedResumeLast => "junket: --resume-last was removed; use junket --resume last\n",
@@ -6412,7 +6412,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
 }
 
 const WorkflowFlag = enum { permission_mode, ask, auto, full_access, yolo, provider, model, effort, fast, no_fast, ultrafast, no_ultrafast, provider_order, provider_strict, no_provider_strict, create };
-// `fx issue` documents the same flags as `fx pr`.
+// `junket issue` documents the same flags as `junket pr`.
 const workflow_flag_ids = cli_flags.idTable(WorkflowFlag, builtin_commands.pr_options);
 
 /// Reads `--auto` and `--create`, then joins the rest into the context.
@@ -8720,7 +8720,7 @@ test "runIfRequested models json describes each model from its catalog entry" {
 
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("models"), @constCast("--json") }, cfg, deps);
     try std.testing.expectEqual(RunResult.handled_success, result);
-    // The entry has the Ultrafast tier, but fx sends Ultrafast only to `openai/` models, so it is not offered.
+    // The entry has the Ultrafast tier, but junket sends Ultrafast only to `openai/` models, so it is not offered.
     try std.testing.expectEqualStrings(
         "{\"kind\":\"models\",\"count\":1,\"shown_count\":1,\"more_count\":0,\"private_models_hidden\":false," ++
             "\"ids\":[\"private/blue-hornbill\"],\"models\":[{\"id\":\"private/blue-hornbill\",\"name\":\"Blue Hornbill\"," ++
@@ -8762,7 +8762,7 @@ test "modelDetails lets the catalog entry decide and keeps Ultrafast to the Gate
     defer std.testing.allocator.free(codex);
     try std.testing.expect(!codex[0].ultrafast);
 
-    // fx sends Ultrafast only to `openai/` models, so another catalog entry with the tier does not offer it.
+    // junket sends Ultrafast only to `openai/` models, so another catalog entry with the tier does not offer it.
     const off_route_entries = [_]model_catalog.ModelCatalogEntry{.{
         .id = @constCast("partner/gpt-6-astra"),
         .model_type = @constCast("language"),

@@ -41,7 +41,7 @@ pub const ProjectMcpAction = union(enum) {
     approve: []const u8,
     reject: []const u8,
     approve_all,
-    /// Takes back `approve_all` (`fx hook untrust`): every server waits for approval again, except one the person
+    /// Takes back `approve_all` (`junket hook untrust`): every server waits for approval again, except one the person
     /// approved or rejected by itself, which keeps that choice.
     revoke_all,
     reset,
@@ -76,7 +76,7 @@ pub const WorkspaceDiagnosticCause = enum {
     approved_rejected_overlap,
     /// Under "mcpServers" in a profile that also has "mcp".
     ignored_alias,
-    /// A key the server sets that fx doesn't act on.
+    /// A key the server sets that junket doesn't act on.
     ignored_key,
     /// A profile key that looks like a misspelling of its servers key.
     misspelled_key,
@@ -84,7 +84,7 @@ pub const WorkspaceDiagnosticCause = enum {
     mod_clash,
 };
 
-/// The keys fx reads but doesn't act on.
+/// The keys junket reads but doesn't act on.
 pub const IgnoredKey = enum { required, restart_limit };
 
 pub const WorkspaceEnvironmentField = enum {
@@ -94,7 +94,7 @@ pub const WorkspaceEnvironmentField = enum {
     http_header,
 };
 
-/// Why an entry fx can't read was skipped, for its note. The
+/// Why an entry junket can't read was skipped, for its note. The
 /// field ones are named by their JSON key.
 pub const EntryProblem = enum {
     not_object,
@@ -111,7 +111,7 @@ pub const EntryProblem = enum {
     /// A scheme that is neither https nor http.
     url_scheme,
     headers,
-    /// A token written into an `Authorization` header, which fx won't send.
+    /// A token written into an `Authorization` header, which junket won't send.
     authorization,
     oauth,
     env,
@@ -129,7 +129,7 @@ pub const EntryProblem = enum {
     other,
 };
 
-/// Notes `name` as skipped because fx can't read it.
+/// Notes `name` as skipped because junket can't read it.
 fn noteInvalidEntry(alloc: Allocator, notes: *std.ArrayList(WorkspaceDiagnostic), profile: bool, name: []const u8, err: anyerror, value: std.json.Value) Allocator.Error!void {
     const owned = try alloc.dupe(u8, name);
     errdefer alloc.free(owned);
@@ -270,8 +270,8 @@ pub fn renderWorkspaceDiagnostic(
     );
 }
 
-/// Why fx skips an entry, in words that end a sentence such as "skipped: ..."
-/// or "Couldn't add NAME to FILE: ...". The skip note and `fx mcp add` use these.
+/// Why junket skips an entry, in words that end a sentence such as "skipped: ..."
+/// or "Couldn't add NAME to FILE: ...". The skip note and `junket mcp add` use these.
 pub fn entryProblemWords(problem: EntryProblem) []const u8 {
     return switch (problem) {
         .not_object => "it isn't a JSON object",
@@ -291,7 +291,7 @@ pub fn entryProblemWords(problem: EntryProblem) []const u8 {
     };
 }
 
-/// A note for each key a server sets that fx doesn't act on: `required`, and
+/// A note for each key a server sets that junket doesn't act on: `required`, and
 /// a `restart_limit` other than the default.
 pub fn noteIgnoredKeys(
     alloc: Allocator,
@@ -356,14 +356,14 @@ const max_profile_key_bytes: usize = mcp_contract.max_profile_config_warning_key
 const max_misspelled_key_words_bytes: usize = 160;
 
 /// A profile key that looks like a misspelling of the servers key, with the key
-/// fx reads in that file. The key's text is bounded, and untrusted: print it
+/// junket reads in that file. The key's text is bounded, and untrusted: print it
 /// terminal-safe. A key longer than the bound is kept only up to the last whole
 /// character that fits, and `cut` says so: the words name such a key by how it
 /// starts (`misspelledWords`).
 pub const MisspelledKey = struct {
     key_bytes: [max_profile_key_bytes]u8 = undefined,
     key_len: u8 = 0,
-    /// The profile has "mcp", which fx reads; else the key it writes and reads is "mcpServers".
+    /// The profile has "mcp", which junket reads; else the key it writes and reads is "mcpServers".
     real_is_mcp: bool = false,
     /// The file's key is longer than `key()`.
     cut: bool = false,
@@ -391,7 +391,7 @@ pub const MisspelledKey = struct {
 };
 
 /// Names a misspelled key and says how to fix it, with no full stop at the end:
-/// the one text of the skip note and of the refusal of `fx mcp add` and `remove`.
+/// the one text of the skip note and of the refusal of `junket mcp add` and `remove`.
 /// The key is the file's text, so it is made terminal-safe. A key that is not
 /// shown whole, because it is longer than `MisspelledKey` keeps or its encoding
 /// is cut, is named as "the key that starts with ...", and never as a key the
@@ -425,7 +425,7 @@ pub fn parseProfileJson(alloc: Allocator, json_text: []const u8) !std.ArrayList(
     return parseProfileServers(alloc, json_text, null);
 }
 
-/// The profile's servers. With `skipped`, an entry fx can't read is left out
+/// The profile's servers. With `skipped`, an entry junket can't read is left out
 /// and noted there instead of failing the file.
 pub fn parseProfileServers(alloc: Allocator, json_text: []const u8, skipped: ?*std.ArrayList(WorkspaceDiagnostic)) !std.ArrayList(McpServerConfig) {
     var result = try parseProfileDocument(alloc, json_text, skipped);
@@ -443,9 +443,9 @@ noinline fn failProfileParseDynamic(err: anyerror) anyerror!ProfileParseResult {
     return err;
 }
 
-/// The profile's document. With `skipped`, an entry fx can't read is left out and noted there, with the notes about
+/// The profile's document. With `skipped`, an entry junket can't read is left out and noted there, with the notes about
 /// a misspelled or ignored key, as the runtime reads it (`parseProfileServers`); `diagnostic` holds the warning either
-/// way. Without it, the first entry fx can't read fails the file.
+/// way. Without it, the first entry junket can't read fails the file.
 pub fn parseProfileDocument(alloc: Allocator, json_text: []const u8, skipped: ?*std.ArrayList(WorkspaceDiagnostic)) !ProfileParseResult {
     var parsed = std.json.parseFromSlice(std.json.Value, alloc, json_text, .{}) catch |err| switch (err) {
         error.OutOfMemory => return failProfileParse(error.OutOfMemory),
@@ -553,7 +553,7 @@ fn noteMisspelledKey(
     try notes.append(alloc, .{ .profile = true, .cause = .misspelled_key, .misspelled = MisspelledKey.init(key_text, real_is_mcp) });
 }
 
-/// One note per server under "mcpServers" when "mcp" is also set, since fx
+/// One note per server under "mcpServers" when "mcp" is also set, since junket
 /// reads only "mcp"; a name under both loads from "mcp", so it gets none.
 fn noteIgnoredAlias(
     alloc: Allocator,
@@ -686,7 +686,7 @@ fn holdsServerNamed(value: std.json.Value, name: []const u8) bool {
 
 /// The first top-level key of the profile `text` that looks like a misspelling
 /// of its servers key, or null. It reads every key and every entry, unlike the
-/// scan fx runs as it loads the file (`scanSuspiciousProfileKeys`), which gives
+/// scan junket runs as it loads the file (`scanSuspiciousProfileKeys`), which gives
 /// up on a big file: an edit must not miss a key because the file is big.
 /// Null for text that isn't a JSON object.
 pub fn misspelledKey(alloc: Allocator, text: []const u8) Allocator.Error!?MisspelledKey {
@@ -695,7 +695,7 @@ pub fn misspelledKey(alloc: Allocator, text: []const u8) Allocator.Error!?Misspe
 
 /// `misspelledKey`, for the first such key that holds a server named `name` (a
 /// server's shape, as the scan reads it), when there is a `name`. The scan, the key
-/// limit and the cut are `misspelledKey`'s. `fx mcp remove` uses it to say where a
+/// limit and the cut are `misspelledKey`'s. `junket mcp remove` uses it to say where a
 /// name it can't find is, and it writes nothing.
 pub fn misspelledKeyHolding(alloc: Allocator, text: []const u8, name: ?[]const u8) Allocator.Error!?MisspelledKey {
     var parsed = std.json.parseFromSlice(std.json.Value, alloc, text, .{}) catch |err| switch (err) {
@@ -721,7 +721,7 @@ pub fn misspelledKeyHolding(alloc: Allocator, text: []const u8, name: ?[]const u
 /// .mcp.json, which has its own rules. The text goes through the entry points
 /// the runtime loads each file with, so the reader's rules are never copied. A
 /// server held back only for a ${VAR} that isn't set has no reason of its own:
-/// `fx mcp add` saves it, and `show` names the variable.
+/// `junket mcp add` saves it, and `show` names the variable.
 pub fn entryProblemIn(alloc: Allocator, profile: bool, text: []const u8, name: []const u8) Allocator.Error!?EntryProblem {
     var environment = std.process.Environ.Map.init(alloc);
     defer environment.deinit();

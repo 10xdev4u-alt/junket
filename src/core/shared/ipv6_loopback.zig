@@ -44,7 +44,7 @@ pub fn poolCriteria(uri: std.Uri, buffer: *[HostName.max_len]u8) ?Client.Connect
 }
 
 /// Whether `uri` is plain http to `[::1]` with no user name or password, its host as written, never percent-decoded.
-/// That is the only IPv6 literal fx connects to itself: https to one, or any other, fails as it did. The scheme is
+/// That is the only IPv6 literal junket connects to itself: https to one, or any other, fails as it did. The scheme is
 /// std's own spelling, since `client.request` speaks no other.
 fn isIpv6Loopback(uri: std.Uri) bool {
     if (!std.mem.eql(u8, uri.scheme, "http")) return false;

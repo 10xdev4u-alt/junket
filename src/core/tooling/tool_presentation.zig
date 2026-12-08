@@ -1418,7 +1418,7 @@ pub const RunCommandActivity = struct {
     compatibility_tool: ?*const tool_dispatch.Tool,
 };
 
-/// fx's own web search, or a provider's: OpenAI's `web_search_preview`,
+/// junket's own web search, or a provider's: OpenAI's `web_search_preview`,
 /// Google's `google_search`, and a search under the provider's own name,
 /// such as `exa_search` (`isProviderSearchAlias`).
 pub fn isWebSearchName(name: []const u8) bool {
@@ -1426,7 +1426,7 @@ pub fn isWebSearchName(name: []const u8) bool {
         isProviderSearchAlias(name);
 }
 
-/// The argument in which each web search names the sites it keeps to. fx
+/// The argument in which each web search names the sites it keeps to. junket
 /// does not know the words Perplexity and Parallel take sites in from a
 /// model, only the ones it sends them itself, so their searches name none.
 const web_search_site_arguments = [_]struct { tool: []const u8, argument: []const u8 }{
@@ -1435,7 +1435,7 @@ const web_search_site_arguments = [_]struct { tool: []const u8, argument: []cons
 };
 
 /// The argument in which the web search `name` names the sites it keeps to,
-/// or null for a search whose sites fx cannot name.
+/// or null for a search whose sites junket cannot name.
 pub fn webSearchSiteArgument(name: []const u8) ?[]const u8 {
     for (web_search_site_arguments) |entry| if (std.mem.eql(u8, entry.tool, name)) return entry.argument;
     return null;
@@ -1570,7 +1570,7 @@ pub fn isAdvertisedDynamicMcpName(registry: tool_dispatch.Registry, name: []cons
 }
 
 /// What a started call's transcript row says of its command. Every view
-/// that draws rows reads it here (R1.4): the TUI and `fx ask` while a call
+/// that draws rows reads it here (R1.4): the TUI and `junket ask` while a call
 /// runs, and a resumed session from the saved call (`attachCommandDisplay`
 /// in src/core/app/app_session_runtime.zig).
 pub const StartedCommandRow = union(enum) {
@@ -1937,7 +1937,7 @@ pub fn formatToolActionValue(alloc: Allocator, label: []const u8, value: []const
     return alloc.print("● {s}\x1b[0m {s}{s}\x1b[0m", .{ label, shared_theme.current().tool_stdout_style, value });
 }
 
-/// The label of the row a call made through `fx mcp call` ends with.
+/// The label of the row a call made through `junket mcp call` ends with.
 pub fn bridgeCallRowLabel(outcome: types.BridgeCallOutcome) []const u8 {
     return switch (outcome) {
         .completed => mcp_ran_label,
@@ -1946,7 +1946,7 @@ pub fn bridgeCallRowLabel(outcome: types.BridgeCallOutcome) []const u8 {
     };
 }
 
-/// The status line of a call made through `fx mcp call` once it ended, the
+/// The status line of a call made through `junket mcp call` once it ended, the
 /// same live and when a resume shows the row again.
 pub fn bridgeCallRowSummary(alloc: Allocator, tool: []const u8, outcome: types.BridgeCallOutcome) Allocator.Error![]u8 {
     return formatToolActionValue(alloc, bridgeCallRowLabel(outcome), tool);
@@ -2727,7 +2727,7 @@ test "a plain action of a toolbox run of a built-in tool reads as a direct call 
         .{ .arguments_json = "{\"run\":\"web_fetch\",\"arguments\":{\"url\":\"https://example.com/page\"}}", .expected = "Fetching https://example.com/page" },
         .{ .arguments_json = "{\"run\":\"web_search\",\"arguments\":{\"query\":\"zig release notes\"}}", .expected = "Searching zig release notes" },
         .{ .arguments_json = "{\"run\":\"read_file\",\"arguments\":{\"path\":\"notes.txt\"}}", .expected = "Reading notes.txt" },
-        // An MCP tool's run, and a name fx doesn't hold, keep toolbox's row.
+        // An MCP tool's run, and a name junket doesn't hold, keep toolbox's row.
         .{ .arguments_json = "{\"run\":\"mcp_fixture_echo\",\"arguments\":{}}", .expected = "Running MCP mcp_fixture_echo" },
         .{ .arguments_json = "{\"run\":\"no_such_tool\",\"arguments\":{}}", .expected = "Running no_such_tool" },
     };

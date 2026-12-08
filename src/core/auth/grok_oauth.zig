@@ -37,7 +37,7 @@ pub const RefreshMode = union(enum) {
     force,
     stored,
     /// xAI rejected this access token: rotate only as
-    /// `oauth.rejectedLoginRotates` decides, so a login another fx already
+    /// `oauth.rejectedLoginRotates` decides, so a login another junket already
     /// refreshed is used as it is.
     replace_rejected: []const u8,
 };
@@ -357,7 +357,7 @@ pub fn runLogin(
     var runtime: login_flow.SignInRuntime = .{};
     defer {
         // A Ctrl+C or a hang-up after the grant leaves its tokens to the next
-        // `fx login`, `fx logout`, or TUI start, which revokes them.
+        // `junket login`, `junket logout`, or TUI start, which revokes them.
         _ = runtime.cancel(alloc);
         runtime.keepDiscarded(alloc, .grok);
         runtime.deinit(alloc);
@@ -537,7 +537,7 @@ fn refreshSession(
         },
         else => return err,
     };
-    // Each request has its whole budget from a fresh stamp, so another fx
+    // Each request has its whole budget from a fresh stamp, so another junket
     // waits for this one however slowly xAI answers.
     mutation.restamp();
     var token = requestRefreshToken(alloc, transport, body.written()) catch |err| switch (err) {
@@ -800,7 +800,7 @@ fn teamPrincipalId(alloc: Allocator, access_token: []const u8) !?[]u8 {
 }
 
 /// Names the Team `access_token` was issued for in a refresh form. Without
-/// it xAI refreshes into the person's own account, which fx then rejects as
+/// it xAI refreshes into the person's own account, which junket then rejects as
 /// another account. A personal token adds nothing.
 /// (`tests/tla/grok_oauth/GrokIdentity.tla` RefreshKeepsAccount)
 fn appendTeamPrincipal(
@@ -1001,7 +1001,7 @@ test "Grok account identity rejects unsafe userinfo bytes" {
 }
 
 /// Writes an access token whose payload is `payload`, between a header and a
-/// signature that fx never checks.
+/// signature that junket never checks.
 fn writeTestAccessToken(writer: *std.Io.Writer, payload: []const u8) !void {
     try writer.writeAll("eyJhbGciOiJSUzI1NiJ9.");
     try std.base64.Base64Encoder.init(std.base64.url_safe_alphabet_chars, null).encodeWriter(writer, payload);

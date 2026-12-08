@@ -62,7 +62,7 @@ fn validPort(text: []const u8) bool {
 }
 
 /// The token a request carries. While the override is honored, the real token
-/// is never sent, even though fx read it for R2 and R3 (spec 3.10, AC-30).
+/// is never sent, even though junket read it for R2 and R3 (spec 3.10, AC-30).
 pub fn bearerToken(base: BaseUrl, real: credentials.Token) []const u8 {
     return switch (base.kind) {
         .loopback_test => test_token,

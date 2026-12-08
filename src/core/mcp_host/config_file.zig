@@ -1,7 +1,7 @@
 //! `~/.junket/mcp.json` and `.mcp.json` edited in place. `add` and
-//! `remove` change one entry of the file's JSON tree, so keys fx doesn't
+//! `remove` change one entry of the file's JSON tree, so keys junket doesn't
 //! know, the other top-level keys, the order, the spelling, and the text of
-//! numbers all stay as written. `update` writes only what fx's own reader
+//! numbers all stay as written. `update` writes only what junket's own reader
 //! then loads, and never a profile whose servers key looks misspelled
 //! (`tests/tla/mcp_host/ConfigEdit.tla` `AddedIsLoaded`, `NoRewriteOfMisspelled`).
 
@@ -131,14 +131,14 @@ fn refusalOf(alloc: Allocator, file: File, before: ?[]const u8, after: []const u
 }
 
 /// The profile's misspelled servers key, found by reading every key; null for
-/// `.mcp.json`, whose keys fx doesn't check, and for a file that isn't there.
+/// `.mcp.json`, whose keys junket doesn't check, and for a file that isn't there.
 fn misspelledIn(alloc: Allocator, file: File, text: ?[]const u8) Allocator.Error!?project_config.MisspelledKey {
     if (file != .profile) return null;
     return project_config.misspelledKey(alloc, text orelse return null);
 }
 
 /// Applies `change` to the file at `path`. Every MCP config write holds the
-/// profile's lock, next to `profile_path`, so two fx processes can't lose
+/// profile's lock, next to `profile_path`, so two junket processes can't lose
 /// each other's change. The reader's check reads the file under that lock, as
 /// it is then, so a key that appears between two commands is found by the
 /// next one. A refused change writes nothing.
@@ -686,7 +686,7 @@ test "update never rewrites a profile whose servers key looks misspelled, and re
     const profile = try std.Io.Dir.path.join(alloc, &.{ home, ".junket", "mcp.json" });
     defer alloc.free(profile);
 
-    // 70 other keys first, and the misspelled one last: the scan fx runs at load gives up on this file.
+    // 70 other keys first, and the misspelled one last: the scan junket runs at load gives up on this file.
     var text: std.ArrayList(u8) = .empty;
     defer text.deinit(alloc);
     try text.append(alloc, '{');
@@ -801,8 +801,8 @@ fn writeTempFile(tmp: *testing.TmpDir, sub_path: []const u8, text: []const u8) !
     try f.writeStreamingAll(io_mod.getIo(), text);
 }
 
-/// Whether fx's own loaders load `name` from `text`, written where they read it: the
-/// profile through `loadNativeConfigs`, which fx runs at start (with a folder of its
+/// Whether junket's own loaders load `name` from `text`, written where they read it: the
+/// profile through `loadNativeConfigs`, which junket runs at start (with a folder of its
 /// own as HOME), and a project's `.mcp.json` through `workspace_config.load`, with
 /// the server approved. A server held back only for a variable that isn't set counts
 /// as loaded: the loader says why in a note, and `add` saves such a server.
@@ -885,7 +885,7 @@ fn fuzzAddReaderAgree(_: void, smith: *std.testing.Smith) !void {
         while (keys.next()) |key| try testing.expect(written.object.contains(key.key_ptr.*));
     }
 
-    // The reader's check against fx's own loaders: it refuses an entry exactly when they
+    // The reader's check against junket's own loaders: it refuses an entry exactly when they
     // would skip it (a refusal for a misspelled key says nothing of the entry).
     const refusal = try refusalOf(a, file, before, after, name);
     const loads = try runtimeLoads(a, file, after, name);

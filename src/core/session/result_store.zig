@@ -417,7 +417,7 @@ fn storeLargeResultAtHandleManaged(
 }
 
 /// What follows the preview in `formatStoredResultOutput`'s block. The handle and the notice after it are
-/// fx's own words, so the last occurrence of this is the one that ends the preview, whatever the preview holds.
+/// junket's own words, so the last occurrence of this is the one that ends the preview, whatever the preview holds.
 const preview_end = "\n</tool_result_preview>\n<tool_result_handle>";
 
 pub fn formatStoredResultOutput(alloc: Allocator, handle: []const u8, preview: []const u8, stored_bytes: usize) ![]u8 {

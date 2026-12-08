@@ -19,7 +19,7 @@ pub const Options = struct {
     monitor_available: bool = false,
     /// Profiles main can start a subagent in, listed beside the `subagent` tool.
     subagent_profiles: []const profiles.Entry = &.{},
-    /// Built-in tools fx lists in the toolbox menu instead of sending.
+    /// Built-in tools junket lists in the toolbox menu instead of sending.
     behind_toolbox: []const []const u8 = &toolbox.default_behind,
 };
 
@@ -548,7 +548,7 @@ fn builtinOffered(tool: tool_dispatch.Tool, kind: BuildKind, tool_set: tool_set_
     if (!includeBuiltinForKind(tool.name, kind, tool_set)) return false;
     if (std.mem.eql(u8, tool.name, "subagent") and !options.subagent_available) return false;
     if (std.mem.eql(u8, tool.name, "monitor") and !options.monitor_available) return false;
-    // fx calls vision by name while attached images wait; it is never offered.
+    // junket calls vision by name while attached images wait; it is never offered.
     if (std.mem.eql(u8, tool.name, "vision")) return false;
     if (options.permission_mode != .yolo) {
         if (tool.provider_executed and !providerExecutionIsAllowed(tool.name, options.permission_rules)) return false;
@@ -621,7 +621,7 @@ fn writeProfileGuidance(writer: *std.Io.Writer, entries: []const profiles.Entry)
 
 /// A provider-executed tool is never dispatched locally, so an unsettled `ask`
 /// hides it exactly like a `deny`. The tool name doubles as the target pattern
-/// because the provider owns the call and fx never sees its arguments.
+/// because the provider owns the call and junket never sees its arguments.
 fn providerExecutionIsAllowed(tool_name: []const u8, rules: types.PermissionRuleSet) bool {
     const permission = permissions.permissionNameForTool(tool_name);
     return switch (permissions.ruleDecisionForPermissionPattern(rules, permission, tool_name, .none)) {
@@ -884,7 +884,7 @@ test "toolbox lists a tool behind it only where the agent is offered that tool" 
         .{ .permission = @constCast("shell"), .pattern = @constCast("*"), .action = .deny },
     };
     const cases = [_]struct { options: Options, monitor_listed: bool }{
-        // The surface has no monitors, as with the experiment off or fx ask.
+        // The surface has no monitors, as with the experiment off or junket ask.
         .{ .options = .{ .behind_toolbox = &behind }, .monitor_listed = false },
         // A rule that takes the shell tool away takes the monitor tool too.
         .{ .options = .{ .behind_toolbox = &behind, .monitor_available = true, .permission_rules = .{ .rules = &shell_denied } }, .monitor_listed = false },

@@ -1,4 +1,4 @@
-//! In-process owner of the `tty=true` terminals one fx process starts.
+//! In-process owner of the `tty=true` terminals one junket process starts.
 //!
 //! Requests are admitted without I/O, then run on worker threads against a
 //! native session registry and durable profile store that are created on the
@@ -518,7 +518,7 @@ pub const Runtime = struct {
     }
 
     /// Waits until `timeout_ms` for backend threads that the exit close left
-    /// draining, so a test can free the backend. fx's own exit never waits
+    /// draining, so a test can free the backend. junket's own exit never waits
     /// past its budget, and keeps such a backend allocated instead.
     pub fn joinExitDrainForTest(self: *Runtime, timeout_ms: i64) void {
         const zio = io_mod.getIo();
@@ -846,7 +846,7 @@ fn execute(
 
 /// Force-closes the terminal a cancelled start created. The caller only
 /// learns `.cancelled`, never the session id, so without this the command
-/// would run unseen until fx exits. Only `start` creates a session; every
+/// would run unseen until junket exits. Only `start` creates a session; every
 /// other action works on one its caller already holds.
 fn closeCancelledStart(
     alloc: Allocator,
@@ -1252,7 +1252,7 @@ test "ordered mutations run in ticket order" {
 }
 
 /// Drives one real terminal through the in-process runtime. The launcher is
-/// the installed fx binary that `zig build test` provides.
+/// the installed junket binary that `zig build test` provides.
 const LiveTerminalFixture = struct {
     const owner_session_id = "terminal-client-owner";
     const action_executor = @import("action_executor.zig");
@@ -2571,7 +2571,7 @@ test "closing owned terminals for exit leaves a setsid program and another runti
     defer fixture.deinit();
     const alloc = std.testing.allocator;
 
-    // A terminal of another runtime, as a second fx process owns its own.
+    // A terminal of another runtime, as a second junket process owns its own.
     var sibling: LiveTerminalFixture = undefined;
     try sibling.init();
     defer sibling.deinit();

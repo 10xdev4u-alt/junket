@@ -1,4 +1,4 @@
-//! A configured MCP server's config, as `fx status` and `fx doctor` inspect it.
+//! A configured MCP server's config, as `junket status` and `junket doctor` inspect it.
 
 const std = @import("std");
 const mcp_contract = @import("mcp_contract.zig");

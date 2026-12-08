@@ -1,5 +1,5 @@
 //! A subscription provider's OAuth session, stored as one private file in the
-//! fx profile directory and changed only under an advisory lock.
+//! junket profile directory and changed only under an advisory lock.
 
 const std = @import("std");
 const text_utils = @import("../shared/text_utils.zig");
@@ -20,7 +20,7 @@ const max_auth_file_bytes: usize = 64 * 1024;
 const expiry_skew_ms: i64 = 60 * 1000;
 /// The lock is leased (`leased_lock`): its holder stamps it before each
 /// request to the provider, and each ends within the transport's
-/// `default_request_timeout_ms`. A waiting fx gives up
+/// `default_request_timeout_ms`. A waiting junket gives up
 /// `leased_lock.slack_ms` after that, so it waits for another refreshing the
 /// session however slowly the provider answers, and one frozen holding the
 /// lock (ctrl+z) costs it 17 s.

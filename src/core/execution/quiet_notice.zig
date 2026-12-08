@@ -1,7 +1,7 @@
 //! When a running shell command's result asks the model to check the command,
 //! and whether a wait ended past the quiet limit after seeing the command
 //! under it. A command that prints nothing for the quiet limit may have hung,
-//! or may be a server or watcher at rest; fx never stops it and never cuts a
+//! or may be a server or watcher at rest; junket never stops it and never cuts a
 //! requested wait short for quiet, so the wait runs to its ceiling, command
 //! exit, or steering yield.
 //!

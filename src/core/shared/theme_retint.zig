@@ -1,4 +1,4 @@
-//! Rewrites text that fx already drew in one theme into another theme's
+//! Rewrites text that junket already drew in one theme into another theme's
 //! colors, by escape bytes. A loaded theme gives each slot that its file sets
 //! its own escape, within the padding limits of `theme.parse`, so each of those
 //! slots maps to its own new color. Slots left to the builtin variant, and

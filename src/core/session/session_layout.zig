@@ -32,13 +32,13 @@ pub fn validateSessionId(session_id: []const u8) !void {
     }
 }
 
-/// The chat of the outer fx, when a command of another fx started this fx:
+/// The chat of the outer junket, when a command of another junket started this junket:
 /// the `JUNKET_SESSION_ID` that `environment` holds, if it is a session id.
-/// `environment` is the one a program starts from; null means fx's own, the
-/// environment this fx started with. Null for an fx that no other fx
-/// started. Every program and hook of this fx gets it as
+/// `environment` is the one a program starts from; null means junket's own, the
+/// environment this junket started with. Null for a junket that no other junket
+/// started. Every program and hook of this junket gets it as
 /// `JUNKET_PARENT_SESSION_ID` (`child_env.Identity.parent_session_id`).
-/// Borrows from `environment`, or from fx's own.
+/// Borrows from `environment`, or from junket's own.
 pub fn outerChat(environment: ?*const std.process.Environ.Map) ?[]const u8 {
     const inherited = if (environment) |map| map.get(child_env.session_id_name) else io_mod.getenv(child_env.session_id_name);
     const id = inherited orelse return null;
@@ -66,7 +66,7 @@ fn mapRealpathError(err: anyerror) error{ NotSessionFolder, OutOfMemory } {
 }
 
 /// A fresh id: 9 random bytes as base64url. It never starts with `-`, so no
-/// command reads it as a flag, as `fx session` reads an id that starts with
+/// command reads it as a flag, as `junket session` reads an id that starts with
 /// `--`. The caller owns the id.
 pub fn generateSessionId(alloc: Allocator) ![]u8 {
     var random_bytes: [session_id_random_bytes]u8 = undefined;
@@ -179,7 +179,7 @@ test "the outer chat is the session id junket started with, and nothing else is"
     io_mod.setEnvironMap(&environment);
     defer io_mod.resetEnvironForTest();
 
-    // An fx that no other fx started has none, whatever outer chat it inherited.
+    // A junket that no other junket started has none, whatever outer chat it inherited.
     try environment.put("JUNKET_PARENT_SESSION_ID", "stale-parent");
     try std.testing.expect(outerChat(null) == null);
 
@@ -194,7 +194,7 @@ test "the outer chat is the session id junket started with, and nothing else is"
     }
 
     // A program's own starting environment, when given, names the outer
-    // chat, and fx's own does not count.
+    // chat, and junket's own does not count.
     try environment.put("JUNKET_SESSION_ID", "fx-own-chat");
     var start = std.process.Environ.Map.init(std.testing.allocator);
     defer start.deinit();
