@@ -1792,7 +1792,7 @@ tmuxTest(
 );
 
 tmuxTest(
-  "repeated image-path paste cannot grow direct input past the cap and leaves fx alive",
+  "repeated image-path paste cannot grow direct input past the cap and leaves junket alive",
   async () => {
     const active = await startFx(120, 24);
     await active.pasteText(repeatedImagePaste(80));
@@ -1891,7 +1891,7 @@ async function changeMessageBackground(active: TmuxSession, key: "Left" | "Right
   const saved = "message background: saved";
   const notices = (await active.capturePane()).split(saved).length;
   await active.sendKeys(key);
-  // fx writes the file before it shows that it saved it.
+  // junket writes the file before it shows that it saved it.
   await active.waitForPane((pane) => pane.split(saved).length > notices, READY_TIMEOUT);
   expect(settingsValue("message_background")).toBe(key === "Right");
   await active.sendKeys("Escape");
@@ -2136,7 +2136,7 @@ tmuxTest(
   async () => {
     const active = await startRailSession("tab-space-run", ["TAB_SPACE_REPLY_OK"]);
     // With the message background off, a raw tab draws to the next tab stop,
-    // which fx counts as 0 columns (FXC-2742). At 26 columns a row is cut in
+    // which junket counts as 0 columns (FXC-2742). At 26 columns a row is cut in
     // a run of 2 spaces; a kept space there went past the row's end and drew
     // a blank row.
     const words = ["aaaa", "bbbb", "cccc", "dddd", "eeee", "ffff", "gggg", "hhhh"];

@@ -1,4 +1,4 @@
-// The WebAssembly host: WASI, fx's host imports, and starting an fx
+// The WebAssembly host: WASI, junket's host imports, and starting an junket
 // WebAssembly module. Only the WebAssembly backends load it.
 import { CoreOutput, maxCoreMessageBytes } from "./core-output.js";
 import { retryAfterSeconds } from "./fetch-cleanup.js";
@@ -38,7 +38,7 @@ function workspacePathInside(root, path) {
   return root === "/" ? path.startsWith("/") : path === root || path.startsWith(`${root}/`);
 }
 
-// fx only reads AGENTS.md files below the workspace root or the host home.
+// junket only reads AGENTS.md files below the workspace root or the host home.
 function workspaceInstructionPathAllowed(info, path) {
   return validWorkspacePath(path) && path.endsWith("/AGENTS.md") &&
     (workspacePathInside(info.root, path) || workspacePathInside(info.home, path));
@@ -82,7 +82,7 @@ class ByteQueue {
   closed = false;
 
   push(bytes) {
-    if (this.closed) throw new Error("fx runtime stdin is closed");
+    if (this.closed) throw new Error("junket runtime stdin is closed");
     if (!bytes.length) return;
     this.chunks.push(bytes);
     this.wake();
@@ -168,7 +168,7 @@ function createRuntime(options) {
   let nextOutboundAttachment = 1;
   const workspaceOperations = new Set();
   const workspace = prepareWorkspaceAdapter(options.workspace);
-  const args = ["fx", ...(options.args || [])];
+  const args = ["junket", ...(options.args || [])];
   const env = Object.entries(options.env || {}).map(([key, value]) => `${key}=${value}`);
   let instance;
   let nextHandle = 1;
@@ -446,7 +446,7 @@ function createRuntime(options) {
     steering.length = 0;
     steeringBytes = 0;
     steeringHandoff = false;
-    if (yieldRequested && options.traceWasi) console.error("fx host cleared a yield request as a prompt opened or closed");
+    if (yieldRequested && options.traceWasi) console.error("junket host cleared a yield request as a prompt opened or closed");
     yieldRequested = false;
   }
 
@@ -531,11 +531,11 @@ function createRuntime(options) {
   function hostToolCall(namePtr, nameLen, argumentsPtr, argumentsLen, outputPtr, outputCap, statusPtr, callIdPtr, callIdLen) {
     pendingHostToolResult = null;
     if (typeof options.hostToolExecutor !== "function") return -1;
-    if (options.traceWasi) console.error("fx host tool call start");
+    if (options.traceWasi) console.error("junket host tool call start");
     let input;
     try { input = JSON.parse(text(argumentsPtr, argumentsLen)); } catch { return -1; }
     return Promise.resolve(options.hostToolExecutor(text(namePtr, nameLen), input, undefined, text(callIdPtr, callIdLen))).then((result) => {
-      if (options.traceWasi) console.error("fx host tool call settled", result.cancelled, result.isError);
+      if (options.traceWasi) console.error("junket host tool call settled", result.cancelled, result.isError);
       if (result.cancelled) return -2;
       const output = encoder.encode(result.content);
       bytes(statusPtr, 1)[0] = (result.isError ? 1 : 0) + (result.rich ? 2 : 0);
@@ -932,7 +932,7 @@ function createRuntime(options) {
     proc_exit(code) { if (options.traceWasi) console.error("wasi proc_exit", code); markExited(code); throw new WebAssembly.RuntimeError(`proc_exit(${code})`); },
   };
 
-  const fx = {
+  const junket = {
     fx_term_poll_input: new WebAssembly.Suspending(termPollInput),
     fx_clipboard_copy: new WebAssembly.Suspending(clipboardCopy),
     fx_prompt_history_available() { return options.promptHistoryStore ? 1 : 0; },
@@ -988,7 +988,7 @@ function createRuntime(options) {
   };
 
   return {
-    imports: { wasi_snapshot_preview1: wasi, fx }, exited,
+    imports: { wasi_snapshot_preview1: wasi, junket }, exited,
     setInstance(value) { instance = value; },
     write(data) { stdin.push(typeof data === "string" ? encoder.encode(data) : data); },
     writeAttachment,
@@ -1038,7 +1038,7 @@ function createRuntime(options) {
 }
 
 export async function instantiate(options) {
-  if (!supportsJspi()) throw new Error("fx WebAssembly requires JSPI (Chrome or Edge 137+)");
+  if (!supportsJspi()) throw new Error("junket WebAssembly requires JSPI (Chrome or Edge 137+)");
   const runtime = createRuntime({ fetch: globalThis.fetch.bind(globalThis), ...options });
   const module = await loadModule(options.wasm);
   const instance = await WebAssembly.instantiate(module, runtime.imports);

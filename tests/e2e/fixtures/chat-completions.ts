@@ -44,7 +44,7 @@ export function stallsAfterFirstChunk(model: string): Response {
 type Reply = Response | Promise<Response>;
 
 /// `routes` answers paths other than `/v1/chat/completions`, such as
-/// `/v1/models`; a path with no route answers 500, so a request fx should not
+/// `/v1/models`; a path with no route answers 500, so a request junket should not
 /// make fails loudly.
 export function createConfiguredProviderFixture(respond?: (body: any) => Reply, routes: Record<string, (body: any) => Reply> = {}) {
   const home = realpathSync(createIsolatedTestHome());

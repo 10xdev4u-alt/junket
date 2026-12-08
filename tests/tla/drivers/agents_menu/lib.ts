@@ -1,13 +1,13 @@
-// The built fx, driven through the agent list in tmux, as the model in
+// The built junket, driven through the agent list in tmux, as the model in
 // tests/tla/agents_menu/spec/AgentsMenu.tla sees it.
 //
-// A world is one fx process with `instances` instances started together
+// A world is one junket process with `instances` instances started together
 // (JUNKET_TEST_INSTANCES) and, under the first, the subagents `subs`, which the
 // first instance's opening turn starts through the subagent tool. A local
 // fake gateway holds each subagent's turn until the driver releases it, so
 // the driver decides when one finishes work and the list reorders.
 //
-// `observe` reads the model's variables from what the person sees and what fx
+// `observe` reads the model's variables from what the person sees and what junket
 // logs: the list is open while its hint row shows, its rows and highlight come
 // from the pane (the highlighted row is drawn bold), an armed close shows its
 // warning in the hint row, the composer holds a search while the hint row
@@ -23,7 +23,7 @@
 // search since another key. They come from the keys the driver sends, so TLC
 // checks what the binary did against what was pressed.
 // The model names instances i1, i2, ... in launch order and subagents by their
-// own names. An instance's row is named `fx N` by its place among the open
+// own names. An instance's row is named `junket N` by its place among the open
 // instances, or `main` when it is the only one.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,7 +97,7 @@ export function listRows(paneEscapes: string): Array<{ name: string; instance: b
   const rows: Array<{ name: string; instance: boolean; selected: boolean }> = [];
   for (const line of paneEscapes.split("\n")) {
     const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
-    const row = /^ {2}(?:(fx \d+|main)|(?:[\u2502 ] )?[\u251c\u2514] (\S+)) {2,}\S/.exec(plain);
+    const row = /^ {2}(?:(junket \d+|main)|(?:[\u2502 ] )?[\u251c\u2514] (\S+)) {2,}\S/.exec(plain);
     if (row) rows.push({ name: (row[1] ?? row[2])!, instance: row[1] !== undefined, selected: line.includes("\x1b[1m") });
   }
   return rows;
@@ -113,7 +113,7 @@ export function listStates(paneEscapes: string): Array<{ name: string; instance:
   const rows: Array<{ name: string; instance: boolean; state: "working" | "idle" }> = [];
   for (const line of paneEscapes.split("\n")) {
     const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
-    const row = /^ {2}(?:(fx \d+|main)|(?:[\u2502 ] )?[\u251c\u2514] (\S+)) {2,}\S(.*)$/.exec(plain);
+    const row = /^ {2}(?:(junket \d+|main)|(?:[\u2502 ] )?[\u251c\u2514] (\S+)) {2,}\S(.*)$/.exec(plain);
     if (!row) continue;
     const shown = /(?: {2,})(working(?: \d+(?:h\d+m\d+s|m\d+s|s))?|idle|finished|failed|stopped|needs approval|has a question|needs you)(?: {2,}|$)/.exec(row[3] ?? "")?.[1];
     const state = shown?.startsWith("working") ? "working" : shown;
@@ -131,7 +131,7 @@ export class World {
   alive: string[];
   /// Subagents whose turn the gateway still holds.
   working: Set<string>;
-  /// fx's agent id for each model name, learned in `calibrate`.
+  /// junket's agent id for each model name, learned in `calibrate`.
   ids = new Map<string, string>();
   names = new Map<string, string>();
   state!: State;
@@ -264,7 +264,7 @@ export class World {
     return existsSync(this.tracePath) ? readFileSync(this.tracePath, "utf8").split("\n") : [];
   }
 
-  /// fx's id for the agent each `agent_switched` names, last first.
+  /// junket's id for the agent each `agent_switched` names, last first.
   private switchedIds(lines = this.trace()): string[] {
     const ids: string[] = [];
     for (const line of lines) {
@@ -278,7 +278,7 @@ export class World {
     const last = this.switchedIds().at(-1);
     if (last === undefined) return "i1";
     const name = this.names.get(last);
-    if (!name) throw new Error(`fx switched to agent ${last}, which no row named`);
+    if (!name) throw new Error(`junket switched to agent ${last}, which no row named`);
     return name;
   }
 
@@ -308,7 +308,7 @@ export class World {
     this.traceMark = this.trace().length;
   }
 
-  /// The model name of an instance row named `name`: `fx N` is the N-th
+  /// The model name of an instance row named `name`: `junket N` is the N-th
   /// open instance, and `main` the only one.
   private instanceOf(name: string): string {
     const number = name === "main" ? 1 : Number(name.slice(3));
@@ -356,7 +356,7 @@ export class World {
     return { order, onScreen, open, sel, armed, origin, searching, hidden, run, pressed: NONE, act };
   }
 
-  /// Learns fx's id for every agent by switching to each row with Enter,
+  /// Learns junket's id for every agent by switching to each row with Enter,
   /// then comes back to the first instance with the list closed. Runs
   /// before a trace starts, so the walk itself never relies on it.
   async calibrate(): Promise<string[]> {
@@ -500,7 +500,7 @@ export const STEP_EVENTS: Record<string, string[]> = {
   search: ["agents_menu_search"],
   arm: ["agents_menu_close_armed"],
   delete: ["subagent_closed", "instance_closed"],
-  // A press that goes on past an emptied search is left alone; before fx did
+  // A press that goes on past an emptied search is left alone; before junket did
   // that, it armed the close instead.
   ignored: ["agents_menu_close_ignored", "agents_menu_close_armed"],
   run: ["agents_menu_search"],
@@ -515,7 +515,7 @@ function closeInstance(world: World, target: string) {
   if (target === "i1") world.working.clear();
 }
 
-/// `key` sent `count` times in one write, as a held key repeats it: fx reads
+/// `key` sent `count` times in one write, as a held key repeats it: junket reads
 /// them one after the other with nothing between.
 function burst(key: string, count: number): string {
   return Array.from({ length: count }, () => key).join(" ");

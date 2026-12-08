@@ -48,9 +48,9 @@ test "visibleNotice keeps the reason line of a notice" {
     defer arena.deinit();
     const text = (try visibleNotice(
         arena.allocator(),
-        "{\"state\":\"completed\",\"notice\":\"fx: ran on local because of your rule for uname -s*\"}",
+        "{\"state\":\"completed\",\"notice\":\"junket: ran on local because of your rule for uname -s*\"}",
     )).?;
-    try std.testing.expectEqualStrings("fx: ran on local because of your rule for uname -s*", text);
+    try std.testing.expectEqualStrings("junket: ran on local because of your rule for uname -s*", text);
 }
 
 test "visibleNotice drops the snapshot warning and keeps the reason and host lines in order" {
@@ -58,9 +58,9 @@ test "visibleNotice drops the snapshot warning and keeps the reason and host lin
     defer arena.deinit();
     const json =
         "{\"state\":\"stopped\",\"notice\":\"shell snapshot unavailable (timed out); startup files run for every command\\n" ++
-        "fx: ran on remote because of your rule for make*\\nfx: timed out after 1000 ms\"}";
+        "junket: ran on remote because of your rule for make*\\nfx: timed out after 1000 ms\"}";
     const text = (try visibleNotice(arena.allocator(), json)).?;
-    try std.testing.expectEqualStrings("fx: ran on remote because of your rule for make*\nfx: timed out after 1000 ms", text);
+    try std.testing.expectEqualStrings("junket: ran on remote because of your rule for make*\nfx: timed out after 1000 ms", text);
 }
 
 test "visibleNotice gives nothing for a result with no notice, or with only the snapshot warning" {
@@ -83,10 +83,10 @@ test "visibleNotice gives nothing for a malformed result, and never fails on one
 }
 
 test "visibleNotice parses its result in the scratch allocator and leaves only its text in the turn" {
-    const json = "{\"pad\":[" ++ text_utils.repeat("1,", 16 * 1024) ++ "0],\"state\":\"completed\",\"notice\":\"fx: ran on local because of your rule for uname -s*\"}";
+    const json = "{\"pad\":[" ++ text_utils.repeat("1,", 16 * 1024) ++ "0],\"state\":\"completed\",\"notice\":\"junket: ran on local because of your rule for uname -s*\"}";
     var turn: testing_allocator.TurnArena = .init();
     defer turn.deinit();
     const text = (try visibleNotice(turn.allocator(), json)).?;
-    try std.testing.expectEqualStrings("fx: ran on local because of your rule for uname -s*", text);
+    try std.testing.expectEqualStrings("junket: ran on local because of your rule for uname -s*", text);
     try std.testing.expect(turn.requested_bytes < 4096);
 }

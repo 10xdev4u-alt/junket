@@ -356,7 +356,7 @@ fn startRunLocked(
 
     entry.task = std.Io.concurrent(io, runTask, .{ entry, run_id }) catch {
         entry.freeTaskInputs();
-        const message = c_alloc.dupe(u8, "fx could not start the sign-in helper") catch null;
+        const message = c_alloc.dupe(u8, "junket could not start the sign-in helper") catch null;
         failRunLocked(entry, io, message);
         return error.HelperFailed;
     };
@@ -420,7 +420,7 @@ fn runTask(entry: *Entry, run_id: u64) void {
         mutex.lockUncancelable(io);
         defer mutex.unlock(io);
         if (run_id != entry.active_run_id) return;
-        const message = c_alloc.dupe(u8, "fx ran out of memory running the sign-in helper") catch null;
+        const message = c_alloc.dupe(u8, "junket ran out of memory running the sign-in helper") catch null;
         failRunLocked(entry, io, message);
         return;
     };

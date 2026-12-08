@@ -41,7 +41,7 @@ pub fn run(
     request: hooks.host.ProcessRequest,
 ) std.mem.Allocator.Error!hooks.host.ProcessResult {
     if (builtin.target.os.tag == .wasi or builtin.single_threaded) {
-        return .{ .spawn_failed = try alloc.dupe(u8, "this fx build cannot run hook processes") };
+        return .{ .spawn_failed = try alloc.dupe(u8, "this junket build cannot run hook processes") };
     }
     if (request.cancel) |flag| {
         if (flag.load(.acquire)) return .cancelled;
@@ -55,7 +55,7 @@ pub fn run(
     else
         io_mod.cloneEnvironMap(alloc) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return .{ .spawn_failed = try alloc.dupe(u8, "fx could not read its environment") },
+            else => return .{ .spawn_failed = try alloc.dupe(u8, "junket could not read its environment") },
         };
     defer env.deinit();
     // The event agent's chat and names, as every program of that agent gets
@@ -101,7 +101,7 @@ pub fn run(
             process_group.release(slot);
             _ = reap(io, &child, &tasks);
             debug_trace.logf("hooks", "could not start a task to write hook input err={s}", .{@errorName(err)});
-            return .{ .spawn_failed = try alloc.dupe(u8, "fx could not start a task to write the hook's input") };
+            return .{ .spawn_failed = try alloc.dupe(u8, "junket could not start a task to write the hook's input") };
         }
     };
 
@@ -182,7 +182,7 @@ pub fn run(
     }
 
     if (term == null) {
-        return .{ .spawn_failed = try alloc.dupe(u8, "fx could not wait for the hook process") };
+        return .{ .spawn_failed = try alloc.dupe(u8, "junket could not wait for the hook process") };
     }
 
     const out = try takeOutputs(alloc, &multi_reader, request.stdout_limit, request.stderr_limit);
@@ -217,7 +217,7 @@ fn stopGroup(pid: std.posix.pid_t, argv0: []const u8, reason: []const u8) void {
 /// the command, never its text (R3.8).
 fn refuseFull(alloc: std.mem.Allocator, argv: []const []const u8) std.mem.Allocator.Error!hooks.host.ProcessResult {
     debug_trace.logf("hooks", "refused kind=hook process bytes={d} reason=too many live groups", .{argvBytes(argv)});
-    return .{ .spawn_failed = try alloc.dupe(u8, "fx could not start the hook: too many hook processes are running") };
+    return .{ .spawn_failed = try alloc.dupe(u8, "junket could not start the hook: too many hook processes are running") };
 }
 
 /// The bytes in a command's arguments. A trace reports this size, never the text.
@@ -532,7 +532,7 @@ test "hook environment adds AI_AGENT and the request entries win" {
     });
     defer freeResult(alloc, result);
 
-    try std.testing.expectEqualStrings("PreToolUse:fx", result.exited.stdout);
+    try std.testing.expectEqualStrings("PreToolUse:junket", result.exited.stdout);
 }
 
 test "a hook's outer chat comes from the environment it starts from" {
@@ -565,7 +565,7 @@ test "a hook's outer chat comes from the environment it starts from" {
     }
 }
 
-test "a hook sees the chat and the subagent its event names, never ones fx inherited" {
+test "a hook sees the chat and the subagent its event names, never ones junket inherited" {
     const alloc = std.testing.allocator;
     const io = std.testing.io;
     var env = try testEnv(alloc);

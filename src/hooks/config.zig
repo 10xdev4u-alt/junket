@@ -411,7 +411,7 @@ const Builder = struct {
         if (self.hooks.items.len >= limits.hooks_per_file) {
             if (!self.capped) {
                 self.capped = true;
-                try self.report(where, comptime std.fmt.comptimePrint("this file has more than {d} hooks; fx reads the first {d}", .{
+                try self.report(where, comptime std.fmt.comptimePrint("this file has more than {d} hooks; junket reads the first {d}", .{
                     limits.hooks_per_file,
                     limits.hooks_per_file,
                 }));
@@ -527,7 +527,7 @@ const Builder = struct {
             const scaled = @round(seconds * @as(f64, ms_per_second));
             if (scaled > @as(f64, @floatFromInt(limits.max_timeout_ms))) {
                 timeout_ms = limits.max_timeout_ms;
-                try self.report(where, comptime std.fmt.comptimePrint("timeout is above {d} seconds; fx uses {d}", .{
+                try self.report(where, comptime std.fmt.comptimePrint("timeout is above {d} seconds; junket uses {d}", .{
                     limits.max_timeout_ms / ms_per_second,
                     limits.max_timeout_ms / ms_per_second,
                 }));
@@ -571,7 +571,7 @@ const Builder = struct {
             switch (async_value) {
                 .bool => |is_async| {
                     if (is_async) {
-                        try self.report(where, "async hooks are not supported yet; this hook runs and fx waits for it");
+                        try self.report(where, "async hooks are not supported yet; this hook runs and junket waits for it");
                     }
                 },
                 else => {},
@@ -1111,7 +1111,7 @@ test "an async hook loads with a diagnostic" {
 
     try std.testing.expectEqual(@as(usize, 1), file.hooks.len);
     try std.testing.expectEqual(@as(usize, 1), file.diagnostics.len);
-    try std.testing.expectEqualStrings("async hooks are not supported yet; this hook runs and fx waits for it", file.diagnostics[0].message);
+    try std.testing.expectEqualStrings("async hooks are not supported yet; this hook runs and junket waits for it", file.diagnostics[0].message);
 }
 
 test "the number of hooks in a file is capped" {
@@ -1137,7 +1137,7 @@ test "the number of hooks in a file is capped" {
 
     try std.testing.expectEqual(limits.hooks_per_file, file.hooks.len);
     try std.testing.expectEqual(@as(usize, 1), file.diagnostics.len);
-    try std.testing.expectEqualStrings("this file has more than 256 hooks; fx reads the first 256", file.diagnostics[0].message);
+    try std.testing.expectEqualStrings("this file has more than 256 hooks; junket reads the first 256", file.diagnostics[0].message);
 }
 
 test "the profile file may ask for Claude Code settings" {

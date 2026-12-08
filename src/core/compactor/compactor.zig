@@ -261,7 +261,7 @@ pub fn compact(alloc: Allocator, work: Allocator, request: Request) !?Result {
             if (request.cancel_flag.load(.seq_cst)) return error.Cancelled;
         } else {
             // Overflow recovery has no request the provider could compact.
-            trace.failure(trace_ctx, .provider_block_failed, "model={s} reason=no_request; fx writes its own summary and keeps no turns", .{caller.model});
+            trace.failure(trace_ctx, .provider_block_failed, "model={s} reason=no_request; junket writes its own summary and keeps no turns", .{caller.model});
         }
     }
     // A fold already chose every turn, so it keeps none to check.
@@ -442,7 +442,7 @@ fn compactWithProvider(
     const block = switch (reply) {
         .block => |block| block,
         .failed => |failure| {
-            trace.failure(trace_ctx, .provider_block_failed, "model={s} reason={s} {s}; fx writes its own summary and keeps no turns", .{ caller.model, @tagName(failure.reason), failure.detail });
+            trace.failure(trace_ctx, .provider_block_failed, "model={s} reason={s} {s}; junket writes its own summary and keeps no turns", .{ caller.model, @tagName(failure.reason), failure.detail });
             return null;
         },
     };
@@ -791,7 +791,7 @@ test "a question's result gives the user's answers, not the questions" {
     try std.testing.expectEqual(@as(usize, 1), items.items[2].tool_result.answers.len);
 }
 
-test "a message fx sent the model on its own is a note for the summary, never the user's words" {
+test "a message junket sent the model on its own is a note for the summary, never the user's words" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -799,11 +799,11 @@ test "a message fx sent the model on its own is a note for the summary, never th
     // (`session.zig` `restoredSteeringChatMessage`), beside the user's own update.
     var items: std.ArrayList(summarize.Item) = .empty;
     try appendItems(arena, &items, .{ .role = .user, .content = "None of the requested images were read by Vision.", .recovery_prompt = true });
-    try appendItems(arena, &items, .{ .role = .user, .content = "Continue the turn. fx hook context:\nverify", .recovery_prompt = true });
+    try appendItems(arena, &items, .{ .role = .user, .content = "Continue the turn. junket hook context:\nverify", .recovery_prompt = true });
     try appendItems(arena, &items, .{ .role = .user, .content = "use the staging key", .restored_steering = true, .context_origin = .user_turn });
     try std.testing.expectEqual(@as(usize, 3), items.items.len);
     try std.testing.expectEqualStrings("None of the requested images were read by Vision.", items.items[0].note);
-    try std.testing.expectEqualStrings("Continue the turn. fx hook context:\nverify", items.items[1].note);
+    try std.testing.expectEqualStrings("Continue the turn. junket hook context:\nverify", items.items[1].note);
     try std.testing.expectEqualStrings("use the staging key", items.items[2].user);
 }
 

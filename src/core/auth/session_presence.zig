@@ -131,7 +131,7 @@ fn profileFileFromHome(
     return .present;
 }
 
-test "a login file another fx replaces after this one opened it is opened again" {
+test "a login file another junket replaces after this one opened it is opened again" {
     if (comptime @import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -162,7 +162,7 @@ test "a login file another fx replaces after this one opened it is opened again"
     try std.testing.expectEqualStrings("new", bytes);
 }
 
-test "a login file another fx deletes after this one opened it is none" {
+test "a login file another junket deletes after this one opened it is none" {
     if (comptime @import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -181,7 +181,7 @@ test "a login file another fx deletes after this one opened it is none" {
     try std.testing.expectEqual(@as(?anyerror, null), Logout.failed);
 }
 
-test "a login file another fx replaces after every open is given up after the last open" {
+test "a login file another junket replaces after every open is given up after the last open" {
     if (comptime @import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

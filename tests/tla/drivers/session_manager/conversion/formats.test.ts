@@ -1,5 +1,5 @@
 // D61's converter behaviors through the real binary: older v1 formats,
-// `--resume last`, the read-only `fx session`, `fx sessions convert`, the
+// `--resume last`, the read-only `junket session`, `junket sessions convert`, the
 // unreadable and slow-conversion messages, a crash's orphan child reused,
 // and two processes converting one family. Every step that involves a
 // request is observed and judged by TLC as in runtime.test.ts.
@@ -75,9 +75,9 @@ scenario("a current-format session with a side file, written by the last v1 buil
   expect(o.matchedBlobs.length, "the observer matched no v2 blob to v1's side file").toBeGreaterThan(0);
 });
 
-// A subagent's own subagent, which fx v0.0.7 still let a subagent create:
+// A subagent's own subagent, which junket v0.0.7 still let a subagent create:
 // the parent creates "helper", whose first turn creates "inner" and waits
-// for it. No fx opens "inner" now (a subagent has had no subagent tool since
+// for it. No junket opens "inner" now (a subagent has had no subagent tool since
 // v0.0.8), so conversion keeps it as it is and names it (D88); the family
 // around it converts as any family does.
 function nestedReplies(f: Fixture) {
@@ -95,11 +95,11 @@ function nestedReplies(f: Fixture) {
   });
 }
 
-scenario("a subagent's own subagent, written by fx v0.0.7, is kept as it is and named, and its family converts (D88)", async f => {
+scenario("a subagent's own subagent, written by junket v0.0.7, is kept as it is and named, and its family converts (D88)", async f => {
   const older = olderRelease("v0.0.7");
   nestedReplies(f);
   const run = await f.fx(false, ["ask", "--json", "--auto", "CONV_NESTED"], f.home, { JUNKET_PERMISSION_MODE: "auto" }, older);
-  assert.equal(run.code, 0, `fx v0.0.7 ask failed: ${run.stderr}${run.stdout}`);
+  assert.equal(run.code, 0, `junket v0.0.7 ask failed: ${run.stderr}${run.stdout}`);
   const id: string = JSON.parse(run.stdout).session_id;
   const parentOf = (n: string) => {
     const control = join(f.v1Root, n, "subagent/control.json");
@@ -108,7 +108,7 @@ scenario("a subagent's own subagent, written by fx v0.0.7, is kept as it is and 
   const ids = readdirSync(f.v1Root).filter(n => existsSync(join(f.v1Root, n, "session.json")));
   const helper = ids.find(n => parentOf(n) === id);
   const inner = helper && ids.find(n => parentOf(n) === helper);
-  assert(helper && inner, `Owned fault boundary not reached: fx v0.0.7 wrote no subagent of a subagent: ${ids.join(", ")}`);
+  assert(helper && inner, `Owned fault boundary not reached: junket v0.0.7 wrote no subagent of a subagent: ${ids.join(", ")}`);
   const kept = f.fingerprint(inner);
   const o = observer(f, id, f.home, true);
   await o.observe("create");
@@ -120,30 +120,30 @@ scenario("a subagent's own subagent, written by fx v0.0.7, is kept as it is and 
   await requireAccepted(o, "older-v0.0.7-nested");
 
   const converted = await convertAll(f);
-  const reason = `it is a subagent of the earlier subagent ${helper}, which no fx opens`;
+  const reason = `it is a subagent of the earlier subagent ${helper}, which no junket opens`;
   expect(JSON.parse(converted.run.stdout).kept).toEqual([{ id: inner, reason }]);
   expect(f.fingerprint(inner)).toBe(kept);
   const doctor = await f.fx(true, ["doctor"]);
-  expect(doctor.stdout).toContain(`session ${inner}, a subagent an older fx saved, is kept as it is: ${reason}`);
+  expect(doctor.stdout).toContain(`session ${inner}, a subagent an older junket saved, is kept as it is: ${reason}`);
 });
 
 for (const { name, tag, family, marker, private: hidden, run: command } of FORMATS) {
-  scenario(`${name}, written by fx ${tag}, converts and the model sees the same`, async f => {
+  scenario(`${name}, written by junket ${tag}, converts and the model sees the same`, async f => {
     const older = olderRelease(tag);
     olderReplies(f, command);
     const run = await f.fx(false, ["ask", "--json", "--auto", family ? "CONV_FAMILY" : "CONV_FIRST"], f.home, { JUNKET_PERMISSION_MODE: "auto" }, older);
-    assert.equal(run.code, 0, `fx ${tag} ask failed: ${run.stderr}${run.stdout}`);
+    assert.equal(run.code, 0, `junket ${tag} ask failed: ${run.stderr}${run.stdout}`);
     const ids = readdirSync(f.v1Root).filter(n => existsSync(join(f.v1Root, n, "session.json")));
     const id: string = JSON.parse(run.stdout).session_id ?? ids[0];
     const dir = join(f.v1Root, id);
-    assert.equal(existsSync(join(dir, "authority.json")), marker, `fx ${tag} did not write the expected format: ${readdirSync(dir).join(", ")}`);
+    assert.equal(existsSync(join(dir, "authority.json")), marker, `junket ${tag} did not write the expected format: ${readdirSync(dir).join(", ")}`);
     // Legacy keeps a large result in tool-results/, schema 3 a command replay in logs/commands/.
     const sides = ["tool-results", "logs/commands"].filter(sub => existsSync(join(dir, sub)));
-    assert(family ? ids.length > 1 : sides.length > 0, `fx ${tag} wrote no ${family ? "child" : "side file"}: ${ids.join(", ")}`);
+    assert(family ? ids.length > 1 : sides.length > 0, `junket ${tag} wrote no ${family ? "child" : "side file"}: ${ids.join(", ")}`);
     if (hidden) makePrivate(f.home);
     const o = observer(f, id, f.home, true);
     await o.observe("create");
-    assert(!family || o.childId, `the observer found no child of the fx ${tag} family`);
+    assert(!family || o.childId, `the observer found no child of the junket ${tag} family`);
     const snapshot = join(f.root, "snapshot");
     cpSync(f.home, snapshot, { recursive: true });
     await o.observe("list");
@@ -190,7 +190,7 @@ scenario("a legacy reply over the 64 MiB an event holds is refused with the reas
     { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 3 }, outputTokens: { total: 5 } } },
   ]));
   const run = await f.fx(false, ["ask", "--json", "--auto", "CONV_FIRST"], f.home, {}, olderRelease("v0.3.15"));
-  assert.equal(run.code, 0, `fx v0.3.15 ask failed: ${run.stderr}${run.stdout.slice(0, 300)}`);
+  assert.equal(run.code, 0, `junket v0.3.15 ask failed: ${run.stderr}${run.stdout.slice(0, 300)}`);
   const id: string = JSON.parse(run.stdout).session_id;
   plainReplies(f);
   const premise = join(f.root, "v1-premise");
@@ -250,7 +250,7 @@ scenario("a schema 3 session whose prompt is not UTF-8 is shown, refused with th
 
 // --- --resume last ----------------------------------------------------------------
 
-// The session `--resume last` opened, by its id: fx ask's own JSON, or which
+// The session `--resume last` opened, by its id: junket ask's own JSON, or which
 // session's first prompt the app shows as resumed.
 async function resumeLast(f: Fixture, host: "ask" | "app", ids: { v1: string; v2: string }): Promise<string | null> {
   if (host === "ask") {
@@ -303,9 +303,9 @@ for (const host of ["ask", "app"] as const) {
   }
 }
 
-// --- fx session, read only ----------------------------------------------------
+// --- junket session, read only ----------------------------------------------------
 
-scenario("fx session shows an unconverted v1 session read-only, as v1 reads it", async f => {
+scenario("junket session shows an unconverted v1 session read-only, as v1 reads it", async f => {
   plainReplies(f);
   const id = (await f.v1Ask(["CONV_FIRST"])).session_id;
   await f.v1Ask(["--resume-id", id, "CONV_MORE"]);
@@ -315,15 +315,15 @@ scenario("fx session shows an unconverted v1 session read-only, as v1 reads it",
   const v2 = await f.fx(true, ["session", id, "--json"]);
   writeFileSync(join(f.root, "session-detail.json"), JSON.stringify({ v1: v1.stdout, v2: v2.stdout, v2Stderr: v2.stderr }, null, 2));
   await o.observe("list");
-  expect(v2.code, `fx session in v2 failed: ${v2.stderr}${v2.stdout}`).toBe(0);
+  expect(v2.code, `junket session in v2 failed: ${v2.stderr}${v2.stdout}`).toBe(0);
   expect(JSON.parse(v2.stdout).history).toEqual(JSON.parse(v1.stdout).history);
   await o.observe("open", await openVia(f, id, "ask"));
   await requireAccepted(o, "session-read-only");
 });
 
-// --- fx sessions convert ----------------------------------------------------------
+// --- junket sessions convert ----------------------------------------------------------
 
-scenario("fx sessions convert converts a family, skips a busy and an unreadable session, and says so", async f => {
+scenario("junket sessions convert converts a family, skips a busy and an unreadable session, and says so", async f => {
   familyReplies(f);
   const family = (await f.v1Ask(["CONV_FAMILY"])).session_id;
   plainReplies(f);
@@ -363,7 +363,7 @@ scenario("fx sessions convert converts a family, skips a busy and an unreadable 
   expect(text.run.code).toBe(1);
   const [counts, ...lines] = text.run.stdout.trimEnd().split("\n");
   expect(counts).toBe("converted 0, busy 1, unreadable 1");
-  expect(lines.sort()).toEqual([`${busy}: busy, open in another fx`, `${damaged}: unreadable: ${skips[damaged].reason}`].sort());
+  expect(lines.sort()).toEqual([`${busy}: busy, open in another junket`, `${damaged}: unreadable: ${skips[damaged].reason}`].sort());
   expect(skips[damaged]?.reason).toMatch(/session\.json \S/);
   for (const id of roots) await requireAccepted(o[id], `convert-all-${id === family ? "family" : id === busy ? "busy" : "unreadable"}`);
 });
@@ -397,7 +397,7 @@ scenario("a side file too large for the new store is left out, named, and kept i
   expect(statSync(replay).size).toBe(1);
 });
 
-// Hosted terminal state the copy can't take, here a link no fx writes, is
+// Hosted terminal state the copy can't take, here a link no junket writes, is
 // left out and named, and the session's v1 folder keeps it, by what the
 // copy recorded, even once the link is gone (D56).
 scenario("hosted terminal state the copy can't take is left out, named, and kept in the session's v1 folder (D56)", async f => {
@@ -421,7 +421,7 @@ scenario("hosted terminal state the copy can't take is left out, named, and kept
 
 // --- why a damaged session can't be converted -------------------------------------
 
-scenario("a damaged session's error names the file and the reason in fx ask, ACP and the app", async f => {
+scenario("a damaged session's error names the file and the reason in junket ask, ACP and the app", async f => {
   plainReplies(f);
   const id = (await f.v1Ask(["CONV_FIRST"])).session_id;
   const o = observer(f, id);
@@ -445,7 +445,7 @@ scenario("a damaged session's error names the file and the reason in fx ask, ACP
 
 const NOTICE = "Converting this session from the previous session format";
 
-// What the host showed of the notice: fx ask's stderr, ACP agent text
+// What the host showed of the notice: junket ask's stderr, ACP agent text
 // updates, or the app's screen.
 function notices(f: Fixture, via: "ask" | "acp" | "app") {
   if (via === "ask") return f.runs.at(-1)!.stderr;

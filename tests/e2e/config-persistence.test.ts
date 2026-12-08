@@ -42,7 +42,7 @@ const NO_AUTH = {
 
 const serialTest = test.serial;
 
-/** The names of the checks `fx doctor --json` failed, in order. */
+/** The names of the checks `junket doctor --json` failed, in order. */
 function failedDoctorChecks(stdout: string): string[] {
   return JSON.parse(stdout).checks
     .filter((check: { status: string }) => check.status === "fail")
@@ -202,7 +202,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       session = await TmuxSession.create({ cwd: fixture.workspace, env: fixture.env });
       await session.waitForComposer(TIMEOUT);
       await session.sendText("must not send with an unreadable profile");
-      await session.waitForText("restart fx before sending a message", TIMEOUT);
+      await session.waitForText("restart junket before sending a message", TIMEOUT);
       expect(fixture.requests).toHaveLength(0);
       rmSync(profile);
       renameSync(target, profile);
@@ -702,7 +702,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         });
         await session.waitForText("Run /help", TIMEOUT);
         await session.sendText("/output quiet");
-        await session.waitForText("fx needs access to Vercel AI Gateway", TIMEOUT);
+        await session.waitForText("junket needs access to Vercel AI Gateway", TIMEOUT);
         expect(composerContains(await session.capturePane(), "/output quiet")).toBe(
           true,
         );
@@ -1140,7 +1140,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForText("anthropic/claude-opus-4.8", TIMEOUT);
         expect(readFileSync(settingsPath, "utf8")).toBe(initialSettings);
         await session.sendKeys("Enter");
-        // Gateway order is preserved after fx's default sentinel. The effort
+        // Gateway order is preserved after junket's default sentinel. The effort
         // step starts on the saved high, so one Down reaches xhigh.
         await session.waitForText("default", TIMEOUT);
         await session.sendKeys("Down");
@@ -1710,7 +1710,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   );
 
   test(
-    "fx config sets, reads, lists, and unsets sandbox_team and refuses a value that is not a Vercel name",
+    "junket config sets, reads, lists, and unsets sandbox_team and refuses a value that is not a Vercel name",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-sandbox-config-")));
       try {
@@ -1735,19 +1735,19 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         expect([bad.code, bad.stdout, bad.stderr]).toEqual([
           2,
           "",
-          "fx config: invalid value for sandbox_project: acme corp (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
+          "junket config: invalid value for sandbox_project: acme corp (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
         ]);
         const tooLong = await runFx(["config", "set", "sandbox_project", "a".repeat(101)], { cwd, env });
         expect(tooLong.code).toBe(2);
         const dotTeam = await runFx(["config", "set", "sandbox_team", ".."], { cwd, env });
         expect([dotTeam.code, dotTeam.stderr]).toEqual([
           2,
-          "fx config: invalid value for sandbox_team: .. (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
+          "junket config: invalid value for sandbox_team: .. (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
         ]);
         const dotProj = await runFx(["config", "set", "sandbox_project", "."], { cwd, env });
         expect([dotProj.code, dotProj.stderr]).toEqual([
           2,
-          "fx config: invalid value for sandbox_project: . (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
+          "junket config: invalid value for sandbox_project: . (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)\n",
         ]);
         expect(settings()).toEqual({ sandbox_team: "acme" });
 

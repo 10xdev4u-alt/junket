@@ -3853,7 +3853,7 @@ test "semantic notice glyph grid regression locks tone markers and lowercase top
     }{
         .{ .tone = .neutral, .topic = "session", .body = "renamed to \"custom models\"", .row_text = "* session: renamed to \"custom models\"", .label_fg = 7 },
         .{ .tone = .information, .topic = "background", .body = "command #7 started", .row_text = "i background: command #7 started", .label_fg = 6 },
-        .{ .tone = .success, .topic = "update", .body = "fx has been updated to v9.9.9", .row_text = "✓ update: fx has been updated to v9.9.9", .label_fg = 2 },
+        .{ .tone = .success, .topic = "update", .body = "junket has been updated to v9.9.9", .row_text = "✓ update: junket has been updated to v9.9.9", .label_fg = 2 },
         .{ .tone = .warning, .topic = "skills", .body = "1 discovery issue", .row_text = "⚠ skills: 1 discovery issue", .label_fg = 3 },
         .{ .tone = .@"error", .topic = "session", .body = "usage: /rename <title>", .row_text = "✗ session: usage: /rename <title>", .label_fg = 1 },
         .{ .tone = .cancelled, .topic = "system", .body = "cancelled", .row_text = "⊘ system: cancelled", .label_fg = 8 },
@@ -3972,7 +3972,7 @@ test "semantic notice topics never render the tool-activity bullet or forced cap
 
 test "semantic notice keeps an OSC 8 target hidden, clickable, and underlined" {
     const alloc = std.testing.allocator;
-    const url = "https://fx.sh/feedback";
+    const url = "https://github.com/10xdev4u-alt/junket";
     const body = try alloc.print(
         "\x1b]8;;{s}\x1b\\Open feedback form\x1b]8;;\x1b\\.",
         .{url},
@@ -4159,7 +4159,7 @@ test "a labeled notice link shows its URL only in the full transcript" {
 
 test "a notice keeps a short bare URL whole and still links it" {
     const alloc = std.testing.allocator;
-    const url = "https://fx.sh/feedback";
+    const url = "https://github.com/10xdev4u-alt/junket";
     const rendered = try renderSemanticNotice(alloc, .{
         .topic = "",
         .tone = .warning,
@@ -4171,7 +4171,7 @@ test "a notice keeps a short bare URL whole and still links it" {
     try grid.feed(rendered);
     const row = try gridFirstRowText(alloc, &grid);
     defer alloc.free(row);
-    try std.testing.expectEqualStrings("⚠ Could not open https://fx.sh/feedback. Open it manually.", row);
+    try std.testing.expectEqualStrings("⚠ Could not open https://github.com/10xdev4u-alt/junket Open it manually.", row);
     try expectLinkedText(alloc, &grid, url, url);
     try expectUnderlinedExactlyWhereLinked(&grid);
 }
@@ -4213,15 +4213,15 @@ test "a notice URL that cannot be a link stays plain text" {
     try std.testing.expect(std.mem.find(u8, row, "https://h.example/café") != null);
 }
 
-test "a notice does not link a URL inside an fx link again" {
+test "a notice does not link a URL inside an junket link again" {
     const alloc = std.testing.allocator;
     const rendered = try renderSemanticNotice(alloc, .{
         .topic = "",
         .tone = .warning,
-        .body = "\x1b]8;;https://fx.sh/a\x1b\\https://fx.sh/a\x1b]8;;\x1b\\",
+        .body = "\x1b]8;;https://github.com/10xdev4u-alt/junket\x1b\\https://github.com/10xdev4u-alt/junket\x1b]8;;\x1b\\",
     }, .{}, 80);
     defer alloc.free(rendered);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, rendered, "\x1b]8;;https://fx.sh/a"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, rendered, "\x1b]8;;https://github.com/10xdev4u-alt/junket"));
 }
 
 test "a notice link stops before escaped outside bytes" {
@@ -6724,7 +6724,7 @@ fn streamedRowsForTest(alloc: Allocator, committed: []const u8, tail: []const as
 
 const streamed_wrap_sources = [_][]const u8{
     "The wrap moves a word down when the next word is the last one on the line, so a reply that streams can show a word on one row and then on the next.\n\nShort words at a row end: a b c d e f g h i j k l m n o p q r s t u v w x y z end.\n",
-    "- A bullet item with enough words in it to wrap two or three times at a narrow width\n- Another **bold words** item with `inline code` and [a link](https://fx.sh) inside it\n\n> A quoted line that is long enough to wrap at every width we test, with more words.\n",
+    "- A bullet item with enough words in it to wrap two or three times at a narrow width\n- Another **bold words** item with `inline code` and [a link](https://github.com/10xdev4u-alt/junket) inside it\n\n> A quoted line that is long enough to wrap at every width we test, with more words.\n",
     "1. First step with a long explanation that wraps onto the next row\n2. Second step\n\nA closing paragraph with no newline at the end",
 };
 
@@ -6979,7 +6979,7 @@ test "a preparation resumed after any prefix equals the full preparation" {
     const alloc = std.testing.allocator;
     var entries: std.ArrayList(TranscriptEntry) = .empty;
     defer deinitTestEntries(&entries, alloc);
-    try appendRawTestEntry(&entries, alloc, 1, "fx v0 · Run /help for commands\n", .welcome);
+    try appendRawTestEntry(&entries, alloc, 1, "junket v0 · Run /help for commands\n", .welcome);
     try appendUserTestEntry(&entries, alloc, 2, "Read the notes");
     try appendRawTestEntry(&entries, alloc, 3, "● Read notes.txt\n", .tool_status);
     try appendAssistantTestEntry(&entries, alloc, 4, "Here is **a** summary with a long line that wraps across the narrow width used here.");

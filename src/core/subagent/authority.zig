@@ -697,7 +697,7 @@ fn hostGeneration(
     mcp_view: ?*const mcp_access.View,
 ) u64 {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    hash.update("fx.subagent.host-authority.v4\x00");
+    hash.update("junket.subagent.host-authority.v4\x00");
     for (tools) |tool| hashString(&hash, tool);
     for (integrations) |integration| hashString(&hash, integration);
     for (rules.rules) |rule| {
@@ -729,7 +729,7 @@ fn authorityGeneration(
     host_generation: u64,
 ) u64 {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    hash.update("fx.subagent.live-authority.v2\x00");
+    hash.update("junket.subagent.live-authority.v2\x00");
     hashString(&hash, child_id);
     hashString(&hash, root_id);
     hashU64(&hash, child_generation);
@@ -1253,7 +1253,7 @@ test "authority capture permits registry access and rejects changed work" {
     }
 }
 
-test "a subagent's own children are never given subagent, so fx nests two levels" {
+test "a subagent's own children are never given subagent, so junket nests two levels" {
     const Fixture = struct {
         fn resolve(_: ?*anyopaque, alloc: Allocator, _: []const u8) HostResolveError!HostAuthority {
             return HostAuthority.capture(alloc, &.{ "read_file", "subagent" }, &.{}, .{}, &.{}) catch

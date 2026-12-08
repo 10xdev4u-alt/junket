@@ -29,7 +29,7 @@ function fixture(label: string) {
   function start(gateway: any, args: string[]) {
     const argv = ["ask", "--json", "--auto", ...args];
     const child = spawn(binary, argv, { cwd: workspace, env: environment(gateway), stdio: ["ignore", "pipe", "pipe"] });
-    assert(child.pid, "fx did not start"); active.add(child);
+    assert(child.pid, "junket did not start"); active.add(child);
     const stdout: Buffer[] = [], stderr: Buffer[] = [];
     child.stdout!.on("data", data => stdout.push(Buffer.from(data)));
     child.stderr!.on("data", data => stderr.push(Buffer.from(data)));
@@ -52,9 +52,9 @@ function fixture(label: string) {
     assert(!/panic|aborted/i.test(outcome.stderr), outcome.stderr);
     return { outcome, json: JSON.parse(outcome.stdout) };
   };
-  // While fx may still run, or after a kill, a half-written last line is left out.
+  // While junket may still run, or after a kill, a half-written last line is left out.
   const lines = (id: string): any[] => parseCompleteJsonlLines(readFileSync(join(sessionsRoot, id, "log.jsonl"), "utf8"));
-  // After `ask`, which checks that fx exited 0 on its own: a torn last line is a bug.
+  // After `ask`, which checks that junket exited 0 on its own: a torn last line is a bug.
   const endedLines = (id: string): any[] => parseEndedJsonlLines(readFileSync(join(sessionsRoot, id, "log.jsonl"), "utf8"));
   const evidence = (ids: string[], models: Model[]): RuntimeEvidence => ({
     version: 1, sessionsRoot, sessionIds: ids, wiringTrace: trace,

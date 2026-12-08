@@ -132,7 +132,7 @@ test "google logout targets google and falls back to gateway when available" {
     }));
 }
 
-test "default logout honors an active fx login before other subscriptions" {
+test "default logout honors an active junket login before other subscriptions" {
     for ([_]model_provider.ProviderId{ .codex, .grok }) |other| {
         var facts: LogoutFacts = .{
             .requested = null,

@@ -2,7 +2,7 @@
   "covers": [
     "AC-7"
   ],
-  "title": "fx ask --json has no prompt channel: refused at once, no prompt, no write.",
+  "title": "junket ask --json has no prompt channel: refused at once, no prompt, no write.",
   "setup": {
     "calls": {
       "c1": {

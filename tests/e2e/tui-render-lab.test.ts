@@ -192,8 +192,8 @@ test("a render-lab pane starts without the names TmuxSession clears and keeps it
 
 // A pane starts from the tmux server's environment, not from the client that
 // asks for it, so a server that runs already with the developer's
-// JUNKET_SOUND=max must not give it to fx.
-test.skipIf(SKIP)("a render-lab pane mutes fx on a tmux server that already runs with JUNKET_SOUND=max", () => {
+// JUNKET_SOUND=max must not give it to junket.
+test.skipIf(SKIP)("a render-lab pane mutes junket on a tmux server that already runs with JUNKET_SOUND=max", () => {
   outDir = mkdtempSync(join(tmpdir(), "fx-render-lab-pane-sound-test-"));
   const socket = `fx-render-lab-sound-${process.pid}-${Date.now().toString(36)}`;
   const envPath = join(outDir, "env.txt");
@@ -274,7 +274,7 @@ test("render-lab analyzer treats thinking token counters as activity rows", () =
   expect(failures).toContain("activity-footer-extra-blank");
 });
 
-test("render-lab analyzer recognizes the real fx prompt glyph", () => {
+test("render-lab analyzer recognizes the real junket prompt glyph", () => {
   outDir = mkdtempSync(join(tmpdir(), "fx-render-lab-analyzer-test-"));
   const manifest = writeAnalyzerFixture(outDir, [
     "Run /help for commands",
@@ -327,7 +327,7 @@ test("render-lab analyzer rejects damaged multiline footer with real hint and cu
     "  transcript row one",
     "  transcript row two",
     "────────────────",
-    "run fx login · opus 4.7 · default",
+    "run junket login · opus 4.7 · default",
   ], { row: 3, col: 8 });
 
   const failures = analyzeRun(manifest).failures.map((failure) => failure.invariant);
@@ -344,7 +344,7 @@ test("render-lab analyzer recognizes clipped multiline input continuation rows",
     "  wrapped input continuation",
     "  clipped input tail",
     "────────────────",
-    "run fx login · opus 4.7 · default",
+    "run junket login · opus 4.7 · default",
   ], { row: 3, col: 20 }, ["clipped input tail"], "overflow-long-prompt-editor-tail-visible");
 
   const failures = analyzeRun(manifest).failures.map((failure) => failure.invariant);

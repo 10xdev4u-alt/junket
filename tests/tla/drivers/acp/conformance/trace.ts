@@ -10,7 +10,7 @@ const SPEC_DIR = join(TLA_ROOT, "acp");
 
 // -------------------------------------------------------------- ACP client --
 
-/// One line fx wrote to stdout: the parsed message, and whether its bytes
+/// One line junket wrote to stdout: the parsed message, and whether its bytes
 /// were valid UTF-8.
 export type Line = { message: any; valid: boolean };
 
@@ -72,9 +72,9 @@ export class Acp {
 
   private async nextLine(deadline: number): Promise<Line> {
     while (this.cursor >= this.lines.length) {
-      if (this.closed) throw new Error(`fx acp exited: ${this.stderr}`);
+      if (this.closed) throw new Error(`junket acp exited: ${this.stderr}`);
       const left = deadline - Date.now();
-      if (left <= 0) throw new Error(`fx acp read timeout: ${this.stderr}`);
+      if (left <= 0) throw new Error(`junket acp read timeout: ${this.stderr}`);
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, left);
         this.wake = () => { clearTimeout(timer); resolve(); };
@@ -107,11 +107,11 @@ export class Acp {
     return this.nextId++;
   }
 
-  /// Waits until `condition` holds, re-checking each time fx writes a line.
+  /// Waits until `condition` holds, re-checking each time junket writes a line.
   async until(condition: () => boolean, what: string, timeoutMs = 30_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (!condition()) {
-      if (this.closed) throw new Error(`fx acp exited while waiting for ${what}: ${this.stderr}`);
+      if (this.closed) throw new Error(`junket acp exited while waiting for ${what}: ${this.stderr}`);
       const left = deadline - Date.now();
       if (left <= 0) throw new Error(`timed out waiting for ${what}: ${this.stderr}`);
       await new Promise<void>((resolve) => {
@@ -137,8 +137,8 @@ export class Acp {
     return found;
   }
 
-  /// Closes stdin and waits for fx. `killed` is true only when the 5-second
-  /// timeout SIGKILLed fx, so the log of a clean exit is complete, and a killed one may end torn.
+  /// Closes stdin and waits for junket. `killed` is true only when the 5-second
+  /// timeout SIGKILLed junket, so the log of a clean exit is complete, and a killed one may end torn.
   async close(): Promise<{ exit: number; stderr: string; killed: boolean }> {
     if (!this.closed) (this.proc.stdin as any).end();
     let killed = false;
@@ -169,7 +169,7 @@ export function collapse(classes: string[]): string[] {
   return classes.filter((value, index) => !(value === "A" && classes[index - 1] === "A"));
 }
 
-/// The classes of progress text as fx sent it: each \xNN escape is one E,
+/// The classes of progress text as junket sent it: each \xNN escape is one E,
 /// and each character is its UTF-8 bytes' classes.
 export function textClasses(text: string): string[] {
   const classes: string[] = [];
@@ -210,7 +210,7 @@ export type OutputFrame = { text: string[]; valid: boolean };
 function obsModule(name: string, body: string[]): string {
   return [
     `---- MODULE ${name} ----`,
-    "(* Generated from one observed fx acp run. *)",
+    "(* Generated from one observed junket acp run. *)",
     ...body,
     "====",
     "",

@@ -176,7 +176,7 @@ test "markdown document renders blocks as the transcript does and fits every wid
         "- `offline`: ten minutes of downtime\n" ++
         "\n" ++
         "```sh\n" ++
-        "fx migrate --mode online\n" ++
+        "junket migrate --mode online\n" ++
         "```\n" ++
         "\n" ++
         "| Mode | Downtime |\n" ++

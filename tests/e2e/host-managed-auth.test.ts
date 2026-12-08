@@ -165,11 +165,11 @@ describe("host-managed authentication", () => {
       expect(result.stderr).toBe("");
       expect(result.stdout).toBe("Authentication is managed by the host.\n");
     }
-    // `fx setup` is removed: the host does not answer for it, and fx names its replacement.
+    // `junket setup` is removed: the host does not answer for it, and junket names its replacement.
     const setup = await runFx(["setup"], { cwd: workspace, env: childEnv });
     expect(setup.code).toBe(2);
     expect(setup.stdout).toBe("");
-    expect(setup.stderr).toBe("fx: fx setup was removed; use fx login vercel --api-key\n");
+    expect(setup.stderr).toBe("junket: junket setup was removed; use junket login vercel --api-key\n");
     expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
 
     for (const [provider, marker] of [
@@ -256,7 +256,7 @@ describe("host-managed authentication", () => {
     expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
   }, TIMEOUT);
 
-  test("an empty reply cut short gets a note with fx's limit through Grok and at low effort through Codex", async () => {
+  test("an empty reply cut short gets a note with junket's limit through Grok and at low effort through Codex", async () => {
     const childEnv = env();
     const turnBodies = (path: string) => responseBodies
       .filter((entry) => entry.path === path && !entry.body.includes("Generate a short title"))
@@ -281,7 +281,7 @@ describe("host-managed authentication", () => {
       expect(asked.code).toBe(0);
       expect(sent[0]!.max_output_tokens).toBeUndefined();
       if (provider === "codex") {
-        // The Codex endpoint ignores fx's limit, so the request after the
+        // The Codex endpoint ignores junket's limit, so the request after the
         // note asks for less reasoning instead, which the selected model
         // offers.
         expect(sent).toHaveLength(2);

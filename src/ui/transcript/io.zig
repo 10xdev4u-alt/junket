@@ -502,7 +502,7 @@ test "a frame waits while a busy terminal has not taken the bytes it owes" {
     try std.testing.expectEqualStrings("OWEDframe", got[0..n]);
 }
 
-test "a terminal that went away while busy counts as ready, so its write ends fx" {
+test "a terminal that went away while busy counts as ready, so its write ends junket" {
     const FakeShell = struct { stdout_file: std.Io.File, terminal_owed: OwedBytes = .{} };
 
     const fds = try std.Io.Threaded.pipe2(.{ .NONBLOCK = true, .CLOEXEC = true });

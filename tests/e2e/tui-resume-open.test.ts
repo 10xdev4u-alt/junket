@@ -1,4 +1,4 @@
-// Opening a saved session from the session picker (`fx -r`, `/resume`) runs
+// Opening a saved session from the session picker (`junket -r`, `/resume`) runs
 // off the UI thread: the selected row shows it opening, a second Enter opens
 // nothing extra, Esc drops the open and keeps the picker, and other keys
 // stay responsive (`tests/tla/session_picker/SessionOpen.tla`). The open
@@ -32,7 +32,7 @@ const TIMEOUT = 30_000;
 const NEWER = "CONV_FIRST 2";
 const OLDER = "CONV_FIRST 1";
 const OPENING = "Opening…";
-// fx's loading marker, the `•` of `• Thinking`, blinks before the label.
+// junket's loading marker, the `•` of `• Thinking`, blinks before the label.
 const MARKER_ON = "• Opening…";
 
 function stripAnsi(text: string): string {
@@ -62,7 +62,7 @@ async function waitForTrace(tracePath: string, text: string, timeout = TIMEOUT):
   throw new Error(`Timed out waiting for trace text ${text}`);
 }
 
-/// The terminal turns light, as a real one reports it: tmux answers fx's
+/// The terminal turns light, as a real one reports it: tmux answers junket's
 /// background query from the pane's style, after the theme notification.
 function turnTerminalLight(session: TmuxSession): void {
   session.run(["set-option", "-p", "-t", session.name, "window-style", "bg=#ffffff"]);
@@ -72,7 +72,7 @@ function turnTerminalLight(session: TmuxSession): void {
 }
 
 function setup() {
-  // macOS temp folders are links (/var to /private/var); fx keys sessions by the resolved workspace.
+  // macOS temp folders are links (/var to /private/var); junket keys sessions by the resolved workspace.
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-resume-open-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
@@ -127,7 +127,7 @@ async function waitForFrameAfter(tracePath: string, seen: number, timeout = TIME
   throw new Error(`no frame after the ${seen} written`);
 }
 
-/// The frames fx writes over one second once nothing on screen changes: none,
+/// The frames junket writes over one second once nothing on screen changes: none,
 /// since the opening row's marker stopped with its open.
 async function framesWhileIdle(tracePath: string): Promise<number> {
   // The screen's last change, such as the switch's second frame, lands first.
@@ -399,7 +399,7 @@ test.skipIf(!tmuxAvailable())(
       await active.waitForPane((pane) => pane.includes("Agents 2"), TIMEOUT);
       await active.sendKeys("Down");
       await active.sendKeys("Enter");
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       writeFileSync(finalizeRelease, "");
       turnTerminalLight(active);
@@ -407,7 +407,7 @@ test.skipIf(!tmuxAvailable())(
       // No poll of the hidden instance freed the open first.
       expect(settled).not.toContain("event=picker_open_dropped");
       // The redraw in the new theme still shows instance 2.
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       await active.sendText("/quit");
       expect(await active.waitForSessionEnd()).toBe(true);
@@ -462,14 +462,14 @@ test.skipIf(!tmuxAvailable())(
       await waitForTrace(fixture.tracePath, "event=picker_open_cancelled reason=picker_closed stage=finalize");
       await active.sendKeys("Down");
       await active.sendKeys("Enter");
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       writeFileSync(finalizeRelease, "");
       turnTerminalLight(active);
       const settled = await waitForTrace(fixture.tracePath, "theme_update_settled light=true");
       // No poll of the hidden instance freed the open first.
       expect(settled).not.toContain("event=picker_open_dropped");
-      await active.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await active.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
 
       await active.sendText("/quit");
       expect(await active.waitForSessionEnd()).toBe(true);
@@ -655,7 +655,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "fx --resume of a v1 session shows a left-out file name's escape bytes as text",
+  "junket --resume of a v1 session shows a left-out file name's escape bytes as text",
   async () => {
     const fixture = setup();
     let active: TmuxSession | null = null;
@@ -718,7 +718,7 @@ test.skipIf(!tmuxAvailable())(
       active = null;
       expect(readFileSync(fixture.stderrPath, "utf8")).toBe("");
 
-      // Nothing of the dropped open holds the session: the next fx opens it.
+      // Nothing of the dropped open holds the session: the next junket opens it.
       rmSync(`${fixture.held}.1`, { force: true });
       writeFileSync(fixture.release, "");
       active = await openPicker(fixture);

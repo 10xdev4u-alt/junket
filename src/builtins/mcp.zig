@@ -290,7 +290,7 @@ pub fn loadHost(
     // Servers shared with other fx sessions live under the profile's folder;
     // when it can't be named, each server stays in this process.
     const fx_home: ?[]u8 = profile_paths.rootDir(alloc, home) catch |err| blk: {
-        debug_trace.logf("mcp", "MCP servers run in this session reason=no fx home err={s}", .{@errorName(err)});
+        debug_trace.logf("mcp", "MCP servers run in this session reason=no junket home err={s}", .{@errorName(err)});
         if (err == error.OutOfMemory) return error.OutOfMemory;
         break :blk null;
     };
@@ -705,9 +705,9 @@ test "a server whose name a terminal can't show is skipped with a note that esca
     try std.testing.expectEqualStrings("caf\u{e9} two", loaded.configs.items[0].name);
     try std.testing.expectEqual(@as(usize, 3), loaded.diagnostics.items.len);
     const expected = [_][]const u8{
-        "~/.junket/mcp.json server 'bad\\xff' was skipped: its name has a character fx won't print.",
-        "~/.junket/mcp.json server 'evil\\x1b]0;x\\x07' was skipped: its name has a character fx won't print.",
-        "~/.junket/mcp.json server 'rtl\\u{202e}txt' was skipped: its name has a character fx won't print.",
+        "~/.junket/mcp.json server 'bad\\xff' was skipped: its name has a character junket won't print.",
+        "~/.junket/mcp.json server 'evil\\x1b]0;x\\x07' was skipped: its name has a character junket won't print.",
+        "~/.junket/mcp.json server 'rtl\\u{202e}txt' was skipped: its name has a character junket won't print.",
     };
     for (loaded.diagnostics.items, expected) |diagnostic, want| {
         const note = try project_config.renderWorkspaceDiagnostic(alloc, diagnostic);
@@ -743,10 +743,10 @@ test "the host runs the profile's servers composed: a bad entry skipped, ${VAR} 
         for (notes) |note| alloc.free(note);
         alloc.free(notes);
     }
-    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https.", notes[0]);
+    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'bad' was skipped: junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https.", notes[0]);
     try std.testing.expect(std.mem.find(u8, notes[1], "'needs'") != null);
     try std.testing.expect(std.mem.find(u8, notes[1], "JUNKET_COMPOSE_UNSET") != null);
-    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character fx won't print.", notes[2]);
+    try std.testing.expectEqualStrings("~/.junket/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character junket won't print.", notes[2]);
 }
 
 test "a profile server that fails to expand still shadows the project's server of the same name" {
@@ -859,7 +859,7 @@ test "the inspection skips a bad profile entry with a note and still shows the g
     const issue = inspection.snapshot.configuration_issues[0];
     try std.testing.expect(issue.profile);
     try std.testing.expectEqualStrings(
-        "~/.junket/mcp.json server 'bad' was skipped: fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https.",
+        "~/.junket/mcp.json server 'bad' was skipped: junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https.",
         issue.message,
     );
 }
@@ -988,7 +988,7 @@ test "workspace MCP loading expands command args environment and HTTP headers" {
     try std.testing.expectEqualStrings("Bearer secret-value", remote.headers[0].value);
 }
 
-test "fx mcp approve saves the approval of a project server" {
+test "junket mcp approve saves the approval of a project server" {
     const alloc = std.testing.allocator;
     const mcp_verbs = @import("../core/mcp_host/verbs.zig");
     var tmp = std.testing.tmpDir(.{});
@@ -1048,7 +1048,7 @@ test "fx mcp approve saves the approval of a project server" {
     try std.testing.expectEqualStrings("fixture", choices.choices.approved[0]);
 }
 
-test "a profile config fx can't read fails with an error named for the file" {
+test "a profile config junket can't read fails with an error named for the file" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

@@ -1,15 +1,15 @@
-// Runs the real fx binary through turns of failing shell commands and file
-// changes, then has TLC replay what fx did through the failure-streak model
+// Runs the real junket binary through turns of failing shell commands and file
+// changes, then has TLC replay what junket did through the failure-streak model
 // (tests/tla/shell_command/FailureStreak.tla, FailureStreakTrace.tla). No model
 // calls: a local fake Gateway serves each step's tool calls.
 //
 // Each step runs `sh a.sh` and `sh b.sh` or not, each made to fail or pass by
-// a result file the driver writes before fx runs the step, and may write a new
+// a result file the driver writes before junket runs the step, and may write a new
 // file, try an edit that cannot apply, or read a file. The calls come in a
 // random order within the step. The named turns cover the edge cases; the rest
 // come from a seeded generator (JUNKET_TLA_SEED, logged).
 //
-// 1. The binary must conform to the fixed design and not to the design fx had
+// 1. The binary must conform to the fixed design and not to the design junket had
 //    before (GuardLimit 2, no restart on a file change).
 // 2. Controls: a tampered or empty observation must not be accepted.
 import { test } from "bun:test";
@@ -121,10 +121,10 @@ async function runTurn(turn: number, name: string, plan: PlannedStep[]): Promise
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     writeFileSync(join(root, "stdout.json"), stdout);
     writeFileSync(join(root, "stderr.txt"), stderr);
-    assert.ok(!/panic/i.test(stderr), `${name}: fx panicked\n${stderr}`);
+    assert.ok(!/panic/i.test(stderr), `${name}: junket panicked\n${stderr}`);
     const records: Array<{ name: string; status: string }> = JSON.parse(stdout.trim()).tool_calls;
     const ran = sent.flat();
-    assert.equal(records.length, ran.length, `${name}: fx reported ${records.length} tool calls for ${ran.length} sent (exit ${code})`);
+    assert.equal(records.length, ran.length, `${name}: junket reported ${records.length} tool calls for ${ran.length} sent (exit ${code})`);
     let next = 0;
     const steps = sent.map((calls): ObservedStep => {
       const fail: Array<"a" | "b"> = [];
@@ -145,7 +145,7 @@ async function runTurn(turn: number, name: string, plan: PlannedStep[]): Promise
       assert.equal(observedStep.write, planned.write, `${name}: step ${i + 1} write`);
     });
     const ended = stderr.includes(STOP_NOTICE);
-    assert.ok(ended || sent.length === plan.length, `${name}: fx ended after ${sent.length} of ${plan.length} steps without the notice`);
+    assert.ok(ended || sent.length === plan.length, `${name}: junket ended after ${sent.length} of ${plan.length} steps without the notice`);
     return { name, steps, ended };
   } finally {
     gateway.stop();
@@ -199,12 +199,12 @@ function observations(): Promise<ObservedTurn[]> {
   return observed;
 }
 
-test("real fx conforms to the failure-streak design", async () => {
+test("real junket conforms to the failure-streak design", async () => {
   const turns = await observations();
   const fixed = await replay(turns, FIXED, "observed");
   const before = await replay(turns, BEFORE, "observed");
   const verdicts = `fixed=${fixed} before=${before}; ${artifacts}`;
-  assert.equal(fixed, "ACCEPTED", `fx does not match the fixed design: ${verdicts}`);
+  assert.equal(fixed, "ACCEPTED", `junket does not match the fixed design: ${verdicts}`);
   assert.equal(before, "REJECTED", verdicts);
   // Coverage: the stop, a continued rerun after an edit, and a failed edit.
   assert.ok(turns.some((t) => t.ended), "no turn ended by the guard");

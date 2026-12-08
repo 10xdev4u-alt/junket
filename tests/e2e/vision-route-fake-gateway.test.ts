@@ -25,16 +25,16 @@ import { fakeGatewaySse, fakeGatewayTitleDefault, hasEmptyComposer, startDynamic
 import { copyV1Fixture, rootSessionIds, savedText, sessionDir } from "./saved-sessions";
 
 const TIMEOUT = 15_000;
-/** What fx says when it cannot connect to the model catalog and withholds
+/** What junket says when it cannot connect to the model catalog and withholds
  * earlier images (`catalogDownNotice` in `src/core/agent/runtime/orchestrator.zig`). */
 const CATALOG_CONNECT_IMAGE_NOTICE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model until it loads. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model until it loads. Check your network connection or firewall.";
 const CATALOG_CONNECT_IMAGE_FAST_NOTICE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model and fast mode is off until it loads. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model and fast mode is off until it loads. Check your network connection or firewall.";
 /** The line before the error for an image attached this turn
  * (`catalogUnreachableImageLine` in `src/core/agent/runtime/orchestrator.zig`). */
 const CATALOG_CONNECT_ATTACHED_IMAGE_LINE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.";
 const GLM_MODEL = "zai/glm-5.2-fast";
 const GEMINI_MODEL = "google/gemini-2.5-flash";
 const KIMI_MODEL = "moonshotai/kimi-k3";
@@ -639,7 +639,7 @@ function toolResultText(body: string, toolCallId: string): string {
 
 describe("Vision route fake Gateway", () => {
   test(
-    "fx ask rejects missing images before Gateway startup in text and JSON modes",
+    "junket ask rejects missing images before Gateway startup in text and JSON modes",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startImageGateway([]);
@@ -740,7 +740,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask gates GLM images through Vision without leaking paths",
+    "junket ask gates GLM images through Vision without leaking paths",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -799,7 +799,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask recovers when the model rejects the post-Vision prompt as assistant prefill",
+    "junket ask recovers when the model rejects the post-Vision prompt as assistant prefill",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -863,7 +863,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask executes path-source Vision and cleans transient snapshots without failure telemetry",
+    "junket ask executes path-source Vision and cleans transient snapshots without failure telemetry",
     async () => {
       const root = createIsolatedRoot();
       const imagePath = join(root.workspace, "path-source.png");
@@ -925,7 +925,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask returns a tool failure and goes on when two Vision paths name the same file",
+    "junket ask returns a tool failure and goes on when two Vision paths name the same file",
     async () => {
       const root = createIsolatedRoot();
       copyFileSync(IMAGE_PATH, join(root.workspace, "logo.png"));
@@ -1147,7 +1147,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask preserves native image parts for Gemini",
+    "junket ask preserves native image parts for Gemini",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -1327,7 +1327,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask uses Kimi native vision without Vision tool",
+    "junket ask uses Kimi native vision without Vision tool",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -1369,7 +1369,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask withholds byte-oversized native images instead of normalizing or rejecting",
+    "junket ask withholds byte-oversized native images instead of normalizing or rejecting",
     async () => {
       const root = createIsolatedRoot();
       const oversizedPath = join(root.workspace, "encoded-oversized.png");
@@ -1414,7 +1414,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask sends single-request native PNG images byte-for-byte below the 8000-pixel limit",
+    "junket ask sends single-request native PNG images byte-for-byte below the 8000-pixel limit",
     async () => {
       const root = createIsolatedRoot();
       const widePath = join(root.workspace, "wide-screenshot.png");
@@ -1456,7 +1456,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask names the saved copy of an attached image but not its source path",
+    "junket ask names the saved copy of an attached image but not its source path",
     async () => {
       const root = createIsolatedRoot();
       const shotPath = join(root.workspace, "CleanShot 2026-10-18 at 4.36.41 PM@2x.png");
@@ -1494,7 +1494,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask withholds native JPEG images over the 8000-pixel limit with saved-path guidance",
+    "junket ask withholds native JPEG images over the 8000-pixel limit with saved-path guidance",
     async () => {
       const root = createIsolatedRoot();
       const photoPath = join(root.workspace, "photo.jpg");
@@ -1764,7 +1764,7 @@ describe("Vision route fake Gateway", () => {
 
       for (const entry of cases) {
         const root = createIsolatedRoot();
-        // A prompt image only an older fx's session file holds, damaged
+        // A prompt image only an older junket's session file holds, damaged
         // before the session converts on its next open.
         const [sessionId] = copyV1Fixture(root.home, "image", 1, root.workspace) as [string];
         const imageDir = join(root.home, ".junket", "sessions", sessionId, "images");
@@ -1827,7 +1827,7 @@ describe("Vision route fake Gateway", () => {
   );
 
   test(
-    "fx ask applies image_adapter_output_bytes to Vision provider capture",
+    "junket ask applies image_adapter_output_bytes to Vision provider capture",
     async () => {
       const root = createIsolatedRoot();
       const fixture = createScopedImageFixture(root);
@@ -2043,7 +2043,7 @@ describe("Vision route fake Gateway", () => {
         expect(result.code).toBe(1);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(
-          "fx ask: Unable to verify image support for this model, so the image was not sent. Try again later, choose another model, or remove the image.\n",
+          "junket ask: Unable to verify image support for this model, so the image was not sent. Try again later, choose another model, or remove the image.\n",
         );
         expect(result.stderr).not.toContain("ModelImageCapabilityUnavailable");
         expect(gateway.catalogRequests).toBe(1);
@@ -2193,7 +2193,7 @@ describe("Vision route fake Gateway", () => {
         expect(filePartCount(body)).toBe(0);
         expect(body).not.toContain(imageData);
         expect(body).not.toContain('"name":"vision"');
-        expect(body).toContain("[Image #1 was not sent with this request: fx could not confirm image input support");
+        expect(body).toContain("[Image #1 was not sent with this request: junket could not confirm image input support");
         expect(resumed.stderr.split("Earlier images aren't reaching the model right now")).toHaveLength(2);
         expect(resumed.stderr).not.toContain("Unable to verify image support");
       } finally {
@@ -2252,7 +2252,7 @@ describe("Vision route fake Gateway", () => {
         expect(down.chatRequests).toHaveLength(2);
         for (const request of down.chatRequests) {
           expect(request.body).not.toContain(imageData);
-          expect(request.body).toContain("[Image #1 was not sent with this request: fx could not confirm image input support");
+          expect(request.body).toContain("[Image #1 was not sent with this request: junket could not confirm image input support");
         }
       } finally {
         up.stop();
@@ -2963,7 +2963,7 @@ describe("Vision route fake Gateway", () => {
     "one corrupt image does not block its healthy sibling from Vision",
     async () => {
       const root = createIsolatedRoot();
-      // Twenty prompt images only an older fx's session file holds; one is
+      // Twenty prompt images only an older junket's session file holds; one is
       // damaged before the session converts on its next open.
       const [sessionId] = copyV1Fixture(root.home, "many-images", 1, root.workspace) as [string];
       damageFirstV1Image(root.home, sessionId);
@@ -3029,7 +3029,7 @@ describe("Vision route fake Gateway", () => {
     "one corrupt first-batch image keeps twenty-image provider batches at seven eight four",
     async () => {
       const root = createIsolatedRoot();
-      // Twenty prompt images only an older fx's session file holds; one is
+      // Twenty prompt images only an older junket's session file holds; one is
       // damaged before the session converts on its next open.
       const [sessionId] = copyV1Fixture(root.home, "many-images", 1, root.workspace) as [string];
       damageFirstV1Image(root.home, sessionId);
@@ -3651,7 +3651,7 @@ describe("Vision route fake Gateway", () => {
         await session.sendText(rootRequest);
         await session.waitForText("Would you like to allow this action?", TIMEOUT);
         await session.sendKeys("Tab");
-        await session.waitForText("Yes, and tell fx what to do next", TIMEOUT);
+        await session.waitForText("Yes, and tell junket what to do next", TIMEOUT);
         await session.sendLiteralText(feedback);
         await session.waitForText(`Yes, ${feedback}`, TIMEOUT);
         await session.sendKeys("Enter");
@@ -3814,7 +3814,7 @@ describe("Vision route fake Gateway", () => {
         await session.waitForPane(hasEmptyComposer, TIMEOUT);
         await session.sendText("Describe the logo file in this folder.");
         const live = await session.waitForReplyAndTurnEnd("Vision unavailable final answer", TIMEOUT);
-        // fx sent the notice to the model on its own; the user never saw it.
+        // junket sent the notice to the model on its own; the user never saw it.
         expect(live).not.toContain("None of the requested images were read");
         const turnEnd = gateway.chatRequests.length - 1;
         expect(gateway.chatRequests[turnEnd].body).toContain(VISION_OUTAGE_NOTICE);
@@ -3963,7 +3963,7 @@ describe("request size budget", () => {
   const SIZE_NOTICE = "not sent to keep the request under the provider's size limit";
   const SIZE_PROMPT = "Read img01.png through img06.png one at a time with read_file.";
   // Bodies AI Gateway returned on 2026-10-07 for a request over Claude's
-  // limit, reduced to the fields fx reads.
+  // limit, reduced to the fields junket reads.
   const gatewayFallbackBody = JSON.stringify({
     error: { message: "Bad Request", type: "AI_APICallError", param: { statusCode: 400 } },
     providerMetadata: {
@@ -4025,7 +4025,7 @@ describe("request size budget", () => {
         if (status !== 200) {
           return new Response(rejection.body, { status, headers: { "content-type": "application/json" } });
         }
-        if (!tools) return sseText("Summary: the user asked fx to read six images.");
+        if (!tools) return sseText("Summary: the user asked junket to read six images.");
         if (answer === "describe") return sseText("done: described the images");
         if (issued < count) {
           issued += 1;
@@ -4157,7 +4157,7 @@ describe("request size budget", () => {
   test("a session past its size limit leaves its oldest images out a block at a time", async () => {
     const root = createIsolatedRoot();
     // 24 images of about 40 KB of base64 against a 600 KB limit: the first
-    // refusal teaches fx a limit of about 450 KB, which holds about ten of
+    // refusal teaches junket a limit of about 450 KB, which holds about ten of
     // them, and a block ends at a quarter of it, about three images.
     const count = 24;
     const images = writeSizeImages(root.workspace, count, 30_000);
@@ -4207,7 +4207,7 @@ describe("request size budget", () => {
     const root = createIsolatedRoot();
     const images = writeSizeImages(root.workspace);
     // Six images of about 1 MB in one prompt against a 1.5 MB limit: each
-    // refusal lowers fx's limit by a quarter, so the request fits only after
+    // refusal lowers junket's limit by a quarter, so the request fits only after
     // a third refusal leaves out all but the newest image.
     const cap = 1_500_000;
     const gateway = startSizeCappedGateway({ status: 413, body: payloadTooLargeBody }, images, { cap, answer: "describe" });

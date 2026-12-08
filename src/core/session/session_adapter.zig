@@ -5959,9 +5959,9 @@ pub const PendingInputsReader = struct {
 pub fn writeUndeliveredPromptPrefix(writer: *std.Io.Writer, prompt_count: usize) !void {
     if (comptime !durable_sessions_enabled) return;
     if (prompt_count == 1) {
-        try writer.writeAll("1 prompt you sent before fx stopped was not delivered");
+        try writer.writeAll("1 prompt you sent before junket stopped was not delivered");
     } else {
-        try writer.print("{d} prompts you sent before fx stopped were not delivered", .{prompt_count});
+        try writer.print("{d} prompts you sent before junket stopped were not delivered", .{prompt_count});
     }
 }
 
@@ -5970,7 +5970,7 @@ pub fn formatPendingRestoreFailedNotice(alloc: Allocator, err: anyerror) Allocat
     if (comptime !durable_sessions_enabled) return alloc.dupe(u8, "");
     var plain_buf: [96]u8 = undefined;
     return alloc.print(
-        "Couldn't restore prompts sent before fx stopped: {s}.",
+        "Couldn't restore prompts sent before junket stopped: {s}.",
         .{types.plainErrorText(@errorName(err), &plain_buf)},
     );
 }
@@ -7021,20 +7021,20 @@ fn strayReason(store: *Store, alloc: Allocator, stray: v1_conversion.Stray) !Str
     } else |err| switch (err) {
         error.NotFound, error.InvalidArgument => {},
         error.OutOfMemory => return err,
-        else => return .{ .reason = try alloc.print("fx can't read its converted copy ({s}), so this folder stays as it is", .{@errorName(err)}) },
+        else => return .{ .reason = try alloc.print("junket can't read its converted copy ({s}), so this folder stays as it is", .{@errorName(err)}) },
     }
-    const parent = stray.parent orelse return .{ .reason = try alloc.dupe(u8, "it names no parent session, so no fx opens it") };
+    const parent = stray.parent orelse return .{ .reason = try alloc.dupe(u8, "it names no parent session, so no junket opens it") };
     return .{ .reason = try switch (stray.parent_kind) {
-        .child => alloc.print("it is a subagent of the earlier subagent {s}, which no fx opens", .{parent}),
+        .child => alloc.print("it is a subagent of the earlier subagent {s}, which no junket opens", .{parent}),
         .unreadable => alloc.print("its parent session {s} can't be read, so it stays with it", .{parent}),
         .absent => if (store.manager.peek(alloc, parent)) |peeked_value| blk: {
             var peeked = peeked_value;
             defer peeked.deinit(alloc);
             break :blk switch (peeked.role) {
-                .child => alloc.print("it is a subagent of the earlier subagent {s}, which no fx opens", .{parent}),
-                .root => alloc.print("its parent {s} does not list it, so no fx opens it", .{parent}),
+                .child => alloc.print("it is a subagent of the earlier subagent {s}, which no junket opens", .{parent}),
+                .root => alloc.print("its parent {s} does not list it, so no junket opens it", .{parent}),
             };
-        } else |_| alloc.print("its parent session {s} is gone, so no fx opens it", .{parent}),
+        } else |_| alloc.print("its parent session {s} is gone, so no junket opens it", .{parent}),
     } };
 }
 
@@ -7043,9 +7043,9 @@ fn strayReason(store: *Store, alloc: Allocator, stray: v1_conversion.Stray) !Str
 fn convertedReason(alloc: Allocator, source: ?V1Source) ![]u8 {
     const known = source orelse V1Source{};
     const count = known.leftOutCount();
-    if (count == 1 and known.left_out.len == 1) return alloc.print("fx converted it already without {s}, so this folder keeps it", .{known.left_out[0].file.text});
-    if (count > 0) return alloc.print("fx converted it already without {d} of its files, so this folder keeps them", .{count});
-    return alloc.dupe(u8, "fx converted it already, so anything an older fx added since stays only in this folder");
+    if (count == 1 and known.left_out.len == 1) return alloc.print("junket converted it already without {s}, so this folder keeps it", .{known.left_out[0].file.text});
+    if (count > 0) return alloc.print("junket converted it already without {d} of its files, so this folder keeps them", .{count});
+    return alloc.dupe(u8, "junket converted it already, so anything an older junket added since stays only in this folder");
 }
 
 const ConversionStorageError = error{ NoSpaceLeft, AccessDenied, ReadOnlyFileSystem, FileTooBig, SessionStoreUnavailable };
@@ -9465,7 +9465,7 @@ test "v2 conversation pieces stay bounded under fuzzed bytes" {
     });
 }
 
-test "a turn_continued marker's crash count reads as fx wrote it or as none on fuzzed bytes" {
+test "a turn_continued marker's crash count reads as junket wrote it or as none on fuzzed bytes" {
     try std.testing.fuzz({}, fuzzContinuedCrashes, .{
         .corpus = &(@import("fuzz_seed").slices(.{
             "",
@@ -10573,7 +10573,7 @@ test "an author item a reader cannot read never counts as the user's" {
     try testing.expectEqualStrings("{\"by\":\"child\"}", try encodeAuthor(a, .child));
 }
 
-test "a recovery item and a blob reference read back from the form fx writes, and nothing else" {
+test "a recovery item and a blob reference read back from the form junket writes, and nothing else" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -10588,7 +10588,7 @@ test "a recovery item and a blob reference read back from the form fx writes, an
     try testing.expectEqual(@as(?[]const u8, null), blobRefOf("{\"$blob\":\"" ++ hash[1..] ++ "\"}"));
 }
 
-test "a file review item reads as its checked rows, and one fx refuses says why" {
+test "a file review item reads as its checked rows, and one junket refuses says why" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -10618,7 +10618,7 @@ test "a saved title, workspace or language that is not a JSON string is not read
     _ = try decodeLanguage(a, "\"en\"");
 }
 
-test "the settings the session_settings fuzz target keeps are the ones fx writes, restore whole, and a failure on any one frees the rest" {
+test "the settings the session_settings fuzz target keeps are the ones junket writes, restore whole, and a failure on any one frees the rest" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -10642,7 +10642,7 @@ test "the settings the session_settings fuzz target keeps are the ones fx writes
     }
 }
 
-test "a session's usage, compaction and map values read as fx writes them" {
+test "a session's usage, compaction and map values read as junket writes them" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -10729,7 +10729,7 @@ test "a map's digests and a v1 source's fingerprint and file names read only fro
     try testing.expectEqualStrings(fingerprint, (try parseV1Source(a, "{\"fingerprint\":\"" ++ fingerprint ++ "\"}")).?.fingerprint.text);
 }
 
-test "a child report item names its subagent and work, and one fx cannot read is null" {
+test "a child report item names its subagent and work, and one junket cannot read is null" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -10807,7 +10807,7 @@ test "a send's record rides with the turn's first write, and a reopen finds the 
     try testing.expectEqualStrings("go", restored.history[0].interrupted.user.text);
 }
 
-test "the write before fx's own retry keeps its try for the failed call before it when fx dies" {
+test "the write before fx's own retry keeps its try for the failed call before it when junket dies" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -10863,7 +10863,7 @@ test "an own_resend item names a try after the first, and any other one names no
     }
 }
 
-test "an own_resend item keeps its cause through a write and a read, and one without a cause or with one fx may not show keeps its try" {
+test "an own_resend item keeps its cause through a write and a read, and one without a cause or with one junket may not show keeps its try" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -10986,7 +10986,7 @@ test "a resume keeps the tries of calls whose saved retry cause Ctrl+O may not s
     );
 }
 
-test "an own_resend item fx has no memory to read is an error, not an item it cannot read" {
+test "an own_resend item junket has no memory to read is an error, not an item it cannot read" {
     var failing = std.testing.FailingAllocator.init(testing_allocator.no_resize, .{ .fail_index = 0 });
     var arena = std.heap.ArenaAllocator.init(failing.allocator());
     defer arena.deinit();
@@ -11031,7 +11031,7 @@ test "a resume reads past own_resend items that name no resend or that it cannot
     try testing.expectEqual(@as(?u32, 3), saved[0].next_try);
 }
 
-test "an unfinished newest turn is interrupted unless another fx has the session open" {
+test "an unfinished newest turn is interrupted unless another junket has the session open" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -12672,7 +12672,7 @@ test "a given-up continuation whose log turn a mismatch wrote again after its co
     try testing.expectEqualDeep(cut_before_continuation, r.trim);
 }
 
-test "a summary read while a stopped turn waits keeps its place, and a turn fx drops leaves the stopped turn to its continuation" {
+test "a summary read while a stopped turn waits keeps its place, and a turn junket drops leaves the stopped turn to its continuation" {
     // `continuation_stops`: the continuation stops again, as a closed window
     // stops it, and its summary still comes before it.
     const Case = enum { next_turn_stays, next_turn_dropped, continuation_stops };
@@ -12764,7 +12764,7 @@ test "a summary read while a stopped turn waits keeps its place, and a turn fx d
     }
 }
 
-test "a summary read inside a continuation that fx gives up comes after the stopped turn" {
+test "a summary read inside a continuation that junket gives up comes after the stopped turn" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -16693,7 +16693,7 @@ test "a tool result backed only by its command replay streams as it commits" {
     try testing.expectEqual(@as(usize, 1), try countItems(t.store.manager, id, "tool_result"));
 }
 
-test "an edit's review rows are saved beside its tool result in the shape older fx reads" {
+test "an edit's review rows are saved beside its tool result in the shape older junket reads" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -17125,7 +17125,7 @@ test "a compaction inside a turn leaves the steps it covers out of that turn on 
     try testing.expectEqual(@as(usize, 0), kept.execution.steering.len);
 }
 
-test "a turn an older fx wrote again after a compaction inside it resumes as that fx left it" {
+test "a turn an older junket wrote again after a compaction inside it resumes as that junket left it" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -17623,7 +17623,7 @@ test "a model call record keeps its request estimate through the session log" {
     try testing.expectEqual(@as(?u64, 12), older.input_tokens);
 }
 
-test "replay keeps a model call record a newer fx wrote and leaves out one it can't show" {
+test "replay keeps a model call record a newer junket wrote and leaves out one it can't show" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -17637,7 +17637,7 @@ test "replay keeps a model call record a newer fx wrote and leaves out one it ca
     try testing.expect((try decodeModelCall(a, "not json")) == null);
 }
 
-test "the calls a command made through fx mcp call come back on resume with their shell call, tool, and outcome only (D99)" {
+test "the calls a command made through junket mcp call come back on resume with their shell call, tool, and outcome only (D99)" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -17812,7 +17812,7 @@ test "a command cancelled before it printed anything keeps its row on resume (D1
     try testing.expect(restored.history[2].interrupted.cancelled_command == null);
 }
 
-test "replay reads a cancelled command item a newer fx wrote and leaves out one it can't read (D100)" {
+test "replay reads a cancelled command item a newer junket wrote and leaves out one it can't read (D100)" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -17908,7 +17908,7 @@ test "a cancelled wait saves only names a row may show (D102)" {
     try testing.expect(try encodeCancelledWait(a, .{ .interrupted = .{ .reason = .cancelled } }) == null);
 }
 
-test "replay reads a cancelled wait item a newer fx wrote and leaves out one it can't read (D102)" {
+test "replay reads a cancelled wait item a newer junket wrote and leaves out one it can't read (D102)" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -17929,7 +17929,7 @@ test "replay reads a cancelled wait item a newer fx wrote and leaves out one it 
     try testing.expect(try decodeCancelledWait(a, "not json") == null);
 }
 
-test "a message that made its subagent keeps its start on resume, in an item older fx skips (D101)" {
+test "a message that made its subagent keeps its start on resume, in an item older junket skips (D101)" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -17981,7 +17981,7 @@ test "a message that made its subagent keeps its start on resume, in an item old
     try testing.expect(!restored[1].subagent_started);
 }
 
-test "replay reads a subagent start a newer fx wrote and leaves out one it can't read (D101)" {
+test "replay reads a subagent start a newer junket wrote and leaves out one it can't read (D101)" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -17995,7 +17995,7 @@ test "replay reads a subagent start a newer fx wrote and leaves out one it can't
     try testing.expect(try decodeSubagentStarted(a, "not json") == null);
 }
 
-test "a reopened record keeps what its saved call did on resume, in an item older fx skips (D105)" {
+test "a reopened record keeps what its saved call did on resume, in an item older junket skips (D105)" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -18145,7 +18145,7 @@ test "a tool result piece that holds a reopened record's name fails resume as an
     } else |err| try testing.expectEqual(unknown_failure, err);
 }
 
-test "replay reads a reopened record a newer fx wrote and leaves out one it can't read (D105)" {
+test "replay reads a reopened record a newer junket wrote and leaves out one it can't read (D105)" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -18165,7 +18165,7 @@ test "replay reads a reopened record a newer fx wrote and leaves out one it can'
     try testing.expect(try decodeOpenedRecord(a, "not json") == null);
 }
 
-test "replay keeps a bridge call record a newer fx wrote and leaves out one it can't show" {
+test "replay keeps a bridge call record a newer junket wrote and leaves out one it can't show" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -18270,7 +18270,7 @@ test "resume refuses a session whose compaction line is damaged" {
     try testing.expectError(error.InvalidSessionFormat, r.restore(testing.allocator));
 }
 
-test "fx session lists every turn with each summary where it happened, as v1 counts it (D32)" {
+test "junket session lists every turn with each summary where it happened, as v1 counts it (D32)" {
     var t: TestHome = undefined;
     try t.init();
     defer t.deinit();
@@ -19873,7 +19873,7 @@ test "a converted v1 session's hosted terminal state lands where v2 keeps it (D4
     }
 }
 
-test "a v1 session's hosted terminal folders an old fx left readable by others convert, private (D45)" {
+test "a v1 session's hosted terminal folders an old junket left readable by others convert, private (D45)" {
     const alloc = testing.allocator;
     const io = io_mod.getIo();
     var t: TestHome = undefined;
@@ -20145,7 +20145,7 @@ test "recover salvages a damaged v1 session into a fresh v2 root and leaves its 
     try testing.expectError(error.SessionNotFound, recover(&t.store, alloc, "v1-none"));
 }
 
-test "recover on a v1 session an old fx left readable by others answers that none is needed, salvages a damaged one, and both convert (D61, D64)" {
+test "recover on a v1 session an old junket left readable by others answers that none is needed, salvages a damaged one, and both convert (D61, D64)" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -20248,7 +20248,7 @@ test "recover copies a v1 conversation without saved rules it can't read and lea
     }
 }
 
-test "doctor told to stop leaves no older-fx scan unfinished when no older fx saved anything" {
+test "doctor told to stop leaves no older-fx scan unfinished when no older junket saved anything" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -20402,7 +20402,7 @@ test "doctor --fix told to halt removes no side folder after the halt, and one t
     try testing.expectError(error.FileNotFound, t.tmp.dir.access(io, files_orphan, .{}));
 }
 
-test "doctor counts sessions an older fx saved and names each that can't be converted with what recover copies (D73)" {
+test "doctor counts sessions an older junket saved and names each that can't be converted with what recover copies (D73)" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -20650,7 +20650,7 @@ test "-c says the remembered session cannot be read when v1's bookmark is not a 
     try testing.expectError(error.RememberedSessionUnavailable, Session.resumeSession(testing.allocator, &t.store, .last_opened, v1.workspace, .app));
 }
 
-test "the listing shows v1 sessions not converted yet, and fx session reads one without converting it (D59, D61)" {
+test "the listing shows v1 sessions not converted yet, and junket session reads one without converting it (D59, D61)" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -20995,7 +20995,7 @@ test "a conversion past its slow mark tells the host once (D61)" {
     try testing.expectEqual(@as(usize, 1), told);
 }
 
-test "fx sessions convert keeps a v1 subagent's own subagent as it is, and fx doctor names it too (D88)" {
+test "junket sessions convert keeps a v1 subagent's own subagent as it is, and junket doctor names it too (D88)" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -21011,7 +21011,7 @@ test "fx sessions convert keeps a v1 subagent's own subagent as it is, and fx do
     defer report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), report.converted);
     try testing.expectEqual(@as(usize, 0), report.skipped.items.len);
-    const reason = try a.print("it is a subagent of the earlier subagent {s}, which no fx opens", .{family[1]});
+    const reason = try a.print("it is a subagent of the earlier subagent {s}, which no junket opens", .{family[1]});
     try testing.expectEqual(@as(usize, 1), report.kept_children.len);
     try testing.expectEqualStrings(family[2], report.kept_children[0].id);
     try testing.expectEqualStrings(reason, report.kept_children[0].reason);
@@ -21027,7 +21027,7 @@ test "fx sessions convert keeps a v1 subagent's own subagent as it is, and fx do
     try testing.expectEqualStrings(reason, doctor_report.kept_children[0].reason);
 }
 
-test "fx sessions convert says a v1 subagent's own subagent stays with a parent it can't read (D88)" {
+test "junket sessions convert says a v1 subagent's own subagent stays with a parent it can't read (D88)" {
     const alloc = testing.allocator;
     const io = io_mod.getIo();
     var t: TestHome = undefined;
@@ -21071,7 +21071,7 @@ fn nestThirdChild(v1: *V1Home, family: []const []const u8) !void {
     try v1.put(family[2], "subagent", "owner.json", try a.print("{{\"schema_version\":1,\"parent_id\":\"{s}\"}}", .{family[1]}));
 }
 
-test "fx sessions convert says a converted v1 child whose folder a cleanup kept is converted already (D60, D88)" {
+test "junket sessions convert says a converted v1 child whose folder a cleanup kept is converted already (D60, D88)" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -21095,7 +21095,7 @@ test "fx sessions convert says a converted v1 child whose folder a cleanup kept 
     defer report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), report.kept_children.len);
     try testing.expectEqualStrings(child, report.kept_children[0].id);
-    try testing.expectEqualStrings("fx converted it already, so anything an older fx added since stays only in this folder", report.kept_children[0].reason);
+    try testing.expectEqualStrings("junket converted it already, so anything an older junket added since stays only in this folder", report.kept_children[0].reason);
 }
 
 test "a kept subagent's reason names what its copy left out, one file by name and more by count (D62)" {
@@ -21103,13 +21103,13 @@ test "a kept subagent's reason names what its copy left out, one file by name an
     const one = [_]V1Source.Record{.{ .file = .{ .text = "logs/commands/replay.bin" }, .cause = .too_large }};
     const two = [_]V1Source.Record{ one[0], .{ .file = .{ .text = "terminal/state/link" }, .cause = .not_regular } };
     const cases = [_]struct { source: ?V1Source, reason: []const u8 }{
-        .{ .source = null, .reason = "fx converted it already, so anything an older fx added since stays only in this folder" },
-        .{ .source = .{ .fingerprint = .{ .text = "f" } }, .reason = "fx converted it already, so anything an older fx added since stays only in this folder" },
-        .{ .source = .{ .left_out = &one, .left_out_total = 1 }, .reason = "fx converted it already without logs/commands/replay.bin, so this folder keeps it" },
-        .{ .source = .{ .left_out = &two, .left_out_total = 2 }, .reason = "fx converted it already without 2 of its files, so this folder keeps them" },
+        .{ .source = null, .reason = "junket converted it already, so anything an older junket added since stays only in this folder" },
+        .{ .source = .{ .fingerprint = .{ .text = "f" } }, .reason = "junket converted it already, so anything an older junket added since stays only in this folder" },
+        .{ .source = .{ .left_out = &one, .left_out_total = 1 }, .reason = "junket converted it already without logs/commands/replay.bin, so this folder keeps it" },
+        .{ .source = .{ .left_out = &two, .left_out_total = 2 }, .reason = "junket converted it already without 2 of its files, so this folder keeps them" },
         // A copy names the first files only; the count is all of them.
-        .{ .source = .{ .left_out = &two, .left_out_total = 33 }, .reason = "fx converted it already without 33 of its files, so this folder keeps them" },
-        .{ .source = .{ .left_out_total = 1 }, .reason = "fx converted it already without 1 of its files, so this folder keeps them" },
+        .{ .source = .{ .left_out = &two, .left_out_total = 33 }, .reason = "junket converted it already without 33 of its files, so this folder keeps them" },
+        .{ .source = .{ .left_out_total = 1 }, .reason = "junket converted it already without 1 of its files, so this folder keeps them" },
     };
     for (cases) |case| {
         const reason = try convertedReason(alloc, case.source);
@@ -21149,7 +21149,7 @@ test "a copy names the first files it left out and counts them all (D56, D62)" {
     try testing.expect(V1Home.exists(&t, id));
 }
 
-test "fx doctor counts each v1 folder a family's conversion kept, a subagent's included (D62)" {
+test "junket doctor counts each v1 folder a family's conversion kept, a subagent's included (D62)" {
     const alloc = testing.allocator;
     const io = io_mod.getIo();
     var t: TestHome = undefined;
@@ -21189,7 +21189,7 @@ test "fx doctor counts each v1 folder a family's conversion kept, a subagent's i
     }
 }
 
-test "fx sessions convert says when it can't read a kept v1 child's converted copy (D88)" {
+test "junket sessions convert says when it can't read a kept v1 child's converted copy (D88)" {
     const alloc = testing.allocator;
     const io = io_mod.getIo();
     var t: TestHome = undefined;
@@ -21215,10 +21215,10 @@ test "fx sessions convert says when it can't read a kept v1 child's converted co
     defer report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), report.kept_children.len);
     try testing.expectEqualStrings(child, report.kept_children[0].id);
-    try testing.expect(std.mem.startsWith(u8, report.kept_children[0].reason, "fx can't read its converted copy ("));
+    try testing.expect(std.mem.startsWith(u8, report.kept_children[0].reason, "junket can't read its converted copy ("));
 }
 
-test "fx sessions convert converts every v1 family, and counts what it skipped (D61)" {
+test "junket sessions convert converts every v1 family, and counts what it skipped (D61)" {
     const alloc = testing.allocator;
     var t: TestHome = undefined;
     try t.init();
@@ -21290,7 +21290,7 @@ test "a v1 session whose folder others can write is refused as unsafe by show, r
 /// set, with the command that makes the folder private (D61).
 fn expectUnsafeProblem(t: *TestHome, child: []const u8, id: []const u8, entry: []const u8) !void {
     var buffer: [512]u8 = undefined;
-    const expected = try std.mem.print(&buffer, "{s}{s}{s}others can write {s}{s}, so its files may not be the ones fx saved; make it private with `chmod -R go-w ~/.junket/sessions/{s}`", .{
+    const expected = try std.mem.print(&buffer, "{s}{s}{s}others can write {s}{s}, so its files may not be the ones junket saved; make it private with `chmod -R go-w ~/.junket/sessions/{s}`", .{
         if (child.len > 0) "its subagent " else "",
         child,
         if (child.len > 0) ": " else "",
@@ -21398,7 +21398,7 @@ test "a writable v1 entry's name reaches the reason terminal-safe, and a name to
     try testing.expect(std.mem.findScalar(u8, text, 0x07) == null);
     try testing.expect(std.mem.find(u8, text, "PWNED") != null);
     var buffer: [256]u8 = undefined;
-    try testing.expect(std.mem.endsWith(u8, text, try std.mem.print(&buffer, "in its folder, so its files may not be the ones fx saved; make it private with `chmod -R go-w ~/.junket/sessions/{s}`", .{id})));
+    try testing.expect(std.mem.endsWith(u8, text, try std.mem.print(&buffer, "in its folder, so its files may not be the ones junket saved; make it private with `chmod -R go-w ~/.junket/sessions/{s}`", .{id})));
     try folder.deleteFile(io, hostile);
 
     // Each control byte is written as a four-byte escape, so this name's
@@ -21407,7 +21407,7 @@ test "a writable v1 entry's name reaches the reason terminal-safe, and a name to
     folder.writeFile(io, .{ .sub_path = &long, .data = "" }) catch return error.SkipZigTest;
     try folder.setFilePermissions(io, &long, .fromMode(0o666), .{});
     try testing.expectError(error.InvalidSessionFormat, openConverted(&t, id));
-    try testing.expectEqualStrings(try std.mem.print(&buffer, "others can write something in its folder, so its files may not be the ones fx saved; make it private with `chmod -R go-w ~/.junket/sessions/{s}`", .{id}), t.store.problem.text());
+    try testing.expectEqualStrings(try std.mem.print(&buffer, "others can write something in its folder, so its files may not be the ones junket saved; make it private with `chmod -R go-w ~/.junket/sessions/{s}`", .{id}), t.store.problem.text());
 }
 
 test "a v1 session whose events file others can write is refused like a writable folder, naming the file (D61)" {
@@ -21657,7 +21657,7 @@ test "a child an earlier try published keeps its v1 folder when that try left a 
     defer report.deinit(alloc);
     try testing.expectEqual(@as(usize, 1), report.kept_children.len);
     try testing.expectEqualStrings(child, report.kept_children[0].id);
-    try testing.expectEqualStrings("fx converted it already without logs/commands/replay.bin, so this folder keeps it", report.kept_children[0].reason);
+    try testing.expectEqualStrings("junket converted it already without logs/commands/replay.bin, so this folder keeps it", report.kept_children[0].reason);
     // fx doctor counts that folder, though its root's folder is gone.
     var doctor_report = try doctor(&t.store, alloc, 64, 0, .count);
     defer doctor_report.deinit(alloc);

@@ -1,8 +1,8 @@
-// Runs the built fx along tests/tla/auto_classifier/ReviewWait.tla: fx ask
+// Runs the built junket along tests/tla/auto_classifier/ReviewWait.tla: junket ask
 // turns in auto mode whose safety reviewer fails, refuses, or clears, with a
 // main model that tries a held action again. Each run's permission trace
 // log becomes a sequence of model events, and TLC checks it with
-// ReviewWaitTrace.tla. fx ask has no person to ask, so every run checks the
+// ReviewWaitTrace.tla. junket ask has no person to ask, so every run checks the
 // hold, the retries, and the second review of the same action; the person's
 // prompt is covered by tests/e2e/auto-mode-reliability.test.ts and
 // tests/e2e/acp.test.ts.
@@ -10,7 +10,7 @@
 // Usage:
 //   bun tests/tla/drivers/auto_classifier/review-wait.ts [--self-check] [--fuzz N --seed S]
 //
-// --self-check also checks every run against the "today" design, fx before
+// --self-check also checks every run against the "today" design, junket before
 // this model, which must reject at least one run. --fuzz adds N seeded runs
 // with random reviewer answers.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -160,7 +160,7 @@ async function runCase(helpers: any, scratch: string, c: Case): Promise<Run> {
       child.exited,
     ]);
     clearTimeout(timer);
-    if (exit !== 0) return { id: c.id, events: [], ran: 0, harness: `${c.id}: fx exited ${exit}: ${`${stdout}\n${stderr}`.slice(-600)}` };
+    if (exit !== 0) return { id: c.id, events: [], ran: 0, harness: `${c.id}: junket exited ${exit}: ${`${stdout}\n${stderr}`.slice(-600)}` };
     const events = existsSync(tracePath) ? eventsOf(readFileSync(tracePath, "utf8")) : [];
     const ran = existsSync(marker) ? readFileSync(marker, "utf8").split("\n").filter(Boolean).length : 0;
     // The command ran exactly when a review cleared it.

@@ -204,9 +204,9 @@ test "skill search ranks metadata and returns final-projection-stable JSON" {
     const alloc = std.testing.allocator;
     const skills = [_]skill_runtime.Skill{
         .{ .name = "general", .description = "Review ordinary text", .path = "/skills/general/SKILL.md", .source = .workspace_fx },
-        .{ .name = "fx-review", .description = "Review fx runtime changes", .path = "/skills/fx-review/SKILL.md", .source = .workspace_fx },
+        .{ .name = "fx-review", .description = "Review junket runtime changes", .path = "/skills/fx-review/SKILL.md", .source = .workspace_fx },
     };
-    const query = try lexical_relevance.prepare("review fx runtime public");
+    const query = try lexical_relevance.prepare("review junket runtime public");
     var result = try renderProjectedSearch(
         alloc,
         alloc,

@@ -165,14 +165,14 @@ function indexOfNth(text: string, needle: string, nth: number): number {
   return at;
 }
 
-/// The resume reports on a tape fx may still be writing. A frame cut short at
+/// The resume reports on a tape junket may still be writing. A frame cut short at
 /// the end is left out; a tape with no header yet has none.
 function resumeReportsSoFar(tapePath: string): string[] {
   if (!existsSync(tapePath)) return [];
   try {
     return reportsIn(readTapeFrames(tapePath, { ignoreTruncatedTail: true }).filter((frame) => frame.kind === 1));
   } catch {
-    // fx has not written the tape header yet.
+    // junket has not written the tape header yet.
     return [];
   }
 }
@@ -193,7 +193,7 @@ async function answerFirstPrompt(session: TmuxSession, fixture: FixtureRoot): Pr
   await session.waitForPane(turnSettled, TIMEOUT);
   await waitForRootTurnCommitted(fixture.home, 0, TIMEOUT);
   await waitUntil("the first resume report", () => countOf(readTrace(fixture.trace), RESUME_TRACE) >= 1);
-  // fx traces the report one line before it writes it, so wait for the tape too.
+  // junket traces the report one line before it writes it, so wait for the tape too.
   await waitUntil("the first resume report on the tape", () => resumeReportsSoFar(fixture.tape).length >= 1);
 }
 
@@ -275,7 +275,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "keeps the token out of the programs fx starts and the files it writes",
+  "keeps the token out of the programs junket starts and the files it writes",
   async () => {
     const fixture = createFixtureRoot("token-secrecy");
     const gateway = startDynamicFakeGateway((body) => {
@@ -367,7 +367,7 @@ test.skipIf(!tmuxAvailable())(
       const pid = session.processPid();
 
       session.killPane();
-      await waitUntil("fx to exit after its terminal hung up", () => processGone(pid));
+      await waitUntil("junket to exit after its terminal hung up", () => processGone(pid));
 
       expectRecordKept(fixture, sessionIds[0]!, pid);
     } finally {

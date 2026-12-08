@@ -650,7 +650,7 @@ function fxProcessId(session: TmuxSession): number {
   }).trim().split("\n");
   const pid = findFxProcessId(rows);
   if (pid !== undefined) return pid;
-  throw new Error(`Unable to find fx on ${tty}. Processes:\n${rows.join("\n")}`);
+  throw new Error(`Unable to find junket on ${tty}. Processes:\n${rows.join("\n")}`);
 }
 
 function findFxProcessId(rows: readonly string[]): number | undefined {
@@ -658,15 +658,15 @@ function findFxProcessId(rows: readonly string[]): number | undefined {
     const match = row.trim().match(/^(\d+)\s+(.+)$/);
     if (!match) continue;
     const command = match[2]!;
-    if (command === "fx" || command === JUNKET_BIN || command.endsWith("/fx")) {
+    if (command === "junket" || command === JUNKET_BIN || command.endsWith("/fx")) {
       return Number(match[1]);
     }
   }
   return undefined;
 }
 
-test("fx process discovery accepts basename and path process names", () => {
-  expect(findFxProcessId(["11361 fx"])).toBe(11361);
+test("junket process discovery accepts basename and path process names", () => {
+  expect(findFxProcessId(["11361 junket"])).toBe(11361);
   expect(findFxProcessId(["11362 /workspace/zig-out/bin/fx"])).toBe(11362);
 });
 
@@ -1242,7 +1242,7 @@ async function runStress(config: StressConfig): Promise<StressRoot> {
           "depth_transition from=inline to=full route=root trigger=ctrl_o",
         ],
       );
-      // fx reads keys between frames, so at most one fill frame commits
+      // junket reads keys between frames, so at most one fill frame commits
       // before Ctrl+O is handled.
       expect(
         resumeInputTrace.split("transcript_transition_commit state=stable").length - 1,

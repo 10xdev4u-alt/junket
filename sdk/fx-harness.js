@@ -1,5 +1,5 @@
-// fx as a harness of the durable core in durable.js: `createFxAgent` is that
-// core running fx engines. Everything the core needs to know about fx is
+// junket as a harness of the durable core in durable.js: `createFxAgent` is that
+// core running junket engines. Everything the core needs to know about junket is
 // here; the core itself knows only the harness contract.
 import { checkPromptInput, coreAnswered, engineInternals, journalMarksWanted, normalizeInstructions, normalizeModelChoice, resumeAfterCutoff, resumeOutputShown } from "./engine.js";
 import { createCredentialMemory, credentialMemory } from "./subscription.js";
@@ -10,7 +10,7 @@ const encoder = new TextEncoder();
 const durableCheckpointAfterBytes = 64 * 1024;
 
 /**
- * The fx harness for `createDurableAgentFactory`. `createEngine(options)`
+ * The junket harness for `createDurableAgentFactory`. `createEngine(options)`
  * returns a `createFxEngine` session, and `defaultApiKey(durability)` the
  * credential when the caller passes none.
  */

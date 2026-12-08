@@ -1,6 +1,6 @@
 // The TUI starts every configured MCP server when it opens. With many HTTP
 // servers connecting at once, a connect that a signal interrupted was
-// reported as failed although the kernel finished it: fx panicked with
+// reported as failed although the kernel finished it: junket panicked with
 // "programmer bug caused syscall error: ISCONN" in Debug builds and dropped
 // the connection in release builds. `src/core/shared/net_connect.zig` owns
 // the connect that fixes it.
@@ -45,7 +45,7 @@ async function stopStart() {
 
 // Accepts every connection and never answers. Records the first request
 // line of each connection, and counts the connections that close before
-// sending one: fx closes a connect it took for failed.
+// sending one: junket closes a connect it took for failed.
 async function startSilentServer() {
   const sockets = new Set<Socket>();
   const requests: string[] = [];
@@ -120,7 +120,7 @@ test.skipIf(!tmuxAvailable())(
         },
       });
       const stderr = () => readFileSync(stderrPath, "utf8");
-      // fx starts the servers with its first frame, so a crash can come
+      // junket starts the servers with its first frame, so a crash can come
       // before the composer shows.
       await tui.waitForComposer(15_000).catch((err) => {
         throw new Error(`start ${start}: no composer; stderr: ${stderr().slice(0, 400)}`, {

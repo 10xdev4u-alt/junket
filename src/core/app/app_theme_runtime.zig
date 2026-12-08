@@ -136,7 +136,7 @@ pub fn Runtime(comptime App: type) type {
             } else {
                 try body.writer.print("{f}'s file is gone", .{text_utils.terminalSafe(name)});
             }
-            try body.writer.print(", so fx keeps {f}'s colors · fix the file, or pick another with /theme", .{text_utils.terminalSafe(name)});
+            try body.writer.print(", so junket keeps {f}'s colors · fix the file, or pick another with /theme", .{text_utils.terminalSafe(name)});
             try app.writeDomainNotice(.{ .topic = "theme", .tone = .warning, .body = body.written() }, true);
         }
     };
@@ -182,7 +182,7 @@ test "the settings theme reads only the theme key, and nothing from an unreadabl
     try std.testing.expect(try readSettingsTheme(alloc, home) == null);
 }
 
-test "a settings theme this fx does not have says so once while the file stays the same" {
+test "a settings theme this junket does not have says so once while the file stays the same" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

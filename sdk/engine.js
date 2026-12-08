@@ -1,4 +1,4 @@
-// The fx engine: options, sessions, journals and checkpoints, prompts,
+// The junket engine: options, sessions, journals and checkpoints, prompts,
 // tools, and errors. It runs on the runtime its caller supplies, the native
 // addon or the WebAssembly host, and loads neither itself.
 import { maxCoreMessageBytes } from "./core-output.js";
@@ -25,7 +25,7 @@ const maxEffortBytes = 64;
 const maxUrlBytes = 16 * 1024;
 // The answer a resumed turn gives a call its crash left running; matches
 // unfinished_tool_output in session_adapter.zig.
-const unfinishedToolOutput = "fx stopped while this tool was running, so it may have partly run. Check its effects before running it again.";
+const unfinishedToolOutput = "junket stopped while this tool was running, so it may have partly run. Check its effects before running it again.";
 const maxModelCatalogBytes = 4 * 1024 * 1024;
 const maxModelCatalogEntries = 10_000;
 const transportActivityIntervalMs = 250;
@@ -216,11 +216,11 @@ export function normalizeAgentOptions(value) {
     if (options[name] !== undefined && typeof options[name] !== "function") throw new TypeError(`${name} must be a function`);
   }
   Object.assign(options, normalizeModelChoice(options));
-  // fx's default model is a Gateway id. Google, Codex, Grok, and a custom provider
-  // name their own models, so each needs one, as the fx CLI asks for.
+  // junket's default model is a Gateway id. Google, Codex, Grok, and a custom provider
+  // name their own models, so each needs one, as the junket CLI asks for.
   if (custom && options.model === undefined) throw new TypeError("a custom provider needs a model");
   if ((subscription || hostKeyProvider) && options.model === undefined) {
-    throw new TypeError(`provider "${options.provider}" needs a model; fx's default model is an AI Gateway id`);
+    throw new TypeError(`provider "${options.provider}" needs a model; junket's default model is an AI Gateway id`);
   }
   validateGatewayChatUrl(options.gatewayChatUrl);
   if (options.resizeImage !== undefined && typeof options.resizeImage !== "function") {
@@ -465,7 +465,7 @@ function decodeJournalRecord(data) {
   }
   if (value?.format !== journalRecordFormat || !Array.isArray(value.events)) {
     if (typeof value?.format === "string" && value.format.startsWith("libfx-journal-v")) {
-      throw new FxJournalVersionError("libfx journal was written by a newer fx");
+      throw new FxJournalVersionError("libfx journal was written by a newer junket");
     }
     throw journalLoadError("Invalid libfx journal", "JUNKET_JOURNAL_INVALID");
   }
@@ -898,7 +898,7 @@ function promptFrameSize(prompt, countImages = true) {
     type: "image",
     mimeType: block.mimeType,
     ...(block.sourceRef === undefined ? {} : { sourceRef: block.sourceRef }),
-    ...(block.data === undefined && block.bytes === undefined ? {} : { _meta: { fx: { attachment: 0xffffffff } } }),
+    ...(block.data === undefined && block.bytes === undefined ? {} : { _meta: { junket: { attachment: 0xffffffff } } }),
   });
   return encoder.encode(JSON.stringify({ sessionId: "", prompt: projected })).length +
     encodedImageBytes + promptFrameEnvelopeBytes;
@@ -1165,7 +1165,7 @@ function base64ToBytes(value) {
 }
 
 /**
- * One session on one fx core, with no durability of its own: `createFxAgent`
+ * One session on one junket core, with no durability of its own: `createFxAgent`
  * runs each durable session's turns on one of these, and a host with its own
  * storage may pass `persistence`. The core runs on `options.runtimeFactory`
  * or else `defaultRuntimeFactory`, the native addon or the WebAssembly host,
@@ -1655,7 +1655,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
   const runtime = await runtimeFactory(runtimeOptions);
   emit("runtime.ready");
   const send = (message) => {
-    if (closing) throw new Error("fx agent is closing");
+    if (closing) throw new Error("junket agent is closing");
     emit("acp.send", { message });
     if (message.method === "session/prompt" && activeTurn?.cancelled) throw new Error("Cancelled");
     runtime.write(`${JSON.stringify(message)}\n`);
@@ -1670,7 +1670,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
   // left by an earlier frame that never reached the core are dropped first.
   let nextAttachmentId = 1;
   const attachBytes = (payloads) => {
-    if (typeof runtime.writeAttachment !== "function") throw new Error("fx runtime does not accept binary attachments");
+    if (typeof runtime.writeAttachment !== "function") throw new Error("junket runtime does not accept binary attachments");
     runtime.discardAttachments?.();
     return payloads.map((bytes) => {
       const id = nextAttachmentId;
@@ -1682,12 +1682,12 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
   let checkpointTail = null;
   let pendingCheckpoints = 0;
   async function takeCheckpoint() {
-    if (closing) throw new Error("fx agent is closed");
+    if (closing) throw new Error("junket agent is closed");
     if (activeTurn) throw new Error("cannot checkpoint while a prompt is active");
     const response = await request("libfx/checkpoint", { sessionId, checkpointMeta });
     const id = response?.checkpointAttachment;
     const bytes = Number.isSafeInteger(id) && id > 0 ? runtime.takeAttachment?.(id) : null;
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) throw new Error("fx returned an invalid checkpoint");
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) throw new Error("junket returned an invalid checkpoint");
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
   // Stores each prompt image in the persistence's image store, by name,
@@ -1714,7 +1714,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
     // request after it, keeping the turn open.
     const stopAt = journal && yieldAt !== undefined ? { yieldAt } : {};
     if (resuming) {
-      return request("session/prompt", { sessionId, prompt: [], _meta: { fx: { continueRecovery: true, ...(outputShown ? {} : { freshOutput: true }), ...(rerun.length ? { rerun } : {}), ...(hostStopped ? { hostStopped: true } : {}), ...stopAt } } });
+      return request("session/prompt", { sessionId, prompt: [], _meta: { junket: { continueRecovery: true, ...(outputShown ? {} : { freshOutput: true }), ...(rerun.length ? { rerun } : {}), ...(hostStopped ? { hostStopped: true } : {}), ...stopAt } } });
     }
     const images = blocks.filter((block) => block.type === "image" && block.bytes !== undefined);
     const ids = images.length ? attachBytes(images.map((block) => block.bytes)) : [];
@@ -1724,16 +1724,16 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       mimeType: block.mimeType,
       ...(block.sourceRef === undefined ? {} : { sourceRef: block.sourceRef }),
       // An image the store holds carries its name, so the core names it too.
-      ...(block.bytes === undefined ? {} : { _meta: { fx: { attachment: ids[next++], ...(block.stored === undefined ? {} : { stored: block.stored }) } } }),
+      ...(block.bytes === undefined ? {} : { _meta: { junket: { attachment: ids[next++], ...(block.stored === undefined ? {} : { stored: block.stored }) } } }),
     });
     // A follow-up's turn places it; the core records it as accepted first
     // when the host could not. A journaled turn's first progress records its id.
-    const fx = {
+    const junket = {
       ...(followUp ? { inputId: followUp.id, inputAccepted: followUp.accepted } : {}),
       ...((journal || options.hooks) && turnId ? { turnId } : {}),
       ...stopAt,
     };
-    return request("session/prompt", { sessionId, prompt, ...(Object.keys(fx).length ? { _meta: { fx } } : {}) });
+    return request("session/prompt", { sessionId, prompt, ...(Object.keys(junket).length ? { _meta: { junket } } : {}) });
   };
   runtime.exited.then((code) => {
     hookScopes.clear();
@@ -1958,7 +1958,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
      * without running it again.
      */
     prompt(input, promptOptions = {}) {
-      if (closing) throw new Error("fx agent is closed");
+      if (closing) throw new Error("junket agent is closed");
       if (journalFailure) throw reportJournalFailure();
       if (handedOff) throw handedOffError();
       if (activeTurn) throw new Error("a prompt is already in progress for this session");
@@ -1985,7 +1985,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
      * unless `onAmbiguous(call)` returns "rerun" for them.
      */
     resume(promptOptions = {}) {
-      if (closing) throw new Error("fx agent is closed");
+      if (closing) throw new Error("junket agent is closed");
       if (journalFailure) throw reportJournalFailure();
       if (handedOff) throw handedOffError();
       if (activeTurn) throw new Error("a prompt is already in progress for this session");
@@ -2013,7 +2013,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
      * journal holds it.
      */
     followUp(input) {
-      if (closing) return Promise.reject(new Error("fx agent is closed"));
+      if (closing) return Promise.reject(new Error("junket agent is closed"));
       if (journalFailure) return Promise.reject(reportJournalFailure());
       if (handedOff) return Promise.reject(handedOffError());
       let text;
@@ -2079,7 +2079,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       await checkpointing;
       closing = true;
       // A journal keeps these; the next `resume()` runs them.
-      for (const entry of followUps.splice(0)) entry.rejectTurn?.(new Error("fx agent closed before the follow-up ran"));
+      for (const entry of followUps.splice(0)) entry.rejectTurn?.(new Error("junket agent closed before the follow-up ran"));
       runtime.closeStdin();
       await runtime.exited;
       // Every append the session started has landed, or close reports why.
@@ -2251,7 +2251,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
       if (finished || cancelled || activeTurn !== turn) {
         return Promise.reject(new Error("no prompt is running"));
       }
-      if (closing) return Promise.reject(coreExitError ?? new Error("fx agent is closing"));
+      if (closing) return Promise.reject(coreExitError ?? new Error("junket agent is closing"));
       const local = { sent: false, withdrawn: false };
       steers.set(id, local);
       const apply = () => {
@@ -2259,7 +2259,7 @@ export async function createFxEngine(options = {}, defaultRuntimeFactory = undef
         if (finished || cancelled || activeTurn !== turn) {
           return Promise.reject(new Error("no prompt is running"));
         }
-        if (closing) return Promise.reject(coreExitError ?? new Error("fx agent is closing"));
+        if (closing) return Promise.reject(coreExitError ?? new Error("junket agent is closing"));
         try {
           local.sent = true;
           const accepted = () => (journal ? waitForInput(`accepted:${id}`) : Promise.resolve());

@@ -595,7 +595,7 @@ pub fn writeAuthenticationRequired(alloc: Allocator, server_name: []const u8, re
         .bearer_environment => |variable| {
             try out.writer.writeAll(",\"interactive\":false,\"environment\":");
             try writeEncodedJsonScalar(alloc, &out.writer, variable);
-            try out.writer.writeAll(",\"message\":\"Set this environment variable before starting fx.\"");
+            try out.writer.writeAll(",\"message\":\"Set this environment variable before starting junket.\"");
         },
     }
     try out.writer.writeAll("}}");
@@ -605,7 +605,7 @@ pub fn writeAuthenticationRequired(alloc: Allocator, server_name: []const u8, re
 /// What a server held back for an unset variable says, in the words `toolbox open` and a command's
 /// `list` and `search` share. The server needs no login, so none is mentioned.
 pub fn missingEnvironmentText(alloc: Allocator, server_name: []const u8, variable: []const u8) Allocator.Error![]u8 {
-    return alloc.print("MCP server '{s}' needs {s} set before fx starts.", .{ server_name, variable });
+    return alloc.print("MCP server '{s}' needs {s} set before junket starts.", .{ server_name, variable });
 }
 
 /// The page a search returns when the server it names is down.

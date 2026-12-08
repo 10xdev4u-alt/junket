@@ -1273,7 +1273,7 @@ test "a disabled runtime still runs its builtins" {
 
     const builtins = [_]hooks.Builtin{
         .{
-            .name = "fx.ding",
+            .name = "junket.ding",
             .events = std.EnumSet(hooks.EventName).initOne(.notification),
             .ctx = undefined,
             .run = dingRun,
@@ -1424,7 +1424,7 @@ test "a hook whose file changed after the load does not start, and a run that ne
     try std.testing.expectEqual(@as(usize, 0), second.ran);
     try std.testing.expectEqual(@as(usize, 1), second.changed);
     try std.testing.expectEqual(hooks.Decision.deny, second.decision);
-    try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.", second.reason.?);
+    try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.", second.reason.?);
     try std.testing.expectEqual(hooks.answer.NoticeKind.changed, second.notices[0].kind);
     const after = try readRunLog(alloc, marks);
     defer alloc.free(after);

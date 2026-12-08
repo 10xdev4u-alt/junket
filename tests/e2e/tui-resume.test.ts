@@ -91,10 +91,10 @@ function fakeShellStop(callId: string, sessionId: string): Response {
   });
 }
 
-/// The line fx prints above the resume command when it exits.
+/// The line junket prints above the resume command when it exits.
 const RESUME_LABEL = "Resume this session with:";
-/// The command fx prints to continue a session.
-const RESUME_COMMAND = "fx --resume";
+/// The command junket prints to continue a session.
+const RESUME_COMMAND = "junket --resume";
 
 function sessionIdFromHome(home: string): string {
   return onlySessionId(home);
@@ -179,11 +179,11 @@ function withoutEscapes(text: string): string {
     .replace(/\x1b[@-_]/g, "");
 }
 
-// Which of `texts` fx ever drew, read from the tapes JUNKET_RECORD wrote, one
-// per process: the screen after every write, through fx's own terminal
-// (`fx replay --frames-dir`), and the text of every write, so a line that
+// Which of `texts` junket ever drew, read from the tapes JUNKET_RECORD wrote, one
+// per process: the screen after every write, through junket's own terminal
+// (`junket replay --frames-dir`), and the text of every write, so a line that
 // scrolls off within the write that drew it still counts. Read the tapes
-// after fx exits.
+// after junket exits.
 function tapesShowed(tapes: readonly string[], texts: readonly string[], framesRoot: string): string[] {
   const seen = new Set<string>();
   tapes.forEach((tape, at) => {
@@ -294,7 +294,7 @@ async function waitForCondition(
   throw new Error(`Timed out waiting for ${description}.`);
 }
 
-/// Waits until session `id`'s log holds its interrupted turn. fx traces
+/// Waits until session `id`'s log holds its interrupted turn. junket traces
 /// `event=interrupt_persisted` when the agent worker builds that turn, and
 /// saves it a little later, when the app thread handles the worker's finish
 /// event (`finish` in `src/core/agent/runtime/finalization.zig`). The
@@ -590,7 +590,7 @@ function hasSemanticSymbol(
   return text.includes("\ud83d\udc69");
 }
 
-// `fx replay --frames` draws each captured row between `|` edges.
+// `junket replay --frames` draws each captured row between `|` edges.
 function semanticTextLines(text: string): string[] {
   return text.split("\n").map((line) => {
     const plain = stripAnsi(line);
@@ -1068,7 +1068,7 @@ test("volatile status rows normalize before stable-grid comparison", () => {
 });
 
 test.skipIf(!tmuxAvailable())(
-  "saved fx ask metadata appears after interactive Ctrl-O resume",
+  "saved junket ask metadata appears after interactive Ctrl-O resume",
   async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-ask-metadata-resume-")));
     const home = join(root, "home");
@@ -1082,7 +1082,7 @@ test.skipIf(!tmuxAvailable())(
     );
     writeFileSync(stderrPath, "");
 
-    const prompt = "Persist this fx ask metadata.";
+    const prompt = "Persist this junket ask metadata.";
     const answer = "JUNKET_ASK_METADATA_COMPLETE";
     const askGateway = startFakeGateway([fakeGatewayFinalText(answer)]);
     let active: TmuxSession | null = null;
@@ -1659,7 +1659,7 @@ test.skipIf(!tmuxAvailable())(
     );
 
     // The edited line sits next to a screen clear, a C1 control, and bytes
-    // that are not UTF-8. Drawn raw, the first ended fx and the second
+    // that are not UTF-8. Drawn raw, the first ended junket and the second
     // reached the terminal; saved raw, the third failed the session save.
     const original = Buffer.concat([
       Buffer.from("keep\n\x1b[2J\x1b[Hclear-row\n\u009b31mcsi-row\n"),
@@ -4028,7 +4028,7 @@ test.skipIf(!tmuxAvailable())(
           await active.sendText("/quit");
           await waitForCondition(
             () => active?.paneStatus().dead === true,
-            "fx to exit after resized transcript restoration",
+            "junket to exit after resized transcript restoration",
           );
           expect(paneExitMatches(active.paneStatus(), 0)).toBe(true);
           expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -4889,7 +4889,7 @@ test.skipIf(!tmuxAvailable())(
       await active.sendText("/quit");
       await waitForCondition(
         () => active?.paneStatus().dead === true,
-        "fx to exit after /quit",
+        "junket to exit after /quit",
       );
       expect(paneExitMatches(active.paneStatus(), 0)).toBe(true);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -4985,7 +4985,7 @@ test.skipIf(!tmuxAvailable())(
       });
       await contender.sendLiteralText("/");
       await contender.sendLiteralText("/");
-      // The pane's wrapper records fx's exit status as fx exits; tmux can mark
+      // The pane's wrapper records junket's exit status as junket exits; tmux can mark
       // the pane dead many seconds later.
       await waitForCondition(
         () => contender!.recordedExitStatus() !== null,
@@ -4994,7 +4994,7 @@ test.skipIf(!tmuxAvailable())(
 
       expect(contender.recordedExitStatus()).toBe(1);
       expect(readFileSync(contenderStderrPath, "utf8")).toBe(
-        "fx: another fx process may be using this session (running or suspended); check other terminals or run jobs, then use fg or quit that process\n",
+        "junket: another junket process may be using this session (running or suspended); check other terminals or run jobs, then use fg or quit that process\n",
       );
       expect(owner.isPaneAlive()).toBe(true);
       const contenderScrollback = await contender.captureFullScrollback();
@@ -5118,7 +5118,7 @@ test.skipIf(!tmuxAvailable())(
       await contender.sendKeys("Enter");
       await contender.waitForPane(
         (pane) => stripAnsi(pane).includes(
-          "This session is open in another fx. Close it there, then press enter to retry.",
+          "This session is open in another junket. Close it there, then press enter to retry.",
         ),
         1_000,
       );
@@ -5127,7 +5127,7 @@ test.skipIf(!tmuxAvailable())(
       const contendedPicker = stripAnsi(await contender.capturePane());
       expect(contendedPicker).toContain(savedTitle);
       expect(contendedPicker).toContain(
-        "This session is open in another fx. Close it there, then press enter to retry.",
+        "This session is open in another junket. Close it there, then press enter to retry.",
       );
       expect(contendedPicker).not.toContain("SessionBusy");
       const contendedEntries = visibleSessionPickerEntries(
@@ -5471,7 +5471,7 @@ test.skipIf(!tmuxAvailable())(
     mkdirSync(home);
     mkdirSync(workspace);
     mkdirSync(binDir);
-    symlinkSync(JUNKET_BIN, join(binDir, "fx"));
+    symlinkSync(JUNKET_BIN, join(binDir, "junket"));
     writeFileSync(stderrPath, "");
     writeFileSync(resumedStderrPath, "");
     const initialGateway = startFakeGateway([fakeGatewayFinalText(marker)]);
@@ -5565,7 +5565,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "after /theme geist, the exit prints the resume command in fx's own dim color",
+  "after /theme geist, the exit prints the resume command in junket's own dim color",
   async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-exit-theme-")));
     const home = join(root, "home");
@@ -5595,7 +5595,7 @@ test.skipIf(!tmuxAvailable())(
       await active.waitForText("theme: geist", TIMEOUT);
 
       // The session frees the themes it kept as it exits, and the resume
-      // line prints after that, so it must draw in fx's own static dim
+      // line prints after that, so it must draw in junket's own static dim
       // style, never from the freed copy of geist's.
       await active.sendText("/quit");
       await waitForCondition(
@@ -5635,7 +5635,7 @@ test.skipIf(!tmuxAvailable())(
 
     try {
       // At 40 columns a label and command on one row do not fit, which is
-      // where fx used to indent the command on a second row.
+      // where junket used to indent the command on a second row.
       active = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
@@ -5846,7 +5846,7 @@ function compactedSessionFixture(laterAnswers: string[] = []) {
   return { root, home, workspaceRoot: realpathSync(workspace), stderrPath, rows, tail, shortAnswers, gateway };
 }
 
-/// Runs the fixture's first three turns and /compact in fx, quits, and
+/// Runs the fixture's first three turns and /compact in junket, quits, and
 /// returns the saved session's id.
 async function saveSessionEndingInCompaction(
   fixture: ReturnType<typeof compactedSessionFixture>,
@@ -5889,7 +5889,7 @@ async function saveSessionEndingInCompaction(
   }
 }
 
-/// Starts `fx -r` on the fixture's profile and resumes its one session.
+/// Starts `junket -r` on the fixture's profile and resumes its one session.
 async function resumeFromPicker(
   fixture: ReturnType<typeof compactedSessionFixture>,
 ): Promise<TmuxSession> {
@@ -6084,7 +6084,7 @@ test.skipIf(!tmuxAvailable())(
         const refused = await runFx(args, { cwd: workspaceRoot, env: { HOME: home } });
         expect(refused.code).toBe(2);
         expect(refused.stdout).toBe("");
-        expect(refused.stderr).toBe(`fx: ${outside} is not a session folder in this profile\n`);
+        expect(refused.stderr).toBe(`junket: ${outside} is not a session folder in this profile\n`);
       }
     } finally {
       if (active) await active.kill();
@@ -7911,7 +7911,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "new and resumed sessions preserve native terminal scrollback while fx is active",
+  "new and resumed sessions preserve native terminal scrollback while junket is active",
   async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-direct-resume-scroll-")));
     const home = join(root, "home");
@@ -8071,7 +8071,7 @@ test.skipIf(!tmuxAvailable())(
         height: 40,
       });
       await active.waitForComposer(TIMEOUT);
-      await active.waitForText("What can fx do differently?", TIMEOUT);
+      await active.waitForText("What can junket do differently?", TIMEOUT);
       const resumedGrid = await active.capturePaneGrid();
       const footer = findFooterBlocks(resumedGrid).at(-1);
       const cancelledRow = resumedGrid.findIndex((row) => row.includes("▪ Cancelled"));
@@ -8349,13 +8349,13 @@ test.skipIf(!tmuxAvailable())(
       await active.waitForComposer(TIMEOUT);
       const resumed = stripAnsi(await waitForScrollback(
         active,
-        "What can fx do differently?",
+        "What can junket do differently?",
         timeout,
       ));
       const cancelledIndex = resumed.indexOf("Cancelled");
       expect(cancelledIndex).toBeGreaterThanOrEqual(0);
       expect(resumed).toContain("▪ Cancelled");
-      expect(countOccurrences(resumed, "What can fx do differently?")).toBe(1);
+      expect(countOccurrences(resumed, "What can junket do differently?")).toBe(1);
       expect(resumed).not.toContain("⊘ Cancelled");
       expect(resumed).not.toContain("Cancelling");
       expect(resumed).not.toContain("Interrupted by user after completing");
@@ -8409,7 +8409,7 @@ function compactToolRows(screen: string): string[] {
 }
 
 /// The notice under a cancelled command, which names no command.
-const CANCELLED_COMMAND_NOTICE = "▪ Cancelled · What can fx do differently?";
+const CANCELLED_COMMAND_NOTICE = "▪ Cancelled · What can junket do differently?";
 
 /// Checks that Ctrl+O shows `command` in full, then closes it.
 async function expectFullTranscriptShows(session: TmuxSession, command: string, timeout: number) {
@@ -8478,7 +8478,7 @@ for (const scenario of cancelledRowCases) {
         await active.sendText("Run the commands.");
         await waitForCondition(() => existsSync(readyPath), "the command's readiness file", timeout);
         await active.sendInterruptEscapePair(timeout);
-        const live = compactToolRows(await waitForScrollback(active, "What can fx do differently?", timeout));
+        const live = compactToolRows(await waitForScrollback(active, "What can junket do differently?", timeout));
         await waitForCondition(
           () => existsSync(tracePath) && readFileSync(tracePath, "utf8").includes("event=interrupt_persisted"),
           "the interrupted turn on disk",
@@ -8506,7 +8506,7 @@ for (const scenario of cancelledRowCases) {
           height: 32,
         });
         await active.waitForComposer(TIMEOUT);
-        const resumed = compactToolRows(await waitForScrollback(active, "What can fx do differently?", timeout));
+        const resumed = compactToolRows(await waitForScrollback(active, "What can junket do differently?", timeout));
         expect(resumed).toEqual(live);
         expect(resumed.filter((line) => line.startsWith("▪"))).toEqual([CANCELLED_COMMAND_NOTICE]);
         expect(resumed.join("\n")).not.toContain(scenario.command);
@@ -8601,7 +8601,7 @@ for (const scenario of cancelledCallCases) {
         await active.sendText("Make the call.");
         await active.waitForText("esc cancel", timeout);
         await active.sendKeys("Escape");
-        const live = compactToolRows(await waitForScrollback(active, "What can fx do differently?", timeout));
+        const live = compactToolRows(await waitForScrollback(active, "What can junket do differently?", timeout));
         await waitForCondition(
           () => existsSync(tracePath) && readFileSync(tracePath, "utf8").includes("event=interrupt_persisted"),
           "the interrupted turn on disk",
@@ -8625,7 +8625,7 @@ for (const scenario of cancelledCallCases) {
         await active.waitForComposer(TIMEOUT);
         // The row, and the notice under it, read as they did live, with no
         // second notice of the turn's own.
-        const resumed = compactToolRows(await waitForScrollback(active, "What can fx do differently?", timeout));
+        const resumed = compactToolRows(await waitForScrollback(active, "What can junket do differently?", timeout));
         expect(resumed).toEqual(live);
         expect(resumed.filter((line) => line.startsWith("▪"))).toHaveLength(1);
         // Ctrl+O gains the call's line, as it has live.
@@ -8715,8 +8715,8 @@ test.skipIf(!tmuxAvailable())(
       });
       await active.waitForComposer(TIMEOUT);
       // A resume shows no row for it either, only the turn's notice.
-      const resumed = compactToolRows(await waitForScrollback(active, "What can fx do differently?", timeout));
-      expect(resumed).toEqual(["▪ Cancelled · What can fx do differently?"]);
+      const resumed = compactToolRows(await waitForScrollback(active, "What can junket do differently?", timeout));
+      expect(resumed).toEqual(["▪ Cancelled · What can junket do differently?"]);
       // Ctrl+O shows no line of the call's own, and no raw arguments.
       await active.sendKeys("C-o");
       const full = stripAnsi(await active.waitForText("esc close · pgup/pgdn scroll", timeout));
@@ -9046,7 +9046,7 @@ for (const inspectDetails of [false, true]) {
         const events = savedItems(home, sessionId);
         expect(events.filter(event => event.tool_result?.call_id === "write-second")).toHaveLength(1);
         // The write's full diff is saved beside its result, with its lifecycle
-        // id, and the result keeps the preview-only shape older fx versions read.
+        // id, and the result keeps the preview-only shape older junket versions read.
         expect(events.find(event => event.file_review?.call_id === "write-receipt").file_review.lifecycle_id)
           .toEqual({ turn_id: 2, call_id: "write-receipt" });
         expect(events.find(event => event.tool_result?.call_id === "write-receipt").tool_result.committed_file_presentation.lifecycle_id)
@@ -9090,8 +9090,8 @@ test.skipIf(!tmuxAvailable())("remembered continuation restores the selected con
     expect(tui.paneStatus().status).toBe(0);
     await tui.kill();
   }
-  // fx's exit status once it exits by itself. The pane's wrapper records it as
-  // fx exits; tmux can mark the pane dead many seconds later.
+  // junket's exit status once it exits by itself. The pane's wrapper records it as
+  // junket exits; tmux can mark the pane dead many seconds later.
   async function exitStatus(tui: TmuxSession, timeout = TIMEOUT) {
     await tui.waitForPane(() => tui.recordedExitStatus() !== null, timeout);
     return tui.recordedExitStatus();
@@ -9136,7 +9136,7 @@ test.skipIf(!tmuxAvailable())("remembered continuation restores the selected con
     expect(trace).not.toContain("session picker catalog loaded");
     other = await open(["--continue"], "busy");
     expect(await exitStatus(other)).toBe(1);
-    expect(readFileSync(join(root, "busy.stderr"), "utf8")).toContain("another fx process");
+    expect(readFileSync(join(root, "busy.stderr"), "utf8")).toContain("another junket process");
     await other.kill(); other = null;
     await active.sendText("/resume");
     await active.waitForText("enter resume", TIMEOUT);
@@ -9156,7 +9156,7 @@ test.skipIf(!tmuxAvailable())("remembered continuation restores the selected con
     for (const label of ["select-a", "select-b", "reselect-a", "empty-window", "continue-a", "continue-after-pick"]) {
       expect(readFileSync(join(root, label + ".stderr"), "utf8")).toBe("");
     }
-    // A v1 bookmark fx cannot read, in a profile the new store remembers
+    // A v1 bookmark junket cannot read, in a profile the new store remembers
     // nothing for, is named as such (D86).
     const unread = join(root, "unread-home");
     const bookmark = join(unread, ".junket", "continue", createHash("sha256").update(workspace).digest("hex"));
@@ -9304,7 +9304,7 @@ test.skipIf(!tmuxAvailable())("resumed command rows reclip to live width after t
   }
 }, 60_000);
 
-// Auto-resume: a request fx was running when it died or its window closed
+// Auto-resume: a request junket was running when it died or its window closed
 // goes out again on the next `-c`, as `tests/tla/recovery/Resume.tla`
 // models it.
 
@@ -9346,7 +9346,7 @@ async function launchFx(
   return { session, stderrPath };
 }
 
-/// Kills fx the way the test names it and waits for the process to go.
+/// Kills junket the way the test names it and waits for the process to go.
 async function endFx(session: TmuxSession, signal: "SIGKILL" | "SIGHUP" | "SIGINT") {
   const pid = session.processPid();
   process.kill(pid, signal);
@@ -9356,7 +9356,7 @@ async function endFx(session: TmuxSession, signal: "SIGKILL" | "SIGHUP" | "SIGIN
 }
 
 test.skipIf(!tmuxAvailable())(
-  "a request fx was killed during goes out again on the next -c",
+  "a request junket was killed during goes out again on the next -c",
   async () => {
     const fixture = resumeFixture("fx-auto-resume-kill-");
     let reached: () => void = () => {};
@@ -9384,7 +9384,7 @@ test.skipIf(!tmuxAvailable())(
       const pane = await active.waitForText("RESUMED_ANSWER_7310", TIMEOUT);
       expect(pane).toContain("Resuming the interrupted request");
       // The killed turn reads as stopped, not as a failure.
-      expect(pane).toContain("⚠ fx stopped before this turn finished");
+      expect(pane).toContain("⚠ junket stopped before this turn finished");
       expect(pane).not.toContain("✗ Failed");
       // The note is for the model; the transcript never shows it.
       expect(pane).not.toContain(RESUME_NOTE);
@@ -9451,7 +9451,7 @@ test.skipIf(!tmuxAvailable())(
       await active.waitForText("DELEGATED_8C", TIMEOUT);
       await active.waitForComposer(TIMEOUT);
       releaseHelper();
-      // The report's turn is in flight on main when fx dies.
+      // The report's turn is in flight on main when junket dies.
       await reportTurnStarted;
       await endFx(active, "SIGKILL");
       active = null;
@@ -9589,7 +9589,7 @@ test.skipIf(!tmuxAvailable())(
         "* session resumed: Plan the trip.",
         "┃ Plan the trip.",
         "● Ran echo · 3 calls",
-        "⚠ fx stopped before this turn finished",
+        "⚠ junket stopped before this turn finished",
         "* session: Resuming the interrupted request",
         answer,
       ];
@@ -9611,10 +9611,10 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a request fx was killed during keeps the project rules when it goes out again on the next -c",
+  "a request junket was killed during keeps the project rules when it goes out again on the next -c",
   async () => {
     // Built by hand, not with resumeFixture, so the workspace sits below HOME
-    // and fx loads the rules in the workspace's AGENTS.md.
+    // and junket loads the rules in the workspace's AGENTS.md.
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-auto-resume-rules-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -9720,7 +9720,7 @@ function holdingGateway(prompt: string, other: (body: string) => Response = () =
 }
 
 test.skipIf(!tmuxAvailable())(
-  "plain fx points at a turn a crash left unfinished, but not at one another fx is working on",
+  "plain junket points at a turn a crash left unfinished, but not at one another junket is working on",
   async () => {
     const fixture = resumeFixture("fx-auto-resume-hint-");
     const { gateway, heldAtLeast, held } = holdingGateway("Map the route.");
@@ -9733,7 +9733,7 @@ test.skipIf(!tmuxAvailable())(
       await heldAtLeast(1);
       await endFx(first, "SIGKILL");
 
-      // Plain fx points at the turn and starts fresh, sending nothing.
+      // Plain junket points at the turn and starts fresh, sending nothing.
       const plain = await launchFx(fixture, gateway, "", "plain");
       sessions.push(plain.session);
       await plain.session.waitForText(hint, TIMEOUT);
@@ -9796,12 +9796,12 @@ test.skipIf(!tmuxAvailable())(
   TIMEOUT * 3,
 );
 
-/// The notice fx shows when a turn has crashed fx three times
+/// The notice junket shows when a turn has crashed junket three times
 /// (`src/core/recovery/recovery.zig` crash_loop_notice).
-const LOOP_NOTICE = "This turn crashed fx three times, so fx stopped it. Send a message to go on.";
+const LOOP_NOTICE = "This turn crashed junket three times, so junket stopped it. Send a message to go on.";
 
 test.skipIf(!tmuxAvailable())(
-  "a turn that crashes fx three times stops with the reason and asks nothing",
+  "a turn that crashes junket three times stops with the reason and asks nothing",
   async () => {
     const fixture = resumeFixture("fx-auto-resume-loop-");
     const prompt = "Crash me three times.";
@@ -9864,7 +9864,7 @@ test.skipIf(!tmuxAvailable())(
       active = fourth.session;
       // A launch that resumes nothing is ready for a message at once.
       await active.waitForComposer(TIMEOUT);
-      expect(await active.capturePane()).not.toContain("crashed fx three times");
+      expect(await active.capturePane()).not.toContain("crashed junket three times");
       expect(gateway.requests.length).toBe(beforeGuard);
 
       // A new message goes on from the stopped turn, and its request holds the turn's work once.
@@ -9932,7 +9932,7 @@ test.skipIf(!tmuxAvailable())(
       active = third.session;
       await active.sendText("Pay me.");
       await active.waitForPane(
-        (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("I added credits, retry"),
+        (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("I added credits, retry"),
         TIMEOUT,
       );
       await active.sendKeys("1 Enter");
@@ -9946,7 +9946,7 @@ test.skipIf(!tmuxAvailable())(
       await waitForSessionPicker(active);
       await active.sendKeys("Enter");
       await waitForCondition(() => crashSends === 3, "the resumed send");
-      await active.waitForText("Out of credits. What should fx do?", TIMEOUT);
+      await active.waitForText("Out of credits. What should junket do?", TIMEOUT);
       // The resumed request has taken the early Enter and dropped it.
       await waitForCondition(() => /event=answer_dropped/.test(readFileSync(tracePath, "utf8")), "the early Enter dropped");
       expect(crashSends).toBe(3);
@@ -9988,7 +9988,7 @@ test.skipIf(!tmuxAvailable())(
       const pane = await active.capturePane();
       expect(pane).not.toContain(LOOP_NOTICE);
       // A closed window reads as stopped, not as cancelled.
-      expect(pane).toContain("⚠ fx stopped before this turn finished");
+      expect(pane).toContain("⚠ junket stopped before this turn finished");
       expect(pane).not.toContain("⊘ Cancelled");
       expect(readFileSync(third.stderrPath, "utf8")).toBe("");
     } finally {
@@ -10018,7 +10018,7 @@ function alternateScreenOn(session: TmuxSession): boolean {
   return state === "1";
 }
 
-/// Starts fx in a wrapper that writes the tty mode to `ttyAfterPath` once fx
+/// Starts junket in a wrapper that writes the tty mode to `ttyAfterPath` once junket
 /// exits, then prints CLOSE_RECORDED_MARK into the pane, which the test waits
 /// for. The pane stays open, so its screen can be read after the exit.
 async function launchFxRecordingTty(
@@ -10096,8 +10096,8 @@ function singleWrapperChildPid(session: TmuxSession): number {
   return Number(children[0]);
 }
 
-/// Sends `signal` to fx, the wrapper's one child, and waits for the wrapper
-/// to record the tty mode, which it does only after fx has exited.
+/// Sends `signal` to junket, the wrapper's one child, and waits for the wrapper
+/// to record the tty mode, which it does only after junket has exited.
 async function signalFxRecordingTty(
   launch: Awaited<ReturnType<typeof launchFxRecordingTty>>,
   signal: NodeJS.Signals,
@@ -10348,8 +10348,8 @@ test.skipIf(!tmuxAvailable())(
 
       const third = await launchFx(fixture, gateway, "-c", "third");
       sessions.push(third.session);
-      await third.session.waitForPane((pane) => pane.includes("crashed fx twice") || held() >= 3, TIMEOUT);
-      expect(await third.session.capturePane()).not.toContain("crashed fx twice");
+      await third.session.waitForPane((pane) => pane.includes("crashed junket twice") || held() >= 3, TIMEOUT);
+      expect(await third.session.capturePane()).not.toContain("crashed junket twice");
       await heldAtLeast(3);
       expect(readFileSync(third.stderrPath, "utf8")).toBe("");
     } finally {
@@ -10456,10 +10456,10 @@ test.skipIf(!tmuxAvailable())(
       expect(resumed).toBeTruthy();
       // The call that was running is answered as possibly run, so the model
       // decides whether running it again is safe.
-      expect(resumed!.body).toContain("fx stopped while this tool was running");
+      expect(resumed!.body).toContain("junket stopped while this tool was running");
       // The answer to the running call comes before the notice, which is last.
       expect(requestMessages(resumed!.body).at(-1)).toBe(RESUME_NOTE);
-      expect(resumed!.body.indexOf("fx stopped while this tool was running")).toBeLessThan(resumed!.body.lastIndexOf(RESUME_NOTE));
+      expect(resumed!.body.indexOf("junket stopped while this tool was running")).toBeLessThan(resumed!.body.lastIndexOf(RESUME_NOTE));
       expect(readFileSync(second.stderrPath, "utf8")).toBe("");
     } finally {
       await active?.kill();
@@ -10476,7 +10476,7 @@ test.skipIf(!tmuxAvailable())(
     const fixture = resumeFixture("fx-auto-resume-same-turn-");
     const prompt = "Run the slow step, then report.";
     const next = "Now the next question.";
-    const unfinished = "fx stopped while this tool was running, so it may have partly run.";
+    const unfinished = "junket stopped while this tool was running, so it may have partly run.";
     const countOf = (text: string, needle: string) => text.split(needle).length - 1;
     let toolStarted: () => void = () => {};
     const running = new Promise<void>((resolve) => (toolStarted = resolve));
@@ -10529,7 +10529,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a question still open when fx was killed reads as one fx couldn't ask after a resume",
+  "a question still open when junket was killed reads as one junket couldn't ask after a resume",
   async () => {
     const fixture = resumeFixture("fx-auto-resume-question-");
     const question = "STOPPED_QUESTION_6120: ship the release now?";
@@ -10552,7 +10552,7 @@ test.skipIf(!tmuxAvailable())(
       const second = await launchFx(fixture, gateway, "-c", "second");
       active = second.session;
       const pane = await active.waitForText("QUESTION_RESUMED_6120", TIMEOUT);
-      expect(pane).toContain("● Couldn't ask you · fx stopped");
+      expect(pane).toContain("● Couldn't ask you · junket stopped");
       expect(pane.split("\n").map((line) => line.trim())).not.toContain("● Failed");
       expect(readFileSync(second.stderrPath, "utf8")).toBe("");
     } finally {
@@ -10693,7 +10693,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 // A save cut short. A crash in the middle of writing a log line leaves part
-// of the line and no newline, and the next launch cuts it, so fx reads the
+// of the line and no newline, and the next launch cuts it, so junket reads the
 // save before it. A save's send starts only after its write returns, so a
 // cut save never hides a send that went out, and an answered turn's
 // `turn_end` item keeps it from going out again.
@@ -10784,7 +10784,7 @@ test.skipIf(!tmuxAvailable())(
       active = (await launchFx(fixture, gateway, "-c", "second")).session;
       await active.waitForText("TORN_SEND_RESUMED_4417", TIMEOUT);
       await active.waitForComposer(TIMEOUT);
-      // fx read the wait's save, which no send followed, but the turn still
+      // junket read the wait's save, which no send followed, but the turn still
       // ended in a crash, so its marker counts that death.
       expect(continuedCrashes(fixture.home, id).at(-1)).toBe(1);
     } finally {
@@ -10805,7 +10805,7 @@ test.skipIf(!tmuxAvailable())(
       if (body.includes(RESUME_NOTE)) return fakeGatewayFinalText("TORN_WAIT_RESUMED_6203");
       if (!body.includes("Wait for me.")) return fakeGatewayFinalText("UNRELATED");
       sends += 1;
-      // A long wait, so fx is killed while it waits.
+      // A long wait, so junket is killed while it waits.
       return retryAfterUnavailable(20);
     });
     let active: TmuxSession | null = null;
@@ -10830,7 +10830,7 @@ test.skipIf(!tmuxAvailable())(
       active = (await launchFx(fixture, gateway, "-c", "second")).session;
       await active.waitForText("TORN_WAIT_RESUMED_6203", TIMEOUT);
       await active.waitForComposer(TIMEOUT);
-      // fx can no longer tell the failed send from one in flight, so it
+      // junket can no longer tell the failed send from one in flight, so it
       // counts the crash: one too many at worst, never one too few. The count
       // is the newest turn_continued marker's, since the record keeps none.
       expect(continuedCrashes(fixture.home, id).at(-1)).toBe(1);
@@ -10885,9 +10885,9 @@ test.skipIf(!tmuxAvailable())(
 );
 
 const RESTORE_SINGULAR_NOTICE =
-  "1 prompt you sent before fx stopped was not delivered. It is back in the composer.";
+  "1 prompt you sent before junket stopped was not delivered. It is back in the composer.";
 const RESTORE_PLURAL_NOTICE =
-  "2 prompts you sent before fx stopped were not delivered. They are back in the composer.";
+  "2 prompts you sent before junket stopped were not delivered. They are back in the composer.";
 const SWITCH_SINGULAR_NOTICE =
   "1 queued prompt was not sent. It comes back when you reopen this session.";
 
@@ -11006,7 +11006,7 @@ async function waitForResumedPaneSettled(
 }
 
 test.skipIf(!tmuxAvailable())(
-  "a prompt typed while an MCP call runs comes back in the composer after fx is killed",
+  "a prompt typed while an MCP call runs comes back in the composer after junket is killed",
   async () => {
     const fixture = resumeFixture("fx-eb03-mcp-kill-");
     const mcpFixture = startModernMcpHttpFixture("stall_call");
@@ -11079,7 +11079,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "two prompts typed during a compaction come back in order after fx is killed",
+  "two prompts typed during a compaction come back in order after junket is killed",
   async () => {
     const fixture = resumeFixture("fx-eb03-compact-kill-");
     writeFileSync(join(fixture.workspace, "seed-notes.txt"), "seed notes\n");
@@ -11180,7 +11180,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "steering typed during a shell command comes back after fx is killed",
+  "steering typed during a shell command comes back after junket is killed",
   async () => {
     const fixture = resumeFixture("fx-eb03-shell-kill-");
     const p1 = "Run the sleeping command.";
@@ -11249,7 +11249,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a delivered prompt does not come back after fx is killed",
+  "a delivered prompt does not come back after junket is killed",
   async () => {
     const fixture = resumeFixture("fx-eb03-delivered-kill-");
     const startPath = join(fixture.workspace, "started");
@@ -11339,7 +11339,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a retracted prompt does not come back after fx is killed",
+  "a retracted prompt does not come back after junket is killed",
   async () => {
     const fixture = resumeFixture("fx-eb03-retract-kill-");
     const mcpFixture = startModernMcpHttpFixture("stall_call");
@@ -11523,7 +11523,7 @@ test.skipIf(!tmuxAvailable())(
   TIMEOUT * 3,
 );
 
-// After `--resume`, fx writes the saved history into scrollback one byte
+// After `--resume`, junket writes the saved history into scrollback one byte
 // budget a frame while the live view shows the turn. A footer that grows
 // while rows are owed, such as a sent prompt's card, a resent request's
 // activity row, or a composer of several lines, used to stop the writing: a
@@ -11542,7 +11542,7 @@ const DRAIN_ROW_BYTES = 38;
 
 type DrainCase = {
   lines: number;
-  /// `launch` passes the prompt to `fx --resume`; `typed` sends it as soon
+  /// `launch` passes the prompt to `junket --resume`; `typed` sends it as soon
   /// as the composer shows; `pasted` pastes it on two lines as soon as the
   /// composer shows, and sends it once the history is written; `none` sends
   /// nothing.
@@ -11753,7 +11753,7 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
   // slice so a fast build cannot finish in a handful of frames before tmux
   // delivers the keystrokes.
   for (const lines of [6000, 18_000]) {
-    test(`fx --resume with a prompt, ${lines} lines: the turn shows while it runs, and the history lands once, in order`, async () => {
+    test(`junket --resume with a prompt, ${lines} lines: the turn shows while it runs, and the history lands once, in order`, async () => {
       expectFinishedDrain(await resumeLongHistory({ lines, send: "launch" }), lines);
     }, TIMEOUT * 4);
 
@@ -11772,7 +11772,7 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
     });
   }, TIMEOUT * 4);
 
-  test("fx --resume with a prompt, 18000 lines: the history lands once, in order, and keys typed during the fill reach the composer", async () => {
+  test("junket --resume with a prompt, 18000 lines: the history lands once, in order, and keys typed during the fill reach the composer", async () => {
     expectFinishedDrain(await resumeLongHistory({ lines: 18_000, send: "launch", typeDuringFinish: true }), 18_000);
   }, TIMEOUT * 6);
 
@@ -11815,7 +11815,7 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
   }, TIMEOUT * 4);
 
   for (const lines of [40, 6000]) test(`a request sent again at resume still gets the history written, and a restored prompt comes back once, ${lines} lines`, async () => {
-    // A prompt that waited in the queue when fx was killed comes back in the
+    // A prompt that waited in the queue when junket was killed comes back in the
     // composer once the resumed history is written. The killed turn's request
     // goes out again at resume, and its activity row makes the footer taller,
     // so the history must keep being written while that request waits. The
@@ -11887,7 +11887,7 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
       await terminal.sendText(killedPrompt);
       await waitForCondition(
         () => mcpFixture.requests.some((request) => request.message.method === "tools/call"),
-        "the MCP call fx is killed in",
+        "the MCP call junket is killed in",
       );
       terminal.sendLiteralImmediate(queuedPrompt);
       terminal.sendKeysImmediate(["Enter"]);
@@ -11936,7 +11936,7 @@ describe.skipIf(!tmuxAvailable())("tui: a prompt sent while resumed history is w
   }, TIMEOUT * 4);
 });
 
-/// What `fx` and `fx -c` would call an unfinished turn in `home`'s root
+/// What `junket` and `junket -c` would call an unfinished turn in `home`'s root
 /// sessions: one still open, or one a crash or a closed window ended.
 function unfinishedRootTurns(home: string): string[] {
   const found: string[] = [];
@@ -11969,7 +11969,7 @@ const creditsGone = () => new Response(
 const endedTurnCases: Array<{
   name: string;
   fail: () => Response;
-  /// Drives fx from the failure to a turn that has ended, composer empty.
+  /// Drives junket from the failure to a turn that has ended, composer empty.
   end: (session: TmuxSession, prompt: string) => Promise<void>;
 }> = [
   {
@@ -11987,7 +11987,7 @@ const endedTurnCases: Array<{
     fail: creditsGone,
     end: async (session) => {
       await pickCardRow(session, "Cancel this turn");
-      await session.waitForPane((pane) => !pane.includes("Out of credits. What should fx do?") && turnSettled(pane), TIMEOUT);
+      await session.waitForPane((pane) => !pane.includes("Out of credits. What should junket do?") && turnSettled(pane), TIMEOUT);
     },
   },
   {
@@ -12020,7 +12020,7 @@ const endedTurnCases: Array<{
 
 for (const scenario of endedTurnCases) {
   test.skipIf(!tmuxAvailable())(
-    `a clean exit after ${scenario.name} leaves no interrupted turn, and fx -c sends nothing again`,
+    `a clean exit after ${scenario.name} leaves no interrupted turn, and junket -c sends nothing again`,
     async () => {
       const fixture = resumeFixture("fx-ended-turn-");
       const copy = resumeFixture("fx-ended-turn-copy-");
@@ -12044,8 +12044,8 @@ for (const scenario of endedTurnCases) {
         cpSync(join(fixture.home, ".junket"), join(copy.home, ".junket"), { recursive: true, force: true });
         failing = false;
 
-        // Plain fx shows no hint: it is written after the first frame,
-        // before fx answers the message typed after it.
+        // Plain junket shows no hint: it is written after the first frame,
+        // before junket answers the message typed after it.
         const plain = await launchFx({ ...copy, workspace: fixture.workspace }, gateway, "", "plain");
         sessions.push(plain.session);
         await plain.session.sendText("Say hello");
@@ -12054,7 +12054,7 @@ for (const scenario of endedTurnCases) {
         expect(readFileSync(plain.stderrPath, "utf8")).toBe("");
         await plain.session.kill();
 
-        // fx -c sends nothing on its own: a resend would go out at launch,
+        // junket -c sends nothing on its own: a resend would go out at launch,
         // before the message typed after it.
         const before = gateway.requests.length;
         const continued = await launchFx(fixture, gateway, "-c", "continued");
@@ -12093,7 +12093,7 @@ test.skipIf(!tmuxAvailable())(
       const first = await launchFx(fixture, gateway, "", "first");
       active = first.session;
       await active.sendText(prompt);
-      await active.waitForText("Out of credits. What should fx do?", TIMEOUT);
+      await active.waitForText("Out of credits. What should junket do?", TIMEOUT);
       await endFx(active, "SIGHUP");
       // The close left the turn open with a clean record, not ended as failed.
       expect(unfinishedRootTurns(fixture.home)).not.toEqual([]);
@@ -12116,7 +12116,7 @@ test.skipIf(!tmuxAvailable())(
   TIMEOUT * 3,
 );
 
-test("fx ask ends a turn that a failed request ends as failed, not open", async () => {
+test("junket ask ends a turn that a failed request ends as failed, not open", async () => {
   const fixture = resumeFixture("fx-ask-ended-turn-");
   const gateway = startFakeGateway([
     () => new Response(JSON.stringify({ error: { message: "unsupported parameter: foo" } }), { status: 400, headers: { "content-type": "application/json" } }),
@@ -12146,7 +12146,7 @@ const TINY_PNG = Buffer.from(
   "base64",
 );
 
-/// A Gemini server for a fx run on its own key, which is off AI Gateway.
+/// A Gemini server for a junket run on its own key, which is off AI Gateway.
 /// While `refusing.on`, every request but the model list gets the 401 Google
 /// sends for a key it does not accept. `bodies` keeps each request's body.
 function geminiServer(refusing: { on: boolean }) {
@@ -12188,7 +12188,7 @@ function writeGeminiSettings(home: string, workspaceCapture: boolean): void {
   );
 }
 
-// The variables these tests give fx. TmuxSession adds the rest of the
+// The variables these tests give junket. TmuxSession adds the rest of the
 // environment itself, so it gets only these.
 function geminiVars(home: string, baseUrl: string): Record<string, string> {
   return {
@@ -12223,7 +12223,7 @@ async function launchGeminiFx(root: string, home: string, workspace: string, bas
 }
 
 test.skipIf(!tmuxAvailable())(
-  "fx ask ends a turn with an image it could not send as failed, and plain fx shows no interrupted hint",
+  "junket ask ends a turn with an image it could not send as failed, and plain junket shows no interrupted hint",
   async () => {
     const fixture = resumeFixture("fx-ask-image-refused-");
     const copy = resumeFixture("fx-ask-image-copy-");
@@ -12266,7 +12266,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a clean exit after a refused Gemini key with workspace capture leaves no interrupted turn, and fx -c sends nothing again",
+  "a clean exit after a refused Gemini key with workspace capture leaves no interrupted turn, and junket -c sends nothing again",
   async () => {
     const fixture = resumeFixture("fx-gemini-refused-");
     const copy = resumeFixture("fx-gemini-refused-copy-");
@@ -12298,7 +12298,7 @@ test.skipIf(!tmuxAvailable())(
       expect(await plain.session.captureFullScrollback()).not.toContain("Interrupted turn");
       expect(readFileSync(plain.stderrPath, "utf8")).toBe("");
 
-      // fx -c sends nothing on its own: a resend would go out at launch,
+      // junket -c sends nothing on its own: a resend would go out at launch,
       // before the message typed after it.
       const before = gemini.bodies.length;
       const continued = await launchGeminiFx(fixture.root, fixture.home, fixture.workspace, gemini.baseUrl, "-c", "continued");
@@ -12353,7 +12353,7 @@ test.skipIf(!tmuxAvailable())(
     try {
       active = (await launchFx(fixture, gateway, "", "first", { JUNKET_MODEL: model })).session;
       await active.sendText("Pay me.");
-      await active.waitForText("Out of credits. What should fx do?", TIMEOUT);
+      await active.waitForText("Out of credits. What should junket do?", TIMEOUT);
       await endFx(active, "SIGKILL");
 
       // The resumed request would ask again before it resends. Its turn
@@ -12374,7 +12374,7 @@ test.skipIf(!tmuxAvailable())(
       holdModels = false;
       releaseModels();
 
-      // The steering took the earlier request's place, so fx neither asks
+      // The steering took the earlier request's place, so junket neither asks
       // about credits again nor sends that request: one new request carries
       // the steering.
       await active.waitForText("STEERED_REPLY_4471", TIMEOUT);
@@ -12475,7 +12475,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a resumed turn under fx -c with a launch --effort waits for the model's levels, then runs at the session's effort when the model does not list it",
+  "a resumed turn under junket -c with a launch --effort waits for the model's levels, then runs at the session's effort when the model does not list it",
   async () => {
     const fixture = resumeFixture("fx-resume-waits-for-levels-");
     const model = "test/cap-model";
@@ -12550,7 +12550,7 @@ test.skipIf(!tmuxAvailable())(
 // A prompt typed during a manual /compact waits for it, then starts its own
 // turn, which is where a launch --effort meets the model's levels.
 test.skipIf(!tmuxAvailable())(
-  "a prompt typed during /compact under fx -c with a launch --effort meets the check when its turn starts",
+  "a prompt typed during /compact under junket -c with a launch --effort meets the check when its turn starts",
   async () => {
     const fixture = resumeFixture("fx-compact-launch-effort-");
     writeFileSync(join(fixture.workspace, "seed-notes.txt"), "seed notes\n");

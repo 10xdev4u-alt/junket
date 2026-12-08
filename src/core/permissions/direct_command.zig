@@ -494,7 +494,7 @@ fn environmentForProfile(
     }
 }
 
-test "direct commands receive fx agent environment" {
+test "direct commands receive junket agent environment" {
     if (builtin.target.os.tag != .macos and builtin.target.os.tag != .linux) return;
 
     const stages = [_]command_effect.DirectStage{.{
@@ -515,7 +515,7 @@ test "direct commands receive fx agent environment" {
     });
     defer std.testing.allocator.free(without_session.output);
 
-    try std.testing.expect(std.mem.find(u8, without_session.output, "AI_AGENT=fx") != null);
+    try std.testing.expect(std.mem.find(u8, without_session.output, "AI_AGENT=junket") != null);
     try std.testing.expect(std.mem.find(u8, without_session.output, "JUNKET_SESSION_ID=") == null);
     try std.testing.expect(std.mem.find(u8, without_session.output, "JUNKET_AGENT=") == null);
     try std.testing.expect(std.mem.find(u8, without_session.output, "DIRECT_EXTRA_SECRET=") == null);
@@ -531,7 +531,7 @@ test "direct commands receive fx agent environment" {
     });
     defer std.testing.allocator.free(with_session.output);
 
-    try std.testing.expect(std.mem.find(u8, with_session.output, "AI_AGENT=fx") != null);
+    try std.testing.expect(std.mem.find(u8, with_session.output, "AI_AGENT=junket") != null);
     try std.testing.expect(std.mem.find(u8, with_session.output, "JUNKET_SESSION_ID=direct-session-1") != null);
     try std.testing.expect(std.mem.find(u8, with_session.output, "JUNKET_AGENT=reviewer") != null);
     try std.testing.expect(std.mem.find(u8, with_session.output, "DIRECT_EXTRA_SECRET=") == null);

@@ -6,7 +6,7 @@ import { contentText } from "./conditional-guidance-oracle";
 import { fakeGatewayFinalText, fakeGatewaySse, fakeGatewayToolCall, startDynamicFakeGateway, startFakeGateway } from "./tmux-helpers";
 import { manyMcpServerName, startManyMcpHttpServers } from "./fixtures/mcp-many";
 
-// The toolbox: fx sends its built-in tools as they are, plus one `toolbox`
+// The toolbox: junket sends its built-in tools as they are, plus one `toolbox`
 // tool, and lists skills, MCP servers, and custom tools in a short menu
 // instead of sending all of them. The model opens an entry, or runs a tool,
 // through `toolbox`; what it opens arrives at the end of the conversation, so
@@ -18,7 +18,7 @@ const MCP_TOOL = "mcp_fixture_echo";
 const MCP_RESULT = "TOOLBOX_MCP_TOOL_RESULT";
 const SKILL_BODY = "TOOLBOX_SKILL_BODY: review each changed file and cite file:line.";
 
-// The built-in tools `fx ask --no-save` sends, in order, with toolbox in the
+// The built-in tools `junket ask --no-save` sends, in order, with toolbox in the
 // place of the tools it replaces. `subagent` needs a saved session.
 const NO_SAVE_TOOLS = [
   "read_file",
@@ -32,7 +32,7 @@ const NO_SAVE_TOOLS = [
   "web_fetch",
   "exa_search",
   "read_tool_result",
-  // The gateway adds fx's vision tool for models without native image input.
+  // The gateway adds junket's vision tool for models without native image input.
   "vision",
 ];
 const REPLACED_TOOLS = ["capability_search", "mcp_select_tool", "skill", "install_skill"];
@@ -142,7 +142,7 @@ function systemTexts(request: Body): string[] {
   return request.prompt.filter((message) => message.role === "system").map((message) => contentText(message.content));
 }
 
-// Model requests carry tools; fx's side requests, such as the session title,
+// Model requests carry tools; junket's side requests, such as the session title,
 // carry none.
 function modelRequests(active: ReturnType<typeof startFakeGateway>): string[] {
   return active.requests.map((request) => request.body).filter((raw) => (body(raw).tools ?? []).length > 0);
@@ -325,7 +325,7 @@ describe("toolbox", () => {
     expect(calls[0]!.message.params.name).toBe("echo");
     expect(calls[0]!.message.params.arguments).toEqual({ text: "hello" });
 
-    // fx ask reports the tool that actually ran.
+    // junket ask reports the tool that actually ran.
     const json = JSON.parse(result.stdout);
     expect((json.tool_calls as Array<{ name: string }>).map((call) => call.name)).toContain(MCP_TOOL);
 
@@ -373,7 +373,7 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("control characters in a toolbox target reach fx ask's progress rows as visible text", async () => {
+  test("control characters in a toolbox target reach junket ask's progress rows as visible text", async () => {
     const root = createRoot();
     // A window title, a bell, and a clear screen, as a model could send.
     const active = start([
@@ -456,7 +456,7 @@ describe("toolbox", () => {
 
   // The gateway's depth limit doesn't count brackets inside a string, so the
   // text itself must not decode deeper than tool input may be.
-  test("a toolbox run whose arguments are JSON text nested too deep is refused and fx keeps running", async () => {
+  test("a toolbox run whose arguments are JSON text nested too deep is refused and junket keeps running", async () => {
     const root = createRoot();
     const deep = "{\"a\":".repeat(300) + "1" + "}".repeat(300);
     const active = start([
@@ -503,7 +503,7 @@ describe("toolbox", () => {
     expect(raws.length).toBe(3);
     const builtin = toolResultText(body(raws[1]!), "run_builtin_text");
     const mcp = toolResultText(body(raws[2]!), "run_mcp_text");
-    // fx reads the text, so the built-in's own rule decides its run, and
+    // junket reads the text, so the built-in's own rule decides its run, and
     // neither run is refused for its arguments' type. A denied MCP tool is
     // left out of the toolbox, so its run never reaches the server.
     expect(builtin).toContain("tool_permission_denied");
@@ -540,7 +540,7 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("a direct call of an MCP tool fx didn't send points at toolbox run and leaves the tools unchanged", async () => {
+  test("a direct call of an MCP tool junket didn't send points at toolbox run and leaves the tools unchanged", async () => {
     const root = createRoot();
     const active = start([
       fakeGatewayToolCall("direct_mcp", MCP_TOOL, { text: "hello" }),
@@ -562,10 +562,10 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("a direct call of a tool fx does not know names it as visible text, and a plain name reads as before", async () => {
+  test("a direct call of a tool junket does not know names it as visible text, and a plain name reads as before", async () => {
     const root = createRoot();
     // Names as a model could write them: a window title and a bell, NUL, a
-    // line break, markup that closes the result, and the longest name fx
+    // line break, markup that closes the result, and the longest name junket
     // accepts, 256 bytes. (It refuses an empty name and a longer one before
     // any tool runs, so those two have unit tests only.)
     const calls = [
@@ -644,14 +644,14 @@ describe("toolbox", () => {
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
-  test("fx ask never lists, finds, or opens the monitor tool, even placed behind toolbox", async () => {
+  test("junket ask never lists, finds, or opens the monitor tool, even placed behind toolbox", async () => {
     const root = createRoot();
     const active = start([
       fakeGatewayToolCall("open_monitor", "toolbox", { open: "monitor" }),
       fakeGatewayToolCall("find_monitor", "toolbox", { search: "watch command output monitor" }),
       fakeGatewayFinalText("TOOLBOX_MONITOR_DONE"),
     ]);
-    // fx ask has no monitors, so the placement must have no effect there.
+    // junket ask has no monitors, so the placement must have no effect there.
     const result = await runFx(["--tool-placement", "monitor=toolbox", "ask", "--json", "--auto", "--no-save", "Watch the build."], {
       cwd: root.workspace,
       env: env(root, active),
@@ -687,7 +687,7 @@ describe("toolbox", () => {
       JSON.stringify((JSON.parse(body) as Body).prompt.filter((message) => message.role === "user").at(-1) ?? "");
     gateway = startDynamicFakeGateway((body) => {
       if (latestUser(body).includes("Subagent report")) return fakeGatewayFinalText("TOOLBOX_PARENT_DONE");
-      // A model request of the child's: fx's side requests carry no tools.
+      // A model request of the child's: junket's side requests carry no tools.
       if (body.includes(childTask) && !body.includes('"toolCallId":"parent_start"') && toolNames(JSON.parse(body) as Body).length > 0) {
         childBodies.push(body);
         if (!body.includes('"toolCallId":"child_run_shell"')) {
@@ -719,7 +719,7 @@ describe("toolbox", () => {
     expect(childTools).not.toContain("shell");
     // install_skill waits behind toolbox, and the profile doesn't allow it,
     // so the child's toolbox menu doesn't list it either.
-    expect(childBodies[0]!).not.toContain("Install a skill into fx's skill storage");
+    expect(childBodies[0]!).not.toContain("Install a skill into junket's skill storage");
     // The profile refuses it as it refuses a direct call: the call isn't
     // executed. Without that, auto mode's reviewer would see the command and
     // answer with a hold instead.
@@ -755,7 +755,7 @@ describe("toolbox", () => {
     expect(echo?.arguments?.required).toEqual(["text"]);
     expect(resultValue(body(raws[2]!), "run_echo")).toContain(MCP_RESULT);
     expect(wireCalls(root.wireLogPath)).toHaveLength(1);
-    // The schemas came back as a result: the tools fx sends never changed.
+    // The schemas came back as a result: the tools junket sends never changed.
     expectEveryRequestExtendsThePrevious(raws);
   }, 40_000);
 
@@ -871,7 +871,7 @@ describe("toolbox", () => {
       JSON.stringify((JSON.parse(raw) as Body).prompt.filter((message) => message.role === "user").at(-1) ?? "");
     gateway = startDynamicFakeGateway((raw) => {
       if (latestUser(raw).includes("Subagent report")) return fakeGatewayFinalText("TOOLBOX_FINDER_PARENT_DONE");
-      // A model request of the child's: fx's side requests carry no tools.
+      // A model request of the child's: junket's side requests carry no tools.
       if (raw.includes(childTask) && !raw.includes('"toolCallId":"parent_start"') && toolNames(JSON.parse(raw) as Body).length > 0) {
         childBodies.push(raw);
         if (!raw.includes('"toolCallId":"child_glob"')) {
@@ -903,7 +903,7 @@ describe("toolbox", () => {
   // config holds now, so each request still starts with the whole request
   // before it; a server added since arrives as a change note at the end of
   // the turn (tests/tla/toolbox/Toolbox.tla MenuFixed and Informed).
-  test("fx ask --resume sends the menu the session sent first and notes a server added since", async () => {
+  test("junket ask --resume sends the menu the session sent first and notes a server added since", async () => {
     const root = createRoot();
     const answers = ["RESUMED_MENU_FIRST", "RESUMED_MENU_SECOND", "RESUMED_MENU_THIRD"];
     let turn = 0;

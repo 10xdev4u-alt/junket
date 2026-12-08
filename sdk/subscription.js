@@ -71,7 +71,7 @@ export function normalizeCredentials(value, { label, accountClaim }) {
  * A failed response whose body cannot repeat the credentials its request
  * carried. Some servers quote the bearer token back in an error, and the
  * engine shows and saves error details, so this edge, the only code that knows
- * the token, masks it the way fx masks error details from its own providers.
+ * the token, masks it the way junket masks error details from its own providers.
  * JSON is normalized first, so an escaped copy cannot survive.
  */
 async function withoutCredentials(response, credentials) {

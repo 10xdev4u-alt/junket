@@ -1,21 +1,21 @@
-// Runs the built fx binary along tests/tla/agent_runtime/MalformedToolCall.tla
+// Runs the built junket binary along tests/tla/agent_runtime/MalformedToolCall.tla
 // and has TLC check every turn it observes (MalformedToolCallTrace.tla).
 //
-// Each turn is one `fx ask` against a local fake gateway that serves a script
+// Each turn is one `junket ask` against a local fake gateway that serves a script
 // of replies: a valid read_file call, a final answer, a read_file call that
 // ends with Gemini's MALFORMED_FUNCTION_CALL, the same finish with no call, a
 // provider search start that ends with a provider error, and a provider error
 // with nothing else. The driver runs every script up to --depth replies under
-// every step limit in Limits, then --random seeded longer scripts. When fx
+// every step limit in Limits, then --random seeded longer scripts. When junket
 // asks for more replies than the script holds, the gateway serves a final
 // answer, and that answer is part of what was observed.
 //
-// For each turn it records the replies served; what each request fx sent
+// For each turn it records the replies served; what each request junket sent
 // carried (the prompt, tool results, the first or second malformed-call
 // feedback, the regenerate, search, or reconcile prompt, or the same request
-// again); whether it went with tools on; whether fx waited the backoff before
+// again); whether it went with tools on; whether junket waited the backoff before
 // it; and how the turn ended. TLC replays the turns through the model's own
-// actions. --self-check also replays them through the model of fx before the
+// actions. --self-check also replays them through the model of junket before the
 // change (Bug = "today"), which must reject them. --stress N adds one long turn
 // with N separate stalls, each a malformed reply followed by a valid tool step,
 // with no step limit, and prints its wall time and the binary's peak memory.
@@ -69,13 +69,13 @@ const KINDS: Kind[] = ["tool", "text", "malformed", "malformed_bare", "search_fa
 const MODEL_KINDS = [...KINDS, "unsafe_failed"];
 const LIMITS = [0, 1, 2];
 const MODEL = "google/gemini-4-carbon";
-// What fx sends back (src/core/agent/runtime/orchestrator.zig and
+// What junket sends back (src/core/agent/runtime/orchestrator.zig and
 // src/core/agent/runtime/resend_strategy.zig).
 const FEEDBACK = "could not be read";
 const FEEDBACK_AGAIN = "could not be read again";
 const SEARCH = "search again if you still need one";
 const RECONCILE = "Reconcile the available tool evidence";
-const REGENERATE = "fx did not execute that call";
+const REGENERATE = "junket did not execute that call";
 const FAILED = "could not be read 3 times in a row";
 // The shortest backoff is 1 s (src/core/recovery/recovery.zig backoff_ms); a
 // request that comes sooner after the one before did not wait.
@@ -409,7 +409,7 @@ async function main(): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out);
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

@@ -1,8 +1,8 @@
-// Pieces of a fake Gemini Interactions server for fx's auto-mode safety
+// Pieces of a fake Gemini Interactions server for junket's auto-mode safety
 // reviews: Google's thought-signature check, and the replies a turn and its
 // review need.
 
-/** The thought step fx sends before a function call that has no saved signature. */
+/** The thought step junket sends before a function call that has no saved signature. */
 export const SKIP_THOUGHT_STEP = { type: "thought", signature: "skip_thought_signature_validator" };
 
 /**

@@ -95,7 +95,7 @@ function captureViewportEscapes(session: TmuxSession): string {
 function runningBinaryTitle(workspace: string): string {
   const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
   expect(version).toMatch(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
-  return `fx v${version} | ${basename(workspace)}`;
+  return `junket v${version} | ${basename(workspace)}`;
 }
 
 async function waitForPaneTitle(
@@ -331,21 +331,21 @@ function sandboxSetupPrompt(options: {
     ? `${options.lastDestination.teamSlug} / ${options.lastDestination.projectName}`
     : "none yet";
   return [
-    "Help me choose where fx runs remote shell commands: the Vercel team and project of fx's remote runner.",
+    "Help me choose where junket runs remote shell commands: the Vercel team and project of junket's remote runner.",
     "Current settings:",
     `- sandbox_team: ${options.sandboxTeam ?? "not set"}`,
     `- sandbox_project: ${options.sandboxProject ?? "not set"}`,
     `- Last destination used: ${last}`,
-    "When sandbox_team is not set, fx finds the team itself (from the Vercel CLI's current team or the account's default team) and uses project fx-sandbox when sandbox_project is not set; do not guess the CLI's current team or inspect Vercel CLI files yourself.",
+    "When sandbox_team is not set, junket finds the team itself (from the Vercel CLI's current team or the account's default team) and uses project junket-sandbox when sandbox_project is not set; do not guess the CLI's current team or inspect Vercel CLI files yourself.",
     "1. Show my current choice from the facts above.",
     "2. If the Vercel CLI is installed, list my teams with `vercel teams ls`, and ask me with the ask tool which team to use, with keeping the current choice as one option.",
-    "3. Then list the projects of that one team with `vercel project ls --scope <team>`, and ask me which project to use, with fx-sandbox as one option. If a Vercel command waits for a login, stop it and ask me instead.",
+    "3. Then list the projects of that one team with `vercel project ls --scope <team>`, and ask me which project to use, with junket-sandbox as one option. If a Vercel command waits for a login, stop it and ask me instead.",
     `4. Save my answer with \`${options.fxBin} config set sandbox_team <slug>\` and \`${options.fxBin} config set sandbox_project <name>\`, or go back to the defaults with \`${options.fxBin} config unset sandbox_team\` and \`${options.fxBin} config unset sandbox_project\`.`,
-    "fx asks me again before it first copies a repository to a team or project I have not used.",
+    "junket asks me again before it first copies a repository to a team or project I have not used.",
   ].join("\n");
 }
 
-// Starts fx in a fresh profile whose settings set experimental.sandbox_execution
+// Starts junket in a fresh profile whose settings set experimental.sandbox_execution
 // to `sandboxExecution`, and points it at the module's `gateway`.
 async function launchSandboxSession(
   sandboxExecution: boolean,
@@ -356,7 +356,7 @@ async function launchSandboxSession(
     workspaceFxJson?: string;
   } = {},
 ): Promise<string> {
-  const root = mkdtempSync(join(tmpdir(), "fx-sandbox-setup-"));
+  const root = mkdtempSync(join(tmpdir(), "junket-sandbox-setup-"));
   workDirs.push(root);
   const home = join(root, "home");
   const workspace = join(root, "workspace");
@@ -647,7 +647,7 @@ async function waitForVisibleFxSkills(session: TmuxSession, rows: number): Promi
 
 function visibleFxSkillNames(grid: string[]): string[] {
   return grid
-    .filter((line) => line.includes("skill-") && line.includes("fx · Global"))
+    .filter((line) => line.includes("skill-") && line.includes("junket · Global"))
     .map((line) => line.match(/skill-\d+/)?.[0])
     .filter((name): name is string => name !== undefined);
 }
@@ -723,7 +723,7 @@ const RENAME_MENU_SKILLS: Record<string, string> = {
   "rename-files": "rename files in bulk",
 };
 
-/// Starts fx in a workspace whose skills share names with likely session
+/// Starts junket in a workspace whose skills share names with likely session
 /// titles, with a trace log, so /rename can be driven from the slash menu.
 async function startRenameMenuSession(): Promise<{ tracePath: string; stderrPath: string }> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-rename-menu-")));
@@ -836,7 +836,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
 
       // A command whose argument is optional still runs on Enter.
       await s.sendLiteralText("/permis");
-      await s.waitForText("choose what fx is allowed to do", 5_000);
+      await s.waitForText("choose what junket is allowed to do", 5_000);
       await s.sendKeys("Enter");
       await s.waitForText("Configured rules", 5_000);
       await s.sendKeys("Escape");
@@ -855,7 +855,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   );
 
   test(
-    "/theme lists the named themes fx ships and applies and saves the chosen one",
+    "/theme lists the named themes junket ships and applies and saves the chosen one",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-theme-command-")));
       workDirs.push(root);
@@ -904,7 +904,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       expect(await s.capturePane()).not.toContain("not a dark theme");
 
       await s.sendText("/theme nope");
-      await s.waitForText("no theme named nope; choose off, fx, light, dark, geist, breadbin, dotmatrix, or beige", 5_000);
+      await s.waitForText("no theme named nope; choose off, junket, light, dark, geist, breadbin, dotmatrix, or beige", 5_000);
 
       // off redraws everything, earlier text included, in the terminal's own
       // colors: no 256-color or truecolor escape is left.
@@ -916,11 +916,11 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       expect(offEscapes).toContain("\x1b[90m");
       expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("off");
 
-      await s.sendText("/theme fx");
-      await s.waitForText("theme: fx", 5_000);
-      // fx's own dark hint color is back.
+      await s.sendText("/theme junket");
+      await s.waitForText("theme: junket", 5_000);
+      // junket's own dark hint color is back.
       expect(await s.capturePaneEscapes()).toContain("\x1b[38;5;255m");
-      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("fx");
+      expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("junket");
 
       expect(gateway!.requests).toHaveLength(0);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -966,7 +966,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await s.resizeWindow(24, 30);
       await s.sendText("/theme zz  qqqqqqqqqq");
       await s.waitForPane((pane) => pane.includes("qqqqqqqqqq;"), 5_000);
-      // The tape is complete once fx has ended.
+      // The tape is complete once junket has ended.
       await s.sendText("/quit");
       await s.waitForSessionEnd(10_000);
       const drawn = Buffer.concat(stdoutFrames(tapePath).map((frame) => frame.payload)).toString();
@@ -977,7 +977,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   );
 
   test(
-    "/theme lists the person's theme files next to the ones fx ships, finds a file added while fx runs, and says why a broken one can't be used",
+    "/theme lists the person's theme files next to the ones junket ships, finds a file added while junket runs, and says why a broken one can't be used",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-theme-catalog-")));
       workDirs.push(root);
@@ -1028,7 +1028,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       expect(menu).toContain("half");
       await clearRenameComposer(s);
 
-      // A file added while fx runs shows the next time /theme is typed.
+      // A file added while junket runs shows the next time /theme is typed.
       writeFileSync(join(themesDir, "added-later.json"), JSON.stringify({ type: "dark", colors: { hint: "#40E0A0" } }));
       await s.sendLiteralText("/theme add");
       await s.waitForText("added-later", 5_000);
@@ -1037,7 +1037,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       // A broken file says why, and the theme and the setting stay.
       await s.sendText("/theme half");
       const flat = (pane: string) => pane.replace(/\s+/g, " ");
-      await s.waitForPane((pane) => flat(pane).includes("~/.junket/themes/half.json is not valid JSON, so fx keeps fx · fix the file, or pick another with /theme"), 5_000);
+      await s.waitForPane((pane) => flat(pane).includes("~/.junket/themes/half.json is not valid JSON, so junket keeps junket · fix the file, or pick another with /theme"), 5_000);
       expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBeUndefined();
 
       await s.sendText("/theme cursor-dark");
@@ -1048,7 +1048,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await clearRenameComposer(s);
 
       await s.sendText("/theme");
-      await s.waitForPane((pane) => flat(pane).includes("theme: cursor-dark · choose off, fx, light, dark, geist, breadbin, dotmatrix, beige, added-later, cursor-dark, or cursor-light"), 5_000);
+      await s.waitForPane((pane) => flat(pane).includes("theme: cursor-dark · choose off, junket, light, dark, geist, breadbin, dotmatrix, beige, added-later, cursor-dark, or cursor-light"), 5_000);
 
       expect(gateway!.requests).toHaveLength(0);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -1088,7 +1088,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       });
       const s = session;
       const flat = (pane: string) => pane.replace(/\s+/g, " ");
-      await s.waitForPane((pane) => flat(pane).includes("settings.json names late, which this fx doesn't have"), 10_000);
+      await s.waitForPane((pane) => flat(pane).includes("settings.json names late, which this junket doesn't have"), 10_000);
 
       // The file for the theme settings.json names, added after the start.
       writeFileSync(join(themesDir, "late.json"), JSON.stringify({ type: "dark", colors: { hint: "#00FF00" } }));
@@ -1148,7 +1148,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await s.waitForText("theme: mine", 5_000);
       expect(await s.capturePaneEscapes()).toContain("\x1b[38;2;0;255;0m");
 
-      // fx looks at the theme's files every 2 s; this edit comes before its
+      // junket looks at the theme's files every 2 s; this edit comes before its
       // first look after the pick, and still applies.
       writeFileSync(join(themesDir, "mine.json"), JSON.stringify({ type: "dark", colors: { hint: "#0000FF" } }));
       const deadline = Date.now() + 8_000;
@@ -1208,7 +1208,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       };
       await s.waitForComposer(10_000);
 
-      // On a light terminal fx shows its own colors: pair-dark's light file
+      // On a light terminal junket shows its own colors: pair-dark's light file
       // is broken, so its row is not current.
       await s.sendLiteralText("/theme pair");
       const pane = await s.waitForText("your file, dark", 5_000);
@@ -1218,7 +1218,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       reportMode(false);
       await s.waitForPane((current) => pairDarkRow(current).includes("your file, dark · current"), 10_000);
 
-      // Light again: fx's own colors are back, and the mark goes.
+      // Light again: junket's own colors are back, and the mark goes.
       reportMode(true);
       await s.waitForPane((current) => pairDarkRow(current).includes("your file, dark") && !pairDarkRow(current).includes("· current"), 10_000);
 
@@ -1229,7 +1229,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   );
 
   test(
-    "/theme marks the theme fx started with current when it loads",
+    "/theme marks the theme junket started with current when it loads",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-theme-started-")));
       workDirs.push(root);
@@ -1357,7 +1357,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const s = session;
       await s.waitForComposer(10_000);
       await s.sendText("/theme geist");
-      await s.waitForText("NO_COLOR is set, so fx shows no colors until it is unset", 5_000);
+      await s.waitForText("NO_COLOR is set, so junket shows no colors until it is unset", 5_000);
       expect(await s.capturePaneEscapes()).not.toMatch(/\x1b\[[0-9;]*[34]8;[25];/);
       expect(JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8")).theme).toBe("geist");
       await s.sendText("/theme");
@@ -1635,7 +1635,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
   );
 
   test(
-    "sandbox setup sends the setup prompt with running fx path, settings, and last destination",
+    "sandbox setup sends the setup prompt with running junket path, settings, and last destination",
     async () => {
       const fxBin = realpathSync(JUNKET_BIN);
       gateway = startFakeGateway([fakeGatewayFinalText("SANDBOX_SETUP_SENT")]);
@@ -1657,7 +1657,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const stderrPath2 = await launchSandboxSession(true, {
         sandboxTeam: "acme",
         sandboxProject: "web",
-        lastDestination: { teamSlug: "old-team", projectName: "fx-sandbox" },
+        lastDestination: { teamSlug: "old-team", projectName: "junket-sandbox" },
       });
 
       await session!.sendText("/sandbox setup");
@@ -1669,7 +1669,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
           fxBin,
           sandboxTeam: "acme",
           sandboxProject: "web",
-          lastDestination: { teamSlug: "old-team", projectName: "fx-sandbox" },
+          lastDestination: { teamSlug: "old-team", projectName: "junket-sandbox" },
         }),
       );
       expect(readFileSync(stderrPath2, "utf8")).toBe("");
@@ -1747,7 +1747,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
 
       await session!.sendText("/sandbox setup");
       await session!.waitForText("Remote commands are off", 5_000);
-      await session!.waitForText("fx config set experimental.sandbox_execution true", 5_000);
+      await session!.waitForText("junket config set experimental.sandbox_execution true", 5_000);
 
       expect(gateway.requests).toHaveLength(0);
     },
@@ -1981,7 +1981,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       const workDir = mkdtempSync(join(tmpdir(), "fx-title-rename-e2e-"));
       workDirs.push(workDir);
       const home = join(workDir, "home");
-      const workspace = join(workDir, "fx");
+      const workspace = join(workDir, "junket");
       const resumedWorkspace = join(workDir, "another project é");
       const fallbackTitle = (dir: string) => runningBinaryTitle(dir);
       mkdirSync(join(home, ".junket"), { recursive: true });
@@ -2212,7 +2212,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await session.waitForPane(
         (pane) =>
           composerContains(pane, "/feedback") &&
-          !pane.includes("open the fx feedback form"),
+          !pane.includes("open the junket feedback form"),
         5_000,
       );
       const afterDismiss = await capture("after-dismiss");
@@ -2223,7 +2223,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await session.waitForPane(
         (pane) =>
           composerContains(pane, "/feedbackx") &&
-          !pane.includes("open the fx feedback form"),
+          !pane.includes("open the junket feedback form"),
         5_000,
       );
       const afterDismissEdit = await capture("after-dismiss-edit");
@@ -2554,8 +2554,8 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         height: 30,
       });
       await session.waitForComposer(10_000);
-      // fx does not start on a settings file that does not load, so it breaks
-      // while fx runs; /settings then shows the text status, not the menu.
+      // junket does not start on a settings file that does not load, so it breaks
+      // while junket runs; /settings then shows the text status, not the menu.
       writeFileSync(settingsPath, "{\"theme\":", { mode: 0o600 });
       await session.sendText("/settings");
       await session.waitForText("model: acme/y\\u{009b}31m\\u{202e}z", 10_000);
@@ -2874,7 +2874,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
         (current) =>
           current.includes("resume-helper") &&
           !current.includes("enter use") &&
-          !current.includes("fx needs access to Vercel AI Gateway"),
+          !current.includes("junket needs access to Vercel AI Gateway"),
         5_000,
       );
       expect(composerContains(pane, "resume-helper")).toBe(true);
@@ -3317,9 +3317,9 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       expect(pane).toContain("skills   < All >");
       expect(pane).not.toContain("Claude");
       expect(pane).toContain("managed-menu");
-      expect(pane).toContain("fx · Global");
+      expect(pane).toContain("junket · Global");
       expect(pane).toContain("workspace-menu");
-      expect(pane).toContain("fx · Workspace");
+      expect(pane).toContain("junket · Workspace");
       expect(pane).toContain("↑↓ navigate");
       expect(pane).toContain("enter use");
 
@@ -3508,7 +3508,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await session.sendText("/skills");
       await waitForSkillsMenu(session, 4);
       await session.sendKeys("Tab");
-      await session.waitForText("< fx >", 5_000);
+      await session.waitForText("< junket >", 5_000);
       await session.sendKeys("BTab");
       await session.waitForText("< All >", 5_000);
       await session.sendLiteralText("workspace");
@@ -3524,7 +3524,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await session.sendKeys("C-u");
       await session.sendText("/skills");
       await waitForSkillsMenu(session, 4);
-      // Tab skips Claude, which has no skills here: fx, Workspace, Codex.
+      // Tab skips Claude, which has no skills here: junket, Workspace, Codex.
       await session.sendKeys("Tab");
       await session.sendKeys("Tab");
       await session.sendKeys("Tab");
@@ -4028,7 +4028,7 @@ describe.skipIf(SKIP)("tui: slash menu", () => {
       await Bun.sleep(5_500);
       const requestsAfterStartup = gateway.modelRequests.length;
 
-      // The gateway ships a model while fx runs. Opening the picker lists the
+      // The gateway ships a model while junket runs. Opening the picker lists the
       // cached models and revalidates in the background; the open menu then
       // picks up the new model.
       catalog.unshift({ id: releasedModel, type: "language", released: 200, tags: ["tool-use"] });
@@ -5220,7 +5220,7 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
     "ctrl+2": TARGET_PRESET,
     "alt+m": "/model",
   };
-  // Runs the worktree's own binary through `fx config set`, with HOME and JUNKET_HOME
+  // Runs the worktree's own binary through `junket config set`, with HOME and JUNKET_HOME
   // both pinned to the fixture profile, so no mutation reaches the developer's ~/.fx.
   function setterCommand(fixture: { home: string }, chord: string, value: string): string {
     const profileDir = join(fixture.home, ".junket");
@@ -5241,8 +5241,8 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
     },
   ];
 
-  // Seeds the fixture profile before fx starts. The setter tests save shortcuts
-  // through `fx config set` instead, so they never call this for a shortcut.
+  // Seeds the fixture profile before junket starts. The setter tests save shortcuts
+  // through `junket config set` instead, so they never call this for a shortcut.
   function writeProfile(settingsPath: string, extra: Record<string, unknown> = {}) {
     writeFileSync(settingsPath, `${JSON.stringify({ session_titles: false, ...extra })}\n`);
   }
@@ -5352,7 +5352,7 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
       const fake = startFakeGateway([fakeGatewayFinalText("EDIT_REPLY")], { models: CATALOG });
       session = await openShell(fixture, fake);
 
-      // The broken edit lands while fx runs; the next turn end reads it.
+      // The broken edit lands while junket runs; the next turn end reads it.
       writeProfile(fixture.settingsPath, { shortcuts: { ...earlier, "ctrl+not-a-key": "/fast" } });
       await session.sendText("un pedido");
       await session.waitForPane(replySettled("EDIT_REPLY"), TIMEOUT);
@@ -5403,7 +5403,7 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
     const fake = startFakeGateway([fakeGatewayFinalText("REFUSED_EDIT")], { models: CATALOG });
     session = await openShell(fixture, fake);
 
-    // The refused command lands while fx runs; the next turn end reads it and keeps the map it had.
+    // The refused command lands while junket runs; the next turn end reads it and keeps the map it had.
     writeProfile(fixture.settingsPath, { shortcuts: { "ctrl+f": "/fast", up: "/permissions ask" } });
     await session.sendText("un pedido");
     await session.waitForPane(replySettled("REFUSED_EDIT"), TIMEOUT);
@@ -5510,7 +5510,7 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
   );
 
   // Ctrl+F moves the cursor right by default (raw 0x06). A profile binding that
-  // runs a fx command takes the key instead, and the draft and effort stay.
+  // runs a junket command takes the key instead, and the draft and effort stay.
   const CURRENT_FAST = "private-team/current-fast";
   const CTRL_B = ["02"];
   const hexOf = (text: string) => [...Buffer.from(text)].map((byte) => byte.toString(16).padStart(2, "0"));
@@ -5629,7 +5629,7 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
   );
 
   test.each([
-    { name: "Alt+J, which fx ignores", keys: ["1b", "6a"] },
+    { name: "Alt+J, which junket ignores", keys: ["1b", "6a"] },
     { name: "Left", keys: ["1b", "5b", "44"] },
   ])(
     "$name between two Esc presses ends the double-Esc clear, so the draft stays",
@@ -5828,7 +5828,7 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
       await session.sendText("primero");
       await session.waitForPane(replySettled("REPLY_1"), TIMEOUT);
 
-      // `bogus+1` is not a chord fx can bind, so the whole edit is refused.
+      // `bogus+1` is not a chord junket can bind, so the whole edit is refused.
       const notice = 'profile shortcut "bogus+1" is invalid; your previous shortcuts stay active';
       writeProfile(fixture.settingsPath, { shortcuts: { "bogus+1": "/model" } });
       await session.sendText("segundo");

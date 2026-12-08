@@ -659,7 +659,7 @@ async function createWithFallback(surface, nativeMethod, options) {
 }
 
 /**
- * One fx session on the native core, or on WebAssembly when the native
+ * One junket session on the native core, or on WebAssembly when the native
  * addon is unavailable, with no durability of its own. `createFxAgent`
  * runs durable sessions on these.
  */
@@ -703,7 +703,7 @@ async function chooseEnvironmentDurability(dir) {
  */
 const createDurableFxAgent = createDurableAgentFactory({
   name: "createFxAgent",
-  label: "fx agent",
+  label: "junket agent",
   defaultDurability: environmentDurability,
   // One durability per environment, so agents created without one share it.
   defaultShared: true,

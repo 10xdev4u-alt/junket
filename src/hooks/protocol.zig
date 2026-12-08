@@ -138,7 +138,7 @@ fn exit2Answer(name: event.EventName, err: []const u8) answer.Answer {
             return .{ .decision = .deny, .reason = if (err.len > 0) err else "blocked by a hook" };
         },
         .stop, .subagent_stop => {
-            return .{ .continue_reason = if (err.len > 0) err else "A Stop hook asked fx to keep going." };
+            return .{ .continue_reason = if (err.len > 0) err else "A Stop hook asked junket to keep going." };
         },
         .post_tool_use, .post_tool_use_failure => {
             return .{ .additional_context = if (err.len > 0) err else null };
@@ -213,7 +213,7 @@ fn jsonResult(
                     if (reason) |text| a.additional_context = text;
                 },
                 .post_tool_batch => a.stop_reason = reason orelse "A hook stopped the turn.",
-                .stop, .subagent_stop => a.continue_reason = reason orelse "A Stop hook asked fx to keep going.",
+                .stop, .subagent_stop => a.continue_reason = reason orelse "A Stop hook asked junket to keep going.",
                 // A permission request takes its decision only from hookSpecificOutput.decision,
                 // so a top-level block there is ignored.
                 .permission_request => {},
@@ -580,7 +580,7 @@ test "exit code 2 on a prompt submit has a default reason" {
     try std.testing.expectEqualStrings("blocked by a hook", a.reason.?);
 }
 
-test "exit code 2 on Stop asks fx to keep going" {
+test "exit code 2 on Stop asks junket to keep going" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const a = try answerOf(try readOutput(arena_state.allocator(), .stop, .proceed, 256, .{

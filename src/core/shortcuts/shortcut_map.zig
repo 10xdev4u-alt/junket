@@ -133,7 +133,7 @@ pub const Problem = struct {
 /// Why the problem's chord is rejected, written into `buffer`. Null when the
 /// problem names neither a reserved key nor a refused command.
 pub fn problemReason(problem: Problem, buffer: []u8) ?[]const u8 {
-    if (problem.reserved) |reserved| return reserved.chord.reservedMessage(buffer) orelse "that key is reserved for fx";
+    if (problem.reserved) |reserved| return reserved.chord.reservedMessage(buffer) orelse "that key is reserved for junket";
     if (problem.command) |command| {
         var writer: std.Io.Writer = .fixed(buffer);
         writer.print("{s} is not available from shortcuts", .{command}) catch return "this command is not available from shortcuts";
@@ -541,7 +541,7 @@ test "a reserved chord is refused as reserved, and keeps its reason" {
     try std.testing.expectEqualStrings("Ctrl+C", problem.chord);
     var buffer: [max_reason_bytes]u8 = undefined;
     try std.testing.expectEqualStrings(
-        "ctrl+c is reserved for fx: interrupts a running turn and exits",
+        "ctrl+c is reserved for junket: interrupts a running turn and exits",
         problem.reserved.?.chord.reservedMessage(&buffer).?,
     );
 }

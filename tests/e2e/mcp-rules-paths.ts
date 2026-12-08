@@ -1,7 +1,7 @@
 // What each MCP path shows for a tool a deny rule names, by permission mode.
-// One `fx ask` run per mode: a fake gateway scripts the model's calls (toolbox
+// One `junket ask` run per mode: a fake gateway scripts the model's calls (toolbox
 // search, open of a small and of a large server, open and run of a tool, and
-// a shell command's `fx mcp call` list, search, help and call), and each
+// a shell command's `junket mcp call` list, search, help and call), and each
 // answer is read as shown or hidden. A subagent can run the same calls (its
 // run saves the session, which subagents need).
 // Shared by tests/e2e/mcp-stdio.test.ts and the TLA+ driver
@@ -35,7 +35,7 @@ export interface PathsRun {
   fixtureCalls: string[];
 }
 export interface PathsOptions {
-  /** The fx binary under test. */
+  /** The junket binary under test. */
   bin: string;
   mode: Mode;
   /** Who makes the calls: the main agent, or a subagent it starts. */
@@ -195,7 +195,7 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
     ];
     const first = pick(options.parentFirst ?? []);
     const texts: Record<string, string> = {};
-    // The parent's turn waits until the subagent's last step, so fx ask stays alive for it.
+    // The parent's turn waits until the subagent's last step, so junket ask stays alive for it.
     let releaseParent: (response: Response) => void = () => {};
     const parentHold = new Promise<Response>((resolve) => { releaseParent = resolve; });
     gateway = startDynamicFakeGateway(

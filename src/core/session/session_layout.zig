@@ -173,7 +173,7 @@ test "the sessions v2 root is never a v1 session id" {
     try validateSessionId("v2x");
 }
 
-test "the outer chat is the session id fx started with, and nothing else is" {
+test "the outer chat is the session id junket started with, and nothing else is" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
     io_mod.setEnvironMap(&environment);

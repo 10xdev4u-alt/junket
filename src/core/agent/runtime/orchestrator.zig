@@ -171,11 +171,11 @@ const malformed_tool_call_asking = "Asking it to try again.";
 fn malformedToolCallFeedback(arena: Allocator, attempt: usize, tool_name: ?[]const u8) ![]const u8 {
     const call = if (tool_name) |name| try arena.print(" to {s}", .{name}) else "";
     if (attempt <= 1) return try arena.print(
-        "Your last tool call{s} could not be read: the provider reported {s}, and fx did not run it. Call the tool again with arguments that are valid JSON and match its schema, or answer in text.",
+        "Your last tool call{s} could not be read: the provider reported {s}, and junket did not run it. Call the tool again with arguments that are valid JSON and match its schema, or answer in text.",
         .{ call, types.malformed_function_call_reason },
     );
     return try arena.print(
-        "Your tool call{s} could not be read again ({s}), and fx did not run it. Long or deeply nested arguments often cause this: make smaller calls with short arguments, such as writing a large file in several steps, or answer in text.",
+        "Your tool call{s} could not be read again ({s}), and junket did not run it. Long or deeply nested arguments often cause this: make smaller calls with short arguments, such as writing a large file in several steps, or answer in text.",
         .{ call, types.malformed_function_call_reason },
     );
 }
@@ -207,11 +207,11 @@ test "malformed tool call feedback names the tool, then asks for smaller calls" 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try std.testing.expectEqualStrings(
-        "Your last tool call to read_file could not be read: the provider reported MALFORMED_FUNCTION_CALL, and fx did not run it. Call the tool again with arguments that are valid JSON and match its schema, or answer in text.",
+        "Your last tool call to read_file could not be read: the provider reported MALFORMED_FUNCTION_CALL, and junket did not run it. Call the tool again with arguments that are valid JSON and match its schema, or answer in text.",
         try malformedToolCallFeedback(arena, 1, "read_file"),
     );
     try std.testing.expectEqualStrings(
-        "Your tool call could not be read again (MALFORMED_FUNCTION_CALL), and fx did not run it. Long or deeply nested arguments often cause this: make smaller calls with short arguments, such as writing a large file in several steps, or answer in text.",
+        "Your tool call could not be read again (MALFORMED_FUNCTION_CALL), and junket did not run it. Long or deeply nested arguments often cause this: make smaller calls with short arguments, such as writing a large file in several steps, or answer in text.",
         try malformedToolCallFeedback(arena, 2, null),
     );
     try std.testing.expectEqualStrings(
@@ -260,15 +260,15 @@ fn outputLimitNote(arena: Allocator, limit: ?u32, ran: usize, cut: usize, cut_to
     const again_text = if (again) " again" else "";
     const to_tool = if (cut_tool) |name| try arena.print(" to {s}", .{name}) else "";
     if (ran == 0) return try arena.print(
-        "Your last reply reached {s}{s} before its tool call{s} was complete, so fx did not run it. {s}",
+        "Your last reply reached {s}{s} before its tool call{s} was complete, so junket did not run it. {s}",
         .{ reached, again_text, to_tool, output_limit_smaller_steps },
     );
     const lost = if (cut > 0)
-        try arena.print("The call{s} after them was cut off, and fx did not run it.", .{to_tool})
+        try arena.print("The call{s} after them was cut off, and junket did not run it.", .{to_tool})
     else
         "Anything the reply had after them is lost.";
     return try arena.print(
-        "Your last reply reached {s}{s} and was cut off. fx ran its {d} complete tool {s}, and the results are above. {s} {s}",
+        "Your last reply reached {s}{s} and was cut off. junket ran its {d} complete tool {s}, and the results are above. {s} {s}",
         .{ reached, again_text, ran, callsWord(ran), lost, output_limit_smaller_steps },
     );
 }
@@ -284,7 +284,7 @@ fn outputLimitNotice(arena: Allocator, limit: ?u32, ran: usize, raised: ?u32, lo
         .{ reached, if (low_effort) ", at low effort" else "", raise_text },
     );
     return try arena.print(
-        "The reply reached {s} and was cut off. fx ran its {d} complete tool {s} and asked the model to continue in smaller steps.{s}",
+        "The reply reached {s} and was cut off. junket ran its {d} complete tool {s} and asked the model to continue in smaller steps.{s}",
         .{ reached, ran, callsWord(ran), raise_text },
     );
 }
@@ -295,11 +295,11 @@ fn outputLimitEndNotice(arena: Allocator, limit: ?u32, cuts_in_a_row: usize, too
     const reached = try outputLimitName(arena, limit);
     const times = if (cuts_in_a_row > 1) try arena.print(" {d} times in a row", .{cuts_in_a_row}) else "";
     if (!tool_calls) return try arena.print(
-        "The reply reached {s}{s} before it was complete, so fx stopped the turn. {s}",
+        "The reply reached {s}{s} before it was complete, so junket stopped the turn. {s}",
         .{ reached, times, empty_reply_follow_up },
     );
     return try arena.print(
-        "The reply reached {s}{s} before its tool calls were complete, so fx did not run them. {s}",
+        "The reply reached {s}{s} before its tool calls were complete, so junket did not run them. {s}",
         .{ reached, times, empty_reply_follow_up },
     );
 }
@@ -388,19 +388,19 @@ test "output limit notes say what ran, what was cut, and how to go on" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try std.testing.expectEqualStrings(
-        "Your last reply reached the output limit of 32768 tokens and was cut off. fx ran its 6 complete tool calls, and the results are above. The call to edit_file after them was cut off, and fx did not run it. " ++ output_limit_smaller_steps,
+        "Your last reply reached the output limit of 32768 tokens and was cut off. junket ran its 6 complete tool calls, and the results are above. The call to edit_file after them was cut off, and junket did not run it. " ++ output_limit_smaller_steps,
         try outputLimitNote(arena, 32_768, 6, 1, "edit_file", false),
     );
     try std.testing.expectEqualStrings(
-        "Your last reply reached its output limit again and was cut off. fx ran its 1 complete tool call, and the results are above. Anything the reply had after them is lost. " ++ output_limit_smaller_steps,
+        "Your last reply reached its output limit again and was cut off. junket ran its 1 complete tool call, and the results are above. Anything the reply had after them is lost. " ++ output_limit_smaller_steps,
         try outputLimitNote(arena, null, 1, 0, null, true),
     );
     try std.testing.expectEqualStrings(
-        "Your last reply reached the output limit of 32768 tokens before its tool call to write_file was complete, so fx did not run it. " ++ output_limit_smaller_steps,
+        "Your last reply reached the output limit of 32768 tokens before its tool call to write_file was complete, so junket did not run it. " ++ output_limit_smaller_steps,
         try outputLimitNote(arena, 32_768, 0, 1, "write_file", false),
     );
     try std.testing.expectEqualStrings(
-        "The reply reached the output limit of 32768 tokens and was cut off. fx ran its 6 complete tool calls and asked the model to continue in smaller steps. The next requests allow 65536 output tokens.",
+        "The reply reached the output limit of 32768 tokens and was cut off. junket ran its 6 complete tool calls and asked the model to continue in smaller steps. The next requests allow 65536 output tokens.",
         try outputLimitNotice(arena, 32_768, 6, 65_536, false),
     );
     try std.testing.expectEqualStrings(
@@ -412,11 +412,11 @@ test "output limit notes say what ran, what was cut, and how to go on" {
         try outputLimitNotice(arena, 8_000, 0, null, true),
     );
     try std.testing.expectEqualStrings(
-        "The reply reached the output limit of 65536 tokens 3 times in a row before its tool calls were complete, so fx did not run them. Continue with a follow-up prompt if needed.",
+        "The reply reached the output limit of 65536 tokens 3 times in a row before its tool calls were complete, so junket did not run them. Continue with a follow-up prompt if needed.",
         try outputLimitEndNotice(arena, 65_536, 3, true),
     );
     try std.testing.expectEqualStrings(
-        "The reply reached the output limit of 32768 tokens before it was complete, so fx stopped the turn. Continue with a follow-up prompt if needed.",
+        "The reply reached the output limit of 32768 tokens before it was complete, so junket stopped the turn. Continue with a follow-up prompt if needed.",
         try outputLimitEndNotice(arena, 32_768, 1, false),
     );
     try std.testing.expectEqualStrings(
@@ -3655,7 +3655,7 @@ fn preparedTerminalOutputs(
     };
 }
 
-test "a prepared call of a tool fx does not know names it as visible text" {
+test "a prepared call of a tool junket does not know names it as visible text" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -6198,7 +6198,7 @@ const RouteBinds = struct {
 /// next turn or `/compact` starts it.
 pub fn keptReasoningToRefold(arena: Allocator, provider: agent_stream_provider.Provider, history: []const types.HistoryTurn) !?[]const u8 {
     const model = (try compactor.keptReasoningToRefold(arena, history, RouteBinds{ .provider = provider })) orelse return null;
-    compactor.traceLog(false, "kept turns after fx's summary hold reasoning that model={f} binds; fx compacts them first", .{text_utils.terminalSafe(model)});
+    compactor.traceLog(false, "kept turns after fx's summary hold reasoning that model={f} binds; junket compacts them first", .{text_utils.terminalSafe(model)});
     return model;
 }
 
@@ -6222,18 +6222,18 @@ fn reportBlockedRefold(deps: *const AgentRuntimeDeps, arena: Allocator, model: [
 fn blockedRefoldReason(arena: Allocator, model: []const u8, stopped_by_changed_hook: bool) ![]u8 {
     const shown = text_utils.terminalSafe(model);
     if (stopped_by_changed_hook) {
-        return arena.print("This session needs a new summary before {f} can continue; fx stopped it because a PreCompact hook changed since you trusted this folder.", .{shown});
+        return arena.print("This session needs a new summary before {f} can continue; junket stopped it because a PreCompact hook changed since you trusted this folder.", .{shown});
     }
     return arena.print("This session needs a new summary before {f} can continue; a PreCompact hook blocked it.", .{shown});
 }
 
-test "a refold a changed PreCompact hook stopped says fx stopped it" {
+test "a refold a changed PreCompact hook stopped says junket stopped it" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
     try std.testing.expectEqualStrings(
-        "This session needs a new summary before example/model-a can continue; fx stopped it because a PreCompact hook changed since you trusted this folder.",
+        "This session needs a new summary before example/model-a can continue; junket stopped it because a PreCompact hook changed since you trusted this folder.",
         try blockedRefoldReason(arena, "example/model-a", true),
     );
     try std.testing.expectEqualStrings(
@@ -6484,11 +6484,11 @@ fn pushRefusedTeamHint(deps: *const AgentRuntimeDeps, arena: Allocator, job: Que
     // name reaches the terminal.
     const message = if (types.displayGatewayTeam(job.gateway_team_label, job.gateway_team)) |team|
         try arena.print(
-            "fx sent this request for the Vercel team {s}.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
+            "junket sent this request for the Vercel team {s}.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
             .{team},
         )
     else
-        "fx sent this request for this login's Vercel team.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.";
+        "junket sent this request for this login's Vercel team.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.";
     try deps.pushWarningNotice(message);
 }
 
@@ -9056,7 +9056,7 @@ fn catalogDownNotice(arena: Allocator, notice: CatalogDownNotice) Allocator.Erro
         else
             return lines;
         lines.append(try arena.print(
-            "fx couldn't connect to {s} to load the model catalog, so {s} until it loads. Check your network connection or firewall.",
+            "junket couldn't connect to {s} to load the model catalog, so {s} until it loads. Check your network connection or firewall.",
             .{ notice.service, held_back },
         ));
         return lines;
@@ -9083,9 +9083,9 @@ fn withheldImageSubject(chosen: image_route.Decision) ?[]const u8 {
 fn catalogDownImageText(chosen: image_route.Decision) []const u8 {
     const tools = chosen.tool_images == .withheld_unknown;
     const earlier = chosen.earlier_images == .withheld_unknown;
-    if (earlier and tools) return "Earlier images and images from tools aren't reaching the model right now because image support couldn't be confirmed (model catalog unavailable). fx will retry automatically as the catalog recovers.";
-    if (earlier) return "Earlier images aren't reaching the model right now because image support couldn't be confirmed (model catalog unavailable). fx will retry automatically as the catalog recovers.";
-    return "Images from tools aren't reaching the model right now because image support couldn't be confirmed (model catalog unavailable). fx will retry automatically as the catalog recovers.";
+    if (earlier and tools) return "Earlier images and images from tools aren't reaching the model right now because image support couldn't be confirmed (model catalog unavailable). junket will retry automatically as the catalog recovers.";
+    if (earlier) return "Earlier images aren't reaching the model right now because image support couldn't be confirmed (model catalog unavailable). junket will retry automatically as the catalog recovers.";
+    return "Images from tools aren't reaching the model right now because image support couldn't be confirmed (model catalog unavailable). junket will retry automatically as the catalog recovers.";
 }
 
 /// The line that names a failed catalog connection before a turn fails
@@ -9094,7 +9094,7 @@ fn catalogDownImageText(chosen: image_route.Decision) []const u8 {
 fn catalogUnreachableImageLine(arena: Allocator, failure: ?model_catalog.FailureCategory, service: []const u8) Allocator.Error!?[]const u8 {
     if (failure != .transport) return null;
     return try arena.print(
-        "fx couldn't connect to {s} to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.",
+        "junket couldn't connect to {s} to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.",
         .{service},
     );
 }
@@ -9130,7 +9130,7 @@ test "catalogDownNotice names a failed connection in one line and keeps the othe
                     }
                     try std.testing.expectEqual(@as(usize, 1), lines.len);
                     const line = lines.slice()[0];
-                    try std.testing.expect(std.mem.startsWith(u8, line, "fx couldn't connect to AI Gateway to load the model catalog, so "));
+                    try std.testing.expect(std.mem.startsWith(u8, line, "junket couldn't connect to AI Gateway to load the model catalog, so "));
                     try std.testing.expect(std.mem.endsWith(u8, line, " until it loads. Check your network connection or firewall."));
                     try std.testing.expect(std.mem.findScalar(u8, line, '\n') == null);
                     try std.testing.expectEqual(fast_off, std.mem.find(u8, line, "fast mode is off") != null);
@@ -9157,12 +9157,12 @@ test "catalogDownNotice names a failed connection in one line and keeps the othe
         .fast_off = true,
     });
     try std.testing.expectEqualStrings(
-        "fx couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model and fast mode is off until it loads. Check your network connection or firewall.",
+        "junket couldn't connect to AI Gateway to load the model catalog, so earlier images aren't reaching the model and fast mode is off until it loads. Check your network connection or firewall.",
         both.slice()[0],
     );
     const codex = try catalogDownNotice(arena, .{ .failure = .transport, .service = model_catalog.serviceName(.codex), .fast_off = true });
     try std.testing.expectEqualStrings(
-        "fx couldn't connect to the model provider to load the model catalog, so fast mode is off until it loads. Check your network connection or firewall.",
+        "junket couldn't connect to the model provider to load the model catalog, so fast mode is off until it loads. Check your network connection or firewall.",
         codex.slice()[0],
     );
 
@@ -9174,7 +9174,7 @@ test "catalogDownNotice names a failed connection in one line and keeps the othe
     }
     try std.testing.expect(try catalogUnreachableImageLine(arena, null, "AI Gateway") == null);
     try std.testing.expectEqualStrings(
-        "fx couldn't connect to AI Gateway to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.",
+        "junket couldn't connect to AI Gateway to load the model catalog, so it couldn't confirm that this model accepts images. Check your network connection or firewall.",
         (try catalogUnreachableImageLine(arena, .transport, "AI Gateway")).?,
     );
 }

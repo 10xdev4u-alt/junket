@@ -992,7 +992,7 @@ test "a shared server the owner refuses stops showing its tool list as pending" 
     try testing.expect(!shared.status("fake").tools_pending);
 }
 
-test "a tools page fx cannot read leaves the last good list in place" {
+test "a tools page junket cannot read leaves the last good list in place" {
     const alloc = testing.allocator;
     const home = try shortHome(alloc, "badpage");
     defer {
@@ -1266,7 +1266,7 @@ test "a refused call ends as never run, and the other calls stay in flight" {
     joined = true;
 }
 
-test "an fx home whose socket path is too long cannot share" {
+test "an junket home whose socket path is too long cannot share" {
     // The adapter refuses it at start, so the session runs every server
     // itself rather than failing.
     const long = "/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/home";

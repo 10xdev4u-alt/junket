@@ -2097,7 +2097,7 @@ async function writeReplaySummary(manifest: RenderLabManifest): Promise<void> {
 export function renderLabPaneCommand(shell: string, assignments: Record<string, string>): string {
   // The pane takes its environment from the tmux server, which can run
   // already with the developer's values, so the command itself carries what
-  // every test's fx gets (`fxPaneEnvArgs`), JUNKET_SOUND=0 among it.
+  // every test's junket gets (`fxPaneEnvArgs`), JUNKET_SOUND=0 among it.
   return [
     "env",
     ...fxPaneEnvArgs(assignments),
@@ -2310,11 +2310,11 @@ function preflight(): void {
 
 function preflightBinaryOnly(): void {
   if (!existsSync(JUNKET_BIN)) {
-    throw new Error(`fx binary not found at ${JUNKET_BIN}. Run zig build first.`);
+    throw new Error(`junket binary not found at ${JUNKET_BIN}. Run zig build first.`);
   }
   const stat = statSync(JUNKET_BIN);
   if (!stat.isFile() || (stat.mode & 0o111) === 0) {
-    throw new Error(`fx binary is not executable at ${JUNKET_BIN}`);
+    throw new Error(`junket binary is not executable at ${JUNKET_BIN}`);
   }
 }
 

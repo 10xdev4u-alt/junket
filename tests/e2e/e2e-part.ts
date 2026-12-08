@@ -39,7 +39,7 @@ const selected = parsePart(process.env.JUNKET_E2E_PART);
 // tests/e2e/ci-shards.test.ts can check that the parts split the tests exactly.
 const listPath = process.env.JUNKET_E2E_PART_LIST || undefined;
 
-// Neither name reaches fx, whose environment tests build from process.env.
+// Neither name reaches junket, whose environment tests build from process.env.
 delete process.env.JUNKET_E2E_PART;
 delete process.env.JUNKET_E2E_PART_LIST;
 

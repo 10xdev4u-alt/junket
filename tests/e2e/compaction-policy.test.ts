@@ -12,7 +12,7 @@ const binary = resolve(import.meta.dir, "../../zig-out/bin/fx");
 const checkpointMarker = "fx-compactor-v1\n";
 
 // A final reply with no usage. fakeGatewayFinalText reports 3 input tokens,
-// and a resumed fx scales its size estimates by the last usage the session
+// and a resumed junket scales its size estimates by the last usage the session
 // saved, so a large reply that reported it would never look large enough to
 // compact.
 function finalTextWithoutUsage(text: string) {
@@ -187,7 +187,7 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
       const found = request.prompt.find((message: any) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(TOOLBOX_MENU));
       return found?.content ?? null;
     });
-    // Each run's exit code was checked against the one expected, so fx ended on its own.
+    // Each run's exit code was checked against the one expected, so junket ended on its own.
     const lines = endedLogLines(home, sessionId);
     const result = { home, sessionId, bodies: agentBodies, menus, outputs, errors, compactions: lines.filter((line: any) => line.kind === "compacted").length };
     passed = true;
@@ -200,7 +200,7 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
 }
 
 function expectMenuKept(run: { bodies: string[]; menus: (string | null)[] }) {
-  // A NUL in a request is fx sending memory it no longer holds.
+  // A NUL in a request is junket sending memory it no longer holds.
   for (const [index, raw] of run.bodies.entries()) expect({ index, nul: raw.includes("\\u0000") }).toEqual({ index, nul: false });
   expect(run.menus[0]).toBeString();
   for (const [index, menu] of run.menus.entries()) expect({ index, same: menu === run.menus[0] }).toEqual({ index, same: true });
@@ -218,7 +218,7 @@ for (const model of ["anthropic/claude-sonnet-5.5", "openai/gpt-6.1-sol", "fixtu
   expect(run.compactions).toBe(1);
   // Claude 4.6 and later and GPT-6 and later first ask the provider for its
   // compaction block with the request the turn was about to send, so with its
-  // menu too. This fake answers with text, and fx's own summary follows.
+  // menu too. This fake answers with text, and junket's own summary follows.
   const providerRequests = run.bodies.filter((raw) => {
     const body = JSON.parse(raw);
     return body.providerOptions?.anthropic?.compaction !== undefined || body.providerOptions?.openai?.compactionTrigger === true;
@@ -282,7 +282,7 @@ test("overflow recovery in the middle of a turn keeps the toolbox menu the conve
     if (phase === "summary") return fakeGatewayFinalText("Facts:\nF1: the earlier turn read notes.txt.");
     if (phase === "seed") return raw.includes('"seed-read"') ? fakeGatewayFinalText("SEED_DONE") : fakeGatewayToolCall("seed-read", "read_file", { path: "notes.txt" });
     attempt += 1;
-    // The provider refuses the turn's first request for its size, so fx
+    // The provider refuses the turn's first request for its size, so junket
     // compacts in the middle of the turn and sends it again.
     if (attempt === 1) return Response.json({ error: { type: "invalid_request_error", code: "context_length_exceeded", message: "This model's maximum context length is 128000 tokens. The request exceeds the context window." } }, { status: 400 });
     return fakeGatewayFinalText("OVERFLOW_RECOVERED");
@@ -329,8 +329,8 @@ for (const refuseFirst of [false, true]) test(`automatic compaction clips a tool
   expectMenuKept(run);
 }, 120_000);
 
-// A provider can count more tokens than fx's estimate, and then refuses a
-// compaction request fx thought would fit. fx writes the turns out again,
+// A provider can count more tokens than junket's estimate, and then refuses a
+// compaction request junket thought would fit. junket writes the turns out again,
 // smaller, and the turn goes on. Each family words the refusal its own way.
 const tooLongRefusals: Record<string, object> = {
   "openai/gpt-6.1-sol": { type: "invalid_request_error", code: "context_length_exceeded", message: "This model's maximum context length is 128000 tokens. The request exceeds the context window." },
@@ -483,7 +483,7 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
     const turn = ask(testCase.retried ? 80 : 10, ["--resume", id], testCase.prompt);
     const deadline = Date.now() + 30_000;
     while (seen.followUp === 0 && Date.now() < deadline) await Bun.sleep(20);
-    // The server holds the whole follow-up it received, so fx waits for
+    // The server holds the whole follow-up it received, so junket waits for
     // its reply, and the cancel comes during that wait.
     expect(seen.followUp).toBe(1);
     turn.kill("SIGINT");
@@ -535,7 +535,7 @@ function turnNotes(headings: Heading[], work: string): string {
 }
 
 // A session in a fresh profile whose Gateway answers with `reply`. `ask`
-// runs one `fx ask` in it; `done` stops the Gateway, and keeps the folder
+// runs one `junket ask` in it; `done` stops the Gateway, and keeps the folder
 // when the test failed.
 function followUpSession(label: string, reply: (request: any) => Response) {
   const root = mkdtempSync(join(tmpdir(), `fx-follow-up-${label}-`)), home = join(root, "home"), cwd = join(root, "workspace");
@@ -739,12 +739,12 @@ async function compactedRuleAfterAnswers(answers: string, quoted: string): Promi
   }
 }
 
-// A saved question's answer is the user's words only when fx can read it as
+// A saved question's answer is the user's words only when junket can read it as
 // text, as it writes it (`types.answeredQuestions`): compaction then keeps a
 // rule that quotes it, and otherwise marks the quote.
 test("automatic compaction takes a saved question's answer as the user's words only when it is a JSON string", async () => {
   const notTheirs = "[check: not the user's exact words]";
-  // The answer as fx writes it.
+  // The answer as junket writes it.
   expect(await compactedRuleAfterAnswers('[{"question":"Ship?","answer":"deploy now"}]', "deploy now")).toBe('R1 (T1): "deploy now"');
   // The answer "yes" or the question "Ship?" as an array of its bytes, and a
   // byte that is not UTF-8: none lists answers.

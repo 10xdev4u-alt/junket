@@ -291,7 +291,7 @@ pub fn cutReplyOutputTokens(capabilities: Capabilities) ?u32 {
     return if (raised > bound) raised else null;
 }
 
-test "a cut reply raises only a limit fx chose itself" {
+test "a cut reply raises only a limit junket chose itself" {
     const cases = [_]struct { capabilities: Capabilities, expected: ?u32 }{
         .{ .capabilities = .{}, .expected = 32_768 },
         .{ .capabilities = .{ .context_window = 1_000_000 }, .expected = 32_768 },
@@ -516,8 +516,8 @@ test "effortVerdict lists, refuses with a terminal-safe reason, or lets the effo
 /// The notice for a launch effort that the model does not list: why, from
 /// `effortVerdict`, and the effort fx uses instead. Caller owns it.
 pub fn unlistedEffortNotice(alloc: std.mem.Allocator, reason: []const u8, used: types.ReasoningEffort) std.mem.Allocator.Error![]u8 {
-    if (used.isDefault()) return alloc.print("{s}. fx uses the model's default effort instead.", .{reason});
-    return alloc.print("{s}. fx uses {s} instead.", .{ reason, used.displayLabel() });
+    if (used.isDefault()) return alloc.print("{s}. junket uses the model's default effort instead.", .{reason});
+    return alloc.print("{s}. junket uses {s} instead.", .{ reason, used.displayLabel() });
 }
 
 pub fn effectiveEffort(capabilities: Capabilities, wish: types.ReasoningEffort) types.ReasoningEffort {

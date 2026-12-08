@@ -30,7 +30,7 @@ pub fn modelCatalogTeamPath(
     return try alloc.print("{s}?teamId={s}", .{ path, team });
 }
 
-test "model catalog names an fx login team in the query" {
+test "model catalog names an junket login team in the query" {
     const alloc = std.testing.allocator;
     const cases = [_]struct {
         access: credentials.CatalogAccess,

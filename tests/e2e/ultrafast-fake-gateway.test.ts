@@ -65,7 +65,7 @@ function ultrafastCatalogModel() {
 
 const NEON_MODEL = "google/gemini-4-neon";
 
-/** A Google model on the Gateway: fx sends Ultrafast only to OpenAI models, so it has none. */
+/** A Google model on the Gateway: junket sends Ultrafast only to OpenAI models, so it has none. */
 function neonCatalogModel() {
   return {
     id: NEON_MODEL,
@@ -312,7 +312,7 @@ function menuRow(pane: string, id: string): string {
   return pane.split("\n").find((line) => line.includes(id)) ?? "";
 }
 
-const CANNOT_CONFIRM_FAST = "fx cannot confirm that this model has a fast mode, so fast mode stays off.";
+const CANNOT_CONFIRM_FAST = "junket cannot confirm that this model has a fast mode, so fast mode stays off.";
 
 /**
  * Sends `/fast on` until the newest fast notice is `notice`. A catalog that is
@@ -923,8 +923,8 @@ describe("ultrafast fake Gateway", () => {
       try {
         const result = await runFx(
           ["ask", "--full-access", "--json", "--ultrafast", "Delegate one task."],
-          // Below the test's limit, so a failed hold ends fx here and the kept
-          // error is thrown, instead of Bun ending the test with fx still running.
+          // Below the test's limit, so a failed hold ends junket here and the kept
+          // error is thrown, instead of Bun ending the test with junket still running.
           { cwd: root.workspace, env: fakeGatewayEnv(root, gateway), timeoutMs: TIMEOUT - 5_000 },
         );
         hold.check();
@@ -1405,7 +1405,7 @@ describe("ultrafast fake Gateway", () => {
           await session.waitForText("* ultrafast: requested: off", TIMEOUT);
           await session.sendText("/ultrafast on");
           await session.waitForPane(
-            (pane) => /Ultrafast availability for this model is still loading|fx cannot confirm that this model has an Ultrafast mode/.test(normalizeTerminalWhitespace(pane)),
+            (pane) => /Ultrafast availability for this model is still loading|junket cannot confirm that this model has an Ultrafast mode/.test(normalizeTerminalWhitespace(pane)),
             TIMEOUT,
           );
           expect(await session.captureFullScrollback()).not.toContain("does not come with");
@@ -1606,7 +1606,7 @@ describe("ultrafast fake Gateway", () => {
     );
 
     test(
-      "/fast on for a model the catalog never lists says fx cannot confirm it once the catalog fails with HTTP 500",
+      "/fast on for a model the catalog never lists says junket cannot confirm it once the catalog fails with HTTP 500",
       async () => {
         const root = createIsolatedRoot();
         const gateway = startFakeGateway([], { models: () => new Response("catalog down", { status: 500 }) });
@@ -1663,7 +1663,7 @@ function chatGptAccessToken(accountId: string): string {
   return `header.${payload}.signature`;
 }
 
-/** A saved login that is valid for an hour, so fx never refreshes it during the test. */
+/** A saved login that is valid for an hour, so junket never refreshes it during the test. */
 function writeSubscriptionLogin(root: IsolatedRoot, provider: SubscriptionProvider) {
   const expiresAtMs = Date.now() + 60 * 60 * 1000;
   const login = provider === "codex"
@@ -1817,7 +1817,7 @@ describe.skipIf(TMUX_SKIP)("interactive /fast for Codex, Grok, and Google catalo
     );
 
     test(
-      `${provider}: /fast on for a model the catalog never lists says fx cannot confirm it once the catalog fails with HTTP 500`,
+      `${provider}: /fast on for a model the catalog never lists says junket cannot confirm it once the catalog fails with HTTP 500`,
       async () => {
         const root = createIsolatedRoot();
         writeSubscriptionLogin(root, provider);

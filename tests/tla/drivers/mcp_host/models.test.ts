@@ -43,15 +43,15 @@ test("TLC: every model's smoke and stress pass, every planted bug is caught, sta
   // kernel was completing is reported failed, and a connecting socket gets a second connect. McpRules' three are the code before the fix (each MCP
   // path picked its rule set on its own, so in full access toolbox search and the
   // open of a small server ignored deny rules, and every other MCP path still
-  // applied them). SignIn's five findings are fx before the check request
+  // applied them). SignIn's five findings are junket before the check request
   // (a login reported as signed in before the server took it, a refused login
-  // saved, a refused login another fx takes), the branch for an unreadable
+  // saved, a refused login another junket takes), the branch for an unreadable
   // store answering a sign-in's check request first, and a failed refresh after a
   // 401 read as a check that couldn't be made; its repair witness is the code.
   // ConfigEdit's four are the code before the reader check (a save the reader
-  // skips, a profile rewritten under a misspelled key) and the two designs fx
+  // skips, a profile rewritten under a misspelled key) and the two designs junket
   // does not use for the check: its bounded load scan gives up on a big file,
-  // and a dry run outside the lock does not see a change another fx makes. OwnerWake's one is the code before the
+  // and a dry run outside the lock does not see a change another junket makes. OwnerWake's one is the code before the
   // fix: the owner's nap read the count of retired runtimes again after drain held a start for it.
   expect(count("finding", "FINDING")).toBe(expected(18, SIGNIN.findings));
   expect(count("repair", "PASS")).toBe(expected(2, SIGNIN.repairs));
@@ -100,7 +100,7 @@ const controls: { name: string; module: string; constants: Record<string, never>
       { event: "check", data: { login: 1, result: "accept" } },
       { event: "signed_in", data: { login: 1 } }, { event: "probe", data: { login: 1, result: "closed" } },
     ],
-    // A code redeemed for a callback whose state fx never made.
+    // A code redeemed for a callback whose state junket never made.
     bad: [
       { event: "login" }, { event: "authorize", data: { login: 1 } },
       { event: "callback", data: { login: 1, state: 0, kind: "get" } }, { event: "redeem", data: { login: 1 } },
@@ -192,7 +192,7 @@ const controls: { name: string; module: string; constants: Record<string, never>
       { event: "init", data: { profile: { st: "ok", typo: "no-typo", both: false, big: false, ent: { a: "ok", b: "bad" } }, project: { st: "absent", typo: "no-typo", both: false, big: false, ent: { a: "none", b: "none" } } } },
       { event: "inspect", data: { file: "profile", shown: ["a"], noted: ["b"] } },
     ],
-    // The good entry hidden by the bad one, as `fx status` did before it read the profile as the runtime does: the model refuses it.
+    // The good entry hidden by the bad one, as `junket status` did before it read the profile as the runtime does: the model refuses it.
     bad: [
       { event: "init", data: { profile: { st: "ok", typo: "no-typo", both: false, big: false, ent: { a: "ok", b: "bad" } }, project: { st: "absent", typo: "no-typo", both: false, big: false, ent: { a: "none", b: "none" } } } },
       { event: "inspect", data: { file: "profile", shown: [], noted: [] } },

@@ -57,13 +57,13 @@ pub const Problem = enum {
     pub fn text(self: Problem) []const u8 {
         return switch (self) {
             .not_json => "is not valid JSON",
-            .not_a_theme => "is not a theme fx can read",
+            .not_a_theme => "is not a theme junket can read",
             .too_large => "is over 1 MB",
             .not_a_file => "is not a file",
             .unreadable => "can't be read",
             .dangling_link => "links to a file that is gone",
             .in_two_mods => "is in more than one mod",
-            .reserved_name => "has a name fx keeps for its own values",
+            .reserved_name => "has a name junket keeps for its own values",
             .bad_name => "has a name /theme can't take",
         };
     }
@@ -614,7 +614,7 @@ test "named themes are found by exact name and load without a theme file" {
     }
 }
 
-test "a named theme fx ships follows the terminal's mode" {
+test "a named theme junket ships follows the terminal's mode" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     for ([_]bool{ false, true }) |light| {

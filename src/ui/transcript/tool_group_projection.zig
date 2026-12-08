@@ -27,7 +27,7 @@ const vt_emulator = @import("../../core/terminal/engine.zig");
 
 const TranscriptEntry = transcript_blocks.TranscriptEntry;
 const ToolDetailRecord = transcript_blocks.ToolDetailRecord;
-const cancellation_follow_up = " · What can fx do differently?";
+const cancellation_follow_up = " · What can junket do differently?";
 const cancelled_label = "Cancelled";
 
 // The small helpers marked `noinline` below are called from many places in
@@ -266,7 +266,7 @@ fn statusNamesAsk(entry: TranscriptEntry, detail: ?*const ToolDetailRecord) bool
 }
 
 /// A question that fx stopped before the person answered it, by a crash or
-/// a closed window, as a resume shows it: "● Couldn't ask you · fx stopped",
+/// a closed window, as a resume shows it: "● Couldn't ask you · junket stopped",
 /// where core's row says only "Failed". Null for any other question's row.
 /// The caller owns the result.
 fn stoppedQuestionRow(alloc: std.mem.Allocator, detail: ?*const ToolDetailRecord, entry_id: u32, cols: u16, style: SummaryStyle) !?GroupBlock {
@@ -283,7 +283,7 @@ fn stoppedQuestionRow(alloc: std.mem.Allocator, detail: ?*const ToolDetailRecord
         try inFailureStyle(scratch, "Couldn't ask you", style),
         style.text_style,
         " · ",
-        try inFailureStyle(scratch, "fx stopped", style),
+        try inFailureStyle(scratch, "junket stopped", style),
     });
     const bytes = try applySummaryStyle(alloc, try clipSummary(scratch, row, cols), style);
     errdefer alloc.free(bytes);
@@ -292,7 +292,7 @@ fn stoppedQuestionRow(alloc: std.mem.Allocator, detail: ?*const ToolDetailRecord
     return .{ .bytes = bytes, .lines = lines };
 }
 
-test "a question fx stopped before the person answered says so after a resume" {
+test "a question junket stopped before the person answered says so after a resume" {
     const alloc = std.testing.allocator;
     const entries = [_]TranscriptEntry{.{ .raw_bytes = .{ .id = 1, .bytes = "● Failed\n", .class = .tool_status } }};
     var details = [_]ToolDetailRecord{.{
@@ -306,7 +306,7 @@ test "a question fx stopped before the person answered says so after a resume" {
     }};
     const text = try groupTextForTest(alloc, &entries, &details);
     defer alloc.free(text);
-    try std.testing.expectEqualStrings("● Couldn't ask you · fx stopped", std.mem.trim(u8, text, "\n"));
+    try std.testing.expectEqualStrings("● Couldn't ask you · junket stopped", std.mem.trim(u8, text, "\n"));
 
     // A question that failed another way keeps core's row.
     details[0].result = @constCast("{\"error\":\"no terminal to ask in\"}");
@@ -1103,12 +1103,12 @@ test "a shell row draws the notice of its result under it, once" {
     const entries = [_]TranscriptEntry{.{ .raw_bytes = .{ .id = 1, .bytes = "● Ran uname -s\n", .class = .tool_status } }};
     var details = [_]ToolDetailRecord{storyCommandDetail(1, "{\"action\":\"run\",\"command\":\"uname -s\"}", 0, "{\"output_delta\":\"Darwin\\n\",\"exit_code\":0}")};
     details[0].command_display = @constCast("uname -s");
-    details[0].notice = @constCast("fx: ran on local because of your rule for uname -s*");
+    details[0].notice = @constCast("junket: ran on local because of your rule for uname -s*");
     const painted = try paintedGroupForTest(alloc, &entries, &details, 120);
     defer alloc.free(painted);
     const text = try visibleLinesForTest(alloc, painted, 120);
     defer alloc.free(text);
-    const line = "├ fx: ran on local because of your rule for uname -s*";
+    const line = "├ junket: ran on local because of your rule for uname -s*";
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, line));
     try std.testing.expect(std.mem.find(u8, text, "  " ++ line) != null);
 }
@@ -1124,13 +1124,13 @@ test "a command row keeps the notice of a call that a later call joined" {
         storyCommandDetail(2, "{\"action\":\"run\",\"command\":\"echo hi\"}", 0, "{\"output_delta\":\"hi\\n\",\"exit_code\":0}"),
     };
     details[0].command_display = @constCast("uname -s");
-    details[0].notice = @constCast("fx: ran on local because of your rule for uname -s*");
+    details[0].notice = @constCast("junket: ran on local because of your rule for uname -s*");
     details[1].command_display = @constCast("echo hi");
     const painted = try paintedGroupForTest(alloc, &entries, &details, 120);
     defer alloc.free(painted);
     const text = try visibleLinesForTest(alloc, painted, 120);
     defer alloc.free(text);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, "├ fx: ran on local because of your rule for uname -s*"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, "├ junket: ran on local because of your rule for uname -s*"));
 }
 
 test "shell group headers format all-remote and mixed-runner groups" {
@@ -4210,19 +4210,19 @@ test "searches of one saved output share one row that names the source by its sh
     const page = "https://github.com/example/project";
     const finished = [_]TranscriptEntry{
         .{ .raw_bytes = .{ .id = 1, .bytes = "● Searched " ++ page ++ " output for \"npx\"\n", .class = .tool_status } },
-        .{ .raw_bytes = .{ .id = 2, .bytes = "● Searched " ++ page ++ " output for \" fx\"\n", .class = .tool_status } },
+        .{ .raw_bytes = .{ .id = 2, .bytes = "● Searched " ++ page ++ " output for \" junket\"\n", .class = .tool_status } },
         .{ .raw_bytes = .{ .id = 3, .bytes = "● Searched " ++ page ++ " output for \"terminal\"\n", .class = .tool_status } },
     };
     const details = [_]ToolDetailRecord{
         saved_page_for_test,
         savedSearchForTest(1, "npx", .completed),
-        savedSearchForTest(2, " fx", .completed),
+        savedSearchForTest(2, " junket", .completed),
         savedSearchForTest(3, "terminal", .completed),
     };
     const text = try groupTextForTest(alloc, &finished, &details);
     defer alloc.free(text);
     errdefer std.debug.print("finished:\n{s}\n", .{text});
-    try std.testing.expectEqualStrings("● Searched github.com output for \"npx\", \" fx\", \"terminal\"", std.mem.trim(u8, text, "\n"));
+    try std.testing.expectEqualStrings("● Searched github.com output for \"npx\", \" junket\", \"terminal\"", std.mem.trim(u8, text, "\n"));
 
     // Searches of two outputs keep a row each.
     const other = [_]TranscriptEntry{
@@ -4235,12 +4235,12 @@ test "searches of one saved output share one row that names the source by its sh
         .{ .entry_id = 91, .tool_name = @constCast("read_file"), .activity_kind = .read, .arguments_json = @constCast("{\"path\":\"/w/notes.md\"}"), .outcome = .completed, .result_handle = @constCast("result-2222.txt") },
         savedSearchForTest(1, "npx", .completed),
         .{ .entry_id = 4, .tool_name = @constCast("read_tool_result"), .activity_kind = .read, .arguments_json = @constCast("{\"handle\":\"result-2222.txt\",\"query\":\"todo\"}"), .outcome = .completed },
-        savedSearchForTest(2, " fx", .completed),
+        savedSearchForTest(2, " junket", .completed),
     };
     const two = try groupTextForTest(alloc, &other, &other_details);
     defer alloc.free(two);
     errdefer std.debug.print("two outputs:\n{s}\n", .{two});
-    try std.testing.expect(std.mem.find(u8, two, "├ Searched github.com output for \"npx\", \" fx\"\n") != null);
+    try std.testing.expect(std.mem.find(u8, two, "├ Searched github.com output for \"npx\", \" junket\"\n") != null);
     try std.testing.expect(std.mem.find(u8, two, "└ Searched notes.md output for \"todo\"") != null);
     try std.testing.expect(std.mem.find(u8, two, page) == null);
 
@@ -4249,7 +4249,7 @@ test "searches of one saved output share one row that names the source by its sh
     defer narrow.deinit(alloc);
     const narrow_row = std.mem.trimEnd(u8, narrow.entry_actions.items[0].override.bytes, "\n");
     errdefer std.debug.print("narrow: {s}\n", .{narrow_row});
-    try std.testing.expectEqualStrings("● Searched github.com output for +1, \" fx\", \"terminal\"", narrow_row);
+    try std.testing.expectEqualStrings("● Searched github.com output for +2, \"terminal\"", narrow_row);
 
     // A search of wide characters counts each by its two columns.
     var wide_details = details;
@@ -4258,7 +4258,7 @@ test "searches of one saved output share one row that names the source by its sh
     defer wide.deinit(alloc);
     const wide_row = std.mem.trimEnd(u8, wide.entry_actions.items[0].override.bytes, "\n");
     errdefer std.debug.print("wide: {s}\n", .{wide_row});
-    try std.testing.expectEqualStrings("● Searched github.com output for +1, \" fx\", \"検索語\"", wide_row);
+    try std.testing.expectEqualStrings("● Searched github.com output for +1, \"検索語\"", wide_row);
     try std.testing.expect(display_width.visibleWidthIgnoringAnsi(wide_row) <= 54);
 }
 
@@ -4794,13 +4794,13 @@ test "a look into saved output has its finished row's words and name from the mo
     const details = [_]ToolDetailRecord{
         saved_page_for_test,
         savedSearchForTest(1, "npx", null),
-        savedSearchForTest(2, " fx", null),
+        savedSearchForTest(2, " junket", null),
         savedSearchForTest(3, "terminal", null),
     };
     const text = try groupTextForTest(alloc, &streaming, &details);
     defer alloc.free(text);
     errdefer std.debug.print("streaming:\n{s}\n", .{text});
-    try std.testing.expectEqualStrings("● Searching github.com output for \"npx\", \" fx\", \"terminal\"", std.mem.trim(u8, text, "\n"));
+    try std.testing.expectEqualStrings("● Searching github.com output for \"npx\", \" junket\", \"terminal\"", std.mem.trim(u8, text, "\n"));
 
     // A command's output that no call in view saved, and a saved record.
     const Case = struct { phrase: []const u8, arguments: []const u8, outcome: ?types.ToolOutcomeKind, row: []const u8 };
@@ -10776,7 +10776,7 @@ test "a notice the main screen shows in the middle of a turn starts a new row fo
     const Case = struct { name: []const u8, middle: TranscriptEntry };
     const cases = [_]Case{
         .{ .name = "compaction", .middle = shownNoticeForTest("", .success, "Context compacted (10s)") },
-        .{ .name = "provider reason while fx waits", .middle = shownNoticeForTest("system", .warning, "API access denied · HTTP 403") },
+        .{ .name = "provider reason while junket waits", .middle = shownNoticeForTest("system", .warning, "API access denied · HTTP 403") },
         .{ .name = "effort chosen during the turn", .middle = shownNoticeForTest("", .neutral, "Next turn will use reasoning effort high for acme/thinker") },
         .{ .name = "Vision outage", .middle = shownNoticeForTest("vision", .@"error", "Tip: Vision is unavailable right now.") },
         .{ .name = "message the user sent", .middle = .{ .user_turn = .{ .id = 2, .turn = .{ .text = @constCast("Read the rest too.") } } } },
@@ -10808,13 +10808,13 @@ test "a notice the main screen hides keeps the calls around it in one row" {
     }
 }
 
-test "a line fx writes between steps starts a new row for the calls after it" {
+test "a line junket writes between steps starts a new row for the calls after it" {
     // One line from each place in orchestrator.zig that writes one with
     // `push_text(.operational)`.
     const alloc = std.testing.allocator;
     const Case = struct { site: []const u8, line: []const u8 };
     const cases = [_]Case{
-        .{ .site = "image catalog down", .line = "fx couldn't connect to the AI Gateway to load the model catalog, so images from tools aren't reaching the model until it loads. Check your network connection or firewall." },
+        .{ .site = "image catalog down", .line = "junket couldn't connect to the AI Gateway to load the model catalog, so images from tools aren't reaching the model until it loads. Check your network connection or firewall." },
         .{ .site = "malformed tool call retry", .line = "The model's tool call could not be read (provider reason: MALFORMED_FUNCTION_CALL). Asking it to try again." },
         .{ .site = "length-limited resend", .line = "The reply ran out of output tokens before any text. Retrying with a higher limit." },
         .{ .site = "empty-reply nudge", .line = "The model stopped without a reply (provider reason: UNEXPECTED_TOOL_CALL). Asking it to continue." },
@@ -12832,7 +12832,7 @@ test "tool-heavy groups render every canonical action" {
 test "a cancelled call is its group's header above the cancellation block" {
     const alloc = std.testing.allocator;
     const entries = [_]TranscriptEntry{
-        .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled sleep 30 · What can fx do differently?", .class = .tool_status } },
+        .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled sleep 30 · What can junket do differently?", .class = .tool_status } },
     };
     const details = [_]ToolDetailRecord{
         .{ .entry_id = 1, .tool_name = @constCast("run_command"), .activity_kind = .command, .outcome = .cancelled },
@@ -12844,7 +12844,7 @@ test "a cancelled call is its group's header above the cancellation block" {
     // The row names the command; the notice under it doesn't.
     try std.testing.expectEqualStrings(
         "● Cancelled \x1b[38;5;252msleep\x1b[39m 30\n\n" ++
-            "▪ Cancelled · What can fx do differently?",
+            "▪ Cancelled · What can junket do differently?",
         projection.entry_actions.items[0].override.bytes,
     );
 
@@ -12862,7 +12862,7 @@ test "a cancelled command's notice drops only the command and keeps the line's s
     const warn = ui_render.warning_style;
     const reset = ui_render.reset_style;
     const hint = ui_render.hint_style;
-    const follow_up = " · What can fx do differently?\n";
+    const follow_up = " · What can junket do differently?\n";
 
     // The line a cancelled terminal writes, and the turn's own notice.
     try std.testing.expectEqualStrings(
@@ -12881,7 +12881,7 @@ test "a cancelled command's notice drops only the command and keeps the line's s
     );
     // A line already without a command, and one an older fx saved with no
     // follow-up.
-    try std.testing.expectEqualStrings("▪ Cancelled · What can fx do differently?", (try cancelledNotice(a, "▪ Cancelled · What can fx do differently?", "")).?);
+    try std.testing.expectEqualStrings("▪ Cancelled · What can junket do differently?", (try cancelledNotice(a, "▪ Cancelled · What can junket do differently?", "")).?);
     try std.testing.expectEqualStrings("■ Cancelled\n", (try cancelledNotice(a, "■ Cancelled sleep 30\n", "")).?);
     // A line that doesn't read `Cancelled …` after its mark stays as it is.
     try std.testing.expect(try cancelledNotice(a, "▪ Stopped sleep 30", "") == null);
@@ -12890,11 +12890,11 @@ test "a cancelled command's notice drops only the command and keeps the line's s
 
 test "only a cancelled command's notice leaves out its text, in a group with an MCP call" {
     const alloc = std.testing.allocator;
-    const command = "fx mcp call mcp_fixture_echo '{\\\"text\\\":\\\"hello\\\"}' > out.txt; wc -c < out.txt";
+    const command = "junket mcp call mcp_fixture_echo '{\\\"text\\\":\\\"hello\\\"}' > out.txt; wc -c < out.txt";
     const entries = [_]TranscriptEntry{
-        .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled fx mcp call mcp_fixture_echo '{\"text\":\"hello\"}' > out.txt; wc -c < out.txt · What can fx do differently?", .class = .tool_status } },
-        .{ .raw_bytes = .{ .id = 2, .bytes = "▪ Cancelled mcp_fixture_echo · What can fx do differently?", .class = .tool_status } },
-        .{ .raw_bytes = .{ .id = 3, .bytes = "▪ Cancelled sleep 30 · What can fx do differently?", .class = .tool_status } },
+        .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled junket mcp call mcp_fixture_echo '{\"text\":\"hello\"}' > out.txt; wc -c < out.txt · What can junket do differently?", .class = .tool_status } },
+        .{ .raw_bytes = .{ .id = 2, .bytes = "▪ Cancelled mcp_fixture_echo · What can junket do differently?", .class = .tool_status } },
+        .{ .raw_bytes = .{ .id = 3, .bytes = "▪ Cancelled sleep 30 · What can junket do differently?", .class = .tool_status } },
     };
     const details = [_]ToolDetailRecord{
         .{ .entry_id = 1, .tool_name = @constCast("shell"), .activity_kind = .command, .arguments_json = @constCast("{\"command\":\"" ++ command ++ "\"}"), .outcome = .cancelled },
@@ -12907,8 +12907,8 @@ test "only a cancelled command's notice leaves out its text, in a group with an 
 
     // Each command's notice names no command, and the MCP call's names its
     // server and tool, as its row does.
-    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, bytes, "\n\n▪ Cancelled · What can fx do differently?"));
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, bytes, "\n\n▪ Cancelled using Fixture to echo · What can fx do differently?"));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, bytes, "\n\n▪ Cancelled · What can junket do differently?"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, bytes, "\n\n▪ Cancelled using Fixture to echo · What can junket do differently?"));
     try std.testing.expect(std.mem.find(u8, bytes, "Cancelled mcp_fixture_echo") == null);
     try std.testing.expect(std.mem.find(u8, bytes, "> out.txt") == null);
     try std.testing.expect(std.mem.find(u8, bytes, "Cancelled sleep 30 ·") == null);
@@ -13944,8 +13944,8 @@ test "shell calls that never ran because their request was wrong read as the mod
     // The rows of a real session: two requests the shell refused before
     // running anything, then the fixed request, which ran the same steps.
     const alloc = std.testing.allocator;
-    const first = "ls -l zig-out/bin/fx 2>/dev/null && ./zig-out/bin/fx help 2>&1 | head -60";
-    const second = "ls -l zig-out/bin/fx 2>/dev/null; ./zig-out/bin/fx help 2>&1 | head -50";
+    const first = "ls -l zig-out/bin/junket 2>/dev/null && ./zig-out/bin/junket help 2>&1 | head -60";
+    const second = "ls -l zig-out/bin/junket 2>/dev/null; ./zig-out/bin/junket help 2>&1 | head -50";
     const refused = "{\"error\":{\"code\":\"invalid_shell_request\",\"executed\":false,\"problems\":[\"Choose either profile or shell.\"]}}";
     const refused_twice = "{\"error\":{\"code\":\"invalid_shell_request\",\"executed\":false,\"problems\":[\"Choose either profile or shell.\",\"Set tty with shell.\"]}}";
     const entries = [_]TranscriptEntry{
@@ -13971,7 +13971,7 @@ test "shell calls that never ran because their request was wrong read as the mod
     const fixed = try groupTextForTest(alloc, &entries, &details);
     defer alloc.free(fixed);
     errdefer std.debug.print("fixed group:\n{s}\n", .{fixed});
-    try std.testing.expect(std.mem.find(u8, fixed, "Ran ls, fx help · 3rd try") != null);
+    try std.testing.expect(std.mem.find(u8, fixed, "Ran ls, junket help · 3rd try") != null);
     try std.testing.expect(std.mem.find(u8, fixed, "Failed") == null);
     try std.testing.expect(std.mem.find(u8, fixed, "invalid") == null);
     try std.testing.expect(std.mem.find(u8, fixed, "failed") == null);
@@ -13982,7 +13982,7 @@ test "shell calls that never ran because their request was wrong read as the mod
     const alone = try groupTextForTest(alloc, entries[0..1], details[0..1]);
     defer alloc.free(alone);
     errdefer std.debug.print("alone group:\n{s}\n", .{alone});
-    try std.testing.expectEqualStrings("● Couldn't run ls, fx help", std.mem.trim(u8, alone, "\n"));
+    try std.testing.expectEqualStrings("● Couldn't run ls, junket help", std.mem.trim(u8, alone, "\n"));
 
     // Before another command, the header counts neither a command nor a
     // failure for it, as for any call the model got wrong.
@@ -13997,7 +13997,7 @@ test "shell calls that never ran because their request was wrong read as the mod
     defer alloc.free(before_other);
     errdefer std.debug.print("before another command:\n{s}\n", .{before_other});
     try std.testing.expectEqualStrings("● Ran a command ✓", firstLineForTest(before_other));
-    try std.testing.expect(std.mem.find(u8, before_other, "├ Couldn't run ls, fx help") != null);
+    try std.testing.expect(std.mem.find(u8, before_other, "├ Couldn't run ls, junket help") != null);
     try std.testing.expect(std.mem.find(u8, before_other, "failed") == null);
 
     // A refused request the turn ended on still shows under collapse, like
@@ -14016,7 +14016,7 @@ test "shell calls that never ran because their request was wrong read as the mod
     errdefer std.debug.print("expanded:\n{s}\n", .{expanded});
     try std.testing.expect(std.mem.find(u8, firstLineForTest(expanded), "failed") == null);
     // The row the turn ended on says why, as core counted it.
-    try std.testing.expect(std.mem.find(u8, expanded, "└ Couldn't run ls, fx help · 2 invalid fields") != null);
+    try std.testing.expect(std.mem.find(u8, expanded, "└ Couldn't run ls, junket help · 2 invalid fields") != null);
     try std.testing.expect(std.mem.find(u8, expanded, "Choose either") == null);
 
     // A refused request the turn ended on, alone, says why on its one row.
@@ -14024,7 +14024,7 @@ test "shell calls that never ran because their request was wrong read as the mod
     const alone_last_text = try groupTextForTest(alloc, &alone_last, details[1..2]);
     defer alloc.free(alone_last_text);
     errdefer std.debug.print("alone, last:\n{s}\n", .{alone_last_text});
-    try std.testing.expectEqualStrings("● Couldn't run ls, fx help · 1 invalid field", firstLineForTest(alone_last_text));
+    try std.testing.expectEqualStrings("● Couldn't run ls, junket help · 1 invalid field", firstLineForTest(alone_last_text));
 }
 
 test "repeated runs of one command share a row that keeps the earlier failures" {
@@ -14479,7 +14479,7 @@ test "the short form names only the commands a shell command runs" {
         .{ .command = "python3 - <<'EOF'\ns = open(\"/tmp/followup-unit.sh\").read()\nprint(s)\nEOF", .short = "python3" },
         .{ .command = "python3 - <<'EOF' s = open(\"/tmp/followup-unit.sh\").read() print(s) EOF", .short = "python3" },
         .{ .command = "cat > f <<'EOF'\nit's\nEOF", .short = "cat" },
-        .{ .command = "N=~/notes/2080; cat > $N/a.sh <<'EOF' set -u # Builds this side's fx the way", .short = "cat" },
+        .{ .command = "N=~/notes/2080; cat > $N/a.sh <<'EOF' set -u # Builds this side's junket the way", .short = "cat" },
         // A loop's word list and a statement that only sets variables run
         // the commands in their `$( )`; one in a program's arguments is part
         // of them.
@@ -15312,7 +15312,7 @@ test "a wait the user stopped reads as stopping the wait, never as cancelling th
             waitChainEntryForTest(1, "sent to lander · Land block B"),
             waitChainEntryForTest(2, "waited for lander"),
             waitChainEntryForTest(3, "from lander · On the checks."),
-            .{ .raw_bytes = .{ .id = 4, .bytes = "▪ Cancelled lander · What can fx do differently?\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 4, .bytes = "▪ Cancelled lander · What can junket do differently?\n", .class = .tool_status } },
         };
         var details = [_]ToolDetailRecord{
             subagentDetailForTest(1, to_lander, .completed),
@@ -15328,13 +15328,13 @@ test "a wait the user stopped reads as stopping the wait, never as cancelling th
             "● Started a subagent · 1 cancelled\n" ++
                 "├ Started lander\n" ++
                 "└ Stopped waiting for lander · 1 message\n\n" ++
-                "▪ Cancelled · What can fx do differently?",
+                "▪ Cancelled · What can junket do differently?",
         );
     }
     // One alone, whose host named no subagents.
     {
         const entries = [_]TranscriptEntry{
-            .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled subagents · What can fx do differently?\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled subagents · What can junket do differently?\n", .class = .tool_status } },
         };
         const details = [_]ToolDetailRecord{subagentDetailForTest(1, wait, .cancelled)};
         try expectLiveAndResumedRowsForTest(
@@ -15342,14 +15342,14 @@ test "a wait the user stopped reads as stopping the wait, never as cancelling th
             &entries,
             &details,
             "● Stopped waiting for subagents\n\n" ++
-                "▪ Cancelled · What can fx do differently?",
+                "▪ Cancelled · What can junket do differently?",
         );
     }
     // A message the user stopped keeps core's words: its subagent got no
     // message.
     {
         const entries = [_]TranscriptEntry{
-            .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled lander · What can fx do differently?\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 1, .bytes = "▪ Cancelled lander · What can junket do differently?\n", .class = .tool_status } },
         };
         const details = [_]ToolDetailRecord{subagentDetailForTest(1, to_lander, .cancelled)};
         const text = try groupTextForTest(alloc, &entries, &details);
@@ -15849,12 +15849,12 @@ test "a list row says what its calls did, and links only files that open safely"
     const alloc = std.testing.allocator;
     const entries = [_]TranscriptEntry{
         .{ .raw_bytes = .{ .id = 1, .bytes = "● Read /Users/example/run.command\n", .class = .tool_status } },
-        .{ .raw_bytes = .{ .id = 2, .bytes = "● Read /Users/example/bin/fx\n", .class = .tool_status } },
+        .{ .raw_bytes = .{ .id = 2, .bytes = "● Read /Users/example/bin/junket\n", .class = .tool_status } },
         .{ .raw_bytes = .{ .id = 3, .bytes = "● Reading /Users/example/a.zig\n", .class = .tool_status } },
     };
     var details = [_]ToolDetailRecord{
         storyReadDetailForTest(1, "/Users/example/run.command"),
-        storyReadDetailForTest(2, "/Users/example/bin/fx"),
+        storyReadDetailForTest(2, "/Users/example/bin/junket"),
         storyReadDetailForTest(3, "/Users/example/a.zig"),
     };
     details[2].outcome = null;
@@ -15864,7 +15864,7 @@ test "a list row says what its calls did, and links only files that open safely"
     // read that still runs, whose path core has not resolved yet; the row
     // reads "Read" while it runs.
     try std.testing.expectEqualStrings(
-        "● Read run.command, fx, a.zig",
+        "● Read run.command, junket, a.zig",
         projection.entry_actions.items[0].override.bytes,
     );
 }
@@ -16296,7 +16296,7 @@ fn checkStoryRows(input: []const u8) !void {
         "● Edited main.zig +2 / -1\n",
         "● Failed main.zig: old_string not found\n",
         "● sent to reviewer · review\n",
-        "▪ Cancelled sleep 30 · What can fx do differently?",
+        "▪ Cancelled sleep 30 · What can junket do differently?",
         "⊘ Denied by auto agent rm -rf build\n",
         "● Searched createWindow(\n",
     };
@@ -16765,8 +16765,8 @@ test "reads of more of earlier outputs share one row that names each source by i
     // header named before and two rows of full paths cut at the same place.
     {
         const entries = [_]TranscriptEntry{
-            .{ .raw_bytes = .{ .id = 1, .bytes = "● Read more output from /Users/example/work/bash-tool-mvp/.junket/skills/fx-cli-shape/SKILL.md\n", .class = .tool_status } },
-            .{ .raw_bytes = .{ .id = 2, .bytes = "● Read more output from /Users/example/work/bash-tool-mvp/.junket/skills/fx-cli-shape/references/rules.md\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 1, .bytes = "● Read more output from /Users/example/work/bash-tool-mvp/.junket/skills/junket-cli-shape/SKILL.md\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 2, .bytes = "● Read more output from /Users/example/work/bash-tool-mvp/.junket/skills/junket-cli-shape/references/rules.md\n", .class = .tool_status } },
         };
         const details = [_]ToolDetailRecord{
             .{ .entry_id = 1, .tool_name = @constCast("read_tool_result"), .activity_kind = .read, .arguments_json = @constCast(range), .outcome = .completed },
@@ -16782,14 +16782,14 @@ test "reads of more of earlier outputs share one row that names each source by i
     {
         const cut = "● Read more output from /private/var/folders/xy/T/workspace/notes/command-line-shape-...\n";
         const entries = [_]TranscriptEntry{
-            .{ .raw_bytes = .{ .id = 1, .bytes = "● Read /private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/fx-cli-shape/SKILL.md\n", .class = .tool_status } },
-            .{ .raw_bytes = .{ .id = 2, .bytes = "● Read /private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/fx-cli-shape/references/rules.md\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 1, .bytes = "● Read /private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/junket-cli-shape/SKILL.md\n", .class = .tool_status } },
+            .{ .raw_bytes = .{ .id = 2, .bytes = "● Read /private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/junket-cli-shape/references/rules.md\n", .class = .tool_status } },
             .{ .raw_bytes = .{ .id = 3, .bytes = cut, .class = .tool_status } },
             .{ .raw_bytes = .{ .id = 4, .bytes = cut, .class = .tool_status } },
         };
         const details = [_]ToolDetailRecord{
-            .{ .entry_id = 1, .tool_name = @constCast("read_file"), .activity_kind = .read, .arguments_json = @constCast("{\"path\":\"/private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/fx-cli-shape/SKILL.md\"}"), .outcome = .completed, .result_handle = @constCast("result-1111.txt") },
-            .{ .entry_id = 2, .tool_name = @constCast("read_file"), .activity_kind = .read, .arguments_json = @constCast("{\"path\":\"/private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/fx-cli-shape/references/rules.md\"}"), .outcome = .completed, .result_handle = @constCast("result-2222.txt") },
+            .{ .entry_id = 1, .tool_name = @constCast("read_file"), .activity_kind = .read, .arguments_json = @constCast("{\"path\":\"/private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/junket-cli-shape/SKILL.md\"}"), .outcome = .completed, .result_handle = @constCast("result-1111.txt") },
+            .{ .entry_id = 2, .tool_name = @constCast("read_file"), .activity_kind = .read, .arguments_json = @constCast("{\"path\":\"/private/var/folders/xy/T/workspace/notes/command-line-shape-reference-material/skills/junket-cli-shape/references/rules.md\"}"), .outcome = .completed, .result_handle = @constCast("result-2222.txt") },
             .{ .entry_id = 3, .tool_name = @constCast("read_tool_result"), .activity_kind = .read, .arguments_json = @constCast("{\"request\":{\"handle\":\"result-1111.txt\",\"start_byte\":4096,\"byte_count\":1024}}"), .outcome = .completed },
             .{ .entry_id = 4, .tool_name = @constCast("read_tool_result"), .activity_kind = .read, .arguments_json = @constCast("{\"request\":{\"handle\":\"result-2222\",\"start_byte\":4096,\"byte_count\":1024}}"), .outcome = .completed },
         };

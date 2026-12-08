@@ -281,7 +281,7 @@ describe("tool schema A/B helpers", () => {
   test("an arm key changes when the binary, the variant, or its transform changes", () => {
     const dir = mkdtempSync(join(tmpdir(), "fx-arm-key-"));
     try {
-      const bin = join(dir, "fx");
+      const bin = join(dir, "junket");
       writeFileSync(bin, "build one");
       writeFileSync(join(dir, "t.ts"), "export function request() {}\n");
       const arm = { bin, variant: {}, variantPath: "none" };

@@ -1,4 +1,4 @@
-// McpRules: the real `fx ask`, in full access, auto and ask, with a deny rule
+// McpRules: the real `junket ask`, in full access, auto and ask, with a deny rule
 // on MCP tools, against a small stdio server and a large HTTP server
 // (tests/e2e/mcp-rules-paths.ts scripts the model's calls through a fake
 // gateway). Each path's answer for each tool is recorded as a trace, and

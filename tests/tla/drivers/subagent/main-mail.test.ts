@@ -1,6 +1,6 @@
-// Runs the built fx ask along tests/tla/subagent/MainMail.tla. The driver
+// Runs the built junket ask along tests/tla/subagent/MainMail.tla. The driver
 // plays main and every subagent: it answers main's requests from a walk and
-// holds each subagent's model request until the walk finishes it. fx writes
+// holds each subagent's model request until the walk finishes it. junket writes
 // a worker trace line for every change to main's queue, under the worker's
 // lock, so the trace orders them as the queue saw them; the driver turns
 // those lines into observations, and TLC checks that the run is a behavior
@@ -83,7 +83,7 @@ function rng(seed: number): () => number {
 }
 
 // A random walk over three subagents. After a final answer or a wait that
-// can block, the walk lets a subagent finish before main acts again, so fx
+// can block, the walk lets a subagent finish before main acts again, so junket
 // always has something to bring main.
 function randomWalk(seed: number): Walk {
   const next = rng(seed);
@@ -147,7 +147,7 @@ async function poll<T>(probe: () => T | undefined | false, ms: number): Promise<
   }
 }
 
-// The worker lines of fx's trace, as observations.
+// The worker lines of junket's trace, as observations.
 function observe(trace: string): Obs[] {
   const observations: Obs[] = [];
   const row = (o: Partial<Obs> & { op: string }): Obs => ({ m: "none", joined: false, count: 0, said: "none", ...o });
@@ -295,11 +295,11 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     for (const action of walk.actions) {
       if ("main" in action) {
         const request = await nextMain();
-        if (request === null) throw new Error(`${walk.name}: fx ended before main's step`);
+        if (request === null) throw new Error(`${walk.name}: junket ended before main's step`);
         request.resolve(calls(action.main, works));
       } else if ("final" in action) {
         const request = await nextMain();
-        if (request === null) throw new Error(`${walk.name}: fx ended before main's answer`);
+        if (request === null) throw new Error(`${walk.name}: junket ended before main's answer`);
         request.resolve(text("MMW_TURN_DONE"));
       } else if ("closed" in action) {
         // A turn ends once every turn that began has finished; main gets
@@ -422,7 +422,7 @@ async function runAndCheck(walk: Walk, repeat: number): Promise<Result> {
   expect(result.exit).toBe(0);
   expect(result.stderr).not.toContain("panic");
   // No walk fails or cancels a turn, so every turn must close at its final
-  // boundary; one that ends without a close line is fx skipping that take,
+  // boundary; one that ends without a close line is junket skipping that take,
   // which the model would excuse as an early end.
   expect(result.observations.filter((o) => o.op === "abort")).toHaveLength(0);
   expect(verdict).toBe("ACCEPTED");
@@ -456,7 +456,7 @@ if (stress > 0) {
   }, 600_000);
 }
 
-// The trace check rejects a run that fx would show if the delivery were
+// The trace check rejects a run that junket would show if the delivery were
 // wrong, so an accepted run means something.
 test("the trace check rejects planted changes to a run", async () => {
   const dir = join(artifacts, "main-mail", "planted");
@@ -467,7 +467,7 @@ test("the trace check rejects planted changes to a run", async () => {
   };
   expect((await checkTrace(base("join-in-wait"), join(dir, "kept"))).verdict).toBe("ACCEPTED");
   const planted: Record<string, Obs[]> = {};
-  // The report waited instead of joining the open turn, as fx ask did before.
+  // The report waited instead of joining the open turn, as junket ask did before.
   planted.waited = base("join-at-next-step").map((o) => (o.op === "post" ? { ...o, joined: false } : o));
   // wait said the report starts the next turn, though it joined this one.
   planted["wait-says-next"] = base("join-in-wait").map((o) => (o.op === "wait" ? { ...o, said: "next" } : o));

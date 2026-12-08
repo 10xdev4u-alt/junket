@@ -1,12 +1,12 @@
-// Runs the real fx binary along tests/tla/session/LiveSessions.tla. `fx ask`
+// Runs the real junket binary along tests/tla/session/LiveSessions.tla. `junket ask`
 // processes open saved sessions, hold a turn, start a named subagent, finish,
-// and are killed, while `fx sessions --live --all --json` scans between their
+// and are killed, while `junket sessions --live --all --json` scans between their
 // steps. The driver records each step it took and each scan's output, and
 // TLC replays the whole run through the model (LiveSessionsTrace.tla): every
 // listing must be the one the model's state gives at that point. A planted
 // change to a kept run must be rejected, and an empty run is no evidence.
 //
-// Two checks need no model. Scans in a tight loop while other fx processes
+// Two checks need no model. Scans in a tight loop while other junket processes
 // resume the same sessions never make one of those opens fail, and a scan
 // killed partway leaves no lock held: the next scan lists nothing and every
 // session opens again.
@@ -130,7 +130,7 @@ async function checkTrace(observations: Observation[], dir: string) {
 }
 
 // ---------------------------------------------------------------------------
-// One profile, its fake gateway, and the fx processes on it
+// One profile, its fake gateway, and the junket processes on it
 
 /// The newest user text of a Gateway request, which says whose turn it is.
 function latestUser(body: string): string {
@@ -193,7 +193,7 @@ class Profile {
     return parseCompleteJsonlLines(readFileSync(join(this.store(), id, "log.jsonl"), "utf8"));
   }
 
-  /// The log once every fx that wrote it exited 0 on its own: a torn last line is a bug.
+  /// The log once every junket that wrote it exited 0 on its own: a torn last line is a bug.
   endedLog(id: string): any[] {
     return parseEndedJsonlLines(readFileSync(join(this.store(), id, "log.jsonl"), "utf8"));
   }
@@ -223,7 +223,7 @@ class Profile {
 
   async live(): Promise<any> {
     const result = await this.command(["sessions", "--live", "--all", "--json"]);
-    if (result.code !== 0 || result.stderr !== "") throw new Error(`fx sessions --live failed: ${result.code} ${result.stderr}`);
+    if (result.code !== 0 || result.stderr !== "") throw new Error(`junket sessions --live failed: ${result.code} ${result.stderr}`);
     return JSON.parse(result.stdout);
   }
 
@@ -246,7 +246,7 @@ async function until(check: () => boolean, what: string, ms = 30_000) {
 
 type Holder = { slot: Slot; tag: string; delegating: boolean; process: ReturnType<Profile["ask"]> };
 
-/// What the driver did, and nothing it expects fx to show: which process
+/// What the driver did, and nothing it expects junket to show: which process
 /// holds which session, and the real id behind each of the model's sessions.
 class Walk {
   readonly observations: Observation[] = [];
@@ -262,7 +262,7 @@ class Walk {
 
   slotOf(id: string): Slot {
     for (const [slot, known] of this.ids) if (known === id) return slot;
-    throw new Error(`fx listed ${id}, a session the driver never opened`);
+    throw new Error(`junket listed ${id}, a session the driver never opened`);
   }
 
   freeSlots(): Slot[] {
@@ -329,8 +329,8 @@ class Walk {
       const slot = this.slotOf(entry.id);
       // A scan runs between steps, so the process holding a listed session is always in `holders`.
       const holder = [...this.holders.values()].find((candidate) => candidate.slot === slot);
-      if (!holder) throw new Error(`fx listed ${entry.id} at ${slot}, but no process holds ${slot}`);
-      if (entry.pid !== holder.process.child.pid) throw new Error(`fx listed pid ${entry.pid} for ${slot}, but ${holder.tag} runs as pid ${holder.process.child.pid}`);
+      if (!holder) throw new Error(`junket listed ${entry.id} at ${slot}, but no process holds ${slot}`);
+      if (entry.pid !== holder.process.child.pid) throw new Error(`junket listed pid ${entry.pid} for ${slot}, but ${holder.tag} runs as pid ${holder.process.child.pid}`);
       return {
         id: slot,
         working: entry.state === "working",

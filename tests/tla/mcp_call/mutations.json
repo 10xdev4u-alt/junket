@@ -144,7 +144,7 @@
     },
     {
       "id": "S21",
-      "breaks": "A request whose wait for a turn ran out hears that fx was busy, not that it needed a person.",
+      "breaks": "A request whose wait for a turn ran out hears that junket was busy, not that it needed a person.",
       "find": "/\\ out' = {[kind |-> \"reply\", id |-> i, outcome |-> \"no_turn\"]}",
       "replace": "/\\ out' = {[kind |-> \"reply\", id |-> i, outcome |-> \"busy\"]}",
       "expect": "ReplyMatchesOutcome"
@@ -380,7 +380,7 @@
     },
     {
       "id": "C21",
-      "breaks": "A request whose wait for a turn ran out hears that fx was busy, not that it needed a person.",
+      "breaks": "A request whose wait for a turn ran out hears that junket was busy, not that it needed a person.",
       "find": "out.push(.{ .reply = .{ .id = id, .outcome = .no_turn } });",
       "replace": "out.push(.{ .reply = .{ .id = id, .outcome = .busy } });",
       "expect": "ReplyMatchesOutcome"

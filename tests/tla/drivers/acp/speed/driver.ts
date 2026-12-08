@@ -1,4 +1,4 @@
-// Runtime driver: drives the real `fx acp` binary from a worktree through
+// Runtime driver: drives the real `junket acp` binary from a worktree through
 // directed and seeded-random speed scenarios, records what a client observes
 // (configOptions projections, JSON-RPC errors, and the lane each prompt sends
 // to a local fake Gateway), and asks TLC whether each observed run is a
@@ -139,7 +139,7 @@ function promptModelMismatches(priorSteps: number, requests: GatewayRequest[], s
 async function runPlan(plan: Plan, worktree: string, helpers: Helpers, dir: string) {
   mkdirSync(dir, { recursive: true });
   writeJson(join(dir, "plan.json"), plan);
-  const fxBin = join(worktree, "zig-out", "bin", "fx");
+  const fxBin = join(worktree, "zig-out", "bin", "junket");
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-acp-speed-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
@@ -158,7 +158,7 @@ async function runPlan(plan: Plan, worktree: string, helpers: Helpers, dir: stri
   let completions: string[] = [];
   const gateway = helpers.startDynamicFakeGateway((body: string) => {
     completions.push(body);
-    // fx names the model in the ai-language-model-id header; the body has no
+    // junket names the model in the ai-language-model-id header; the body has no
     // model field. The gateway records each request before it calls this.
     const model = gateway.requests.at(-1)?.headers.get("ai-language-model-id") ?? null;
     gatewayLog.push({ n: gatewayLog.length + 1, lane: laneOf(body), model });
@@ -181,7 +181,7 @@ async function runPlan(plan: Plan, worktree: string, helpers: Helpers, dir: stri
     JUNKET_TRACE_SCOPES: "acp,catalog",
   }))) {
     if (value === undefined) continue;
-    // JUNKET_PROVIDER and JUNKET_MODEL are process overrides: fx then resumes every
+    // JUNKET_PROVIDER and JUNKET_MODEL are process overrides: junket then resumes every
     // chat on the process's model instead of the chat's saved one, which no
     // real ACP host (fx-plus included) does. The Gateway is already the default.
     if (["VERCEL_OIDC_TOKEN", "JUNKET_PROVIDER", "JUNKET_MODEL", "JUNKET_FAST", "JUNKET_ULTRAFAST", "JUNKET_PERMISSION_MODE", "JUNKET_DEBUG_RECORD"].includes(key)) continue;
@@ -335,7 +335,7 @@ function git(worktree: string, ...args: string[]): string {
 
 async function main() {
   const worktree = resolve(argValue("--worktree") ?? REPO_ROOT);
-  const fxBin = join(worktree, "zig-out", "bin", "fx");
+  const fxBin = join(worktree, "zig-out", "bin", "junket");
   if (!existsSync(fxBin)) throw new Error(`missing ${fxBin}; run zig build first`);
   const label = argValue("--label") ?? "run";
   const seed = Number(argValue("--seed") ?? "20261006");

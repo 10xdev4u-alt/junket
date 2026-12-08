@@ -1,5 +1,5 @@
 #!/bin/sh
-# Model-check how fx shows a streamed markdown reply while it arrives
+# Model-check how junket shows a streamed markdown reply while it arrives
 # (StreamTail.tla), and require each config's expected verdict.
 #
 # design-a and design-paced must pass every invariant and property. current-lag,

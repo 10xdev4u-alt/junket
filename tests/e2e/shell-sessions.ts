@@ -1,7 +1,7 @@
-// The interactive shell's sessions, driven through tmux, and what fx showed
+// The interactive shell's sessions, driven through tmux, and what junket showed
 // and saved about them: the panels `/status` and `/permissions` painted,
-// read back through fx's virtual terminal (`info-panel.ts`), the id each launch, `/new`,
-// `/clear`, `/resume` and `/fork` opened, from fx's wiring trace, the exit
+// read back through junket's virtual terminal (`info-panel.ts`), the id each launch, `/new`,
+// `/clear`, `/resume` and `/fork` opened, from junket's wiring trace, the exit
 // line, and the session folders on disk. `tui-status-session.test.ts` and
 // `tests/tla/drivers/session/` use it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -149,7 +149,7 @@ export class Profile {
     };
   }
 
-  /// Every `[wiring]` line fx wrote, in order.
+  /// Every `[wiring]` line junket wrote, in order.
   wiringLines(): WiringLine[] {
     if (!existsSync(this.wiring)) return [];
     return readFileSync(this.wiring, "utf8").split("\n").flatMap((line) => {
@@ -173,7 +173,7 @@ export class Profile {
     return saved;
   }
 
-  /// Whether a later fx opens session `id`, as `fx --resume <id>` would.
+  /// Whether a later junket opens session `id`, as `junket --resume <id>` would.
   async resumable(id: string): Promise<boolean> {
     const result = Bun.spawnSync([this.bin, "session", "--id", id, "--json"], {
       cwd: this.workspace,
@@ -201,7 +201,7 @@ export class Profile {
   }
 }
 
-/// One fx process of a profile.
+/// One junket process of a profile.
 export class Shell {
   pid = 0;
   readonly tape: string;
@@ -235,7 +235,7 @@ export class Shell {
     await this.session.waitForStableComposer(TIMEOUT);
   }
 
-  /// Sends a prompt whose reply is held, and waits until fx asked for it.
+  /// Sends a prompt whose reply is held, and waits until junket asked for it.
   async begin(text: string): Promise<{ release(answer: string): Promise<void> }> {
     const held = this.profile.hold(text);
     const before = this.profile.gateway.requests.length;
@@ -344,21 +344,21 @@ export class Shell {
   async quit(): Promise<string | null> {
     await this.session.sendKeys("C-u");
     await this.session.sendText("/quit");
-    await this.waitUntil(() => this.session.paneStatus().dead, "fx to exit");
+    await this.waitUntil(() => this.session.paneStatus().dead, "junket to exit");
     const text = await this.session.captureFullScrollback();
     const named = [...text.matchAll(/^Resume this session with:\nfx --resume (\S+)$/gm)].map((match) => match[1]!);
     if (named.length > 1) throw new Error(`the exit lines named ${named.length} sessions: ${named}`);
-    if (named.length === 0 && text.includes("Resume this session with:")) throw new Error(`an exit hint fx printed did not parse:\n${text}`);
+    if (named.length === 0 && text.includes("Resume this session with:")) throw new Error(`an exit hint junket printed did not parse:\n${text}`);
     return named[0] ?? null;
   }
 
   /// Kills the process without a chance to write anything.
   async crash() {
     process.kill(this.pid, "SIGKILL");
-    await this.waitUntil(() => this.session.paneStatus().dead, "fx to die");
+    await this.waitUntil(() => this.session.paneStatus().dead, "junket to die");
   }
 
-  /// Every panel titled `title` this process painted, read through fx's
+  /// Every panel titled `title` this process painted, read through junket's
   /// virtual terminal. Call it once the process has ended.
   reports(title: PanelTitle = "Status"): PanelReport[] {
     const frames = join(this.profile.root, `shell-${this.n}-${title.toLowerCase()}.frames`);

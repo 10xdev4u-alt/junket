@@ -2,8 +2,8 @@
 // bugs: each mutant must violate the property it names, checked alone, which
 // shows that property catches that mistake. The rules have not landed in
 // src/acp/ yet, and several clients on one session need the leader's socket,
-// so there is no driver of fx here; the model's Today configs, in
-// tests/tla/acp/check.sh, show fx now.
+// so there is no driver of junket here; the model's Today configs, in
+// tests/tla/acp/check.sh, show junket now.
 //
 //   bun tests/tla/drivers/acp/shared_session/check-spec.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -126,7 +126,7 @@ const MUTANTS: Mutant[] = [
     expect: "StopEffect",
   },  {
     id: "roster-to-closed-client",
-    note: "fx sends the list of clients to a client that closed the session",
+    note: "junket sends the list of clients to a client that closed the session",
     from: `RosterOut(c, now) == IF Rules /\\ now[c] THEN`,
     to: `RosterOut(c, now) == IF Rules THEN`,
     expect: "ClosedQuiet",

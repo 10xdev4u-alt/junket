@@ -6,9 +6,9 @@
 # the provider writes the summary block, the newest turns stay unchanged
 # after it or, when the running turn alone does not fit, its first message
 # follows a block over everything; a failed provider compaction falls back
-# to fx's summary with nothing but that message after it. They must pass.
+# to junket's summary with nothing but that message after it. They must pass.
 #
-#   today                          fx's summary with turns kept after it         NoDroppedReasoning
+#   today                          junket's summary with turns kept after it         NoDroppedReasoning
 #   mutation-fallback-keeps        the fallback keeps turns or steps after it    NoDroppedReasoning
 #   mutation-switch-sends-block    a switched-to model gets the old block        Readable
 #   mutation-whole-forgets-task    the whole-turn compaction drops its message   TaskKept
@@ -18,7 +18,7 @@
 #                                  again                                         FinishedUpdatesStay
 #   mutation-ignores-block         a turn decides as if a block kept the effort
 #                                  its turns set                                 RunsAsAsked
-#   mutation-summary-keeps-bound   fx's summary on a model with no bound reasoning
+#   mutation-summary-keeps-bound   junket's summary on a model with no bound reasoning
 #                                  keeps another model's bound turns raw          NoDroppedReasoning
 #   mutation-resend-drops-more     a compaction request sent again without its
 #                                  updates also drops an earlier message           NoDroppedReasoning
@@ -34,7 +34,7 @@
 # summaries keep the newest turns only when none holds m1's reasoning. It
 # must pass.
 #
-# provider-compaction-refold.cfg resumes sessions an older fx saved with m1's
+# provider-compaction-refold.cfg resumes sessions an older junket saved with m1's
 # turns kept raw after its own summary, the steps of the turn running then
 # among them: the next turn summarizes them again before its first request.
 # It must pass; mutation-refold-keeps-bound, a repair that leaves them raw,
@@ -47,14 +47,14 @@
 # it must pass RunsAsAsked and FinishedUpdatesStay too.
 #
 # compaction-cancel.cfg is a turn whose first request compacts while the
-# person cancels it or fx crashes (CompactionCancel.tla), on the Gateway or
+# person cancels it or junket crashes (CompactionCancel.tla), on the Gateway or
 # on a provider whose build does not look at the cancel: the turn is saved
 # as it starts, a finished summary is kept, each attempt looks at the
 # cancel before it builds, a build that sees it goes back to that check,
 # and every cancel ends the turn as interrupted and its request as
 # cancelled, never failed. It must pass.
 #
-#   compaction-cancel-today                     fx before it                  FinishedKept
+#   compaction-cancel-today                     junket before it                  FinishedKept
 #   compaction-cancel-mutation-saves-at-request the turn is first saved at
 #                                               its request                   PromptKept
 #   compaction-cancel-mutation-drops-finished   a cancel drops finished notes FinishedKept
@@ -67,7 +67,7 @@
 # else to save ends with no other write, and every turn tells the person to
 # reopen the session. It must pass.
 #
-#   compaction-cancel-save-fault-today          fx before it: try /compact
+#   compaction-cancel-save-fault-today          junket before it: try /compact
 #                                               again                         FaultSaysReopen
 #   compaction-cancel-mutation-fault-writes     a turn with nothing else to
 #                                               save still saves itself       NoWriteAfterFault

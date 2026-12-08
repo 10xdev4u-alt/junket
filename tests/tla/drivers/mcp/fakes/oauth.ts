@@ -80,7 +80,7 @@ export interface AuthConfig {
    * The MCP endpoint refuses every token, and every request with none, with a 401
    * whose challenge and body name this error, as ClickState's does:
    * `Bearer error="invalid_token", error_description="No authorization provided"`.
-   * The challenge still carries the resource metadata, so fx can sign in.
+   * The challenge still carries the resource metadata, so junket can sign in.
    */
   refuseTokens?: { error: string; description?: string };
   /**

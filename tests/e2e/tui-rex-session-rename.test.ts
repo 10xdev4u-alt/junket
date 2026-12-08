@@ -290,10 +290,10 @@ test.skipIf(!tmuxAvailable())(
       const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(ANSWER));
       const session = await launchFx(fixture, gateway, " --instances 2");
       try {
-        await session.waitForPane((pane) => pane.includes("fx 1/2"), TIMEOUT);
+        await session.waitForPane((pane) => pane.includes("junket 1/2"), TIMEOUT);
         await session.waitForComposer(15_000);
         await session.sendText("/close");
-        await session.waitForPane((pane) => !pane.includes("fx 1/2") && !pane.includes("fx 2/2"), TIMEOUT);
+        await session.waitForPane((pane) => !pane.includes("junket 1/2") && !pane.includes("junket 2/2"), TIMEOUT);
         await session.waitForComposer(15_000);
         await session.sendText("/rename second-after-close");
         await waitForTrace(fixture, RENAMED);

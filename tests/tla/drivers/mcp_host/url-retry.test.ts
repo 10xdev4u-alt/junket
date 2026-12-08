@@ -1,4 +1,4 @@
-// UrlRetry: a real `fx ask` in a terminal (tmux; fx ask asks MCP questions
+// UrlRetry: a real `junket ask` in a terminal (tmux; junket ask asks MCP questions
 // only with a terminal) whose fake-gateway model calls a 2025-11-25 stdio
 // server, tests/e2e/fixtures/mcp-legacy-stdio.mjs, that answers the first
 // tools/call with -32042. The harness opens the URLs, then releases the
@@ -40,7 +40,7 @@ async function start(name: string, mode: string, url: string) {
         },
       },
     });
-    // fx opens a URL with `open` or `xdg-open`: these log it, so no browser starts.
+    // junket opens a URL with `open` or `xdg-open`: these log it, so no browser starts.
     const bin = join(f.base, "bin");
     mkdirSync(bin);
     for (const opener of ["open", "xdg-open"]) {
@@ -61,7 +61,7 @@ async function start(name: string, mode: string, url: string) {
     });
     const activeTui = await TmuxSession.create({
       cmd: `${shellQuote(binary)} ask --no-save ${shellQuote("Call the fixture's echo tool.")}`,
-      // No stderrPath: fx ask asks MCP questions only when stdin and stderr are a terminal.
+      // No stderrPath: junket ask asks MCP questions only when stdin and stderr are a terminal.
       cwd: f.workspace, env, isolated: true, width: 160, height: 40, remainOnExit: true,
     });
     tui = activeTui;
@@ -96,7 +96,7 @@ async function start(name: string, mode: string, url: string) {
   }
 }
 
-test("Two URLs: fx calls again only once the server completes both, ignoring the rest (trace ACCEPTED)", async () => {
+test("Two URLs: junket calls again only once the server completes both, ignoring the rest (trace ACCEPTED)", async () => {
   const url = "https://example.test/url-retry";
   const run = await start("url-retry-two", "url_required_multiple", url);
   const { tui, calls, push, snap } = run;

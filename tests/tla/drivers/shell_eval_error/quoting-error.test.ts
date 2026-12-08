@@ -1,12 +1,12 @@
-// Runs the built fx with each login shell this machine has (zsh, bash 3.2, and a
+// Runs the built junket with each login shell this machine has (zsh, bash 3.2, and a
 // bash 4 or later when one is installed) through the quoting-error scenario of
-// tests/e2e/ask-presentation.test.ts, hands fx's real output to the test's own
+// tests/e2e/ask-presentation.test.ts, hands junket's real output to the test's own
 // matcher (tests/e2e/shell-eval-error.ts), and has TLC replay what happened
 // through tests/tla/shell_eval_error/ShellEvalError.tla. No model calls: a local
 // fake gateway serves the tool call.
 //
-// fx takes the login shell from the passwd entry, so login-shell.c is built into
-// a library that DYLD_INSERT_LIBRARIES loads into fx to name the shell (macOS
+// junket takes the login shell from the passwd entry, so login-shell.c is built into
+// a library that DYLD_INSERT_LIBRARIES loads into junket to name the shell (macOS
 // only; a machine without a shell is skipped and says why).
 //
 // 1. The matcher must agree with the model on every real run: it accepts the
@@ -138,15 +138,15 @@ async function runFx(shell: Shell, scenario: Scenario, index: number): Promise<O
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     writeFileSync(join(root, "stdout.json"), stdout);
     writeFileSync(join(root, "stderr.txt"), stderr);
-    assert.equal(code, 0, `${label}: fx exited ${code}\n${stderr}`);
+    assert.equal(code, 0, `${label}: junket exited ${code}\n${stderr}`);
     assert.ok(!stderr.includes("shell snapshot unavailable"), `${label}: the snapshot fell back\n${stderr}`);
     // The fake gateway must have counted the tool call and the answer after it.
     assert.equal(gateway.requests.length, 2, `${label}: the gateway saw ${gateway.requests.length} requests\n${stderr}`);
     const body = gateway.requests[1]!.body;
     writeFileSync(join(root, "request.json"), body);
     const result = shellToolResult(body);
-    // fx names the login shell it runs in the turn context of every request.
-    assert.ok(body.includes(`shell_path: ${shell.path}\\n`), `${label}: fx did not run ${shell.path} as the login shell`);
+    // junket names the login shell it runs in the turn context of every request.
+    assert.ok(body.includes(`shell_path: ${shell.path}\\n`), `${label}: junket did not run ${shell.path} as the login shell`);
     const { line, lineNumber } = classify(result.output_delta ?? "");
     if (scenario.kind === "error") {
       assert.ok(result.retry_guidance?.includes(GUIDANCE), `${label}: no rewrite guidance in ${JSON.stringify(result)}`);

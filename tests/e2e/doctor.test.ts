@@ -1,4 +1,4 @@
-// fx doctor through the built binary: each check against a local stand-in
+// junket doctor through the built binary: each check against a local stand-in
 // that works, fails, or hangs on purpose.
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -64,7 +64,7 @@ const acceptingGateway = () => gateway(() => models([MODEL]));
 /**
  * Only the parent's locale and temp folder pass through, so no credential in
  * it, such as GH_TOKEN, GITHUB_TOKEN, or AI_GATEWAY_API_KEY, reaches doctor or
- * its children. PATH is the test's own bin folder alone, so a gh or fx the
+ * its children. PATH is the test's own bin folder alone, so a gh or junket the
  * machine has never runs; fixtures name every other tool by its full path.
  */
 const PASSED_ENV = ["TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ"];
@@ -125,7 +125,7 @@ function running(marker: string): string {
   return spawnSync("/usr/bin/pgrep", ["-f", marker]).stdout.toString().trim();
 }
 
-/** An fx login with no team, which loads only the public model list. */
+/** An junket login with no team, which loads only the public model list. */
 function writeTeamlessFxLogin(home: string) {
   writeFileSync(join(home, ".junket", "auth.json"), JSON.stringify({
     version: 1, issuer: "https://vercel.com", client_id: "test-client", access_token: "doctor-teamless-token",
@@ -144,22 +144,22 @@ function gitRepo(r: Root, url: string | null = "https://github.com/example/repo.
   if (url) expect(spawnSync("/usr/bin/git", ["-C", r.workspace, "remote", "add", "origin", url]).status).toBe(0);
 }
 
-describe("fx doctor provider", () => {
+describe("junket doctor provider", () => {
   test("a refused key fails even when the public model list loads", async () => {
     const r = makeRoot();
     const g = gateway((req) => req.headers.get("authorization") ? new Response("unauthorized", { status: 401 }) : models([MODEL]));
     const result = await doctor(r, env(r, { ...g, AI_GATEWAY_API_KEY: "doctor-refused-key" }));
     expect(result.stdout).toMatch(/^  ✗ auth +/m);
-    expect(result.stdout).toContain("fx login");
+    expect(result.stdout).toContain("junket login");
     expect(result.stdout).not.toContain("doctor-refused-key");
     expect(result.code).toBe(1);
   }, TIMEOUT);
 
   test("a gateway error, a rate limit, and an unreadable answer each say what happened", async () => {
     const cases: Array<[() => Response, number, RegExp, string]> = [
-      [() => new Response("boom", { status: 500 }), 1, /^  ✗ provider +AI Gateway answered the check with an error$/m, "run fx doctor again later"],
-      [() => new Response("slow down", { status: 429 }), 0, /^  ! provider +AI Gateway rate-limited the check/m, "run fx doctor again in a minute"],
-      [() => new Response("not json", { status: 200, headers: { "content-type": "application/json" } }), 1, /^  ✗ provider +AI Gateway sent a model list fx cannot read$/m, "run fx doctor again later"],
+      [() => new Response("boom", { status: 500 }), 1, /^  ✗ provider +AI Gateway answered the check with an error$/m, "run junket doctor again later"],
+      [() => new Response("slow down", { status: 429 }), 0, /^  ! provider +AI Gateway rate-limited the check/m, "run junket doctor again in a minute"],
+      [() => new Response("not json", { status: 200, headers: { "content-type": "application/json" } }), 1, /^  ✗ provider +AI Gateway sent a model list junket cannot read$/m, "run junket doctor again later"],
     ];
     for (const [answer, code, line, fix] of cases) {
       const r = makeRoot();
@@ -201,7 +201,7 @@ describe("fx doctor provider", () => {
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key", JUNKET_MODEL: "nope/missing" }));
     expect(result.stdout).toMatch(/^  ✓ auth +/m);
     expect(result.stdout).toMatch(/^  ✗ model +.*nope\/missing/m);
-    expect(result.stdout).toContain("fx models");
+    expect(result.stdout).toContain("junket models");
     expect(result.code).toBe(1);
   }, TIMEOUT);
 
@@ -234,7 +234,7 @@ describe("fx doctor provider", () => {
     expect(past.stdout).not.toMatch(/^  ✓ auth +/m);
   }, TIMEOUT);
 
-  test("a public list does not confirm the credential, and a team-less fx login is told to pick a team", async () => {
+  test("a public list does not confirm the credential, and a team-less junket login is told to pick a team", async () => {
     const r = makeRoot();
     writeTeamlessFxLogin(r.home);
     let authorized = 0;
@@ -248,7 +248,7 @@ describe("fx doctor provider", () => {
     expect(authorized).toBe(0);
     expect(anonymous).toBe(1);
     expect(result.stdout).not.toContain("accepted the credential");
-    expect(result.stdout).toMatch(/^  ! auth +AI Gateway sent only its public model list, so the credential is not confirmed\n {15}fix: fx teams$/m);
+    expect(result.stdout).toMatch(/^  ! auth +AI Gateway sent only its public model list, so the credential is not confirmed\n {15}fix: junket teams$/m);
     expect(result.stdout).not.toContain("doctor-teamless-token");
   }, TIMEOUT);
 
@@ -275,13 +275,13 @@ describe("fx doctor provider", () => {
     });
     const result = await doctor(r, env(r, { ...g }));
     expect(result.stdout).toMatch(/^  ✗ auth +/m);
-    expect(result.stdout).toContain("fx login");
+    expect(result.stdout).toContain("junket login");
     expect(hits).toBe(0);
     expect(result.code).toBe(1);
   }, TIMEOUT);
 });
 
-describe("fx doctor exit code and output", () => {
+describe("junket doctor exit code and output", () => {
   test("warnings alone exit 0", async () => {
     const r = makeRoot();
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
@@ -297,7 +297,7 @@ describe("fx doctor exit code and output", () => {
     expect(typeof json.version).toBe("string");
     const auth = json.checks.find((check: any) => check.name === "auth");
     expect(auth.status).toBe("fail");
-    expect(auth.fix).toContain("fx login");
+    expect(auth.fix).toContain("junket login");
     expect(json.fail_count).toBeGreaterThan(0);
     expect(result.code).toBe(1);
   }, TIMEOUT);
@@ -308,7 +308,7 @@ describe("fx doctor exit code and output", () => {
     writeScript(join(r.bin, "gh"), "exit 4");
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
     const out = result.stdout;
-    expect(out).toMatch(/^fx doctor  fx \S+\n\n/);
+    expect(out).toMatch(/^junket doctor  junket \S+\n\n/);
     expect(out).toContain(`  Workspace    ${realpathSync(r.workspace)}\n`);
     expect(out).toContain(`  Model        ${MODEL}\n`);
     expect(out).toContain("  Auth         AI_GATEWAY_API_KEY\n");
@@ -327,19 +327,19 @@ describe("fx doctor exit code and output", () => {
 
   test.skipIf(!tmuxAvailable())("on a narrow terminal, a long line wraps under its own column and the groups stay whole", async () => {
     const r = makeRoot();
-    // Another fx on PATH gives a long install warning and fix.
-    writeScript(join(r.bin, "fx"), "exit 0");
+    // Another junket on PATH gives a long install warning and fix.
+    writeScript(join(r.bin, "junket"), "exit 0");
     const cmd = `/bin/sh -c ${JSON.stringify(`${JSON.stringify(JUNKET_BIN)} doctor; echo DOCTOR-ENDED`)}`;
     const session = await TmuxSession.create({ cmd, cwd: r.workspace, env: env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }), remainOnExit: true, width: 60 });
     try {
       await session.waitForText("DOCTOR-ENDED", 15_000);
       const screen = await session.captureFullScrollback();
-      const report = screen.slice(screen.indexOf("fx doctor"), screen.indexOf("DOCTOR-ENDED")).trimEnd().split("\n").map((line) => line.trimEnd());
+      const report = screen.slice(screen.indexOf("junket doctor"), screen.indexOf("DOCTOR-ENDED")).trimEnd().split("\n").map((line) => line.trimEnd());
       // Every line is a heading, a blank line, an indented line, or the
       // totals; none goes on at the left edge.
-      const loose = report.filter((line) => line !== "" && !/^ {2}/.test(line) && !/^(fx doctor|[A-Z][a-z]+( [a-z]+)*$|\d+ ok )/.test(line));
+      const loose = report.filter((line) => line !== "" && !/^ {2}/.test(line) && !/^(junket doctor|[A-Z][a-z]+( [a-z]+)*$|\d+ ok )/.test(line));
       expect(loose).toEqual([]);
-      const warning = report.findIndex((line) => line.startsWith("  ! install    another fx at"));
+      const warning = report.findIndex((line) => line.startsWith("  ! install    another junket at"));
       expect(warning).toBeGreaterThan(-1);
       expect(report[warning + 1]).toMatch(/^ {15}\S/);
       expect(report.some((line) => line.startsWith(`${FIX}remove the copy`))).toBe(true);
@@ -358,7 +358,7 @@ describe("fx doctor exit code and output", () => {
     expect(bad.code).toBe(2);
     const afterFix = await doctor(r, env(r), ["--fix", "--bogus"]);
     expect(afterFix.code).toBe(2);
-    expect(afterFix.stderr).toContain("fx doctor: unknown flag --bogus");
+    expect(afterFix.stderr).toContain("junket doctor: unknown flag --bogus");
     expect(afterFix.stderr).not.toContain("unknown flag --fix");
     const json = await doctor(r, env(r), ["--json", "--fix", "--bogus"]);
     expect(json.code).toBe(2);
@@ -366,8 +366,8 @@ describe("fx doctor exit code and output", () => {
   }, TIMEOUT);
 });
 
-describe("fx doctor local checks", () => {
-  test("a malformed settings file fails with its path, and a bad env value says what fx uses", async () => {
+describe("junket doctor local checks", () => {
+  test("a malformed settings file fails with its path, and a bad env value says what junket uses", async () => {
     const r = makeRoot();
     writeFileSync(join(r.home, ".junket", "settings.json"), "{not json");
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key", JUNKET_PERMISSION_MODE: "garbage", JUNKET_MAX_AGENT_STEPS: "abc" }));
@@ -399,7 +399,7 @@ describe("fx doctor local checks", () => {
     const missing = makeRoot();
     gitRepo(missing);
     const none = await doctor(missing, env(missing, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
-    expect(none.stdout).toContain("  ! gh         GitHub CLI not found on PATH; fx pr --create and fx issue --create need it\n               fix: install gh from https://cli.github.com\n");
+    expect(none.stdout).toContain("  ! gh         GitHub CLI not found on PATH; junket pr --create and junket issue --create need it\n               fix: install gh from https://cli.github.com\n");
 
     // gh's own exit codes (gh help exit-codes): 4 when the command needs a sign-in.
     const cases: Array<[number, string]> = [
@@ -479,11 +479,11 @@ describe("fx doctor local checks", () => {
     }
   }, TIMEOUT);
 
-  test("install shows the version and warns about another fx on PATH", async () => {
+  test("install shows the version and warns about another junket on PATH", async () => {
     const r = makeRoot();
-    writeScript(join(r.bin, "fx"), "exit 0");
+    writeScript(join(r.bin, "junket"), "exit 0");
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
-    expect(result.stdout).toMatch(/^  ✓ install +fx \S+ at /m);
+    expect(result.stdout).toMatch(/^  ✓ install +junket \S+ at /m);
     expect(result.stdout).toMatch(new RegExp(`${rowStart("warn", "install")}.*${r.bin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/fx`, "m"));
   }, TIMEOUT);
 
@@ -497,7 +497,7 @@ describe("fx doctor local checks", () => {
   }, TIMEOUT);
 });
 
-describe("fx doctor MCP", () => {
+describe("junket doctor MCP", () => {
   test("each server gets its own line, a hanging one fails in time, and an unapproved one never starts", async () => {
     const r = makeRoot();
     const hang = serveUntilTestEnds(() => new Promise<Response>(() => {}));
@@ -558,19 +558,19 @@ describe("fx doctor MCP", () => {
         normal: { command: [process.execPath, MODERN_FIXTURE] },
       },
     }));
-    // A project server waits for approval, which `fx mcp approve -w` cannot give.
+    // A project server waits for approval, which `junket mcp approve -w` cannot give.
     writeFileSync(join(r.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { "-w": { command: "/bin/sh", args: ["-c", "exit 0"] } } }));
     const trace = join(r.root, "trace.log");
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key", JUNKET_TEST_DOCTOR_DEADLINE_MS: "3000", JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "doctor" }));
     for (const name of ["--help", "-x"]) {
-      expect(result.stdout).toContain(`  ! mcp        ${name} was not checked: fx mcp show reads a name that starts with "-" as an option\n               fix: rename the server in ~/.junket/mcp.json so its name does not start with "-"\n`);
+      expect(result.stdout).toContain(`  ! mcp        ${name} was not checked: junket mcp show reads a name that starts with "-" as an option\n               fix: rename the server in ~/.junket/mcp.json so its name does not start with "-"\n`);
       expect(readFileSync(trace, "utf8")).not.toContain(`starting check ${name}`);
     }
-    expect(result.stdout).toContain('  ! mcp        -s uses a transport fx does not support\n               fix: rename the server in ~/.junket/mcp.json so its name does not start with "-"\n');
+    expect(result.stdout).toContain('  ! mcp        -s uses a transport junket does not support\n               fix: rename the server in ~/.junket/mcp.json so its name does not start with "-"\n');
     // Also in a state whose fix would otherwise name the variable to set.
     expect(result.stdout).toContain('  ✗ mcp        -h needs NOPE_TOKEN_1677\n               fix: rename the server in ~/.junket/mcp.json so its name does not start with "-"\n');
     expect(result.stdout).toContain('  ! mcp        -w is waiting for approval\n               fix: rename the server in .mcp.json so its name does not start with "-"\n');
-    expect(result.stdout).not.toMatch(/fix: fx mcp \w+ -/);
+    expect(result.stdout).not.toMatch(/fix: junket mcp \w+ -/);
     expect(result.stdout).toMatch(/^  ✓ mcp +normal ready, 1 tool$/m);
     expect(result.code).toBe(1);
   }, TIMEOUT);
@@ -583,22 +583,22 @@ describe("fx doctor MCP", () => {
       mcpServers: Object.fromEntries(names.map((name) => [name, { command: "/bin/sh", args: ["-c", "exit 0"] }])),
     }));
     const result = await doctor(r, env(r));
-    const fixes = result.stdout.split("\n").filter((line) => line.startsWith(`${FIX}fx mcp approve `)).map((line) => line.slice(FIX.length));
+    const fixes = result.stdout.split("\n").filter((line) => line.startsWith(`${FIX}junket mcp approve `)).map((line) => line.slice(FIX.length));
     expect(fixes).toHaveLength(names.length);
-    // A stand-in fx records the words a shell hands it.
+    // A stand-in junket records the words a shell hands it.
     const fake = join(r.root, "fake-bin");
     mkdirSync(fake);
     const argsLog = join(r.root, "args.log");
-    writeScript(join(fake, "fx"), `for a in "$@"; do printf '[%s]' "$a"; done >> '${argsLog}'; echo >> '${argsLog}'`);
+    writeScript(join(fake, "junket"), `for a in "$@"; do printf '[%s]' "$a"; done >> '${argsLog}'; echo >> '${argsLog}'`);
     for (const fix of fixes) expect(spawnSync("/bin/sh", ["-c", fix], { env: { PATH: `${fake}:/usr/bin:/bin` } }).status).toBe(0);
     expect(existsSync(marker) || existsSync(`${marker}2`)).toBe(false);
     const got = readFileSync(argsLog, "utf8").trim().split("\n").sort();
     expect(got).toEqual(names.map((name) => `[mcp][approve][${name}]`).sort());
 
-    // The real fx approves each one from the same line.
+    // The real junket approves each one from the same line.
     const real = join(r.root, "real-bin");
     mkdirSync(real);
-    symlinkSync(JUNKET_BIN, join(real, "fx"));
+    symlinkSync(JUNKET_BIN, join(real, "junket"));
     for (const fix of fixes) {
       expect(spawnSync("/bin/sh", ["-c", fix], { cwd: r.workspace, env: env(r, { PATH: `${real}:/usr/bin:/bin` }) }).status).toBe(0);
     }
@@ -609,7 +609,7 @@ describe("fx doctor MCP", () => {
 
   test("SIGINT or SIGTERM while doctor starts its checks leaves no check and no server running", async () => {
     const r = makeRoot();
-    // Names and a server line unique to this run, so no other fx on the
+    // Names and a server line unique to this run, so no other junket on the
     // machine matches them.
     const run = `${process.pid}${Date.now() % 100_000}`;
     const check = `mcp show sig${run}_`;
@@ -657,7 +657,7 @@ describe("fx doctor MCP", () => {
         const screen = await session.captureFullScrollback();
         expect(screen).not.toContain("checking ");
         expect(screen).not.toContain("(up to");
-        if (!args) expect(screen).toContain("fx doctor");
+        if (!args) expect(screen).toContain("junket doctor");
       } finally {
         await session.kill();
       }
@@ -668,13 +668,13 @@ describe("fx doctor MCP", () => {
     const unreadable = makeRoot();
     writeFileSync(join(unreadable.workspace, ".mcp.json"), "{not json\n");
     const whole = await doctor(unreadable, env(unreadable, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
-    expect(whole.stdout).toContain("  ✗ mcp_config .mcp.json server 'unknown' was skipped: invalid_json.\n               fix: fix .mcp.json, then run fx doctor again\n");
+    expect(whole.stdout).toContain("  ✗ mcp_config .mcp.json server 'unknown' was skipped: invalid_json.\n               fix: fix .mcp.json, then run junket doctor again\n");
     expect(whole.code).toBe(1);
 
     const oneBad = makeRoot();
     writeFileSync(join(oneBad.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { odd: { type: "weird", url: "x" }, docs: { command: "/bin/sh", args: ["-c", "exit 0"] } } }));
     const entry = await doctor(oneBad, env(oneBad, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
-    expect(entry.stdout).toContain("  ✗ mcp_config .mcp.json server 'odd' was skipped: its \"type\" isn't valid.\n               fix: fix .mcp.json, then run fx doctor again\n");
+    expect(entry.stdout).toContain("  ✗ mcp_config .mcp.json server 'odd' was skipped: its \"type\" isn't valid.\n               fix: fix .mcp.json, then run junket doctor again\n");
     expect(entry.stdout).toMatch(/^  ! mcp +docs is waiting for approval$/m);
     expect(entry.code).toBe(1);
   }, TIMEOUT);
@@ -696,7 +696,7 @@ describe("fx doctor MCP", () => {
     const cutoff = "was not checked: too little of doctor's 1 s limit was left to start it";
     const atLimit = "was not checked: doctor reached its 1 s limit before it could start the check";
     const notChecked = names.filter((name) => {
-      expect(result.stdout).toMatch(new RegExp(`${rowStart("fail", "mcp")}${name} (${cutoff}|${atLimit}|did not answer in \\d+\\.\\d s, when doctor's 1 s limit ended)\\n {15}fix: fx mcp show ${name}$`, "m"));
+      expect(result.stdout).toMatch(new RegExp(`${rowStart("fail", "mcp")}${name} (${cutoff}|${atLimit}|did not answer in \\d+\\.\\d s, when doctor's 1 s limit ended)\\n {15}fix: junket mcp show ${name}$`, "m"));
       return result.stdout.includes(`  ✗ mcp        ${name} was not checked`);
     });
     expect(notChecked.length).toBeGreaterThanOrEqual(names.length - 16);
@@ -750,7 +750,7 @@ describe("fx doctor MCP", () => {
   }, TIMEOUT);
 });
 
-describe("fx doctor cleanup", () => {
+describe("junket doctor cleanup", () => {
   test("old side folders are listed without --fix and removed only with it", async () => {
     const r = makeRoot();
     const files = join(r.home, ".junket", "session-files");
@@ -762,7 +762,7 @@ describe("fx doctor cleanup", () => {
     const e = env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" });
 
     const look = await doctor(r, e);
-    expect(look.stdout).toContain("fx doctor --fix");
+    expect(look.stdout).toContain("junket doctor --fix");
     expect(existsSync(old)).toBe(true);
 
     const fix = await doctor(r, e, ["--fix"]);

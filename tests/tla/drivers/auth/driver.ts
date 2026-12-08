@@ -1,7 +1,7 @@
-// Runs the built fx binary along tests/tla/auth/SubscriptionRefresh.tla and has
+// Runs the built junket binary along tests/tla/auth/SubscriptionRefresh.tla and has
 // TLC check every run it observes (SubscriptionRefreshTrace.tla).
 //
-// Each subscription run is one `fx status --json` or `fx ask --json --no-save`
+// Each subscription run is one `junket status --json` or `junket ask --json --no-save`
 // on a fresh profile whose saved Grok or Codex login has a chosen expiry,
 // against a local fake issuer and provider. The status runs cover the
 // expiries at the edges of i64 and of the one-minute margin. The ask runs
@@ -11,11 +11,11 @@
 // that works or fails because the auth file was made read-only. Two more ask
 // runs start from the smallest i64.
 //
-// Each MCP run is one `fx mcp show fixture --json` on a fresh profile whose
+// Each MCP run is one `junket mcp show fixture --json` on a fresh profile whose
 // saved MCP login has a chosen expires_at_ms and skew_ms, both at the edges of
 // i64 among them, against a local MCP server that takes the saved token and
 // the one a refresh brings, and a token endpoint that answers one refresh.
-// fx asks the saved expiry and skew before its first request: a login that is
+// junket asks the saved expiry and skew before its first request: a login that is
 // due is refreshed and saved first (due), and one that is not goes out as
 // saved (sent).
 //
@@ -24,11 +24,11 @@
 // save failed, the MCP request due or sent, an integer overflow abort, or any
 // other crash) and what is left of the saved login. TLC replays the runs
 // through the model's own actions. --self-check also replays them through the
-// model of fx before the PR (ClearAtTake and Saturating FALSE, SendAdd
+// model of junket before the PR (ClearAtTake and Saturating FALSE, SendAdd
 // "plain") and the model of this PR's head before the MCP fix (SendAdd
 // "plain"), which must each reject them.
 //
-// fx runs only through `env -i` with every variable written out: a temporary
+// junket runs only through `env -i` with every variable written out: a temporary
 // HOME and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0, the fake endpoints, and
 // a fake gateway key and URL. The fake gateway counts every request it gets; a
 // run that reaches it, or that asks the fakes for anything the scenario does
@@ -90,7 +90,7 @@ const EXPIRIES: Expiry[] = [
 const byName = (name: string) => EXPIRIES.find((e) => e.name === name)!;
 
 // The skew_ms an MCP login saves, as the credential holds it, and its place on
-// the same range. fx adds it to the clock (about 1.8e12 ms), so the model's Now
+// the same range. junket adds it to the clock (about 1.8e12 ms), so the model's Now
 // of 60 stands for that and each skew keeps its place against the sum's
 // overflow: the values from 2^63 - 1 - now upward overflow, the rest do not.
 type Skew = { name: string; json: string; model: number };
@@ -198,7 +198,7 @@ function startFakes(c: SubscriptionCase, authPath: string, helpers: any) {
       }
       if (path === "/token") {
         tokenRequests += 1;
-        if (c.cmd !== "ask") unexpected.push("token request from fx status");
+        if (c.cmd !== "ask") unexpected.push("token request from junket status");
         if (reply.save === "fail") chmodSync(authPath, 0o400);
         return new Response(tokenReply(c), { headers: { "content-type": "application/json" } });
       }
@@ -305,7 +305,7 @@ function classify(c: SubscriptionCase, exit: number | null, signal: string | nul
   if (exit === 0 && typeof json?.output === "string" && json.output.includes(ANSWER)) return "answered";
   if (exit === 1) {
     switch (json?.error) {
-      // The failed refresh deleted the login, so fx asks to sign in again.
+      // The failed refresh deleted the login, so junket asks to sign in again.
       case "MissingCredentials":
         return "signed_out";
       case "CredentialAuthorityChanged":
@@ -456,7 +456,7 @@ async function startMcpFakes() {
   };
 }
 
-/** The login store as fx saved it: the refresh token it holds tells whether a refresh ran. */
+/** The login store as junket saved it: the refresh token it holds tells whether a refresh ran. */
 function mcpFileState(storePath: string): FileState {
   if (!existsSync(storePath)) return "deleted";
   try {
@@ -586,7 +586,7 @@ function observedModule(observations: Observation[]): string {
   ].join("\n");
 }
 
-// The model the runs are replayed through: the design, or fx as it was.
+// The model the runs are replayed through: the design, or junket as it was.
 type Model = "design" | "before-pr" | "before-mcp-fix";
 const MODELS: Record<Model, { fixed: "TRUE" | "FALSE"; sendAdd: string }> = {
   design: { fixed: "TRUE", sendAdd: "saturate" },
@@ -683,7 +683,7 @@ async function main(): Promise<number> {
     return 1;
   }
   if (options.selfCheck) {
-    for (const [model, name] of [["before-pr", "fx before the PR"], ["before-mcp-fix", "the PR's head before the MCP fix"]] as const) {
+    for (const [model, name] of [["before-pr", "junket before the PR"], ["before-mcp-fix", "the PR's head before the MCP fix"]] as const) {
       const old = await runTrace(observations, model, out);
       console.log(`self-check, the model of ${name}: ${old.verdict} (must be REJECTED)`);
       if (old.verdict !== "REJECTED") return old.verdict === "TOOL_ERROR" ? 2 : 1;

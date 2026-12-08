@@ -151,7 +151,7 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
     const seedRead = `seed-read-${ordinary + 1}`;
     if (phase === "seed" && !raw.includes(`"${seedRead}"`)) return fakeGatewayToolCall(seedRead, "read_file", { path: "seed-notes.txt" });
     ordinary++;
-    // No usage: the resumed fx scales its size estimates by the last usage
+    // No usage: the resumed junket scales its size estimates by the last usage
     // the session saved, and 3 input tokens would hide the seed's size.
     if (phase === "seed") return fakeGatewaySse([
       { type: "text-delta", id: "answer_1", delta: seedReply(ordinary) },
@@ -334,7 +334,7 @@ async function assertLive(terminal: InstanceType<typeof TmuxSession>) {
 /// saves the first read (D87), so a reopened transcript and Ctrl+O show the
 /// turn as it ran, while the model never gets a.txt back: not on the next
 /// turn, and not after the reopen.
-// fx measures a request as a whole, tool catalog included, and compacts when
+// junket measures a request as a whole, tool catalog included, and compacts when
 // that estimate reaches 10% of the usable input: the window less the 8192
 // tokens kept for output. The turn must compact once, after a.txt's preview
 // and before the calls that follow. Measured: a point below about 6.6k
@@ -377,7 +377,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     if (summary) return fakeGatewayFinalText(handoff);
     if (phase === "seed") {
       if (!raw.includes('"seed-read"')) return fakeGatewayToolCall("seed-read", "read_file", { path: "seed-notes.txt" });
-      // No usage, which would scale fx's later size estimates.
+      // No usage, which would scale junket's later size estimates.
       return fakeGatewaySse([
         { type: "text-delta", id: "answer_1", delta: `${"history alpha beta gamma delta sample line\n".repeat(40)}SEED_DONE` },
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
@@ -436,7 +436,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     await live.sendText(PROMPT);
     const liveRows = turnRows(await live.waitForPane((pane) => finished(pane, DONE) && /Explored \d files/.test(pane), 30_000));
     expect(bodies.some((entry) => entry.phase === "turn" && entry.summary)).toBe(true);
-    // Live, the compaction's row splits the reads in two. fx saves no such
+    // Live, the compaction's row splits the reads in two. junket saves no such
     // row, so after reopen the reads are one row.
     const liveAt = (row: string) => liveRows.indexOf(row);
     expect(liveAt("● Read a.txt L1-1000")).toBeGreaterThanOrEqual(0);
@@ -472,7 +472,7 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     await reopened.sendText("Continue after reopening.");
     await reopened.waitForPane((pane) => finished(pane, REOPEN), 20_000);
     await quit();
-    // The log holds the turn once, whole, as `fx session` shows it.
+    // The log holds the turn once, whole, as `junket session` shows it.
     logLines(home, id);
     expect(savedToolCallIds((await savedSession(home, id)).history)).toEqual(["seed-read", "read_a", "read_b", "read_c"]);
 
@@ -521,7 +521,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         if (trigger === "manual") {
           await terminal.waitForPane((pane) => !ACTIVITY.test(pane) && hasEmptyComposer(pane) && compactedSeconds(pane).length === 1, 10_000);
           expect(f.counts().ordinary).toBe(f.seedTurns);
-          // The reply holds only facts, so fx asks once more for the notes
+          // The reply holds only facts, so junket asks once more for the notes
           // of the turn that did work.
           expect(f.counts().summaries).toBe(2);
         } else {
@@ -571,7 +571,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     try {
       const terminal = await f.launch();
       await terminal.sendText("Continue the current turn.");
-      // The first notes hold only facts, so fx asks a follow-up; it is held.
+      // The first notes hold only facts, so junket asks a follow-up; it is held.
       await until(() => f.counts().summaries === 2, "follow-up request in flight");
       await terminal.waitForText(ACTIVITY, 10_000);
       f.phase("followup");
@@ -658,7 +658,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       // The two sections are counted: a wait this short earns far less.
       await terminal.waitForPane((pane) => (record(pane) ?? 0) >= 20, 10_000);
       const before = seen.at(-1)!;
-      // The stream ends before the reply is finished; fx asks another model.
+      // The stream ends before the reply is finished; junket asks another model.
       f.summaryHold.dispose();
       await until(() => f.counts().summaries >= 2, "a second summary request");
       await until(() => f.durable() > 0, "acknowledged checkpoint");
@@ -895,7 +895,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         await reopened.waitForComposer(5000);
         expect(await reopened.captureFullScrollbackEscapes()).not.toMatch(COMPACTION_OUTPUT);
         // Typing /quit while the resumed history is still being written grows
-        // the footer, so fx writes the rest at once, and the quit waits until
+        // the footer, so junket writes the rest at once, and the quit waits until
         // the terminal takes it. That can outlast close's wait on a slow runner.
         await f.waitForResumeHandoff();
         await f.close();
@@ -972,7 +972,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     let passed = false;
     try {
       const terminal = await f.launch(true);
-      const authMessage = "fx needs access to Vercel AI Gateway";
+      const authMessage = "junket needs access to Vercel AI Gateway";
       async function authNotices(label: string) {
         await terminal.sendKeys("C-o");
         await terminal.waitForText("esc close · pgup/pgdn scroll", 5000);
@@ -1213,7 +1213,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     }
   }, 90_000);
 
-  test("manual: a summary the gateway rejects for a login another fx renewed is sent again with the renewed login", async () => {
+  test("manual: a summary the gateway rejects for a login another junket renewed is sent again with the renewed login", async () => {
     const root = mkdtempSync(join(tmpdir(), "fx-compact-renewed-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
@@ -1235,7 +1235,7 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         const token = bearer(gateway.requests.at(-1)!.headers);
         summaryTokens.push(token);
         if (token === "launch-token") {
-          // Another fx renewed the shared login after /compact read it.
+          // Another junket renewed the shared login after /compact read it.
           rotateFxLogin(home, "rotated-token");
           return Response.json({ error: { message: "token expired" } }, { status: 401 });
         }
@@ -1303,7 +1303,7 @@ const NOTICE_PROMPT = "Read the three files.";
 const NOTICE_DONE = "NOTICE_ROWS_DONE_7c1a";
 const NOTICE_REJECTION = "REJECTED_9d2e";
 const NOTICE_HANDOFF = "Facts:\nF1: NOTICE_ROWS_HANDOFF_51aa: the user asked to read three files.";
-// fx measures a request as a whole, tool catalog included, and compacts when
+// junket measures a request as a whole, tool catalog included, and compacts when
 // that estimate reaches 10% of the usable input: the window less the 8192
 // tokens kept for output. This turn must compact once, after a.txt's preview
 // and before the calls that follow, so the point sits between them. Measured
@@ -1352,7 +1352,7 @@ async function readAroundNotice(middle: NoticeMiddle) {
     model: FAKE_GATEWAY_MODEL, ...(middle === "auto" ? { auto_compact_percent: 10 } : {}),
   }));
   // The earlier turn gives compaction something to fold. It reports no
-  // usage, since fx would scale its later size estimates by it.
+  // usage, since junket would scale its later size estimates by it.
   const seedLines = middle === "auto" ? 40 : 1600;
   const seedReply = `${"history alpha beta gamma delta sample line\n".repeat(seedLines)}SEED_DONE`;
   let seeding = compacts;
@@ -1504,7 +1504,7 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
     expect(resumedRows).toEqual([`┃ ${NOTICE_PROMPT}`, "● Read a.txt, b.txt, c.txt", `  ${NOTICE_DONE}`]);
   }, 120_000);
 
-  test("provider error: the calls after the reason fx showed while it waited draw below it, and share one row after resume", async () => {
+  test("provider error: the calls after the reason junket showed while it waited draw below it, and share one row after resume", async () => {
     const { liveRows, livePane, fullRows, resumedRows } = await readAroundNotice("provider-error");
     expect(liveRows).toEqual([
       `┃ ${NOTICE_PROMPT}`,
@@ -1533,7 +1533,7 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
     expect(resumedRows).toEqual([`┃ ${NOTICE_PROMPT}`, "● Read a.txt, b.txt, c.txt", `  ${NOTICE_DONE}`]);
   }, 120_000);
 
-  test("empty reply: the calls after fx asked the model to continue draw below that line, and share one row after resume", async () => {
+  test("empty reply: the calls after junket asked the model to continue draw below that line, and share one row after resume", async () => {
     const { liveRows, fullRows, resumedRows } = await readAroundNotice("empty-reply");
     expect(liveRows).toEqual([
       `┃ ${NOTICE_PROMPT}`,
@@ -1773,7 +1773,7 @@ type ReopenScenario = {
   /// The widths the terminal takes after the reopening turns, in order.
   resizes?: number[];
   /// Records each run's terminal output (`JUNKET_RECORD`), so a test can read
-  /// every byte fx wrote.
+  /// every byte junket wrote.
   tapes?: boolean;
 };
 const BULK_TEXT = "history alpha beta gamma delta sample line and some more words here\n".repeat(390);
@@ -1918,7 +1918,7 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
         { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" } },
       ]);
     }
-    // No reply reports usage, since fx would scale its size estimates by it
+    // No reply reports usage, since junket would scale its size estimates by it
     // and then find nothing to compact.
     return fakeGatewaySse([
       { type: "text-delta", id: "answer_1", delta: turn.done },
@@ -2076,7 +2076,7 @@ describe.skipIf(!tmuxAvailable())("tui: saved calls reopened after a compaction"
       expect(rows[index]!.resumed).toEqual(turn.rows);
       for (const line of turn.full) expect(full).toContain(line);
     });
-    // No byte fx wrote, live with Ctrl+O or after resume, is a raw escape
+    // No byte junket wrote, live with Ctrl+O or after resume, is a raw escape
     // from the names.
     expect(tapes).toHaveLength(2);
     const written = tapes.flatMap((tape, run) => ["\x1b[31mboom", "\x1b]8;;https://evil.example"]

@@ -146,7 +146,7 @@ pub fn Runtime(comptime App: type) type {
 
         fn postRestartNote(app: *App, agent: anytype, registry: *monitor.Registry, now_ms: i64) void {
             const text = registry.takeRestartNote(now_ms) orelse return;
-            const framed = event.frame(app.alloc, "fx", "restart", text, null) catch {
+            const framed = event.frame(app.alloc, "junket", "restart", text, null) catch {
                 registry.setRestartNote(text);
                 return;
             };
@@ -160,7 +160,7 @@ pub fn Runtime(comptime App: type) type {
             app.writeDomainNotice(.{
                 .topic = "monitor",
                 .tone = .neutral,
-                .body = "monitors ended when fx restarted; the agent can start them again",
+                .body = "monitors ended when junket restarted; the agent can start them again",
             }, true) catch |err| debug_trace.logf("monitor", "event=restart_notice_failed err={s}", .{@errorName(err)});
         }
 

@@ -705,8 +705,8 @@ pub const Listing = enum {
 
 pub const StoreError = Allocator.Error || error{InvalidArgument};
 
-const capture_ref_prefix = "refs/fx/sessions/";
-const capture_identity_name = "fx capture";
+const capture_ref_prefix = "refs/junket/sessions/";
+const capture_identity_name = "junket capture";
 const capture_identity_email = "capture@fx.invalid";
 /// Whether git runs in its own process group fx can signal. WASI and
 /// freestanding builds, such as the libfx WebAssembly core, have no processes.
@@ -1325,7 +1325,7 @@ fn validateOid(oid: []const u8) error{InvalidArgument}!void {
     if (!isOid(oid, .sha1) and !isOid(oid, .sha256)) return error.InvalidArgument;
 }
 
-/// `refs/fx/sessions/<session>/<worktree>`, each segment
+/// `refs/junket/sessions/<session>/<worktree>`, each segment
 /// `[A-Za-z0-9_-]{1,128}`. Exactly two segments: a one-segment ref would block
 /// every worktree ref of that session, which git stores below it.
 fn validateRef(ref: []const u8) error{InvalidArgument}!void {
@@ -2073,14 +2073,14 @@ test "safe git store rejects malformed objects, refs, paths and relative stores"
         .{ .commit_tree = .{ .tree = oid, .parent = null, .message = "", .unix_seconds = 1 } },
         .{ .commit_tree = .{ .tree = oid, .parent = "bad", .message = "m", .unix_seconds = 1 } },
         .{ .update_ref = .{ .ref = "refs/heads/main", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/a.lock/w", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/one-segment", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/../../heads/main", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/a/b/c", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/a//b", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/a/", .new = oid, .old = null } },
-        .{ .update_ref = .{ .ref = "refs/fx/sessions/s/w", .new = oid, .old = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/a.lock/w", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/one-segment", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/../../heads/main", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/a/b/c", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/a//b", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/a/", .new = oid, .old = null } },
+        .{ .update_ref = .{ .ref = "refs/junket/sessions/s/w", .new = oid, .old = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } },
         .{ .list_objects = .{ .tree = "HEAD", .except = &.{} } },
         .{ .list_objects = .{ .tree = oid, .except = &.{"--all"} } },
         .{ .pack_objects = &.{} },
@@ -2125,7 +2125,7 @@ test "safe git capture store records the worktree without running repository pro
     _ = try fixture.ok(.{ .add_remove = &.{ "a.txt", ".gitattributes", "sp ace", "new\nline" } });
     const tree = try fixture.ok(.write_tree);
     const commit = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "capture\n", .unix_seconds = 1 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = commit, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = commit, .old = null } });
 
     try std.testing.expectEqual(@as(usize, 0), try repo.runs());
     try std.testing.expectEqualSlices(u8, user_index, try readFixtureFile(repo, "repo/.git/index"));
@@ -2173,11 +2173,11 @@ test "safe git capture store ignores hostile global identity, reflog, hook, fsmo
     _ = try fixture.ok(.{ .add_remove = &.{"a.txt"} });
     const tree = try fixture.ok(.write_tree);
     const commit = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "capture\n", .unix_seconds = 7 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = commit, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = commit, .old = null } });
     try std.testing.expectEqual(@as(usize, 0), try repo.runs());
     try std.testing.expectError(error.FileNotFound, std.Io.Dir.openDirAbsolute(std.testing.io, try repo.path("store.git/logs"), .{}));
     const object = try fixture.storeOutput(&.{ "cat-file", "-p", commit });
-    try std.testing.expect(std.mem.find(u8, object, "author fx capture <capture@fx.invalid> 7 +0000") != null);
+    try std.testing.expect(std.mem.find(u8, object, "author junket capture <capture@fx.invalid> 7 +0000") != null);
     try std.testing.expect(std.mem.find(u8, object, "gpgsig") == null);
 }
 
@@ -2325,7 +2325,7 @@ test "safe git store commands turn off a hook a global include adds only for the
     _ = try fixture.ok(.{ .add_remove = &.{"a.txt"} });
     const tree = try fixture.ok(.write_tree);
     const commit = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "capture\n", .unix_seconds = 7 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = commit, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = commit, .old = null } });
     try std.testing.expectEqual(@as(usize, 0), try repo.runs());
 }
 
@@ -2378,7 +2378,7 @@ test "safe git store commands for a scoped store list its hooks once, and anothe
     _ = try fixture.ok(.{ .add_remove = &.{"a.txt"} });
     const tree = try fixture.ok(.write_tree);
     const commit = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "capture\n", .unix_seconds = 7 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = commit, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = commit, .old = null } });
     // The commands listed nothing more, and the hook never ran.
     try std.testing.expectEqual(@as(usize, 1), try listings.count(calls, repo.arena));
     try std.testing.expectEqual(@as(usize, 0), try repo.runs());
@@ -2510,7 +2510,7 @@ test "safe git capture refs are compare-and-swap and keep their parent chain" {
     const tree = try fixture.ok(.write_tree);
     const first = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "one\n", .unix_seconds = 1 } });
     const second = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = first, .message = "two\n", .unix_seconds = 2 } });
-    const ref = "refs/fx/sessions/s1/w";
+    const ref = "refs/junket/sessions/s1/w";
     _ = try fixture.ok(.{ .update_ref = .{ .ref = ref, .new = first, .old = null } });
     try expectFailure(.exited_nonzero, try fixture.run(.{ .update_ref = .{ .ref = ref, .new = first, .old = null } }, .{ .safe = null }, .{}));
     try expectFailure(.exited_nonzero, try fixture.run(.{ .update_ref = .{ .ref = ref, .new = second, .old = second } }, .{ .safe = null }, .{}));
@@ -2567,7 +2567,7 @@ test "safe git capture store deletes a ref only while it still names the expecte
     const tree = try fixture.ok(.write_tree);
     const first = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "one\n", .unix_seconds = 1 } });
     const second = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = first, .message = "two\n", .unix_seconds = 2 } });
-    const ref = "refs/fx/sessions/s1/w";
+    const ref = "refs/junket/sessions/s1/w";
     _ = try fixture.ok(.{ .update_ref = .{ .ref = ref, .new = second, .old = null } });
     // A capture moved the ref past `first`, so deleting at `first` fails and
     // the ref survives.
@@ -2593,7 +2593,7 @@ test "safe git capture store gc keeps every ref's chain and prunes the rest" {
     const kept_tree = try fixture.ok(.write_tree);
     const first = try fixture.ok(.{ .commit_tree = .{ .tree = kept_tree, .parent = null, .message = "one\n", .unix_seconds = 1 } });
     const second = try fixture.ok(.{ .commit_tree = .{ .tree = kept_tree, .parent = first, .message = "two\n", .unix_seconds = 2 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = second, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = second, .old = null } });
     // An object no ref reaches: a blob only this commit's tree names.
     try repo.write("repo/c.txt", "orphan\n");
     _ = try fixture.ok(.{ .add_remove = &.{"c.txt"} });
@@ -2604,7 +2604,7 @@ test "safe git capture store gc keeps every ref's chain and prunes the rest" {
     _ = try fixture.ok(.gc);
     try std.testing.expectEqual(@as(usize, 0), try repo.runs());
     // The ref's whole chain survives, down to the first commit's content.
-    try std.testing.expectEqualStrings(second, try fixture.storeOutput(&.{ "rev-parse", "refs/fx/sessions/s1/w" }));
+    try std.testing.expectEqualStrings(second, try fixture.storeOutput(&.{ "rev-parse", "refs/junket/sessions/s1/w" }));
     try std.testing.expectEqualStrings(first, try fixture.storeOutput(&.{ "rev-parse", try repo.arena.print("{s}^", .{second}) }));
     try std.testing.expectEqualStrings("b", try fixture.storeOutput(&.{ "cat-file", "-p", try repo.arena.print("{s}:b.txt", .{first}) }));
     // The unreachable commit is gone at once, not after git's grace period.
@@ -2623,7 +2623,7 @@ test "safe git capture store gc_locked prunes what predates the locks and keeps 
     _ = try fixture.ok(.{ .read_tree = head });
     const tree = try fixture.ok(.write_tree);
     const kept = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "kept\n", .unix_seconds = 1 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = kept, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = kept, .old = null } });
     // Two commits no ref names: one written long before the locks, one a
     // capture wrote after them and has not named yet.
     const locked_unix = @divFloor(io_mod.milliTimestamp(), std.time.ms_per_s);
@@ -2665,7 +2665,7 @@ test "safe git capture store repack packs what refs reach, keeps every other obj
     const kept_tree = try fixture.ok(.write_tree);
     const first = try fixture.ok(.{ .commit_tree = .{ .tree = kept_tree, .parent = null, .message = "one\n", .unix_seconds = 1 } });
     const second = try fixture.ok(.{ .commit_tree = .{ .tree = kept_tree, .parent = first, .message = "two\n", .unix_seconds = 2 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = second, .old = null } });
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = second, .old = null } });
     // A commit no ref reaches, as a capture writes before it moves its ref.
     const orphan = try fixture.ok(.{ .commit_tree = .{ .tree = kept_tree, .parent = second, .message = "orphan\n", .unix_seconds = 3 } });
     const loose = struct {
@@ -2681,7 +2681,7 @@ test "safe git capture store repack packs what refs reach, keeps every other obj
     // The ref's chain is now in a pack, and its loose copies are gone.
     try std.testing.expectError(error.FileNotFound, std.Io.Dir.accessAbsolute(std.testing.io, try loose(fixture, second), .{}));
     try std.testing.expect(std.mem.find(u8, try fixture.storeOutput(&.{ "count-objects", "-v" }), "in-pack: 0\n") == null);
-    try std.testing.expectEqualStrings(second, try fixture.storeOutput(&.{ "rev-parse", "refs/fx/sessions/s1/w" }));
+    try std.testing.expectEqualStrings(second, try fixture.storeOutput(&.{ "rev-parse", "refs/junket/sessions/s1/w" }));
     try std.testing.expectEqualStrings(first, try fixture.storeOutput(&.{ "rev-parse", try repo.arena.print("{s}^", .{second}) }));
     try std.testing.expectEqualStrings("b", try fixture.storeOutput(&.{ "cat-file", "-p", try repo.arena.print("{s}:b.txt", .{first}) }));
     // Nothing was pruned: the unreachable commit stays, packed with the rest.
@@ -3208,15 +3208,15 @@ test "safe git capture store resolves refs and lists its own index" {
     const repo = try SentinelRepo.init(arena_state.allocator(), tmp.dir);
     const head = try repo.plainOutput(repo.repo, &.{ "rev-parse", "HEAD" });
     const fixture = try StoreFixture.init(repo);
-    try std.testing.expectEqualStrings("", try fixture.ok(.{ .resolve_ref = "refs/fx/sessions/s1/w" }));
+    try std.testing.expectEqualStrings("", try fixture.ok(.{ .resolve_ref = "refs/junket/sessions/s1/w" }));
     _ = try fixture.ok(.{ .read_tree = head });
     const listed = try fixture.ok(.list_index);
     try std.testing.expect(std.mem.startsWith(u8, listed, "H 100644 "));
     try std.testing.expect(std.mem.endsWith(u8, listed, "\ta.txt\x00") or std.mem.endsWith(u8, listed, "\ta.txt"));
     const tree = try fixture.ok(.write_tree);
     const commit = try fixture.ok(.{ .commit_tree = .{ .tree = tree, .parent = null, .message = "capture\n", .unix_seconds = 1 } });
-    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/fx/sessions/s1/w", .new = commit, .old = null } });
-    try std.testing.expectEqualStrings(commit, try fixture.ok(.{ .resolve_ref = "refs/fx/sessions/s1/w" }));
+    _ = try fixture.ok(.{ .update_ref = .{ .ref = "refs/junket/sessions/s1/w", .new = commit, .old = null } });
+    try std.testing.expectEqualStrings(commit, try fixture.ok(.{ .resolve_ref = "refs/junket/sessions/s1/w" }));
 }
 
 test "safe git capture store finds a filter named by bare command on the route's PATH" {

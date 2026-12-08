@@ -23,7 +23,7 @@ pub const Channel = enum { form, none };
 pub const Intent = struct {
     /// Configured team slug override, or null to resolve from CLI config or account default.
     team: ?[]const u8 = null,
-    /// Configured project name override, or null to use `fx-sandbox`.
+    /// Configured project name override, or null to use `junket-sandbox`.
     project: ?[]const u8 = null,
 };
 
@@ -92,7 +92,7 @@ pub const State = union(enum) {
     discovering: Owner,
     /// The copy question is open.
     copy_prompt: CopyPrompt,
-    /// After a yes when fx-sandbox is missing: creating the project on Vercel.
+    /// After a yes when junket-sandbox is missing: creating the project on Vercel.
     creating: Creating,
     /// The locked write runs (U9). A cancel does not interrupt it.
     writing: Chosen,
@@ -224,7 +224,7 @@ pub const Decision = union(enum) {
     discover: Owner,
     /// Open the copy confirmation prompt.
     ask_copy: CopyAsk,
-    /// Create `fx-sandbox` on Vercel after a yes.
+    /// Create `junket-sandbox` on Vercel after a yes.
     create_project: vercel.Team,
     /// Write config.remote and consent record (U9).
     write: Destination,
@@ -573,7 +573,7 @@ test "RunnerSetup.tla SinglePrompt: a second call waits during discovery, copy p
     try expectTag(Decision, .wait, step(write_t.state, arrivalOf(.{ .user = user_bob }, .absent)).decision);
 }
 
-test "RunnerSetup.tla NoVercelWriteBeforeYes: yes creates missing fx-sandbox or writes existing project" {
+test "RunnerSetup.tla NoVercelWriteBeforeYes: yes creates missing junket-sandbox or writes existing project" {
     const with_existing = copyPromptWith(web, 0);
     const write_existing = step(with_existing.state, .{ .answered = .yes });
     try expectTag(State, .writing, write_existing.state);
@@ -690,7 +690,7 @@ const user_alice = "user_alice";
 const user_bob = "user_bob";
 const team_one = vercel.Team{ .id = "team_1", .slug = "one", .name = "One" };
 const web = vercel.Project{ .id = "prj_web", .name = "web" };
-const sandbox = vercel.Project{ .id = "prj_sandbox", .name = "fx-sandbox" };
+const sandbox = vercel.Project{ .id = "prj_sandbox", .name = "junket-sandbox" };
 
 fn remoteMatching(user_id: []const u8, consent: Consent) Config {
     return .{ .remote = .{ .user_id = user_id, .matches_intent = true, .consent = consent } };

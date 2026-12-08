@@ -956,7 +956,7 @@ pub fn postGatewayCompletion(
         defer secret.zeroAndFree(alloc, auth_header);
 
         const extra_headers = [_]std.http.Header{
-            .{ .name = "X-Title", .value = "fx" },
+            .{ .name = "X-Title", .value = "junket" },
             .{ .name = "Accept", .value = "application/json" },
             .{ .name = vercel_gateway_extended_time_header, .value = vercel_gateway_extended_time_value },
             .{ .name = "ai-gateway-protocol-version", .value = "0.0.1" },
@@ -2623,7 +2623,7 @@ fn gatewayExtraHeaders(
     std.debug.assert(buf.len >= gateway_extra_headers_max);
     _ = team;
     var len: usize = 0;
-    buf[len] = .{ .name = "X-Title", .value = "fx" };
+    buf[len] = .{ .name = "X-Title", .value = "junket" };
     len += 1;
     buf[len] = .{ .name = vercel_gateway_extended_time_header, .value = vercel_gateway_extended_time_value };
     len += 1;
@@ -7770,7 +7770,7 @@ test "Gateway separates provider message items in assistant text" {
         defer payload.deinit();
         try Fixture.message(&payload.writer, .{ .id = "A", .item = .{ .phase = "commentary" }, .fragments = &.{"Searching."} });
         try Fixture.event(&payload.writer, .{ .type = "tool-input-start", .id = "call", .toolName = "exa_search" });
-        try Fixture.event(&payload.writer, .{ .type = "tool-input-delta", .id = "call", .delta = "{\"query\":\"fx\"}" });
+        try Fixture.event(&payload.writer, .{ .type = "tool-input-delta", .id = "call", .delta = "{\"query\":\"junket\"}" });
         try Fixture.event(&payload.writer, .{ .type = "tool-input-end", .id = "call" });
         try Fixture.event(&payload.writer, .{ .type = "tool-call", .toolCallId = "call", .toolName = "exa_search", .input = .{ .query = "fx" }, .providerExecuted = true });
         try Fixture.event(&payload.writer, .{ .type = "tool-result", .toolCallId = "call", .result = .{ .results = .{} } });
@@ -9034,7 +9034,7 @@ test "consumeSseStream keeps unmatched valid finals independent and alias-free" 
     try std.testing.expect(completion.provider_result_identity_failure == null);
 }
 
-test "consumeSseStream gives a call id repeated in one reply an fx id" {
+test "consumeSseStream gives a call id repeated in one reply an junket id" {
     const payload =
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"duplicate\",\"toolName\":\"read_file\",\"input\":{\"path\":\"a\"}}\n\n" ++
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"duplicate\",\"toolName\":\"read_file\",\"input\":{\"path\":\"b\"}}\n\n" ++
@@ -9172,7 +9172,7 @@ test "consumeSseStream gives a cut reply no provider state when the cut left a p
     try std.testing.expect(completion.provider_state_json == null);
 }
 
-test "consumeSseStream gives calls with missing, empty, blank, or oversized ids fx ids" {
+test "consumeSseStream gives calls with missing, empty, blank, or oversized ids junket ids" {
     const alloc = std.testing.allocator;
     const long_id = text_utils.repeat("i", types.ConversationIdentity.max_bytes + 1);
     const payload =
@@ -9210,7 +9210,7 @@ test "consumeSseStream gives calls with missing, empty, blank, or oversized ids 
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(completion));
 }
 
-test "an AI Gateway call id an earlier step, this turn, or the wire already uses gets an fx id" {
+test "an AI Gateway call id an earlier step, this turn, or the wire already uses gets an junket id" {
     const alloc = std.testing.allocator;
     var projection = try tool_call_ids.Projection.init(alloc, &.{.{ .role = .assistant, .tool_calls = &.{.{ .id = "functions.read:0", .name = "read_file", .arguments_json = "{}" }} }});
     defer projection.deinit(alloc);
@@ -13054,7 +13054,7 @@ test "gateway chat request sends extended time and agent trace headers, without 
     if (fixture.failure) |err| return err;
     try std.testing.expectEqualStrings(user_agent, fixture.capturedHeaderValue("user-agent").?);
     try std.testing.expect(fixture.capturedHeaderValue("http-referer") == null);
-    try std.testing.expectEqualStrings("fx", fixture.capturedHeaderValue("x-title").?);
+    try std.testing.expectEqualStrings("junket", fixture.capturedHeaderValue("x-title").?);
     try std.testing.expectEqualStrings(
         vercel_gateway_extended_time_value,
         fixture.capturedHeaderValue(vercel_gateway_extended_time_header).?,

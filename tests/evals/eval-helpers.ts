@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 export const JUNKET_BIN = resolve(import.meta.dirname, "../../zig-out/bin/fx");
 export const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
-/** The Codex and Grok client versions this build of fx sends, read from its source. */
+/** The Codex and Grok client versions this build of junket sends, read from its source. */
 export const pinnedClientVersions = (() => {
   const source = readFileSync(join(REPO_ROOT, "src/core/gateway/provider_versions.zig"), "utf8");
   const pinned = (name: string) => {
@@ -105,8 +105,8 @@ export interface EvalResult {
 
 export interface EvalOptions {
   /**
-   * Wall-clock budget for the whole run. fx is stopped when it runs out, and
-   * the same value is fx's default limit for shell commands.
+   * Wall-clock budget for the whole run. junket is stopped when it runs out, and
+   * the same value is junket's default limit for shell commands.
    */
   timeoutSec?: number;
   cwd?: string;
@@ -233,7 +233,7 @@ export function buildEvalProcessEnv(
 }
 
 export function buildEvalArgs(prompt: string, timeoutSec: number): string[] {
-  // fx reads --timeout in seconds.
+  // junket reads --timeout in seconds.
   return [
     "ask",
     "--auto",
@@ -263,7 +263,7 @@ export async function runEval(
 
     if (!existsSync(JUNKET_BIN)) {
       throw new Error(
-        `fx binary not found at ${JUNKET_BIN}. Run 'zig build' first.`,
+        `junket binary not found at ${JUNKET_BIN}. Run 'zig build' first.`,
       );
     }
 
@@ -290,7 +290,7 @@ export async function runEval(
 
       let timedOut = false;
       const timer = setTimeout(() => {
-        // fx may have exited already with its close event still pending.
+        // junket may have exited already with its close event still pending.
         timedOut =
           child.exitCode === null &&
           child.signalCode === null &&
@@ -310,7 +310,7 @@ export async function runEval(
 
     if (result.timedOut) {
       throw new Error(
-        `fx ask did not finish within ${timeoutSec}s\nstderr: ${result.stderr.slice(-1000)}`,
+        `junket ask did not finish within ${timeoutSec}s\nstderr: ${result.stderr.slice(-1000)}`,
       );
     }
 
@@ -319,7 +319,7 @@ export async function runEval(
       json = JSON.parse(result.stdout.trim());
     } catch {
       throw new Error(
-        `Failed to parse fx JSON output.\nstdout: ${result.stdout}\nstderr: ${result.stderr}`,
+        `Failed to parse junket JSON output.\nstdout: ${result.stdout}\nstderr: ${result.stderr}`,
       );
     }
 
@@ -341,7 +341,7 @@ export async function runEval(
 
     if (json.error) {
       throw new Error(
-        `fx returned error: ${json.error}\nstderr: ${result.stderr.slice(-1000)}`,
+        `junket returned error: ${json.error}\nstderr: ${result.stderr.slice(-1000)}`,
       );
     }
 
@@ -528,7 +528,7 @@ export function assertFirstTerminalExecMatches(
   expect(pattern.test(first?.command_result?.command ?? "")).toBe(true);
 }
 
-// Generic fx CLI runner for deterministic command coverage.
+// Generic junket CLI runner for deterministic command coverage.
 
 export interface FxRunResult {
   stdout: string;
@@ -568,21 +568,21 @@ function captureFxProcessState(): string {
   }
 }
 
-/// The credentials fx reads from the environment.
+/// The credentials junket reads from the environment.
 export const CREDENTIAL_ENV_KEYS = [
   "AI_GATEWAY_API_KEY",
   "VERCEL_OIDC_TOKEN",
   "VERCEL_TOKEN",
 ] as const;
 
-/// A name that fx never reads and no test sets. Every test process sets it
+/// A name that junket never reads and no test sets. Every test process sets it
 /// below, and fxChildEnv removes it with the rest of DEFAULT_UNSET_ENV_KEYS,
 /// so an environment that carries it is a copy of process.env, which
 /// TmuxSession refuses (buildTmuxLaunchCommand).
 export const RUNNER_CANARY_ENV_KEY = "JUNKET_TEST_RUNNER_CANARY";
 
 /// Names that a developer's shell, or a long-lived tmux server, can hold and
-/// that must reach a test's fx only when the test sets them itself.
+/// that must reach a test's junket only when the test sets them itself.
 export const DEFAULT_UNSET_ENV_KEYS = [
   ...CREDENTIAL_ENV_KEYS,
   "JUNKET_TEST_GATEWAY_CHAT_URL",
@@ -620,7 +620,7 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   "JUNKET_PROVIDER_ORDER",
   "JUNKET_PROVIDER_STRICT",
   "JUNKET_REVIEW_MODEL",
-  // The same holds for every other setting fx reads from the environment
+  // The same holds for every other setting junket reads from the environment
   // (`src/core/config/env_settings.zig`), except JUNKET_SOUND, which
   // `fxChildEnv` sets to 0 itself.
   "JUNKET_MODEL",
@@ -629,9 +629,9 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   "JUNKET_AUTO_COMPACT_PERCENT",
   "JUNKET_THEME",
   "JUNKET_HOME",
-  // A developer's terminal recording would start on every test's fx, and the
-  // bridge of the fx session that started their tmux server would point
-  // `fx mcp call` at that session.
+  // A developer's terminal recording would start on every test's junket, and the
+  // bridge of the junket session that started their tmux server would point
+  // `junket mcp call` at that session.
   "JUNKET_DEBUG_RECORD",
   "JUNKET_DEBUG_RECORD_SILENT_BANNER",
   // A developer's review recording would save every test's safety reviews.
@@ -640,23 +640,23 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   "JUNKET_RECORD_INPUT",
   "JUNKET_MCP_CALL_SOCKET",
   "JUNKET_MCP_CALL_TOKEN",
-  // The fx session that started a developer's tmux server, the subagent in
-  // it, the fx outside that one, or that fx's binary, would reach every
-  // test's fx.
+  // The junket session that started a developer's tmux server, the subagent in
+  // it, the junket outside that one, or that junket's binary, would reach every
+  // test's junket.
   "JUNKET_SESSION_ID",
   "JUNKET_AGENT",
   "JUNKET_PARENT_SESSION_ID",
   "JUNKET_BIN",
   // A terminal that supports program resume, such as Rex, gives each shell a
-  // token, and every test's fx would then send resume reports with it.
+  // token, and every test's junket would then send resume reports with it.
   "OSC7577_TOKEN",
-  // A Rex tab gives each shell these, and a test's fx must never reach the
+  // A Rex tab gives each shell these, and a test's junket must never reach the
   // developer's Rex through them.
   "REX_BIN_DIR",
   "REX_BLOCK",
   "REX_SERVER",
-  // fx reads its test holds, fault injections, and timing overrides in release
-  // builds, so a switch left in the outer shell would change every test's fx.
+  // junket reads its test holds, fault injections, and timing overrides in release
+  // builds, so a switch left in the outer shell would change every test's junket.
   // A test that sets one passes it explicitly.
   "JUNKET_TEST_ACP_COMMIT_FAIL",
   "JUNKET_TEST_APPROVAL_SCREEN_FAIL",
@@ -726,7 +726,7 @@ export const DEFAULT_UNSET_ENV_KEYS = [
   "JUNKET_TEST_ACP_PERMISSION_READY",
   "JUNKET_TEST_ACP_PERMISSION_RELEASE",
   RUNNER_CANARY_ENV_KEY,
-  // The tmux server and pane of the shell that ran the tests. An fx started
+  // The tmux server and pane of the shell that ran the tests. An junket started
   // with them runs tmux commands on that server, such as the history clear
   // after a resize (src/ui/shell_runtime.zig clearTmuxScreenAndHistory).
   "TMUX",
@@ -740,11 +740,11 @@ export const PANE_OWN_ENV_KEYS: readonly string[] = ["TMUX", "TMUX_PANE"];
 
 process.env[RUNNER_CANARY_ENV_KEY] = "1";
 
-/// How a test changes the environment it starts fx with: each name of
+/// How a test changes the environment it starts junket with: each name of
 /// `DEFAULT_UNSET_ENV_KEYS` removed, `JUNKET_SOUND=0`, then `own` on top, so each
-/// key the caller sets, even one on that list, reaches fx as given, and a key
+/// key the caller sets, even one on that list, reaches junket as given, and a key
 /// it sets to `undefined` is removed. A test never plays sound unless it sets
-/// `JUNKET_SOUND` itself: fx plays host audio through afplay on macOS even when
+/// `JUNKET_SOUND` itself: junket plays host audio through afplay on macOS even when
 /// its output goes to pipes. With `keepCredentials` the inherited credentials
 /// stay, for runs on the developer's own key, such as evals and live tests.
 /// `fxChildEnv` applies the changes to a process's environment, and
@@ -768,7 +768,7 @@ export function fxEnvChanges(
   return { unset: [...unset], set };
 }
 
-/// The environment a test starts fx with: `inherited` with `fxEnvChanges`.
+/// The environment a test starts junket with: `inherited` with `fxEnvChanges`.
 export function fxChildEnv(
   own: Record<string, string | undefined> = {},
   options: { keepCredentials?: boolean; inherited?: Record<string, string | undefined> } = {},
@@ -806,12 +806,12 @@ export async function runFx(
     stdin?: string | Uint8Array;
     timeoutMs?: number;
     // Take the process snapshot on any nonzero exit, for a caller that
-    // prints it when fx fails.
+    // prints it when junket fails.
     processSnapshot?: boolean;
   } = {},
 ): Promise<FxRunResult> {
   if (!existsSync(JUNKET_BIN)) {
-    throw new Error(`fx binary not found at ${JUNKET_BIN}. Run 'zig build' first.`);
+    throw new Error(`junket binary not found at ${JUNKET_BIN}. Run 'zig build' first.`);
   }
 
   const { cwd, timeoutMs = 15_000 } = opts;

@@ -1,7 +1,7 @@
 // Code-to-spec driver for the interactive TUI pacer (src/ui/assistant/pacer.zig)
 // along StreamTail.tla / StreamTailTrace.tla.
 //
-// Runs the built fx in tmux (JUNKET_PERMISSION_MODE=ask, JUNKET_SOUND=0) against a fake
+// Runs the built junket in tmux (JUNKET_PERMISSION_MODE=ask, JUNKET_SOUND=0) against a fake
 // gateway across three streaming fixtures, polls the tmux pane every 5 ms on
 // fixture (a) to measure peak newly revealed words per frame, parses
 // JUNKET_TRACE_LOG (JUNKET_TRACE_SCOPES=pacer), and checks each trace with TLC.

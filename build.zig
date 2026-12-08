@@ -48,7 +48,7 @@ pub fn build(b: *std.Build) void {
     const sanitize_thread = b.option(
         bool,
         "sanitize-thread",
-        "Build fx and its tests with ThreadSanitizer",
+        "Build junket and its tests with ThreadSanitizer",
     ) orelse false;
 
     const git_commit = readGitCommit(b);
@@ -83,7 +83,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const exe = b.addExecutable(.{
-        .name = "fx",
+        .name = "junket",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -113,7 +113,7 @@ pub fn build(b: *std.Build) void {
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
 
-    const run_step = b.step("run", "Run fx");
+    const run_step = b.step("run", "Run junket");
     run_step.dependOn(&run_cmd.step);
 
     // CI splits fx's own unit tests into shards by name; scripts/unit_test_shards.py
@@ -130,7 +130,7 @@ pub fn build(b: *std.Build) void {
     // Tests launch the installed fx binary, and the session boundary test
     // walks the source tree.
     const test_paths = b.addOptions();
-    test_paths.addOptionPathUntracked("product_exe", b.graph.path(.install_bin, "fx"));
+    test_paths.addOptionPathUntracked("product_exe", b.graph.path(.install_bin, "junket"));
     test_paths.addOptionPathUntracked("source_root", b.path("src"));
     const test_paths_module = test_paths.createModule();
     exe.root_module.addImport("test_paths", test_paths_module);
@@ -145,7 +145,7 @@ pub fn build(b: *std.Build) void {
         .filters = test_filters,
     });
     pgso_tests.pie = true;
-    const install_pgso_tests = b.addInstallArtifact(pgso_tests, .{ .dest_sub_path = "fx-test" });
+    const install_pgso_tests = b.addInstallArtifact(pgso_tests, .{ .dest_sub_path = "junket-test" });
     b.step("install-test", "Install the unit test executable without running it").dependOn(&install_pgso_tests.step);
 
     // The session manager's own tests, as fx compiles it (no hooks).
@@ -192,7 +192,7 @@ pub fn build(b: *std.Build) void {
     session_manager_test_step.dependOn(&run_session_manager_hook_tests.step);
     session_manager_test_step.dependOn(&run_session_manager_hook_surface_tests.step);
 
-    const test_fx_step = b.step("test-fx", "Run fx's own unit tests, without the session manager and fuzz seed tests");
+    const test_fx_step = b.step("test-junket", "Run junket's own unit tests, without the session manager and fuzz seed tests");
     test_fx_step.dependOn(&run_exe_tests.step);
 
     const test_step = b.step("test", "Run tests");
@@ -224,7 +224,7 @@ pub fn build(b: *std.Build) void {
     fuzz_root.addImport("session_manager", session_manager);
     fuzz_root.addImport("test_paths", test_paths_module);
     addFuzzStep(b, fuzz_step, fuzz_corpora, fuzz_target, .{
-        .junket = fuzz_root,
+        .fx = fuzz_root,
         .session_manager = session_manager,
     });
 
@@ -423,14 +423,14 @@ pub fn build(b: *std.Build) void {
     );
     if (pgso_artifact) |artifact| {
         const selected: *std.Build.Step.Compile = switch (artifact) {
-            .junket => exe,
+            .fx => exe,
             .file_index => file_index_bench,
             .ui_activity => ui_activity_bench,
             .approval_review => approval_review_bench,
             .unit_tests => pgso_tests,
         };
         const output_name = switch (artifact) {
-            .junket => "pgso/fx.bc",
+            .fx => "pgso/fx.bc",
             .file_index => "pgso/file-index.bc",
             .ui_activity => "pgso/ui-activity.bc",
             .approval_review => "pgso/approval-review.bc",
@@ -477,8 +477,8 @@ fn addWasmArtifact(
         .none => unreachable,
     };
     const description = switch (surface) {
-        .core => "Build the headless fx WebAssembly artifact",
-        .term => "Build the terminal fx WebAssembly artifact",
+        .core => "Build the headless junket WebAssembly artifact",
+        .term => "Build the terminal junket WebAssembly artifact",
         .none => unreachable,
     };
 
@@ -894,7 +894,7 @@ fn addFuzzStep(
             if (!std.mem.eql(u8, name, corpus.target.name)) continue;
         }
         const filters = switch (corpus.target.module) {
-            .junket => &fx_filters,
+            .fx => &fx_filters,
             .session_manager => &session_manager_filters,
         };
         filters.append(b.allocator, corpus.target.@"test") catch |err|

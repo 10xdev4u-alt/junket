@@ -1,7 +1,7 @@
 // Measures how fast a streamed reply shows in the terminal, and how often a frame
 // shows markdown markup while the reply is still streaming.
 //
-// Each run starts fx in tmux against a fake gateway that streams one reply, one
+// Each run starts junket in tmux against a fake gateway that streams one reply, one
 // delta every DELTA_INTERVAL_MS, while the script polls the pane. Per binary it
 // reports, as median and p95 over the runs:
 //   first word    from the gateway's first write to the first frame that shows a word
@@ -115,10 +115,10 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-// fx's own rows: the footer has an arrow, and the composer starts with a bar.
+// junket's own rows: the footer has an arrow, and the composer starts with a bar.
 const CHROME = /↑|^┃|· /;
 
-// Markup that fx hides while its line is open. A row that shows any of it is a raw-mark row.
+// Markup that junket hides while its line is open. A row that shows any of it is a raw-mark row.
 const RAW_MARKS: RegExp[] = [
   /\*\*/,
   /`/,
@@ -131,7 +131,7 @@ function normalizeWord(raw: string): string {
   return raw.replace(/[^A-Za-z0-9]/g, "");
 }
 
-// The words of one delta, with the marks that fx hides removed.
+// The words of one delta, with the marks that junket hides removed.
 function deltaWords(delta: string): string[] {
   return delta
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -157,7 +157,7 @@ function expectedWords(pieces: string[]): ExpectedWord[] {
   return words;
 }
 
-// The reply's rows: the lines below the last line that shows the prompt, minus fx's own rows.
+// The reply's rows: the lines below the last line that shows the prompt, minus junket's own rows.
 function replyRows(plain: string, prompt: string): string[] {
   const lines = plain.split("\n");
   const start = lines.findLastIndex((line) => line.includes(prompt));

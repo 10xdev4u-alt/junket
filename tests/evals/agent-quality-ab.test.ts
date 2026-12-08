@@ -84,8 +84,8 @@ process.exit(Number(process.env.JUNKET_TEST_EXIT ?? "0"));\n`, { mode: 0o755 });
     expect(createTrialOrder(2)).toEqual(["baseline", "candidate"]);
   });
 
-  test("rejects bare fx and relative binary paths", () => {
-    expect(() => requireAbsoluteExecutableBinary("fx", "baseline")).toThrow(/absolute path/);
+  test("rejects bare junket and relative binary paths", () => {
+    expect(() => requireAbsoluteExecutableBinary("junket", "baseline")).toThrow(/absolute path/);
     expect(() => requireAbsoluteExecutableBinary("./zig-out/bin/fx", "candidate")).toThrow(/absolute path/);
   });
 

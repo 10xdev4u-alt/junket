@@ -11,7 +11,7 @@
 //   bun tests/tla/drivers/sdk/ui-order.ts --scenario-file f.json # a saved case
 //   bun tests/tla/drivers/sdk/ui-order.ts --old-model           # check the model against the code before the fix
 //
-// A scenario is a scripted harness (no model, no fx process, nothing leaves
+// A scenario is a scripted harness (no model, no junket process, nothing leaves
 // the machine) whose turn pushes its words in waves, on a local() folder in
 // the temp folder, and the delay of each word's chunk write. The delay is
 // the whole fault: the chunk's bytes are the ones libfx wrote, and it lands
@@ -40,7 +40,7 @@ import { createDurableAgentFactory, memory } from "../../../../sdk/durable.js";
 import { local } from "../../../../sdk/durable/local.mjs";
 import { burstHarness, burstWord, slowChunkWrites, watchStreamWrites } from "../../../../sdk/tests/ui-order-fixtures.mjs";
 
-// No fx process runs here; these keep anything libfx reads off the developer's profile.
+// No junket process runs here; these keep anything libfx reads off the developer's profile.
 process.env.JUNKET_SOUND = "0";
 process.env.JUNKET_DISABLE_KEYCHAIN = "1";
 process.env.JUNKET_HOME = mkdtempSync(join(tmpdir(), "fx-ui-order-home-"));

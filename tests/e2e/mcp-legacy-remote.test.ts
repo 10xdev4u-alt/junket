@@ -248,7 +248,7 @@ describe("version-scoped legacy MCP remote transports", () => {
   }
 
   for (const version of VERSIONS) {
-    test(`fresh fx ask calls Streamable HTTP ${version} with its lifecycle headers`, async () => {
+    test(`fresh junket ask calls Streamable HTTP ${version} with its lifecycle headers`, async () => {
       streamable = startLegacyStreamableHttpFixture(version);
       const root = createRoot(`ask-${version}`, "http", streamable.url);
       gateway = startToolGateway(`${version} complete.`);
@@ -263,7 +263,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       const messages = streamable.requests
         .filter((entry) => entry.message)
         .map((entry) => entry.message!.method);
-      // fx asks for the 2026 discovery first, then initializes the 2025 way.
+      // junket asks for the 2026 discovery first, then initializes the 2025 way.
       expect(messages).toEqual([
         "server/discover",
         "initialize",
@@ -288,7 +288,7 @@ describe("version-scoped legacy MCP remote transports", () => {
         expect(entry.headers["mcp-protocol-version"]).toBe(version);
         expect(entry.headers["x-workspace"]).toBe("legacy");
       }
-      // fx exits without waiting on servers, so the session's DELETE is
+      // junket exits without waiting on servers, so the session's DELETE is
       // skipped at exit (replace-v1 decision 11).
       expect(streamable.deleteCalls).toBe(0);
     }, 30_000);
@@ -322,10 +322,10 @@ describe("version-scoped legacy MCP remote transports", () => {
     }, 30_000);
   }
 
-  // fx reads at most 16 MiB of one message. Before, an answer over that was
-  // treated as a broken stream: fx resumed it twice, getting the same answer
+  // junket reads at most 16 MiB of one message. Before, an answer over that was
+  // treated as a broken stream: junket resumed it twice, getting the same answer
   // each time, then told the model the server went away.
-  test("Streamable HTTP ends a call whose answer is over fx's message limit at once, without resuming it", async () => {
+  test("Streamable HTTP ends a call whose answer is over junket's message limit at once, without resuming it", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "oversized_resumable" });
     const root = createRoot("oversized-answer", "http", streamable.url);
     gateway = startToolGateway("Oversized answer handled.");
@@ -335,7 +335,7 @@ describe("version-scoped legacy MCP remote transports", () => {
     expect(result.code).toBe(0);
     // What the model was told: the call's error text.
     const told = /MCP server 'fixture' ended the call[^"\\]*/.exec(gateway.requests[2]?.body ?? "")?.[0] ?? "";
-    expect(told).toContain("its reply was larger than fx reads in one message, so fx dropped it");
+    expect(told).toContain("its reply was larger than junket reads in one message, so junket dropped it");
     expect(told).not.toContain("the server went away");
     expect(streamable.requests.filter((entry) => entry.message?.method === "tools/call")).toHaveLength(1);
     expect(streamable.requests.filter((entry) =>
@@ -479,7 +479,7 @@ describe("version-scoped legacy MCP remote transports", () => {
         ], {
           models: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
         });
-        const binary = join(REPO_ROOT, "zig-out", "bin", "fx");
+        const binary = join(REPO_ROOT, "zig-out", "bin", "junket");
         tui = await TmuxSession.create({
           isolated: true,
           cwd: root.workspace,
@@ -604,7 +604,7 @@ describe("version-scoped legacy MCP remote transports", () => {
     expect(streamable.cancelledCalls).toBe(1);
   }, 30_000);
 
-  test("Streamable HTTP ends at once a call whose JSON body fx cannot read, with words that say so", async () => {
+  test("Streamable HTTP ends at once a call whose JSON body junket cannot read, with words that say so", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_json_body" });
     const root = createRoot("refused-json", "http", streamable.url, 300_000);
     gateway = startToolGateway("Refused JSON body complete.");
@@ -651,7 +651,7 @@ describe("version-scoped legacy MCP remote transports", () => {
     expect(Date.now() - started).toBeLessThan(20_000);
   }, 60_000);
 
-  test("Streamable HTTP ends a call whose SSE event names no request fx can read 30 seconds later, as malformed, and cancels it", async () => {
+  test("Streamable HTTP ends a call whose SSE event names no request junket can read 30 seconds later, as malformed, and cancels it", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_sse_no_id" });
     const root = createRoot("refused-sse-no-id", "http", streamable.url, 300_000);
     gateway = startToolGateway("Refused SSE event complete.");
@@ -672,9 +672,9 @@ describe("version-scoped legacy MCP remote transports", () => {
     expect(streamable.cancellationNotifications).toBe(1);
   }, 90_000);
 
-  // An event fx can't read, with no readable id, is about the call whose stream carried it. A call on
+  // An event junket can't read, with no readable id, is about the call whose stream carried it. A call on
   // another stream keeps its own timers, though it has been waiting longer than the grace. Two
-  // `fx mcp call` commands in one shell command put both calls in flight in the one host.
+  // `junket mcp call` commands in one shell command put both calls in flight in the one host.
   test("Streamable HTTP gives the grace of an unreadable event with no id to the call on its stream alone", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_sse_other_stream" });
     const root = createRoot("refused-sse-two-streams", "http", streamable.url, 300_000);
@@ -913,7 +913,7 @@ describe("version-scoped legacy MCP remote transports", () => {
     expect(result.code).toBe(0);
     expect(streamable.toolCallCalls).toBe(1);
     expect(toolResultText(gateway.requests[2]!.body, "call_mcp")).toContain(
-      "MCP server 'fixture' needs a login. Ask the user to run fx mcp login fixture in a terminal, then try again.",
+      "MCP server 'fixture' needs a login. Ask the user to run junket mcp login fixture in a terminal, then try again.",
     );
   }, 30_000);
 
@@ -990,9 +990,9 @@ describe("version-scoped legacy MCP remote transports", () => {
   }
 
   test.skipIf(!tmuxAvailable())(
-    "/mcp remove ends a 2025 session with a DELETE, and fx keeps running",
+    "/mcp remove ends a 2025 session with a DELETE, and junket keeps running",
     async () => {
-      // The removal reloads fx's MCP host, which closes the old host's
+      // The removal reloads junket's MCP host, which closes the old host's
       // servers; a 2025 session waits there for its DELETE.
       const version = "2025-06-18";
       streamable = startLegacyStreamableHttpFixture(version);
@@ -1034,7 +1034,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       )!;
       expect(deleted.headers["mcp-session-id"]).toBe(`session-${version}`);
 
-      // fx is still running: the next command answers.
+      // junket is still running: the next command answers.
       await tui.waitForComposer(10_000);
       await tui.sendText("/mcp list");
       await tui.waitForText("No MCP servers configured.", 10_000);
@@ -1079,7 +1079,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       expect(result.signal).toBeNull();
       expect(Date.now() - started).toBeLessThan(85_000);
       expect(result.code).toBe(1);
-      expect(JSON.parse(result.stdout).error).toBe("it never answered fx's initialized notification");
+      expect(JSON.parse(result.stdout).error).toBe("it never answered junket's initialized notification");
       // Everything after initialized waits for its answer.
       expect(fixture.toolsListCalls).toBe(0);
     },

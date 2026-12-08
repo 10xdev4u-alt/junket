@@ -19,10 +19,10 @@ const TIMEOUT = 30_000;
 const TEST_TIMEOUT = 90_000;
 const THREE_RUNS_TEST_TIMEOUT = 150_000;
 
-const REQUIRE_LINE = 'require("fx") -- fx resume rule; turn it off with the rex_resume_rule setting';
+const REQUIRE_LINE = 'require("junket") -- junket resume rule; turn it off with the rex_resume_rule setting';
 const REQUIRE_TEXT = `${REQUIRE_LINE}\n`;
-const JUNKET_LUA_FIRST_LINE = "-- Written by fx. fx owns this file and its Rex resume rule.";
-const NOTICE = "fx added its Rex resume rule";
+const JUNKET_LUA_FIRST_LINE = "-- Written by junket. junket owns this file and its Rex resume rule.";
+const NOTICE = "junket added its Rex resume rule";
 const TRACE_OUTCOME = "[rex_rule] outcome=";
 const ADDED_TRACE = "[rex_rule] outcome=added reason=rule added";
 const EXISTING_INIT = 'rex.set("resume.trust.claude.dir", "~/code")\nrex.bind("cmd+d", "pane.split", { direction = "right" })\n';
@@ -63,13 +63,13 @@ function fakeRexScript(dir: string): string {
     `echo "$*" >> ${calls}`,
     'case "$1" in',
     "  block)",
-    `    if [ -e ${reloaded} ] && grep -qF 'require("fx")' "$XDG_CONFIG_HOME/rex/init.lua" 2>/dev/null && [ -e "$XDG_CONFIG_HOME/rex/fx.lua" ]; then tail='"trusted":true,"rule":"fx"'; else tail='"untrusted_reason":"no_rule"'; fi`,
-    `    printf '{"records":[{"owner":{"pid":%s,"name":"fx"},"program":"fx","reported_at":"2026-11-27T12:00:00Z","command":["fx"],%s}]}' "$PPID" "$tail"`,
+    `    if [ -e ${reloaded} ] && grep -qF 'require("junket")' "$XDG_CONFIG_HOME/rex/init.lua" 2>/dev/null && [ -e "$XDG_CONFIG_HOME/rex/fx.lua" ]; then tail='"trusted":true,"rule":"junket"'; else tail='"untrusted_reason":"no_rule"'; fi`,
+    `    printf '{"records":[{"owner":{"pid":%s,"name":"junket"},"program":"junket","reported_at":"2026-11-27T12:00:00Z","command":["junket"],%s}]}' "$PPID" "$tail"`,
     "    exit 0",
     "    ;;",
     "  config)",
     '    case "$2" in',
-    `      check) if grep -q BROKEN "$3"; then exit 1; fi; if [ -e ${rejectMarker} ] && grep -qF 'require("fx")' "$3"; then exit 1; fi; exit 0 ;;`,
+    `      check) if grep -q BROKEN "$3"; then exit 1; fi; if [ -e ${rejectMarker} ] && grep -qF 'require("junket")' "$3"; then exit 1; fi; exit 0 ;;`,
     `      reload) : > ${reloaded}; exit 0 ;;`,
     "    esac",
     "    ;;",
@@ -192,7 +192,7 @@ function initPath(fixture: FixtureRoot): string {
 }
 
 function fxLuaPath(fixture: FixtureRoot): string {
-  return join(fixture.configRex, "fx.lua");
+  return join(fixture.configRex, "junket.lua");
 }
 
 function statePath(fixture: FixtureRoot): string {
@@ -282,7 +282,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "an existing fx.lua comes back when Rex rejects the new one",
+  "an existing junket.lua comes back when Rex rejects the new one",
   async () => {
     const fixture = createFixtureRoot("restore-fx-lua");
     const gateway = answerGateway([[FIRST_PROMPT, FIRST_ANSWER]]);
@@ -476,7 +476,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "writes the require line once when three fx run at once",
+  "writes the require line once when three junket run at once",
   async () => {
     const fixture = createFixtureRoot("three");
     const runs = ["alpha", "beta", "gamma"].map((name) => ({
@@ -528,7 +528,7 @@ test.skipIf(!tmuxAvailable())(
       await session.waitForText(NOTICE, TIMEOUT);
       await quit(session);
 
-      expect(filesUnder(fixture.configRex).map((path) => basename(path)).sort()).toEqual(["fx.lua", "init.lua"]);
+      expect(filesUnder(fixture.configRex).map((path) => basename(path)).sort()).toEqual(["junket.lua", "init.lua"]);
       expect(existsSync(statePath(fixture))).toBe(true);
       const searched = [
         ...filesUnder(fixture.configRex),

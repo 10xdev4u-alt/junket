@@ -4549,14 +4549,14 @@ test "eb03: formatPendingInputsNotice formats singular and plural notices with p
     const single = try formatPendingInputsNotice(alloc, &.{"first steer"});
     defer alloc.free(single);
     try std.testing.expectEqualStrings(
-        "1 prompt you sent before fx stopped was not delivered:\n\nfirst steer",
+        "1 prompt you sent before junket stopped was not delivered:\n\nfirst steer",
         single,
     );
 
     const multiple = try formatPendingInputsNotice(alloc, &.{ "first steer", "second steer" });
     defer alloc.free(multiple);
     try std.testing.expectEqualStrings(
-        "2 prompts you sent before fx stopped were not delivered:\n\nfirst steer\n\nsecond steer",
+        "2 prompts you sent before junket stopped were not delivered:\n\nfirst steer\n\nsecond steer",
         multiple,
     );
 }
@@ -4620,7 +4620,7 @@ test "eb03: ACP session/load and session/resume report pending accepted inputs o
         defer read_first.close(io_mod.getIo());
         const first_out = try io_mod.readFileToEnd(alloc, &read_first, 64 * 1024);
         defer alloc.free(first_out);
-        try std.testing.expect(std.mem.find(u8, first_out, "2 prompts you sent before fx stopped were not delivered:") != null);
+        try std.testing.expect(std.mem.find(u8, first_out, "2 prompts you sent before junket stopped were not delivered:") != null);
         try std.testing.expect(std.mem.find(u8, first_out, "undelivered steer one") != null);
         try std.testing.expect(std.mem.find(u8, first_out, "undelivered steer two") != null);
         try std.testing.expectEqual(@as(usize, 1), state.active_session.?.session_rt.agent.history.items.len);
@@ -4929,7 +4929,7 @@ test "eb03: failed ACP pending input scan sends error chunk and leaves records p
     defer read_out.close(io_mod.getIo());
     const out = try io_mod.readFileToEnd(alloc, &read_out, 64 * 1024);
     defer alloc.free(out);
-    try std.testing.expect(std.mem.find(u8, out, "Couldn't restore prompts sent before fx stopped: corrupt.") != null);
+    try std.testing.expect(std.mem.find(u8, out, "Couldn't restore prompts sent before junket stopped: corrupt.") != null);
 
     // Close active_session, restore log.jsonl, and verify the accepted record is still pending.
     state.active_session.?.session_rt.deinit(alloc);

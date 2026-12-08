@@ -15,7 +15,7 @@
 #
 # SkipNote (the note glob_files and grep_files give for entries skipped by
 # name, across snapshot saves and reuse): skip-note.cfg must pass,
-# skip-note-today.cfg, fx before the note, must violate NothingSilent, and
+# skip-note-today.cfg, junket before the note, must violate NothingSilent, and
 # each skip-note-mutation-* config must violate NoteHonest.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

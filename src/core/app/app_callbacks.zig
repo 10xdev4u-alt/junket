@@ -1569,7 +1569,7 @@ pub fn Bindings(comptime App: type) type {
         fn agentAskOutOfCredits(ctx: *anyopaque) !agent_runtime.OutOfCreditsChoice {
             const agent: *AppAgent = @ptrCast(@alignCast(ctx));
             const entry = types.QuestionBatchEntry{
-                .question = "Out of credits. What should fx do?",
+                .question = "Out of credits. What should junket do?",
                 .options = &out_of_credits_options,
             };
             const answers = try agent.worker.requestRouteRecoveryAnswerBlocking(std.heap.c_allocator, &.{entry});
@@ -1617,9 +1617,9 @@ pub fn Bindings(comptime App: type) type {
             };
             option_count += 1;
             const question = if (model.len > 0)
-                try std.heap.c_allocator.print("Daily limit reached for {s}. What should fx do?", .{model})
+                try std.heap.c_allocator.print("Daily limit reached for {s}. What should junket do?", .{model})
             else
-                try std.heap.c_allocator.dupe(u8, "Daily limit reached. What should fx do?");
+                try std.heap.c_allocator.dupe(u8, "Daily limit reached. What should junket do?");
             defer std.heap.c_allocator.free(question);
             const entry = types.QuestionBatchEntry{
                 .question = question,
@@ -3471,7 +3471,7 @@ test "agentAskDailyLimit formats question and options per route with no retry" {
     const plan_choice = try ask(deps.ctx, "gemini-4-hydrogen", true);
     try std.testing.expectEqual(agent_runtime.DailyLimitChoice.use_api_key, plan_choice);
     try std.testing.expectEqualStrings(
-        "Daily limit reached for gemini-4-hydrogen. What should fx do?",
+        "Daily limit reached for gemini-4-hydrogen. What should junket do?",
         app.agent().worker.recovery_question.items,
     );
     try std.testing.expectEqual(@as(usize, 3), app.agent().worker.recovery_options.items.len);

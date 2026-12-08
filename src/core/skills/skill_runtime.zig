@@ -1421,7 +1421,7 @@ pub fn modNameOfVersionPath(path: []const u8) ?[]const u8 {
 pub fn skillMenuFilterLabel(filter: SkillMenuSourceFilter) []const u8 {
     return switch (filter) {
         .all => "All",
-        .junket => "fx",
+        .fx => "junket",
         .workspace => "Workspace",
         .opencode => "OpenCode",
         .codex => "Codex",

@@ -2,7 +2,7 @@
   "covers": [
     "decline-no-create"
   ],
-  "title": "No fx-sandbox yet: a No to the copy question creates nothing on Vercel and writes nothing.",
+  "title": "No junket-sandbox yet: a No to the copy question creates nothing on Vercel and writes nothing.",
   "setup": {
     "calls": {
       "c1": {

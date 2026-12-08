@@ -1,5 +1,5 @@
 // Prompt images as blobs of a v2 session (D89) through the real binary,
-// judged by TLC. Each scenario runs `fx ask` against a fake gateway, then
+// judged by TLC. Each scenario runs `junket ask` against a fake gateway, then
 // writes what it observed, every turn's first request and saved user item
 // and the session's blobs folder, as one line per step of
 // tests/tla/session_manager/PromptImages.tla, and has TLC check the lines
@@ -79,7 +79,7 @@ function fixture(name: string) {
       writeFileSync(path, solidPng(width, height));
       return path;
     },
-    /// One `fx ask` turn; its first request and its user item become lines.
+    /// One `junket ask` turn; its first request and its user item become lines.
     async ask(session: "source" | "fork", images: string[], resume?: string): Promise<string> {
       const before = requests.length;
       const args = ["ask", "--json", ...(resume ? ["--resume", resume] : [])];

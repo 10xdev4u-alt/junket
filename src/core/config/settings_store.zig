@@ -2058,7 +2058,7 @@ fn ensureGroup(arena: Allocator, root: *std.json.ObjectMap, name: []const u8, ch
     const existing = root.get(name);
     if (existing == null or existing.? != .object) {
         if (existing != null) {
-            debug_trace.logf("config", "replacing {s}={s} that fx ignored, to save the {s} settings", .{ name, @tagName(existing.?), name });
+            debug_trace.logf("config", "replacing {s}={s} that junket ignored, to save the {s} settings", .{ name, @tagName(existing.?), name });
             changed.* = true;
         }
         try root.put(arena, name, .{ .object = .empty });
@@ -2986,7 +2986,7 @@ test "user patch snapshots and removes legacy workspace copies" {
     try std.testing.expectEqualStrings(original, recovered);
 }
 
-test "fx config set and unset remove the workspace copy they would lose to" {
+test "junket config set and unset remove the workspace copy they would lose to" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

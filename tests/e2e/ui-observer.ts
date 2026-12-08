@@ -2,7 +2,7 @@
  * Deterministic UI observer runner.
  *
  * This is an inspection tool, not a golden test suite. It launches the
- * freshly built fx binary in tmux, arms one observer checkpoint, releases one
+ * freshly built junket binary in tmux, arms one observer checkpoint, releases one
  * fixture transition, and saves terminal plus replay artifacts for review.
  */
 import { execFileSync } from "node:child_process";
@@ -672,7 +672,7 @@ async function run() {
   if (!args.scenario) throw new Error("--scenario is required");
   if (!tmuxAvailable()) throw new Error("tmux is required");
   if (!existsSync(JUNKET_BIN)) {
-    throw new Error(`fresh fx binary is missing: ${JUNKET_BIN}\nRun: zig build`);
+    throw new Error(`fresh junket binary is missing: ${JUNKET_BIN}\nRun: zig build`);
   }
 
   const fixture = createFixtureRoot(

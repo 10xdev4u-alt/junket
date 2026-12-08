@@ -79,7 +79,7 @@ describe.skipIf(!tmuxAvailable())("tui: skills command recovery", () => {
         expect(existsSync(join(home, ".junket", "escape-attempt"))).toBe(false);
 
         await session.sendText("/skills path");
-        const recovered = await session.waitForText("fx managed install root:", 5_000);
+        const recovered = await session.waitForText("junket managed install root:", 5_000);
         expect(hasEmptyComposer(recovered)).toBe(true);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
@@ -177,7 +177,7 @@ describe.skipIf(!tmuxAvailable())("tui: credits slash command", () => {
   test(
     "/credits keeps the composer responsive while the Gateway answers slowly",
     async () => {
-      // Before the lookup moved off the input loop, fx froze for this long.
+      // Before the lookup moved off the input loop, junket froze for this long.
       const gateway = startFakeCreditsGateway({ delayMs: 3_000 });
       const home = createIsolatedTestHome();
       const stderrPath = join(home, "stderr.log");
@@ -1336,7 +1336,7 @@ describe.skipIf(!tmuxAvailable() || process.platform !== "darwin")("tui: clipboa
   );
 
   test(
-    "/quit during a clipboard read ends fx at once and stops osascript",
+    "/quit during a clipboard read ends junket at once and stops osascript",
     async () => {
       const workDir = mkdtempSync(join(tmpdir(), "fx-clipboard-quit-"));
       const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("unused"));
@@ -1681,7 +1681,7 @@ describe.skipIf(!tmuxAvailable())("tui: model command case", () => {
         fakeGatewayFinalText(body.includes(after) ? "switched reply" : "plain reply"),
       );
       const upper = "/MODEL anthropic/claude-opus-4.7 auto";
-      // fx names the model in the ai-language-model-id header, not in the body.
+      // junket names the model in the ai-language-model-id header, not in the body.
       const modelsFor = (text: string) =>
         gateway.requests
           .filter((request) => request.body.includes(text))

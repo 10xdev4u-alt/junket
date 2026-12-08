@@ -63,7 +63,7 @@ pub const Source = enum {
             .codex => .{ .record = "chatgpt-revocations.json", .lock = "chatgpt-revocations.lock", .label = "Codex kept sign-outs" },
             .grok => .{ .record = "grok-revocations.json", .lock = "grok-revocations.lock", .label = "Grok kept sign-outs" },
             .google => .{ .record = "google-revocations.json", .lock = "google-revocations.lock", .label = "Google kept sign-outs" },
-            .fx_login => .{ .record = "auth-revocations.json", .lock = "auth-revocations.lock", .label = "fx login kept sign-outs", .keychain_marker = "auth-revocations.keychain" },
+            .fx_login => .{ .record = "auth-revocations.json", .lock = "auth-revocations.lock", .label = "junket login kept sign-outs", .keychain_marker = "auth-revocations.keychain" },
             .mcp => .{ .record = "mcp-revocations.json", .lock = "mcp-revocations.lock", .label = "MCP kept sign-outs", .keychain_marker = "mcp-revocations.keychain" },
         };
     }
@@ -80,7 +80,7 @@ const Files = struct {
 };
 
 /// What a warning adds when a sign-out's tokens are kept to revoke later.
-pub const retry_later = "fx will try again later";
+pub const retry_later = "junket will try again later";
 
 /// How long a sign-out stays kept. Its tokens have most likely expired at the
 /// provider by then.
@@ -785,9 +785,9 @@ pub const DroppedNotice = struct {
         try writer.print("{d} earlier ", .{self.count});
         if (self.provider.len != 0) try writer.print("{s} ", .{self.provider});
         try writer.writeAll(if (self.count == 1)
-            "sign-out was dropped before fx could revoke it; it may stay active until it expires."
+            "sign-out was dropped before junket could revoke it; it may stay active until it expires."
         else
-            "sign-outs were dropped before fx could revoke them; they may stay active until they expire.");
+            "sign-outs were dropped before junket could revoke them; they may stay active until they expire.");
     }
 };
 
@@ -1028,7 +1028,7 @@ fn recordMode(tmp: *testing.TmpDir, name: []const u8) !?u32 {
     return @intCast(stat.permissions.toMode() & 0o777);
 }
 
-test "a fake fx login Keychain keeps the kept sign-outs out of the macOS Keychain" {
+test "a fake junket login Keychain keeps the kept sign-outs out of the macOS Keychain" {
     var fake: oauth_session.FakeOAuthKeychain = .{ .alloc = std.testing.allocator };
     defer fake.deinit();
     fake.install();
@@ -1192,7 +1192,7 @@ test "a sign-out dropped past the limit is reported dropped by the next retry, o
     try testing.expectEqual(max_entries, kept.len);
 }
 
-test "a record fx cannot read is reported as one dropped sign-out, once" {
+test "a record junket cannot read is reported as one dropped sign-out, once" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const place = testPlace(&tmp, .codex);
@@ -1298,11 +1298,11 @@ test "the dropped count is written only when set, reads back, and a record witho
 test "the dropped notice says how many, and whose when it names a provider" {
     var buffer: [256]u8 = undefined;
     try testing.expectEqualStrings(
-        "1 earlier Codex sign-out was dropped before fx could revoke it; it may stay active until it expires.",
+        "1 earlier Codex sign-out was dropped before junket could revoke it; it may stay active until it expires.",
         try std.mem.print(&buffer, "{f}", .{DroppedNotice{ .count = 1, .provider = "Codex" }}),
     );
     try testing.expectEqualStrings(
-        "2 earlier sign-outs were dropped before fx could revoke them; they may stay active until they expire.",
+        "2 earlier sign-outs were dropped before junket could revoke them; they may stay active until they expire.",
         try std.mem.print(&buffer, "{f}", .{DroppedNotice{ .count = 2 }}),
     );
 }
@@ -1384,7 +1384,7 @@ test "a sign-out its revoker calls unusable is dropped and the retry goes on" {
     try expectKept(place, &.{});
 }
 
-test "the fx login's sign-out keeps its issuer, client id, and both tokens" {
+test "the junket login's sign-out keeps its issuer, client id, and both tokens" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const place = testPlace(&tmp, .fx_login);
@@ -1444,7 +1444,7 @@ test "MCP sign-outs are kept under their credential store's home, and found ther
     try testing.expect(!mcpMayHaveKept(home));
 }
 
-test "an MCP Keychain record has its own marker, apart from the fx login's" {
+test "an MCP Keychain record has its own marker, apart from the junket login's" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     var keychain: MemoryKeychain = .{};
@@ -1461,7 +1461,7 @@ test "an MCP Keychain record has its own marker, apart from the fx login's" {
     try testing.expectEqual(@as(usize, 0), fake.sent.items.len);
 }
 
-test "a sign-out a live fx is sending is left to it until its lease ends" {
+test "a sign-out a live junket is sending is left to it until its lease ends" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const place = testPlace(&tmp, .codex);
@@ -1539,7 +1539,7 @@ test "a retry leases what it sends, so a retry at the same time skips it" {
     try expectKept(place, &.{});
 }
 
-test "a retry that a refusal ends gives its lease back, so the next retry in this fx sends what stays kept" {
+test "a retry that a refusal ends gives its lease back, so the next retry in this junket sends what stays kept" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const place = testPlace(&tmp, .fx_login);
@@ -1646,7 +1646,7 @@ fn keepAnother(fake: *FakeRevoker) anyerror!void {
     try keepAt(testing.allocator, fake.place.?, .{ .refresh_token = "added-meanwhile" }, 5, null);
 }
 
-test "a sign-out another fx keeps during a retry survives the retry's removal" {
+test "a sign-out another junket keeps during a retry survives the retry's removal" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const place = testPlace(&tmp, .codex);
@@ -1696,7 +1696,7 @@ const MemoryKeychain = struct {
     }
 };
 
-test "the fx login's Keychain record has a token-free marker, and a start with none reads no item" {
+test "the junket login's Keychain record has a token-free marker, and a start with none reads no item" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     var keychain: MemoryKeychain = .{};

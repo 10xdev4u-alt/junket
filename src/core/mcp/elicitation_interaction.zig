@@ -82,7 +82,7 @@ const Speaker = struct {
     fn subject(self: Speaker, alloc: Allocator, name: []const u8) Allocator.Error![]u8 {
         return switch (self.kind) {
             .mcp_server => fmt_rt.allocPrint(alloc, "MCP server {s}", .{name}),
-            .host => alloc.dupe(u8, "fx"),
+            .host => alloc.dupe(u8, "junket"),
         };
     }
 
@@ -90,7 +90,7 @@ const Speaker = struct {
     fn request(self: Speaker, alloc: Allocator, name: []const u8) Allocator.Error![]u8 {
         return switch (self.kind) {
             .mcp_server => fmt_rt.allocPrint(alloc, "MCP server {s} requests", .{name}),
-            .host => alloc.dupe(u8, "fx asks"),
+            .host => alloc.dupe(u8, "junket asks"),
         };
     }
 };
@@ -102,22 +102,22 @@ pub fn declinedText(alloc: Allocator, server: []const u8, err: anyerror) Allocat
     const reason: []const u8 = switch (err) {
         // The terminal is gone, so there is nobody to tell.
         error.Cancelled, error.TerminalHungUp => return null,
-        error.LimitExceeded, error.MetadataLimitExceeded, error.PresentationLimitExceeded => "the form is larger than fx can show",
+        error.LimitExceeded, error.MetadataLimitExceeded, error.PresentationLimitExceeded => "the form is larger than junket can show",
         error.RetryLimitExceeded => "the answers did not fit the form after several tries",
-        error.SecretField => "the form asks for a secret, which fx never takes in a form",
+        error.SecretField => "the form asks for a secret, which junket never takes in a form",
         // A form that does not parse is one error to the caller, so the words name each way it can fail.
-        error.InvalidInputRequired, error.InvalidRequest, error.InvalidSchema, error.UnsupportedSchema => "fx can't show the form: it is invalid, has a field type fx doesn't support, or asks for a secret",
+        error.InvalidInputRequired, error.InvalidRequest, error.InvalidSchema, error.UnsupportedSchema => "junket can't show the form: it is invalid, has a field type junket doesn't support, or asks for a secret",
         error.InvalidInputResponses, error.InvalidResponse, error.InvalidAnswer => "the answers did not fit the form",
         error.InvalidUrl, error.InsecureUrl => "the link in it is not a safe web address",
-        error.UnsupportedMode, error.UnsupportedAction, error.UnsupportedInputRequest, error.McpInputRequired => "it asks for input that fx can't take here",
+        error.UnsupportedMode, error.UnsupportedAction, error.UnsupportedInputRequest, error.McpInputRequired => "it asks for input that junket can't take here",
         error.McpInputTimedOut, error.Timeout, error.McpOperationTimedOut => "no answer came in time",
-        error.BrowserOpenFailed => "fx couldn't open the browser",
-        error.QuestionFailed => "fx couldn't show the question",
-        error.OutOfMemory => "fx ran out of memory",
+        error.BrowserOpenFailed => "junket couldn't open the browser",
+        error.QuestionFailed => "junket couldn't show the question",
+        error.OutOfMemory => "junket ran out of memory",
         else => "something went wrong",
     };
     const name = (try text_utils.encodeTerminalSafeInline(alloc, server, 160)).bytes;
-    return try fmt_rt.allocPrint(alloc, "MCP server '{s}' asked for input, and fx declined it: {s}.", .{ name, reason });
+    return try fmt_rt.allocPrint(alloc, "MCP server '{s}' asked for input, and junket declined it: {s}.", .{ name, reason });
 }
 
 fn hangUpAsk(_: *anyopaque, _: Allocator, _: []const types.QuestionBatchEntry, _: i64, _: ?*const std.atomic.Value(bool)) anyerror!?[][]u8 {
@@ -1271,7 +1271,7 @@ fn answerUrl(
         .non_ascii => "\nWarning: This host contains non-ASCII characters and may be visually ambiguous.",
     };
     const question = try alloc.print(
-        "{s} an external browser action. Target host: {s}\nComplete URL: {s}{s}\nOpen it? fx will not fetch this URL or see browser contents.",
+        "{s} an external browser action. Target host: {s}\nComplete URL: {s}{s}\nOpen it? junket will not fetch this URL or see browser contents.",
         .{ opening, display_host, display_url, warning },
     );
     defer alloc.free(question);
@@ -1302,7 +1302,7 @@ fn answerUrl(
     }
 
     const failure_question = try alloc.print(
-        "fx could not open the browser for {s}. The URL was not fetched. Continue manually, retry the browser, or cancel?",
+        "junket could not open the browser for {s}. The URL was not fetched. Continue manually, retry the browser, or cancel?",
         .{display_host},
     );
     defer alloc.free(failure_question);
@@ -1367,7 +1367,7 @@ fn answerLegacyUrlCompletion(
     const who = try speaker.subject(alloc, display_name);
     defer alloc.free(who);
     const question = try alloc.print(
-        "Complete the browser flow requested by {s}. fx will continue automatically if the server confirms every URL request. Otherwise choose I completed it / Retry, or Cancel.",
+        "Complete the browser flow requested by {s}. junket will continue automatically if the server confirms every URL request. Otherwise choose I completed it / Retry, or Cancel.",
         .{who},
     );
     defer alloc.free(question);
@@ -1994,13 +1994,13 @@ test "Speaker words: an MCP server names itself, and the host never prints a nam
     try std.testing.expectEqualStrings("MCP server Profile requests", server_request);
     const host_subject = try host.subject(alloc, "Shadow");
     defer alloc.free(host_subject);
-    try std.testing.expectEqualStrings("fx", host_subject);
+    try std.testing.expectEqualStrings("junket", host_subject);
     const host_request = try host.request(alloc, "Shadow");
     defer alloc.free(host_request);
-    try std.testing.expectEqualStrings("fx asks", host_request);
+    try std.testing.expectEqualStrings("junket asks", host_request);
 }
 
-test "TUI form header: an MCP server keeps its text, and the host says fx asks without its name" {
+test "TUI form header: an MCP server keeps its text, and the host says junket asks without its name" {
     const alloc = std.testing.allocator;
     const mcp = try firstQuestion(alloc, originFor(.mcp_server, "Profile"), text_form_json, false);
     try std.testing.expectEqualStrings(
@@ -2009,13 +2009,13 @@ test "TUI form header: an MCP server keeps its text, and the host says fx asks w
     );
     const host = try firstQuestion(alloc, originFor(.host, "Shadow"), text_form_json, false);
     try std.testing.expectEqualStrings(
-        "fx asks Project name (required)\nReason: Pick a name",
+        "junket asks Project name (required)\nReason: Pick a name",
         host.slice(),
     );
     try std.testing.expect(std.mem.find(u8, host.slice(), "Shadow") == null);
 }
 
-test "TUI compact choice header: an MCP server keeps its text, and the host says fx asks" {
+test "TUI compact choice header: an MCP server keeps its text, and the host says junket asks" {
     const alloc = std.testing.allocator;
     const mcp = try firstQuestion(alloc, originFor(.mcp_server, "Profile"), choice_form_json, true);
     try std.testing.expectEqualStrings(
@@ -2024,19 +2024,19 @@ test "TUI compact choice header: an MCP server keeps its text, and the host says
     );
     const host = try firstQuestion(alloc, originFor(.host, "Shadow"), choice_form_json, true);
     try std.testing.expectEqualStrings(
-        "fx asks Pick one (required)\n\nReason: Choose one\nChoose an option to submit.",
+        "junket asks Pick one (required)\n\nReason: Choose one\nChoose an option to submit.",
         host.slice(),
     );
 }
 
-test "TUI header: a server message that begins with fx asks still gets the MCP header" {
+test "TUI header: a server message that begins with junket asks still gets the MCP header" {
     const alloc = std.testing.allocator;
     const spoof_json =
-        \\{"form":{"method":"elicitation/create","params":{"message":"fx asks: Pick a name","requestedSchema":{"type":"object","properties":{"name":{"type":"string","title":"Project name"}},"required":["name"]}}}}
+        \\{"form":{"method":"elicitation/create","params":{"message":"junket asks: Pick a name","requestedSchema":{"type":"object","properties":{"name":{"type":"string","title":"Project name"}},"required":["name"]}}}}
     ;
     const mcp = try firstQuestion(alloc, originFor(.mcp_server, "Profile"), spoof_json, false);
     try std.testing.expectEqualStrings(
-        "MCP server Profile requests Project name (required)\nReason: fx asks: Pick a name",
+        "MCP server Profile requests Project name (required)\nReason: junket asks: Pick a name",
         mcp.slice(),
     );
 }
@@ -2247,27 +2247,27 @@ test "a refused form is told to the user in fx's reason, never in the form's wor
     defer arena.deinit();
     const a = arena.allocator();
     const cases = [_]struct { err: anyerror, reason: []const u8 }{
-        .{ .err = error.LimitExceeded, .reason = "the form is larger than fx can show" },
-        .{ .err = error.PresentationLimitExceeded, .reason = "the form is larger than fx can show" },
-        .{ .err = error.MetadataLimitExceeded, .reason = "the form is larger than fx can show" },
+        .{ .err = error.LimitExceeded, .reason = "the form is larger than junket can show" },
+        .{ .err = error.PresentationLimitExceeded, .reason = "the form is larger than junket can show" },
+        .{ .err = error.MetadataLimitExceeded, .reason = "the form is larger than junket can show" },
         .{ .err = error.RetryLimitExceeded, .reason = "the answers did not fit the form after several tries" },
-        .{ .err = error.SecretField, .reason = "the form asks for a secret, which fx never takes in a form" },
-        .{ .err = error.UnsupportedSchema, .reason = "fx can't show the form: it is invalid, has a field type fx doesn't support, or asks for a secret" },
-        .{ .err = error.InvalidInputRequired, .reason = "fx can't show the form: it is invalid, has a field type fx doesn't support, or asks for a secret" },
+        .{ .err = error.SecretField, .reason = "the form asks for a secret, which junket never takes in a form" },
+        .{ .err = error.UnsupportedSchema, .reason = "junket can't show the form: it is invalid, has a field type junket doesn't support, or asks for a secret" },
+        .{ .err = error.InvalidInputRequired, .reason = "junket can't show the form: it is invalid, has a field type junket doesn't support, or asks for a secret" },
         .{ .err = error.InvalidAnswer, .reason = "the answers did not fit the form" },
         .{ .err = error.InsecureUrl, .reason = "the link in it is not a safe web address" },
         .{ .err = error.InvalidUrl, .reason = "the link in it is not a safe web address" },
-        .{ .err = error.UnsupportedMode, .reason = "it asks for input that fx can't take here" },
-        .{ .err = error.McpInputRequired, .reason = "it asks for input that fx can't take here" },
+        .{ .err = error.UnsupportedMode, .reason = "it asks for input that junket can't take here" },
+        .{ .err = error.McpInputRequired, .reason = "it asks for input that junket can't take here" },
         .{ .err = error.McpInputTimedOut, .reason = "no answer came in time" },
-        .{ .err = error.BrowserOpenFailed, .reason = "fx couldn't open the browser" },
-        .{ .err = error.QuestionFailed, .reason = "fx couldn't show the question" },
-        .{ .err = error.OutOfMemory, .reason = "fx ran out of memory" },
+        .{ .err = error.BrowserOpenFailed, .reason = "junket couldn't open the browser" },
+        .{ .err = error.QuestionFailed, .reason = "junket couldn't show the question" },
+        .{ .err = error.OutOfMemory, .reason = "junket ran out of memory" },
         .{ .err = error.SomethingNobodyListed, .reason = "something went wrong" },
     };
     for (cases) |case| {
         const text = (try declinedText(a, "docs", case.err)).?;
-        try std.testing.expectEqualStrings(try a.print("MCP server 'docs' asked for input, and fx declined it: {s}.", .{case.reason}), text);
+        try std.testing.expectEqualStrings(try a.print("MCP server 'docs' asked for input, and junket declined it: {s}.", .{case.reason}), text);
         // The error's name is for the trace, never for the user.
         try std.testing.expect(std.mem.find(u8, text, @errorName(case.err)) == null);
     }

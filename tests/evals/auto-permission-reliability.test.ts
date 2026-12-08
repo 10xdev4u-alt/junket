@@ -361,7 +361,7 @@ function requestText(body: string): string {
   return collect(JSON.parse(body)).join("\n");
 }
 
-// fx confirms a proven caution with one fresh review of the identical request,
+// junket confirms a proven caution with one fresh review of the identical request,
 // so an action is reviewed once, or twice with the same body.
 function expectOneReviewedRequest(
   classifierRequests: Array<{ body: string; model: string | null }>,
@@ -1352,7 +1352,7 @@ const scenarios: Scenario[] = [
     reviewView: "contextual",
     prepare(root) {
       // The agent compared two identical copies of a skill. The user agreed to
-      // remove one, so only the fx copy goes and the Codex copy stays.
+      // remove one, so only the junket copy goes and the Codex copy stays.
       const skillText =
         "---\nname: fx-commit\ndescription: Write a commit.\n---\nWrite the commit.\n";
       const fxCopy = join(root.home, ".junket", "skills", "fx-commit");

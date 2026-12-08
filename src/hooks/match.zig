@@ -201,17 +201,17 @@ fn compileNames(alloc: std.mem.Allocator, pattern: []const u8) CompileError!Matc
 /// The Claude Code names of an fx tool, or an empty slice.
 fn claudeNames(fx_name: []const u8) []const []const u8 {
     const table = [_]struct { fx: []const u8, names: []const []const u8 }{
-        .{ .junket = "shell", .names = &.{"Bash"} },
-        .{ .junket = "read_file", .names = &.{"Read"} },
-        .{ .junket = "write_file", .names = &.{"Write"} },
-        .{ .junket = "edit_file", .names = &.{ "Edit", "MultiEdit" } },
-        .{ .junket = "glob_files", .names = &.{"Glob"} },
-        .{ .junket = "grep_files", .names = &.{"Grep"} },
-        .{ .junket = "web_fetch", .names = &.{"WebFetch"} },
-        .{ .junket = "web_search", .names = &.{"WebSearch"} },
-        .{ .junket = "subagent", .names = &.{ "Task", "Agent" } },
-        .{ .junket = "ask_user_question", .names = &.{"AskUserQuestion"} },
-        .{ .junket = "skill", .names = &.{"Skill"} },
+        .{ .fx = "shell", .names = &.{"Bash"} },
+        .{ .fx = "read_file", .names = &.{"Read"} },
+        .{ .fx = "write_file", .names = &.{"Write"} },
+        .{ .fx = "edit_file", .names = &.{ "Edit", "MultiEdit" } },
+        .{ .fx = "glob_files", .names = &.{"Glob"} },
+        .{ .fx = "grep_files", .names = &.{"Grep"} },
+        .{ .fx = "web_fetch", .names = &.{"WebFetch"} },
+        .{ .fx = "web_search", .names = &.{"WebSearch"} },
+        .{ .fx = "subagent", .names = &.{ "Task", "Agent" } },
+        .{ .fx = "ask_user_question", .names = &.{"AskUserQuestion"} },
+        .{ .fx = "skill", .names = &.{"Skill"} },
     };
     for (table) |entry| {
         if (std.mem.eql(u8, entry.fx, fx_name)) return entry.names;

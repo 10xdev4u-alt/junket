@@ -1,27 +1,27 @@
-// Drives the built `fx acp` and `fx ask` through HeadlessClose.tla's cancel
+// Drives the built `junket acp` and `junket ask` through HeadlessClose.tla's cancel
 // rules: a turn the person cancelled is never continued by a later start,
-// whatever ends fx (D108).
+// whatever ends junket (D108).
 //
 // TLC checks the model first: under the design configs CancelKept,
-// CloseKeepsCancel and NoCleanAfterCancel hold, and fx before the change
+// CloseKeepsCancel and NoCleanAfterCancel hold, and junket before the change
 // (headless-close-cancel-today.cfg) breaks CloseKeepsCancel. The real runs
 // hold the prompt's request at the fake gateway, cancel it, and hold the
-// turn's own cancel end (`JUNKET_TEST_CANCEL_END_HELD`), so fx sits between the
+// turn's own cancel end (`JUNKET_TEST_CANCEL_END_HELD`), so junket sits between the
 // cancel and the turn's end:
 //
 // - CancelKept: once the cancel mark is synced (`JUNKET_TEST_CANCEL_MARK_SYNCED`),
-//   `kill -9` ends fx, and the next launch ends the turn as cancelled and
+//   `kill -9` ends junket, and the next launch ends the turn as cancelled and
 //   sends nothing;
 // - CloseKeepsCancel and NoCleanAfterCancel: with the marker held back
 //   (`JUNKET_TEST_CANCEL_MARK_DEFERRED`), a close (a signal, or the end of
-//   `fx acp`'s input) writes the mark itself, no clean record and no
+//   `junket acp`'s input) writes the mark itself, no clean record and no
 //   `turn_closing`, and the next launch sends nothing. Before that close,
-//   with neither the mark nor the turn's end saved, fx has not said the turn
+//   with neither the mark nor the turn's end saved, junket has not said the turn
 //   is cancelled (AckCancel).
 //
 //   bun test ./tests/tla/drivers/acp_eof/cancel_mark.test.ts
 //
-// Needs Java with tla2tools.jar and a built fx (JUNKET_TLA_BIN or zig-out/bin/fx).
+// Needs Java with tla2tools.jar and a built junket (JUNKET_TLA_BIN or zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -33,7 +33,7 @@ import { artifacts, binary, targetHelpers, targetModule, testEnvironment } from 
 const saved = await targetModule("saved-sessions.ts");
 
 const TIMEOUT = 20_000;
-// How long a run looks for the cancel mark before it ends fx anyway: fx
+// How long a run looks for the cancel mark before it ends junket anyway: junket
 // without the mark never writes it, and the next launch then shows why.
 const MARK_WAIT_MS = 5_000;
 
@@ -147,7 +147,7 @@ async function startRun(name: string, deferMark: boolean): Promise<Run> {
     JUNKET_MODEL: helpers.FAKE_GATEWAY_MODEL,
     JUNKET_SOUND: "0",
     NO_COLOR: "1",
-    // Never created: the turn holds before its own cancel end until fx ends.
+    // Never created: the turn holds before its own cancel end until junket ends.
     JUNKET_TEST_CANCEL_END_HELD: endHeld,
     JUNKET_TEST_CANCEL_END_RELEASE: join(root, "cancel-end-release"),
     JUNKET_TEST_CANCEL_MARK_SYNCED: marked,
@@ -159,7 +159,7 @@ async function startRun(name: string, deferMark: boolean): Promise<Run> {
 type Host = "acp" | "ask";
 
 // Starts the prompt on `host`, waits for its held request, and cancels it
-// as the person does: `session/cancel`, or Ctrl+C for `fx ask`.
+// as the person does: `session/cancel`, or Ctrl+C for `junket ask`.
 async function promptAndCancel(run: Run, host: Host) {
   if (host === "acp") {
     const acp = start(["acp"], run.workspace, run.env);
@@ -170,12 +170,12 @@ async function promptAndCancel(run: Run, host: Host) {
     acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: run.prompt }] } });
     await within(run.held, "the prompt's held request");
     acp.send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } });
-    return { fx: acp, sessionId };
+    return { junket: acp, sessionId };
   }
   const ask = start(["ask", run.prompt], run.workspace, run.env);
   await within(run.held, "the prompt's held request");
   ask.proc.kill("SIGINT");
-  return { fx: ask, sessionId: "" };
+  return { junket: ask, sessionId: "" };
 }
 
 function logOf(run: Run, sessionId: string): string {
@@ -218,7 +218,7 @@ async function nextLaunchSendsNothing(run: Run, sessionId: string) {
     await within(acp.response(1), "initialize");
     acp.send({ jsonrpc: "2.0", id: 2, method: "session/load", params: { sessionId: id, cwd: run.workspace, mcpServers: [] } });
     expect((await within(acp.response(2), "session/load")).error).toBeUndefined();
-    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: id, prompt: [], _meta: { fx: { continueRecovery: true } } } });
+    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: id, prompt: [], _meta: { junket: { continueRecovery: true } } } });
     const answer = await within(acp.response(3), "the next launch's answer");
     expect({ rule: "CancelKept", requests: run.requests(), error: answer.error?.message ?? null }).toEqual({
       rule: "CancelKept",
@@ -227,7 +227,7 @@ async function nextLaunchSendsNothing(run: Run, sessionId: string) {
     });
   } finally {
     acp.proc.stdin!.end();
-    await within(acp.exited, "the next fx acp to end");
+    await within(acp.exited, "the next junket acp to end");
   }
   expect({ rule: "CancelKept", end: turnEnd(logOf(run, sessionId)) }).toEqual({ rule: "CancelKept", end: "cancel" });
 }
@@ -250,14 +250,14 @@ test("the model's cancel verdicts", async () => {
 }, TIMEOUT * 6);
 
 for (const host of ["acp", "ask"] as const) {
-  test(`fx ${host}: a kill after the cancel mark is synced leaves a turn no later start continues`, async () => {
+  test(`junket ${host}: a kill after the cancel mark is synced leaves a turn no later start continues`, async () => {
     const run = await startRun(`${host}-kill`, false);
     try {
-      const { fx, sessionId } = await promptAndCancel(run, host);
+      const { junket, sessionId } = await promptAndCancel(run, host);
       await within(waitFor(() => existsSync(run.endHeld)).then(() => undefined), "the turn to hold before its cancel end");
       const synced = await waitFor(() => existsSync(run.marked), MARK_WAIT_MS);
-      fx.proc.kill("SIGKILL");
-      expect((await within(fx.exited, `fx ${host} to end after SIGKILL`)).signal).toBe("SIGKILL");
+      junket.proc.kill("SIGKILL");
+      expect((await within(junket.exited, `junket ${host} to end after SIGKILL`)).signal).toBe("SIGKILL");
       keep(run, `${host}-kill`, sessionId);
       // The kill came before the turn's own end.
       expect(turnEnd(logOf(run, sessionId))).toBeNull();
@@ -283,25 +283,25 @@ const closes: [Host, "SIGTERM" | "SIGHUP" | "eof"][] = [
 ];
 
 for (const [host, how] of closes) {
-  test(`fx ${host}: a close by ${how} after the cancel and before its mark writes the mark and no clean record`, async () => {
+  test(`junket ${host}: a close by ${how} after the cancel and before its mark writes the mark and no clean record`, async () => {
     const run = await startRun(`${host}-${how.toLowerCase()}`, true);
     try {
-      const { fx, sessionId } = await promptAndCancel(run, host);
+      const { junket, sessionId } = await promptAndCancel(run, host);
       await within(waitFor(() => existsSync(run.endHeld)).then(() => undefined), "the turn to hold before its cancel end");
       // The marker leaves the mark to the close.
       expect(kinds(logOf(run, sessionId))).not.toContain("turn_cancelling");
-      // AckCancel waits for a durable mark or end: with neither saved, fx has not
-      // said the turn is cancelled, neither as `fx acp`'s prompt answer nor
-      // in `fx ask`'s output.
-      expect({ step: "AckCancel", acked: host === "acp" ? fx.answered(3) : /cancel/i.test(fx.stdout() + fx.stderr()) }).toEqual({
+      // AckCancel waits for a durable mark or end: with neither saved, junket has not
+      // said the turn is cancelled, neither as `junket acp`'s prompt answer nor
+      // in `junket ask`'s output.
+      expect({ step: "AckCancel", acked: host === "acp" ? junket.answered(3) : /cancel/i.test(junket.stdout() + junket.stderr()) }).toEqual({
         step: "AckCancel",
         acked: false,
       });
-      if (how === "eof") fx.proc.stdin!.end();
-      else fx.proc.kill(how);
-      const end = await within(fx.exited, `fx ${host} to end after ${how}`);
+      if (how === "eof") junket.proc.stdin!.end();
+      else junket.proc.kill(how);
+      const end = await within(junket.exited, `junket ${host} to end after ${how}`);
       if (how !== "eof") expect(end.signal).toBe(how);
-      expect(fx.stderr()).not.toContain("panic");
+      expect(junket.stderr()).not.toContain("panic");
       keep(run, `${host}-${how}`, sessionId);
       const log = logOf(run, sessionId);
       // CloseKeepsCancel: the close wrote the mark; NoCleanAfterCancel: and

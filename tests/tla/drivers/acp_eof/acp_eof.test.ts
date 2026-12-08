@@ -1,5 +1,5 @@
-// Spec-to-code driver for tests/tla/acp_eof/AcpEof.tla (design-a.cfg, `fx acp`:
-// the end of input while a prompt runs closes fx).
+// Spec-to-code driver for tests/tla/acp_eof/AcpEof.tla (design-a.cfg, `junket acp`:
+// the end of input while a prompt runs closes junket).
 //
 // Runs TLC on design-a.cfg with `-dump dot,actionlabels graph`, extracts every
 // reachable close/cancel/outbound transition class from graph.dot, drives the
@@ -75,7 +75,7 @@ function spawnAcp(cwd: string, env: Record<string, string>): AcpProc {
     exitInfo = { code, signal };
     for (const waiter of exitWaiters.splice(0)) waiter(exitInfo);
     for (const waiter of waiters.splice(0)) {
-      waiter.reject(new Error(`fx acp closed before matching line (code=${code}, signal=${signal})`));
+      waiter.reject(new Error(`junket acp closed before matching line (code=${code}, signal=${signal})`));
     }
   });
 
@@ -115,7 +115,7 @@ function spawnAcp(cwd: string, env: Record<string, string>): AcpProc {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           proc.kill("SIGKILL");
-          reject(new Error(`fx acp did not exit within ${timeoutMs}ms`));
+          reject(new Error(`junket acp did not exit within ${timeoutMs}ms`));
         }, timeoutMs);
         exitWaiters.push((info) => {
           clearTimeout(timer);
@@ -230,7 +230,7 @@ const SCENARIO_FOR_KEY: Record<string, ScenarioId> = {
 };
 
 const OUT_OF_REACH: Record<string, string> = {
-  // libfx outbound kinds (host_tool, journal) only run in libfx hosts; native `fx acp` rejects libfx methods (`server.zig:1673`)
+  // libfx outbound kinds (host_tool, journal) only run in libfx hosts; native `junket acp` rejects libfx methods (`server.zig:1673`)
   // and are pinned by `callHostTool` (`prompt.zig:923`), `flushJournal` (`prompt.zig:3335`), and `server.zig` unit tests.
   "BeginOutbound|close_reap|decided_to_ask|host_tool|none|->|close_reap|finished_cancelled|none|closed=false|cancel=true": "libfx host_tool only runs under libfx; pinned by callHostTool + server.zig unit tests",
   "BeginOutbound|close_reap|decided_to_ask|journal|none|->|close_reap|finished_cancelled|none|closed=false|cancel=true": "libfx journal only runs under libfx; pinned by flushJournal + server.zig unit tests",
@@ -366,7 +366,7 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
       case "eof_decide_to_insert": {
         acp.send({ jsonrpc: "2.0", id: 10, method: "session/prompt", params: { sessionId: sid, prompt: [{ type: "text", text: "ASK_FILE" }] } });
         await waitForFile(permissionReady);
-        // The end of input while the prompt runs closes fx at once: it never
+        // The end of input while the prompt runs closes junket at once: it never
         // reaps the prompt, which holds before it asks.
         acp.endStdin();
         const exited = await acp.waitExit();
@@ -379,7 +379,7 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
       }
       case "cancel_then_eof_decide_to_insert": {
         // A prompt the client cancelled closes at the end of input with its
-        // cancel mark: fx ends at once, the prompt never asks, and no later
+        // cancel mark: junket ends at once, the prompt never asks, and no later
         // start continues it (AcpEof.tla CancelledNeverLeftOpen, D108).
         acp.send({ jsonrpc: "2.0", id: 10, method: "session/prompt", params: { sessionId: sid, prompt: [{ type: "text", text: "ASK_FILE" }] } });
         await waitForFile(permissionReady);
@@ -519,7 +519,7 @@ async function runScenario(scenario: ScenarioId): Promise<void> {
 }
 
 test(
-  "fx acp matches every reachable transition of AcpEof design-a.cfg",
+  "junket acp matches every reachable transition of AcpEof design-a.cfg",
   async () => {
     const graphDir = join(artifacts, "acp-eof-graph");
     const tlcRun = await runTlc(

@@ -380,22 +380,22 @@ const JsonNoticeLog = struct {
     pub fn record(self: *JsonNoticeLog, alloc: Allocator, topic: []const u8, tone: []const u8, text: []const u8) void {
         if (self.items.items.len >= max_count) {
             self.dropped += 1;
-            debug_trace.logf("ask", "dropped {s} notice from fx ask --json: the {d}-notice limit is full", .{ topic, max_count });
+            debug_trace.logf("ask", "dropped {s} notice from junket ask --json: the {d}-notice limit is full", .{ topic, max_count });
             return;
         }
         const kept = text_utils.utf8PrefixByBytes(text, max_text_bytes);
         if (kept.len < text.len) {
-            debug_trace.logf("ask", "cut {s} notice for fx ask --json from {d} to {d} bytes", .{ topic, text.len, kept.len });
+            debug_trace.logf("ask", "cut {s} notice for junket ask --json from {d} to {d} bytes", .{ topic, text.len, kept.len });
         }
         const owned = alloc.dupe(u8, kept) catch {
             self.dropped += 1;
-            debug_trace.logf("ask", "dropped {s} notice from fx ask --json: its copy could not be made", .{topic});
+            debug_trace.logf("ask", "dropped {s} notice from junket ask --json: its copy could not be made", .{topic});
             return;
         };
         self.items.append(alloc, .{ .topic = topic, .tone = tone, .text = owned }) catch {
             alloc.free(owned);
             self.dropped += 1;
-            debug_trace.logf("ask", "dropped {s} notice from fx ask --json: its list could not grow", .{topic});
+            debug_trace.logf("ask", "dropped {s} notice from junket ask --json: its list could not grow", .{topic});
         };
     }
 
@@ -1140,7 +1140,7 @@ const AskContext = struct {
         self.v2_store = session_adapter.Store.openFromEnv(self.alloc) catch |err| {
             if (err == error.OutOfMemory or self.requested_resume != null) return err;
             debug_trace.logf("session", "event=ask_session_store_unavailable backend=v2 error={s}", .{@errorName(err)});
-            try self.writeStderr("fx ask: warning: session persistence unavailable; error=");
+            try self.writeStderr("junket ask: warning: session persistence unavailable; error=");
             try self.writeStderr(@errorName(err));
             try self.writeStderr("; continuing without saving\n");
             return;
@@ -1165,7 +1165,7 @@ const AskContext = struct {
                 .id => |id| .{ .id = id },
             }, self.workspace_root, .ask) catch |err| {
                 if (store.conversionProblem()) |problem| {
-                    self.writeStderr("fx ask: the session can't be converted: ") catch {};
+                    self.writeStderr("junket ask: the session can't be converted: ") catch {};
                     self.writeSafeLine(problem);
                     // Said in full: the caller adds no second line for it.
                     if (err == error.InvalidSessionFormat) return error.SessionConversionRefused;
@@ -1433,7 +1433,7 @@ const AskContext = struct {
     /// The store's notice that converting a v1 session is slow (D61).
     fn conversionNotice(context: ?*anyopaque, text: []const u8) void {
         const self: *AskContext = @ptrCast(@alignCast(context.?));
-        self.writeStderr("fx ask: ") catch return;
+        self.writeStderr("junket ask: ") catch return;
         self.writeSafeLine(text);
     }
 
@@ -1504,13 +1504,13 @@ fn writeAskPlainErrorMessage(alloc: Allocator, deps: RunDeps, err: anyerror) !vo
     debug_trace.logf("cli_ask", "ask error err={s}", .{@errorName(err)});
     if (config_runtime.configuredProviderMessage(alloc, err) catch null) |message| {
         defer alloc.free(message);
-        try deps.write_stderr(deps.stderr_ctx, "fx ask: ");
+        try deps.write_stderr(deps.stderr_ctx, "junket ask: ");
         try deps.write_stderr(deps.stderr_ctx, message);
         try deps.write_stderr(deps.stderr_ctx, "\n");
         return;
     }
     var words: [128]u8 = undefined;
-    try deps.write_stderr(deps.stderr_ctx, "fx ask: ");
+    try deps.write_stderr(deps.stderr_ctx, "junket ask: ");
     try deps.write_stderr(
         deps.stderr_ctx,
         config_runtime.modelNotSelectedMessage(err) orelse types.plainErrorText(@errorName(err), &words),
@@ -1551,24 +1551,24 @@ fn writeParseAskErrorResponse(
         error.MissingPrompt => .{
             .code = output_contracts.usage_exit_code,
             .err_name = @errorName(err),
-            .stderr_msg = "fx ask: missing prompt\n",
+            .stderr_msg = "junket ask: missing prompt\n",
             .write_usage = true,
         },
         error.NoSaveResumeConflict => .{
             .code = output_contracts.usage_exit_code,
             .err_name = "InvalidAskArgs",
-            .stderr_msg = "fx ask: --no-save cannot be used with --resume\n",
+            .stderr_msg = "junket ask: --no-save cannot be used with --resume\n",
             .write_usage = true,
         },
         error.PromptResourceLimitExceeded => .{
             .code = 1,
             .err_name = @errorName(err),
-            .stderr_msg = "fx ask: prompt exceeds the local input safety limit\n",
+            .stderr_msg = "junket ask: prompt exceeds the local input safety limit\n",
         },
         error.PromptInputReadFailed => .{
             .code = 1,
             .err_name = @errorName(err),
-            .stderr_msg = "fx ask: failed to read prompt from stdin\n",
+            .stderr_msg = "junket ask: failed to read prompt from stdin\n",
         },
         error.InvalidAskArgs => .{
             .code = output_contracts.usage_exit_code,
@@ -1579,7 +1579,7 @@ fn writeParseAskErrorResponse(
         error.InvalidPromptText => .{
             .code = 1,
             .err_name = @errorName(err),
-            .stderr_msg = "fx ask: prompt must be valid UTF-8 and contain no NUL bytes\n",
+            .stderr_msg = "junket ask: prompt must be valid UTF-8 and contain no NUL bytes\n",
         },
         else => return err,
     };
@@ -1659,7 +1659,7 @@ fn startupCancelFlag(deps: RunDeps, never: *std.atomic.Value(bool)) *std.atomic.
 }
 
 fn writeAskUsage(deps: RunDeps, usage: []const u8) !void {
-    try deps.write_stderr(deps.stderr_ctx, "usage: fx ");
+    try deps.write_stderr(deps.stderr_ctx, "usage: junket ");
     try deps.write_stderr(deps.stderr_ctx, usage);
     try deps.write_stderr(deps.stderr_ctx, "\n");
 }
@@ -1759,7 +1759,7 @@ fn runWithParsedOptions(
         if (err == error.OneOffSessionNotResumable and !options.json_output) {
             try deps.write_stderr(
                 deps.stderr_ctx,
-                "fx ask: subagent child sessions cannot be resumed directly; message the named agent from its parent session\n",
+                "junket ask: subagent child sessions cannot be resumed directly; message the named agent from its parent session\n",
             );
             if (options.stream_events) {
                 try writeErrorResultOutput(alloc, deps, true, @errorName(err), 1);
@@ -1783,7 +1783,7 @@ fn runWithParsedOptions(
             if (!options.json_output) {
                 const message = try config_runtime.unknownProviderMessage(alloc, name);
                 defer alloc.free(message);
-                try deps.write_stderr(deps.stderr_ctx, "fx ask: ");
+                try deps.write_stderr(deps.stderr_ctx, "junket ask: ");
                 try deps.write_stderr(deps.stderr_ctx, message);
                 try deps.write_stderr(deps.stderr_ctx, "\n");
             }
@@ -1794,7 +1794,7 @@ fn runWithParsedOptions(
         }
         if (!options.json_output) {
             if (askErrorNotice(err)) |notice| {
-                try deps.write_stderr(deps.stderr_ctx, "fx ask: ");
+                try deps.write_stderr(deps.stderr_ctx, "junket ask: ");
                 try deps.write_stderr(deps.stderr_ctx, notice);
                 try deps.write_stderr(deps.stderr_ctx, "\n");
             } else if (options.stream_events) {
@@ -1853,7 +1853,7 @@ fn preflightAskImages(
             if (!options.json_output) {
                 var message: std.Io.Writer.Allocating = .init(alloc);
                 defer message.deinit();
-                try message.writer.print("fx ask: failed to attach image \"{s}\": {s}\n", .{ image_path, reason });
+                try message.writer.print("junket ask: failed to attach image \"{s}\": {s}\n", .{ image_path, reason });
                 try deps.write_stderr(deps.stderr_ctx, message.written());
             }
             if (options.json_output or options.stream_events) {
@@ -1923,7 +1923,7 @@ fn missingCredentialResult(
         .required_source = auth_runtime.requestedSource(provider, preferred),
     };
     const message = status.missingHelp(.cli).?;
-    try options.deps.write_stderr(options.deps.stderr_ctx, "fx ask: ");
+    try options.deps.write_stderr(options.deps.stderr_ctx, "junket ask: ");
     try options.deps.write_stderr(options.deps.stderr_ctx, message);
     try options.deps.write_stderr(options.deps.stderr_ctx, "\n");
     return .{
@@ -2051,10 +2051,10 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
         defer notice_writer.deinit();
         if (diagnostic.note()) |text| {
             const label: []const u8 = if (diagnostic.isWarning()) "warning" else "note";
-            try notice_writer.writer.print("fx ask: {s}: {s}", .{ label, text });
+            try notice_writer.writer.print("junket ask: {s}: {s}", .{ label, text });
         } else {
             try notice_writer.writer.print(
-                "fx ask: config {s}: {s}",
+                "junket ask: config {s}: {s}",
                 .{ @tagName(diagnostic.layer), @tagName(diagnostic.cause) },
             );
             try config_runtime.writeDiagnosticMetadata(&notice_writer.writer, diagnostic);
@@ -2292,7 +2292,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
         if (try chosenEffortRejection(&ctx, alloc, effort)) |message| {
             defer alloc.free(message);
             if (options.output_mode != .json) {
-                try ctx.writeStderr("fx ask: ");
+                try ctx.writeStderr("junket ask: ");
                 try ctx.writeStderr(message);
                 try ctx.writeStderr("\n");
             }
@@ -2307,7 +2307,7 @@ fn runPromptInternal(alloc: Allocator, prompt: []const u8, permission_override: 
     if (run_choices.provider_not_kept) |not_kept| if (ctx.v2 != null) {
         const line = try not_kept.text(alloc);
         defer alloc.free(line);
-        try ctx.writeStderr("fx ask: note: ");
+        try ctx.writeStderr("junket ask: note: ");
         try ctx.writeStderr(line);
         try ctx.writeStderr("\n");
     };
@@ -2676,7 +2676,7 @@ fn writeShellSnapshotNotice(ctx: *AskContext) void {
         presenter.pushNotice(.{ .topic = "startup", .tone = .warning, .body = notice }) catch return;
         return;
     }
-    ctx.writeStderr("fx ask: warning: ") catch return;
+    ctx.writeStderr("junket ask: warning: ") catch return;
     ctx.writeStderr(notice) catch return;
     ctx.writeStderr("\n") catch return;
 }
@@ -3206,20 +3206,20 @@ fn finishCliPermissionOutcome(
     switch (outcome.requirement orelse .approval_required) {
         .configured_rule => try writeBlockedActionGuidance(
             ctx,
-            "fx ask: permission required by configured rule",
+            "junket ask: permission required by configured rule",
             label,
             "noninteractive_permission_prompt_unavailable",
-            "fx ask: rerun in the interactive shell to approve this action, or add a narrow matching permission rule before retrying\n",
+            "junket ask: rerun in the interactive shell to approve this action, or add a narrow matching permission rule before retrying\n",
         ),
         .approval_required => try writeBlockedActionGuidance(
             ctx,
-            "fx ask: permission required for tool execution in noninteractive mode",
+            "junket ask: permission required for tool execution in noninteractive mode",
             label,
             "noninteractive_permission_prompt_unavailable",
             if (permission_mode == .auto)
-                "fx ask: human approval is required for this action; use the interactive shell to approve it, or add a narrow matching permission rule\n"
+                "junket ask: human approval is required for this action; use the interactive shell to approve it, or add a narrow matching permission rule\n"
             else
-                "fx ask: rerun with --auto to review this exact action automatically, or use the interactive shell to approve it\n",
+                "junket ask: rerun with --auto to review this exact action automatically, or use the interactive shell to approve it\n",
         ),
     }
     try recordToolCallRejected(
@@ -3270,7 +3270,7 @@ fn writeBlockedActionGuidance(
         return presenter.pushNotice(.{ .topic = "permission", .tone = .warning, .body = body });
     }
     try ctx.writeLine(headline);
-    try ctx.writeStderr("fx ask: blocked action: ");
+    try ctx.writeStderr("junket ask: blocked action: ");
     try ctx.writeStderr(label);
     try ctx.writeStderr("\nfx ask: reason=");
     try ctx.writeStderr(reason);
@@ -4545,7 +4545,7 @@ fn pushHttpError(raw_ctx: *anyopaque, status: std.http.Status, detail: []const u
         };
         if (!was_finished) try ctx.writeStderr("\n");
     }
-    try ctx.writeStderr("fx ask: ");
+    try ctx.writeStderr("junket ask: ");
     try ctx.writeStderr(message);
     try ctx.writeStderr("\n");
     if (ctx.output_mode.capturesJson()) {
@@ -4586,12 +4586,12 @@ fn reportUnapprovedMcpServers(ctx: *AskContext, h: *mcp_host.Host) !void {
     var listed = false;
     for (h.runtime.servers()) |s| {
         if (s.held != .waiting_for_approval) continue;
-        try ctx.writeStderr(if (listed) ", " else "fx ask: skipped unapproved project MCP servers: ");
+        try ctx.writeStderr(if (listed) ", " else "junket ask: skipped unapproved project MCP servers: ");
         // Printable: `loadHost` skips a server whose name isn't.
         try ctx.writeStderr(s.name);
         listed = true;
     }
-    if (listed) try ctx.writeStderr(". Approve with fx mcp approve <name> before retrying.\n");
+    if (listed) try ctx.writeStderr(". Approve with junket mcp approve <name> before retrying.\n");
 }
 
 /// A question fx declined, as a warning in the transcript, where `fx ask` shows its other notices. The responder
@@ -5050,17 +5050,17 @@ fn writeAskUsageProblem(alloc: Allocator, deps: RunDeps, problem: AskUsageProble
     switch (problem) {
         .none => return,
         .flag => |failure| {
-            try out.writer.writeAll("fx ask: ");
+            try out.writer.writeAll("junket ask: ");
             try failure.write(&out.writer);
             try flag_placement.writeLaunchFlagHint(&out.writer, "ask", failure);
         },
-        .invalid_value => |bad| try out.writer.print("fx ask: invalid value for {s}: {f}", .{ bad.flag, text_utils.terminalSafe(bad.value) }),
+        .invalid_value => |bad| try out.writer.print("junket ask: invalid value for {s}: {f}", .{ bad.flag, text_utils.terminalSafe(bad.value) }),
         .config => |bad| {
             const message = try cli_config.formatOverrideProblem(alloc, bad);
             defer alloc.free(message);
-            try out.writer.print("fx ask: {s}", .{message});
+            try out.writer.print("junket ask: {s}", .{message});
         },
-        .resume_folder => |folder| try out.writer.print("fx ask: {f} is not a session folder in this profile", .{text_utils.terminalSafe(folder)}),
+        .resume_folder => |folder| try out.writer.print("junket ask: {f} is not a session folder in this profile", .{text_utils.terminalSafe(folder)}),
     }
     try out.writer.writeByte('\n');
     try deps.write_stderr(deps.stderr_ctx, out.written());
@@ -5114,7 +5114,7 @@ fn emitHeadlessYoloWarning(alloc: Allocator, options: RunOptions) !void {
             var message: std.Io.Writer.Allocating = .init(alloc);
             defer message.deinit();
             try message.writer.print(
-                "fx ask: failed to save full access acknowledgment: {s}\n",
+                "junket ask: failed to save full access acknowledgment: {s}\n",
                 .{@errorName(failure.err)},
             );
             try options.deps.write_stderr(options.deps.stderr_ctx, message.written());
@@ -5464,7 +5464,7 @@ fn applyAskThemeChoice(settings_theme: ?[]const u8) void {
             ui_render.applyTheme(shared_theme.off(false), null);
         },
         .named => |name| shared_theme.setSource(name, .none),
-        .junket => {},
+        .fx => {},
     }
 }
 
@@ -5516,7 +5516,7 @@ fn promptRealPermissionApproval(
     if (terminal_hangup.terminalHungUp(std.Io.File.stdin().handle)) return error.TerminalHungUp;
     if (!stdin_tty) return .unavailable;
 
-    try write_stderr(stderr_ctx, "fx wants to run:\n  ");
+    try write_stderr(stderr_ctx, "junket wants to run:\n  ");
     try write_stderr(stderr_ctx, label);
     try write_stderr(stderr_ctx, "\n\nApprove? [y/N] ");
     notify_attention(attention_ctx);
@@ -5603,7 +5603,7 @@ const TestPermissionPrompt = struct {
         self.calls += 1;
         self.label = label;
         if (self.result != .unavailable) {
-            try write_stderr(stderr_ctx, "fx wants to run:\n  ");
+            try write_stderr(stderr_ctx, "junket wants to run:\n  ");
             try write_stderr(stderr_ctx, label);
             try write_stderr(stderr_ctx, "\n\nApprove? [y/N] ");
             notify_attention(attention_ctx);
@@ -6303,7 +6303,7 @@ test "CLI lifecycle action preserves dynamic MCP availability boundaries" {
     try std.testing.expectEqual(@as(usize, 1), fixture.calls);
 }
 
-test "fx ask's report sink queues a report as its subagent's message" {
+test "junket ask's report sink queues a report as its subagent's message" {
     const alloc = std.testing.allocator;
     var stdout_capture = TestCapture{};
     defer stdout_capture.deinit(alloc);
@@ -6354,7 +6354,7 @@ test "completeAskTitleTask drops a pending title at exit without waiting" {
     try std.testing.expect(io_mod.milliTimestamp() - started < 1_000);
 }
 
-test "fx ask deps validate malformed registered calls" {
+test "junket ask deps validate malformed registered calls" {
     const alloc = std.testing.allocator;
     var stdout_capture = TestCapture{};
     defer stdout_capture.deinit(alloc);
@@ -6477,7 +6477,7 @@ test "CLI prompt projection configures web search then blocks native execution" 
     try std.testing.expectEqual(@as(usize, 0), provider_state.calls);
 }
 
-test "fx ask publishes a complete refreshed credential before later consumers" {
+test "junket ask publishes a complete refreshed credential before later consumers" {
     const alloc = std.testing.allocator;
     var stdout_capture = TestCapture{};
     defer stdout_capture.deinit(alloc);
@@ -6569,7 +6569,7 @@ test "an ask subagent keeps the sign-in a refresh replaces" {
     }
 }
 
-test "fx ask refuses a refreshed login on another team" {
+test "junket ask refuses a refreshed login on another team" {
     const alloc = std.testing.allocator;
     var stdout_capture = TestCapture{};
     defer stdout_capture.deinit(alloc);
@@ -6600,7 +6600,7 @@ test "fx ask refuses a refreshed login on another team" {
     try std.testing.expectEqualStrings("team_123", ctx.gateway_team.?);
 }
 
-test "fx ask never hands a safety review a sign-in the reviewer's provider does not take" {
+test "junket ask never hands a safety review a sign-in the reviewer's provider does not take" {
     const configured_provider = @import("../config/configured_provider.zig");
     const Reviewer = struct {
         var calls: usize = 0;
@@ -6682,7 +6682,7 @@ test "fx ask never hands a safety review a sign-in the reviewer's provider does 
     try std.testing.expectEqual(@as(usize, 3), Reviewer.calls);
 }
 
-test "fx ask ChatGPT route disables Gateway-backed auxiliary providers" {
+test "junket ask ChatGPT route disables Gateway-backed auxiliary providers" {
     const alloc = std.testing.allocator;
     var stdout_capture = TestCapture{};
     defer stdout_capture.deinit(alloc);
@@ -6706,7 +6706,7 @@ test "fx ask ChatGPT route disables Gateway-backed auxiliary providers" {
     try std.testing.expect(tool_ctx.permission_reviewer_provider == null);
 }
 
-test "fx ask finalization fails every failed turn" {
+test "junket ask finalization fails every failed turn" {
     const cases = [_]struct {
         outcome: types.TurnPresentationOutcome,
         disposition: ?types.ProviderCompletionDisposition,
@@ -6734,7 +6734,7 @@ test "fx ask finalization fails every failed turn" {
     }
 }
 
-test "fx ask deps reject malformed native web_search calls" {
+test "junket ask deps reject malformed native web_search calls" {
     const alloc = std.testing.allocator;
     var stdout_capture = TestCapture{};
     defer stdout_capture.deinit(alloc);
@@ -7001,7 +7001,7 @@ test "headless yolo warning precedes startup configuration diagnostics" {
         u8,
         stderr_capture.bytes.items,
         permissions.yolo_warning_text ++ "\n" ++
-            "fx ask: config user: malformed_settings\n",
+            "junket ask: config user: malformed_settings\n",
     ));
 }
 
@@ -7457,7 +7457,7 @@ test "image preparation failure has stable text and JSON contracts" {
     );
 }
 
-test "an mcp.json fx can't read gets words in text and keeps its name in JSON" {
+test "an mcp.json junket can't read gets words in text and keeps its name in JSON" {
     const alloc = std.testing.allocator;
     try std.testing.expectEqualStrings(mcp_verbs.describe(error.McpConfigTooLarge), askErrorNotice(error.McpConfigTooLarge).?);
     try std.testing.expect(askErrorNotice(error.StreamTooLong) == null);
@@ -7501,7 +7501,7 @@ test "stdin read failure has distinct text and JSON output contracts" {
     );
     try std.testing.expectEqualStrings("", stdout_capture.bytes.items);
     try std.testing.expectEqualStrings(
-        "fx ask: failed to read prompt from stdin\n",
+        "junket ask: failed to read prompt from stdin\n",
         stderr_capture.bytes.items,
     );
 
@@ -7560,7 +7560,7 @@ test "cli ask admits default-safe web_search without a rule" {
     try std.testing.expectEqual(ToolPermissionDecision.once, (try requestToolPermissionOutcome(&ctx, arena, call, .auto, &.{}, &.{})).decision);
 }
 
-test "fx ask default user commands require configured authority or review" {
+test "junket ask default user commands require configured authority or review" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -7606,7 +7606,7 @@ test "fx ask default user commands require configured authority or review" {
     try std.testing.expectEqual(types.ToolPermissionDenialReason.review_unavailable, automatic.denial_reason.?);
 }
 
-test "fx ask automatic review observes worker cancellation" {
+test "junket ask automatic review observes worker cancellation" {
     const Provider = struct {
         fn review(
             _: ?*anyopaque,
@@ -7653,7 +7653,7 @@ test "fx ask automatic review observes worker cancellation" {
     );
 }
 
-test "fx ask captures stop for the run's cancel, not for a subagent report that interrupts the model" {
+test "junket ask captures stop for the run's cancel, not for a subagent report that interrupts the model" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -7950,7 +7950,7 @@ test "headless ask redelivers consumed SIGINT after restoring the previous handl
     std.testing.allocator.free(later.stderr);
 }
 
-test "a headless ask run that ends after fx took a close signal waits for the closer, even before its save" {
+test "a headless ask run that ends after junket took a close signal waits for the closer, even before its save" {
     if (comptime !supports_headless_interrupt) return error.SkipZigTest;
     closer.resetForTest();
     defer closer.resetForTest();
@@ -7979,7 +7979,7 @@ test "a headless ask run that ends after fx took a close signal waits for the cl
     try std.testing.expect(held);
 }
 
-test "a SIGINT after fx took a close signal does not cancel the turn the close leaves open" {
+test "a SIGINT after junket took a close signal does not cancel the turn the close leaves open" {
     if (comptime !supports_headless_interrupt) return error.SkipZigTest;
     closer.resetForTest();
     defer closer.resetForTest();
@@ -8199,7 +8199,7 @@ test "disabled headless ask scope leaves the interactive SIGINT handler untouche
     try std.testing.expectEqual(@as(usize, 1), test_previous_sigint_count.load(.seq_cst));
 }
 
-test "fx ask's prompt channel needs a terminal, not an MCP host" {
+test "junket ask's prompt channel needs a terminal, not an MCP host" {
     var anchor: u8 = 0;
     // The responder takes no MCP host, so a run with a server gets this same answer.
     const cases = [_]struct { mode: OutputMode, stdin_tty: bool, stderr_tty: bool, expected: bool }{
@@ -8225,7 +8225,7 @@ test "fx ask's prompt channel needs a terminal, not an MCP host" {
     }
 }
 
-test "fx ask auto mode applies automatic clear and caution without a prompt" {
+test "junket ask auto mode applies automatic clear and caution without a prompt" {
     const FakeClassifier = struct {
         calls: usize = 0,
         decision: permission_auto_classifier.Decision = .clear,
@@ -8304,7 +8304,7 @@ test "fx ask auto mode applies automatic clear and caution without a prompt" {
     try std.testing.expectEqualStrings("", stderr_capture.bytes.items);
 }
 
-test "fx ask terminal permission prompt approves and denies run_command" {
+test "junket ask terminal permission prompt approves and denies run_command" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -8353,7 +8353,7 @@ test "fx ask terminal permission prompt approves and denies run_command" {
     try std.testing.expectEqualStrings("", stdout_capture.bytes.items);
 }
 
-test "fx ask permission attention fires once after a prompt is published" {
+test "junket ask permission attention fires once after a prompt is published" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -8396,7 +8396,7 @@ test "fx ask permission attention fires once after a prompt is published" {
     try std.testing.expectEqual(@as(usize, 1), capture.calls);
 }
 
-test "fx ask skips sound notification handlers and terminal bells even when sound settings are enabled" {
+test "junket ask skips sound notification handlers and terminal bells even when sound settings are enabled" {
     const alloc = std.testing.allocator;
     const Fixture = struct {
         var calls: usize = 0;
@@ -8472,7 +8472,7 @@ test "fx ask skips sound notification handlers and terminal bells even when soun
     try std.testing.expectEqualStrings("", stderr_capture.bytes.items);
 }
 
-test "fx ask captured and quiet permission paths bypass terminal prompt" {
+test "junket ask captured and quiet permission paths bypass terminal prompt" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -8511,7 +8511,7 @@ test "fx ask captured and quiet permission paths bypass terminal prompt" {
     try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "noninteractive_permission_prompt_unavailable") != null);
 }
 
-test "fx ask permission prompt policy requires explicit captured-mode opt in and TTY stdin" {
+test "junket ask permission prompt policy requires explicit captured-mode opt in and TTY stdin" {
     const Case = struct {
         output_mode: OutputMode,
         prompt_permissions: bool,
@@ -8559,7 +8559,7 @@ test "a permission prompt that stdin would allow is a hang-up only when stdin hu
     try std.testing.expect(!cliPermissionPromptHungUp(.quiet, false, pty.slave));
 }
 
-test "fx ask captured permission prompt opt in uses the existing prompter" {
+test "junket ask captured permission prompt opt in uses the existing prompter" {
     const alloc = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -8607,7 +8607,7 @@ test "fx ask captured permission prompt opt in uses the existing prompter" {
     try std.testing.expectEqual(@as(usize, 2), prompt.calls);
 }
 
-test "fx ask terminal permission prompt propagates prompt hook errors" {
+test "junket ask terminal permission prompt propagates prompt hook errors" {
     const FailingPrompt = struct {
         fn prompt(
             _: ?*anyopaque,
@@ -8642,7 +8642,7 @@ test "fx ask terminal permission prompt propagates prompt hook errors" {
     try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "noninteractive_permission_prompt_unavailable") == null);
 }
 
-test "fx ask prepared file mutation callback preserves terminal permission prompt" {
+test "junket ask prepared file mutation callback preserves terminal permission prompt" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -8712,7 +8712,7 @@ test "fx ask prepared file mutation callback preserves terminal permission promp
     try std.testing.expectEqualStrings("", stdout_capture.bytes.items);
 }
 
-test "fx ask auto mode uses automatic allow for external prepared file mutation" {
+test "junket ask auto mode uses automatic allow for external prepared file mutation" {
     const FakeClassifier = struct {
         calls: usize = 0,
         root_text: []const u8 = "",
@@ -8787,7 +8787,7 @@ test "fx ask auto mode uses automatic allow for external prepared file mutation"
     try std.testing.expectEqualStrings(target_path, authorization.input.path());
 }
 
-test "fx ask preserves CLI headless blocker diagnostics" {
+test "junket ask preserves CLI headless blocker diagnostics" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -8826,10 +8826,10 @@ test "fx ask preserves CLI headless blocker diagnostics" {
         &.{},
     ));
     const expected_configured_stderr = try arena.print(
-        "fx ask: permission required by configured rule\n" ++
-            "fx ask: blocked action: {s}\n" ++
-            "fx ask: reason=noninteractive_permission_prompt_unavailable\n" ++
-            "fx ask: rerun in the interactive shell to approve this action, or add a narrow matching permission rule before retrying\n",
+        "junket ask: permission required by configured rule\n" ++
+            "junket ask: blocked action: {s}\n" ++
+            "junket ask: reason=noninteractive_permission_prompt_unavailable\n" ++
+            "junket ask: rerun in the interactive shell to approve this action, or add a narrow matching permission rule before retrying\n",
         .{configured_label},
     );
     try std.testing.expectEqualStrings("", stdout_capture.bytes.items);
@@ -8855,10 +8855,10 @@ test "fx ask preserves CLI headless blocker diagnostics" {
         &.{},
     ));
     const expected_approval_stderr = try arena.print(
-        "fx ask: permission required for tool execution in noninteractive mode\n" ++
-            "fx ask: blocked action: {s}\n" ++
-            "fx ask: reason=noninteractive_permission_prompt_unavailable\n" ++
-            "fx ask: rerun with --auto to review this exact action automatically, or use the interactive shell to approve it\n",
+        "junket ask: permission required for tool execution in noninteractive mode\n" ++
+            "junket ask: blocked action: {s}\n" ++
+            "junket ask: reason=noninteractive_permission_prompt_unavailable\n" ++
+            "junket ask: rerun with --auto to review this exact action automatically, or use the interactive shell to approve it\n",
         .{approval_label},
     );
     try std.testing.expectEqualStrings("", stdout_capture.bytes.items);
@@ -9076,7 +9076,7 @@ fn testProcessQueuedPromptChecksTurnSettings(_: *agent_runtime.Agent, deps: *con
     try testPushAssistantText(deps, "assistant text");
 }
 
-test "an fx ask turn takes the startup's settings and the run's flags from one value" {
+test "an junket ask turn takes the startup's settings and the run's flags from one value" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -9166,7 +9166,7 @@ const TestAskHome = struct {
     }
 };
 
-test "fx ask renders one-off resume denial in text and JSON modes" {
+test "junket ask renders one-off resume denial in text and JSON modes" {
     const alloc = std.testing.allocator;
     const cases = [_]struct {
         args: []const [:0]const u8,
@@ -9212,7 +9212,7 @@ test "fx ask renders one-off resume denial in text and JSON modes" {
         } else {
             try std.testing.expectEqualStrings("", stdout_capture.bytes.items);
             try std.testing.expectEqualStrings(
-                "fx ask: subagent child sessions cannot be resumed directly; message the named agent from its parent session\n",
+                "junket ask: subagent child sessions cannot be resumed directly; message the named agent from its parent session\n",
                 stderr_capture.bytes.items,
             );
         }
@@ -9334,7 +9334,7 @@ test "saved ask classifies unsafe store failure by request mode" {
     try fresh_ctx.initializeSessionStores();
 
     try std.testing.expectEqualStrings(
-        "fx ask: warning: session persistence unavailable; error=SessionPathUnsafe; continuing without saving\n",
+        "junket ask: warning: session persistence unavailable; error=SessionPathUnsafe; continuing without saving\n",
         stderr_capture.bytes.items,
     );
     try expectAskSessionStoresUnavailable(&fresh_ctx);
@@ -9458,7 +9458,7 @@ test "parse options rejects model-unsafe prompt text from arguments and stdin" {
     );
 }
 
-test "fx ask --resume refuses a folder that is not a session folder in the profile" {
+test "junket ask --resume refuses a folder that is not a session folder in the profile" {
     var problem: AskUsageProblem = .none;
     try std.testing.expectError(
         error.InvalidAskArgs,
@@ -9856,7 +9856,7 @@ test "cli json records built in web_search completion" {
     try std.testing.expectEqual(@as(i64, 42), web_search.get("duration_ms").?.integer);
 }
 
-test "fx ask JSON captures HTTP 413 prompt-too-long blocker" {
+test "junket ask JSON captures HTTP 413 prompt-too-long blocker" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -9871,7 +9871,7 @@ test "fx ask JSON captures HTTP 413 prompt-too-long blocker" {
     );
 
     try std.testing.expectEqual(@as(u8, 1), exit_code);
-    try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "fx ask: HTTP 413: provider payload rejected") != null);
+    try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "junket ask: HTTP 413: provider payload rejected") != null);
 
     var parsed = try std.json.parseFromSlice(std.json.Value, alloc, stdout_capture.bytes.items, .{});
     defer parsed.deinit();
@@ -9882,7 +9882,7 @@ test "fx ask JSON captures HTTP 413 prompt-too-long blocker" {
     try std.testing.expectEqual(@as(i64, 1), parsed.value.object.get("exit_code").?.integer);
 }
 
-test "fx ask formats restricted-provider HTTP errors without raw JSON" {
+test "junket ask formats restricted-provider HTTP errors without raw JSON" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -9897,7 +9897,7 @@ test "fx ask formats restricted-provider HTTP errors without raw JSON" {
     );
 
     try std.testing.expectEqual(@as(u8, 1), exit_code);
-    try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "fx ask: API access denied · HTTP 403 · Provider: wafer") != null);
+    try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "junket ask: API access denied · HTTP 403 · Provider: wafer") != null);
     try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "{\"error\"") == null);
 
     var parsed = try std.json.parseFromSlice(std.json.Value, alloc, stdout_capture.bytes.items, .{});
@@ -9908,7 +9908,7 @@ test "fx ask formats restricted-provider HTTP errors without raw JSON" {
     try std.testing.expectEqual(@as(i64, 1), parsed.value.object.get("exit_code").?.integer);
 }
 
-test "fx ask text and JSON share the selected auth failure facts" {
+test "junket ask text and JSON share the selected auth failure facts" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -9924,7 +9924,7 @@ test "fx ask text and JSON share the selected auth failure facts" {
 
     try std.testing.expectEqual(@as(u8, 1), exit_code);
     try std.testing.expectEqualStrings(
-        "fx ask: AI_GATEWAY_API_KEY authentication failed · HTTP 401\n",
+        "junket ask: AI_GATEWAY_API_KEY authentication failed · HTTP 401\n",
         stderr_capture.bytes.items,
     );
     var parsed = try std.json.parseFromSlice(std.json.Value, alloc, stdout_capture.bytes.items, .{});
@@ -9995,7 +9995,7 @@ test "saved API key 401 leaves no saved session" {
     );
 }
 
-test "fx ask JSON records permission-denied tool calls as error status" {
+test "junket ask JSON records permission-denied tool calls as error status" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -10030,7 +10030,7 @@ test "fx ask JSON records permission-denied tool calls as error status" {
     );
 }
 
-test "fx ask JSON names a toolbox run by the tool it ran, with that tool's fields, at any size" {
+test "junket ask JSON names a toolbox run by the tool it ran, with that tool's fields, at any size" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -10080,7 +10080,7 @@ test "fx ask JSON names a toolbox run by the tool it ran, with that tool's field
     try std.testing.expectEqualStrings("ExecutionNotFound", failure.get("code").?.string);
 }
 
-test "fx ask JSON preserves shell action and runtime error identity" {
+test "junket ask JSON preserves shell action and runtime error identity" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -10224,7 +10224,7 @@ test "shell diagnostic codes remain bounded semantic identifiers" {
     );
 }
 
-test "fx ask JSON permission-denied capture is best effort under allocation failure" {
+test "junket ask JSON permission-denied capture is best effort under allocation failure" {
     var failing = std.testing.FailingAllocator.init(
         testing_allocator.no_resize,
         .{ .fail_index = 0 },
@@ -10250,7 +10250,7 @@ test "fx ask JSON permission-denied capture is best effort under allocation fail
     try std.testing.expectEqual(@as(usize, 0), ctx.tool_call_records.items.len);
 }
 
-test "fx ask JSON captures parallel tool results without corrupting records" {
+test "junket ask JSON captures parallel tool results without corrupting records" {
     const alloc = std.heap.c_allocator;
     const thread_count = 16;
     const calls_per_thread = 256;
@@ -10387,7 +10387,7 @@ fn checkAskJsonCaptureAllocationFailures(alloc: Allocator) !void {
     );
 }
 
-test "fx ask JSON capture cleans up every allocation failure" {
+test "junket ask JSON capture cleans up every allocation failure" {
     try std.testing.checkAllAllocationFailures(
         testing_allocator.no_resize,
         checkAskJsonCaptureAllocationFailures,
@@ -10395,7 +10395,7 @@ test "fx ask JSON capture cleans up every allocation failure" {
     );
 }
 
-test "fx ask JSON records ask_user_question text for matching assertions" {
+test "junket ask JSON records ask_user_question text for matching assertions" {
     const alloc = std.testing.allocator;
     const records = try alloc.alloc(ToolCallRecord, 1);
     records[0] = .{
@@ -10419,7 +10419,7 @@ test "fx ask JSON records ask_user_question text for matching assertions" {
     try std.testing.expectEqualStrings("What is your GitHub handle?", tool_call.get("question").?.string);
 }
 
-test "fx ask JSON names the question of a batch sent as JSON text" {
+test "junket ask JSON names the question of a batch sent as JSON text" {
     const alloc = std.testing.allocator;
     const call = struct {
         fn of(arguments_json: []const u8) ToolCall {
@@ -10443,7 +10443,7 @@ test "fx ask JSON names the question of a batch sent as JSON text" {
     }
 }
 
-test "fx ask JSON clips ask_user_question text at a UTF-8 boundary" {
+test "junket ask JSON clips ask_user_question text at a UTF-8 boundary" {
     const alloc = std.testing.allocator;
     var question_bytes: [257]u8 = undefined;
     @memset(question_bytes[0..255], 'a');
@@ -10498,7 +10498,7 @@ test "json run with missing API key prints diagnostic then final object" {
     const exit_code = try runWithDeps(alloc, &.{ "--json", "hello" }, testConfig(), testPromptRunDeps(&stdout_capture, &stderr_capture, testMissingKeyStartup));
 
     try std.testing.expectEqual(@as(u8, 1), exit_code);
-    try std.testing.expectEqualStrings("fx ask: " ++ credentials.missing_credential_message ++ "\n", stderr_capture.bytes.items);
+    try std.testing.expectEqualStrings("junket ask: " ++ credentials.missing_credential_message ++ "\n", stderr_capture.bytes.items);
     try std.testing.expectEqualStrings(
         "{\"output\":\"\",\"final_output\":\"\",\"exit_code\":1,\"model\":\"\",\"resolved_provider\":null,\"session_id\":\"\",\"steps\":0,\"tool_calls\":[],\"usage\":{\"input_tokens\":null,\"output_tokens\":null},\"error\":\"MissingCredentials\",\"notices\":[]}\n",
         stdout_capture.bytes.items,
@@ -10543,7 +10543,7 @@ test "missing API key returns before project context gathering" {
     try std.testing.expectEqual(@as(usize, 0), test_gather_project_context_calls);
 }
 
-test "fx ask forwards its catalog and deduplicates repeated discovery warnings" {
+test "junket ask forwards its catalog and deduplicates repeated discovery warnings" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10567,7 +10567,7 @@ test "fx ask forwards its catalog and deduplicates repeated discovery warnings" 
     );
 }
 
-test "fx ask carries resolved auto mode and initial registry context into the queued prompt" {
+test "junket ask carries resolved auto mode and initial registry context into the queued prompt" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10589,7 +10589,7 @@ test "fx ask carries resolved auto mode and initial registry context into the qu
     );
 }
 
-test "default fx ask keeps image paths out of the initial context and has the runtime carry their folders' rules" {
+test "default junket ask keeps image paths out of the initial context and has the runtime carry their folders' rules" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -10630,7 +10630,7 @@ test "default fx ask keeps image paths out of the initial context and has the ru
     try std.testing.expect(TestContextRegistryFixture.queued_image_folder_rules);
 }
 
-test "default fx ask omits disabled registry context without gathering" {
+test "default junket ask omits disabled registry context without gathering" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10648,7 +10648,7 @@ test "default fx ask omits disabled registry context without gathering" {
     try std.testing.expectEqual(@as(usize, 0), TestContextRegistryFixture.gather_calls);
 }
 
-test "default fx ask preserves project context gathering error mappings" {
+test "default junket ask preserves project context gathering error mappings" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10718,7 +10718,7 @@ test "quiet suppresses streaming while quiet json captures final output" {
     try std.testing.expectEqualStrings("", stderr_capture.bytes.items);
 }
 
-test "fx ask JSON recovery keeps stdout structured and reports progress on stderr" {
+test "junket ask JSON recovery keeps stdout structured and reports progress on stderr" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10746,7 +10746,7 @@ test "fx ask JSON recovery keeps stdout structured and reports progress on stder
     );
 }
 
-test "fx ask JSON reports only the last request's recovery" {
+test "junket ask JSON reports only the last request's recovery" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10767,7 +10767,7 @@ test "fx ask JSON reports only the last request's recovery" {
     try std.testing.expect(parsed.value.object.get("recovery") == null);
 }
 
-test "fx ask JSON reports the consumed attempt after retry admission failure" {
+test "junket ask JSON reports the consumed attempt after retry admission failure" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10795,7 +10795,7 @@ test "fx ask JSON reports the consumed attempt after retry admission failure" {
     try std.testing.expect(std.mem.find(u8, stderr_capture.bytes.items, "stopped after 1 attempt") != null);
 }
 
-test "fx ask JSON preserves partial output on prompt failure" {
+test "junket ask JSON preserves partial output on prompt failure" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -10827,7 +10827,7 @@ test "fx ask JSON preserves partial output on prompt failure" {
     try std.testing.expectEqualStrings("", stderr_capture.bytes.items);
 }
 
-test "fx ask raw output still propagates prompt failure" {
+test "junket ask raw output still propagates prompt failure" {
     const alloc = std.testing.allocator;
     var stdout_capture: TestCapture = .{};
     defer stdout_capture.deinit(alloc);
@@ -11349,7 +11349,7 @@ test "CLI output mode selection preserves machine output precedence" {
     try std.testing.expectEqual(OutputMode.terminal_no_color, selectOutputMode(false, false, true, true));
 }
 
-test "fx ask persists recovery checkpoints via save_recovery_record and append_turn_piece" {
+test "junket ask persists recovery checkpoints via save_recovery_record and append_turn_piece" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -11407,7 +11407,7 @@ test "fx ask persists recovery checkpoints via save_recovery_record and append_t
     try std.testing.expectEqualSlices(u8, &rec2, &(interrupted.record orelse return error.TestUnexpectedResult));
 }
 
-test "fx ask returns a tool-call write the session refuses to the runtime" {
+test "junket ask returns a tool-call write the session refuses to the runtime" {
     // A refused write: after the close marked the session, the tool calls of
     // another prompt would supersede its open turn, and the close holds that
     // end back. `fx ask` used to trace the error and return, so the runtime
@@ -12808,7 +12808,7 @@ fn testProcessQueuedPromptAnswers(_: *agent_runtime.Agent, deps: *const agent_ru
     try testPushAssistantText(deps, "assistant text");
 }
 
-test "fx ask reads the fx login from the store once, and every later read still reaches it" {
+test "junket ask reads the junket login from the store once, and every later read still reaches it" {
     const oauth_session = @import("../auth/oauth_session.zig");
     const alloc = std.testing.allocator;
     var home: @import("../auth/stored_login_testing.zig").StoredLoginHome = undefined;
@@ -12830,7 +12830,7 @@ test "fx ask reads the fx login from the store once, and every later read still 
     var deps = testPromptRunDeps(&stdout_capture, &stderr_capture, loadStartupStateDefault);
     deps.process_queued_prompt = testProcessQueuedPromptAnswers;
     const exit_code = try runWithDeps(alloc, &.{"hi"}, testConfig(), deps);
-    if (exit_code != 0) std.debug.print("fx ask stderr: {s}\n", .{stderr_capture.bytes.items});
+    if (exit_code != 0) std.debug.print("junket ask stderr: {s}\n", .{stderr_capture.bytes.items});
     try std.testing.expectEqual(@as(u8, 0), exit_code);
     try std.testing.expectEqual(@as(usize, 1), keychain.load_calls);
 

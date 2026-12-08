@@ -52,7 +52,7 @@ pub const State = struct {
         var argv = command_lex.tokenize_argv(a, rest) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {
-                self.pushNotice(try a.dupe(u8, "/mods: that command line has an unmatched quote or a character fx does not take here."), true);
+                self.pushNotice(try a.dupe(u8, "/mods: that command line has an unmatched quote or a character junket does not take here."), true);
                 return;
             },
         };

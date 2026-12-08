@@ -1,6 +1,6 @@
 // Plants each bug below in the quiet relay's code, one at a time, rebuilds
-// fx, and runs the relay's focused tests: the unit tests of the changed
-// files, the fx ask E2E tests, and the agent list's tmux test. A bug the
+// junket, and runs the relay's focused tests: the unit tests of the changed
+// files, the junket ask E2E tests, and the agent list's tmux test. A bug the
 // tests miss fails the run. The clean code must pass every command first,
 // and every file is restored after each bug, whatever happens.
 //
@@ -103,7 +103,7 @@ const unitFilters = [
 
 const commands: Array<{ name: string; argv: string[]; cwd: string }> = [
   { name: "unit", argv: ["zig", "build", "quiet-relay-unit", ...unitFilters.map((f) => `-Dquiet-relay-filter=${f}`)], cwd: REPO_ROOT },
-  { name: "fx ask E2E", argv: ["bun", "test", "./gateway-stream-lifecycle.test.ts", "-t", "quiet subagent command wakes|relayed again"], cwd: join(REPO_ROOT, "tests", "e2e") },
+  { name: "junket ask E2E", argv: ["bun", "test", "./gateway-stream-lifecycle.test.ts", "-t", "quiet subagent command wakes|relayed again"], cwd: join(REPO_ROOT, "tests", "e2e") },
   { name: "agent list tmux", argv: ["bun", "test", "./tui-host-switch.test.ts", "-t", "row keeps its title and shows how long its turn has run"], cwd: join(REPO_ROOT, "tests", "e2e") },
 ];
 
@@ -124,7 +124,7 @@ async function run(argv: string[], cwd: string): Promise<{ code: number; tail: s
   return { code, tail: `${stdout}\n${stderr}`.split("\n").slice(-12).join("\n") };
 }
 
-/** Builds fx and runs every command, stopping at the first that fails. */
+/** Builds junket and runs every command, stopping at the first that fails. */
 async function suite(): Promise<{ built: boolean; failed: string | null; tail: string }> {
   const build = await run(["zig", "build"], REPO_ROOT);
   if (build.code !== 0) return { built: false, failed: null, tail: build.tail };

@@ -13,7 +13,7 @@ The check reads the real source rather than a model of it:
             src/core/config/settings_keys.zig marks exactly the keys
             parseProjectSafeFields reads as project-safe
   warnings  every key the profile parser reads is in the settings list as
-            profile-only, so fx doctor knows it and a project .fx.json that
+            profile-only, so fx doctor knows it and a project .junket.json that
             sets it gets a warning
 
 Known exceptions live in scripts/cli_shape_registry.json, each with the reason
@@ -271,7 +271,7 @@ class Checker:
                     line,
                     "env",
                     f"{name} is not in {REGISTRY}. Register it with a job and a "
-                    "stability, or reuse an existing variable (Env vars in .junket/skills/fx-cli-shape/references/rules.md).",
+                    "stability, or reuse an existing variable (Env vars in .junket/skills/junket-cli-shape/references/rules.md).",
                 )
         for name, entry in sorted(registered.items()):
             if name not in seen:
@@ -336,7 +336,7 @@ class Checker:
                 line,
                 "flags",
                 f'"{flag}" must be kebab-case with no value inside the name; '
-                "pass values as an argument (Flags in .junket/skills/fx-cli-shape/references/rules.md)",
+                "pass values as an argument (Flags in .junket/skills/junket-cli-shape/references/rules.md)",
             )
 
     def check_parsing(self) -> None:
@@ -366,7 +366,7 @@ class Checker:
                         "parsing",
                         f"{flag} is compared with an argument by hand. Add it to the "
                         f"command's option list in {COMMANDS} and read it through "
-                        "cli_flags (Flags and One source of truth in .junket/skills/fx-cli-shape/references/rules.md), or list it in "
+                        "cli_flags (Flags and One source of truth in .junket/skills/junket-cli-shape/references/rules.md), or list it in "
                         f"hand_parsed_flags in {REGISTRY} with the reason.",
                     )
         for flag in sorted(set(allowed) - seen):
@@ -383,7 +383,7 @@ class Checker:
                 key = match.group(1)
                 if SNAKE_KEY.match(key) or self.excepted("setting_keys", key):
                     continue
-                self.report(line, "settings", f'settings key "{key}" must be snake_case (Settings in .junket/skills/fx-cli-shape/references/rules.md)')
+                self.report(line, "settings", f'settings key "{key}" must be snake_case (Settings in .junket/skills/junket-cli-shape/references/rules.md)')
         listed = {
             match.group(1): (line, match.group(2))
             for line in self.lines(SETTINGS_KEYS)
@@ -401,7 +401,7 @@ class Checker:
                 self.report(
                     line,
                     "warnings",
-                    f'"{key}" is profile-only, so a project .fx.json that sets it is '
+                    f'"{key}" is profile-only, so a project .junket.json that sets it is '
                     f"ignored. List it in {SETTINGS_KEYS} with .where = .profile so the "
                     "user is told and fx doctor knows the key.",
                 )
@@ -416,7 +416,7 @@ class Checker:
                 self.report(
                     line,
                     "settings",
-                    f'.fx.json may set "{key}", so list it in {SETTINGS_KEYS} with .where = .project_safe.',
+                    f'.junket.json may set "{key}", so list it in {SETTINGS_KEYS} with .where = .project_safe.',
                 )
         for key, (line, where) in sorted(listed.items()):
             if where == "project_safe" and key not in project_reads:
@@ -500,7 +500,7 @@ class Checker:
                 None,
                 "removal",
                 f"fx {shown} drops the old spellings that warn they stop working in it: remove them, then move or delete "
-                f"old_spelling_removal (see decided-names.md in .junket/skills/fx-cli-shape/references)",
+                f"old_spelling_removal (see decided-names.md in .junket/skills/junket-cli-shape/references)",
                 COMMAND_SPECS,
             )
 
@@ -541,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     for problem in problems:
         print(problem.render())
     if problems:
-        print(f"{len(problems)} shape problem(s). See .junket/skills/fx-cli-shape/SKILL.md.")
+        print(f"{len(problems)} shape problem(s). See .junket/skills/junket-cli-shape/SKILL.md.")
         return 1
     print("CLI shape: ok")
     return 0

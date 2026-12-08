@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GATEWAY_MODEL, TmuxSession, startFakeGateway, tmuxAvailable, shellQuote } from "./tmux-helpers";
 
-// The TUI reports a custom connection's wrong settings the way `fx ask` does:
+// The TUI reports a custom connection's wrong settings the way `junket ask` does:
 // the file, the setting's path, and what to do
 // (`tests/e2e/configured-providers.test.ts` covers the other surfaces).
-// tmux's exit line can push fx's message above the visible screen, so this
+// tmux's exit line can push junket's message above the visible screen, so this
 // reads the whole scrollback. The exit status comes from the pane's wrapper,
-// which records it as fx exits: tmux can leave a pane whose process exits this
+// which records it as junket exits: tmux can leave a pane whose process exits this
 // early unreaped, and so not dead, for many seconds.
 async function waitForExit(tui: TmuxSession, message: string): Promise<string> {
   const deadline = Date.now() + 15000;
@@ -104,7 +104,7 @@ describe("TUI custom connection errors", () => {
       models["local-model"].request = { messages: [] };
       f.save();
       tui = await TmuxSession.create({ cwd: f.workspace, env: f.env, width: 160, height: 20, remainOnExit: true });
-      const message = "fx: ~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: fx writes this field itself; remove it";
+      const message = "junket: ~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: junket writes this field itself; remove it";
       expect(await waitForExit(tui, message)).toContain(message);
       expect(tui.recordedExitStatus()).toBe(1);
       expect(f.requests).toHaveLength(0);
@@ -133,14 +133,14 @@ describe("TUI custom connection errors", () => {
   }, 40000);
 
   // Opening a saved session in the TUI checks its connection before the
-  // first frame; a changed or removed one stops fx with what to do.
+  // first frame; a changed or removed one stops junket with what to do.
   test.skipIf(!tmuxAvailable()).each([
     ["changed its protocol", (f: ReturnType<typeof fixture>) => { f.settings.providers.local.protocol = "anthropic-messages"; },
-      "fx: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session."],
+      "junket: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session."],
     ["was removed", (f: ReturnType<typeof fixture>) => {
       delete (f.settings.providers as Record<string, unknown>).local;
       (f.settings as Record<string, unknown>).provider = "remote";
-    }, "fx: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session."],
+    }, "junket: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session."],
   ] as const)("resume: a session whose connection %s says so before the first frame", async (_name, edit, message) => {
     const f = fixture();
     let tui: TmuxSession | null = null;

@@ -442,7 +442,7 @@ describe("web_fetch Gateway fixture", () => {
   );
 
   test(
-    "default fx ask validates malformed web_fetch before transport",
+    "default junket ask validates malformed web_fetch before transport",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -474,7 +474,7 @@ describe("web_fetch Gateway fixture", () => {
   );
 
   test(
-    "fx ask --json judges a whitespace-padded web_fetch URL by its domain deny rule and finishes the turn",
+    "junket ask --json judges a whitespace-padded web_fetch URL by its domain deny rule and finishes the turn",
     async () => {
       const root = createIsolatedRoot({ webFetchPermission: "deny" });
       const gateway = startFakeGateway([
@@ -629,7 +629,7 @@ describe("web_fetch Gateway fixture", () => {
             url: "https://example.com/docs",
             prompt: "legacy",
           },
-          _meta: { fx: { toolCall: { internal: false } } },
+          _meta: { junket: { toolCall: { internal: false } } },
         });
       } finally {
         await client.close();
@@ -702,7 +702,7 @@ describe("web_fetch Gateway fixture", () => {
   }
 
   test(
-    "fx ask SIGINT cancels web_fetch during a stalled DNS lookup within 1 s",
+    "junket ask SIGINT cancels web_fetch during a stalled DNS lookup within 1 s",
     async () => {
       const root = createIsolatedRoot({ webFetchPermission: "allow" });
       const boundary = createDnsBoundary(root.root);
@@ -883,7 +883,7 @@ async function waitForMarkerFile(path: string, timeoutMs = 5_000): Promise<void>
 
 describe("the ACP test client's reader", () => {
   test("a read that timed out does not take the next line", async () => {
-    // A stand-in for `fx acp`: no fx runs.
+    // A stand-in for `junket acp`: no junket runs.
     const proc = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),

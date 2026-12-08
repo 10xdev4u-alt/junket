@@ -1,7 +1,7 @@
-// Runs the built fx binary along tests/tla/chat_completions/ChatStream.tla and
+// Runs the built junket binary along tests/tla/chat_completions/ChatStream.tla and
 // has TLC check every reply it observes (ChatStreamTrace.tla).
 //
-// Each run is one `fx ask` on a configured openai-chat-completions connection
+// Each run is one `junket ask` on a configured openai-chat-completions connection
 // whose local fake server streams one reply made of ChatStream's events: body
 // chunks, a finished choice, usage trailers, and an end ([DONE], a clean
 // close, or a close inside an unterminated last event). A chunk's model may be
@@ -11,15 +11,15 @@
 // such as an omitted or null finish_reason and the shape of an empty
 // function_call, are drawn from the seed too.
 //
-// For each run it records the events sent, whether fx completed the reply
-// (exit 0) or failed it, and the error fx named. When fx completes a reply
+// For each run it records the events sent, whether junket completed the reply
+// (exit 0) or failed it, and the error junket named. When junket completes a reply
 // with a tool call it runs the tool and asks again; the server answers that
 // with plain text. TLC replays every run through the model's own actions.
-// --self-check also replays them through the model of fx before the change
+// --self-check also replays them through the model of junket before the change
 // (Bug = "today"), which must reject them. --bug NAME checks them against
 // another of the model's Bug values instead of the design.
 //
-// Every fx process runs under `env -i` with each variable written out: a
+// Every junket process runs under `env -i` with each variable written out: a
 // temporary HOME and JUNKET_HOME, JUNKET_DISABLE_KEYCHAIN=1, JUNKET_SOUND=0, a fake key,
 // and Gateway URLs that point back at the local server. A request to any path
 // but the connection's chat URL is a harness failure.
@@ -418,7 +418,7 @@ async function main(): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out);
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

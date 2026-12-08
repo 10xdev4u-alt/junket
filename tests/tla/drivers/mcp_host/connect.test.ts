@@ -1,4 +1,4 @@
-// Connect: the real `fx ask` with one `toolbox` search that starts 10, 25 or 50
+// Connect: the real `junket ask` with one `toolbox` search that starts 10, 25 or 50
 // HTTP MCP servers together (tests/e2e/fixtures/mcp-many.ts), and one that
 // starts healthy servers beside a port nothing listens on. Each socket's
 // connect events are read from the run, one trace per socket, and TLC checks
@@ -7,10 +7,10 @@
 // connect, a canceled connect ends canceled, and a stray signal only ends a
 // wait.
 //
-// The events are the JUNKET_TRACE "net" lines of fx's connect
+// The events are the JUNKET_TRACE "net" lines of junket's connect
 // (src/core/shared/net_connect.zig), on macOS and Linux alike:
 //   <ms> [net] connect fd=<n> event=start|intr|done [result=ok|refused|canceled|other]
-// `start` is written for each call of the kernel's connect(2). fx calls it once per socket, so a socket
+// `start` is written for each call of the kernel's connect(2). junket calls it once per socket, so a socket
 // whose `start` is followed by another `start` before its `done` is a second connect on a connecting socket,
 // std's retry: the reader below turns it into a `reissue` record, and then the run fails twice: TLC
 // does not accept the trace, and the run counts it.
@@ -198,11 +198,11 @@ test("the trace reader: a second start on a socket that has not finished is a re
   ]);
 });
 
-// The startup commands never connect: with the `net` scope on, `fx help` and `fx --version` leave no connect
+// The startup commands never connect: with the `net` scope on, `junket help` and `junket --version` leave no connect
 // line. This holds on any binary, one without the trace line included, so it shows that these commands do not
 // connect, and nothing about the line itself.
 for (const args of [["help"], ["--version"]]) {
-  test(`fx ${args.join(" ")} writes no net connect trace line`, async () => {
+  test(`junket ${args.join(" ")} writes no net connect trace line`, async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-connect-startup-")));
     const home = join(root, "home"), traceLog = join(root, "trace.log");
     mkdirSync(join(home, ".junket"), { recursive: true });

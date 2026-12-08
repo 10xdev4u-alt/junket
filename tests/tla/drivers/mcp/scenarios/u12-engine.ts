@@ -348,7 +348,7 @@ export const scenarios: Scenario[] = [
   }),
   engineScenario({
     name: "u12-list-refused",
-    description: "A server whose newest tool list fx refused: the status says so with the fixed words, beside the older list it still serves and with no last_error, and the next good list clears it",
+    description: "A server whose newest tool list junket refused: the status says so with the fixed words, beside the older list it still serves and with no last_error, and the next good list clears it",
     servers: {
       f: { rules: [initialize, { ...list25("add"), times: 1 }, { ...ok25("fine"), before: [{ jsonrpc: "2.0", method: "notifications/tools/list_changed" }] }, { method: "tools/list", result: { tools: 7 }, times: 1 }, list25("add", "sub")] },
     },
@@ -364,7 +364,7 @@ export const scenarios: Scenario[] = [
   }),
   engineScenario({
     name: "u12-list-refused-first-list",
-    description: "A server whose first tool list fx refuses, as a result that is no list or as an error: the host gets the failure, no tools are listed, and the status says why in the fixed words while the server stays ready",
+    description: "A server whose first tool list junket refuses, as a result that is no list or as an error: the host gets the failure, no tools are listed, and the status says why in the fixed words while the server stays ready",
     servers: {
       g: { rules: [initialize, { method: "tools/list", result: { tools: 7 } }] },
       h: { rules: [initialize, { method: "tools/list", error: { code: -32603, message: "Internal error" } }] },
@@ -611,7 +611,7 @@ export const scenarios: Scenario[] = [
   }),
   engineScenario({
     name: "u12-elicit-withdrawn",
-    description: "A 2025 server withdraws its elicitation and asks another, which takes the same slot: the host's answer to the first is refused and reaches no one, and its answer to the second reaches the second (fx P0 bug 8)",
+    description: "A 2025 server withdraws its elicitation and asks another, which takes the same slot: the host's answer to the first is refused and reaches no one, and its answer to the second reaches the second (junket P0 bug 8)",
     servers: {
       b: {
         rules: legacy({
@@ -1060,7 +1060,7 @@ export const scenarios: Scenario[] = [
   }),
   engineScenario({
     name: "u12-refused-grace-every-waiting-call",
-    description: "A stdio line fx cannot read and that names no request is about every call waiting on that one connection: both calls end as malformed when the grace runs out, and the server is told it cancelled each",
+    description: "A stdio line junket cannot read and that names no request is about every call waiting on that one connection: both calls end as malformed when the grace runs out, and the server is told it cancelled each",
     servers: { a: { rules: modern({ method: "tools/call", tool: "silent", delayMs: 400, rawBytes: 40, noReply: true }) } },
     labFlags: ["--no-listen", "--timeout-ms", "20000", "--refused-ms", "600"],
     script: ["call a silent", "call a silent", "expect a.called.1.malformed 5000", "expect a.called.2.malformed 5000"],
@@ -1221,7 +1221,7 @@ export const scenarios: Scenario[] = [
   engineScenario({
     name: "u12-list-refused-no-id",
     description:
-      "A stdio tool list reply whose id comes after the part fx cannot read names no request: the list waits out the grace, then ends refused, and the status says the answer is not a readable tool list, not that the server never answered",
+      "A stdio tool list reply whose id comes after the part junket cannot read names no request: the list waits out the grace, then ends refused, and the status says the answer is not a readable tool list, not that the server never answered",
     servers: {
       a: {
         rules: [discover, listen, { method: "tools/list", raw: '{"jsonrpc":"2.0","result":{"resultType":"complete","tools":[]},"extra":nope,"id":{id}}' }],
@@ -1260,7 +1260,7 @@ export const scenarios: Scenario[] = [
   engineScenario({
     name: "u12-list-and-call-refused-line",
     description:
-      "A tool list and a call are in flight together and the call's reply is a line fx cannot read: both get the grace and end, the call as malformed and the list with no reason, because the line is no more the list's than the call's",
+      "A tool list and a call are in flight together and the call's reply is a line junket cannot read: both get the grace and end, the call as malformed and the list with no reason, because the line is no more the list's than the call's",
     servers: {
       a: {
         rules: [discover, { method: "tools/list", noReply: true }, { method: "tools/call", tool: "silent", delayMs: 400, rawBytes: 40, noReply: true }],
@@ -1329,7 +1329,7 @@ export const scenarios: Scenario[] = [
   engineScenario({
     name: "u12-refused-http-sse-no-id-other-stream",
     description:
-      "An SSE event that fx cannot read and that has no readable id is about the call whose stream carried it alone: that call ends as malformed when the grace runs out, and its stream is closed; the other call, on its own stream, is not touched and returns its result",
+      "An SSE event that junket cannot read and that has no readable id is about the call whose stream carried it alone: that call ends as malformed when the grace runs out, and its stream is closed; the other call, on its own stream, is not touched and returns its result",
     http: {
       name: "h",
       rules: [

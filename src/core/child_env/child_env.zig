@@ -84,7 +84,7 @@ pub fn variables(identity: Identity) [5]Variable {
     return .{
         // Tells a program that fx's agent started it. fx reads the same name to
         // tell its own agent from another one (`hooks_host/trust.zig` `refusedForAgent`).
-        .{ .name = "AI_AGENT", .value = "fx" },
+        .{ .name = "AI_AGENT", .value = "junket" },
         .{ .name = session_id_name, .value = nonEmpty(identity.session_id) },
         .{ .name = agent_name, .value = nonEmpty(identity.agent) },
         .{ .name = parent_session_id_name, .value = nonEmpty(identity.parent_session_id) },
@@ -137,7 +137,7 @@ test "a program's agent marker replaces the one it would inherit" {
 
     try apply(&environment, .{});
 
-    try std.testing.expectEqualStrings("fx", environment.get("AI_AGENT").?);
+    try std.testing.expectEqualStrings("junket", environment.get("AI_AGENT").?);
     try std.testing.expectEqualStrings("/usr/bin", environment.get("PATH").?);
     try std.testing.expectEqual(@as(usize, 2), environment.count());
 }
@@ -172,7 +172,7 @@ test "a subagent's program gets the chat and the subagent's names, and the top a
     try std.testing.expect(environment.get("JUNKET_AGENT") == null);
 }
 
-test "a program gets the outer chat, and no inherited one when fx has none" {
+test "a program gets the outer chat, and no inherited one when junket has none" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
     try environment.put("JUNKET_PARENT_SESSION_ID", "stale-parent");
@@ -194,7 +194,7 @@ test "a program gets the outer chat, and no inherited one when fx has none" {
     try std.testing.expect(environment.get("JUNKET_PARENT_SESSION_ID") == null);
 }
 
-test "a program gets the fx that runs it, and no inherited one when fx cannot name itself" {
+test "a program gets the junket that runs it, and no inherited one when junket cannot name itself" {
     var environment = std.process.Environ.Map.init(std.testing.allocator);
     defer environment.deinit();
     try environment.put("JUNKET_BIN", "/outer/fx");

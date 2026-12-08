@@ -1,10 +1,10 @@
 /**
  * Model-backed A/B eval of the prompt cache across mid-session changes.
  *
- * Each scenario is one saved fx session in its own profile and repository:
+ * Each scenario is one saved junket session in its own profile and repository:
  * turn 1 reads every file to build a real history, then one event happens
  * (a branch switch, a permission change, folder rules, a restart, a named
- * skill), then more turns, each through `fx ask --resume last`. A recording
+ * skill), then more turns, each through `junket ask --resume last`. A recording
  * proxy in front of AI Gateway keeps every request and the usage its stream
  * reports. Per run it reports:
  *
@@ -13,7 +13,7 @@
  * - new tokens (uncached input plus cache writes) and cache reads;
  * - whether the answers are right for the scenario.
  *
- * It compares two explicit fx binaries on the same models. Results vary
+ * It compares two explicit junket binaries on the same models. Results vary
  * between runs, so compare several runs, not one. It makes billed calls and
  * is not a pull request check.
  */
@@ -169,7 +169,7 @@ export interface Scenario {
   turns: string[];
   /** Changes the repository or profile after turn 1. */
   afterTurn1?: (repo: string, home: string) => void;
-  /** Runs before the turn at this index, outside fx. */
+  /** Runs before the turn at this index, outside junket. */
   beforeTurn?: Record<number, (repo: string) => void>;
   /** Turns at these indexes run without `--full-access`, in the profile's `auto` mode. */
   defaultAccess?: number[];
@@ -235,7 +235,7 @@ export const SCENARIOS: Scenario[] = [
   { name: "control", turns: ["Reply with the single word OK."] },
   {
     // The agent switches branches mid-turn; later turns ask which branch is
-    // checked out, and before the last one it switches back outside fx. The
+    // checked out, and before the last one it switches back outside junket. The
     // switch back names `master`, so it works even when a build never ran the
     // first turn's checkout.
     name: "branchnote",
@@ -252,7 +252,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     name: "permnote",
-    turns: ["Without running any tools, which fx permission mode applies right now? Reply with only the mode name."],
+    turns: ["Without running any tools, which junket permission mode applies right now? Reply with only the mode name."],
     defaultAccess: [0],
     check: (run) => (run.turns[1]?.output ?? "").toLowerCase().includes("auto"),
   },

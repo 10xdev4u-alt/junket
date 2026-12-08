@@ -1,10 +1,10 @@
 /**
  * The lines a test client has read from a process but not yet taken, and the reads still waiting
- * for one. The ACP test clients use it for `fx acp`'s output.
+ * for one. The ACP test clients use it for `junket acp`'s output.
  *
  * A read that times out takes its own waiter off the list, so the next line goes to the next read
  * or waits in the queue. A waiter left behind would take that line and drop it, which looks like a
- * reply fx never sent.
+ * reply junket never sent.
  */
 export class LineQueue {
   private queued: string[] = [];

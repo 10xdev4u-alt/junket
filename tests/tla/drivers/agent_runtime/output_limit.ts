@@ -1,27 +1,27 @@
-// Runs the built fx binary along tests/tla/agent_runtime/OutputLimit.tla and
+// Runs the built junket binary along tests/tla/agent_runtime/OutputLimit.tla and
 // has TLC check every turn it observes (OutputLimitTrace.tla).
 //
-// Each turn is one `fx ask` against a local fake gateway that serves a script
+// Each turn is one `junket ask` against a local fake gateway that serves a script
 // of replies: a valid read_file call, a final answer, a reply cut off at the
 // output limit after a complete read_file call with an edit_file call left
 // unfinished, a reply cut off while its only call, an edit_file, was
 // unfinished, a reply cut off right after its only call, a whole read_file,
-// that fx must not run, a reply cut off while it wrote text, which fx keeps
+// that junket must not run, a reply cut off while it wrote text, which junket keeps
 // for the model to go on from, and a reply cut off while it only reasoned.
 // The catalog gives the model an output limit as large as its
-// context window, so fx asks for its own bound of 32768 tokens and may raise
+// context window, so junket asks for its own bound of 32768 tokens and may raise
 // it to 65536. The driver runs every script up to --depth replies under every
-// step limit in Limits, then --random seeded longer scripts. When fx asks for
+// step limit in Limits, then --random seeded longer scripts. When junket asks for
 // more replies than the script holds, the gateway serves a final answer, and
 // that answer is part of what was observed.
 //
-// For each turn it records the replies served; what each request fx sent
+// For each turn it records the replies served; what each request junket sent
 // carried (the prompt, tool results, the complete calls' results with the
 // note, the cut text with the note to go on from it, or the note alone, each
 // after a cut or again after one); whether it asked for the raised limit; how
 // many replies' text the final answer joined; and how the turn ended. TLC replays the turns
 // through the model's own actions. --self-check also replays them through the
-// model of fx before the change (Bug = "today"), which must reject them.
+// model of junket before the change (Bug = "today"), which must reject them.
 // --no-check only records and summarizes the turns, for a run of another
 // binary that the model does not describe, such as a before-and-after run.
 //
@@ -61,23 +61,23 @@ type Verdict = "ACCEPTED" | "REJECTED" | "TOOL_ERROR";
 
 const KINDS: Kind[] = ["tool", "text", "cut_complete", "cut_only", "cut_closed", "cut_text", "cut_empty"];
 // Every kind the model knows, including one the gateway cannot produce: its
-// client gives a call with no id an id of fx's own.
+// client gives a call with no id an id of junket's own.
 const MODEL_KINDS = [...KINDS, "cut_bad_id"];
 const LIMITS = [0, 1, 2];
 const MODEL = "google/gemini-4-carbon";
-// fx's bound on a catalog limit that fills the context window, and the limit
+// junket's bound on a catalog limit that fills the context window, and the limit
 // a cut reply raises it to (src/core/config/model_capabilities.zig).
 const BOUND = 32768;
 const RAISED = 65536;
-// What fx sends back and shows (src/core/agent/runtime/orchestrator.zig).
+// What junket sends back and shows (src/core/agent/runtime/orchestrator.zig).
 const NOTE = "Your last reply reached";
-const RAN = "fx ran its";
+const RAN = "junket ran its";
 const AGAIN = " again";
 const CONTINUE = "Continue exactly where it stopped";
-// fx before the change said "so I did not run them"; both end the turn, as
+// junket before the change said "so I did not run them"; both end the turn, as
 // does the end of a turn whose replies were cut before any tool call.
 const FAILED = "did not run them";
-const STOPPED = "so fx stopped the turn";
+const STOPPED = "so junket stopped the turn";
 const tlaDir = join(TLA_ROOT, "agent_runtime");
 
 function option(name: string, fallback: number): number {
@@ -420,7 +420,7 @@ async function main(): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out);
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

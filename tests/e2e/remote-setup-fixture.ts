@@ -7,14 +7,14 @@ import { runTeardownSync } from "../evals/eval-helpers";
 import { type FakeVercelApi, type FakeVercelUser, startFakeVercelApi } from "./fixtures/fake-vercel-api";
 
 // The built-in runner's login and in-chat setup, for the sandbox tests.
-// fx reads `fakeLoginToken` as VERCEL_TOKEN. While JUNKET_TEST_VERCEL_API_URL is
-// honored, fx sends `fakeApiToken` instead of the login (spec AC-30), so the fake
+// junket reads `fakeLoginToken` as VERCEL_TOKEN. While JUNKET_TEST_VERCEL_API_URL is
+// honored, junket sends `fakeApiToken` instead of the login (spec AC-30), so the fake
 // answers the user check with 200, and any other token with 403.
 
-/** The value fx reads as VERCEL_TOKEN. It is fake, and the fake API refuses it. */
+/** The value junket reads as VERCEL_TOKEN. It is fake, and the fake API refuses it. */
 export const fakeLoginToken = "fx-test-login";
 
-/** The token the fake API signs in. fx sends it while its test override is honored. */
+/** The token the fake API signs in. junket sends it while its test override is honored. */
 export const fakeApiToken = "fx-test-token";
 
 export type SetupProject = { id: string; name: string };
@@ -23,14 +23,14 @@ export type SetupTeam = { id: string; slug: string; name: string; projects: Setu
 export const fakeTeam: SetupTeam = {
   id: "team_fx_test",
   slug: "fx-test-team",
-  name: "fx test team",
+  name: "junket test team",
   projects: [{ id: "prj_fx_test", name: "fx-test-project" }],
 };
 
 export const fakeSecondTeam: SetupTeam = {
   id: "team_fx_second",
   slug: "fx-second-team",
-  name: "fx second team",
+  name: "junket second team",
   projects: [{ id: "prj_fx_second", name: "fx-second-project" }],
 };
 
@@ -49,7 +49,7 @@ export const fakeOtherUser: FakeVercelUser = {
 
 export type RemoteSetupFixture = {
   api: FakeVercelApi;
-  /** The environment of an fx process: its login, and the fake's loopback URL. */
+  /** The environment of an junket process: its login, and the fake's loopback URL. */
   env: Record<string, string>;
   /** The config's remote section for one team and project of the fake, for a user. */
   remoteFor(team: SetupTeam, project: SetupProject, userId?: string): Record<string, string>;

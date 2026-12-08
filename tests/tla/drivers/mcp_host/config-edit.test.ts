@@ -1,7 +1,7 @@
-// ConfigEdit: the real `fx mcp add`, `remove` and `list --json`, each scenario
+// ConfigEdit: the real `junket mcp add`, `remove` and `list --json`, each scenario
 // in its own HOME and workspace, over the files the commands edit: the
 // profile's ~/.junket/mcp.json and the workspace's .mcp.json. The harness records
-// what it saw of each command (its outcome from fx's own words, whether the
+// what it saw of each command (its outcome from junket's own words, whether the
 // file's bytes changed) and what `list` loads, and checked against
 // ConfigEdit.tla. A test named "guard:" holds on the code before the reader
 // check. "fault:", "crash:" and "stress:" tests drive the same commands at the
@@ -114,7 +114,7 @@ class Scenario {
     return loaded;
   }
 
-  /** What `fx status --json` lists from the file, and the entries of it that its configuration issues note as skipped. */
+  /** What `junket status --json` lists from the file, and the entries of it that its configuration issues note as skipped. */
   async inspect(file: File) {
     const ran = await this.run(["status", "--json"]);
     expect(ran.code, ran.stderr).toBe(0);
@@ -133,7 +133,7 @@ class Scenario {
   }
 
   /**
-   * The servers a real `fx acp` session that asks for the profile's servers (`_meta.fx.profileMcpServers`) lists: the
+   * The servers a real `junket acp` session that asks for the profile's servers (`_meta.fx.profileMcpServers`) lists: the
    * names the model's first request holds in its list of MCP servers. The session's project servers are left out, as
    * a project server runs only once the person approves it.
    */
@@ -155,7 +155,7 @@ class Scenario {
       while (!buffer.includes("\n")) {
         // A session that never answers ends with the test's own timeout, and the `finally` stops it.
         const next = await reader.read();
-        if (next.done) throw new Error("fx acp ended before it answered");
+        if (next.done) throw new Error("junket acp ended before it answered");
         buffer += decoder.decode(next.value);
       }
       const at = buffer.indexOf("\n");
@@ -173,7 +173,7 @@ class Scenario {
     };
     try {
       expect((await rpc(1, "initialize", { protocolVersion: 1 })).error).toBeUndefined();
-      const created = await rpc(2, "session/new", { cwd: this.f.workspace, mcpServers: [], _meta: { fx: { profileMcpServers: true } } });
+      const created = await rpc(2, "session/new", { cwd: this.f.workspace, mcpServers: [], _meta: { junket: { profileMcpServers: true } } });
       expect(created.error).toBeUndefined();
       const prompt = rpc(3, "session/prompt", { sessionId: created.result.sessionId, prompt: [{ type: "text", text: "List the servers." }] });
       const body = await waitFor("the model's first request", () => gateway.requests[0]?.body, 30_000);
@@ -195,7 +195,7 @@ class Scenario {
     }
   }
 
-  /** The harness edits a file itself, as an editor would, without fx's lock. */
+  /** The harness edits a file itself, as an editor would, without junket's lock. */
   tamper(kind: string, file: File, name = "a", cls: Cls = "ok") {
     const path = this.paths[file];
     // Only the kinds that edit a document read it; the others replace the file.
@@ -314,7 +314,7 @@ test("a misspelled key that appears between two commands, with no lock taken, is
   await s.verify();
 }, 240_000);
 
-test("a misspelled key after 70 others is found, though fx's load scan gives up on that file", async () => {
+test("a misspelled key after 70 others is found, though junket's load scan gives up on that file", async () => {
   const s = new Scenario("config-edit-typo-last", { st: "ok", ent: { a: "ok" }, typo: "last" }, NONE);
   await s.add("profile", "b", "ok");
   await s.remove("profile", "a");
@@ -360,7 +360,7 @@ test("a name that only the misspelled key holds gets a hint with the key, a name
   await s.verify();
 }, 240_000);
 
-test("the hint reads every key, though fx's load scan gives up on that file: a misspelled key after 70 others, or after 64 entries that aren't servers", async () => {
+test("the hint reads every key, though junket's load scan gives up on that file: a misspelled key after 70 others, or after 64 entries that aren't servers", async () => {
   for (const typo of ["last", "wide"] as const) {
     const s = new Scenario(`config-edit-typo-hint-${typo}`, { st: "ok", ent: { a: "ok" }, typo, holds: "b" }, NONE);
     const before = readFileSync(s.paths.profile, "utf8");
@@ -405,7 +405,7 @@ test("fault: add and remove fail cleanly when the project folder is read-only, o
   const s = new Scenario("config-edit-fault", { st: "ok", ent: { a: "ok" } }, { st: "ok", ent: { a: "ok" } });
   const before = sha(s.paths.project);
 
-  // The workspace folder is read-only: the project file can't be replaced. (fx makes ~/.junket private again itself, so only .mcp.json shows this.)
+  // The workspace folder is read-only: the project file can't be replaced. (junket makes ~/.junket private again itself, so only .mcp.json shows this.)
   chmodSync(s.f.workspace, 0o500);
   try {
     const add = await s.run(["mcp", "add", "--no-login", "--project", "web", OK_URL]);
@@ -453,7 +453,7 @@ test.skipIf(process.platform !== "darwin")("fault: a write the system refuses le
   expect(hits()).toBe(reached);
 }, 240_000);
 
-test("fault: twenty fx processes adding at once each keep their entry, and the entries the reader would skip are never written", async () => {
+test("fault: twenty junket processes adding at once each keep their entry, and the entries the reader would skip are never written", async () => {
   const s = new Scenario("config-edit-parallel", EMPTY, NONE);
   const names = Array.from({ length: 20 }, (_, i) => `p${i}`);
   const ran = await Promise.all(names.map((name) => s.run(["mcp", "add", "--no-login", name, ...argsOf("ok")])));
@@ -475,7 +475,7 @@ test("fault: twenty fx processes adding at once each keep their entry, and the e
 const KILLS_AT_LEAST = 5;
 const ADDS_AT_MOST = 240;
 
-test("crash: a kill at any moment of an add leaves the profile as it was or as the add made it, and the next fx takes the lock", async () => {
+test("crash: a kill at any moment of an add leaves the profile as it was or as the add made it, and the next junket takes the lock", async () => {
   const s = new Scenario("config-edit-crash", { st: "ok", ent: { a: "ok" } }, NONE);
   // Seeded, so a failure replays: the kill delays come from this generator.
   let state = 20261110;

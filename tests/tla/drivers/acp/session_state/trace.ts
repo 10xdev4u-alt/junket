@@ -32,7 +32,7 @@ export function obsModule(observations: Observation[], bounds: Bounds): string {
     `[act |-> ${tla(o.act)}, s |-> ${tla(o.s)}, stop |-> ${tla(o.stop)}, f |-> ${tla(o.f)}, refused |-> ${bool(o.refused)}, rows |-> ${rows(o)}, answer |-> ${answer(o.answer)}, states |-> ${o.states}, hints |-> ${o.hints}]`;
   return [
     "---------------------- MODULE AcpSessionStateObs ----------------------",
-    "(* Generated from one observed fx acp run. *)",
+    "(* Generated from one observed junket acp run. *)",
     "EXTENDS Integers",
     `TRules == ${bool(bounds.rules)}`,
     `TSessions == {${bounds.sessions.map(tla).join(", ")}}`,

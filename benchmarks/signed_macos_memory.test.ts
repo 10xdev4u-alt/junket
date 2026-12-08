@@ -14,7 +14,7 @@ test("signed macOS variants preserve the image flow and native resource accounti
   writeFileSync(join(root, "memory-manifest.json"), JSON.stringify({
     fixture_sha256: new Bun.CryptoHasher("sha256").update(readFileSync(fixture)).digest("hex"),
     bun: Bun.version, model, samples_per_binary: 200, warmup_pairs: 3,
-    boundary: "native fx PID after decoded image reaches provider, before final response",
+    boundary: "native junket PID after decoded image reaches provider, before final response",
     accounting: "proc_pid_rusage; excludes the Bun gateway and MCP helper",
     order: "alternating AB/BA with reversed equal-length lanes", timeout_ms: 20_000,
     claim_limit: "resource screen, not a heap-leak proof",
@@ -24,7 +24,7 @@ test("signed macOS variants preserve the image flow and native resource accounti
       const dir = mkdtempSync(join(tmpdir(), "fx-signed-memory-"));
       const cohort = Math.abs(Math.floor(round / 2)) % 2;
       const lane = (label === "candidate" ? 1 : 0) ^ cohort;
-      const binary = join(root, `cohort-${cohort}`, `lane-${lane}`, "fx");
+      const binary = join(root, `cohort-${cohort}`, `lane-${lane}`, "junket");
       const profile = join(dir, "profile"), workspace = join(dir, "workspace");
       mkdirSync(join(profile, ".junket"), { recursive: true });
       mkdirSync(workspace);

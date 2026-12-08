@@ -940,7 +940,7 @@ pub fn withholdEarlierImages(
 ) ![]const types.ChatMessage {
     const reason: []const u8 = switch (held) {
         .none, .attached, .withheld_fallback => return messages,
-        .withheld_unknown => "fx could not confirm image input support for this model (the model is not listed in the model catalog, or the catalog is unavailable). It stays in this session and can be sent again once support is confirmed; until then, ask the user to describe it if you need it.",
+        .withheld_unknown => "junket could not confirm image input support for this model (the model is not listed in the model catalog, or the catalog is unavailable). It stays in this session and can be sent again once support is confirmed; until then, ask the user to describe it if you need it.",
         .withheld_dead_end => "this model does not accept inline images and no vision fallback is available. Ask the user to describe it or switch to a vision-capable model if you need it.",
     };
     var result: ?[]types.ChatMessage = null;
@@ -3696,7 +3696,7 @@ test "requests leave out earlier images the route cannot carry, each with a note
     // withholdDroppedImages.
     try std.testing.expectEqual(@as(usize, 1), unknown[0].images.len);
     try std.testing.expectEqual(@as(usize, 2), unknown[0].images[0].id);
-    try std.testing.expect(std.mem.startsWith(u8, unknown[0].content.?, "[Image #1 was not sent with this request: fx could not confirm image input support for this model"));
+    try std.testing.expect(std.mem.startsWith(u8, unknown[0].content.?, "[Image #1 was not sent with this request: junket could not confirm image input support for this model"));
     try std.testing.expect(std.mem.endsWith(u8, unknown[0].content.?, "]\nLook at [Image #1] [Image #2]"));
     try std.testing.expect(unknown[2].content.?.ptr == messages[2].content.?.ptr);
     try std.testing.expectEqual(@as(usize, 2), messages[0].images.len);

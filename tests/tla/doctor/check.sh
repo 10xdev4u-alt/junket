@@ -1,5 +1,5 @@
 #!/bin/sh
-# Model-check fx doctor's network probes, their one deadline, and the ending
+# Model-check junket doctor's network probes, their one deadline, and the ending
 # signals, and require each config's expected verdict.
 #
 # doctor.cfg is the design and must pass, and so must doctor-cap.cfg, the

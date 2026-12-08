@@ -70,7 +70,7 @@ pub fn notice(stop: Stop, told: Told) Notice {
 pub const resume_notice = "Resuming from unexpected session interruption.";
 
 /// What the model reads for a call that was running when its turn stopped.
-pub const unfinished_call_output = "fx stopped while this tool was running, so it may have partly run. Check its effects before running it again.";
+pub const unfinished_call_output = "junket stopped while this tool was running, so it may have partly run. Check its effects before running it again.";
 
 test "continuation: a recorded call keeps its result and any other may have partly run" {
     try std.testing.expectEqual(Answer.recorded, answer(.recorded));
@@ -90,7 +90,7 @@ test "continuation: a yielded turn reads no notice" {
 test "continuation: the texts the model reads are pinned byte for byte" {
     try std.testing.expectEqualStrings("Resuming from unexpected session interruption.", resume_notice);
     try std.testing.expectEqualStrings(
-        "fx stopped while this tool was running, so it may have partly run. Check its effects before running it again.",
+        "junket stopped while this tool was running, so it may have partly run. Check its effects before running it again.",
         unfinished_call_output,
     );
 }

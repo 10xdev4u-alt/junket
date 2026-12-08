@@ -2709,12 +2709,12 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     defer app.deinit();
 
     try tickNoop(&app);
-    try expectProgramStatusReports(&app, "\x1b]7501;state=idle:app=fx\x1b\\");
+    try expectProgramStatusReports(&app, "\x1b]7501;state=idle:app=junket\x1b\\");
 
     app.agent().worker.processing = true;
     try app.agent().worker.pushEvent(std.heap.c_allocator, .{ .begin_prompt = .{ .text = @constCast("push it") } });
     try tickNoop(&app);
-    try expectProgramStatusReports(&app, "\x1b]7501;state=working:app=fx\x1b\\");
+    try expectProgramStatusReports(&app, "\x1b]7501;state=working:app=junket\x1b\\");
 
     app.agent().worker.pending_permission_request = .{ .label = "shell.run git push" };
     try tickNoop(&app);
@@ -2722,7 +2722,7 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     try expectProgramStatusReports(
         &app,
         // shell.run git push [1] Yes [2] Yes, and don't ask again for this exact command [3] No
-        "\x1b]7501;state=blocked:kind=permission:app=fx:msg=c2hlbGwucnVuIGdpdCBwdXNoIFsxXSBZZXMgWzJdIFllcywgYW5kIGRvbid0IGFzayBhZ2FpbiBmb3IgdGhpcyBleGFjdCBjb21tYW5kIFszXSBObw==\x1b\\",
+        "\x1b]7501;state=blocked:kind=permission:app=junket:msg=c2hlbGwucnVuIGdpdCBwdXNoIFsxXSBZZXMgWzJdIFllcywgYW5kIGRvbid0IGFzayBhZ2FpbiBmb3IgdGhpcyBleGFjdCBjb21tYW5kIFszXSBObw==\x1b\\",
     );
 
     app.agent().worker.pending_permission_request = null;
@@ -2736,16 +2736,16 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     try app.agent().worker.pushEvent(std.heap.c_allocator, .question_requested);
     try tickNoop(&app);
     // Q1 of 2: Which branch? [1] main [2] Other (free text)
-    try expectProgramStatusReports(&app, "\x1b]7501;state=blocked:kind=question:app=fx:msg=UTEgb2YgMjogV2hpY2ggYnJhbmNoPyBbMV0gbWFpbiBbMl0gT3RoZXIgKGZyZWUgdGV4dCk=\x1b\\");
+    try expectProgramStatusReports(&app, "\x1b]7501;state=blocked:kind=question:app=junket:msg=UTEgb2YgMjogV2hpY2ggYnJhbmNoPyBbMV0gbWFpbiBbMl0gT3RoZXIgKGZyZWUgdGV4dCk=\x1b\\");
 
     app.agent().worker.pending_question = false;
     try tickNoop(&app);
-    try expectProgramStatusReports(&app, "\x1b]7501;state=working:app=fx\x1b\\");
+    try expectProgramStatusReports(&app, "\x1b]7501;state=working:app=junket\x1b\\");
 
     try queueTurnFinished(&app, 1, .completed);
     app.agent().worker.processing = false;
     try tickNoop(&app);
-    try expectProgramStatusReports(&app, "\x1b]7501;state=done:app=fx\x1b\\");
+    try expectProgramStatusReports(&app, "\x1b]7501;state=done:app=junket\x1b\\");
 
     // Work that starts no turn and reports no result settles as idle instead
     // of reporting the earlier result again.
@@ -2755,7 +2755,7 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     try tickNoop(&app);
     try expectProgramStatusReports(
         &app,
-        "\x1b]7501;state=working:app=fx\x1b\\\x1b]7501;state=idle:app=fx\x1b\\",
+        "\x1b]7501;state=working:app=junket\x1b\\\x1b]7501;state=idle:app=junket\x1b\\",
     );
 
     // A failed `/compact` reports an error although no turn ran.
@@ -2767,7 +2767,7 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     try tickNoop(&app);
     try expectProgramStatusReports(
         &app,
-        "\x1b]7501;state=working:app=fx\x1b\\\x1b]7501;state=error:app=fx\x1b\\",
+        "\x1b]7501;state=working:app=junket\x1b\\\x1b]7501;state=error:app=junket\x1b\\",
     );
 
     app.agent().worker.processing = true;
@@ -2782,7 +2782,7 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     try tickNoop(&app);
     try expectProgramStatusReports(
         &app,
-        "\x1b]7501;state=working:app=fx\x1b\\\x1b]7501;state=error:app=fx\x1b\\",
+        "\x1b]7501;state=working:app=junket\x1b\\\x1b]7501;state=error:app=junket\x1b\\",
     );
 
     // An approval prompt that opens outside a turn does not bring the
@@ -2793,8 +2793,8 @@ test "core.app_worker_runtime program status follows decision prompts to the tur
     try tickNoop(&app);
     try expectProgramStatusReports(
         &app,
-        "\x1b]7501;state=blocked:kind=permission:app=fx:msg=UmVtZW1iZXIgYWxsb3cgZm9yIHRoaXMgc2F2ZWQgc2Vzc2lvbiBbMV0gWWVzIFsyXSBZZXMsIGFuZCBkb24ndCBhc2sgYWdhaW4gZm9yIHRoaXMgcmVxdWVzdCBbM10gTm8=\x1b\\" ++
-            "\x1b]7501;state=idle:app=fx\x1b\\",
+        "\x1b]7501;state=blocked:kind=permission:app=junket:msg=UmVtZW1iZXIgYWxsb3cgZm9yIHRoaXMgc2F2ZWQgc2Vzc2lvbiBbMV0gWWVzIFsyXSBZZXMsIGFuZCBkb24ndCBhc2sgYWdhaW4gZm9yIHRoaXMgcmVxdWVzdCBbM10gTm8=\x1b\\" ++
+            "\x1b]7501;state=idle:app=junket\x1b\\",
     );
 }
 
@@ -3285,7 +3285,7 @@ test "core.app_worker_runtime assistant chunk trace is metadata only" {
         trace,
         "event=assistant_chunk_applied",
     ) != null);
-    try std.testing.expect(std.mem.find(u8, trace, "chunk_bytes=25") != null);
+    try std.testing.expect(std.mem.find(u8, trace, "chunk_bytes=29") != null);
     try std.testing.expect(std.mem.find(u8, trace, secret) == null);
 }
 
@@ -3805,7 +3805,7 @@ test "core.app_worker_runtime writes a model call as a full-only notice without 
     );
 }
 
-test "a failed call fx sends again shows as a warning in Ctrl+O, and only a final failure as an error" {
+test "a failed call junket sends again shows as a warning in Ctrl+O, and only a final failure as an error" {
     const Capture = struct {
         var tones: [2]types.NoticeTone = undefined;
         var count: usize = 0;

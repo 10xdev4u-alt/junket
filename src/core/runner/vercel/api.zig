@@ -27,7 +27,7 @@ pub const project_page_limit: usize = 20;
 /// projects can be several MiB (U5). Every other REST reply keeps the transport's limit.
 pub const setup_reply_bytes: usize = 8 * 1024 * 1024;
 /// The sandbox project that setup creates, or reuses on a 409 (U6, U8).
-pub const sandbox_project_name = "fx-sandbox";
+pub const sandbox_project_name = "junket-sandbox";
 pub const max_id_bytes: usize = 128;
 pub const max_name_bytes: usize = 256;
 pub const max_cursor_bytes: usize = 64;
@@ -856,7 +856,7 @@ test "createProject on a 409 returns the existing sandbox project" {
     defer arena_state.deinit();
     var server: test_server.Server = .{ .replies = &.{
         .{ .status = "409 Conflict", .body = "{\"error\":{\"code\":\"conflict\",\"message\":\"project exists\"}}" },
-        .{ .status = "200 OK", .body = "{\"id\":\"prj_existing\",\"name\":\"fx-sandbox\"}" },
+        .{ .status = "200 OK", .body = "{\"id\":\"prj_existing\",\"name\":\"junket-sandbox\"}" },
     } };
     try server.listen();
     defer server.close();
@@ -869,13 +869,13 @@ test "createProject on a 409 returns the existing sandbox project" {
     server.close();
     try std.testing.expectEqualStrings("prj_existing", project.id);
     try std.testing.expectEqualStrings("POST /v11/projects?teamId=team_1 HTTP/1.1", server.line(0));
-    try std.testing.expectEqualStrings("GET /v9/projects/fx-sandbox?teamId=team_1 HTTP/1.1", server.line(1));
+    try std.testing.expectEqualStrings("GET /v9/projects/junket-sandbox?teamId=team_1 HTTP/1.1", server.line(1));
 }
 
 test "createProject on a 200 returns the new project" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    var server: test_server.Server = .{ .replies = &.{.{ .status = "200 OK", .body = "{\"id\":\"prj_new\",\"name\":\"fx-sandbox\",\"createdAt\":1}" }} };
+    var server: test_server.Server = .{ .replies = &.{.{ .status = "200 OK", .body = "{\"id\":\"prj_new\",\"name\":\"junket-sandbox\",\"createdAt\":1}" }} };
     try server.listen();
     defer server.close();
     try server.start();
@@ -945,7 +945,7 @@ test "a team or project lookup answered 503 once is sent again" {
         status_503,
         .{ .body = "{\"id\":\"team_1\",\"slug\":\"acme\",\"name\":\"Acme\"}" },
         status_503,
-        .{ .body = "{\"id\":\"prj_1\",\"name\":\"fx-sandbox\"}" },
+        .{ .body = "{\"id\":\"prj_1\",\"name\":\"junket-sandbox\"}" },
     } };
     defer server.close();
     var origin_buffer: [64]u8 = undefined;
@@ -977,7 +977,7 @@ test "a GET that fails for a temporary reason twice is sent twice, not more, and
 test "a POST that fails for a temporary reason is never sent again (R3.3)" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    var server: test_server.Server = .{ .replies = &.{ status_503, .{ .body = "{\"id\":\"prj_new\",\"name\":\"fx-sandbox\"}" } } };
+    var server: test_server.Server = .{ .replies = &.{ status_503, .{ .body = "{\"id\":\"prj_new\",\"name\":\"junket-sandbox\"}" } } };
     defer server.close();
     var origin_buffer: [64]u8 = undefined;
     var cancel = std.atomic.Value(bool).init(false);
@@ -991,7 +991,7 @@ test "a POST that fails for a temporary reason is never sent again (R3.3)" {
 test "a POST that times out is never sent again (R3.3)" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    var server: test_server.Server = .{ .replies = &.{ .{ .mode = .hold }, .{ .body = "{\"id\":\"prj_new\",\"name\":\"fx-sandbox\"}" } } };
+    var server: test_server.Server = .{ .replies = &.{ .{ .mode = .hold }, .{ .body = "{\"id\":\"prj_new\",\"name\":\"junket-sandbox\"}" } } };
     defer server.close();
     var origin_buffer: [64]u8 = undefined;
     var cancel = std.atomic.Value(bool).init(false);
@@ -1173,7 +1173,7 @@ const reply_seeds = .{
     "B{\"teams\":[{\"id\":\"team_fake_1\",\"slug\":\"fake-one\",\"name\":\"Fake One\"}],\"pagination\":{\"count\":1,\"next\":null}}",
     "B{\"teams\":[{\"id\":\"team_fake_2\",\"slug\":\"fake-two\",\"name\":\"Fake Two\"}],\"pagination\":{\"count\":1,\"next\":1700000000000}}",
     "C{\"projects\":[{\"id\":\"prj_fake_1\",\"name\":\"fake-web\",\"createdAt\":1700000000000}],\"pagination\":{\"count\":1,\"next\":null}}",
-    "D{\"id\":\"prj_fake_2\",\"name\":\"fx-sandbox\",\"createdAt\":1700000000001}",
+    "D{\"id\":\"prj_fake_2\",\"name\":\"junket-sandbox\",\"createdAt\":1700000000001}",
     "E{\"id\":\"team_fake_1\",\"slug\":\"fake-one\",\"name\":\"Fake One\"}",
 };
 

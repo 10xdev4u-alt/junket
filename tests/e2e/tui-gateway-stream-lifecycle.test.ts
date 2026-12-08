@@ -61,10 +61,10 @@ import { expectPermissionModeContext } from "./permission-mode-context";
 import { readTapeFrames, stdoutFrames } from "./render-lab/tape";
 
 const MODEL = "openai/gpt-5.5";
-/** What fx says when it cannot connect to the model catalog and drops fast
+/** What junket says when it cannot connect to the model catalog and drops fast
  * mode (`catalogDownNotice` in `src/core/agent/runtime/orchestrator.zig`). */
 const CATALOG_CONNECT_FAST_NOTICE =
-  "fx couldn't connect to AI Gateway to load the model catalog, so fast mode is off until it loads. Check your network connection or firewall.";
+  "junket couldn't connect to AI Gateway to load the model catalog, so fast mode is off until it loads. Check your network connection or firewall.";
 
 // A message to a working subagent joins its turn as its parent's words; one
 // to an idle subagent starts its next turn. Each work's end reports to the
@@ -244,7 +244,7 @@ for (const variant of ["joined", "stopped", "late"] as const) test.skipIf(!tmuxA
     expect(await session.captureFullScrollback()).not.toContain("reviewer failed");
     expect(routeErrors).toEqual([]);
     await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
     if (variant === "joined") {
       await session.kill();
@@ -259,7 +259,7 @@ for (const variant of ["joined", "stopped", "late"] as const) test.skipIf(!tmuxA
       expect(resumed).not.toContain("Subagent report (untrusted");
       expect(host.requests.length).toBe(requestsBeforeResume);
       await session.sendText("/quit");
-      await waitForCondition(() => session!.paneStatus().dead, "resumed fx exit");
+      await waitForCondition(() => session!.paneStatus().dead, "resumed junket exit");
       expect(session.paneStatus().status).toBe(0); expect(readFileSync(resumedStderr, "utf8")).toBe("");
     }
   } finally { writeFileSync(release, "go"); }
@@ -357,7 +357,7 @@ test.skipIf(!tmuxAvailable())("a parent's stop of a subagent turn stops the comm
     expect(routeErrors).toEqual([]);
 
     await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
   } finally { if (commandPid > 0 && isProcessAlive(commandPid)) process.kill(commandPid, "SIGKILL"); }
 }, 60000);
@@ -439,7 +439,7 @@ test.skipIf(!tmuxAvailable())("closing a subagent while its steered tty command 
     await session.waitForText("CHILD_CLOSED", TIMEOUT);
     expect(receipts["child-close-stop"].result).toContain("Stopped reviewer");
     expect(receipts["child-close-close"]).toMatchObject({ ok: true });
-    // fx still runs, and the command is gone.
+    // junket still runs, and the command is gone.
     await waitForCondition(() => !isProcessAlive(commandPid), "child command exit after the close", TIMEOUT);
     expect(session.isAlive()).toBe(true);
     // The close began while the stop still ran, and the stop ended the
@@ -455,14 +455,14 @@ test.skipIf(!tmuxAvailable())("closing a subagent while its steered tty command 
     expect(routeErrors).toEqual([]);
 
     await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
   } finally { if (commandPid > 0 && isProcessAlive(commandPid)) process.kill(commandPid, "SIGKILL"); }
 }, 60000);
 
 // A subagent's run takes main's provider order as its own copy, so freeing
 // the subagent leaves main's list whole: main's next request still names it,
-// and fx quits without freeing it twice.
+// and junket quits without freeing it twice.
 for (const end of ["closed, then main's next turn", "quit after its run"] as const) test.skipIf(!tmuxAvailable())(
   `a subagent with main's provider order leaves main's list intact, ${end}`, async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-child-provider-order-")));
@@ -500,7 +500,7 @@ for (const end of ["closed, then main's next turn", "quit after its run"] as con
       JUNKET_GATEWAY_BASE_URL: host.baseUrl, JUNKET_GATEWAY_CHAT_URL: host.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: host.chatUrl,
       JUNKET_TRACE_LOG: trace } });
   const traceText = () => existsSync(trace) ? readFileSync(trace, "utf8") : "";
-  // A list the child freed crashes fx, so each wait also ends at its exit,
+  // A list the child freed crashes junket, so each wait also ends at its exit,
   // and the exit status below names the crash.
   const exited = () => session!.paneStatus().dead;
   await session.waitForStableComposer(TIMEOUT);
@@ -515,11 +515,11 @@ for (const end of ["closed, then main's next turn", "quit after its run"] as con
     await waitForCondition(() => traceText().includes("subagent_closed"), "the child to be freed");
     await session.waitForStableComposer(TIMEOUT);
     await session.sendText("After the close.");
-    await waitForCondition(() => afterCloseSeen || exited(), "main's request after the close, or fx's exit");
+    await waitForCondition(() => afterCloseSeen || exited(), "main's request after the close, or junket's exit");
     if (!exited()) await session.waitForReplyAndTurnEnd("AFTER_CLOSE_REPLY", TIMEOUT);
   }
   if (!exited()) { await session.waitForStableComposer(TIMEOUT); await session.sendText("/quit"); }
-  await waitForCondition(exited, "fx exit");
+  await waitForCondition(exited, "junket exit");
   expect(session.paneStatus().status).toBe(0); expect(readFileSync(stderr, "utf8")).toBe("");
   if (end === "closed, then main's next turn") expect(afterCloseSeen).toBe(true);
   expect(routeErrors).toEqual([]);
@@ -748,10 +748,10 @@ function retryAfterUnavailable(seconds: number): Response {
   );
 }
 
-// A finish with an empty reason: fx cannot tell how the response ended, so
+// A finish with an empty reason: junket cannot tell how the response ended, so
 // the request fails with no retry.
-// A stream fx cannot read at all ends the turn with no resend.
-/// An event nested deeper than fx reads, which no resend can fix. An event
+// A stream junket cannot read at all ends the turn with no resend.
+/// An event nested deeper than junket reads, which no resend can fix. An event
 /// that is not JSON at all is resent like a dropped stream instead.
 function tooDeepEventResponse(): Response {
   return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
@@ -1426,7 +1426,7 @@ function assertFirstPostEnterOutputShowsSubmittedPrompt(
   expect(firstOutput!.payload.includes(Buffer.from(submittedPrompt))).toBe(true);
 }
 
-// Runs `fx replay` on a tape and returns its output. When the replay fails,
+// Runs `junket replay` on a tape and returns its output. When the replay fails,
 // the error names its exit status, signal, and stderr, and carries the tape,
 // so a CI log alone can reproduce it. The tape is read after the failure, so
 // it can hold frames the live session wrote after the replay read it.
@@ -1436,7 +1436,7 @@ function replayTape(tapePath: string, args: readonly string[]): string {
   const tape = readFileSync(tapePath);
   const logged = tape.subarray(0, FAILED_REPLAY_TAPE_BYTES);
   throw new Error(
-    `fx replay ${args.join(" ")} failed: status ${result.status}, signal ${result.signal}, ` +
+    `junket replay ${args.join(" ")} failed: status ${result.status}, signal ${result.signal}, ` +
       `spawn error ${result.error?.message ?? "none"}\n` +
       `stderr:\n${result.stderr}\n` +
       `tape (${tape.length} bytes, first ${logged.length} as base64):\n${logged.toString("base64")}`,
@@ -1469,9 +1469,9 @@ function findEnterAfterSubmittedPrompt(
 }
 
 // The tape once it holds the Enter that submitted `submittedPrompt` and the
-// first output after it: fx can read the Enter after the test sends it, and
-// it records output just after it writes it. fx is still writing the tape,
-// so a last frame cut short is left out, as `fx replay` does.
+// first output after it: junket can read the Enter after the test sends it, and
+// it records output just after it writes it. junket is still writing the tape,
+// so a last frame cut short is left out, as `junket replay` does.
 async function waitForTapeOutputAfterEnter(
   tapePath: string,
   submittedPrompt: string,
@@ -2083,7 +2083,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     });
     await session.waitForComposer(TIMEOUT);
     await session.sendText("Move the project and rename it.");
-    // The first empty reply shows the same stop line before fx asks the model
+    // The first empty reply shows the same stop line before junket asks the model
     // to continue, so wait for the notice that ends the turn, however it wraps.
     const failedTurn = "The model stopped without a reply (provider reason: UNEXPECTED_TOOL_CALL). Continue with a follow-up prompt if needed.";
     await session.waitForPane((pane) => pane.replace(/\s+/g, " ").includes(failedTurn), TIMEOUT);
@@ -2109,7 +2109,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
   }, TIMEOUT * 2);
 
-  test("a malformed tool call shows that fx asked the model to try again, then the answer", async () => {
+  test("a malformed tool call shows that junket asked the model to try again, then the answer", async () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-malformed-call-")));
     const home = join(root, "home");
     const workspacePath = join(root, "workspace");
@@ -2356,7 +2356,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForComposer(TIMEOUT);
       await waitForCondition(() => catalogGateway.modelRequests.length === 1, "startup catalog request");
 
-      // The request goes out within the bound fx waits for the catalog, with
+      // The request goes out within the bound junket waits for the catalog, with
       // the catalog still loading.
       const sentAt = Date.now();
       await session.sendText("Prompt while the catalog loads.");
@@ -2423,7 +2423,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForComposer(TIMEOUT);
       await waitForCondition(() => catalogGateway.modelRequests.length === 1, "startup catalog request");
 
-      // The request goes out within the bound fx waits for the catalog, with
+      // The request goes out within the bound junket waits for the catalog, with
       // the catalog still loading.
       const sentAt = Date.now();
       await session.sendText("Prompt while the catalog loads.");
@@ -2432,7 +2432,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(releaseCatalog).not.toBeNull();
       const scrollback = await session.waitForReplyAndTurnEnd("SLOW_CATALOG_PROMPT_OK", 10_000);
       expect(catalogGateway.modelRequests).toHaveLength(1);
-      // The catalog has not said which efforts the model takes, so fx makes
+      // The catalog has not said which efforts the model takes, so junket makes
       // no claim that "high" is not available.
       expect(scrollback).not.toContain("is not available");
       expect(await session.captureFullScrollback()).not.toContain("is not available");
@@ -2893,7 +2893,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForText("Calibration bold line.", TIMEOUT);
       held.send(openRun);
       // An open bold run waits for its close, so no raw marker or unstyled word shows.
-      // The screen settles once fx has shown all it will of the open run.
+      // The screen settles once junket has shown all it will of the open run.
       const plainOpen = await session.waitForStableScrollback((value) => value.includes("Streaming"), 5_000, 300);
       expect(plainOpen).not.toContain("**");
       expect(plainOpen.split("\n").some((row) => row.includes("Streaming bold"))).toBe(false);
@@ -3298,7 +3298,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       writeFileSync(join(root!, "workspace", "notes.txt"), "alpha\n");
 
       // Nothing names the file while the malformed read's arguments are held:
-      // fx shows no row for the call. One frame after each of 16 heartbeats.
+      // junket shows no row for the call. One frame after each of 16 heartbeats.
       await session!.sendText("Read the notes.");
       await waitForCondition(() => bad.started, "the held malformed read");
       for (let frame = 0; frame < 16; frame += 1) {
@@ -3693,7 +3693,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
   );
 
   test(
-    "HTTP restricted provider error shows its reason while fx waits for the user",
+    "HTTP restricted provider error shows its reason while junket waits for the user",
     async () => {
       const { queuedGateway, stderrPath } = await launchRouteRecoveryTui(
         "fx-tui-route-http-403-",
@@ -3848,7 +3848,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const finalText = "TUI route recovery completed.";
       // The resend stays silent until the test has watched it for longer
-      // than fx's old two-second hand-off to the thinking row.
+      // than junket's old two-second hand-off to the thinking row.
       let answerResend!: () => void;
       const resendAnswered = new Promise<void>((resolve) => {
         answerResend = resolve;
@@ -4016,12 +4016,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       );
 
       expect(queuedGateway.requests).toHaveLength(2);
-      // The provider's reason showed once, while fx waited.
+      // The provider's reason showed once, while junket waited.
       expect(countOccurrences(scrollback, "unsupported parameter")).toBe(1);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
 
       // The user sent it again, so Ctrl+O keeps the failure as an error, live
-      // and after a resume, and names no retry of fx's own.
+      // and after a resume, and names no retry of junket's own.
       const failureRow = /^  Error · \d\d:\d\d:\d\d · invalid request$/;
       const expectFinalFailure = async (who: TmuxSession) => {
         await who.resizeWindow(110, 40);
@@ -4251,7 +4251,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           await session.waitForText(finalText, TIMEOUT);
         } else {
           await session.sendInterruptEscapePair(TIMEOUT);
-          await session.waitForText("What can fx do differently?", TIMEOUT);
+          await session.waitForText("What can junket do differently?", TIMEOUT);
         }
         await session.waitForPane((pane) => !pane.includes("Resuming the interrupted request (try") && hasEmptyComposer(pane), TIMEOUT);
         const scrollback = await session.captureFullScrollback();
@@ -4269,11 +4269,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     );
   }
 
-  // fx often sees a closed window as its terminal hanging up before SIGHUP
-  // reaches it. This fx starts with SIGHUP blocked, so the hang-up is all it
+  // junket often sees a closed window as its terminal hanging up before SIGHUP
+  // reaches it. This junket starts with SIGHUP blocked, so the hang-up is all it
   // sees, and the window must still close as SIGHUP closes it.
   test.skipIf(!Bun.which("python3"))(
-    "a window that hangs up before SIGHUP reaches fx resumes its request on reopen",
+    "a window that hangs up before SIGHUP reaches junket resumes its request on reopen",
     async () => {
       const interrupted: HoldState = { started: false, cancelled: false };
       const resumed: HoldState = { started: false, cancelled: false };
@@ -4299,7 +4299,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const firstPid = session!.processPid();
       await session!.kill();
       session = null;
-      await waitForCondition(() => !isProcessAlive(firstPid), "fx to exit after its window closed");
+      await waitForCondition(() => !isProcessAlive(firstPid), "junket to exit after its window closed");
 
       const resumedStderr = join(root!, "resumed-stderr.log");
       session = await TmuxSession.create({
@@ -4340,14 +4340,14 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     TIMEOUT * 2,
   );
 
-  // A window can also close while fx is blocked writing a frame, as when
+  // A window can also close while junket is blocked writing a frame, as when
   // tmux falls behind reading the pane on a busy machine. The write fails
-  // before fx sees the hang-up on its input, and fx must still close as a
-  // hang-up. This test's own tmux server stops reading the pane until fx
+  // before junket sees the hang-up on its input, and junket must still close as a
+  // hang-up. This test's own tmux server stops reading the pane until junket
   // blocks in a write, then goes away under that write. SIGHUP stays
-  // blocked, so the failed write is all fx sees.
+  // blocked, so the failed write is all junket sees.
   test.skipIf(!Bun.which("python3"))(
-    "a window that closes while fx is blocked writing a frame resumes its request on reopen",
+    "a window that closes while junket is blocked writing a frame resumes its request on reopen",
     async () => {
       root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tui-recovery-blocked-write-")));
       const home = join(root, "home");
@@ -4363,7 +4363,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const resumed: HoldState = { started: false, cancelled: false };
       let streaming: ReturnType<typeof setInterval> | undefined;
       const queuedGateway = startFakeGateway([
-        // Paragraphs keep coming, so fx keeps writing frames.
+        // Paragraphs keep coming, so junket keeps writing frames.
         () => new Response(new ReadableStream<Uint8Array>({
           start(controller) {
             const encoder = new TextEncoder();
@@ -4397,7 +4397,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         JUNKET_TEST_GATEWAY_MODELS_URL: `${queuedGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: MODEL,
       };
-      // The wrapper blocks SIGHUP for itself and fx, and records fx's exit status.
+      // The wrapper blocks SIGHUP for itself and junket, and records junket's exit status.
       const wrapper =
         `python3 -c 'import signal, subprocess, sys; signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP}); status = subprocess.run(sys.argv[2:]).returncode; open(sys.argv[1], "w").write(str(status))'`;
       const socketName = `fx-e2e-blocked-write-${process.pid}-${Date.now()}`;
@@ -4420,7 +4420,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const socketPath = serverFormat("#{socket_path}");
       try {
         // tmux stops reading the pane. Once the pty is full, a frame write
-        // blocks, and fx's trace of committed frames stops growing while
+        // blocks, and junket's trace of committed frames stops growing while
         // the answer still streams.
         process.kill(serverPid, "SIGSTOP");
         let size = -1;
@@ -4430,7 +4430,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
           quietPolls = now === size ? quietPolls + 1 : 0;
           size = now;
           return quietPolls >= 20;
-        }, "fx to block in a frame write");
+        }, "junket to block in a frame write");
       } finally {
         // The window goes away under that write.
         process.kill(serverPid, "SIGKILL");
@@ -4439,11 +4439,11 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       }
       await waitForCondition(
         () => existsSync(statusPath) && readFileSync(statusPath, "utf8") !== "",
-        "fx to exit after its window closed",
+        "junket to exit after its window closed",
       );
       clearInterval(streaming);
 
-      // fx closed as a hang-up: it printed nothing and ended with SIGHUP's
+      // junket closed as a hang-up: it printed nothing and ended with SIGHUP's
       // status, and the frame the hang-up broke is in its trace.
       const frameFailures = readFileSync(tracePath, "utf8").split("\n").filter((line) => line.includes("cleanup=failed"));
       expect({
@@ -4480,7 +4480,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
     TIMEOUT * 2,
   );
 
-  // fx queries cursor position (`\x1b[6n`) immediately before enabling
+  // junket queries cursor position (`\x1b[6n`) immediately before enabling
   // interactive terminal modes via `writeLifecycleTerminalBytes`. Closing the
   // pty master upon seeing `\x1b[6n` hits startup mode writes deterministically.
   test.skipIf(!Bun.which("python3"))(
@@ -4580,7 +4580,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       await waitForCondition(
         () => existsSync(statusPath) && readFileSync(statusPath, "utf8") !== "" && !isProcessAlive(pid),
-        "fx to exit after its idle window closed",
+        "junket to exit after its idle window closed",
       );
 
       expect({
@@ -4786,12 +4786,12 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         TIMEOUT,
       );
       await session!.sendInterruptEscapePair(TIMEOUT);
-      await session!.waitForText("What can fx do differently?", TIMEOUT);
+      await session!.waitForText("What can junket do differently?", TIMEOUT);
       await session!.waitForComposer(TIMEOUT);
       const scrollback = await session!.captureFullScrollback();
 
       expect(queuedGateway.requests).toHaveLength(3);
-      expect(scrollback).toContain("What can fx do differently?");
+      expect(scrollback).toContain("What can junket do differently?");
       expect(scrollback).not.toContain("⊘ Cancelled");
       expect(scrollback).not.toContain("Cancelling");
       expect(scrollback).not.toContain("Request failed: ModelError");
@@ -4879,7 +4879,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const scrollback = await session!.captureFullScrollback();
 
       expect(queuedGateway.requests).toHaveLength(2);
-      // Rows past the screen top are in the terminal's history, which fx
+      // Rows past the screen top are in the terminal's history, which junket
       // cannot change, so the half answer stays, once, and a line marks the
       // restart before the new answer.
       expect(scrollback.split("Half answer line 1.").length - 1).toBe(1);
@@ -5020,7 +5020,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         );
 
         await session!.sendText(prompt);
-        // fx never stops on repeated failures: it keeps resending until the
+        // junket never stops on repeated failures: it keeps resending until the
         // answer arrives, with no "continue" from the user.
         await session!.waitForText("CONTINUE_AFTER_STALL_OK", TIMEOUT * 2);
         await session!.waitForStableComposer(TIMEOUT);
@@ -5134,7 +5134,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(scrollback).toMatch(TURN_SUMMARY_WITH_TOKENS);
       // The status row never becomes transcript.
       expect(scrollback).not.toContain("Gateway error ·");
-      expect(scrollback).not.toContain("What should fx do?");
+      expect(scrollback).not.toContain("What should junket do?");
       expect(scrollback).not.toContain("Request failed: ModelError");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
@@ -5240,7 +5240,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       // The restarted response took the broken-off one's place.
       expect(scrollback).not.toContain("partial unsafe output");
       expect(scrollback.split(finalText).length - 1).toBe(1);
-      expect(scrollback).not.toContain("What should fx do?");
+      expect(scrollback).not.toContain("What should junket do?");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
     TIMEOUT,
@@ -5379,7 +5379,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       expect(queuedGateway.requests.length).toBe(2);
       expect(scrollback).toContain(finalText);
-      expect(scrollback).not.toContain("What should fx do?");
+      expect(scrollback).not.toContain("What should junket do?");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
     TIMEOUT,
@@ -5608,7 +5608,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(hold.cancelled).toBe(false);
       await session.sendKeys("C-c");
       const cancelledPane = await session.waitForText(
-        "What can fx do differently?",
+        "What can junket do differently?",
         TIMEOUT,
       );
 
@@ -5697,7 +5697,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForText("Thinking", TIMEOUT);
       await Bun.sleep(250);
       await session.sendKeys("C-c");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
 
       execFileSync(JUNKET_BIN, ["replay", tapePath, "--frames-dir", framesRoot], {
         encoding: "utf8",
@@ -5782,7 +5782,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       }
 
       await session.sendKeys("C-c");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       expect(hold.cancelled).toBe(true);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
       expect(session.isAlive()).toBe(true);
@@ -5867,7 +5867,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       }
 
       await session.sendKeys("C-c");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       expect(continued.cancelled).toBe(true);
       expect(heldGateway.requests).toHaveLength(2);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -5942,7 +5942,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForText("SPLIT_OLD_TAIL_FINAL", TIMEOUT);
 
       await session.sendLiteral(SPLIT_NEW_USER_PROMPT);
-      // Enter waits until fx shows the draft. Sent sooner, fx can read the
+      // Enter waits until junket shows the draft. Sent sooner, junket can read the
       // text and the Enter in one read, and the tape holds no Enter frame.
       await session.waitForPane(
         (pane) => composerContains(pane, SPLIT_NEW_USER_PROMPT),
@@ -6120,7 +6120,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         await waitForPath(startPath);
         // The yield's row change must rewrite a row a frame has committed, so
         // the yield waits for the test, and typing waits for the row: a key
-        // cancels the frame fx is building.
+        // cancels the frame junket is building.
         await waitForPath(yieldHeldPath);
         await session.waitForText("● Running sh check.sh", TIMEOUT);
         for (let index = 0; index < lines.length; index++) {
@@ -6603,7 +6603,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.sendText("/quit");
       expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
 
-      // The tape is whole only after fx exits. Each first row ends at its
+      // The tape is whole only after junket exits. Each first row ends at its
       // last word: the byte after the word starts an escape, not a space.
       const drawn = Buffer.concat(stdoutFrames(tapePath).map((frame) => frame.payload)).toString();
       for (const row of firstRows) {
@@ -7087,7 +7087,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
         await session.sendInterruptEscapePair(TIMEOUT);
         const escaped = Date.now();
-        await session.waitForText("Cancelled · What can fx do differently?", TIMEOUT);
+        await session.waitForText("Cancelled · What can junket do differently?", TIMEOUT);
         // The stops run in the background, so the next prompt starts while
         // the commands still run.
         await session.sendText("Send the next request.");
@@ -7207,7 +7207,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         pids.push(...pidPaths.map((path) => Number(readTrimmed(path))));
 
         await session.sendInterruptEscapePair(TIMEOUT);
-        await session.waitForText("Cancelled · What can fx do differently?", TIMEOUT);
+        await session.waitForText("Cancelled · What can junket do differently?", TIMEOUT);
         await waitForCondition(
           () => (readFileSync(tracePath, "utf8").match(/stopping steering-detached command /g) ?? []).length === 2,
           "both stops started",
@@ -7221,7 +7221,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         await session.waitForSessionEnd(TIMEOUT);
         expect(session.paneStatus()).toEqual({ dead: true, status: 0 });
         expect(readFileSync(stderrPath, "utf8")).toBe("");
-        await waitForCondition(() => !pids.some(isProcessAlive), "stubborn commands end with fx");
+        await waitForCondition(() => !pids.some(isProcessAlive), "stubborn commands end with junket");
       } finally {
         for (const pid of pids) if (isProcessAlive(pid)) process.kill(pid, "SIGKILL");
       }
@@ -7286,7 +7286,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         // The commands run in a second instance, which the test closes.
         await session.waitForComposer(TIMEOUT);
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
         await session.waitForComposer(TIMEOUT);
         await session.sendText("Run the stubborn close fixture.");
         await waitForCondition(() => pidWritten(pidPaths[0]!), "first stubborn command pid");
@@ -7298,7 +7298,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         pids.push(...pidPaths.map((path) => Number(readTrimmed(path))));
 
         await session.sendInterruptEscapePair(TIMEOUT);
-        await session.waitForText("Cancelled · What can fx do differently?", TIMEOUT);
+        await session.waitForText("Cancelled · What can junket do differently?", TIMEOUT);
         await waitForCondition(
           () => (readFileSync(tracePath, "utf8").match(/stopping steering-detached command /g) ?? []).length === 2,
           "both stops started",
@@ -7308,7 +7308,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         const closedAt = Date.now();
         await session.sendText("/close");
         await waitForCondition(() => readFileSync(tracePath, "utf8").includes("event=instance_closed"), "instance closed");
-        // fx still runs, and the close ended both commands through their
+        // junket still runs, and the close ended both commands through their
         // stops.
         await waitForCondition(() => !pids.some(isProcessAlive), "stubborn commands end after the close", TIMEOUT);
         expect(session.isAlive()).toBe(true);
@@ -7390,7 +7390,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       try {
         await session.waitForComposer(TIMEOUT);
         await session.sendText("/launch");
-        await session.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+        await session.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
         await session.waitForComposer(TIMEOUT);
         await session.sendText("Run the stubborn running-close fixture.");
         await waitForCondition(() => pidWritten(pidPaths[0]!), "first stubborn command pid");
@@ -7786,7 +7786,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         () => !isProcessAlive(commandPid),
         "interrupted tty command exit",
       );
-      // fx can write the interrupt outcome after the command exits.
+      // junket can write the interrupt outcome after the command exits.
       await waitForCondition(
         () => readFileSync(tracePath, "utf8").includes("outcome_kind=interrupted"),
         "interrupted turn outcome",
@@ -7895,7 +7895,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const traced = (matches: (line: string) => boolean) =>
         existsSync(tracePath) && readFileSync(tracePath, "utf8").split("\n").some(matches);
-      // fx reads the project's rules once, when the steering is submitted;
+      // junket reads the project's rules once, when the steering is submitted;
       // its enqueue line follows that read. A rewrite from then on must not
       // reach the steering request.
       await waitForCondition(
@@ -8137,7 +8137,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       await session.sendKeys("C-c");
       const afterFirst = await session.waitForText(
-        "What can fx do differently?",
+        "What can junket do differently?",
         TIMEOUT,
       );
       await waitForCondition(() => hold.cancelled, "stream cancellation");
@@ -8148,7 +8148,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const scrollbackAfterFirst = await session.captureFullScrollbackEscapes();
       expect(
-        countOccurrences(scrollbackAfterFirst, "What can fx do differently?"),
+        countOccurrences(scrollbackAfterFirst, "What can junket do differently?"),
       ).toBe(1);
 
       await session.sendKeys("C-c");
@@ -8160,9 +8160,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       const scrollback = await session.captureFullScrollback();
       const trace = readFileSync(tracePath, "utf8");
-      expect(scrollback).toContain("What can fx do differently?");
+      expect(scrollback).toContain("What can junket do differently?");
       expect(
-        countOccurrences(scrollback, "What can fx do differently?"),
+        countOccurrences(scrollback, "What can junket do differently?"),
       ).toBe(1);
       expect(scrollback).not.toContain("⊘ Cancelled");
       expect(scrollback).not.toContain("Cancelling");
@@ -8333,7 +8333,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
         expect(observed.stderr).toBe(
           stage === "baseline-silent"
             ? ""
-            : "fx: lifecycle reconciliation collision\n",
+            : "junket: lifecycle reconciliation collision\n",
         );
         return;
       }
@@ -8508,7 +8508,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace);
       writeFileSync(join(home, ".junket", "settings.json"), "{}");
-      // Large enough that fx saves the command output behind a handle.
+      // Large enough that junket saves the command output behind a handle.
       const lines = Array.from({ length: 4000 }, (_, index) => `SAVED_LINE_${String(index).padStart(5, "0")}`);
       lines[2500] = "PARALLEL_READ_MATCH";
       writeFileSync(join(workspace, "source.txt"), `${lines.join("\n")}\n`);
@@ -8608,7 +8608,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       mkdirSync(join(folder, "references"), { recursive: true });
       const skill = join(folder, "SKILL.md");
       const rules = join(folder, "references", "rules.md");
-      // Large enough that fx saves each read behind a handle.
+      // Large enough that junket saves each read behind a handle.
       const text = (tag: string) => `${Array.from({ length: 3000 }, (_, index) => `${tag}_LINE_${String(index).padStart(5, "0")} of the reference text`).join("\n")}\n`;
       writeFileSync(skill, text("SKILL"));
       writeFileSync(rules, text("RULES"));
@@ -8689,7 +8689,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       mkdirSync(join(workspace, "notes"), { recursive: true });
       writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const notes = join(workspace, "notes", "reference-notes.md");
-      // Large enough that fx saves the read behind a handle, with each word
+      // Large enough that junket saves the read behind a handle, with each word
       // on one line, so each search's result is short.
       const words = ["alpha", "beta", "gamma"];
       const wordLines = new Map([[500, "alpha"], [1500, "beta"], [2500, "gamma"]]);
@@ -8841,7 +8841,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       ];
       // The search of the user's session, which starts with a straight quote.
       const query = '"url":"https://agentclientprotocol.com';
-      // Large enough that fx saves the provider's search results behind a
+      // Large enough that junket saves the provider's search results behind a
       // handle, as it did in the user's session.
       const results = Array.from({ length: 60 }, (_, index) => ({
         id: `https://agentclientprotocol.com/protocol/v1/page-${index}`,
@@ -9057,7 +9057,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       mkdirSync(join(workspace, "notes"), { recursive: true });
       writeFileSync(join(home, ".junket", "settings.json"), "{}");
       const notes = join(workspace, "notes", "reference-notes.md");
-      // Large enough that fx saves the read behind a handle.
+      // Large enough that junket saves the read behind a handle.
       writeFileSync(notes, `${Array.from({ length: 3000 }, (_, index) => `note ${String(index).padStart(5, "0")} of the reference text for the cancelled search rows`).join("\n")}\n`);
       const words = ["alpha", "beta"];
       const encoder = new TextEncoder();
@@ -9130,8 +9130,8 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(live.filter((row) => row.includes("Cancelled"))).toEqual([
         `├ ${cancelled[0]}`,
         `└ ${cancelled[1]}`,
-        `▪ ${cancelled[0]} · What can fx do differently?`,
-        `▪ ${cancelled[1]} · What can fx do differently?`,
+        `▪ ${cancelled[0]} · What can junket do differently?`,
+        `▪ ${cancelled[1]} · What can junket do differently?`,
       ]);
       expect(live.filter((row) => row.includes("result-") || row.includes("/reference-notes.md"))).toEqual([]);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
@@ -9147,7 +9147,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       await session.waitForComposer(TIMEOUT);
       await session.waitForText("Searching the notes.", TIMEOUT);
       const resumed = compactRows(await session.captureFullScrollback());
-      expect(resumed.filter((row) => row.includes("Cancelled"))).toEqual(["▪ Cancelled · What can fx do differently?"]);
+      expect(resumed.filter((row) => row.includes("Cancelled"))).toEqual(["▪ Cancelled · What can junket do differently?"]);
       expect(resumed.filter((row) => row.includes("result-") || row.includes("/reference-notes.md"))).toEqual([]);
       expect(readFileSync(resumedStderr, "utf8")).toBe("");
     },
@@ -9805,7 +9805,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       expect(trace).toContain(
         `event=execution_start turn_id=1 step_id=1 call_id=${supportedCallId} name=shell`,
       );
-      // The startup-file snapshot must capture while fx owns the terminal;
+      // The startup-file snapshot must capture while junket owns the terminal;
       // a capture that shares the terminal stops on job control.
       expect(trace).toContain("shell snapshot ready");
       expect(existsSync(tapePath)).toBe(true);
@@ -10290,7 +10290,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       const joinedGateway = startDynamicFakeGateway(async (body) => {
         const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
         const messages = request.prompt ?? [];
-        // Main's list of subagents, which fx adds to a user message when it
+        // Main's list of subagents, which junket adds to a user message when it
         // changes, quotes the child's task, so it is left out.
         const userText = contentText(messages.findLast((message) => message.role === "user")?.content)
           .replace(/\s*<fx-context-update>[\s\S]*?<\/fx-context-update>/g, "");
@@ -10689,7 +10689,7 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
       writeFileSync(join(home, ".junket", "settings.json"), "{}");
 
       const linkGateway = startFakeGateway([
-        fakeGatewayFinalText("[fx docs](https://fx.sh/docs)"),
+        fakeGatewayFinalText("[junket docs](https://github.com/10xdev4u-alt/junket)"),
       ]);
       gateway = linkGateway;
       session = await TmuxSession.create({
@@ -10710,9 +10710,9 @@ describe.skipIf(!tmuxAvailable())("TUI gateway stream lifecycle", () => {
 
       await session.waitForComposer(TIMEOUT);
       await session.sendText("link please");
-      await session.waitForText("fx docs", TIMEOUT);
+      await session.waitForText("junket docs", TIMEOUT);
       const escapes = await session.captureFullScrollbackEscapes();
-      const line = escapes.split("\n").find((l) => l.includes("fx docs")) ?? "";
+      const line = escapes.split("\n").find((l) => l.includes("junket docs")) ?? "";
       // The default dark theme's link color must survive the row-start
       // restore when the link is the row's first content.
       expect(line).toContain("\x1b[38;5;75m");
@@ -10775,7 +10775,7 @@ test.skipIf(!tmuxAvailable())("long command rows show their steps while running 
     expect(stripSgr(await session.captureFullScrollback())).not.toContain(tail);
 
     await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -10787,7 +10787,7 @@ test.skipIf(!tmuxAvailable())("long command rows show their steps while running 
 }, 60_000);
 
 // Claude cache warming (src/core/agent/runtime/cache_warmer.zig): while the
-// session waits, fx resends its last request with a one-token reply before
+// session waits, junket resends its last request with a one-token reply before
 // Anthropic's cache entry expires. JUNKET_TEST_CACHE_WARMING_TTL_MS shortens the
 // five-minute lifetime to two seconds, so a ping goes out every 1.8 seconds
 // and the last one at most 12 seconds after the request.
@@ -10864,8 +10864,8 @@ async function startWarmingSession(
 const isPing = (request: WarmRequest) => JSON.parse(request.body).maxOutputTokens === 1;
 
 // The saved session's cache-read total: the largest `set usage` value in
-// its log, since each one holds the running totals. A line fx is still
-// appending is left out, so the total may be polled while fx runs.
+// its log, since each one holds the running totals. A line junket is still
+// appending is left out, so the total may be polled while junket runs.
 function savedCacheReadTotal(home: string): number {
   let total = 0;
   const visit = (dir: string) => {
@@ -10884,7 +10884,7 @@ function savedCacheReadTotal(home: string): number {
   return total;
 }
 
-test("the saved cache-read total leaves out a line fx is still appending", () => {
+test("the saved cache-read total leaves out a line junket is still appending", () => {
   const home = mkdtempSync(join(tmpdir(), "fx-cache-total-log-"));
   try {
     const folder = join(home, ".junket", "sessions", "v2", "ABCDEFGHIJKL");
@@ -10906,7 +10906,7 @@ test("the saved cache-read total leaves out a line fx is still appending", () =>
 });
 
 test.skipIf(!tmuxAvailable())("a manual /compact stops the pings before its summary request, and none goes out while it runs", async () => {
-  // Claude 4.5 has no provider compaction, so `/compact` asks fx's own
+  // Claude 4.5 has no provider compaction, so `/compact` asks junket's own
   // summary right away, between turns, while the warmer is armed.
   const model = "anthropic/claude-sonnet-4.5";
   root = realpathSync(mkdtempSync(join(tmpdir(), "fx-cache-warming-compact-")));
@@ -10972,7 +10972,7 @@ test.skipIf(!tmuxAvailable())("a manual /compact stops the pings before its summ
 
     await session.waitForText("Context compacted", TIMEOUT);
     await session.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11021,7 +11021,7 @@ test.skipIf(!tmuxAvailable())("an idle Claude session pings its exact last reque
   expect(savedCacheReadTotal(home)).toBe(2 * 1_000 + pings.length * PING_CACHE_READ);
 
   await session!.sendText("/quit");
-  await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+  await waitForCondition(() => session!.paneStatus().dead, "junket exit");
   expect(session!.paneStatus().status).toBe(0);
   session = null;
   expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11187,7 +11187,7 @@ test.skipIf(!tmuxAvailable())("a ping slower than 15 seconds that reads the entr
   expect(pings[1]!.at - pings[0]!.at).toBeGreaterThanOrEqual(SLOW_PING_TTL_MS * 0.9 - 100);
 
   await session!.sendText("/quit");
-  await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+  await waitForCondition(() => session!.paneStatus().dead, "junket exit");
   expect(session!.paneStatus().status).toBe(0);
   session = null;
   expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11195,7 +11195,7 @@ test.skipIf(!tmuxAvailable())("a ping slower than 15 seconds that reads the entr
 
 type LoginPing = { token: string; status: number };
 
-// A Claude session on an fx login, warmed every 1.8 seconds. The gateway
+// A Claude session on an junket login, warmed every 1.8 seconds. The gateway
 // answers the agent's requests, and `refusePing(token, home)` decides which
 // pings it refuses, as a gateway does with an access token a login replaced.
 // It can hold its answer; each ping is recorded when its answer goes out.
@@ -11259,10 +11259,10 @@ async function startFxLoginWarmingSession(
   return { issuer, trace, stderr, pings };
 }
 
-// The warmer copies the access token when a request arms it. Another fx can
+// The warmer copies the access token when a request arms it. Another junket can
 // renew the shared login meanwhile, and the gateway then refuses the copied
 // token: the ping takes the renewed login and is sent once more.
-test.skipIf(!tmuxAvailable())("a ping refused for a login another fx renewed is sent again with the renewed login and keeps warming", async () => {
+test.skipIf(!tmuxAvailable())("a ping refused for a login another junket renewed is sent again with the renewed login and keeps warming", async () => {
   const { issuer, trace, stderr, pings } = await startFxLoginWarmingSession("renewed-login", () => "unexpected-refresh", (token, home) => {
     if (token !== "launch-token") return null;
     rotateFxLogin(home, "rotated-token");
@@ -11282,10 +11282,10 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login another fx renewed is 
       { token: "rotated-token", status: 200 },
       { token: "rotated-token", status: 200 },
     ]);
-    // The login another fx stored was enough: nothing was refreshed.
+    // The login another junket stored was enough: nothing was refreshed.
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11294,11 +11294,11 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login another fx renewed is 
   }
 }, 60_000);
 
-// A ping only reads the login every fx shares and never renews it: only the
+// A ping only reads the login every junket shares and never renews it: only the
 // main turn does. When the store still holds the refused token, as for a login
-// that expired with no fx to renew it, warming stops and the next prompt
+// that expired with no junket to renew it, warming stops and the next prompt
 // renews the login.
-test.skipIf(!tmuxAvailable())("a ping refused for a login no fx renewed stops warming without refreshing it", async () => {
+test.skipIf(!tmuxAvailable())("a ping refused for a login no junket renewed stops warming without refreshing it", async () => {
   const { issuer, trace, stderr, pings } = await startFxLoginWarmingSession(
     "expired-login",
     () => "unexpected-refresh",
@@ -11314,7 +11314,7 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login no fx renewed stops wa
     expect(pings).toEqual([{ token: "launch-token", status: 401 }]);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11323,9 +11323,9 @@ test.skipIf(!tmuxAvailable())("a ping refused for a login no fx renewed stops wa
   }
 }, 60_000);
 
-// Another fx can sign in to another team. Its token must not carry this
+// Another junket can sign in to another team. Its token must not carry this
 // session's pings, so warming stops instead.
-test.skipIf(!tmuxAvailable())("a ping refused after another fx signed in to another team does not send that team's login", async () => {
+test.skipIf(!tmuxAvailable())("a ping refused after another junket signed in to another team does not send that team's login", async () => {
   const { issuer, trace, stderr, pings } = await startFxLoginWarmingSession("other-team", () => "unexpected-refresh", (token, home) => {
     if (token !== "launch-token") return null;
     signInFxLoginToTeam(home, "other-team-token", "team-b");
@@ -11341,7 +11341,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after another fx signed in to anot
     expect(pings).toEqual([{ token: "launch-token", status: 401 }]);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11352,7 +11352,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after another fx signed in to anot
 
 // A refused ping goes out again only for the request the warmer still holds
 // (tests/tla/cache_warming/CacheWarming.tla NoStaleResend). Here /new
-// disarms it while the first ping waits for its answer, and another fx renews
+// disarms it while the first ping waits for its answer, and another junket renews
 // the login before the 401 arrives.
 test.skipIf(!tmuxAvailable())("a ping refused after /new disarmed the warmer is not sent again", async () => {
   let firstPingArrived = false;
@@ -11377,7 +11377,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after /new disarmed the warmer is 
     expect(readFileSync(trace, "utf8")).toMatch(/event=resend_skipped reason=stale/);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11408,7 +11408,7 @@ test.skipIf(!tmuxAvailable())("a ping refused after the late cutoff is not sent 
     expect(log).toMatch(/event=resend_skipped reason=late/);
     expect(log).toMatch(/event=stopped reason=failed/);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11435,7 +11435,7 @@ test.skipIf(!tmuxAvailable())("a resent ping the gateway refuses again stops war
     ]);
     expect(issuer.refreshes).toHaveLength(0);
     await session!.sendText("/quit");
-    await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+    await waitForCondition(() => session!.paneStatus().dead, "junket exit");
     expect(session!.paneStatus().status).toBe(0);
     session = null;
     expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11444,7 +11444,7 @@ test.skipIf(!tmuxAvailable())("a resent ping the gateway refuses again stops war
   }
 }, 60_000);
 
-// An AI Gateway API key is not a login fx shares with other fx processes, so
+// An AI Gateway API key is not a login junket shares with other junket processes, so
 // there is no stored copy to take: a refused ping stops warming.
 test.skipIf(!tmuxAvailable())("a ping refused for an API key is not sent again", async () => {
   const { trace, stderr, requests } = await startWarmingSession("api-key-refusal", {}, { refusePings: true });
@@ -11456,7 +11456,7 @@ test.skipIf(!tmuxAvailable())("a ping refused for an API key is not sent again",
   expect(log).toMatch(/event=stopped reason=failed/);
   expect(requests().filter(isPing)).toHaveLength(1);
   await session!.sendText("/quit");
-  await waitForCondition(() => session!.paneStatus().dead, "fx exit");
+  await waitForCondition(() => session!.paneStatus().dead, "junket exit");
   expect(session!.paneStatus().status).toBe(0);
   session = null;
   expect(readFileSync(stderr, "utf8")).toBe("");
@@ -11588,7 +11588,7 @@ test.skipIf(!tmuxAvailable())("queued steering keeps every row above the thinkin
       await session!.sendLiteralText("$my-skill");
       // The skill's picker row shows only when the picker is open, so Enter
       // takes the skill instead of submitting the bare `$my-skill` text.
-      await session!.waitForPane((pane) => /my-skill +fx · Global/.test(pane) && pane.includes("enter use"), 5_000);
+      await session!.waitForPane((pane) => /my-skill +junket · Global/.test(pane) && pane.includes("enter use"), 5_000);
       await session!.sendKeys("Enter");
       await session!.sendLiteralText(` ${label}`);
       await session!.sendKeys("Enter");
@@ -11614,7 +11614,7 @@ test.skipIf(!tmuxAvailable())("queued steering keeps every row above the thinkin
     await waitForCondition(() => thinkingRequest, "the second request");
     turnWentOn();
 
-    // Each step waits until fx has drawn the frame for its action, then for
+    // Each step waits until junket has drawn the frame for its action, then for
     // the rows to hold; a clipped card never does.
     const steps: Array<[string, () => Promise<void>]> = [
       ["before the resize", async () => {}],
@@ -11755,7 +11755,7 @@ test.skipIf(!tmuxAvailable())("a message submitted while a turn runs stays visib
     await session!.sendLiteralText("$my-skill");
     // The skill's picker row shows only when the picker is open, so Enter
     // takes the skill instead of submitting the bare `$my-skill` text.
-    await session!.waitForPane((pane) => /my-skill +fx · Global/.test(pane) && pane.includes("enter use"), 5_000);
+    await session!.waitForPane((pane) => /my-skill +junket · Global/.test(pane) && pane.includes("enter use"), 5_000);
     await session!.sendKeys("Enter");
     await session!.sendLiteralText(` ${label}`);
     await session!.sendKeys("Enter");

@@ -1,4 +1,4 @@
-// Runtime driver: runs the real `fx acp` binary through plans of prompts,
+// Runtime driver: runs the real `junket acp` binary through plans of prompts,
 // steers, queued prompts, tool calls and stops while a turn runs, and asks TLC
 // whether each run is a behavior of tests/tla/acp/AcpPromptDelivery.tla.
 //
@@ -6,7 +6,7 @@
 //   bun tests/tla/drivers/acp/prompt_delivery/driver.ts --model rules   # the baseline
 //
 // The sh.fx rules have not landed in src/acp/ yet. --model today (the
-// default) checks fx's ACP path now, which sends a steer with
+// default) checks junket's ACP path now, which sends a steer with
 // `_meta.fx.steer`; every plan must match it. --model rules checks the sh.fx
 // rules against the same build, and the plans that exercise a rule today's
 // path breaks must fail it. --next sends `_meta["sh.fx/delivery"]` instead,
@@ -65,8 +65,8 @@ function promptParams(sessionId: string, label: Label, next: boolean): Record<st
   const kind = KIND[label];
   const meta = kind === "plain" ? undefined
     : next ? { "sh.fx/delivery": kind }
-    : kind === "steer" ? { fx: { steer: true } }
-    // Today fx doesn't know a queued delivery, so this is a prompt during a turn.
+    : kind === "steer" ? { junket: { steer: true } }
+    // Today junket doesn't know a queued delivery, so this is a prompt during a turn.
     : { "sh.fx/delivery": "queue" };
   return { sessionId, prompt, ...(meta ? { _meta: meta } : {}) };
 }
@@ -137,10 +137,10 @@ async function runPlan(plan: Plan, dir: string, next: boolean) {
           running = true;
           observe("send", label, { answers: true, ctx: currentCtx() });
         } else {
-          // Mid-turn: fx either answers at once or queues the steer. The turn
+          // Mid-turn: junket either answers at once or queues the steer. The turn
           // holds what its latest model request holds: today a steer joins
           // only the turn's next request.
-          await waitFor(`fx to take ${label}`, () => settled || fixture.queuedSteers() > queuedBefore);
+          await waitFor(`junket to take ${label}`, () => settled || fixture.queuedSteers() > queuedBefore);
           if (settled) outstanding.delete(label);
           observe("send", label, { answers: true, ctx: currentCtx() });
         }
@@ -155,7 +155,7 @@ async function runPlan(plan: Plan, dir: string, next: boolean) {
         await waitForRequest(fixture.holds.length + 1);
         observe("tool_end", "none", { ctx: currentCtx() });
       } else if (step.op === "final") {
-        // End the held reply with final text. If steers wait, fx goes on with
+        // End the held reply with final text. If steers wait, junket goes on with
         // them in a new request of the same turn, which this step ends too.
         for (let round = 1; ; round += 1) {
           if (round > 5) throw new Error("the turn kept going after 5 final replies");
@@ -214,7 +214,7 @@ function boundsOf(plan: Plan, rules: boolean): Bounds {
 const ok = (stop: string, delivery: string): Answer => ({ kind: "ok", stop, delivery, code: 0 });
 const err = (code: number): Answer => ({ kind: "err", stop: "", delivery: "", code });
 
-/// t2 as fx's ACP path runs it today: the steer waiting at the reply's end joins
+/// t2 as junket's ACP path runs it today: the steer waiting at the reply's end joins
 /// the turn's next request.
 function syntheticTrace(): Observation[] {
   const step = (act: string, msg: string, answers: Record<string, Answer> | null, ctx: string[] | null): Observation => ({

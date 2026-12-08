@@ -410,9 +410,9 @@ fn checkTeamBatch(
 /// written terminal-safe. The caller owns the returned text.
 pub fn teamUnansweredText(alloc: Allocator, team_label: []const u8, http_status: u16) Allocator.Error![]u8 {
     if (http_status == 0) {
-        return alloc.print("fx could not reach AI Gateway to check {f}. fx switched to it; check your network connection if your next prompt fails.", .{text_utils.terminalSafe(team_label)});
+        return alloc.print("junket could not reach AI Gateway to check {f}. junket switched to it; check your network connection if your next prompt fails.", .{text_utils.terminalSafe(team_label)});
     }
-    return alloc.print("AI Gateway did not answer for {f} (HTTP {d}). fx switched to it and retries on your next prompt.", .{ text_utils.terminalSafe(team_label), http_status });
+    return alloc.print("AI Gateway did not answer for {f} (HTTP {d}). junket switched to it and retries on your next prompt.", .{ text_utils.terminalSafe(team_label), http_status });
 }
 
 /// Why fx kept the team and the provider when a team pick must also switch
@@ -421,19 +421,19 @@ pub fn teamUnansweredText(alloc: Allocator, team_label: []const u8, http_status:
 /// caller owns the returned text.
 pub fn teamUnansweredSwitchText(alloc: Allocator, team_label: []const u8, http_status: u16) Allocator.Error![]u8 {
     if (http_status == 0) {
-        return alloc.print("fx could not reach AI Gateway to check {f}, so it did not switch to AI Gateway. Check your network connection or firewall. The current team and provider are unchanged.", .{text_utils.terminalSafe(team_label)});
+        return alloc.print("junket could not reach AI Gateway to check {f}, so it did not switch to AI Gateway. Check your network connection or firewall. The current team and provider are unchanged.", .{text_utils.terminalSafe(team_label)});
     }
-    return alloc.print("AI Gateway did not answer for {f} (HTTP {d}), so fx did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged.", .{ text_utils.terminalSafe(team_label), http_status });
+    return alloc.print("AI Gateway did not answer for {f} (HTTP {d}), so junket did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged.", .{ text_utils.terminalSafe(team_label), http_status });
 }
 
 test "a team AI Gateway did not answer for gets the same words with and without an HTTP status" {
     const alloc = std.testing.allocator;
     const Case = struct { switched: bool, status: u16, want: []const u8 };
     for ([_]Case{
-        .{ .switched = true, .status = 0, .want = "fx could not reach AI Gateway to check Labs. fx switched to it; check your network connection if your next prompt fails." },
-        .{ .switched = true, .status = 503, .want = "AI Gateway did not answer for Labs (HTTP 503). fx switched to it and retries on your next prompt." },
-        .{ .switched = false, .status = 0, .want = "fx could not reach AI Gateway to check Labs, so it did not switch to AI Gateway. Check your network connection or firewall. The current team and provider are unchanged." },
-        .{ .switched = false, .status = 429, .want = "AI Gateway did not answer for Labs (HTTP 429), so fx did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged." },
+        .{ .switched = true, .status = 0, .want = "junket could not reach AI Gateway to check Labs. junket switched to it; check your network connection if your next prompt fails." },
+        .{ .switched = true, .status = 503, .want = "AI Gateway did not answer for Labs (HTTP 503). junket switched to it and retries on your next prompt." },
+        .{ .switched = false, .status = 0, .want = "junket could not reach AI Gateway to check Labs, so it did not switch to AI Gateway. Check your network connection or firewall. The current team and provider are unchanged." },
+        .{ .switched = false, .status = 429, .want = "AI Gateway did not answer for Labs (HTTP 429), so junket did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged." },
     }) |case| {
         const text = if (case.switched) try teamUnansweredText(alloc, "Labs", case.status) else try teamUnansweredSwitchText(alloc, "Labs", case.status);
         defer alloc.free(text);
@@ -3043,7 +3043,7 @@ fn dupeTeam(alloc: Allocator, source_id: []const u8, source_slug: []const u8, so
     };
 }
 
-test "parseTeams keeps only teams fx can use, under a name that is safe for the terminal" {
+test "parseTeams keeps only teams junket can use, under a name that is safe for the terminal" {
     const alloc = std.testing.allocator;
     var teams = try parseTeams(alloc,
         \\{"teams":[

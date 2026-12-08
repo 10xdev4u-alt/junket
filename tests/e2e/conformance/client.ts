@@ -115,9 +115,9 @@ function gatewaySteps() {
   return steps;
 }
 
-// fx signs in through the browser with fx mcp login. For the auth scenarios
-// this browser follows the authorization URL's redirects back to fx's
-// loopback callback, as a user approving it would. On Linux fx opens a
+// junket signs in through the browser with junket mcp login. For the auth scenarios
+// this browser follows the authorization URL's redirects back to junket's
+// loopback callback, as a user approving it would. On Linux junket opens a
 // browser only when a display is set, so these scenarios also set DISPLAY.
 const authScenario = scenario.startsWith("auth/");
 const fakeBin = join(root, "bin");
@@ -179,7 +179,7 @@ async function ask() {
       ],
       { JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     );
-    // What fx told the model: a call ended because the server needs a
+    // What junket told the model: a call ended because the server needs a
     // login. The --json result carries only each call's status.
     const needsLogin = gateway.requests.some((r) => r.body.includes("needs a login"));
     return { ...result, needsLogin };
@@ -189,7 +189,7 @@ async function ask() {
 }
 
 // A server that asks questions needs a client that can take them, and a
-// headless fx ask declares none: such scenarios run through fx acp, as an ACP
+// headless junket ask declares none: such scenarios run through junket acp, as an ACP
 // client that takes form questions and answers each with its defaults.
 const asksQuestions = scenario === "sep-2322-client-request-state";
 

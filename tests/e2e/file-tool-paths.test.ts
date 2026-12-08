@@ -262,7 +262,7 @@ function gatewayEnv(
 function parseFxJson(result: Awaited<ReturnType<typeof runFx>>) {
   if (result.code !== 0) {
     throw new Error(
-      `fx exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`,
+      `junket exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`,
     );
   }
   return JSON.parse(result.stdout.trim()) as {
@@ -314,7 +314,7 @@ async function runFirstCallToolScenario(args: {
   }
 }
 
-/// Runs one `fx ask` turn whose model calls each tool in `calls` in order,
+/// Runs one `junket ask` turn whose model calls each tool in `calls` in order,
 /// one per step, and returns each tool result's text.
 async function runToolSequence(
   root: ReturnType<typeof createIsolatedRoot>,
@@ -1451,7 +1451,7 @@ describe("filesystem path handling", () => {
   );
 
   test(
-    "registered typed write and edit use one canonical fx ask mutation path",
+    "registered typed write and edit use one canonical junket ask mutation path",
     async () => {
       const root = createIsolatedRoot();
       try {
@@ -1699,7 +1699,7 @@ describe("filesystem path handling", () => {
           "[grep] 1 files with matches for MAX_RETRIES\n - src/app.py\n",
         ]);
 
-        // A skipped folder is never opened, so one fx can't read is still named.
+        // A skipped folder is never opened, so one junket can't read is still named.
         chmodSync(join(root.workspace, "build"), 0o000);
         try {
           const unreadable = await runToolSequence(root, [{ name: "grep_files", input: grep }]);

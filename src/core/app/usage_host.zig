@@ -138,7 +138,7 @@ fn fromParts(
             .bearer = bearer,
             .team = team,
             .subject = account orelse team orelse "",
-            .label = fmt_rt.bufPrint(label_buf, "{s} (fx login)", .{types.displayGatewayTeam(team_slug, team) orelse "no team"}) catch "fx login",
+            .label = fmt_rt.bufPrint(label_buf, "{s} (junket login)", .{types.displayGatewayTeam(team_slug, team) orelse "no team"}) catch "junket login",
         },
         .stored_key, .ai_gateway_api_key => .{
             .scope = .api_key,
@@ -281,13 +281,13 @@ test "a refused /usage sign-in renews only to a newer stored token for the same 
 test "the usage label names a login's team only by a valid team name" {
     var bad_buf: LabelBuffer = undefined;
     const bad = fromParts(.fx_login, "token", "team_123", "\x1b]2;title\x07", null, &bad_buf).?;
-    try std.testing.expectEqualStrings("team_123 (fx login)", bad.label);
+    try std.testing.expectEqualStrings("team_123 (junket login)", bad.label);
     var good_buf: LabelBuffer = undefined;
     const good = fromParts(.fx_login, "token", "team_123", "vercel-labs", null, &good_buf).?;
-    try std.testing.expectEqualStrings("vercel-labs (fx login)", good.label);
+    try std.testing.expectEqualStrings("vercel-labs (junket login)", good.label);
     var neither_buf: LabelBuffer = undefined;
     const neither = fromParts(.fx_login, "token", "team 123", "\xe2\x80\xaeslug", null, &neither_buf).?;
-    try std.testing.expectEqualStrings("no team (fx login)", neither.label);
+    try std.testing.expectEqualStrings("no team (junket login)", neither.label);
 }
 
 test "a clock file given as a relative path is not read" {

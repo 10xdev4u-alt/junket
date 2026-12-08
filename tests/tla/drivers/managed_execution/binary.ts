@@ -1,9 +1,9 @@
-// Runs the built fx along tests/tla/managed_execution/QuietWait.tla, code to
+// Runs the built junket along tests/tla/managed_execution/QuietWait.tla, code to
 // spec: seeded shell commands that print at chosen moments and then go quiet
 // or exit, and a fake model that waits on each with shell interact calls of
 // chosen yields. Every interact result becomes one observation: why the wait
 // ended (from its state and how long it took), whether it said running,
-// carried quiet_notice and output, whether fx emitted a quiet_crossing event,
+// carried quiet_notice and output, whether junket emitted a quiet_crossing event,
 // and whether quiet_ms had reached the limit. TLC then checks that QuietWait
 // has a behavior that gives every observation in order (QuietWaitTrace.tla).
 //
@@ -228,7 +228,7 @@ async function runOnce(index: number, plan: Plan, out: string): Promise<Observat
     ]);
     writeFileSync(join(out, `run-${index}.log`), `${plan.command}\n${JSON.stringify(plan.yields)}\n${stdout}\n[stderr]\n${stderr}\n`);
     if (problems.length > 0) fail(2, `run ${index}: ${problems.join("; ")}`);
-    if (exitCode !== 0) fail(2, `run ${index}: fx exited ${exitCode}: ${stderr}`);
+    if (exitCode !== 0) fail(2, `run ${index}: junket exited ${exitCode}: ${stderr}`);
     return observations;
   } finally {
     gateway.stop();

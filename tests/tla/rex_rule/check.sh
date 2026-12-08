@@ -1,5 +1,5 @@
 #!/bin/sh
-# Model-check RexRule: the require line and fx.lua in Rex's init.lua, fx's
+# Model-check RexRule: the require line and junket.lua in Rex's init.lua, junket's
 # lock, and the rollback, against five safety invariants.
 #
 # design and design-three must pass, with crashes and faults on. Each

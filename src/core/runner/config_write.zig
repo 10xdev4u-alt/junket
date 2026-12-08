@@ -25,7 +25,7 @@ const sandbox_name = "sandbox";
 const config_name = "config.json";
 const lock_name = "config.lock";
 const temp_prefix = ".config.json.tmp.";
-const symlink_text = "{s} is a symbolic link; fx does not write through links. Replace it with a regular file, or add the remote section by hand.";
+const symlink_text = "{s} is a symbolic link; junket does not write through links. Replace it with a regular file, or add the remote section by hand.";
 
 /// The fx home that holds `sandbox/`, and the user's home for `~/` in the config.
 pub const Paths = struct {
@@ -383,7 +383,7 @@ test "isoTime keeps a normal time and refuses a clock past 9999-12-31T23:59:59" 
     try std.testing.expectError(error.InvalidClock, isoTime(arena, std.math.maxInt(i64)));
 }
 
-test "a first write into an fx home with no sandbox folder creates it, and the write succeeds" {
+test "a first write into an junket home with no sandbox folder creates it, and the write succeeds" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const alloc = testing.allocator;
@@ -760,7 +760,7 @@ test "a symlinked config.json is refused with its reason, and the file it points
     const result = writeOnce(alloc, fx_home, config.absent_fingerprint, testDestination());
     try testing.expect(result == .invalid);
     defer alloc.free(result.invalid);
-    const expected = try alloc.print("{s}/sandbox/config.json is a symbolic link; fx does not write through links. Replace it with a regular file, or add the remote section by hand.", .{fx_home});
+    const expected = try alloc.print("{s}/sandbox/config.json is a symbolic link; junket does not write through links. Replace it with a regular file, or add the remote section by hand.", .{fx_home});
     defer alloc.free(expected);
     try testing.expectEqualStrings(expected, result.invalid);
 

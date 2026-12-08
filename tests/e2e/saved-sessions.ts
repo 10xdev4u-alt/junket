@@ -1,11 +1,11 @@
-// What fx saved in a test's home: the public view a later fx gives, and the
+// What junket saved in a test's home: the public view a later junket gives, and the
 // store's own files for tests about the disk itself.
 import { expect } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runFx } from "../evals/eval-helpers";
 
-/// A saved session as `fx session --id <id> --json` shows it, whatever the
+/// A saved session as `junket session --id <id> --json` shows it, whatever the
 /// store keeps on disk.
 export type SavedSession = {
   kind: "session_detail";
@@ -17,13 +17,13 @@ export type SavedSession = {
   history: any[];
 };
 
-/// Reads session `id` through the built fx, as a resume would find it.
+/// Reads session `id` through the built junket, as a resume would find it.
 export async function savedSession(home: string, id: string): Promise<SavedSession> {
   const result = await runFx(["session", "--id", id, "--json"], {
     cwd: home,
     env: { HOME: home, JUNKET_SOUND: "0" },
   });
-  if (result.code !== 0) throw new Error(`fx session --id ${id} exited ${result.code}: ${result.stderr}`);
+  if (result.code !== 0) throw new Error(`junket session --id ${id} exited ${result.code}: ${result.stderr}`);
   return JSON.parse(result.stdout);
 }
 
@@ -42,7 +42,7 @@ export function sessionDir(home: string, id: string): string {
 export function savedText(home: string, id: string): string {
   const dir = sessionDir(home, id);
   const blobs = join(dir, "blobs");
-  // fx writes a blob before the log line that names it, so the log is read
+  // junket writes a blob before the log line that names it, so the log is read
   // first: every blob it names is then on disk when the blobs are listed.
   const log = readFileSync(join(dir, "log.jsonl"), "utf8");
   const blobTexts = readdirSync(blobs).flatMap((name) => unlessGone(() => [readFileSync(join(blobs, name), "utf8")], []));
@@ -50,7 +50,7 @@ export function savedText(home: string, id: string): string {
 }
 
 /// Runs `read`, or returns `gone` when the file or folder it reads is not
-/// there. fx writes a blob under a temporary name and then renames it, and it
+/// there. junket writes a blob under a temporary name and then renames it, and it
 /// renames a session's folder as it publishes or deletes it, so a path listed
 /// a moment ago can be gone: the next listing has its new name. Any other
 /// error still throws.
@@ -66,25 +66,25 @@ export function unlessGone<T>(read: () => T, gone: T): T {
 export type LogLine = { seq: number; kind: string; role?: string; type?: string; reason?: string; key?: string };
 
 /// Parse every complete newline-terminated JSONL line so live pollers ignore
-/// a trailing partial write while fx is still appending.
+/// a trailing partial write while junket is still appending.
 export function parseCompleteJsonlLines<T = LogLine>(text: string): T[] {
   return text.slice(0, text.lastIndexOf("\n") + 1).split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
 }
 
-/// The lines of a log fx has stopped writing on its own, as text, each without its newline. Unlike a live read or a read after a kill, a torn last line or a blank line here is a bug in fx, so it throws.
+/// The lines of a log junket has stopped writing on its own, as text, each without its newline. Unlike a live read or a read after a kill, a torn last line or a blank line here is a bug in junket, so it throws.
 export function endedJsonlLineTexts(text: string): string[] {
   if (text.length > 0 && !text.endsWith("\n")) {
     const tail = text.slice(text.lastIndexOf("\n") + 1);
-    throw new Error(`torn last line in a log fx ended: ${JSON.stringify(tail.slice(0, 80))}`);
+    throw new Error(`torn last line in a log junket ended: ${JSON.stringify(tail.slice(0, 80))}`);
   }
   const lines = text.split("\n").slice(0, -1);
   lines.forEach((line, index) => {
-    if (line.trim().length === 0) throw new Error(`blank line in a log fx ended: line ${index + 1}`);
+    if (line.trim().length === 0) throw new Error(`blank line in a log junket ended: line ${index + 1}`);
   });
   return lines;
 }
 
-/// The records of a log fx has stopped writing on its own. A torn last line or a blank line throws, as in endedJsonlLineTexts.
+/// The records of a log junket has stopped writing on its own. A torn last line or a blank line throws, as in endedJsonlLineTexts.
 export function parseEndedJsonlLines<T = LogLine>(text: string): T[] {
   return endedJsonlLineTexts(text).map((line) => JSON.parse(line));
 }
@@ -94,8 +94,8 @@ export function firstCompleteJsonlLine<T = LogLine>(text: string): T | null {
   return parseCompleteJsonlLines<T>(text.slice(0, text.indexOf("\n") + 1))[0] ?? null;
 }
 
-/// Every complete line of a session's log. A line fx is still appending is
-/// left out, so a test may read the log while fx runs.
+/// Every complete line of a session's log. A line junket is still appending is
+/// left out, so a test may read the log while junket runs.
 function readLog(home: string, id: string): LogLine[] {
   return parseCompleteJsonlLines<LogLine>(readFileSync(join(sessionDir(home, id), "log.jsonl"), "utf8"));
 }
@@ -108,7 +108,7 @@ export function logLines(home: string, id: string): LogLine[] {
   return lines;
 }
 
-/// Every line of a session's log that fx has stopped writing on its own. A torn last line or a blank line throws, and no turn is superseded, as in logLines.
+/// Every line of a session's log that junket has stopped writing on its own. A torn last line or a blank line throws, and no turn is superseded, as in logLines.
 export function endedLogLines(home: string, id: string): LogLine[] {
   const lines = parseEndedJsonlLines<LogLine>(readFileSync(join(sessionDir(home, id), "log.jsonl"), "utf8"));
   expect(lines.filter((line) => line.type === "superseded")).toEqual([]);
@@ -135,7 +135,7 @@ function crc32c(bytes: Uint8Array): number {
 /// Writes session `id`'s log again with `edit` applied to each line's text
 /// before its checksum, each line sealed with its CRC32C again. `edit` must
 /// keep each line's length: snapshots record byte offsets into the log.
-/// Call it only after fx has stopped writing the log on its own.
+/// Call it only after junket has stopped writing the log on its own.
 export function rewriteLogLines(home: string, id: string, edit: (head: string) => string) {
   const path = join(sessionDir(home, id), "log.jsonl");
   const marker = ',"crc":"';
@@ -149,7 +149,7 @@ export function rewriteLogLines(home: string, id: string, edit: (head: string) =
   writeFileSync(path, sealed.join(""));
 }
 
-/// Makes session `id`'s log look as an fx from before the compaction count
+/// Makes session `id`'s log look as an junket from before the compaction count
 /// saved it: its request estimates have no count. Each count is blanked in
 /// place, since the log's lines keep their length.
 export function saveAsOlderFx(home: string, id: string) {
@@ -160,7 +160,7 @@ export function saveAsOlderFx(home: string, id: string) {
 }
 
 /// Every line of a session's log, superseded turns included: for a test that
-/// writes the fresh copies an older fx wrote.
+/// writes the fresh copies an older junket wrote.
 export function logLinesWithCopies(home: string, id: string): LogLine[] {
   return readLog(home, id);
 }
@@ -168,12 +168,12 @@ export function logLinesWithCopies(home: string, id: string): LogLine[] {
 /// Writes session `id`'s log again from `edit`'s lines: each line, parsed and
 /// without its checksum, becomes what `edit` returns, the lines of an array
 /// in order, or goes when it returns null. Snapshots go first, since they
-/// record byte offsets into the log, and fx folds the state from the lines
+/// record byte offsets into the log, and junket folds the state from the lines
 /// again. The lines are numbered again in order and each is sealed with its
 /// CRC32C.
 export function rebuildLog(home: string, id: string, edit: (line: any) => any | any[] | null) {
   const path = join(sessionDir(home, id), "log.jsonl");
-  // A test rebuilds a log only after fx has stopped writing it.
+  // A test rebuilds a log only after junket has stopped writing it.
   const kept = parseEndedJsonlLines<any>(readFileSync(path, "utf8")).flatMap((record) => {
     const { crc: _crc, ...line } = record;
     if (line.kind === "snapshot") return [];
@@ -209,13 +209,13 @@ export function rootSessionIds(home: string): string[] {
   });
 }
 
-/// Whether `error` says fx has not created a file yet.
+/// Whether `error` says junket has not created a file yet.
 function notCreatedYet(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 }
 
 /// How many turns the saved root sessions have committed. A store, folder,
-/// or log fx has not created yet, and a first line it is still writing,
+/// or log junket has not created yet, and a first line it is still writing,
 /// count as none yet. Any other error, such as a broken complete line or a
 /// superseded turn, is thrown.
 export function committedRootTurns(home: string): number {
@@ -261,14 +261,14 @@ export async function waitForRootTurnCommitted(home: string, after = 0, timeoutM
 /// get no request of its own, so a test's request counts and its reading of
 /// the report would depend on which side is faster. A wait gives up after
 /// `waitMs` (`waitForRootTurnCommitted`'s bound when unset): keep it below the
-/// `runFx` bound of the run it holds, or `runFx` ends fx first and the kept
+/// `runFx` bound of the run it holds, or `runFx` ends junket first and the kept
 /// error never gets thrown.
 export function holdChildAnswer(home: string, waitMs?: number) {
   let committedBefore = 0;
-  // A wait that fails is kept and answered with an error response, so fx sees
+  // A wait that fails is kept and answered with an error response, so junket sees
   // a failed request and `runFx` ends it normally; the test throws the kept
   // error after the run. Thrown out of the gateway's handler, it would fail
-  // the test at once and leave fx running.
+  // the test at once and leave junket running.
   let failed: unknown;
   return {
     /// Before the message that starts a child: it waits for a turn past the
@@ -295,7 +295,7 @@ export function holdChildAnswer(home: string, waitMs?: number) {
   };
 }
 
-/// The parent's lines about its children, with fx's data parsed.
+/// The parent's lines about its children, with junket's data parsed.
 export function childLines(home: string, id: string): any[] {
   return (readLog(home, id) as any[])
     .filter((line) => line.kind === "child_spawned" || line.kind === "child_finished")
@@ -354,7 +354,7 @@ export function savedToolResults(history: any[]): any[] {
 
 const V1_FIXTURES = join(import.meta.dirname, "..", "fixtures", "v1-sessions");
 
-/// Copies the first `count` sessions an older fx (v0.0.14) saved for fixture
+/// Copies the first `count` sessions an older junket (v0.0.14) saved for fixture
 /// `kind` (`tests/fixtures/v1-sessions/generate.ts`) into `home`'s `~/.junket`,
 /// private as that release left them, and returns their ids. With
 /// `workspace`, each copy is saved there instead, so the latest session of
@@ -389,13 +389,13 @@ export function copyV1Fixture(home: string, kind: string, count = 1, workspace?:
   return ids;
 }
 
-/// What `fx ask` writes first when converting a session an older fx saved
+/// What `junket ask` writes first when converting a session an older junket saved
 /// takes over 150 ms (`slow_conversion_text` in
 /// `src/core/session/session_adapter.zig`). A busy runner can make any
 /// conversion that slow.
-const SLOW_CONVERSION_NOTICE = "fx ask: Converting this session from the previous session format…\n";
+const SLOW_CONVERSION_NOTICE = "junket ask: Converting this session from the previous session format…\n";
 
-/// `stderr` from an `fx ask` that opened a copied v1 session, without the one
+/// `stderr` from an `junket ask` that opened a copied v1 session, without the one
 /// slow-conversion notice it may start with.
 export function withoutConversionNotice(stderr: string): string {
   return stderr.startsWith(SLOW_CONVERSION_NOTICE) ? stderr.slice(SLOW_CONVERSION_NOTICE.length) : stderr;

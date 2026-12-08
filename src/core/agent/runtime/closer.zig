@@ -364,7 +364,7 @@ test "claimExit and claimClose hold once a close signal was taken, before the cl
     }
 }
 
-test "a close signal after the host claimed its exit ends fx by that signal at once" {
+test "a close signal after the host claimed its exit ends junket by that signal at once" {
     resetAll();
     defer resetAll();
     try std.testing.expect(start(TestFinish.finish));
@@ -411,7 +411,7 @@ test "installAll hands the closer each close signal, leaves one that starts igno
     for (after, starts) |now, start_action| try std.testing.expect(now.handler.handler == start_action.handler.handler);
 }
 
-test "a close signal after a close that fx started itself changes nothing" {
+test "a close signal after a close that junket started itself changes nothing" {
     for ([_]?std.posix.SIG{ null, .HUP }) |close| {
         resetAll();
         defer resetAll();

@@ -1133,7 +1133,7 @@ fn authorizeBridgeCall(
     const state: *McpCallBridgeState = @ptrCast(@alignCast(raw));
     const ctx = state.runtime;
     if (ctx.tool_registry.lookup(tool) != null) {
-        return .{ .deny = try arena.print("{f} is a built-in tool; fx mcp call runs MCP tools only.", .{text_utils.terminalSafe(tool)}) };
+        return .{ .deny = try arena.print("{f} is a built-in tool; junket mcp call runs MCP tools only.", .{text_utils.terminalSafe(tool)}) };
     }
     const resolved = switch (try resolveBridgeTool(ctx, arena, tool)) {
         .found => |found| found,
@@ -1172,7 +1172,7 @@ fn resolveBridgeTool(ctx: Context, arena: Allocator, tool: []const u8) !BridgeTo
 /// What a command hears when fx has no MCP tool by that name for this agent; `fx mcp call` and `fx mcp call
 /// help` both say it, and the way on is the command's own search, which a command can run.
 fn noMcpToolText(arena: Allocator, tool: []const u8) Allocator.Error![]const u8 {
-    return arena.print("No MCP tool named {f} is available to this agent. Find tool names with fx mcp call search.", .{text_utils.terminalSafe(tool)});
+    return arena.print("No MCP tool named {f} is available to this agent. Find tool names with junket mcp call search.", .{text_utils.terminalSafe(tool)});
 }
 
 const NestedCheck = union(enum) {
@@ -1607,7 +1607,7 @@ fn lookupBridge(
     switch (question) {
         .help => |tool| {
             if (ctx.tool_registry.lookup(tool) != null) {
-                return .{ .status = .failed, .bytes = try arena.print("{f} is a built-in tool; fx mcp call runs MCP tools only.", .{text_utils.terminalSafe(tool)}) };
+                return .{ .status = .failed, .bytes = try arena.print("{f} is a built-in tool; junket mcp call runs MCP tools only.", .{text_utils.terminalSafe(tool)}) };
             }
             const resolved = switch (try resolveBridgeTool(ctx, arena, tool)) {
                 .found => |found| found,
@@ -1623,7 +1623,7 @@ fn lookupBridge(
             const search = ctx.mcp_search_tools orelse return .{ .status = .failed, .bytes = "MCP is not available in this session." };
             const query = try arena.create(lexical_relevance.PreparedQuery);
             query.* = lexical_relevance.prepare(if (question == .list) "" else text) catch |err| {
-                return .{ .status = .failed, .bytes = try arena.print("fx can't search for that: {s}.", .{@errorName(err)}) };
+                return .{ .status = .failed, .bytes = try arena.print("junket can't search for that: {s}.", .{@errorName(err)}) };
             };
             var limits = ctx.context_limits;
             limits.mcp_search_result_bytes.value = .{ .bytes = bridge_search_page_bytes };
@@ -1638,12 +1638,12 @@ fn lookupBridge(
                     .login_sentence = true,
                 };
                 request.validate() catch |err| {
-                    return .{ .status = .failed, .bytes = try arena.print("fx can't search for that: {s}.", .{@errorName(err)}) };
+                    return .{ .status = .failed, .bytes = try arena.print("junket can't search for that: {s}.", .{@errorName(err)}) };
                 };
                 const result = try search(runtime, arena, request, mcpRulesOf(ctx), limits, ctx.mcp_access, cancel);
                 const page = mcp_tool_lookup.writeToolLines(arena, &out.writer, result.model_output) catch |err| switch (err) {
                     error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-                    error.InvalidSearchPage => return .{ .status = .failed, .bytes = "The MCP search returned a page fx could not read." },
+                    error.InvalidSearchPage => return .{ .status = .failed, .bytes = "The MCP search returned a page junket could not read." },
                 };
                 if (page.problem) |problem| if (out.written().len == 0) return .{ .status = .failed, .bytes = problem };
                 if (question == .search) break;
@@ -2152,7 +2152,7 @@ fn accessAlwaysChanged(_: *anyopaque, _: tool_mcp_runtime.Access) bool {
     return true;
 }
 
-const login_reason = "MCP server 'fixture' needs a login. Ask the user to run fx mcp login fixture in a terminal, then try again.";
+const login_reason = "MCP server 'fixture' needs a login. Ask the user to run junket mcp login fixture in a terminal, then try again.";
 
 fn needsLoginSchema(_: *anyopaque, arena: Allocator, _: []const u8, _: types.PermissionRuleSet, _: context_limits.Values, _: tool_mcp_runtime.Access, _: ?*std.atomic.Value(bool)) anyerror!?tool_mcp_runtime.ToolSchemaResult {
     return .{ .rejected = .{ .model_output = try arena.dupe(u8, login_reason) } };
@@ -2162,7 +2162,7 @@ fn escapeReasonSchema(_: *anyopaque, arena: Allocator, _: []const u8, _: types.P
     return .{ .rejected = .{ .model_output = try arena.dupe(u8, "MCP server 'fixture' is unavailable: it said \x1b[31mno") } };
 }
 
-test "a command's fx mcp call and help hear why a tool can't be used, as toolbox open does, and one sentence when fx has none" {
+test "a command's junket mcp call and help hear why a tool can't be used, as toolbox open does, and one sentence when junket has none" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -2191,7 +2191,7 @@ test "a command's fx mcp call and help hear why a tool can't be used, as toolbox
     // A tool fx has none of says one sentence from both, and the command can run the search it names.
     rt.mcp_tool_schema = goneMcpSchema;
     state.runtime = rt.context();
-    const none = "No MCP tool named mcp_fixture_echo is available to this agent. Find tool names with fx mcp call search.";
+    const none = "No MCP tool named mcp_fixture_echo is available to this agent. Find tool names with junket mcp call search.";
     const gone = try authorizeBridgeCall(&state, arena, "4", "mcp_fixture_echo", "{}");
     try std.testing.expectEqualStrings(none, gone.deny);
     const gone_help = try lookupBridge(&state, arena, .{ .help = "mcp_fixture_echo" }, &cancel);
@@ -4473,7 +4473,7 @@ test "removed tool names are not callable" {
     }
 }
 
-test "a call of a tool fx does not know names it as visible text in the result the model reads" {
+test "a call of a tool junket does not know names it as visible text in the result the model reads" {
     var rt = TestRuntime{};
     defer rt.deinit(std.testing.allocator);
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -5493,7 +5493,7 @@ test "non-web_fetch tool-call metrics retain bounded args and result" {
     diagnostics.recordToolCallResult(.{
         .name = "read_file",
         .arguments_json = "{\"path\":\"README.md\"}",
-        .model_output = "<path>README.md</path>\n<content>\n# fx\nnormal result\n</content>",
+        .model_output = "<path>README.md</path>\n<content>\n# junket\nnormal result\n</content>",
         .outcome = .succeeded,
         .started_at_ms = 1000,
     });
@@ -5503,7 +5503,7 @@ test "non-web_fetch tool-call metrics retain bounded args and result" {
     try std.testing.expectEqual(@as(usize, 1), n);
     try std.testing.expectEqualStrings("read_file", buf[0].name());
     try expectContains(buf[0].args(), "README.md");
-    try expectContains(buf[0].result(), "# fx");
+    try expectContains(buf[0].result(), "# junket");
     try expectContains(buf[0].result(), "normal result");
 }
 
@@ -8592,7 +8592,7 @@ test "install_skill explicit tool installs local skill source" {
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const result = try executeToolCall(rt.context(), arena_state.allocator(), .{ .id = "1", .name = "install_skill", .arguments_json = args_json });
-    try expectContains(result.model_output, "Installed 1 skill(s) into fx.");
+    try expectContains(result.model_output, "Installed 1 skill(s) into junket.");
     try expectContains(result.model_output, "- workflow&quot;&lt;injected&gt;\n");
     try expectNotContains(result.model_output, "<skill");
     try expectNotContains(result.model_output, "BODY SENTINEL");
@@ -10000,7 +10000,7 @@ const mcp_call = @import("../mcp_host/mcp_call.zig");
 const mcp_call_client = @import("../mcp_host/mcp_call_client.zig");
 const mcp_call_wire = @import("../mcp_host/mcp_call_wire.zig");
 
-test "a command's fx mcp call is checked against the approvals its agent has when the call comes" {
+test "a command's junket mcp call is checked against the approvals its agent has when the call comes" {
     if (comptime !mcp_call_capability.supported) return error.SkipZigTest;
     const echo = [_]PermissionGrant{.{ .tool_name = @constCast("mcp_fixture_echo"), .target_path = @constCast("mcp_fixture_echo"), .shell_epoch = 0 }};
     const other = [_]PermissionGrant{.{ .tool_name = @constCast("mcp_fixture_other"), .target_path = @constCast("mcp_fixture_other"), .shell_epoch = 0 }};
@@ -10045,7 +10045,7 @@ test "a command's fx mcp call is checked against the approvals its agent has whe
     try std.testing.expectEqual(@as(usize, 2), counting.calls);
 }
 
-test "in auto mode a command's fx mcp call skips the safety check for the approved tool only" {
+test "in auto mode a command's junket mcp call skips the safety check for the approved tool only" {
     if (comptime !mcp_call_capability.supported) return error.SkipZigTest;
     const echo = [_]PermissionGrant{.{ .tool_name = @constCast("mcp_fixture_echo"), .target_path = @constCast("mcp_fixture_echo"), .shell_epoch = 0 }};
     var counting = McpFixture.CountingContext{};

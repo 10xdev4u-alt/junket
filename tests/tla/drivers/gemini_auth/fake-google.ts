@@ -518,7 +518,7 @@ export function spawnGoogleAsk(
   bin: string,
   extraEnv: Record<string, string> = {},
 ): SpawnedFx {
-  if (!existsSync(bin)) throw new Error(`fx binary not found at ${bin}; run zig build first`);
+  if (!existsSync(bin)) throw new Error(`junket binary not found at ${bin}; run zig build first`);
   traceSeq += 1;
   const tracePath = extraEnv.JUNKET_TRACE_LOG ?? join(world.home, `trace-${label}-${traceSeq}.log`);
   if (!existsSync(tracePath)) writeFileSync(tracePath, "", { mode: 0o600 });
@@ -536,7 +536,7 @@ export function spawnGoogleAsk(
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
-  if (!child.pid) throw new Error(`failed to spawn fx for ${label}`);
+  if (!child.pid) throw new Error(`failed to spawn junket for ${label}`);
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
   child.stdout.on("data", (d: Buffer) => stdout.push(d));
@@ -566,7 +566,7 @@ export function spawnGoogleAsk(
 }
 
 export function spawnGoogleLogout(world: FakeGoogleWorld, bin: string, extraEnv: Record<string, string> = {}): SpawnedFx {
-  if (!existsSync(bin)) throw new Error(`fx binary not found at ${bin}; run zig build first`);
+  if (!existsSync(bin)) throw new Error(`junket binary not found at ${bin}; run zig build first`);
   world.setLogoutPending(true);
   traceSeq += 1;
   const tracePath = extraEnv.JUNKET_TRACE_LOG ?? join(world.home, `trace-logout-${traceSeq}.log`);
@@ -581,7 +581,7 @@ export function spawnGoogleLogout(world: FakeGoogleWorld, bin: string, extraEnv:
     cwd: worktree,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (!child.pid) throw new Error("failed to spawn fx logout google");
+  if (!child.pid) throw new Error("failed to spawn junket logout google");
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
   child.stdout.on("data", (d: Buffer) => stdout.push(d));

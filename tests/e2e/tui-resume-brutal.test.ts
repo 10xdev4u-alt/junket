@@ -249,7 +249,7 @@ async function seedRealSession(paths: Paths, config: Config): Promise<IndexedSum
       ),
     });
     await session.waitForComposer(TIMEOUT);
-    // The whole prompt, so the title fx derives from it is REAL_TITLE.
+    // The whole prompt, so the title junket derives from it is REAL_TITLE.
     await session.sendText(REAL_TITLE);
     await session.waitForPane((pane) =>
       stripAnsi(pane).includes(FINAL_MARKER) && hasEmptyComposer(pane),

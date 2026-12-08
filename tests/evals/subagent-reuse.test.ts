@@ -13,7 +13,7 @@ import {
 } from "./eval-helpers";
 
 // Main is given two related tasks in sequence, both meant for subagents, in
-// two prompts of one session: a review, then the fix. Before fx told main
+// two prompts of one session: a review, then the fix. Before junket told main
 // which subagents were idle, main named a new subagent for each task and left
 // the first one idle, so idle subagents piled up. Main judges whether to keep
 // the reviewer once its review is done: closing it is a fair call, since a
@@ -96,7 +96,7 @@ describe("eval: subagent reuse", () => {
           env: { HOME: home!, JUNKET_MODEL: EVAL_MODEL, JUNKET_SOUND: "0" },
           timeoutMs: 285_000,
         });
-        if (run.code !== 0) throw new Error(`fx ask failed: code=${run.code}\nstdout=${run.stdout.slice(-2000)}\nstderr=${run.stderr.slice(-2000)}`);
+        if (run.code !== 0) throw new Error(`junket ask failed: code=${run.code}\nstdout=${run.stdout.slice(-2000)}\nstderr=${run.stderr.slice(-2000)}`);
         return JSON.parse(run.stdout.trim());
       };
       const review = await ask([

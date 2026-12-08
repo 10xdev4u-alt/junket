@@ -955,7 +955,7 @@ test "OpenAI Codex rejects cumulative event and byte limits" {
     );
 }
 
-test "OpenAI Codex gives an oversized call id an fx id and rejects an oversized tool name" {
+test "OpenAI Codex gives an oversized call id an junket id and rejects an oversized tool name" {
     const completion = try consumeOpenAICodexTestSse(
         "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call\",\"name\":\"ok\"}}\n\n" ++
             "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call\",\"name\":\"ok\",\"arguments\":\"{}\"}}\n\n" ++

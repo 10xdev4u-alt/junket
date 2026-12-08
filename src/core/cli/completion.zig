@@ -462,7 +462,7 @@ test "the model follows subcommands, keeps parent flags, and marks setting-key p
         .kind = .config,
         .token = "config",
         .usage = "config",
-        .summary = "Show and change fx settings",
+        .summary = "Show and change junket settings",
         .options = &.{.{ .flag = "--global", .description = "Only the profile" }},
         .subcommands = &.{
             .{ .usage = "get <key>", .description = "Print a value" },

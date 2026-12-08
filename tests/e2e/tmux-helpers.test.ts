@@ -379,13 +379,13 @@ test("volatile token status rows stay narrowly classified", () => {
 
 test("observed command keeps wrapper signal diagnostics out of captured stderr", () => {
   const root = mkdtempSync(join(tmpdir(), "fx-observed-command-"));
-  const stderrPath = join(root, "fx.stderr");
+  const stderrPath = join(root, "junket.stderr");
   const exitStatusPath = join(root, "exit-status");
 
   try {
     for (const shellPath of ["/bin/sh", "/bin/dash"].filter(existsSync)) {
       const observedCommand = buildObservedCommand(
-        `/bin/sh -c 'printf "fx stderr\\n" >&2; kill -TERM $$'`,
+        `/bin/sh -c 'printf "junket stderr\\n" >&2; kill -TERM $$'`,
         stderrPath,
         exitStatusPath,
         root,
@@ -395,7 +395,7 @@ test("observed command keeps wrapper signal diagnostics out of captured stderr",
       });
 
       expect(result.status).toBe(143);
-      expect(readFileSync(stderrPath, "utf8")).toBe("fx stderr\n");
+      expect(readFileSync(stderrPath, "utf8")).toBe("junket stderr\n");
       expect(readFileSync(exitStatusPath, "utf8")).toBe("143\n");
     }
   } finally {
@@ -588,7 +588,7 @@ tmuxTest("a tmux server that TmuxSession starts holds JUNKET_SOUND=0 when the te
   }
 });
 
-test("every setting fx reads from the environment is in DEFAULT_UNSET_ENV_KEYS, except JUNKET_SOUND", () => {
+test("every setting junket reads from the environment is in DEFAULT_UNSET_ENV_KEYS, except JUNKET_SOUND", () => {
   const text = readFileSync(join(REPO_ROOT, "src", "core", "config", "env_settings.zig"), "utf8");
   const settings = new Set<string>();
   for (const match of text.matchAll(/"(FX_[A-Z0-9_]+)"/g)) {
@@ -605,7 +605,7 @@ test("every setting fx reads from the environment is in DEFAULT_UNSET_ENV_KEYS, 
   expect(MIRRORED_ENV_KEYS.filter((name) => unset.has(name))).toEqual([]);
 });
 
-test("every runtime JUNKET_TEST_* switch fx reads is in DEFAULT_UNSET_ENV_KEYS", () => {
+test("every runtime JUNKET_TEST_* switch junket reads is in DEFAULT_UNSET_ENV_KEYS", () => {
   const src = join(REPO_ROOT, "src");
   const switches = new Set<string>();
   for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
@@ -624,7 +624,7 @@ test("every runtime JUNKET_TEST_* switch fx reads is in DEFAULT_UNSET_ENV_KEYS",
 });
 
 /// The phases of the `workspace_capture` items that the profile's sessions
-/// saved, from whole log lines only, so it can read a log fx still writes.
+/// saved, from whole log lines only, so it can read a log junket still writes.
 function savedCapturePhases(home: string): string[] {
   if (!existsSync(storeRoot(home))) return [];
   return savedSessionIds(home).flatMap((id) => {
@@ -636,15 +636,15 @@ function savedCapturePhases(home: string): string[] {
   });
 }
 
-// fx reads its holds in release builds. A start capture that sees its hold
+// junket reads its holds in release builds. A start capture that sees its hold
 // writes the marker, and a search that sees JUNKET_TEST_GREP_RELEASE waits for a
 // file that never comes, so the reply after it never shows.
-tmuxFxTest("test holds in the tmux server's environment never reach fx", async () => {
+tmuxFxTest("test holds in the tmux server's environment never reach junket", async () => {
   const socketName = `fx-held-env-${process.pid}-${Date.now().toString(36)}`;
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tmux-held-env-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
-  const stderrPath = join(root, "fx.stderr");
+  const stderrPath = join(root, "junket.stderr");
   const captureHeld = join(root, "capture-held");
   // A start capture that saw its hold goes on at once after its marker.
   const captureRelease = join(root, "capture-release");
@@ -990,7 +990,7 @@ test("fxChildEnv drops every name on the unset list and keeps the caller's own",
   });
   expect(DEFAULT_UNSET_ENV_KEYS).toContain("JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS");
   expect(fxChildEnv({ JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500" }, { inherited }).JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
-  // A developer's routing and reviewer model stay out of a test's fx.
+  // A developer's routing and reviewer model stay out of a test's junket.
   expect(DEFAULT_UNSET_ENV_KEYS).toEqual(expect.arrayContaining(["JUNKET_PROVIDER_ORDER", "JUNKET_PROVIDER_STRICT", "JUNKET_REVIEW_MODEL"]));
   expect(inherited.JUNKET_TEST_SHELL_YIELD_HELD).toBe("stale-fx_test_shell_yield_held");
 });
@@ -1031,7 +1031,7 @@ test("buildEvalProcessEnv drops inherited test switches while keeping credential
   }
 });
 
-test("liveVercelChildEnv strips ambient fx test switches while keeping VERCEL_TOKEN and JUNKET_SOUND=0", () => {
+test("liveVercelChildEnv strips ambient junket test switches while keeping VERCEL_TOKEN and JUNKET_SOUND=0", () => {
   const previous = {
     JUNKET_HOME: process.env.JUNKET_HOME,
     JUNKET_RECORD: process.env.JUNKET_RECORD,
@@ -1080,7 +1080,7 @@ test("runFx takes the process snapshot on a plain failure when asked", () => {
 });
 
 test.skipIf(!existsSync(JUNKET_BIN))(
-  "runFx passes JUNKET_HOME to fx only when the test sets it",
+  "runFx passes JUNKET_HOME to junket only when the test sets it",
   async () => {
     const previous = process.env.JUNKET_HOME;
     let home: string | undefined;
@@ -1421,21 +1421,21 @@ test("parseEndedJsonlLines throws on a damaged complete line", () => {
 });
 
 test("parseEndedJsonlLines throws on a blank line inside the log", () => {
-  expect(() => parseEndedJsonlLines('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
-  expect(() => parseEndedJsonlLines('{"seq":1}\n\r\n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
-  expect(() => parseEndedJsonlLines('{"seq":1}\n   \n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n\r\n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n   \n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
   // The first and the last line before the final newline are checked too.
-  expect(() => parseEndedJsonlLines('\n{"seq":1}\n')).toThrow(/^blank line in a log fx ended: line 1$/);
-  expect(() => parseEndedJsonlLines('{"seq":1}\n\n')).toThrow(/^blank line in a log fx ended: line 2$/);
-  expect(() => parseEndedJsonlLines("\n")).toThrow(/^blank line in a log fx ended: line 1$/);
+  expect(() => parseEndedJsonlLines('\n{"seq":1}\n')).toThrow(/^blank line in a log junket ended: line 1$/);
+  expect(() => parseEndedJsonlLines('{"seq":1}\n\n')).toThrow(/^blank line in a log junket ended: line 2$/);
+  expect(() => parseEndedJsonlLines("\n")).toThrow(/^blank line in a log junket ended: line 1$/);
   expect(parseEndedJsonlLines<{ seq: number }>('{"seq":1}\r\n{"seq":2}\r\n')).toEqual([{ seq: 1 }, { seq: 2 }]);
 });
 
 test("endedJsonlLineTexts gives each line of an ended log as text without its newline, and throws as parseEndedJsonlLines does", () => {
   expect(endedJsonlLineTexts('{"seq":1}\n{"seq":2}\n')).toEqual(['{"seq":1}', '{"seq":2}']);
   expect(endedJsonlLineTexts("")).toEqual([]);
-  expect(() => endedJsonlLineTexts('{"seq":1}\n{"se')).toThrow(/^torn last line in a log fx ended: /);
-  expect(() => endedJsonlLineTexts('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log fx ended: line 2$/);
+  expect(() => endedJsonlLineTexts('{"seq":1}\n{"se')).toThrow(/^torn last line in a log junket ended: /);
+  expect(() => endedJsonlLineTexts('{"seq":1}\n\n{"seq":2}\n')).toThrow(/^blank line in a log junket ended: line 2$/);
 });
 
 test("endedLogLines reads a session's ended log strictly, and refuses a superseded turn as logLines does", () => {
@@ -1452,9 +1452,9 @@ test("endedLogLines reads a session's ended log strictly, and refuses a supersed
       writeFileSync(join(sessionDir(home, id), "log.jsonl"), text);
     }
     expect(endedLogLines(home, "s-ended").map((line) => line.seq)).toEqual([1, 2]);
-    expect(() => endedLogLines(home, "s-torn")).toThrow(/^torn last line in a log fx ended: /);
+    expect(() => endedLogLines(home, "s-torn")).toThrow(/^torn last line in a log junket ended: /);
     expect(logLines(home, "s-torn").map((line) => line.seq)).toEqual([1]);
-    expect(() => endedLogLines(home, "s-blank")).toThrow(/^blank line in a log fx ended: line 2$/);
+    expect(() => endedLogLines(home, "s-blank")).toThrow(/^blank line in a log junket ended: line 2$/);
     expect(() => endedLogLines(home, "s-superseded")).toThrow();
     expect(() => logLines(home, "s-superseded")).toThrow();
   } finally {
@@ -1721,7 +1721,7 @@ test("FXC-2321: turnSettled stays true on terminal cause_text rows and on a fini
 });
 
 test.skipIf(!tmuxAvailable())(
-  "FXC-2321: turnSettled stays false on live wrapped cause_text rows from the built fx and settles once the turn ends",
+  "FXC-2321: turnSettled stays false on live wrapped cause_text rows from the built junket and settles once the turn ends",
   async () => {
     const cases = [
       // Each width breaks the cause row inside its words. A word that ends
@@ -2482,7 +2482,7 @@ test("a test's tmux commands name a server of its own and never tmux's default",
   expect(TEST_TMUX_SERVER).toBe(`fx-e2e-${process.pid}`);
   expect(tmuxArgv(["list-sessions"])).toEqual(["tmux", "-L", TEST_TMUX_SERVER, "list-sessions"]);
   expect(tmuxArgv(["list-sessions"], "fx-own")).toEqual(["tmux", "-L", "fx-own", "list-sessions"]);
-  expect(tmuxShell("fx own")).toBe("tmux -L 'fx own'");
+  expect(tmuxShell("junket own")).toBe("tmux -L 'junket own'");
   for (const server of ["default", ""]) {
     expect(() => tmuxArgv(["kill-server"], server)).toThrow("a test's tmux server needs a name of its own");
     expect(() => tmuxShell(server)).toThrow("a test's tmux server needs a name of its own");

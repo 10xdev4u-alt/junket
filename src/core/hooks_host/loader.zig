@@ -235,19 +235,19 @@ pub fn load(alloc: std.mem.Allocator, paths: Paths) std.mem.Allocator.Error!Snap
             error.OutOfMemory => return error.OutOfMemory,
             error.TrustFileUnsafe => {
                 trust_refused = true;
-                try builder.problem(trust_file, "", "other users can write this file; fx runs no hook until you run chmod go-w on it");
+                try builder.problem(trust_file, "", "other users can write this file; junket runs no hook until you run chmod go-w on it");
             },
             error.TrustFileNotRegular => {
                 trust_refused = true;
-                try builder.problem(trust_file, "", "this is not a regular file; fx runs no hook until you replace it with a file");
+                try builder.problem(trust_file, "", "this is not a regular file; junket runs no hook until you replace it with a file");
             },
             error.TrustFileInvalid => {
                 trust_refused = true;
-                try builder.problem(trust_file, "", "is not a trust file fx wrote; fx runs no hook until you fix or remove it");
+                try builder.problem(trust_file, "", "is not a trust file junket wrote; junket runs no hook until you fix or remove it");
             },
             error.TrustFileUnreadable => {
                 trust_refused = true;
-                try builder.problem(trust_file, "", "could not read this file; fx runs no hook until it can");
+                try builder.problem(trust_file, "", "could not read this file; junket runs no hook until it can");
             },
         }
     }
@@ -329,9 +329,9 @@ fn readHookFile(alloc: std.mem.Allocator, file_path: []const u8, check_mode: boo
         else => return .{ .failed = err },
     };
     if (stat.kind != .file) return .{ .refused = "is not a regular file" };
-    if (stat.size > max_file_bytes) return .{ .refused = "is larger than 1 MiB; fx ignores it" };
+    if (stat.size > max_file_bytes) return .{ .refused = "is larger than 1 MiB; junket ignores it" };
     if (check_mode and stat.permissions.toMode() & trust.group_or_other_write != 0) {
-        return .{ .refused = "other users can write this file; fx ignores it until you run chmod go-w on it" };
+        return .{ .refused = "other users can write this file; junket ignores it until you run chmod go-w on it" };
     }
     // The stat above is not enough: a file swapped for a FIFO after it can only be refused here, at once.
     var file = io_mod.openExistingReadOnlyRegularFile(std.Io.Dir.cwd(), file_path, .follow) catch |err| switch (err) {
@@ -1057,7 +1057,7 @@ test "a trust file others can write trusts nothing" {
 
     try std.testing.expectEqual(@as(usize, 1), snapshot.hooks.len);
     try std.testing.expect(snapshot.stateOf(0) != .runs);
-    try std.testing.expect(findProblem(&snapshot, "fx runs no hook"));
+    try std.testing.expect(findProblem(&snapshot, "junket runs no hook"));
 }
 
 test "a trust path that is not a regular file trusts nothing and says so" {
@@ -1076,7 +1076,7 @@ test "a trust path that is not a regular file trusts nothing and says so" {
     try std.testing.expect(snapshot.stateOf(0) != .runs);
     try std.testing.expectEqual(@as(usize, 1), snapshot.problems.len);
     try std.testing.expectEqualStrings(
-        "this is not a regular file; fx runs no hook until you replace it with a file",
+        "this is not a regular file; junket runs no hook until you replace it with a file",
         snapshot.problems[0].message,
     );
 }
@@ -1097,7 +1097,7 @@ test "a refused trust file stops every hook, whatever the trust rule" {
     try std.testing.expectEqual(@as(usize, 2), snapshot.hooks.len);
     try std.testing.expectEqual(@as(usize, 1), snapshot.problems.len);
     try std.testing.expectEqualStrings(
-        "other users can write this file; fx runs no hook until you run chmod go-w on it",
+        "other users can write this file; junket runs no hook until you run chmod go-w on it",
         snapshot.problems[0].message,
     );
 

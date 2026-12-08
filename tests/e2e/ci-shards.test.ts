@@ -419,7 +419,7 @@ describe("macOS platform E2E list", () => {
     expect(overLimit).toEqual([]);
   });
 
-  // Tests build fx's environment from process.env, so the part's names must
+  // Tests build junket's environment from process.env, so the part's names must
   // not stay in it.
   test("e2e-part.ts reads JUNKET_E2E_PART and JUNKET_E2E_PART_LIST, then removes them from the environment", () => {
     const root = mkdtempSync(join(tmpdir(), "fx-e2e-part-env-"));
@@ -829,7 +829,7 @@ describe("parts of a split E2E file", () => {
 });
 
 describe("TLA+ driver binary", () => {
-  test("the TLA+ drivers take their binary from JUNKET_TLA_BIN, never from JUNKET_BIN, which fx sets for every command", () => {
+  test("the TLA+ drivers take their binary from JUNKET_TLA_BIN, never from JUNKET_BIN, which junket sets for every command", () => {
     const repo = join(import.meta.dir, "..", "..");
     const sources: string[] = [];
     const walk = (dir: string) => {

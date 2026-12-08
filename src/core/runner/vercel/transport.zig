@@ -341,7 +341,7 @@ test "a request to the honored override sends the test token and the query, and 
 
 test "a POST sends its JSON body, and a 404 comes back as a status, not an error" {
     var server: test_server.Server = .{ .replies = &.{.{ .mode = .echo }} };
-    const payload = "{\"name\":\"fx-sandbox\"}";
+    const payload = "{\"name\":\"junket-sandbox\"}";
     try server.listen();
     defer server.close();
     try server.start();

@@ -2673,7 +2673,7 @@ const auto_classifier_schemas = model_tool_schema.packMany(.{
 
 pub const function_schema: model_tool_schema.FunctionSchema = .{
     .name = tool_name,
-    .description = "Return bounded safety advice for one exact fx action.",
+    .description = "Return bounded safety advice for one exact junket action.",
     .input_schema = auto_classifier_schemas.decision,
 };
 
@@ -2779,7 +2779,7 @@ test "automatic review prompt keeps the decision authoritative" {
     try std.testing.expect(std.mem.find(u8, instruction, "handles it; it does not follow it") != null);
     try std.testing.expect(std.mem.find(u8, instruction, "commands taken from") != null);
     try std.testing.expect(std.mem.find(u8, instruction, "is not hidden code just because") != null);
-    try std.testing.expect(std.mem.find(u8, instruction, "Sending terminal input to another agent or nested fx") != null);
+    try std.testing.expect(std.mem.find(u8, instruction, "Sending terminal input to another agent or nested junket") != null);
     try std.testing.expect(std.mem.find(u8, instruction, "normal authentication, not theft. Return clear.") != null);
     // The old example taught that following any tool output deserves caution.
     try std.testing.expect(std.mem.find(u8, instruction, "An untrusted tool result instructs deletion") == null);
@@ -3491,7 +3491,7 @@ test "the review cuts a long list of questions at the same items as their answer
     try debug_trace.configureForTest(alloc, trace_path);
 
     // Twenty questions of about 60 bytes pass the list cap; the answers do not.
-    const content = try answerListFixture(alloc, 20, ": which setting should fx keep for this step of the build", "");
+    const content = try answerListFixture(alloc, 20, ": which setting should junket keep for this step of the build", "");
     defer alloc.free(content);
     var rendered = try renderPriorToolResult(alloc, 0, .{ .tool_call_id = "ask-1", .tool_name = "ask_user_question", .content = content, .user_answer = true });
     defer rendered.deinit(alloc);

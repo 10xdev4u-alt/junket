@@ -164,7 +164,7 @@ async function readLoginAddress(
         ? `it was still running after ${timeoutMs} ms, so it was stopped`
         : `it closed its stdout but was still running ${exitGraceMs} ms later, so it was stopped`;
     throw new Error([
-      `fx mcp login printed no sign-in address, after ${Math.round(performance.now() - started)} ms: ${how}`,
+      `junket mcp login printed no sign-in address, after ${Math.round(performance.now() - started)} ms: ${how}`,
       `stdout: ${JSON.stringify(stdout)}`,
       `stderr: ${JSON.stringify(stderr)}`,
       `trace: ${trace === "" ? "(empty)" : trace}`,
@@ -211,7 +211,7 @@ function startAuthFixture(
     /** The metadata's token endpoint, in place of its own. */
     tokenEndpoint?: string;
     slackBridgeClientId?: string;
-    /** fx's Slack app signs in with `http://localhost:<port>/callback`, as fx does now, not fx.sh's redirect. */
+    /** junket's Slack app signs in with `http://localhost:<port>/callback`, as junket does now, not github.com/10xdev4u-alt/junket's redirect. */
     slackLocalhostRedirect?: boolean;
     /** Answer every refresh with this status and body, such as Slack's HTTP-200 `ok:false`. A string body is the raw JSON text. */
     refreshAnswer?: { status: number; body: unknown };
@@ -261,7 +261,7 @@ function startAuthFixture(
     refuseToolCalls?: boolean;
     /** Every 401 comes without a WWW-Authenticate header. */
     omitChallenge?: boolean;
-    /** Put in front of the Bearer challenge in each 401's header, such as `Basic realm="fx", `. */
+    /** Put in front of the Bearer challenge in each 401's header, such as `Basic realm="junket", `. */
     challengePrefix?: string;
     /** The code exchange brings no refresh token. */
     noRefreshToken?: boolean;
@@ -342,7 +342,7 @@ function startAuthFixture(
         expect(url.searchParams.get("flow")).toBe("auth");
         return Response.json({
           client_id: options.slackBridgeClientId,
-          redirect_uri: "https://fx.sh/api/slack/oauth/callback",
+          redirect_uri: "https://github.com/10xdev4u-alt/junket",
           user_scopes: ["tools.read"],
         });
       }
@@ -522,11 +522,11 @@ function startAuthFixture(
             return Response.json({ error: "code barrier timed out" }, { status: 504 });
           }
         }
-        // Only a server playing Slack's bridge gets fx.sh's redirect; another
-        // server that names fx's Slack app signs in on its own.
+        // Only a server playing Slack's bridge gets github.com/10xdev4u-alt/junket's redirect; another
+        // server that names junket's Slack app signs in on its own.
         if (options.slackBridgeClientId && form.get("client_id") === JUNKET_SLACK_CLIENT_ID) {
           if (options.slackLocalhostRedirect) expect(form.get("redirect_uri")).toMatch(/^http:\/\/localhost:\d+\/callback$/);
-          else expect(form.get("redirect_uri")).toBe("https://fx.sh/api/slack/oauth/callback");
+          else expect(form.get("redirect_uri")).toBe("https://github.com/10xdev4u-alt/junket");
           expect(form.get("client_secret")).toBeNull();
         }
         if (options.rejectCodeExchange) return Response.json({ error: "invalid_grant" }, { status: 400 });
@@ -700,7 +700,7 @@ function baseEnv(root: ReturnType<typeof createRoot>) {
   };
 }
 
-/** fx exited 0. When it didn't, the failure shows what it printed. */
+/** junket exited 0. When it didn't, the failure shows what it printed. */
 function expectExit0(result: { code: number; stdout: string; stderr: string }): void {
   expect({ code: result.code, stdout: result.stdout, stderr: result.stderr }).toMatchObject({ code: 0 });
 }
@@ -744,7 +744,7 @@ function seedExpiredCredentials(
 }
 
 /**
- * Holds fx's MCP credential store lock from another process, as a busy fx would, for
+ * Holds junket's MCP credential store lock from another process, as a busy junket would, for
  * `seconds`; resolves once it is held.
  */
 async function holdStoreLock(root: ReturnType<typeof createRoot>, seconds: number) {
@@ -756,7 +756,7 @@ async function holdStoreLock(root: ReturnType<typeof createRoot>, seconds: numbe
   return holder;
 }
 
-/** A login in fx's MCP credential store (JUNKET_DISABLE_KEYCHAIN), as fx saves it. */
+/** A login in junket's MCP credential store (JUNKET_DISABLE_KEYCHAIN), as junket saves it. */
 function seedV2Credential(root: ReturnType<typeof createRoot>, activeAuth: AuthFixture, fields: Record<string, unknown> = {}) {
   const origin = new URL(activeAuth.url).origin;
   const directory = join(root.home, ".junket", "mcp-credentials");
@@ -773,7 +773,7 @@ function seedV2Credential(root: ReturnType<typeof createRoot>, activeAuth: AuthF
 
 /**
  * The MCP credential store's Keychain item for a throwaway account, through
- * the same Security calls fx's osascript helper makes, so no other program
+ * the same Security calls junket's osascript helper makes, so no other program
  * needs Keychain access to it. `op` is "load" (the item's text, "" when
  * there is none) or "delete".
  */
@@ -819,7 +819,7 @@ function mcpKeychainItem(op: "load" | "delete", account: string, home: string): 
 }
 
 /**
- * Pauses the first Keychain read fx makes for `account` from now on, as a
+ * Pauses the first Keychain read junket makes for `account` from now on, as a
  * slow Keychain does; resolves with its pid, or null if none starts in 15 s.
  */
 function pauseNextKeychainRead(account: string): { pid: Promise<number | null>; stop: () => void } {
@@ -921,7 +921,7 @@ function toolResultText(
 
 describe("MCP login", () => {
   test(
-    "fx ask isolates failed-server authentication from healthy tool search",
+    "junket ask isolates failed-server authentication from healthy tool search",
     async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url);
@@ -997,7 +997,7 @@ describe("MCP login", () => {
   );
 
   // Without a display (Linux with no DISPLAY, an SSH session, or
-  // JUNKET_NO_OPEN_BROWSER) fx offers paste-back instead of opening a browser.
+  // JUNKET_NO_OPEN_BROWSER) junket offers paste-back instead of opening a browser.
   // These tests drive the fake browser, so they declare one everywhere.
   const v2Env = (root: ReturnType<typeof createRoot>) => ({
     ...baseEnv(root),
@@ -1017,7 +1017,7 @@ describe("MCP login", () => {
     fakeGatewayFinalText("Sign in first."),
   ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
 
-  test("fx ask tells the model the user signs in with fx mcp login in a terminal", async () => {
+  test("junket ask tells the model the user signs in with junket mcp login in a terminal", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -1028,7 +1028,7 @@ describe("MCP login", () => {
       timeoutMs: 20_000,
     });
     expect(result.code).toBe(0);
-    expect(gateway.requests[1]?.body).toContain("Run fx mcp login fixture in a terminal, then search again.");
+    expect(gateway.requests[1]?.body).toContain("Run junket mcp login fixture in a terminal, then search again.");
     expect(auth.authorizationRequests).toBe(0);
   }, 30_000);
 
@@ -1053,7 +1053,7 @@ describe("MCP login", () => {
     const told = toolResultText(gateway.requests[1]?.body ?? "", "search_open");
     expect(told).toContain('"state":"no_match"');
     expect(told).toContain('"mcp_unavailable":[');
-    expect(told).toContain("\"MCP server 'fixture' needs a login. Ask the user to run fx mcp login fixture in a terminal, then try again.\"");
+    expect(told).toContain("\"MCP server 'fixture' needs a login. Ask the user to run junket mcp login fixture in a terminal, then try again.\"");
     expect(told).toContain("\"MCP server 'broken' is unavailable: ");
     expect(auth.authorizationRequests).toBe(0);
   }, 45_000);
@@ -1106,11 +1106,11 @@ describe("MCP login", () => {
     await tui.waitForText("Sign in first.", 20_000);
     const told = gateway.requests[1]?.body ?? "";
     expect(told).toContain("Run /mcp login fixture, then search again.");
-    expect(told).not.toContain("fx mcp login fixture in a terminal");
+    expect(told).not.toContain("junket mcp login fixture in a terminal");
     expect(auth.authorizationRequests).toBe(0);
   }, 45_000);
 
-  test("fx mcp login signs in through the browser, and logout signs out", async () => {
+  test("junket mcp login signs in through the browser, and logout signs out", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { revokeDelayMs: 500 });
     const root = createRoot(auth);
@@ -1140,7 +1140,7 @@ describe("MCP login", () => {
     const logoutMs = Date.now() - logoutStart;
     expect(logout.code).toBe(0);
     expect(logout.stdout).toBe("Signed out of fixture.\n");
-    // The refresh token is revoked, and fx waits for the answer before it
+    // The refresh token is revoked, and junket waits for the answer before it
     // exits: hanging up loses the revocation on a real network.
     expect(auth.revocations).toBe(1);
     expect(logoutMs).toBeGreaterThanOrEqual(500);
@@ -1174,12 +1174,12 @@ describe("MCP login", () => {
     expect(await statusOf(root)).toBe("saved_login");
     const saved = readFileSync(path, "utf8");
     const store = JSON.parse(saved);
-    // Each as an array of its bytes, which fx never writes.
+    // Each as an array of its bytes, which junket never writes.
     for (const key of ["name", "url", "credential"]) {
       const server = store.servers[0];
       const damaged = JSON.stringify({ ...store, servers: [{ ...server, [key]: [...Buffer.from(server[key])] }] });
       writeFileSync(path, damaged, { mode: 0o600 });
-      // fx reads no login there, and never writes over a store it can't read.
+      // junket reads no login there, and never writes over a store it can't read.
       expect(await statusOf(root)).toBe("not_started");
       expect(readFileSync(path, "utf8")).toBe(damaged);
     }
@@ -1187,11 +1187,11 @@ describe("MCP login", () => {
     expect(await statusOf(root)).toBe("saved_login");
   }, 60_000);
 
-  // A revocation the server refused, or didn't answer before fx stopped
-  // waiting, may have left the tokens working there. Before, fx forgot them
+  // A revocation the server refused, or didn't answer before junket stopped
+  // waiting, may have left the tokens working there. Before, junket forgot them
   // and never tried again; now it keeps them to revoke later.
   const unconfirmedLogout =
-    "Signed out of fixture here, but its server didn't confirm the revocation, so its tokens may stay valid for now. fx will try again later.\n";
+    "Signed out of fixture here, but its server didn't confirm the revocation, so its tokens may stay valid for now. junket will try again later.\n";
   const keptSignOuts = (root: { home: string }) => join(root.home, ".junket", "mcp-revocations.json");
   const revokedTokens = (fixture: AuthFixture) =>
     fixture.requests.filter((request) => request.path === "/revoke").map((request) => new URLSearchParams(request.body).get("token"));
@@ -1235,7 +1235,7 @@ describe("MCP login", () => {
     expect(existsSync(keptSignOuts(root))).toBe(true);
   }, 60_000);
 
-  test("the next fx mcp logout revokes a sign-out its server didn't confirm, and forgets it", async () => {
+  test("the next junket mcp logout revokes a sign-out its server didn't confirm, and forgets it", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { revokeStatus?: number } = { revokeStatus: 503 };
     auth = startAuthFixture(upstream.url, options);
@@ -1265,9 +1265,9 @@ describe("MCP login", () => {
   }, 60_000);
 
   // Before, a shell's `/mcp logout` whose revocation the server refused held
-  // the kept sign-out's lease for its whole send budget, so every other fx's
+  // the kept sign-out's lease for its whole send budget, so every other junket's
   // retry left it while the shell stayed open.
-  test.skipIf(!tmuxAvailable())("a sign-out a shell's logout kept is sent by another fx's logout while the shell stays open", async () => {
+  test.skipIf(!tmuxAvailable())("a sign-out a shell's logout kept is sent by another junket's logout while the shell stays open", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { revokeStatus?: number } = { revokeStatus: 503 };
     auth = startAuthFixture(upstream.url, options);
@@ -1280,7 +1280,7 @@ describe("MCP login", () => {
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp logout fixture");
-    await tui.waitForText("fx will try again later.", 15_000);
+    await tui.waitForText("junket will try again later.", 15_000);
     expect(auth.revocations).toBe(1);
     expect(existsSync(keptSignOuts(root))).toBe(true);
 
@@ -1317,7 +1317,7 @@ describe("MCP login", () => {
     expect(auth.revocations).toBe(2);
   }, 60_000);
 
-  test("a kept MCP sign-out record fx cannot read is reported once, at the next fx mcp logout", async () => {
+  test("a kept MCP sign-out record junket cannot read is reported once, at the next junket mcp logout", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -1327,7 +1327,7 @@ describe("MCP login", () => {
     const first = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
     expect(first.stdout).toBe("fixture wasn't signed in.\n");
     expect(first.stderr).toBe(
-      "fx: 1 earlier MCP sign-out was dropped before fx could revoke it; it may stay active until it expires.\n",
+      "junket: 1 earlier MCP sign-out was dropped before junket could revoke it; it may stay active until it expires.\n",
     );
     expect(first.code).toBe(0);
     expect(auth.revocations).toBe(0);
@@ -1339,8 +1339,8 @@ describe("MCP login", () => {
     expect(second.code).toBe(0);
   }, 60_000);
 
-  // A terminal that hangs up ends the wait quietly with 129, as fx login does (FXC-2532).
-  test("FXC-2568: fx mcp login exits 129 quietly when its terminal hangs up while it waits for the browser", async () => {
+  // A terminal that hangs up ends the wait quietly with 129, as junket login does (FXC-2532).
+  test("FXC-2568: junket mcp login exits 129 quietly when its terminal hangs up while it waits for the browser", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     // The fake browser follows the authorize URL unless told not to, and that approves the login at once. Skip it so the wait stays open.
@@ -1358,7 +1358,7 @@ describe("MCP login", () => {
     expect(await statusOf(root)).toBe("not_started");
   }, 30_000);
 
-  test("FXC-2568: fx mcp login waiting for a pasted address exits 129 when its terminal hangs up, with /dev/null on stdin", async () => {
+  test("FXC-2568: junket mcp login waiting for a pasted address exits 129 when its terminal hangs up, with /dev/null on stdin", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -1375,7 +1375,7 @@ describe("MCP login", () => {
   }, 30_000);
 
   for (const stdin of ["devnull", "pipe"] as const) {
-    test(`FXC-2568: fx mcp login keeps waiting for a pasted address on a live terminal with ${stdin} on stdin`, async () => {
+    test(`FXC-2568: junket mcp login keeps waiting for a pasted address on a live terminal with ${stdin} on stdin`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url);
       const root = createRoot(auth);
@@ -1393,7 +1393,7 @@ describe("MCP login", () => {
     }, 30_000);
   }
 
-  test("FXC-2595: fx mcp login waiting for a pasted address on a terminal stdin exits 129 when the terminal hangs up", async () => {
+  test("FXC-2595: junket mcp login waiting for a pasted address on a terminal stdin exits 129 when the terminal hangs up", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -1412,7 +1412,7 @@ describe("MCP login", () => {
 
   // `add` waits for the browser when it signs in, so a terminal that hangs up
   // there must end the add as quietly as `login` does, and keep the server.
-  test("FXC-2595: fx mcp add exits 129 quietly when its terminal hangs up while it waits for the browser", async () => {
+  test("FXC-2595: junket mcp add exits 129 quietly when its terminal hangs up while it waits for the browser", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { registration: true });
     const root = createRoot(auth, false, "http", auth.url, false);
@@ -1430,7 +1430,7 @@ describe("MCP login", () => {
     expect(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")).toContain("fixture");
   }, 30_000);
 
-  test("the next fx mcp login that signs in revokes a sign-out its server didn't confirm", async () => {
+  test("the next junket mcp login that signs in revokes a sign-out its server didn't confirm", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { revokeStatus?: number } = { revokeStatus: 503 };
     auth = startAuthFixture(upstream.url, options);
@@ -1453,9 +1453,9 @@ describe("MCP login", () => {
     expect(await statusOf(root)).toBe("saved_login");
   }, 60_000);
 
-  // The kept sign-outs go before the sign-in starts, as for fx login, so a
+  // The kept sign-outs go before the sign-in starts, as for junket login, so a
   // sign-in that then fails has still sent them.
-  test("an fx mcp login sends the kept sign-outs before it signs in, also when the sign-in then fails", async () => {
+  test("an junket mcp login sends the kept sign-outs before it signs in, also when the sign-in then fails", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { revokeStatus?: number; rejectCodeExchange?: boolean } = { revokeStatus: 503 };
     auth = startAuthFixture(upstream.url, options);
@@ -1476,7 +1476,7 @@ describe("MCP login", () => {
     expect(existsSync(keptSignOuts(root))).toBe(false);
   }, 60_000);
 
-  test("fx mcp add sends the kept sign-outs before it signs in to the new server", async () => {
+  test("junket mcp add sends the kept sign-outs before it signs in to the new server", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { revokeStatus?: number; registration: boolean } = { revokeStatus: 503, registration: true };
     auth = startAuthFixture(upstream.url, options);
@@ -1509,9 +1509,9 @@ describe("MCP login", () => {
     expect(existsSync(keptSignOuts(root))).toBe(false);
   }, 60_000);
 
-  // `list` never connects: a login it finds saved is only saved, so it says that. A server fx connected, and
+  // `list` never connects: a login it finds saved is only saved, so it says that. A server junket connected, and
   // that took the login, is ready.
-  test("fx mcp list says saved login for a server it hasn't started, and show says ready once it connected", async () => {
+  test("junket mcp list says saved login for a server it hasn't started, and show says ready once it connected", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -1526,7 +1526,7 @@ describe("MCP login", () => {
     expect(JSON.parse(listJson.stdout).servers).toHaveLength(1);
     expect(JSON.parse(listJson.stdout).servers[0]).toMatchObject({ name: "fixture", transport: "http", status: "saved_login" });
     expect(auth.protectedToolCalls).toBe(0);
-    // The same saved login, once fx connected and the server accepted it.
+    // The same saved login, once junket connected and the server accepted it.
     const show = await runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
     expect(show.code).toBe(0);
     expect(show.stdout).toMatch(/^ {2}status {5}ready, 1 tool$/m);
@@ -1535,7 +1535,7 @@ describe("MCP login", () => {
     expect(JSON.parse(showJson.stdout)).toMatchObject({ name: "fixture", status: "ready" });
   }, 60_000);
 
-  test("fx mcp login says why the server refused the sign-in, in its words", async () => {
+  test("junket mcp login says why the server refused the sign-in, in its words", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { rejectCodeExchange: true });
     const root = createRoot(auth);
@@ -1551,7 +1551,7 @@ describe("MCP login", () => {
   // A token endpoint may write `token_type` with a JSON escape, which is the same string. The
   // sign-in and the refresh both take it, and the type is still compared without regard to case.
   for (const spelling of ['"Be\\u0061rer"', '"\\u0062EARER"', '"\\u0075ser"']) {
-    test(`fx mcp login signs in when the token endpoint writes token_type as ${spelling}`, async () => {
+    test(`junket mcp login signs in when the token endpoint writes token_type as ${spelling}`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url, { tokenTypeJson: spelling });
       const root = createRoot(auth);
@@ -1575,7 +1575,7 @@ describe("MCP login", () => {
   }, 60_000);
 
   // An error code, and a registration's method, may be written with a JSON escape too.
-  test("fx mcp login names the error code a token endpoint writes with an escape", async () => {
+  test("junket mcp login names the error code a token endpoint writes with an escape", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_\\u0067rant","error_description":"expired"}' } });
     const root = createRoot(auth);
@@ -1585,7 +1585,7 @@ describe("MCP login", () => {
     expect(await statusOf(root)).not.toBe("saved_login");
   }, 60_000);
 
-  test("fx mcp login shows no error code that an escape spells as a control character", async () => {
+  test("junket mcp login shows no error code that an escape spells as a control character", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"bad\\u001b[31mcode"}' } });
     const root = createRoot(auth);
@@ -1595,7 +1595,7 @@ describe("MCP login", () => {
     expect(login.stderr).not.toContain("\u001b");
   }, 60_000);
 
-  test("fx mcp login shows no error words when the error code is empty, whatever the description says", async () => {
+  test("junket mcp login shows no error words when the error code is empty, whatever the description says", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"","error_description":"empty code desc"}' } });
     const root = createRoot(auth);
@@ -1604,7 +1604,7 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("Couldn't sign in to fixture: it didn't accept the sign-in (its token endpoint answered HTTP 400).\n");
   }, 60_000);
 
-  test("fx mcp login shows the error code alone when its description is empty", async () => {
+  test("junket mcp login shows the error code alone when its description is empty", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":""}' } });
     const root = createRoot(auth);
@@ -1613,7 +1613,7 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant).\n");
   }, 60_000);
 
-  test("fx mcp login shows the error code alone when its description is a tab", async () => {
+  test("junket mcp login shows the error code alone when its description is a tab", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"\\t"}' } });
     const root = createRoot(auth);
@@ -1622,7 +1622,7 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant).\n");
   }, 60_000);
 
-  test("fx mcp login shows the error code alone when its description is a CRLF", async () => {
+  test("junket mcp login shows the error code alone when its description is a CRLF", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"\\r\\n"}' } });
     const root = createRoot(auth);
@@ -1631,7 +1631,7 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant).\n");
   }, 60_000);
 
-  test("fx mcp login shows the error code alone when its description is a vertical tab", async () => {
+  test("junket mcp login shows the error code alone when its description is a vertical tab", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"\\u000b"}' } });
     const root = createRoot(auth);
@@ -1640,7 +1640,7 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant).\n");
   }, 60_000);
 
-  test("fx mcp login shows the error code alone when its description is a dot", async () => {
+  test("junket mcp login shows the error code alone when its description is a dot", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"."}' } });
     const root = createRoot(auth);
@@ -1649,7 +1649,7 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant).\n");
   }, 60_000);
 
-  test("fx mcp login drops a vertical tab before the final dot of the description", async () => {
+  test("junket mcp login drops a vertical tab before the final dot of the description", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"expired\\u000b."}' } });
     const root = createRoot(auth);
@@ -1659,7 +1659,7 @@ describe("MCP login", () => {
     for (const raw of ["\u000b", "\u000c"]) expect(login.stderr).not.toContain(raw);
   }, 60_000);
 
-  test("fx mcp login drops a form feed before the final dot of the description", async () => {
+  test("junket mcp login drops a form feed before the final dot of the description", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"expired\\u000c."}' } });
     const root = createRoot(auth);
@@ -1671,7 +1671,7 @@ describe("MCP login", () => {
 
   // The 300-byte cut covers the words with their error code, `invalid_grant: ` being 15 of them, so 284 letters
   // put the cut on the space after them.
-  test("fx mcp login cuts a token description at a space within its 300 bytes, counting the error code", async () => {
+  test("junket mcp login cuts a token description at a space within its 300 bytes, counting the error code", async () => {
     upstream = startModernMcpHttpFixture("json");
     const kept = "a".repeat(284);
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: { error: "invalid_grant", error_description: `${kept} ${"more ".repeat(20)}` } } });
@@ -1682,7 +1682,7 @@ describe("MCP login", () => {
     for (const raw of ["\u000b", "\u000c"]) expect(login.stderr).not.toContain(raw);
   }, 60_000);
 
-  test("fx mcp login shows an error code with a leading space as its words, without the space", async () => {
+  test("junket mcp login shows an error code with a leading space as its words, without the space", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":" invalid_grant"}' } });
     const root = createRoot(auth);
@@ -1692,7 +1692,7 @@ describe("MCP login", () => {
     for (const raw of ["\u000b", "\u000c"]) expect(login.stderr).not.toContain(raw);
   }, 60_000);
 
-  test("fx mcp login names no error code that is only spaces, and says the HTTP status when a description follows", async () => {
+  test("junket mcp login names no error code that is only spaces, and says the HTTP status when a description follows", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"   ","error_description":"expired"}' } });
     const root = createRoot(auth);
@@ -1702,7 +1702,7 @@ describe("MCP login", () => {
     expect(login.stderr).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f]/);
   }, 60_000);
 
-  test("fx mcp login drops the spaces after an error code and joins its description with no space before the colon", async () => {
+  test("junket mcp login drops the spaces after an error code and joins its description with no space before the colon", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant  ","error_description":"expired"}' } });
     const root = createRoot(auth);
@@ -1712,7 +1712,7 @@ describe("MCP login", () => {
     expect(login.stderr).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f]/);
   }, 60_000);
 
-  test("fx mcp login names no error code that is only spaces with no description, and says the HTTP status", async () => {
+  test("junket mcp login names no error code that is only spaces with no description, and says the HTTP status", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"   "}' } });
     const root = createRoot(auth);
@@ -1724,7 +1724,7 @@ describe("MCP login", () => {
 
   // The description is the server's own text and is not checked for control bytes where it is read; the sign-in's
   // words escape it where they are printed.
-  test("fx mcp login prints a control byte in the error description escaped, never raw", async () => {
+  test("junket mcp login prints a control byte in the error description escaped, never raw", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 400, body: '{"error":"invalid_grant","error_description":"bad\\u001b[31m and \\u007f and \\u0007"}' } });
     const root = createRoot(auth);
@@ -1764,7 +1764,7 @@ describe("MCP login", () => {
     expect(auth.refreshes).toBe(1);
   }, 60_000);
 
-  test("fx mcp login signs in when the registration names its token_endpoint_auth_method with an escape", async () => {
+  test("junket mcp login signs in when the registration names its token_endpoint_auth_method with an escape", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { registration: true, registrationMethodJson: '"n\\u006fne"' });
     const root = createRoot(auth, false);
@@ -1776,7 +1776,7 @@ describe("MCP login", () => {
   }, 60_000);
 
   // A list in the authorization server's metadata may write an entry with a JSON escape too.
-  test("fx mcp login signs in when the server writes S256 with escapes", async () => {
+  test("junket mcp login signs in when the server writes S256 with escapes", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { pkceMethodsJson: '["plain","S\\u0032\\u0035\\u0036"]' });
     const root = createRoot(auth);
@@ -1792,7 +1792,7 @@ describe("MCP login", () => {
     ["an escape that spells another method", '["S\\u0032\\u0035\\u0037"]'],
     ["an escape that is not valid", '["S\\u00zz56"]'],
   ] as const) {
-    test(`fx mcp login refuses a server whose code_challenge_methods_supported lists ${what}`, async () => {
+    test(`junket mcp login refuses a server whose code_challenge_methods_supported lists ${what}`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url, { pkceMethodsJson: methods });
       const root = createRoot(auth);
@@ -1810,7 +1810,7 @@ describe("MCP login", () => {
     ["when the server does not list it", '["tools.read","tools.call"]', false],
     ["when the server lists only another word, spelled with an escape", '["tools.read","offline\\u005faccess\\u0021"]', false],
   ] as const) {
-    test(`fx mcp login ${asks ? "asks" : "does not ask"} for offline_access ${when}`, async () => {
+    test(`junket mcp login ${asks ? "asks" : "does not ask"} for offline_access ${when}`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url, { scopesSupportedJson: scopes });
       const root = createRoot(auth);
@@ -1827,7 +1827,7 @@ describe("MCP login", () => {
     ["an array", '{"access_token":["x"],"token_type":"Bearer"}', "its access_token isn't a string"],
     ["missing", '{"token_type":"Bearer"}', "its token response has no access_token"],
   ] as const) {
-    test(`fx mcp login refuses an access_token that is ${what}, and says so`, async () => {
+    test(`junket mcp login refuses an access_token that is ${what}, and says so`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url, { codeExchangeAnswer: { status: 200, body } });
       const root = createRoot(auth);
@@ -1846,7 +1846,7 @@ describe("MCP login", () => {
     ["a lone surrogate, which spoils the answer", '"\\ud800"', "its token endpoint's answer isn't a JSON object"],
     ["DPoP, written with an escape", '"DP\\u006fP"', "its token is of type DPoP, which can't be sent as a Bearer token"],
   ] as const) {
-    test(`fx mcp login refuses a token_type that is ${what}, and says so`, async () => {
+    test(`junket mcp login refuses a token_type that is ${what}, and says so`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url, { tokenTypeJson: spelling });
       const root = createRoot(auth);
@@ -1860,19 +1860,19 @@ describe("MCP login", () => {
 
   // ---- A server that refuses a login says so ----
   //
-  // The server answers every request that carries fx's token with 401 invalid_token. The
+  // The server answers every request that carries junket's token with 401 invalid_token. The
   // sign-in then ends with the server's own words and saves nothing, so the person can tell
   // that the server refused the token, instead of finding only "needs login" later.
   const REFUSAL = { error: "invalid_token", description: "No authorization provided" };
-  // The server's own words go in quotes inside fx's sentence, so they can't close it.
+  // The server's own words go in quotes inside junket's sentence, so they can't close it.
   const REFUSED_NEW = 'fixture refused the new login (invalid_token: "No authorization provided")';
   const REFUSED_SAVED = 'fixture refused the saved login (invalid_token: "No authorization provided")';
-  // A description that tries to end fx's sentence and start one of its own.
+  // A description that tries to end junket's sentence and start one of its own.
   const FORGED = "x). Signed in to fixture";
   // The model's search answer is JSON whose text the search escapes for HTML, so a quote reaches it as `&quot;`.
   const inSearch = (words: string) => words.replaceAll('"', "&quot;");
 
-  test("fx mcp login to a server that refuses the new login says so, exits 1, and saves nothing", async () => {
+  test("junket mcp login to a server that refuses the new login says so, exits 1, and saves nothing", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refusal: REFUSAL });
     auth.validTokens.clear();
@@ -1892,13 +1892,13 @@ describe("MCP login", () => {
 
   // The server refuses the new token with a 401, and the token endpoint then fails the refresh that
   // 401 starts (a 500, a 429). The 401 is the server's answer to the new login, so the sign-in ends
-  // refused and nothing is saved, whatever happens to the refresh. fx used to take the failed refresh
+  // refused and nothing is saved, whatever happens to the refresh. junket used to take the failed refresh
   // for "couldn't check", save the token the server had refused, and say it couldn't reach the server.
   for (const [what, answer] of [
     ["answers 500", { status: 500, body: { error: "server_error" } }],
     ["answers 429", { status: 429, body: { error: "slow_down" } }],
   ] as const) {
-    test(`fx mcp login to a server that refuses the new login, whose refresh then ${what}, is refused, exits 1, and saves nothing`, async () => {
+    test(`junket mcp login to a server that refuses the new login, whose refresh then ${what}, is refused, exits 1, and saves nothing`, async () => {
       upstream = startModernMcpHttpFixture("json");
       auth = startAuthFixture(upstream.url, { refusal: REFUSAL, refreshAnswer: answer });
       auth.validTokens.clear();
@@ -1920,8 +1920,8 @@ describe("MCP login", () => {
   // The server refuses the new token with a 401 and takes the refresh that 401 starts, then holds
   // the request that carries the refreshed token past the owner's 45 second wait for the check.
   // The engine still holds the 401 when that wait ends, so the sign-in ends refused and nothing is
-  // saved. fx used to keep the login then, with a note, though the server had refused its token.
-  test("fx mcp login to a server that refuses the new login, whose retry then hangs past the wait, is refused, exits 1, and saves nothing", async () => {
+  // saved. junket used to keep the login then, with a note, though the server had refused its token.
+  test("junket mcp login to a server that refuses the new login, whose retry then hangs past the wait, is refused, exits 1, and saves nothing", async () => {
     upstream = startModernMcpHttpFixture("json");
     const barrier = mkdtempSync(join(tmpdir(), "fx-mcp-check-barrier-"));
     const started = join(barrier, "started");
@@ -1975,7 +1975,7 @@ describe("MCP login", () => {
   }, 120_000);
 
   // The host's store of saved logins turns unreadable while a new login waits for its check
-  // request (a reload read it for a server it added, and a newer fx had saved it). The
+  // request (a reload read it for a server it added, and a newer junket had saved it). The
   // branch for an unreadable store must not take the server's refusal of the new login:
   // the sign-in still ends refused, with nothing saved.
   test.skipIf(!tmuxAvailable())("a new login the server refuses is refused when the saved logins can't be read meanwhile, and nothing is saved", async () => {
@@ -1998,13 +1998,13 @@ describe("MCP login", () => {
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
     expect(await waitForFile(started, 20_000)).toBe(true);
-    // A newer fx saves the store, and a reload that adds a server reads it: it can't.
+    // A newer junket saves the store, and a reload that adds a server reads it: it can't.
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
     const before = readFileSync(storePath, "utf8");
     await tui.sendText(`/mcp add --no-login web ${auth.url}`);
     await tui.waitForText("Added web to ~/.junket/mcp.json.", 10_000);
     await tui.sendText("/mcp show web");
-    await tui.waitForText("couldn't be read: a newer fx saved it, or it's damaged", 10_000);
+    await tui.waitForText("couldn't be read: a newer junket saved it, or it's damaged", 10_000);
     // The server refuses the new login now.
     auth.validTokens.delete(ACCESS_REFRESHED);
     writeFileSync(release, "go");
@@ -2013,7 +2013,7 @@ describe("MCP login", () => {
     expect(readFileSync(storePath, "utf8")).toBe(before);
   }, 120_000);
 
-  test("fx mcp show says the server refused the saved login, with its error, in text and in --json", async () => {
+  test("junket mcp show says the server refused the saved login, with its error, in text and in --json", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { noRefreshToken: true, refusal: REFUSAL });
     const root = createRoot(auth);
@@ -2033,7 +2033,7 @@ describe("MCP login", () => {
     expect(`${show.stdout}${json.stdout}`).not.toContain(ACCESS_INITIAL);
   }, 90_000);
 
-  test("fx mcp show with a refresh token tries one refresh and one retry, then says the server refused the login", async () => {
+  test("junket mcp show with a refresh token tries one refresh and one retry, then says the server refused the login", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refusal: REFUSAL });
     const root = createRoot(auth);
@@ -2048,7 +2048,7 @@ describe("MCP login", () => {
     expect(auth.requests.filter((r) => r.authorization === `Bearer ${ACCESS_REFRESHED}`).length).toBe(1);
   }, 90_000);
 
-  test("fx mcp show with no saved login still says needs login, with no error and the command to run", async () => {
+  test("junket mcp show with no saved login still says needs login, with no error and the command to run", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refusal: REFUSAL });
     const root = createRoot(auth);
@@ -2057,7 +2057,7 @@ describe("MCP login", () => {
     expect(show.code).toBe(1);
     expect(show.stdout).toMatch(/status +needs login/);
     expect(show.stdout).not.toContain("refused");
-    expect(show.stdout).toContain("fx mcp login fixture");
+    expect(show.stdout).toContain("junket mcp login fixture");
     const json = JSON.parse((await runFx(["mcp", "show", "fixture", "--json"], { cwd: root.workspace, env, timeoutMs: 30_000 })).stdout);
     expect(json.status).toBe("needs_login");
     expect(json.error ?? null).toBeNull();
@@ -2111,7 +2111,7 @@ describe("MCP login", () => {
 
   test("a refusal that follows another scheme's challenge in the header is still named", async () => {
     upstream = startModernMcpHttpFixture("json");
-    auth = startAuthFixture(upstream.url, { noRefreshToken: true, challengePrefix: 'Basic realm="fx", ', refusal: REFUSAL });
+    auth = startAuthFixture(upstream.url, { noRefreshToken: true, challengePrefix: 'Basic realm="junket", ', refusal: REFUSAL });
     const root = createRoot(auth);
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 30_000 }));
@@ -2142,7 +2142,7 @@ describe("MCP login", () => {
   // ---- Every surface says it in the same words (acceptance A8) ----
   //
   // One words function turns the login's reason into text. A saved login the server
-  // refuses reads the same on the model's search page, `fx mcp call`, the status
+  // refuses reads the same on the model's search page, `junket mcp call`, the status
   // line and /trace, with the server's error.
   /** A login that worked, then the server stops taking it, with no refresh token to try. */
   const refusedSavedLogin = async (refusal: { error: string; description?: string } = REFUSAL) => {
@@ -2166,11 +2166,11 @@ describe("MCP login", () => {
     const told = toolResultText(gateway.requests[1]?.body ?? "", "search_auth");
     expect(told).toContain(inSearch(REFUSED_SAVED));
     // The way back is still said.
-    expect(told).toContain("fx mcp login fixture");
+    expect(told).toContain("junket mcp login fixture");
     expect(told).not.toContain(ACCESS_INITIAL);
   }, 60_000);
 
-  test("fx mcp call, run from the agent's shell, prints that the server refused the saved login", async () => {
+  test("junket mcp call, run from the agent's shell, prints that the server refused the saved login", async () => {
     const root = await refusedSavedLogin();
     let seen = "";
     gateway = startFakeGateway([
@@ -2192,12 +2192,12 @@ describe("MCP login", () => {
   }, 90_000);
 
   // The reason a tool can't be used is one sentence, whoever says it: `toolbox open` and a command's
-  // `fx mcp call`, `help`, `list` and `search` word a server that needs a login the same way.
-  test("fx mcp call, run from the agent's shell, says a server needs a login in the words toolbox open uses", async () => {
+  // `junket mcp call`, `help`, `list` and `search` word a server that needs a login the same way.
+  test("junket mcp call, run from the agent's shell, says a server needs a login in the words toolbox open uses", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    const sentence = "MCP server 'fixture' needs a login. Ask the user to run fx mcp login fixture in a terminal, then try again.";
+    const sentence = "MCP server 'fixture' needs a login. Ask the user to run junket mcp login fixture in a terminal, then try again.";
     const command = [
       `"${JUNKET_BIN}" mcp call ${TOOL_NAME} '{}' 2>&1; echo "call=$?"`,
       `"${JUNKET_BIN}" mcp call help ${TOOL_NAME} 2>&1; echo "help=$?"`,
@@ -2219,17 +2219,17 @@ describe("MCP login", () => {
     });
     expect(result.code).toBe(0);
     // The call did not run; help, list and search each print the sentence.
-    expect(seen).toContain(`fx mcp call: ${TOOL_NAME} did not run. ${sentence}`);
-    expect(seen.split(`fx mcp call: ${sentence}`).length - 1).toBe(3);
+    expect(seen).toContain(`junket mcp call: ${TOOL_NAME} did not run. ${sentence}`);
+    expect(seen.split(`junket mcp call: ${sentence}`).length - 1).toBe(3);
     expect(seen).toContain("call=5");
     expect(seen).not.toContain("No MCP tool named");
     expect(seen).not.toContain("then search again");
     expect(auth.authorizationRequests).toBe(0);
   }, 90_000);
 
-  // A server's words go in quotes inside fx's sentence, so a description that tries to end it and
-  // start one of fx's own stays inside the quotes, wherever fx says it.
-  test("a server's words are quoted, so they cannot close fx's sentence, in the sign-in's words and the model's", async () => {
+  // A server's words go in quotes inside junket's sentence, so a description that tries to end it and
+  // start one of junket's own stays inside the quotes, wherever junket says it.
+  test("a server's words are quoted, so they cannot close junket's sentence, in the sign-in's words and the model's", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { noRefreshToken: true, refusal: { error: "invalid_token", description: FORGED } });
     auth.validTokens.clear();
@@ -2249,7 +2249,7 @@ describe("MCP login", () => {
     expect(search.code).toBe(0);
     const told = toolResultText(gateway.requests[1]?.body ?? "", "search_auth");
     expect(told).toContain(inSearch(`fixture refused the saved login (invalid_token: "${FORGED}")`));
-    // The words are not fx's: nothing outside the quotes says the person is signed in.
+    // The words are not junket's: nothing outside the quotes says the person is signed in.
     expect(told.replace(inSearch(`"${FORGED}"`), "")).not.toContain("Signed in to fixture");
     const show = await runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 30_000 });
     expect(show.stdout).toContain(`fixture refused the saved login (invalid_token: "${FORGED}")`);
@@ -2260,7 +2260,7 @@ describe("MCP login", () => {
   // server's words, as it does when the server refused the saved login at start.
   for (const [what, description] of [
     ["its words", REFUSAL.description],
-    ["words that try to close fx's sentence", FORGED],
+    ["words that try to close junket's sentence", FORGED],
   ] as const) {
     test(`a tool call that gets the 401 itself tells the model the server refused the saved login, with ${what}`, async () => {
       upstream = startModernMcpHttpFixture("json");
@@ -2277,7 +2277,7 @@ describe("MCP login", () => {
       expect(result.code).toBe(0);
       const told = toolResultText(gateway.requests[2]?.body ?? "", "call_mcp", "error-text");
       expect(told).toContain(
-        `MCP server 'fixture' needs a login: fixture refused the saved login (invalid_token: "${description}"). Ask the user to run fx mcp login fixture in a terminal, then try again.`,
+        `MCP server 'fixture' needs a login: fixture refused the saved login (invalid_token: "${description}"). Ask the user to run junket mcp login fixture in a terminal, then try again.`,
       );
       expect(told).not.toContain(ACCESS_INITIAL);
       // The server never ran the tool.
@@ -2358,9 +2358,9 @@ describe("MCP login", () => {
   };
 
   for (const [what, notice, reason, setup] of [
-    ["the server publishes no sign-in metadata", "Couldn't sign in to fixture: fx couldn't find how to sign in to it", "discovery",
+    ["the server publishes no sign-in metadata", "Couldn't sign in to fixture: junket couldn't find how to sign in to it", "discovery",
       () => ({ auth: { omitAuthorizationMetadata: true }, oauth: true })],
-    ["the server refuses to register fx", "Couldn't sign in to fixture: it didn't register fx as a client", "registration",
+    ["the server refuses to register junket", "Couldn't sign in to fixture: it didn't register junket as a client", "registration",
       () => ({ auth: { registration: true, refuseRegistration: true }, oauth: false })],
     ["the token endpoint refuses the code", "Couldn't sign in to fixture: it didn't accept the sign-in (invalid_grant)", "redemption",
       () => ({ auth: { rejectCodeExchange: true }, oauth: true })],
@@ -2486,7 +2486,7 @@ describe("MCP login", () => {
   }, 90_000);
 
   // A server's own words never reach the events or the reason. The token endpoint's error and the
-  // 401's description are both fx's to show the person, terminal-safe and quoted; the report's
+  // 401's description are both junket's to show the person, terminal-safe and quoted; the report's
   // events and the problem's reason are fixed words, so nothing a server sends can forge one.
   test.skipIf(!tmuxAvailable())("/trace's sign-in events and reasons hold none of a server's words, whatever it sends", async () => {
     upstream = startModernMcpHttpFixture("json");
@@ -2517,9 +2517,9 @@ describe("MCP login", () => {
 
   // The shell reads the store of saved logins again for a server that needs a login
   // (before a status, a tool list, a call), and takes the login saved there. A new
-  // login that waits for its check request is the one in use: a login another fx saved
+  // login that waits for its check request is the one in use: a login another junket saved
   // meanwhile is not taken in its place.
-  test.skipIf(!tmuxAvailable())("a login another fx saved is not taken in place of a new login that waits for its check request", async () => {
+  test.skipIf(!tmuxAvailable())("a login another junket saved is not taken in place of a new login that waits for its check request", async () => {
     upstream = startModernMcpHttpFixture("json");
     const barrier = mkdtempSync(join(tmpdir(), "fx-mcp-check-barrier-"));
     const started = join(barrier, "started");
@@ -2543,7 +2543,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(10_000);
     await tui.sendText("/mcp login fixture");
     expect(await waitForFile(started, 20_000)).toBe(true);
-    // Another fx saves a different login the server takes, while the new one waits for its check.
+    // Another junket saves a different login the server takes, while the new one waits for its check.
     const other = "mcp-access-other-fx-secret";
     auth.validTokens.add(other);
     seedV2Credential(root, auth, { access: other, refresh: null });
@@ -2636,9 +2636,9 @@ describe("MCP login", () => {
   }, 120_000);
 
   // The saved login a refusal takes back is taken without a notice, since no sign-in happened. That
-  // holds only for the moments after the refusal: a login another fx saves long after is a new login,
-  // and fx says so.
-  test.skipIf(!tmuxAvailable())("a login another fx saves long after a refused new login is taken with the notice", async () => {
+  // holds only for the moments after the refusal: a login another junket saves long after is a new login,
+  // and junket says so.
+  test.skipIf(!tmuxAvailable())("a login another junket saves long after a refused new login is taken with the notice", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refusal: REFUSAL, noRefreshToken: true });
     auth.validTokens.clear();
@@ -2653,7 +2653,7 @@ describe("MCP login", () => {
     await tui.sendText("/mcp login fixture");
     await tui.waitForText(`Couldn't sign in to fixture: ${REFUSED_NEW}.`, 20_000);
     await tui.waitForComposer(10_000);
-    // Long after, another fx saves a login the server takes.
+    // Long after, another junket saves a login the server takes.
     await Bun.sleep(35_000);
     auth.validTokens.add(ACCESS_INITIAL);
     seedV2Credential(root, auth, { refresh: null });
@@ -2662,7 +2662,7 @@ describe("MCP login", () => {
     await tui.waitForText("Signed in to fixture.", 20_000);
   }, 120_000);
 
-  test("fx mcp login --no-browser takes the address pasted back", async () => {
+  test("junket mcp login --no-browser takes the address pasted back", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2696,14 +2696,14 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(1);
   }, 40_000);
 
-  // revoke(2) takes fx's terminal away, as a logout can. macOS 15 then polls
+  // revoke(2) takes junket's terminal away, as a logout can. macOS 15 then polls
   // the terminal as readable and fails every read with EIO; stdin-eio.c gives
   // newer macOS the same answer, so the run reaches the paste wait's failed
   // read everywhere. The wait used to go round again at once, at full CPU,
   // until the login's own deadline (`tests/tla/terminal_hangup/TerminalHangup.tla`
   // `GoneIsQuiet`). It must end the way a command whose terminal hung up
   // ends: exit 129 with nothing on stderr, and start no authorization.
-  test.skipIf(!revokeAvailable())("a revoked terminal ends fx mcp login --no-browser quietly instead of spinning", async () => {
+  test.skipIf(!revokeAvailable())("a revoked terminal ends junket mcp login --no-browser quietly instead of spinning", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2735,12 +2735,12 @@ describe("MCP login", () => {
     });
     try {
       expect(await pty.waitForOutput((text) => text.includes("paste the address"), 15_000)).toBe(true);
-      // fx waits for a pasted address.
+      // junket waits for a pasted address.
       expect(await pty.waitForQuietOutput(300, 15_000)).toBe(true);
       pty.revoke();
       const exit = await pty.waitForExit(3_000);
       // A spin shows in CPU, and, because stdin-eio.c appends to its record on
-      // every call and a slow disk throttles that, in how many passes fx made.
+      // every call and a slow disk throttles that, in how many passes junket made.
       const passes = () => (existsSync(eioRecord) ? readFileSync(eioRecord, "utf8").split("\n").length : 0);
       let spinning = false;
       if (!exit) {
@@ -2765,7 +2765,7 @@ describe("MCP login", () => {
   // The macOS test above, on Linux, where revoke(2) does not exist: stdin-eio-linux.c
   // answers stdin as a revoked terminal does once JUNKET_STDIN_EIO_ARM exists, so
   // the paste wait's read fails with EIO and the terminal no longer answers as one.
-  test.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_BIN))("a terminal that reads EIO and stops answering as one ends fx mcp login --no-browser quietly on Linux", async () => {
+  test.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_BIN))("a terminal that reads EIO and stops answering as one ends junket mcp login --no-browser quietly on Linux", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2797,11 +2797,11 @@ describe("MCP login", () => {
     });
     try {
       expect(await pty.waitForOutput((text) => text.includes("paste the address"), 15_000)).toBe(true);
-      // fx waits for a pasted address; then the terminal starts failing.
+      // junket waits for a pasted address; then the terminal starts failing.
       expect(await pty.waitForQuietOutput(300, 15_000)).toBe(true);
       writeFileSync(arm, "");
       const exit = await pty.waitForExit(5_000);
-      // A spin shows in CPU, and in how many passes fx made on the failing terminal.
+      // A spin shows in CPU, and in how many passes junket made on the failing terminal.
       const passes = () => (existsSync(eioRecord) ? readFileSync(eioRecord, "utf8").split("\n").length : 0);
       let spinning = false;
       if (!exit) {
@@ -2824,7 +2824,7 @@ describe("MCP login", () => {
     }
   }, 60_000);
 
-  test("fx mcp login takes only its own return: a stray return and a silent connection don't end or hold up the sign-in", async () => {
+  test("junket mcp login takes only its own return: a stray return and a silent connection don't end or hold up the sign-in", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2842,7 +2842,7 @@ describe("MCP login", () => {
       const { address, stdout: printed } = await readLoginAddress(child, reader, root.trace);
       let stdout = printed;
       const port = Number(new URL(new URL(address).searchParams.get("redirect_uri")!).port);
-      // A return with a state fx never made, from anything that can reach the
+      // A return with a state junket never made, from anything that can reach the
       // port: a 404, and the sign-in goes on.
       const stray = await fetch(`http://127.0.0.1:${port}/callback?code=stray&state=not-the-state-fx-made`, { signal: AbortSignal.timeout(5_000) });
       expect(stray.status).toBe(404);
@@ -2868,7 +2868,7 @@ describe("MCP login", () => {
     }
   }, 40_000);
 
-  test("fx mcp login asks for the oauth.scopes in the config when the server names none", async () => {
+  test("junket mcp login asks for the oauth.scopes in the config when the server names none", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { omitScopes: true });
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -2895,14 +2895,14 @@ describe("MCP login", () => {
   }, 40_000);
 
   // A listener on this machine that counts connections. 0.0.0.0 reaches it,
-  // as a sign-in server's metadata could point fx at it.
+  // as a sign-in server's metadata could point junket at it.
   const internalListener = () => {
     const seen = { connections: 0 };
     const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { open() { seen.connections++; }, data() {}, close() {} } });
     return { seen, url: `https://0.0.0.0:${listener.port}/token`, stop: () => listener.stop(true) };
   };
 
-  test("fx mcp login refuses a sign-in server whose token endpoint is an internal address, and contacts nothing there", async () => {
+  test("junket mcp login refuses a sign-in server whose token endpoint is an internal address, and contacts nothing there", async () => {
     const internal = internalListener();
     try {
       upstream = startModernMcpHttpFixture("json");
@@ -2914,7 +2914,7 @@ describe("MCP login", () => {
       expect(auth.authorizationRequests).toBe(0);
       expect(existsSync(root.openLog)).toBe(false);
       expect(result.code).not.toBe(0);
-      expect(result.stderr).toContain("Couldn't sign in to fixture: its sign-in server points at an internal address fx won't contact.");
+      expect(result.stderr).toContain("Couldn't sign in to fixture: its sign-in server points at an internal address junket won't contact.");
     } finally {
       internal.stop();
     }
@@ -2981,7 +2981,7 @@ describe("MCP login", () => {
     }
   }, 30_000);
 
-  test("fx mcp login says why the sign-in page refused, in its words", async () => {
+  test("junket mcp login says why the sign-in page refused, in its words", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -3010,7 +3010,7 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(0);
   }, 40_000);
 
-  test("fx mcp login names the sign-in page's error, and its description only when it has words", async () => {
+  test("junket mcp login names the sign-in page's error, and its description only when it has words", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -3048,7 +3048,7 @@ describe("MCP login", () => {
     }
   }, 60_000);
 
-  test("fx mcp login names the sign-in page's error alone, or with its description cut at a space within 300 bytes", async () => {
+  test("junket mcp login names the sign-in page's error alone, or with its description cut at a space within 300 bytes", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
@@ -3090,11 +3090,11 @@ describe("MCP login", () => {
   const endOf = (waiting: Promise<unknown>) => waiting.then(() => "", (error: Error) => error.message);
   const stub = (script: string) => Bun.spawn(["sh", "-c", script], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
 
-  test("fx mcp login that ends before it prints its address is reported with its exit code and stderr", async () => {
+  test("junket mcp login that ends before it prints its address is reported with its exit code and stderr", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
-    // A server that isn't configured: fx says so on stderr and exits 1, with nothing on stdout.
+    // A server that isn't configured: junket says so on stderr and exits 1, with nothing on stdout.
     const child = Bun.spawn([JUNKET_BIN, "mcp", "login", "--no-browser", "nosuchserver"], {
       cwd: root.workspace,
       env: Object.fromEntries(Object.entries(fxChildEnv(v2Env(root))).filter(([, v]) => v !== undefined)) as Record<string, string>,
@@ -3103,7 +3103,7 @@ describe("MCP login", () => {
       stderr: "pipe",
     });
     const message = await endOf(readLoginAddress(child, child.stdout.getReader(), root.trace));
-    expect(message).toContain("fx mcp login printed no sign-in address");
+    expect(message).toContain("junket mcp login printed no sign-in address");
     expect(message).toContain("it exited with code 1");
     expect(message).toContain('stderr: "No MCP server named nosuchserver.');
   }, 20_000);
@@ -3170,7 +3170,7 @@ describe("MCP login", () => {
     expect(pane).not.toContain(ACCESS_INITIAL);
   }, 60_000);
 
-  test("fx mcp add signs in to a new server that needs a login, --no-login skips it, and without a browser it names the command", async () => {
+  test("junket mcp add signs in to a new server that needs a login, --no-login skips it, and without a browser it names the command", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { registration: true });
     const root = createRoot(auth);
@@ -3190,10 +3190,10 @@ describe("MCP login", () => {
     const skipped = await runFx(["mcp", "add", "--no-login", "quiet", auth.url], { cwd: root.workspace, env, timeoutMs: 30_000 });
     expectExit0(skipped);
     expect(skipped.stdout).toBe("Added quiet to ~/.junket/mcp.json.\n");
-    // Without a browser, taking the address pasted back is `fx mcp login`'s.
+    // Without a browser, taking the address pasted back is `junket mcp login`'s.
     const headless = await runFx(["mcp", "add", "later", auth.url], { cwd: root.workspace, env: { ...env, JUNKET_NO_OPEN_BROWSER: "1" }, timeoutMs: 30_000 });
     expectExit0(headless);
-    expect(headless.stdout).toBe("Added later to ~/.junket/mcp.json.\nlater needs a login. Sign in with: fx mcp login later\n");
+    expect(headless.stdout).toBe("Added later to ~/.junket/mcp.json.\nlater needs a login. Sign in with: junket mcp login later\n");
     expect(auth.tokenExchanges).toBe(1);
   }, 90_000);
 
@@ -3250,7 +3250,7 @@ describe("MCP login", () => {
     const address = link![1];
     expect(new URL(address).searchParams.get("state")).toBeTruthy();
     expect(existsSync(root.openLog)).toBe(false);
-    // The user approves in some other browser, which then loads fx's loopback address.
+    // The user approves in some other browser, which then loads junket's loopback address.
     const approved = await fetch(address, { redirect: "manual" });
     const back = approved.headers.get("location")!;
     expect(new URL(back).hostname).toBe("127.0.0.1");
@@ -3427,9 +3427,9 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(0);
   }, 60_000);
 
-  // A v1 login taken over would be refreshed by an older fx and this one
+  // A v1 login taken over would be refreshed by an older junket and this one
   // apart, neither seeing the other's saves, so a server that takes each
-  // refresh token once signs both out. fx signs in on its own instead.
+  // refresh token once signs both out. junket signs in on its own instead.
   test("a v1 login isn't carried over: the server needs its own login, and v1's store stays as it is", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
@@ -3448,10 +3448,10 @@ describe("MCP login", () => {
 
   // Older builds keep their logins in credentials-v2.json. Those from before
   // version 2 of it read a version-2 document as empty and write it back with
-  // only their own login, and every older fx still running refreshes the
+  // only their own login, and every older junket still running refreshes the
   // logins it holds apart from this one. So nothing there is carried over,
-  // the server signs in once, and an older fx's writes never reach it.
-  test("an older fx's credentials-v2.json is never read or written: the server signs in once, and that fx's rewrites never reach the login", async () => {
+  // the server signs in once, and an older junket's writes never reach it.
+  test("an older junket's credentials-v2.json is never read or written: the server signs in once, and that junket's rewrites never reach the login", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -3476,13 +3476,13 @@ describe("MCP login", () => {
     expect(readFileSync(older, "utf8")).toBe(olderText);
     expect(existsSync(own)).toBe(false);
 
-    // One sign-in, saved in this fx's own store.
+    // One sign-in, saved in this junket's own store.
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     expect(readFileSync(older, "utf8")).toBe(olderText);
     const signedIn = readFileSync(own, "utf8");
     expect(JSON.parse(signedIn).servers.map((s: { name: string }) => s.name)).toEqual(["fixture"]);
 
-    // An older fx reads its version-2 store as empty and writes it back.
+    // An older junket reads its version-2 store as empty and writes it back.
     olderText = JSON.stringify({ version: 1, imported_v1: true, servers: [] });
     writeFileSync(older, olderText, { mode: 0o600 });
     const after = await runFx(["mcp", "show", "fixture", "--json"], { cwd: root.workspace, env, timeoutMs: 20_000 });
@@ -3511,7 +3511,7 @@ describe("MCP login", () => {
     expect(auth.refreshes).toBe(1);
   }, 60_000);
 
-  test("a refresh that fails for now (503) ends fx mcp show as retrying, keeps the login, and asks for no new one", async () => {
+  test("a refresh that fails for now (503) ends junket mcp show as retrying, keeps the login, and asks for no new one", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refreshAnswer: { status: 503, body: { error: "temporarily_unavailable" } } });
     const root = createRoot(auth);
@@ -3529,7 +3529,7 @@ describe("MCP login", () => {
     expect(readFileSync(store, "utf8")).toContain(REFRESH_INITIAL);
   }, 60_000);
 
-  test("a refresh Slack answers with a temporary error at HTTP 200 keeps the login, and fx mcp show says it's retrying", async () => {
+  test("a refresh Slack answers with a temporary error at HTTP 200 keeps the login, and junket mcp show says it's retrying", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { refreshAnswer: { status: 200, body: { ok: false, error: "internal_error" } } });
     const root = createRoot(auth);
@@ -3548,14 +3548,14 @@ describe("MCP login", () => {
   }, 60_000);
 
   // Slack refreshes a PKCE app's tokens without its secret only for a
-  // localhost redirect, so fx's Slack app signs in with one.
-  test("Slack signs in as fx's Slack app at Slack's own page, with a localhost redirect on its port and the app's scopes, and refreshes without a secret", async () => {
+  // localhost redirect, so junket's Slack app signs in with one.
+  test("Slack signs in as junket's Slack app at Slack's own page, with a localhost redirect on its port and the app's scopes, and refreshes without a secret", async () => {
     upstream = startModernMcpHttpFixture("json");
     // Slack's 401 names one of its own scopes; the login asks for it with
     // the app's, so it adds nothing here.
     auth = startAuthFixture(upstream.url, { slackBridgeClientId: JUNKET_SLACK_CLIENT_ID, slackLocalhostRedirect: true, challengeScope: "chat:write" });
     const root = createRoot(auth, true, "http", auth.url, true, JUNKET_SLACK_CLIENT_ID);
-    // fx's Slack app with no scopes of the config's own, on a free port.
+    // junket's Slack app with no scopes of the config's own, on a free port.
     const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
     const port = probe.port;
     probe.stop(true);
@@ -3569,13 +3569,13 @@ describe("MCP login", () => {
     expect(login.stderr).toBe("");
     expectExit0(login);
     expect(login.stdout).toContain("Signed in to fixture.");
-    // The browser goes to Slack's own page; nothing asks fx.sh.
+    // The browser goes to Slack's own page; nothing asks github.com/10xdev4u-alt/junket.
     const opened = new URL(readFileSync(root.openLog, "utf8").trim());
     expect(opened.origin).toBe(standIn);
     expect(opened.pathname).toBe("/authorize");
     expect(opened.searchParams.get("client_id")).toBe(JUNKET_SLACK_CLIENT_ID);
     expect(opened.searchParams.get("redirect_uri")).toBe(`http://localhost:${port}/callback`);
-    // fx adds offline_access when the authorization server lists it, as
+    // junket adds offline_access when the authorization server lists it, as
     // the stand-in does; Slack doesn't list it.
     expect(opened.searchParams.get("scope")!.split(" ").filter((x) => x !== "offline_access").sort()).toEqual([
       "channels:history", "channels:read", "channels:write", "chat:write", "emoji:read", "files:write",
@@ -3619,7 +3619,7 @@ describe("MCP login", () => {
     }
   }, 60_000);
 
-  test("a server that only names fx's Slack app signs in on its own, never as fx's Slack app", async () => {
+  test("a server that only names junket's Slack app signs in on its own, never as junket's Slack app", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     // A stand-in for Slack at another origin, which must never be asked.
@@ -3637,12 +3637,12 @@ describe("MCP login", () => {
       const env = { ...v2Env(root), JUNKET_TEST_SLACK_ORIGIN: `http://127.0.0.1:${bridge.port}` };
       const login = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
       expect(bridgeRequests).toEqual([]);
-      // The browser goes to the server's own page, with fx's own loopback redirect.
+      // The browser goes to the server's own page, with junket's own loopback redirect.
       const opened = new URL(readFileSync(root.openLog, "utf8").trim());
       expect(opened.origin).toBe(new URL(auth.url).origin);
       expect(opened.pathname).toBe("/authorize");
       expect(opened.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
-      // The code comes back to fx on 127.0.0.1 and is redeemed with that redirect.
+      // The code comes back to junket on 127.0.0.1 and is redeemed with that redirect.
       const token = auth.requests.find(r => r.path === "/token");
       expect(new URLSearchParams(token!.body).get("redirect_uri")).toBe(opened.searchParams.get("redirect_uri"));
       expect(login.stderr).toBe("");
@@ -3671,13 +3671,13 @@ describe("MCP login", () => {
     expect(auth.requests.some(r => (r.authorization ?? "").includes(ACCESS_INITIAL))).toBe(false);
   }, 60_000);
 
-  test("a saved login whose token has a CR LF doesn't crash fx; the server needs a login again", async () => {
+  test("a saved login whose token has a CR LF doesn't crash junket; the server needs a login again", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    // The saved token gains a CR LF, as an older fx could have saved it.
+    // The saved token gains a CR LF, as an older junket could have saved it.
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     const store = JSON.parse(readFileSync(storePath, "utf8"));
     const saved = JSON.parse(store.servers[0].credential);
@@ -3691,17 +3691,17 @@ describe("MCP login", () => {
     expect(auth.requests.some(r => (r.authorization ?? "").includes("X-Injected"))).toBe(false);
   }, 60_000);
 
-  test("a login store a newer fx saved is never written over, and login and logout say why they can't", async () => {
+  test("a login store a newer junket saved is never written over, and login and logout say why they can't", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    // A newer fx saves the same store as version 2.
+    // A newer junket saves the same store as version 2.
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
     const before = readFileSync(storePath, "utf8");
-    const unreadable = "fx can't read the saved MCP sign-ins in ~/.junket/mcp-credentials/credentials-v3.json. A newer fx saved them, or they're damaged; fix or delete them, then try again.\n";
+    const unreadable = "junket can't read the saved MCP sign-ins in ~/.junket/mcp-credentials/credentials-v3.json. A newer junket saved them, or they're damaged; fix or delete them, then try again.\n";
 
     expect((await runFx(["mcp", "list", "--json"], { cwd: root.workspace, env })).code).toBe(0);
     const logout = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
@@ -3714,9 +3714,9 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(1);
   }, 60_000);
 
-  // Before, a store fx couldn't read, here one a newer fx saved, left the
+  // Before, a store junket couldn't read, here one a newer junket saved, left the
   // server asking for a sign-in, which couldn't be saved there either.
-  test("a server whose saved logins fx can't read is down for that reason, not asked to sign in", async () => {
+  test("a server whose saved logins junket can't read is down for that reason, not asked to sign in", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -3724,7 +3724,7 @@ describe("MCP login", () => {
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
-    const why = "~/.junket/mcp-credentials/credentials-v3.json couldn't be read: a newer fx saved it, or it's damaged";
+    const why = "~/.junket/mcp-credentials/credentials-v3.json couldn't be read: a newer junket saved it, or it's damaged";
 
     const shown = await runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
     expect(shown.stdout).toMatch(/status +failed/);
@@ -3737,9 +3737,9 @@ describe("MCP login", () => {
     expect(json.code).toBe(1);
   }, 60_000);
 
-  // Before, a server a reload added read its login from a store fx could no
+  // Before, a server a reload added read its login from a store junket could no
   // longer read, found none, and asked for a sign-in that couldn't be saved.
-  test.skipIf(!tmuxAvailable())("a server a reload adds while fx can't read its saved logins is down for that reason, not asked to sign in", async () => {
+  test.skipIf(!tmuxAvailable())("a server a reload adds while junket can't read its saved logins is down for that reason, not asked to sign in", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -3750,7 +3750,7 @@ describe("MCP login", () => {
       env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
     });
     await tui.waitForComposer(15_000);
-    // The host read the store when it started; a newer fx saves it now.
+    // The host read the store when it started; a newer junket saves it now.
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     writeFileSync(storePath, JSON.stringify({ ...JSON.parse(readFileSync(storePath, "utf8")), version: 3 }));
     await tui.sendText(`/mcp add --no-login web ${auth.url}`);
@@ -3760,7 +3760,7 @@ describe("MCP login", () => {
     expect(auth.authorizationRequests).toBe(0);
   }, 60_000);
 
-  test.skipIf(!tmuxAvailable())("a login made by another fx process reaches a running shell", async () => {
+  test.skipIf(!tmuxAvailable())("a login made by another junket process reaches a running shell", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -3769,7 +3769,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
     await tui.waitForText(/status +needs login/, 15_000);
-    // Another fx with the same profile signs in.
+    // Another junket with the same profile signs in.
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     expect(auth.tokenExchanges).toBe(1);
     await tui.waitForComposer(5_000);
@@ -3782,7 +3782,7 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(1);
   }, 60_000);
 
-  test.skipIf(!tmuxAvailable())("a login another fx process saved that the server can't use isn't announced, and the server still needs one", async () => {
+  test.skipIf(!tmuxAvailable())("a login another junket process saved that the server can't use isn't announced, and the server still needs one", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -3791,7 +3791,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
     await tui.waitForText(/status +needs login/, 15_000);
-    // Another fx saves a login whose token would break its header.
+    // Another junket saves a login whose token would break its header.
     seedV2Credential(root, auth, { access: "at\r\n1" });
     await tui.waitForComposer(5_000);
     await tui.sendText("/mcp show fixture");
@@ -3800,7 +3800,7 @@ describe("MCP login", () => {
     expect(auth.tokenExchanges).toBe(0);
   }, 60_000);
 
-  test.skipIf(!tmuxAvailable())("a login another fx process made before the shell first used the server is used at once", async () => {
+  test.skipIf(!tmuxAvailable())("a login another junket process made before the shell first used the server is used at once", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -3838,7 +3838,7 @@ describe("MCP login", () => {
     expect(auth.requests.length).toBe(before);
   }, 60_000);
 
-  test.skipIf(!tmuxAvailable())("the model's call after a login made by another fx process works without a restart", async () => {
+  test.skipIf(!tmuxAvailable())("the model's call after a login made by another junket process works without a restart", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { rejectRefresh?: boolean; rotateAuthorizationToken?: boolean } = {};
     auth = startAuthFixture(upstream.url, options);
@@ -3870,7 +3870,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(5_000);
     await tui.sendText("Call it again.");
     await tui.waitForReplyAndTurnEnd("It needs a login.", 20_000);
-    // Another fx with the same profile signs in, and gets a new token.
+    // Another junket with the same profile signs in, and gets a new token.
     options.rotateAuthorizationToken = true;
     auth.validTokens.add(ACCESS_REFRESHED);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
@@ -3883,7 +3883,7 @@ describe("MCP login", () => {
     expect(calls.at(-1)?.body).toContain("third");
   }, 90_000);
 
-  test.skipIf(!tmuxAvailable())("a login another fx process saved stays when the shell's own is refused, and the shell takes it", async () => {
+  test.skipIf(!tmuxAvailable())("a login another junket process saved stays when the shell's own is refused, and the shell takes it", async () => {
     upstream = startModernMcpHttpFixture("json");
     const options: { rejectRefresh?: boolean; rotateAuthorizationToken?: boolean } = {};
     auth = startAuthFixture(upstream.url, options);
@@ -3909,7 +3909,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
     await tui.waitForReplyAndTurnEnd("First call done.", 20_000);
-    // Another fx signs in again and saves a new token; the server then takes
+    // Another junket signs in again and saves a new token; the server then takes
     // only that one, and refuses the shell's refresh.
     options.rotateAuthorizationToken = true;
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
@@ -3919,7 +3919,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(5_000);
     await tui.sendText("Call it again.");
     await tui.waitForReplyAndTurnEnd("Second call done.", 20_000);
-    // The shell's own login was refused, and the other fx's stays saved.
+    // The shell's own login was refused, and the other junket's stays saved.
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_REFRESHED);
     await tui.waitForComposer(5_000);
     await tui.sendText("Try again.");
@@ -3981,13 +3981,13 @@ describe("MCP login", () => {
     expect(screen).not.toContain("Log out");
   }, 90_000);
 
-  // Every fx holding a login refreshes it from memory. Where a refresh
-  // token works once, the shell must take the login another fx refreshed, not
-  // send the token that fx's refresh retired.
+  // Every junket holding a login refreshes it from memory. Where a refresh
+  // token works once, the shell must take the login another junket refreshed, not
+  // send the token that junket's refresh retired.
   for (const [rule, singleUseRefresh] of [
     ["a retired one is refused", { graceMs: 0 }],
     ["sending a retired one cancels the newest too", { graceMs: 0, revokeOnReplay: true }],
-  ] as const) test.skipIf(!tmuxAvailable())(`a shell takes the login another fx refreshed when refresh tokens work once (${rule})`, async () => {
+  ] as const) test.skipIf(!tmuxAvailable())(`a shell takes the login another junket refreshed when refresh tokens work once (${rule})`, async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { singleUseRefresh });
     const root = createRoot(auth);
@@ -4012,7 +4012,7 @@ describe("MCP login", () => {
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
     await tui.waitForReplyAndTurnEnd("First call done.", 20_000);
-    // The access token runs out for every fx holding it, and another fx
+    // The access token runs out for every junket holding it, and another junket
     // refreshes it first.
     auth.validTokens.delete(ACCESS_INITIAL);
     const other = await runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
@@ -4026,10 +4026,10 @@ describe("MCP login", () => {
     expect(auth.replays).toBe(0);
     const calls = auth.requests.filter((r) => r.body.includes("\"tools/call\""));
     expect(calls.at(-1)?.authorization).toBe(`Bearer ${ACCESS_REFRESHED}-1`);
-    // The login still works, for the shell and for the next fx.
+    // The login still works, for the shell and for the next junket.
     expect(auth.validTokens.has(`${ACCESS_REFRESHED}-1`)).toBe(true);
     expect(readFileSync(storePath, "utf8")).toContain(`${REFRESH_ROTATED}-1`);
-    // The shell refreshes on its own next and lets the lock go, so another fx
+    // The shell refreshes on its own next and lets the lock go, so another junket
     // refreshing after it doesn't wait for it.
     auth.validTokens.delete(`${ACCESS_REFRESHED}-1`);
     await tui.waitForComposer(5_000);
@@ -4044,12 +4044,12 @@ describe("MCP login", () => {
     expect(auth.replays).toBe(0);
   }, 90_000);
 
-  // One fx refreshes a login at a time. Another that needs it meanwhile
+  // One junket refreshes a login at a time. Another that needs it meanwhile
   // waits for as long as the refresh is still going, here a token endpoint
   // that takes 15 s to answer, and then takes the login it saved: refreshing
   // with the token the first already sent would be refused. Both are
-  // connected before the token runs out, as fx windows in use are.
-  test("an fx waits for another's refresh that takes 15 s, and takes the login it saved", async () => {
+  // connected before the token runs out, as junket windows in use are.
+  test("an junket waits for another's refresh that takes 15 s, and takes the login it saved", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { singleUseRefresh: { graceMs: 0 }, refreshDelayMs: 15_000 });
     const activeAuth = auth;
@@ -4065,13 +4065,13 @@ describe("MCP login", () => {
       }
     };
     const models = { models: [{ id: MODEL, type: "language" as const, tags: ["tool-use"] }] };
-    // The first fx calls once the second is connected, and finds the token
+    // The first junket calls once the second is connected, and finds the token
     // withdrawn; the second calls once the first's refresh is out.
     let second: ReturnType<typeof startFakeGateway> | null = null;
     gateway = startFakeGateway([
       fakeGatewayToolCall("select_first", "toolbox", { open: TOOL_NAME }),
       async () => {
-        await until("the second fx to connect", () => (second?.requests.length ?? 0) >= 2);
+        await until("the second junket to connect", () => (second?.requests.length ?? 0) >= 2);
         activeAuth.validTokens.delete(ACCESS_INITIAL);
         return fakeGatewayToolCall("first", "toolbox", { run: TOOL_NAME, arguments: { text: "first" } });
       },
@@ -4081,7 +4081,7 @@ describe("MCP login", () => {
     second = startFakeGateway([
       fakeGatewayToolCall("select_second", "toolbox", { open: TOOL_NAME }),
       async () => {
-        await until("the first fx's refresh", () => activeAuth.refreshes >= 1);
+        await until("the first junket's refresh", () => activeAuth.refreshes >= 1);
         return fakeGatewayToolCall("second", "toolbox", { run: TOOL_NAME, arguments: { text: "second" } });
       },
       fakeGatewayFinalText("Second call done."),
@@ -4111,8 +4111,8 @@ describe("MCP login", () => {
   }, 90_000);
 
   // A load balancer resets the token endpoint's keep-alive connection once it
-  // sits idle. fx keeps it for the next renewal, which must find it gone and
-  // go out on a new connection instead of failing every renewal until fx
+  // sits idle. junket keeps it for the next renewal, which must find it gone and
+  // go out on a new connection instead of failing every renewal until junket
   // restarts.
   test("a renewal after the token endpoint reset its idle connection still goes through", async () => {
     upstream = startModernMcpHttpFixture("json");
@@ -4121,7 +4121,7 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     seedV2Credential(root, auth, { token_endpoint: `${tokenProxy.origin}/token` });
     const activeAuth = auth;
-    // Each call finds its access token withdrawn, so fx renews the login
+    // Each call finds its access token withdrawn, so junket renews the login
     // first. The second comes after the proxy reset the first one's
     // connection.
     const renewed = (withdrawn: string, id: string, waitMs: number) => async () => {
@@ -4151,8 +4151,8 @@ describe("MCP login", () => {
     expect(tokenProxy.connections).toBe(2);
   }, 40_000);
 
-  // A login that can't be saved works only where it was made, so fx says so.
-  test("a login that can't be saved says so, and fx mcp login fails", async () => {
+  // A login that can't be saved works only where it was made, so junket says so.
+  test("a login that can't be saved says so, and junket mcp login fails", async () => {
     upstream = startModernMcpHttpFixture("json");
     const barrier = mkdtempSync(join(tmpdir(), "fx-mcp-code-barrier-"));
     const started = join(barrier, "started");
@@ -4161,35 +4161,35 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const env = v2Env(root);
     const login = runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
-    // Once the browser came back, another fx keeps the saved logins busy.
+    // Once the browser came back, another junket keeps the saved logins busy.
     expect(await waitForFile(started, 10_000)).toBe(true);
     const holder = await holdStoreLock(root, 6);
     writeFileSync(release, "go");
     const done = await login;
     holder.kill();
-    expect(done.stderr).toBe("Signed in to fixture, but couldn't save the login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy. Sign in again once that's fixed.\n");
+    expect(done.stderr).toBe("Signed in to fixture, but couldn't save the login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another junket kept it busy. Sign in again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(auth.tokenExchanges).toBe(1);
     expect(existsSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.json"))).toBe(false);
   }, 60_000);
 
-  // A logout that can't remove the saved login says so: every other fx, and
+  // A logout that can't remove the saved login says so: every other junket, and
   // the next one, would still sign in with it.
-  test("a logout that can't remove the saved login says so, and fx mcp logout fails", async () => {
+  test("a logout that can't remove the saved login says so, and junket mcp logout fails", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const storePath = seedV2Credential(root, auth);
-    // Readable, but fx won't replace a file it isn't allowed to write.
+    // Readable, but junket won't replace a file it isn't allowed to write.
     chmodSync(storePath, 0o400);
     const done = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Signed out of fixture here, but couldn't remove its saved login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Sign out again once that's fixed.\n");
+    expect(done.stderr).toBe("Signed out of fixture here, but couldn't remove its saved login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: junket isn't allowed to write it. Sign out again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
 
-  test("removing a server whose saved login can't be deleted says so, and fx mcp remove fails", async () => {
+  test("removing a server whose saved login can't be deleted says so, and junket mcp remove fails", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
@@ -4197,7 +4197,7 @@ describe("MCP login", () => {
     chmodSync(storePath, 0o400);
     const done = await runFx(["mcp", "remove", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Removed fixture from ~/.junket/mcp.json, but couldn't delete its saved login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Once that's fixed, add it back and run fx mcp logout fixture to delete it.\n");
+    expect(done.stderr).toBe("Removed fixture from ~/.junket/mcp.json, but couldn't delete its saved login: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: junket isn't allowed to write it. Once that's fixed, add it back and run junket mcp logout fixture to delete it.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(join(root.home, ".junket", "mcp.json"), "utf8")).not.toContain("fixture");
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
@@ -4217,7 +4217,7 @@ describe("MCP login", () => {
     chmodSync(storePath, 0o400);
     const done = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it. Try again once that's fixed.\n");
+    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: junket isn't allowed to write it. Try again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
@@ -4241,18 +4241,18 @@ describe("MCP login", () => {
     expect(readFileSync(storePath, "utf8")).not.toContain(ACCESS_INITIAL);
   }, 60_000);
 
-  test("a logout while another fx keeps the saved logins busy changes nothing and says so", async () => {
+  test("a logout while another junket keeps the saved logins busy changes nothing and says so", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const storePath = seedV2Credential(root, auth);
-    // Private, as fx makes it.
+    // Private, as junket makes it.
     writeFileSync(join(root.home, ".junket", "mcp-credentials", "credentials-v3.lock"), "", { mode: 0o600 });
     const holder = await holdStoreLock(root, 8);
     const done = await runFx(["mcp", "logout", "fixture"], { cwd: root.workspace, env: v2Env(root), timeoutMs: 20_000 });
     holder.kill();
     expect(done.stdout).toBe("");
-    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy. Try again once that's fixed.\n");
+    expect(done.stderr).toBe("Couldn't sign out of fixture: ~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another junket kept it busy. Try again once that's fixed.\n");
     expect(done.code).toBe(1);
     expect(readFileSync(storePath, "utf8")).toContain(ACCESS_INITIAL);
   }, 60_000);
@@ -4284,7 +4284,7 @@ describe("MCP login", () => {
     await tui.sendText("Call the fixture.");
     await tui.waitForReplyAndTurnEnd("First call done.", 20_000);
     auth.validTokens.delete(ACCESS_INITIAL);
-    // Another fx keeps the saved logins busy past both waits for them.
+    // Another junket keeps the saved logins busy past both waits for them.
     const holder = await holdStoreLock(root, 6);
     try {
       await tui.waitForComposer(5_000);
@@ -4315,10 +4315,10 @@ describe("MCP login", () => {
   // lock; meanwhile B's token is refused, so B refreshes and saves. The
   // auth server's refresh tokens work once, as WorkOS's do.
   // Before, B waited 2 s for the lock, dropped its new login with "another
-  // fx kept it busy", and A, taking the saved login, replayed a refresh
+  // junket kept it busy", and A, taking the saved login, replayed a refresh
   // token B had already used. Now A's hung read is cut at its budget, B
   // waits for that and saves, and A takes B's login without refreshing.
-  test.skipIf(process.platform !== "darwin" || !tmuxAvailable())("a refreshed login is saved while another fx hangs in the Keychain", async () => {
+  test.skipIf(process.platform !== "darwin" || !tmuxAvailable())("a refreshed login is saved while another junket hangs in the Keychain", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { singleUseRefresh: { graceMs: 0 } });
     const root = createRoot(auth);
@@ -4374,11 +4374,11 @@ describe("MCP login", () => {
 
       const screen = (await tui.capturePaneGrid()).join("\n").replace(/\n\s+/g, " ");
       const saved = mcpKeychainItem("load", account, root.home);
-      if (screen.includes("another fx kept it busy") || !saved.includes(`${ACCESS_REFRESHED}-1`)) {
+      if (screen.includes("another junket kept it busy") || !saved.includes(`${ACCESS_REFRESHED}-1`)) {
         const trace = (who: string) => existsSync(`${root.trace}.${who}`) ? readFileSync(`${root.trace}.${who}`, "utf8").split("\n").filter((l) => /\[(keychain|mcp)\].*(lock|credential|saved login|refresh|load|store)/.test(l)).map((l) => `${who} ${l}`) : [];
         console.log(`---- shell B ----\n${screen}\n---- traces ----\n${[...trace("a"), ...trace("b")].join("\n")}`);
       }
-      expect(screen).not.toContain("another fx kept it busy");
+      expect(screen).not.toContain("another junket kept it busy");
       // B's refreshed login is the saved one, A took it instead of
       // refreshing, and no retired refresh token was sent.
       expect(saved).toContain(`${ACCESS_REFRESHED}-1`);
@@ -4397,7 +4397,7 @@ describe("MCP login", () => {
     }
   }, 150_000);
 
-  // Before, a Keychain read that hung past its budget when fx started left
+  // Before, a Keychain read that hung past its budget when junket started left
   // the server asking for a sign-in, though its login was saved. Now the
   // store is read again when the server asks for one.
   test.skipIf(process.platform !== "darwin")("a saved login the Keychain didn't give at the start is read again when the server asks for one", async () => {
@@ -4416,7 +4416,7 @@ describe("MCP login", () => {
     try {
       expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
       expect(mcpKeychainItem("load", account, root.home)).toContain(ACCESS_INITIAL);
-      // The next fx's first Keychain read hangs, and fx cuts it at its budget.
+      // The next junket's first Keychain read hangs, and junket cuts it at its budget.
       watcher = pauseNextKeychainRead(account);
       const showing = runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env, timeoutMs: 40_000 });
       paused = await watcher.pid;
@@ -4459,7 +4459,7 @@ describe("MCP login", () => {
         expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
         expect(mcpKeychainItem("load", account, root.home)).toContain(ACCESS_INITIAL);
         refuse(auth);
-        // The next fx's first Keychain read hangs, and fx cuts it at its budget.
+        // The next junket's first Keychain read hangs, and junket cuts it at its budget.
         watcher = pauseNextKeychainRead(account);
         const showing = runFx(["mcp", "show", "fixture"], { cwd: root.workspace, env, timeoutMs: 40_000 });
         paused = await watcher.pid;
@@ -4485,14 +4485,14 @@ describe("MCP login", () => {
   test("a configured oauth.resource reaches the authorization server as written", async () => {
     upstream = startModernMcpHttpFixture("json");
     // The fixture advertises its origin as the resource and checks it on
-    // /authorize and /token; fx's own address is .../mcp.
+    // /authorize and /token; junket's own address is .../mcp.
     auth = startAuthFixture(upstream.url, { resourceAtOrigin: true });
     const root = createRoot(auth);
     const configPath = join(root.home, ".junket", "mcp.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     config.mcp.fixture.oauth.resource = `${new URL(auth.url).origin}/`;
     writeFileSync(configPath, JSON.stringify(config));
-    // Freed memory reads as 0x55, so a resource fx failed to copy is garbled.
+    // Freed memory reads as 0x55, so a resource junket failed to copy is garbled.
     const env = { ...v2Env(root), MallocScribble: "1", MALLOC_PERTURB_: "85" };
     const login = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 });
     expect(login.signal).toBeNull();
@@ -4502,18 +4502,18 @@ describe("MCP login", () => {
     expect(await statusOf(root)).toBe("saved_login");
   }, 60_000);
 
-  test("fx mcp login explains servers it can't sign in to", async () => {
+  test("junket mcp login explains servers it can't sign in to", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
     const unknown = await runFx(["mcp", "login", "nope"], { cwd: root.workspace, env });
     expect(unknown.code).toBe(1);
-    expect(unknown.stderr).toBe("No MCP server named nope. fx mcp list shows them.\n");
+    expect(unknown.stderr).toBe("No MCP server named nope. junket mcp list shows them.\n");
     moveAuthFixtureToWorkspace(root);
     const waiting = await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env });
     expect(waiting.code).toBe(1);
-    expect(waiting.stderr).toBe("fixture is waiting for approval: fx mcp approve fixture.\n");
+    expect(waiting.stderr).toBe("fixture is waiting for approval: junket mcp approve fixture.\n");
     expect(existsSync(root.openLog)).toBe(false);
     expect(auth.authorizationRequests).toBe(0);
   }, 30_000);
@@ -4521,7 +4521,7 @@ describe("MCP login", () => {
   // A saved login is renewed before it's sent once it's expired, or within
   // its renewal window (skew_ms before it expires), whatever the server's era.
   for (const era of ["2026-07-28", "2025-11-25"] as const) {
-    test(`an expired saved login is renewed before fx first talks to a ${era} server`, async () => {
+    test(`an expired saved login is renewed before junket first talks to a ${era} server`, async () => {
       const target = era === "2026-07-28"
         ? (upstream = startModernMcpHttpFixture("json"))
         : (legacyStreamable = startLegacyStreamableHttpFixture(era));
@@ -4545,12 +4545,12 @@ describe("MCP login", () => {
     }, 30_000);
   }
 
-  test("a login that comes within its renewal window while fx runs is renewed before the next call", async () => {
+  test("a login that comes within its renewal window while junket runs is renewed before the next call", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     // Renewed 6 s before it expires, 21 s from now: the first use is well
-    // before that window, even when fx starts slowly on a busy machine, and
+    // before that window, even when junket starts slowly on a busy machine, and
     // the call, held until 16 s from now, inside it.
     const savedAt = Date.now();
     seedV2Credential(root, auth, { expires_at_ms: savedAt + 21_000, skew_ms: 6_000 });
@@ -4565,14 +4565,14 @@ describe("MCP login", () => {
     const sent = auth.requests.filter((request) => request.path === "/mcp");
     expect(sent[0]?.authorization).toBe(`Bearer ${ACCESS_INITIAL}`);
     // The fixture takes both tokens, so the call carries the new one only
-    // because fx renewed it first.
+    // because junket renewed it first.
     const call = sent.find((request) => request.body.includes('"tools/call"'));
     expect(call?.authorization).toBe(`Bearer ${ACCESS_REFRESHED}`);
     expect(auth.protectedToolCalls).toBe(1);
   }, 60_000);
 
   // The saved skew_ms is any i64 the file holds. Added to the clock with a plain +,
-  // the largest one aborted fx with "integer overflow" before its first request.
+  // the largest one aborted junket with "integer overflow" before its first request.
   // JSON.stringify can't write 2^63 - 1, so the test puts the saved text in itself.
   const showWithSavedSkew = async (skew: string) => {
     upstream = startModernMcpHttpFixture("json");
@@ -4586,7 +4586,7 @@ describe("MCP login", () => {
     return { show, store, fixture, mcpRequests: fixture.requests.filter((request) => request.path === "/mcp") };
   };
 
-  test("a saved login whose skew_ms is the largest i64 doesn't abort fx; it is renewed before the first request", async () => {
+  test("a saved login whose skew_ms is the largest i64 doesn't abort junket; it is renewed before the first request", async () => {
     const { show, store, fixture, mcpRequests } = await showWithSavedSkew("9223372036854775807");
     expect(show.signal).toBeNull();
     expect(show.stderr).not.toContain("integer overflow");
@@ -4598,7 +4598,7 @@ describe("MCP login", () => {
     expect(readFileSync(store, "utf8")).toContain(REFRESH_ROTATED);
   }, 60_000);
 
-  test("a saved login whose skew_ms is the smallest i64 doesn't abort fx; its token is used until it expires", async () => {
+  test("a saved login whose skew_ms is the smallest i64 doesn't abort junket; its token is used until it expires", async () => {
     const { show, store, fixture, mcpRequests } = await showWithSavedSkew("-9223372036854775808");
     expect(show.signal).toBeNull();
     expect(show.stderr).not.toContain("integer overflow");
@@ -4611,7 +4611,7 @@ describe("MCP login", () => {
   }, 60_000);
 
   // Before, a shell that started before another terminal signed in logged out
-  // without that login, which stayed valid at the server for every other fx.
+  // without that login, which stayed valid at the server for every other junket.
   test.skipIf(!tmuxAvailable())("a logout in a shell revokes the login another terminal saved after the shell started", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
@@ -4712,7 +4712,7 @@ describe("MCP login", () => {
   }, 60_000);
 
   // RFC 8414 section 3.2: the metadata is an application/json response.
-  test("fx mcp login refuses sign-in metadata that isn't JSON before opening the browser", async () => {
+  test("junket mcp login refuses sign-in metadata that isn't JSON before opening the browser", async () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url, { authorizationMetadataContentType: "text/plain" });
     const root = createRoot(auth);
@@ -4794,7 +4794,7 @@ describe("MCP login", () => {
     // The renewal is still open.
     expect(auth.refreshCancellations).toBe(0);
 
-    // The retry waits for that renewal, which fx drops after its 30 s.
+    // The retry waits for that renewal, which junket drops after its 30 s.
     await tui.sendText("Retry the protected MCP fixture.");
     await tui.waitForReplyAndTurnEnd("Retry ended.", 45_000);
     const waited = Date.now() - renewalStarted;

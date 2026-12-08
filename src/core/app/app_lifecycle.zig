@@ -300,7 +300,7 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
         configured_theme = value;
         theme_origin = .env;
     }
-    const theme_value: themes.Value = if (configured_theme) |text| themes.parseValue(text) orelse .junket else .fx;
+    const theme_value: themes.Value = if (configured_theme) |text| themes.parseValue(text) orelse .fx else .fx;
     switch (theme_value) {
         .light, .dark => {
             // Any configured pin locks live theme updates out.
@@ -328,7 +328,7 @@ pub fn bootstrapInteractiveApp(cfg: BootstrapConfig) !startup_state.StartupState
             }
             if (resolved) |*result| state.theme_notice = try themes.fallbackNotice(cfg.alloc, theme_origin, name, result, null);
         },
-        .junket => {
+        .fx => {
             shared_theme.setSource(null, .none);
             const detected = ui_render.detectTheme(cfg.alloc, cfg.terminal);
             ui_render.noteTerminalMode(detected.light);
@@ -1607,7 +1607,7 @@ test "uninstalling the close handlers keeps SIGINT's close handler" {
     try std.testing.expectEqual(@as(?std.posix.Sigaction.handler_fn, closer.handler), int_action.handler.handler);
 }
 
-test "uninstalling the close handlers waits for the closer once fx took a close signal, even before its save" {
+test "uninstalling the close handlers waits for the closer once junket took a close signal, even before its save" {
     if (!shell_runtime.supports_resize_signal) return error.SkipZigTest;
     var saved_int: std.posix.Sigaction = undefined;
     std.posix.sigaction(std.posix.SIG.INT, null, &saved_int);
@@ -1639,7 +1639,7 @@ test "uninstalling the close handlers waits for the closer once fx took a close 
     try std.testing.expect(held);
 }
 
-test "the close path puts back the tty mode fx found at startup" {
+test "the close path puts back the tty mode junket found at startup" {
     if (!test_pty.supports_test_pty) return error.SkipZigTest;
     const pty = try test_pty.TestPty.open();
     defer _ = std.c.close(pty.master);

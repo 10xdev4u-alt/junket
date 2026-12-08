@@ -1,4 +1,4 @@
-// Walks the number on fx's compaction row (src/core/output/compaction_progress.zig,
+// Walks the number on junket's compaction row (src/core/output/compaction_progress.zig,
 // through the compaction_activity.State that owns it) along its model,
 // tests/tla/compaction_progress/CompactionProgress.tla.
 //
@@ -367,7 +367,7 @@ if (options.selfCheck) {
       planted: "if (passed <= longest_wait_ms) {",
     },
     {
-      name: "shows less than 100% while fx saves",
+      name: "shows less than 100% while junket saves",
       file: "compaction_activity.zig",
       target: ".publication => 100,",
       planted: ".publication => self.progress.shown(),",

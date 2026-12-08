@@ -477,7 +477,7 @@ fn prepare(
 
     const argv = providerArgv(arena, cfg.provider) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
-        return notReady(provider, "could not find the fx program: {s}", .{@errorName(err)});
+        return notReady(provider, "could not find the junket program: {s}", .{@errorName(err)});
     };
     provider.argv = argv;
     if (try programProblem(arena, path_env, argv[0])) |problem| {
@@ -732,7 +732,7 @@ test "an invalid config refuses every command with its diagnostic" {
     try testing.expect(std.mem.find(u8, policy.message(), "rules[0].runner: unknown runner \"sandbox\"") != null);
 }
 
-test "the built-in provider is this fx binary's runner, and no script is written" {
+test "the built-in provider is this junket binary's runner, and no script is written" {
     try self_exe.requireInstalledForTest();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -753,7 +753,7 @@ test "the built-in provider is this fx binary's runner, and no script is written
     try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().statFile(testing.io, providers, .{}));
 }
 
-test "an fx home reached through a symlink loads a valid policy, and its state path has no link" {
+test "an junket home reached through a symlink loads a valid policy, and its state path has no link" {
     try self_exe.requireInstalledForTest();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -819,12 +819,12 @@ test "a bare provider name is looked up on the path" {
 
     try tmp.dir.createDirPath(testing.io, "fxhome/bin");
     try tmp.dir.writeFile(testing.io, .{
-        .sub_path = "fxhome/bin/fx-sandbox-cli",
+        .sub_path = "fxhome/bin/junket-sandbox-cli",
         .data = "#!/bin/sh\n",
         .flags = .{ .permissions = .fromMode(0o700) },
     });
     const bin_dir = try std.Io.Dir.path.join(arena, &.{ fx_home, "bin" });
-    try writeConfigFile(tmp.dir, "{\"provider\":[\"fx-sandbox-cli\"],\"rules\":[{\"command\":\"zig*\",\"runner\":\"remote\"}]}");
+    try writeConfigFile(tmp.dir, "{\"provider\":[\"junket-sandbox-cli\"],\"rules\":[{\"command\":\"zig*\",\"runner\":\"remote\"}]}");
 
     const found = try load(alloc, fx_home, "/Users/example", bin_dir);
     defer found.destroy();
@@ -1206,13 +1206,13 @@ test "ensureRemote is ready from the config's remote with no request, and then p
 
     const policy = try load(alloc, fx_home, "/Users/example", "/usr/bin:/bin");
     defer policy.destroy();
-    const sandbox_config_text = "{\"grace_ms\":2000,\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"fx-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
+    const sandbox_config_text = "{\"grace_ms\":2000,\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"junket-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
     try writeConfigFile(tmp.dir, sandbox_config_text);
     try policy.remote.setDestination(.{
         .team_id = "team_1",
         .team_slug = "acme",
         .project_id = "prj_1",
-        .project_name = "fx-sandbox",
+        .project_name = "junket-sandbox",
         .user_id = "usr_1",
     });
     // The login's user is already cached for this token, so no request is made.
@@ -1246,7 +1246,7 @@ test "ensureRemote refuses headless without consent, and accepts isolated once r
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
-    const isolated_config_text = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"isolated\"}],\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"fx-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
+    const isolated_config_text = "{\"rules\":[{\"command\":\"zig build*\",\"runner\":\"isolated\"}],\"remote\":{\"backend\":\"vercel\",\"team_id\":\"team_1\",\"team_slug\":\"acme\",\"project_id\":\"prj_1\",\"project_name\":\"junket-sandbox\",\"user_id\":\"usr_1\",\"confirmed_at\":\"2026-11-21T10:00:00Z\"}}";
     // The isolated rule must be in the config that load reads.
     try writeConfigFile(tmp.dir, isolated_config_text);
     const policy = try load(alloc, fx_home, "/Users/example", "/usr/bin:/bin");
@@ -1255,7 +1255,7 @@ test "ensureRemote refuses headless without consent, and accepts isolated once r
         .team_id = "team_1",
         .team_slug = "acme",
         .project_id = "prj_1",
-        .project_name = "fx-sandbox",
+        .project_name = "junket-sandbox",
         .user_id = "usr_1",
     });
     const token = "fx-policy-token";

@@ -5,7 +5,7 @@
  * A proxy in front of AI Gateway answers the turn's first model request itself
  * with a reply that spent its whole limit on reasoning before a tool call it
  * cut off, the way a model stuck in its reasoning stops. Every other request
- * goes to the real model, so the resend fx sends next, without the cut-off call
+ * goes to the real model, so the resend junket sends next, without the cut-off call
  * and at low effort, has to be accepted and answered by the provider. Run one
  * model with `EVAL_MODEL=<id> bun test length-resend.test.ts`, or every model
  * in `EVAL_MODELS` with `bun run eval:matrix`. It makes billed calls.
@@ -179,7 +179,7 @@ describe.skipIf(!HAS_API_KEY)(`eval: length-cut resend (${EVAL_MODEL})`, () => {
           timeoutMs: 180_000,
         },
       );
-      if (result.code !== 0) throw new Error(`fx exited ${result.code}\n${result.stdout}\n${result.stderr}`);
+      if (result.code !== 0) throw new Error(`junket exited ${result.code}\n${result.stdout}\n${result.stderr}`);
       expect(JSON.parse(result.stdout).final_output).toContain(ANSWER);
       expect(existsSync(join(workspace, SENTINEL))).toBe(false);
 

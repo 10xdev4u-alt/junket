@@ -1,4 +1,4 @@
-// Runtime driver: runs the real `fx acp` binary through plans of sessions,
+// Runtime driver: runs the real `junket acp` binary through plans of sessions,
 // turns, session/list, and session/status on one connection, and asks TLC
 // whether each run is a behavior of tests/tla/acp/AcpSessionState.tla.
 //
@@ -6,14 +6,14 @@
 //   bun tests/tla/drivers/acp/session_state/driver.ts --model rules   # the baseline
 //
 // The sh.fx rules have not landed in src/acp/ yet. --model today (the
-// default) checks fx's ACP path now, and every plan must match it.
+// default) checks junket's ACP path now, and every plan must match it.
 // --model rules checks the sh.fx rules against the same build, and each plan
 // must fail it. The change that lands the rules makes rules the default.
 //
-// A peer step runs session/list in a second fx acp on the same home, which
+// A peer step runs session/list in a second junket acp on the same home, which
 // reads the session index the first process writes.
 // The client lists sh.fx/sessionState and sh.fx/listChanges at initialize,
-// which today's fx ignores. The fake Gateway holds each model reply until the
+// which today's junket ignores. The fake Gateway holds each model reply until the
 // driver ends it, so a list or status request arrives while the turn runs.
 // No model calls.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -33,7 +33,7 @@ type Step =
   | { op: "close"; s: string }        // session/close
   | { op: "list"; f: "A" | "*" }      // session/list of the workspace, or of every folder
   | { op: "status"; s: string }       // session/status
-  | { op: "peer"; f: "A" | "*" };     // session/list of a second fx process on the same home
+  | { op: "peer"; f: "A" | "*" };     // session/list of a second junket process on the same home
 type Plan = { name: string; steps: Step[] };
 
 const PLANS: Plan[] = [
@@ -84,7 +84,7 @@ async function runPlan(plan: Plan, dir: string) {
     act, s: "none", stop: "none", f: "none", refused: false, rows: {},
     answer: { kind: "none", status: "none", state: "none" }, states: 0, hints: 0, ...extra,
   });
-  /// After fx answers, every notification it wrote before the answer has arrived.
+  /// After junket answers, every notification it wrote before the answer has arrived.
   const sync = () => {
     const methods = fixture.acp!.notifications.map((n) => n.method);
     observations.push(base("sync", {

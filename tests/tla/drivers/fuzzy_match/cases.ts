@@ -55,7 +55,7 @@ const NAMES = [
 const TEXTS = [
   "Land vercel-labs/fx work with a signed commit", "global .codex", "workspace skills/",
   "/Users/example/.codex/skills/fx-commit/SKILL.md", "/Users/example/projects/fx",
-  "inspect footer state", "Create an issue in a project", "Show earlier conversation when fx starts",
+  "inspect footer state", "Create an issue in a project", "Show earlier conversation when junket starts",
   "on", "off", "choose what model and reasoning effort to use", "Make a ticket", "",
 ];
 const ATOMS_TINY = ["a", "A", "b", "1", "-", " ", "é"];

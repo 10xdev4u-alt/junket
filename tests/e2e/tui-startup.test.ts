@@ -61,7 +61,7 @@ afterEach(async () => {
 
 describe.skipIf(SKIP)("tui: startup and exit", () => {
   test(
-    "fx launches and shows prompt",
+    "junket launches and shows prompt",
     async () => {
       session = await TmuxSession.create();
       const pane = await session.waitForComposer(10_000);
@@ -450,7 +450,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
   );
 
   test(
-    "a quoted prompt after fx is sent as the first message",
+    "a quoted prompt after junket is sent as the first message",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-launch-prompt-")));
       const home = join(root, "home");
@@ -499,7 +499,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
   );
 
   test(
-    "fx -c with a quoted prompt sends it in the remembered session",
+    "junket -c with a quoted prompt sends it in the remembered session",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-continue-prompt-")));
       const home = join(root, "home");
@@ -771,7 +771,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
         JSON.stringify({ mcp: { remote: { type: "http", url: "http://127.0.0.1:9/mcp", enabled: true } } }),
       );
       const tracePath = join(root, "trace.log");
-      // Another fx holds the store's lock, so reading the saved logins waits
+      // Another junket holds the store's lock, so reading the saved logins waits
       // for it, then gives up after 2 s.
       const holder = Bun.spawn(
         ["perl", "-e", 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\n"; sleep $ARGV[1];', lock, "20"],
@@ -827,7 +827,7 @@ describe.skipIf(SKIP_TMUX)("tui: MCP startup", () => {
       );
       const tracePath = join(root, "trace.log");
       const loaded = () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "").includes("MCP credentials not loaded");
-      // Another fx holds the store's lock: reading the saved logins waits 2 s for it.
+      // Another junket holds the store's lock: reading the saved logins waits 2 s for it.
       const holder = Bun.spawn(
         ["perl", "-e", 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; $| = 1; print "held\n"; sleep $ARGV[1];', lock, "20"],
         { stdout: "pipe" },
@@ -900,7 +900,7 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
   );
 
   test(
-    "TERM=dumb refuses the interactive session and points to fx ask",
+    "TERM=dumb refuses the interactive session and points to junket ask",
     async () => {
       // The session needs cursor movement, which a dumb terminal lacks.
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-dumb-term-")));
@@ -908,12 +908,12 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
         env: { HOME: home, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", TERM: "dumb" },
         remainOnExit: true,
       });
-      // The pane's wrapper records fx's exit status as fx exits; tmux can mark
+      // The pane's wrapper records junket's exit status as junket exits; tmux can mark
       // the pane dead many seconds later.
       await session.waitForPane(() => session!.recordedExitStatus() !== null, TIMEOUT);
       expect(session.recordedExitStatus()).toBe(1);
       expect(await session.captureFullScrollback()).toContain(
-        "fx: TERM=dumb can't show the interactive session; use fx ask, or run fx in a terminal that supports cursor movement",
+        "junket: TERM=dumb can't show the interactive session; use junket ask, or run junket in a terminal that supports cursor movement",
       );
     },
     TIMEOUT,
@@ -925,7 +925,7 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
     "an error that stops startup is shown in plain words, with its name only in the trace",
     async () => {
       // A file where the session store's folder belongs stops the resume with
-      // an error fx has no message of its own for.
+      // an error junket has no message of its own for.
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-startup-error-")));
       const home = join(root, "home");
       const stderrPath = join(root, "stderr.log");
@@ -948,11 +948,11 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           stderrPath,
           remainOnExit: true,
         });
-        // The pane's wrapper records fx's exit status as fx exits; tmux can
+        // The pane's wrapper records junket's exit status as junket exits; tmux can
         // mark the pane dead many seconds later.
         await session.waitForPane(() => session!.recordedExitStatus() !== null, TIMEOUT);
         expect(session.recordedExitStatus()).toBe(1);
-        expect(readFileSync(stderrPath, "utf8")).toBe("fx: session path unsafe\n");
+        expect(readFileSync(stderrPath, "utf8")).toBe("junket: session path unsafe\n");
         expect(readFileSync(tracePath, "utf8")).toContain("interactive error err=SessionPathUnsafe");
       } finally {
         if (session) {
@@ -997,12 +997,12 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           },
           remainOnExit: true,
         });
-        // The pane's wrapper records fx's exit status as fx exits; tmux can
+        // The pane's wrapper records junket's exit status as junket exits; tmux can
         // mark the pane dead many seconds later.
         await session.waitForPane(() => session!.recordedExitStatus() !== null, TIMEOUT);
         expect(session.recordedExitStatus()).toBe(1);
         const shown = await session.captureFullScrollback();
-        expect(shown).toContain("fx: unable to start terminal recording: a file-size limit was reached.");
+        expect(shown).toContain("junket: unable to start terminal recording: a file-size limit was reached.");
       } finally {
         if (session) {
           await session.kill();
@@ -1015,7 +1015,7 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
   );
 
   test.skipIf(ignoresFileModes())(
-    "a debug recording in a folder fx cannot write says permission denied",
+    "a debug recording in a folder junket cannot write says permission denied",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-recording-denied-")));
       const home = join(root, "home");
@@ -1039,11 +1039,11 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           stderrPath,
           remainOnExit: true,
         });
-        // The pane's wrapper records fx's exit status as fx exits; tmux can
+        // The pane's wrapper records junket's exit status as junket exits; tmux can
         // mark the pane dead many seconds later.
         await session.waitForPane(() => session!.recordedExitStatus() !== null, TIMEOUT);
         expect(session.recordedExitStatus()).toBe(1);
-        expect(readFileSync(stderrPath, "utf8")).toBe("fx: unable to start terminal recording: permission denied.\n");
+        expect(readFileSync(stderrPath, "utf8")).toBe("junket: unable to start terminal recording: permission denied.\n");
       } finally {
         if (session) {
           await session.kill();
@@ -1083,11 +1083,11 @@ describe.skipIf(SKIP_TMUX)("tui: startup errors", () => {
           stderrPath,
           remainOnExit: true,
         });
-        // The pane's wrapper records fx's exit status as fx exits; tmux can
+        // The pane's wrapper records junket's exit status as junket exits; tmux can
         // mark the pane dead many seconds later.
         await session.waitForPane(() => session!.recordedExitStatus() !== null, TIMEOUT);
         expect(session.recordedExitStatus()).toBe(1);
-        expect(readFileSync(stderrPath, "utf8")).toBe("fx: unable to start terminal recording: permission denied.\n");
+        expect(readFileSync(stderrPath, "utf8")).toBe("junket: unable to start terminal recording: permission denied.\n");
       } finally {
         if (session) {
           await session.kill();
@@ -1117,7 +1117,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
       };
       try {
         session = await TmuxSession.create({ env: { ...base, USER: "fx-e2e-google-off", JUNKET_NO_OPEN_BROWSER: "1" } });
-        const initial = await session.waitForText("Welcome to fx", TIMEOUT);
+        const initial = await session.waitForText("Welcome to junket", TIMEOUT);
         const choiceRows = initial
           .split("\n")
           .map((line) => line.replace(/^\s*›?\s*/, "").trimEnd())
@@ -1215,7 +1215,7 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
 
       session = await TmuxSession.create({ env });
 
-      const initial = await session.waitForText("Welcome to fx", TIMEOUT);
+      const initial = await session.waitForText("Welcome to junket", TIMEOUT);
       expect(initial).toContain("Sign in with Vercel");
       expect(initial).toContain("Add an API key");
       expect(initial).toContain("esc to set up later");
@@ -1238,14 +1238,14 @@ describe.skipIf(SKIP_TMUX)("tui: credential onboarding", () => {
 
       await session.sendKeys("Escape");
       const skipped = await session.waitForPane(
-        (pane) => !pane.includes("Welcome to fx") && !pane.includes("Sign in with Vercel"),
+        (pane) => !pane.includes("Welcome to junket") && !pane.includes("Sign in with Vercel"),
         TIMEOUT,
       );
       expect(skipped).not.toContain("Add an API key");
 
       await session.kill();
       session = await TmuxSession.create({ env });
-      const restarted = await session.waitForText("Welcome to fx", TIMEOUT);
+      const restarted = await session.waitForText("Welcome to junket", TIMEOUT);
       expect(restarted).toContain("Sign in with Vercel");
       expect(restarted).toContain("Add an API key");
     },
@@ -1491,8 +1491,8 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
     TIMEOUT,
   );
 
-  // A theme name this fx cannot show, from a newer build, a removed file, or
-  // a typo, says so once with the name and the fix, and fx keeps its own
+  // A theme name this junket cannot show, from a newer build, a removed file, or
+  // a typo, says so once with the name and the fix, and junket keeps its own
   // colors.
   async function expectThemeFallbackNotice(
     root: string,
@@ -1504,31 +1504,31 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
       await session!.waitForPane((current) => current.replace(/\s+/g, " ").includes(expected), 8_000)
     ).replace(/\s+/g, " ");
     expect(pane).toContain(expected);
-    expect(pane.split("so fx uses its own colors").length - 1).toBe(1);
-    // fx's own dark hint color, not the terminal's plain text.
+    expect(pane.split("so junket uses its own colors").length - 1).toBe(1);
+    // junket's own dark hint color, not the terminal's plain text.
     expect(escapes).toContain("38;5;255");
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   }
 
   for (const scenario of [
     {
-      name: "a settings.json theme this fx does not have says so once and keeps fx's own colors",
+      name: "a settings.json theme this junket does not have says so once and keeps junket's own colors",
       options: { settingsTheme: "geist-from-a-newer-build" },
       expected:
-        "theme: settings.json names geist-from-a-newer-build, which this fx doesn't have, so fx uses its own colors · pick one with /theme, or run fx config set theme fx",
+        "theme: settings.json names geist-from-a-newer-build, which this junket doesn't have, so junket uses its own colors · pick one with /theme, or run junket config set theme junket",
     },
     {
-      name: "an JUNKET_THEME this fx does not have says so once and keeps fx's own colors",
-      options: { fxTheme: "typo-theme", settingsTheme: "fx" },
+      name: "an JUNKET_THEME this junket does not have says so once and keeps junket's own colors",
+      options: { fxTheme: "typo-theme", settingsTheme: "junket" },
       expected:
-        "theme: JUNKET_THEME names typo-theme, which this fx doesn't have, so fx uses its own colors · unset JUNKET_THEME, or set it to a theme /theme lists",
+        "theme: JUNKET_THEME names typo-theme, which this junket doesn't have, so junket uses its own colors · unset JUNKET_THEME, or set it to a theme /theme lists",
     },
     {
-      name: "a settings.json theme whose file is broken names the file and why, and keeps fx's own colors",
+      name: "a settings.json theme whose file is broken names the file and why, and keeps junket's own colors",
       options: { settingsTheme: "mine" },
       brokenFile: "mine.json",
       expected:
-        "theme: settings.json names mine, but ~/.junket/themes/mine.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme",
+        "theme: settings.json names mine, but ~/.junket/themes/mine.json is not valid JSON, so junket uses its own colors · fix the file, or pick another with /theme",
     },
   ]) {
     test(
@@ -1554,7 +1554,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
   }
 
   test(
-    "after a settings.json theme this fx does not have, /theme says fx shows its own colors",
+    "after a settings.json theme this junket does not have, /theme says junket shows its own colors",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-shown-")));
       const flat = (text: string) => text.replace(/\s+/g, "");
@@ -1562,11 +1562,11 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         mkdirSync(join(root, "home", ".junket", "themes"), { recursive: true });
         writeFileSync(join(root, "home", ".junket", "themes", "half.json"), '{ "type": "dark", "colors": ');
         const { stderrPath } = await startThemedSession(root, {}, { settingsTheme: "nope", colorFgBg: "15;0" });
-        await session!.waitForPane((pane) => flat(pane).includes(flat("settings.json names nope, which this fx doesn't have")), 8_000);
+        await session!.waitForPane((pane) => flat(pane).includes(flat("settings.json names nope, which this junket doesn't have")), 8_000);
         await session!.sendText("/theme half");
-        const refused = "~/.junket/themes/half.json is not valid JSON, so fx uses its own colors · fix the file, or pick another with /theme";
+        const refused = "~/.junket/themes/half.json is not valid JSON, so junket uses its own colors · fix the file, or pick another with /theme";
         const pane = await session!.waitForPane((current) => flat(current).includes(flat(refused)), 8_000);
-        expect(flat(pane)).not.toContain(flat("fx keeps nope"));
+        expect(flat(pane)).not.toContain(flat("junket keeps nope"));
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
         if (session) {
@@ -1607,7 +1607,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
   }
 
   test(
-    "a running fx follows the theme another surface chooses, and edits to the active theme's file",
+    "a running junket follows the theme another surface chooses, and edits to the active theme's file",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-theme-live-")));
       const home = join(root, "home");
@@ -1640,7 +1640,7 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         );
         expect(escapes).toContain("38;5;179");
 
-        // fx config set in another shell reaches the running fx.
+        // junket config set in another shell reaches the running junket.
         const set = await runFx(["config", "set", "theme", "dotmatrix"], { cwd: root, env });
         expect(set.code).toBe(0);
         await session!.waitForText("theme: dotmatrix · from settings.json", 8_000);
@@ -1650,11 +1650,11 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         await session!.waitForText("theme: off · from settings.json", 8_000);
         expect(await waitForEscapes((current) => !/\x1b\[[0-9;]*[34]8;[25];/.test(current))).not.toMatch(/\x1b\[[0-9;]*[34]8;[25];/);
 
-        // A name this fx does not have says so once, and the theme stays.
+        // A name this junket does not have says so once, and the theme stays.
         writeFileSync(settingsPath, JSON.stringify({ theme: "nope" }));
-        const kept = "settings.json names nope, which this fx doesn't have, so fx keeps off · pick one with /theme, or run fx config set theme fx";
+        const kept = "settings.json names nope, which this junket doesn't have, so junket keeps off · pick one with /theme, or run junket config set theme junket";
         // Later checks of the same file stay quiet: `src/core/app/app_theme_runtime.zig`
-        // "a settings theme this fx does not have says so once while the file stays the same".
+        // "a settings theme this junket does not have says so once while the file stays the same".
         await session!.waitForPane((pane) => flat(pane).includes(flat(kept)), 8_000);
         expect(flat(await session!.capturePane()).split(flat(kept)).length - 1).toBe(1);
         expect(await session!.capturePaneEscapes()).not.toMatch(/\x1b\[[0-9;]*[34]8;[25];/);
@@ -1663,14 +1663,14 @@ describe.skipIf(SKIP_TMUX)("tui: custom themes", () => {
         await session!.waitForText("theme: mine · from settings.json", 8_000);
         expect(await waitForEscapes((current) => current.includes("38;5;179"))).toContain("38;5;179");
 
-        // An edit to the active theme's file recolors fx.
+        // An edit to the active theme's file recolors junket.
         writeFileSync(minePath, JSON.stringify({ type: "dark", colors: { hint: "#5FAFD7" } }));
         expect(await waitForEscapes((current) => current.includes("38;5;74"))).toContain("38;5;74");
 
         // An edit that breaks it keeps its colors and says why.
         writeFileSync(minePath, '{ "type": "dark", "colors": ');
         await session!.waitForPane(
-          (pane) => flat(pane).includes(flat("~/.junket/themes/mine.json is not valid JSON, so fx keeps mine's colors · fix the file, or pick another with /theme")),
+          (pane) => flat(pane).includes(flat("~/.junket/themes/mine.json is not valid JSON, so junket keeps mine's colors · fix the file, or pick another with /theme")),
           8_000,
         );
         expect(await session!.capturePaneEscapes()).toContain("38;5;74");
@@ -1764,7 +1764,7 @@ describe.skipIf(SKIP_TMUX)("tui: theme notifications", () => {
         await session.waitForComposer(10_000);
 
         // The suspend restore turns theme notifications off, so the terminal
-        // stops reporting light and dark switches until fx turns them on again.
+        // stops reporting light and dark switches until junket turns them on again.
         await session.sendKeys("C-z");
         await session.waitForPane((pane) => /stopped|suspended/i.test(pane), TIMEOUT);
         expect(readFileSync(capturePath, "latin1")).toContain(notificationsOff);
@@ -2087,7 +2087,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
   );
 
   test(
-    "/trust reads a .mcp.json added after fx started",
+    "/trust reads a .mcp.json added after junket started",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-trust-added-")));
       const home = realpathSync(createIsolatedTestHome());
@@ -2128,7 +2128,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
   );
 
   test(
-    "/trust refuses when .mcp.json was deleted after fx started",
+    "/trust refuses when .mcp.json was deleted after junket started",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-trust-deleted-")));
       const home = realpathSync(createIsolatedTestHome());
@@ -2207,7 +2207,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
         await session.waitForText(TRUST_LINE, 15_000);
 
         await session.sendText("/mcp reject nope");
-        await session.waitForText("Rejected nope. fx won't start it in this project.", 15_000);
+        await session.waitForText("Rejected nope. junket won't start it in this project.", 15_000);
 
         await session.sendText("/trust");
         await session.waitForPane(
@@ -2237,7 +2237,7 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
       const home = realpathSync(createIsolatedTestHome());
       const stderrPath = join(root, "stderr.log");
       const settingsPath = join(home, ".junket", "settings.json");
-      const refusal = "fx doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.";
+      const refusal = "junket doesn't trust this folder as a whole. Approve one server with /mcp approve NAME.";
       mkdirSync(join(home, ".junket"), { recursive: true });
       writeFileSync(stderrPath, "");
 

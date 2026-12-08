@@ -1,4 +1,4 @@
-// The binary stage: drives the built fx's Models menu and skills menu in
+// The binary stage: drives the built junket's Models menu and skills menu in
 // tmux, reads the rows each query shows, and has TLC judge them against
 // FuzzyMatch!Listing: each menu must list exactly what the model lists, in
 // the same order, with the same count.
@@ -32,7 +32,7 @@ export const SKILLS = [
   { root: ".agents", label: "global .agents", dir: "release-notes", name: "release-notes", description: "Draft the changelog" },
 ];
 export const SKILL_QUERIES = [
-  "fx", "fx commit", "fxcommit", "commit", "zbp", "workflow", "ticket", "codex", "zqdir", "rn",
+  "junket", "junket commit", "fxcommit", "commit", "zbp", "workflow", "ticket", "codex", "zqdir", "rn",
   "release notes", "-", "z", "nosuch",
 ];
 

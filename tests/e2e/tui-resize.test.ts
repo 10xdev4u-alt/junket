@@ -576,7 +576,7 @@ async function waitForLiveScrollbackText(
     const status = s.paneStatus();
     if (status.dead) {
       throw new Error(
-        `fx exited with status ${status.status} while waiting for ${JSON.stringify(needle)}.\nScrollback:\n${last}`,
+        `junket exited with status ${status.status} while waiting for ${JSON.stringify(needle)}.\nScrollback:\n${last}`,
       );
     }
     last = await s.captureFullScrollback();
@@ -650,7 +650,7 @@ function expectSkillsMenuGrid(
   expect(catalogMenuItemCount(grid, "skills")).toBe(count);
   // The title shows only the active source; Tab moves through the rest.
   expect(text).toContain("skills   < All >");
-  expect(text).toContain("fx · Global");
+  expect(text).toContain("junket · Global");
   expect(names.some((name) => text.includes(name))).toBe(true);
   expect(text).not.toContain("Visible skills (");
   expect(findInlineSkillsPicker(grid)).not.toBeNull();
@@ -2908,7 +2908,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         roots.push(await runLargeSkillResizeAttempt(attempt));
       }
       if (KEEP_LARGE_SKILL_ARTIFACTS) {
-        console.log(`fx resize artifacts:\n${roots.join("\n")}`);
+        console.log(`junket resize artifacts:\n${roots.join("\n")}`);
         console.log(
           `Cleanup: rm -rf ${roots.map(shellQuote).join(" ")}`,
         );
@@ -2928,7 +2928,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       results.push(await runRapidSkillResizeAttempt(125, 1));
       if (KEEP_LARGE_SKILL_ARTIFACTS) {
         console.log(
-          `fx rapid resize artifacts:\n${results.map(({ root }) => root).join("\n")}`,
+          `junket rapid resize artifacts:\n${results.map(({ root }) => root).join("\n")}`,
         );
       }
     },
@@ -3071,7 +3071,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         )}\n`,
       );
       if (KEEP_LARGE_SKILL_ARTIFACTS) {
-        console.log(`fx gated stream resize artifact:\n${root}`);
+        console.log(`junket gated stream resize artifact:\n${root}`);
       }
     },
     60_000,
@@ -3220,7 +3220,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         )}\n`,
       );
       if (KEEP_LARGE_SKILL_ARTIFACTS) {
-        console.log(`fx open picker resize artifact:\n${root}`);
+        console.log(`junket open picker resize artifact:\n${root}`);
       }
     },
     60_000,
@@ -3584,7 +3584,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       expect(existsSync(tapePath)).toBe(true);
       expect(readFileSync(tapePath).byteLength).toBeGreaterThan(0);
       if (KEEP_LARGE_SKILL_ARTIFACTS) {
-        console.log(`fx wide-user resize artifact:\n${root}`);
+        console.log(`junket wide-user resize artifact:\n${root}`);
       }
     },
     TIMEOUT,
@@ -4245,7 +4245,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         ["display-message", "-p", "-t", session.name, "#{pane_tty}"],
         { encoding: "utf8", stdio: "pipe" },
       ).trim();
-      // Drift the terminal position without updating fx's shadow grid. Tmux
+      // Drift the terminal position without updating junket's shadow grid. Tmux
       // can then answer the resize probe while reconciliation is still blocked.
       writeFileSync(paneTty, "\x1b[3A");
       await session.resizeWindow(120, 40, 0);
@@ -4844,7 +4844,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         rawBackgroundRequests,
       );
 
-      // tmux answers fx's background query from the pane's style, as a real
+      // tmux answers junket's background query from the pane's style, as a real
       // terminal reports its own colors.
       setPaneBackground(session, "#ffffff");
       sendRawTmuxBytes(
@@ -5025,7 +5025,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       tempDirs.push(root);
       mkdirSync(join(home, ".junket", "themes"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
-      // A theme pair named like the files editors ship: fx follows the
+      // A theme pair named like the files editors ship: junket follows the
       // terminal from one variant to its sibling.
       writeFileSync(
         join(home, ".junket", "themes", "probe-dark.json"),
@@ -5073,7 +5073,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       await session.sendText("Show prose and a table with code and links.");
       await session.waitForText("CUSTOM_THEME_TAIL", TIMEOUT);
 
-      // The text before the last full redraw is the screen fx drew last.
+      // The text before the last full redraw is the screen junket drew last.
       const lastRedraw = (): string => {
         const stdout = Buffer.concat(stdoutFrames(tapePath).map((frame) => frame.payload)).toString();
         return stdout.slice(stdout.lastIndexOf("\x1b[3J"));
@@ -5094,7 +5094,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       // A second instance takes the screen, so the first one's transcript is
       // hidden when the terminal turns light.
       await session.sendText("/launch");
-      await session.waitForPane((pane) => pane.includes("fx 2/2"), TIMEOUT);
+      await session.waitForPane((pane) => pane.includes("junket 2/2"), TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       let resetsBefore = resets();
       setPaneBackground(session, "#ffffff");
@@ -5108,7 +5108,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       await session.waitForText("enter switch", TIMEOUT);
       await session.sendKeys("Up");
       await session.sendKeys("Enter");
-      await session.waitForPane((pane) => pane.includes("fx 1/2") && !pane.includes("enter switch"), TIMEOUT);
+      await session.waitForPane((pane) => pane.includes("junket 1/2") && !pane.includes("enter switch"), TIMEOUT);
       await waitForTapeOutputCount(tapePath, "\x1b[3J", resetsBefore + 1);
       await session.waitForText("CUSTOM_THEME_TAIL", TIMEOUT);
       expectColors(lastRedraw(), light, dark);

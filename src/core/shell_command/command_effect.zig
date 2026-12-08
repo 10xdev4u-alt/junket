@@ -119,7 +119,7 @@ fn reversibleAutoStage(raw_tokens: []const command_lex.ArgvToken) bool {
     if (std.mem.eql(u8, executable, "zig")) {
         return words.len > 0 and std.mem.eql(u8, words[0].value, "build");
     }
-    if (std.mem.eql(u8, executable, "fx")) return readsCurrentSession(words);
+    if (std.mem.eql(u8, executable, "junket")) return readsCurrentSession(words);
     return false;
 }
 
@@ -420,58 +420,58 @@ test "known reversible auto commands exclude destructive and hidden effects" {
     ));
 }
 
-test "fx session current runs in auto mode without review, and no other fx command does" {
+test "junket session current runs in auto mode without review, and no other junket command does" {
     for ([_][]const u8{
-        "fx session current",
-        "fx session current --json",
-        "fx session current --tail 1",
-        "fx session current --tail 3",
-        "fx session current --tail=3 --json",
-        "fx session current --json --tail 1000",
+        "junket session current",
+        "junket session current --json",
+        "junket session current --tail 1",
+        "junket session current --tail 3",
+        "junket session current --tail=3 --json",
+        "junket session current --json --tail 1000",
         // fx reads 01 as 1.
-        "fx session current --tail 01",
-        "fx session current --tail 3 --tail 5",
-        "fx session current 2>&1",
-        "git status && fx session current",
+        "junket session current --tail 01",
+        "junket session current --tail 3 --tail 5",
+        "junket session current 2>&1",
+        "git status && junket session current",
     }) |command| {
         try std.testing.expect(try knownReversibleAutoCommand(std.testing.allocator, command, false));
     }
     for ([_][]const u8{
-        "fx",
-        "fx session",
-        "fx session last",
-        "fx session --id current",
-        "fx session fork current",
-        "fx session current extra",
-        "fx session current --tail",
-        "fx session current --tail x",
-        "fx session current --tail=",
-        "fx session current --tail 1001",
+        "junket",
+        "junket session",
+        "junket session last",
+        "junket session --id current",
+        "junket session fork current",
+        "junket session current extra",
+        "junket session current --tail",
+        "junket session current --tail x",
+        "junket session current --tail=",
+        "junket session current --tail 1001",
         // fx refuses a tail of 0, so the form it would run is not this one.
-        "fx session current --tail 0",
-        "fx session current --tail=0",
-        "fx session current --tail 000 --json",
+        "junket session current --tail 0",
+        "junket session current --tail=0",
+        "junket session current --tail 000 --json",
         // fx checks every --tail it is given, so one it refuses is enough.
-        "fx session current --tail 3 --tail 0",
-        "fx session current --tail 3 --tail 1001",
-        "fx session current --tail +1",
-        "fx session current --tail -1",
-        "fx session current --tail=-1",
-        "fx session current --id x",
+        "junket session current --tail 3 --tail 0",
+        "junket session current --tail 3 --tail 1001",
+        "junket session current --tail +1",
+        "junket session current --tail -1",
+        "junket session current --tail=-1",
+        "junket session current --id x",
         // An environment or a profile of another session is not the one the
         // command runs in.
-        "JUNKET_SESSION_ID=x fx session current",
-        "fx --fx-home /tmp/x session current",
-        "fx ask hi",
+        "JUNKET_SESSION_ID=x junket session current",
+        "junket --fx-home /tmp/x session current",
+        "junket ask hi",
         "\"$JUNKET_BIN\" session current",
         "./fx session current",
-        "fx session current > out.json",
-        "fx session current; rm -rf x",
+        "junket session current > out.json",
+        "junket session current; rm -rf x",
     }) |command| {
         try std.testing.expect(!try knownReversibleAutoCommand(std.testing.allocator, command, false));
     }
     // A command run in the background is never review-free.
-    try std.testing.expect(!try knownReversibleAutoCommand(std.testing.allocator, "fx session current", true));
+    try std.testing.expect(!try knownReversibleAutoCommand(std.testing.allocator, "junket session current", true));
 }
 
 const LsSymlinkSemantics = enum {
@@ -2153,7 +2153,7 @@ test "planner bounds ls operands at sixty four" {
 const parity_programs = [_][]const u8{
     "printf", "pwd",  "ls",    "wc",  "cat", "head", "tail", "grep",
     "git",    "node", "which", "npm", "bun", "pnpm", "yarn", "zig",
-    "fx",
+    "junket",
 };
 
 /// Builtins that a function can replace in every shell here, including bash
@@ -2290,8 +2290,8 @@ fn checkShellParity(command: []const u8, mode: ParityMode) !void {
         if (mode == .if_run_without_review) return;
         // The failure output names the command fx reviews.
         std.testing.expectEqualStrings(
-            try arena.print("fx runs without review: {s}", .{command}),
-            try arena.print("fx reviews: {s}", .{command}),
+            try arena.print("junket runs without review: {s}", .{command}),
+            try arena.print("junket reviews: {s}", .{command}),
         ) catch {};
         return error.TestExpectedReviewFreeCommand;
     }
@@ -2592,10 +2592,10 @@ const parity_review_free_commands = [_][]const u8{
     "ls | wc -l",
     "printf x | cat",
     "git log -n 5 | head -n 3",
-    "fx session current",
-    "fx session current --json",
-    "fx session current --tail 3",
-    "fx session current --tail=3 --json",
+    "junket session current",
+    "junket session current --json",
+    "junket session current --tail 3",
+    "junket session current --tail=3 --json",
 };
 
 /// Near misses that fx may or may not run without review. When it does,
@@ -2639,7 +2639,7 @@ const parity_probe_commands = [_][]const u8{
     "printf '%s\\n' a b",
 };
 
-test "shell parity: fx runs every review-free command form as sh, dash, bash, and zsh parse it" {
+test "shell parity: junket runs every review-free command form as sh, dash, bash, and zsh parse it" {
     const os = @import("builtin").target.os.tag;
     if (os != .macos and os != .linux) return error.SkipZigTest;
     var failures: usize = 0;
@@ -2661,11 +2661,11 @@ test "shell parity: fx runs every review-free command form as sh, dash, bash, an
 /// Program words that start a generated stage, weighted toward commands fx
 /// runs without review.
 const parity_stage_starts = [_][]const u8{
-    "node -v",  "which",   "git status",         "git remote -v", "git worktree list", "git fetch",
-    "git diff", "git log", "npm install",        "npm test",      "npm run",           "npm ci",
-    "bun test", "bun run", "pnpm install",       "pnpm run",      "yarn run",          "zig build",
-    "pwd",      "ls",      "wc -l",              "cat",           "head -n 3",         "tail",
-    "grep",     "printf",  "fx session current",
+    "node -v",  "which",   "git status",             "git remote -v", "git worktree list", "git fetch",
+    "git diff", "git log", "npm install",            "npm test",      "npm run",           "npm ci",
+    "bun test", "bun run", "pnpm install",           "pnpm run",      "yarn run",          "zig build",
+    "pwd",      "ls",      "wc -l",                  "cat",           "head -n 3",         "tail",
+    "grep",     "printf",  "junket session current",
 };
 
 /// Pieces of generated words. None contains `/` or a builtin's name, so a

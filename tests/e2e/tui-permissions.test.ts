@@ -261,7 +261,7 @@ function expectApprovalControls(
   for (const oldCopy of [
     "1. Yes, proceed",
     "2. Yes, and don't ask again",
-    "3. No, and tell fx",
+    "3. No, and tell junket",
     "This action changes files in your workspace.",
   ]) {
     expect(block).not.toContain(oldCopy);
@@ -444,7 +444,7 @@ describe.skipIf(!tmuxAvailable())("shell approval epoch while the prompt is open
 
       await session.sendKeys("1");
       await session.sendKeys("Enter");
-      // fx either refuses the command or asks again. A second prompt is
+      // junket either refuses the command or asks again. A second prompt is
       // denied, so that the turn can finish.
       const settled = await session.waitForPane(
         (pane) => pane.includes("DONE_CHECK") || approvalPromptCount(pane) > promptsBeforeAnswer,
@@ -1016,7 +1016,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         required: ["amended-review.txt", "+ amended review content"],
       });
       await session.sendKeys("Tab");
-      await session.waitForText("Apply once, and tell fx what to do next", TIMEOUT);
+      await session.waitForText("Apply once, and tell junket what to do next", TIMEOUT);
       await session.sendLiteralText(feedback);
       await session.waitForText(`Apply once, ${feedback}`, TIMEOUT);
 
@@ -2316,9 +2316,9 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
   );
 });
 
-/// Sets `O_NONBLOCK` on the terminal fx writes to, then runs fx, as a tty
+/// Sets `O_NONBLOCK` on the terminal junket writes to, then runs junket, as a tty
 /// another program left that way is: when tmux does not read fast enough,
-/// fx's writes stop part way with `EAGAIN`.
+/// junket's writes stop part way with `EAGAIN`.
 const NONBLOCKING_TTY = "use Fcntl; my $f = fcntl(STDOUT, F_GETFL, 0) or die; fcntl(STDOUT, F_SETFL, $f | O_NONBLOCK) or die; exec @ARGV or die";
 
 /// CPU seconds `pid` has used, from `/proc` on Linux and `ps` elsewhere.
@@ -2346,8 +2346,8 @@ const LARGE_APPROVAL_FILE = Array.from({ length: 100 }, (_, i) =>
   `export const msg_${String(i + 1).padStart(3, "0")} = "${"café naïve résumé 日本語テスト ".repeat(8)}"; // line ${i + 1}`
 ).join("\n") + "\n";
 
-/// fx in its own tmux server, so a test can stop the terminal's reader, with
-/// only the environment the test gives it (no tmux variables, so fx treats
+/// junket in its own tmux server, so a test can stop the terminal's reader, with
+/// only the environment the test gives it (no tmux variables, so junket treats
 /// the pane as the terminal `TERM` names).
 async function launchOwnServer(
   root: IsolatedRoot,
@@ -2428,11 +2428,11 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
     }
   }, TIMEOUT * 4);
 
-  test("an approval that arrives while the terminal is stopped stays open, paints once it reads, and fx sleeps meanwhile", async () => {
+  test("an approval that arrives while the terminal is stopped stays open, paints once it reads, and junket sleeps meanwhile", async () => {
     // The terminal's buffer is filled from outside while its reader is
     // stopped, then the tool call asks for approval: the screen waits for
     // the terminal, the request stays open (a busy terminal never decides
-    // it), and fx does not spin. The reply is short, so the stall cuts no
+    // it), and junket does not spin. The reply is short, so the stall cuts no
     // history append (that cut is FXC-3246).
     const root = createIsolatedRoot();
     const tracePath = join(root.root, "trace.log");
@@ -2471,7 +2471,7 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
         const before = cpuSeconds(fxPid);
         await Bun.sleep(3000);
         cpu = cpuSeconds(fxPid) - before;
-        // Only the bytes already in the terminal's buffer go out before fx's.
+        // Only the bytes already in the terminal's buffer go out before junket's.
         filler.kill();
         await filler.exited;
       } finally {
@@ -2500,7 +2500,7 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
 
   test("bytes a stopped terminal could not take go out once it reads again, with nothing on screen changing", async () => {
     // A static approval screen: no frame is due. The terminal's buffer is
-    // filled from outside while its reader is stopped, so fx's next
+    // filled from outside while its reader is stopped, so junket's next
     // progress report (OSC 9;4, every 5 s while it waits) is owed.
     const root = createIsolatedRoot();
     const tracePath = join(root.root, "trace.log");
@@ -2525,7 +2525,7 @@ describe.skipIf(!tmuxAvailable())("TUI file approval on a large or busy terminal
         // Fills what the terminal can hold; the write waits for the reader.
         filler = Bun.spawn(["sh", "-c", `head -c 1048576 /dev/zero | tr '\\0' ' ' > ${shellQuote(paneTty)}`], { stdout: "ignore", stderr: "ignore" });
         await waitForTrace(tracePath, (trace) => trace.split("progress owed bytes=").length > owedBefore, "a progress report the stopped terminal could not take", TIMEOUT);
-        // Only the bytes already in the terminal's buffer go out before fx's.
+        // Only the bytes already in the terminal's buffer go out before junket's.
         filler.kill();
         await filler.exited;
       } finally {

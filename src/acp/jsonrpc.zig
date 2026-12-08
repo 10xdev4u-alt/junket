@@ -955,12 +955,12 @@ test "Writer Frame formats protocol lines" {
             .id = .{ .integer = 8 },
             .err = .{
                 .code = ErrorCode.crash_loop,
-                .message = "This turn crashed fx three times, so fx stopped it. Send a message to go on.",
+                .message = "This turn crashed junket three times, so junket stopped it. Send a message to go on.",
                 .data = .{ .code = "crash_loop" },
             },
         } }).write(&out.writer);
         try std.testing.expectEqualStrings(
-            "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32001,\"message\":\"This turn crashed fx three times, so fx stopped it. Send a message to go on.\",\"data\":{\"code\":\"crash_loop\"}}}\n",
+            "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32001,\"message\":\"This turn crashed junket three times, so junket stopped it. Send a message to go on.\",\"data\":{\"code\":\"crash_loop\"}}}\n",
             out.writer.buffered(),
         );
     }

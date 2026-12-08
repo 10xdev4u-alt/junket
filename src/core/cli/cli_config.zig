@@ -29,7 +29,7 @@ const Allocator = std.mem.Allocator;
 fn profileDisplay() []const u8 {
     return profile_paths.displayText("~/.junket/settings.json");
 }
-pub const project_display = ".fx.json";
+pub const project_display = ".junket.json";
 
 pub const Action = enum { list, get, set, unset, schema };
 
@@ -42,7 +42,7 @@ pub const Options = struct {
     scope: settings_entries.Scope = .all,
     show_origin: bool = false,
     format: output_contracts.OutputFormat = .text,
-    /// `schema --project`: describe `.fx.json` instead of `settings.json`.
+    /// `schema --project`: describe `.junket.json` instead of `settings.json`.
     project: bool = false,
 };
 
@@ -79,22 +79,22 @@ pub fn parseArgs(
     };
 
     if (word_count == 0) {
-        if (options.project) return wordsProblem(problem, "--project goes with fx config schema");
+        if (options.project) return wordsProblem(problem, "--project goes with junket config schema");
         return options;
     }
     options.action = std.meta.stringToEnum(Action, words[0]) orelse
         return wordsProblem(problem, "the first word is list, get, set, unset, or schema");
-    if (options.project and options.action != .schema) return wordsProblem(problem, "--project goes with fx config schema");
+    if (options.project and options.action != .schema) return wordsProblem(problem, "--project goes with junket config schema");
     switch (options.action) {
         .list, .schema => if (word_count > 1) return wordsProblem(problem, "list and schema take no key"),
         .get, .unset => {
-            if (word_count < 2) return wordsProblem(problem, "get and unset need a key, as in fx config get fast_mode");
+            if (word_count < 2) return wordsProblem(problem, "get and unset need a key, as in junket config get fast_mode");
             if (word_count > 2) return wordsProblem(problem, "get and unset take one key");
         },
         .set => if (word_count < 3) return wordsProblem(problem, if (std.mem.findScalar(u8, words[word_count - 1], '=') != null)
-            "set takes the key and the value as two words, as in fx config set fast_mode true"
+            "set takes the key and the value as two words, as in junket config set fast_mode true"
         else
-            "set needs a key and a value, as in fx config set fast_mode true"),
+            "set needs a key and a value, as in junket config set fast_mode true"),
     }
     if (options.action == .list) return options;
     // The schema is already JSON and describes files, not one scope's values.
@@ -316,7 +316,7 @@ pub fn settable(key: []const u8) bool {
 
 const shortcut_prefix = "shortcuts.";
 const shortcut_json_buffer_bytes = 16 * 1024;
-const shortcut_value_expected = "an fx command line such as \"/fast\", or a model preset {\"provider\",\"model\",\"effort\",\"fast_mode\"}";
+const shortcut_value_expected = "an junket command line such as \"/fast\", or a model preset {\"provider\",\"model\",\"effort\",\"fast_mode\"}";
 
 /// The entry key a `shortcuts.<key>` setting names, or null for any other key.
 /// `shortcuts` alone is not an entry, so the whole object can't be replaced.
@@ -374,7 +374,7 @@ fn refuseReserved(problem: *WriteProblem, entry: []const u8) error{RefusedConfig
     problem.* = if (shortcut_rules.reservedEntry(entry)) |reserved|
         WriteProblem{ .reserved = reserved }
     else
-        WriteProblem{ .refused = "that key is reserved for fx" };
+        WriteProblem{ .refused = "that key is reserved for junket" };
     return error.RefusedConfigSetting;
 }
 
@@ -407,7 +407,7 @@ fn groupHint(comptime group: []const u8) []const u8 {
         for (@typeInfo(Writable).@"enum".field_names) |name| {
             if (std.mem.startsWith(u8, name, group ++ ".")) names = names ++ .{name};
         }
-        if (names.len == 0) @compileError("fx config sets no key under " ++ group);
+        if (names.len == 0) @compileError("junket config sets no key under " ++ group);
         var text: []const u8 = "set ";
         for (names, 0..) |name, index| {
             if (index > 0) text = text ++ if (index + 1 < names.len) ", " else if (names.len > 2) ", or " else " or ";
@@ -424,17 +424,17 @@ fn ownerHint(key: []const u8) []const u8 {
     const head = key[0 .. std.mem.findScalar(u8, key, '.') orelse key.len];
     const hints = [_]struct { keys: []const []const u8, hint: []const u8 }{
         .{ .keys = &.{ "model", "models", "codex_model", "grok_model" }, .hint = "use /model in a session" },
-        .{ .keys = &.{"provider"}, .hint = "use fx provider <name>" },
+        .{ .keys = &.{"provider"}, .hint = "use junket provider <name>" },
         .{ .keys = &.{"permission_mode"}, .hint = "use /permissions in a session, or --permission-mode for one run" },
         .{ .keys = &.{"permission"}, .hint = "use /permissions in a session" },
-        .{ .keys = &.{"credential_source"}, .hint = "use fx login" },
+        .{ .keys = &.{"credential_source"}, .hint = "use junket login" },
         .{ .keys = &.{"review_model"}, .hint = profile_paths.displayText("edit ~/.junket/settings.json, or set JUNKET_REVIEW_MODEL for one run") },
-        .{ .keys = &.{ "workspaces", "additional_directories" }, .hint = "use fx workspace" },
-        .{ .keys = &.{ "enabledMcpjsonServers", "disabledMcpjsonServers" }, .hint = "use fx mcp approve or reject" },
+        .{ .keys = &.{ "workspaces", "additional_directories" }, .hint = "use junket workspace" },
+        .{ .keys = &.{ "enabledMcpjsonServers", "disabledMcpjsonServers" }, .hint = "use junket mcp approve or reject" },
         .{ .keys = &.{"enableAllProjectMcpServers"}, .hint = "use /trust in a session" },
         .{ .keys = &.{"context_limits"}, .hint = profile_paths.displayText("use --context-limit for one run, or edit ~/.junket/settings.json") },
         .{ .keys = &.{"provider_order"}, .hint = profile_paths.displayText("use --provider-order for one run, or edit ~/.junket/settings.json") },
-        .{ .keys = &.{ "yolo_acknowledged", "fast_mode_model_bound", "skill_match_fuzzy" }, .hint = "fx manages it" },
+        .{ .keys = &.{ "yolo_acknowledged", "fast_mode_model_bound", "skill_match_fuzzy" }, .hint = "junket manages it" },
         .{ .keys = &.{"status_line"}, .hint = groupHint("status_line") },
         .{ .keys = &.{"sound"}, .hint = groupHint("sound") },
         .{ .keys = &.{"prompt_history"}, .hint = groupHint("prompt_history") },
@@ -493,7 +493,7 @@ pub fn formatWriteProblem(alloc: Allocator, key: []const u8, value: ?[]const u8,
 
 fn formatReserved(alloc: Allocator, key: []const u8, via: []const u8, entry: shortcut_rules.Reserved) ![]u8 {
     var buffer: [shortcut_rules.max_reason_bytes]u8 = undefined;
-    const why = entry.chord.reservedMessage(&buffer) orelse "that key is reserved for fx";
+    const why = entry.chord.reservedMessage(&buffer) orelse "that key is reserved for junket";
     return alloc.print("can't change {f} with {s}; {s}", .{ text_utils.terminalSafe(key), via, why });
 }
 
@@ -509,12 +509,12 @@ const one_run_sandbox_keys = [_][]const u8{
     settings_keys.sandbox_team_key,
     settings_keys.sandbox_project_key,
 };
-const one_run_sandbox_reason = "the sandbox destination is saved with fx config set, never for one run";
+const one_run_sandbox_reason = "the sandbox destination is saved with junket config set, never for one run";
 
 fn oneRunOverrideRefusal(key: []const u8) ?[]const u8 {
-    if (shortcutKeyOf(key) != null) return "shortcuts are saved with fx config set, never for one run";
+    if (shortcutKeyOf(key) != null) return "shortcuts are saved with junket config set, never for one run";
     // fx reads these once from the profile file, so a one-run value would do nothing.
-    if (secretExperiment(key) != null) return "this setting is saved with fx config set, never for one run";
+    if (secretExperiment(key) != null) return "this setting is saved with junket config set, never for one run";
     for (one_run_sandbox_keys) |name| {
         if (std.mem.eql(u8, key, name)) return one_run_sandbox_reason;
     }
@@ -956,7 +956,7 @@ pub fn saveFailureReason(err: anyerror) []const u8 {
     return switch (err) {
         error.DurablePathUnsafe => unsafe_settings_path,
         error.SettingsPrimaryTooLarge, error.FileTooBig => "it is larger than 64 KiB; remove settings you no longer use",
-        error.SettingsLockBusy => "another fx is saving settings; try again",
+        error.SettingsLockBusy => "another junket is saving settings; try again",
         error.AccessDenied, error.PermissionDenied => "permission denied",
         error.ReadOnlyFileSystem => "the disk is read-only",
         error.NoSpaceLeft => "the disk is full",
@@ -970,12 +970,12 @@ pub fn saveFailureReason(err: anyerror) []const u8 {
     };
 }
 
-const unsafe_settings_path = "fx keeps settings only in a regular file in a folder it owns, not through a symlink or a hard link";
+const unsafe_settings_path = "junket keeps settings only in a regular file in a folder it owns, not through a symlink or a hard link";
 
 test "settings failures name the cause in words" {
     try std.testing.expectEqualStrings("can't be read: permission denied", loadFailureReason(error.AccessDenied));
     try std.testing.expectEqualStrings("can't be read", loadFailureReason(error.Unexpected));
-    try std.testing.expectEqualStrings("another fx is saving settings; try again", saveFailureReason(error.SettingsLockBusy));
+    try std.testing.expectEqualStrings("another junket is saving settings; try again", saveFailureReason(error.SettingsLockBusy));
     try std.testing.expect(std.mem.find(u8, saveFailureReason(error.DurablePathUnsafe), "symlink") != null);
     try std.testing.expectEqualStrings("Unexpected", saveFailureReason(error.Unexpected));
 }
@@ -1102,7 +1102,7 @@ test "experimental.sandbox_execution resolves from settings.json as the boolean 
         try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "settings.json", .data = case.text });
         var paths: config_runtime.Paths = .{
             .user_settings = try @import("../shared/io.zig").dirRealpathAlloc(alloc, tmp.dir, "settings.json"),
-            .workspace_settings = try alloc.dupe(u8, "/nonexistent/.fx.json"),
+            .workspace_settings = try alloc.dupe(u8, "/nonexistent/.junket.json"),
             .workspace_root = try alloc.dupe(u8, "/w"),
         };
         defer paths.deinit(alloc);
@@ -1119,7 +1119,7 @@ test "experimental.sandbox_execution resolves from settings.json as the boolean 
     }
 }
 
-test "a group's hint names every key fx config sets in it" {
+test "a group's hint names every key junket config sets in it" {
     try std.testing.expectEqualStrings("set experimental.hooks, experimental.monitor, or experimental.sandbox_execution", ownerHint("experimental"));
     try std.testing.expectEqualStrings("set status_line.context, status_line.session, or status_line.workspace", ownerHint("status_line"));
     try std.testing.expectEqualStrings("set sound.attention_required, sound.max, or sound.turn_end", ownerHint("sound"));
@@ -1133,21 +1133,21 @@ test "config set explains a bad value or a key it doesn't change" {
     const cases = [_]struct { args: []const [:0]const u8, err: anyerror, message: []const u8 }{
         .{ .args = &.{ "set", "fast_mode", "maybe" }, .err = error.InvalidConfigValue, .message = "invalid value for fast_mode: maybe (use true or false)" },
         .{ .args = &.{ "set", "experimental.sandbox_execution", "maybe" }, .err = error.InvalidConfigValue, .message = "invalid value for experimental.sandbox_execution: maybe (use true or false)" },
-        .{ .args = &.{ "set", "experimental.workspace_capture", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental.workspace_capture with fx config; edit ~/.junket/settings.json" },
-        .{ .args = &.{ "set", "experimental", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental with fx config; set experimental.hooks, experimental.monitor, or experimental.sandbox_execution" },
+        .{ .args = &.{ "set", "experimental.workspace_capture", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental.workspace_capture with junket config; edit ~/.junket/settings.json" },
+        .{ .args = &.{ "set", "experimental", "true" }, .err = error.RefusedConfigSetting, .message = "can't change experimental with junket config; set experimental.hooks, experimental.monitor, or experimental.sandbox_execution" },
         .{ .args = &.{ "set", "max_tool_result_bytes", "12" }, .err = error.InvalidConfigValue, .message = "invalid value for max_tool_result_bytes: 12 (use a whole number of bytes, at least 1024)" },
-        .{ .args = &.{ "set", "permission_mode", "full-access" }, .err = error.RefusedConfigSetting, .message = "can't change permission_mode with fx config; use /permissions in a session, or --permission-mode for one run" },
-        .{ .args = &.{ "unset", "review_model" }, .err = error.RefusedConfigSetting, .message = "can't change review_model with fx config; edit ~/.junket/settings.json, or set JUNKET_REVIEW_MODEL for one run" },
-        .{ .args = &.{ "set", "models.codex", "gpt" }, .err = error.RefusedConfigSetting, .message = "can't change models.codex with fx config; use /model in a session" },
-        .{ .args = &.{ "set", "yolo_acknowledged", "true" }, .err = error.RefusedConfigSetting, .message = "can't change yolo_acknowledged with fx config; fx manages it" },
-        .{ .args = &.{ "set", "enableAllProjectMcpServers", "true" }, .err = error.RefusedConfigSetting, .message = "can't change enableAllProjectMcpServers with fx config; use /trust in a session" },
-        .{ .args = &.{ "unset", "disabledMcpjsonServers" }, .err = error.RefusedConfigSetting, .message = "can't change disabledMcpjsonServers with fx config; use fx mcp approve or reject" },
+        .{ .args = &.{ "set", "permission_mode", "full-access" }, .err = error.RefusedConfigSetting, .message = "can't change permission_mode with junket config; use /permissions in a session, or --permission-mode for one run" },
+        .{ .args = &.{ "unset", "review_model" }, .err = error.RefusedConfigSetting, .message = "can't change review_model with junket config; edit ~/.junket/settings.json, or set JUNKET_REVIEW_MODEL for one run" },
+        .{ .args = &.{ "set", "models.codex", "gpt" }, .err = error.RefusedConfigSetting, .message = "can't change models.codex with junket config; use /model in a session" },
+        .{ .args = &.{ "set", "yolo_acknowledged", "true" }, .err = error.RefusedConfigSetting, .message = "can't change yolo_acknowledged with junket config; junket manages it" },
+        .{ .args = &.{ "set", "enableAllProjectMcpServers", "true" }, .err = error.RefusedConfigSetting, .message = "can't change enableAllProjectMcpServers with junket config; use /trust in a session" },
+        .{ .args = &.{ "unset", "disabledMcpjsonServers" }, .err = error.RefusedConfigSetting, .message = "can't change disabledMcpjsonServers with junket config; use junket mcp approve or reject" },
     };
     for (cases) |case| {
         const options = try parseForTest(case.args);
         var problem: WriteProblem = .none;
         try std.testing.expectError(case.err, change(options, &problem));
-        const message = try formatWriteProblem(alloc, options.key.?, options.value, problem, "fx config");
+        const message = try formatWriteProblem(alloc, options.key.?, options.value, problem, "junket config");
         defer alloc.free(message);
         try std.testing.expectEqualStrings(case.message, message);
     }
@@ -1204,9 +1204,9 @@ test "load reads both files and keeps unknown keys for the scope" {
         .sub_path = "settings.json",
         .data = "{\"fast_mode\":true,\"fast_mdoe\":1,\"workspaces\":{\"/w\":{\"efort\":\"x\",\"effort\":\"high\"},\"/other\":{\"nope\":1}}}",
     });
-    try tmp.dir.writeFile(io, .{ .sub_path = ".fx.json", .data = "{\"max_agent_steps\":3,\"max_agent_step\":4}" });
+    try tmp.dir.writeFile(io, .{ .sub_path = ".junket.json", .data = "{\"max_agent_steps\":3,\"max_agent_step\":4}" });
     const settings_path = try @import("../shared/io.zig").dirRealpathAlloc(alloc, tmp.dir, "settings.json");
-    const project_path = try @import("../shared/io.zig").dirRealpathAlloc(alloc, tmp.dir, ".fx.json");
+    const project_path = try @import("../shared/io.zig").dirRealpathAlloc(alloc, tmp.dir, ".junket.json");
     var paths: config_runtime.Paths = .{
         .user_settings = settings_path,
         .workspace_settings = project_path,
@@ -1222,7 +1222,7 @@ test "load reads both files and keeps unknown keys for the scope" {
     try std.testing.expectEqualStrings("fast_mdoe", all.unknown[0].key.name);
     try std.testing.expectEqualStrings("fast_mode", all.unknown[0].suggestion.?);
     try std.testing.expectEqualStrings("efort", all.unknown[1].key.name);
-    try std.testing.expectEqualStrings(".fx.json", all.unknown[2].file);
+    try std.testing.expectEqualStrings(".junket.json", all.unknown[2].file);
 
     var global = try load(alloc, paths, "/w", .global, &failed);
     defer global.deinit(alloc);
@@ -1230,7 +1230,7 @@ test "load reads both files and keeps unknown keys for the scope" {
     try std.testing.expectEqualStrings("fast_mdoe", global.unknown[0].key.name);
 }
 
-test "load ends with the FX_* overrides fx applies, only without a scope" {
+test "load ends with the FX_* overrides junket applies, only without a scope" {
     const alloc = std.testing.allocator;
     const io_mod = @import("../shared/io.zig");
     var tmp = std.testing.tmpDir(.{});
@@ -1240,7 +1240,7 @@ test "load ends with the FX_* overrides fx applies, only without a scope" {
     defer alloc.free(dir);
     var paths: config_runtime.Paths = .{
         .user_settings = try io_mod.dirRealpathAlloc(alloc, tmp.dir, "settings.json"),
-        .workspace_settings = try std.mem.concat(alloc, u8, &.{ dir, "/missing.fx.json" }),
+        .workspace_settings = try std.mem.concat(alloc, u8, &.{ dir, "/missing.junket.json" }),
         .workspace_root = try alloc.dupe(u8, "/w"),
     };
     defer paths.deinit(alloc);
@@ -1278,7 +1278,7 @@ test "load names the file it can't parse" {
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "settings.json", .data = "{\"fast_mode\":" });
     var paths: config_runtime.Paths = .{
         .user_settings = try @import("../shared/io.zig").dirRealpathAlloc(alloc, tmp.dir, "settings.json"),
-        .workspace_settings = try alloc.dupe(u8, "/nonexistent/.fx.json"),
+        .workspace_settings = try alloc.dupe(u8, "/nonexistent/.junket.json"),
         .workspace_root = try alloc.dupe(u8, "/w"),
     };
     defer paths.deinit(alloc);
@@ -1294,7 +1294,7 @@ test "load names the file it can't parse" {
     }
 }
 
-test "fx config set writes each key with the type the settings list gives it" {
+test "junket config set writes each key with the type the settings list gives it" {
     inline for (@typeInfo(Writable).@"enum".field_names) |path| {
         errdefer std.debug.print("key {s}\n", .{path});
         const dot = comptime std.mem.findScalar(u8, path, '.');
@@ -1325,8 +1325,8 @@ test "sandbox names set, unset, and read as plain strings" {
     const team = try changeForTest(&.{ "set", "sandbox_team", "acme" }, &problem);
     try std.testing.expectEqualStrings("acme", team.patch.sandbox_team.?);
     try std.testing.expectEqualStrings("acme", team.value.?.string);
-    const project = try changeForTest(&.{ "set", "sandbox_project", "fx.sandbox-2_b" }, &problem);
-    try std.testing.expectEqualStrings("fx.sandbox-2_b", project.patch.sandbox_project.?);
+    const project = try changeForTest(&.{ "set", "sandbox_project", "junket.sandbox-2_b" }, &problem);
+    try std.testing.expectEqualStrings("junket.sandbox-2_b", project.patch.sandbox_project.?);
     const removed = try changeForTest(&.{ "unset", "sandbox_team" }, &problem);
     try std.testing.expectEqualStrings("sandbox_team", removed.patch.remove.?);
     try std.testing.expect(removed.value == null);
@@ -1341,14 +1341,14 @@ test "a sandbox name that is not a Vercel name is refused with the rule" {
     }
     var problem: WriteProblem = .none;
     try std.testing.expectError(error.InvalidConfigValue, change(.{ .action = .set, .key = "sandbox_team", .value = "acme corp" }, &problem));
-    const message = try formatWriteProblem(alloc, "sandbox_team", "acme corp", problem, "fx config");
+    const message = try formatWriteProblem(alloc, "sandbox_team", "acme corp", problem, "junket config");
     defer alloc.free(message);
     try std.testing.expectEqualStrings("invalid value for sandbox_team: acme corp (use 1 to 100 letters, digits, -, _, or .; the names . and .. are not allowed)", message);
 
     for ([_][]const u8{ ".", ".." }) |dots| {
         var dots_problem: WriteProblem = .none;
         try std.testing.expectError(error.InvalidConfigValue, change(.{ .action = .set, .key = "sandbox_project", .value = dots }, &dots_problem));
-        const dots_message = try formatWriteProblem(alloc, "sandbox_project", dots, dots_problem, "fx config");
+        const dots_message = try formatWriteProblem(alloc, "sandbox_project", dots, dots_problem, "junket config");
         defer alloc.free(dots_message);
         try std.testing.expect(std.mem.find(u8, dots_message, "the names . and .. are not allowed") != null);
     }
@@ -1379,7 +1379,7 @@ test "sandbox names round trip through settings.json: set, list, get, unset" {
     defer alloc.free(settings_path);
     var paths: config_runtime.Paths = .{
         .user_settings = try alloc.dupe(u8, settings_path),
-        .workspace_settings = try alloc.dupe(u8, "/nonexistent/.fx.json"),
+        .workspace_settings = try alloc.dupe(u8, "/nonexistent/.junket.json"),
         .workspace_root = try alloc.dupe(u8, "/w"),
     };
     defer paths.deinit(alloc);
@@ -1400,7 +1400,7 @@ test "sandbox names round trip through settings.json: set, list, get, unset" {
     try std.testing.expectEqual(@as(usize, 0), removed.entries.items.len);
 }
 
-test "fx config schema takes only --project" {
+test "junket config schema takes only --project" {
     var unknown: ?settings_keys.UnknownPart = null;
     var problem: ?[]const u8 = null;
     const plain = try parseForTest(&.{"schema"});
@@ -1417,12 +1417,12 @@ test "fx config schema takes only --project" {
     }) |args| try std.testing.expectError(error.InvalidConfigArgs, parseArgs(args, &unknown, &problem));
 }
 
-test "fx config names what is wrong with its words" {
+test "junket config names what is wrong with its words" {
     var unknown: ?settings_keys.UnknownPart = null;
     for ([_]struct { args: []const [:0]const u8, problem: []const u8 }{
-        .{ .args = &.{ "set", "fast_mode" }, .problem = "set needs a key and a value, as in fx config set fast_mode true" },
-        .{ .args = &.{ "set", "fast_mode=true" }, .problem = "set takes the key and the value as two words, as in fx config set fast_mode true" },
-        .{ .args = &.{"get"}, .problem = "get and unset need a key, as in fx config get fast_mode" },
+        .{ .args = &.{ "set", "fast_mode" }, .problem = "set needs a key and a value, as in junket config set fast_mode true" },
+        .{ .args = &.{ "set", "fast_mode=true" }, .problem = "set takes the key and the value as two words, as in junket config set fast_mode true" },
+        .{ .args = &.{"get"}, .problem = "get and unset need a key, as in junket config get fast_mode" },
         .{ .args = &.{"sett"}, .problem = "the first word is list, get, set, unset, or schema" },
         .{ .args = &.{ "set", "theme", "--show-origin", "dark" }, .problem = "--show-origin goes with list and get" },
     }) |case| {
@@ -1515,23 +1515,23 @@ test "effectiveValue and effectiveEntries drop rejected sandbox_team and sandbox
     var resolved = startup_state.StartupState{
         .agent_step_limit = 25,
         .sandbox_team = @constCast("acme"),
-        .sandbox_project = @constCast("fx-sandbox"),
+        .sandbox_project = @constCast("junket-sandbox"),
     };
     const team_val = try effectiveValue(arena, &resolved, .gateway, settings_keys.sandbox_team_key);
     try std.testing.expectEqualStrings("acme", team_val.value.string);
     const proj_val = try effectiveValue(arena, &resolved, .gateway, settings_keys.sandbox_project_key);
-    try std.testing.expectEqualStrings("fx-sandbox", proj_val.value.string);
+    try std.testing.expectEqualStrings("junket-sandbox", proj_val.value.string);
 
     const valid_set = [_]settings_entries.Entry{
         .{ .key = settings_keys.sandbox_team_key, .value = .{ .string = "acme" }, .origin = .global },
-        .{ .key = settings_keys.sandbox_project_key, .value = .{ .string = "fx-sandbox" }, .origin = .workspace },
+        .{ .key = settings_keys.sandbox_project_key, .value = .{ .string = "junket-sandbox" }, .origin = .workspace },
     };
     const valid_entries = try effectiveEntries(arena, &resolved, .gateway, &valid_set);
     try std.testing.expectEqualStrings(settings_keys.sandbox_team_key, valid_entries[0].key);
     try std.testing.expectEqualStrings("acme", valid_entries[0].value.string);
     try std.testing.expectEqual(settings_entries.Origin.global, valid_entries[0].origin);
     try std.testing.expectEqualStrings(settings_keys.sandbox_project_key, valid_entries[1].key);
-    try std.testing.expectEqualStrings("fx-sandbox", valid_entries[1].value.string);
+    try std.testing.expectEqualStrings("junket-sandbox", valid_entries[1].value.string);
     try std.testing.expectEqual(settings_entries.Origin.workspace, valid_entries[1].origin);
 }
 
@@ -1629,7 +1629,7 @@ test "a run's --config refuses sandbox_team and sandbox_project while keeping ex
         try std.testing.expectError(error.InvalidConfigOverride, parseOverride(arg, &problem));
         const message = try formatOverrideProblem(alloc, problem);
         defer alloc.free(message);
-        try std.testing.expect(std.mem.find(u8, message, "the sandbox destination is saved with fx config set, never for one run") != null);
+        try std.testing.expect(std.mem.find(u8, message, "the sandbox destination is saved with junket config set, never for one run") != null);
     }
 }
 
@@ -1663,11 +1663,11 @@ test "a run's --config refuses the secret experiments" {
         try std.testing.expectError(error.InvalidConfigOverride, parseOverride(arg, &problem));
         const message = try formatOverrideProblem(alloc, problem);
         defer alloc.free(message);
-        try std.testing.expect(std.mem.find(u8, message, "saved with fx config set, never for one run") != null);
+        try std.testing.expect(std.mem.find(u8, message, "saved with junket config set, never for one run") != null);
     }
 }
 
-test "the shortcuts check accepts an object fx loads and refuses one it would drop" {
+test "the shortcuts check accepts an object junket loads and refuses one it would drop" {
     const alloc = std.testing.allocator;
     var good = try std.json.parseFromSlice(std.json.Value, alloc, "{\"ctrl+1\":\"/model\"}", .{});
     defer good.deinit();
@@ -1706,10 +1706,10 @@ test "a reserved chord is refused by set with its reason, and unset still clears
     const alloc = std.testing.allocator;
     var problem: WriteProblem = .none;
     try std.testing.expectError(error.RefusedConfigSetting, change(.{ .action = .set, .key = "shortcuts.ctrl+c", .value = "/fast" }, &problem));
-    const message = try formatWriteProblem(alloc, "shortcuts.ctrl+c", "/fast", problem, "fx config");
+    const message = try formatWriteProblem(alloc, "shortcuts.ctrl+c", "/fast", problem, "junket config");
     defer alloc.free(message);
     try std.testing.expectEqualStrings(
-        "can't change shortcuts.ctrl+c with fx config; ctrl+c is reserved for fx: interrupts a running turn and exits",
+        "can't change shortcuts.ctrl+c with junket config; ctrl+c is reserved for junket: interrupts a running turn and exits",
         message,
     );
     try std.testing.expectError(error.RefusedConfigSetting, change(.{ .action = .set, .key = "shortcuts.Ctrl+P", .value = "/model" }, &problem));

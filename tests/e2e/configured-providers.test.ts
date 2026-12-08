@@ -85,7 +85,7 @@ describe("configured providers", () => {
     } finally { f.close(); }
   }, 45000);
 
-  test.skipIf(!ipv6LoopbackAvailable())("a connection whose base_url is http://[::1]:<port>/v1 answers fx ask over the IPv6 loopback address", async () => {
+  test.skipIf(!ipv6LoopbackAvailable())("a connection whose base_url is http://[::1]:<port>/v1 answers junket ask over the IPv6 loopback address", async () => {
     const f = fixture();
     const hosts: string[] = [];
     const server = Bun.serve({
@@ -130,7 +130,7 @@ describe("configured providers", () => {
     } finally { f.close(); }
   }, 25000);
 
-  test("a tool call cut off by the provider's own limit is asked for again in smaller steps with fx's limit", async () => {
+  test("a tool call cut off by the provider's own limit is asked for again in smaller steps with junket's limit", async () => {
     let calls = 0;
     const f = fixture(body => ++calls === 1 ? cutToolCall(body.model, "printf ran > cut.txt") : completion(body.model, "finished after the note"));
     try {
@@ -145,7 +145,7 @@ describe("configured providers", () => {
       expect(f.requests[1].body.max_tokens).toBe(32768);
       const resent = JSON.stringify(f.requests[1].body.messages);
       expect(resent).not.toContain("call-cut");
-      expect(resent).toContain("Your last reply reached its output limit before its tool call to shell was complete, so fx did not run it.");
+      expect(resent).toContain("Your last reply reached its output limit before its tool call to shell was complete, so junket did not run it.");
       expect(result.stderr).toContain("Asking the model to do it in smaller steps. The next requests allow 32768 output tokens.");
       expect(existsSync(join(f.workspace, "cut.txt"))).toBe(false);
     } finally { f.close(); }
@@ -167,7 +167,7 @@ describe("configured providers", () => {
       expect(messages.at(-2).role).toBe("assistant");
       expect(messages.at(-2).content).toBe(said);
       expect(messages.at(-1).role).toBe("user");
-      expect(JSON.stringify(messages.at(-1))).toContain("before its tool call to shell was complete, so fx did not run it.");
+      expect(JSON.stringify(messages.at(-1))).toContain("before its tool call to shell was complete, so junket did not run it.");
       expect(existsSync(join(f.workspace, "cut.txt"))).toBe(false);
     } finally { f.close(); }
   }, 25000);
@@ -185,7 +185,7 @@ describe("configured providers", () => {
       expect(f.requests).toHaveLength(2);
       const messages = f.requests[1].body.messages as any[];
       expect(messages.at(-1).role).toBe("user");
-      expect(JSON.stringify(messages.at(-1))).toContain("before its tool call to shell was complete, so fx did not run it.");
+      expect(JSON.stringify(messages.at(-1))).toContain("before its tool call to shell was complete, so junket did not run it.");
       expect(messages.some((message) => message.role === "assistant")).toBe(false);
       expect(JSON.stringify(messages)).not.toContain("cut-signature");
       expect(existsSync(join(f.workspace, "cut.txt"))).toBe(false);
@@ -200,7 +200,7 @@ describe("configured providers", () => {
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(JSON.parse(result.stdout).final_output).toBe("finished after the note");
       expect(f.requests).toHaveLength(2);
-      // The model's own limit is not fx's to raise.
+      // The model's own limit is not junket's to raise.
       expect(f.requests[0].body.max_tokens).toBe(8192);
       expect(f.requests[1].body.max_tokens).toBe(8192);
       expect(JSON.stringify(f.requests[1].body.messages)).toContain("reached the output limit of 8192 tokens before its tool call to shell was complete");
@@ -264,7 +264,7 @@ describe("configured providers", () => {
     try {
       const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
       expect(result.stderr).toBe("");
-      if (result.code !== 0) throw new Error(`fx ask failed: ${result.stdout} ${result.stderr}; paths=${f.requests.map(r => r.path).join(",")}`);
+      if (result.code !== 0) throw new Error(`junket ask failed: ${result.stdout} ${result.stderr}; paths=${f.requests.map(r => r.path).join(",")}`);
       expect(result.code).toBe(0);
       expect(JSON.parse(result.stdout).output).toBe("local reply");
       expect(f.requests).toHaveLength(1);
@@ -405,7 +405,7 @@ describe("configured providers", () => {
       expect(selection.code).toBe(0);
       expect(JSON.parse(readFileSync(f.settingsPath, "utf8")).provider).toBe("remote");
       const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
-      if (result.code !== 0) throw new Error(`fx ask failed: ${result.stdout} ${result.stderr}; paths=${f.requests.map(r => r.path).join(",")}`);
+      if (result.code !== 0) throw new Error(`junket ask failed: ${result.stdout} ${result.stderr}; paths=${f.requests.map(r => r.path).join(",")}`);
       expect(result.code).toBe(0);
       expect(f.requests).toHaveLength(1);
       expect(f.requests[0].authorization).toBe("Bearer own-provider-token");
@@ -447,13 +447,13 @@ describe("configured providers", () => {
       expect(selection.code).toBe(2);
       expect(selection.stdout).toBe("");
       expect(selection.stderr).toBe(
-        'fx provider: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
+        'junket provider: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
       );
-      // fx ask --provider names it the same way.
+      // junket ask --provider names it the same way.
       const ask = await runFx(["ask", "--provider", "remte", "hi"], { cwd: f.workspace, env: f.env });
       expect(ask.code).toBe(2);
       expect(ask.stderr).toBe(
-        'fx ask: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
+        'junket ask: unknown provider remte; expected gateway, google, codex, grok, or a name under "providers" in ~/.junket/settings.json\n',
       );
       expect(readFileSync(f.settingsPath, "utf8")).toBe(before);
       expect(f.requests).toHaveLength(0);
@@ -896,7 +896,7 @@ describe("configured providers", () => {
 
       const blank = await runFx(["status"], { cwd: f.workspace, env: { ...f.env, JUNKET_MODEL: "   " } });
       expect(blank.code).toBe(1);
-      expect(blank.stderr).toBe("fx: no model is selected for this connection; save one under \"models\" in ~/.junket/settings.json, or set a model for this run with --model or JUNKET_MODEL\n");
+      expect(blank.stderr).toBe("junket: no model is selected for this connection; save one under \"models\" in ~/.junket/settings.json, or set a model for this run with --model or JUNKET_MODEL\n");
       expect(chatModels()).toHaveLength(2);
       expect(JSON.parse(readFileSync(f.settingsPath, "utf8")).models.local).toBeUndefined();
     } finally { f.close(); }
@@ -1149,7 +1149,7 @@ describe("custom connection options", () => {
   }, 45000);
 
   test("request: a header value the server quotes back is masked like the key", async () => {
-    // A 400, because fx shows a server's own words for it; a 401 gets fx's fixed text.
+    // A 400, because junket shows a server's own words for it; a 401 gets junket's fixed text.
     const f = fixture(() => Response.json({ error: { message: "rejected org-fixture-123 for own-provider-token" } }, { status: 400 }));
     try {
       connection(f, "remote").headers = { "X-Org": { env: "JUNKET_TEST_PROVIDER_ORG" } };
@@ -1248,14 +1248,14 @@ describe("custom connection options", () => {
   test.each([
     ["first_response_ms", (model: string) => neverAnswers()],
     ["stall_ms", (model: string) => stallsAfterFirstChunk(model)],
-  ])("timeouts: %s ends an attempt at the connection's bound, and fx sends again", async (key, silent) => {
+  ])("timeouts: %s ends an attempt at the connection's bound, and junket sends again", async (key, silent) => {
     let calls = 0;
     const f = fixture(body => ++calls === 1 ? silent(body.model) : completion(body.model, "answered the second attempt"));
     try {
       connection(f).timeouts = { [key]: 300 };
       f.save();
       const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: f.env, timeoutMs: 15000 });
-      if (result.code !== 0) throw new Error(`fx did not finish: ${result.stdout} ${result.stderr}`);
+      if (result.code !== 0) throw new Error(`junket did not finish: ${result.stdout} ${result.stderr}`);
       expect(JSON.parse(result.stdout).final_output).toBe("answered the second attempt");
       expect(f.requests).toHaveLength(2);
       // The bound, then request recovery's first wait of about a second. The
@@ -1283,7 +1283,7 @@ describe("custom connection options", () => {
     } finally { f.close(); }
   }, 40000);
 
-  test("vision: the connection's vision model reads an image for a model that cannot, and without one fx offers no fallback", async () => {
+  test("vision: the connection's vision model reads an image for a model that cannot, and without one junket offers no fallback", async () => {
     const visionResult = JSON.stringify({ images: [{ image_id: 1, status: "ok", summary: "a square logo", visible_text: ["FX LOGO"], details: ["square layout"] }] });
     let turns = 0;
     const f = fixture(body => {
@@ -1294,7 +1294,7 @@ describe("custom connection options", () => {
       const image = join(f.workspace, "logo.png");
       copyFileSync(join(REPO_ROOT, "tests/e2e/fixtures/placeholder-logo.png"), image);
       connection(f).vision_model = "vision-model";
-      // A model that says it cannot see images, so fx must use the fallback.
+      // A model that says it cannot see images, so junket must use the fallback.
       metadata(f).supports_vision = false;
       f.save();
       // Vision asks before it sends an image anywhere; auto mode allows it.
@@ -1400,7 +1400,7 @@ describe.each(OTHER_PROTOCOLS)("custom connection on $protocol", ({ protocol, fa
     } finally { f.close(); }
   }, 60000);
 
-  test("request: the model's fields, the output limit and a header from the environment reach the server, and a field fx owns is refused", async () => {
+  test("request: the model's fields, the output limit and a header from the environment reach the server, and a field junket owns is refused", async () => {
     const f = protocolFixture();
     try {
       metadata(f, "remote").request = { top_p: 0.9 };
@@ -1425,14 +1425,14 @@ describe.each(OTHER_PROTOCOLS)("custom connection on $protocol", ({ protocol, fa
     } finally { f.close(); }
   }, 45000);
 
-  test("timeouts: first_response_ms ends an attempt at the connection's bound, and fx sends again", async () => {
+  test("timeouts: first_response_ms ends an attempt at the connection's bound, and junket sends again", async () => {
     let calls = 0;
     const f = protocolFixture(body => ++calls === 1 ? neverAnswers() : fake.completion(body.model, "answered the second attempt"));
     try {
       connection(f).timeouts = { first_response_ms: 300 };
       f.save();
       const result = await runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: f.env, timeoutMs: 15000 });
-      if (result.code !== 0) throw new Error(`fx did not finish: ${result.stdout} ${result.stderr}`);
+      if (result.code !== 0) throw new Error(`junket did not finish: ${result.stdout} ${result.stderr}`);
       expect(JSON.parse(result.stdout).final_output).toBe("answered the second attempt");
       expect(sent(f)).toHaveLength(2);
       const gap = sent(f)[1].at - sent(f)[0].at;
@@ -1478,12 +1478,12 @@ describe.each(OTHER_PROTOCOLS)("custom connection on $protocol", ({ protocol, fa
   }, 45000);
 });
 
-describe("fx's own summary on a connection whose model binds its reasoning", () => {
+describe("junket's own summary on a connection whose model binds its reasoning", () => {
   // Claude signs its thinking for the exact messages it was written after.
   // The fake refuses a signed block sent after other messages, as Claude does,
-  // so no turn Claude signed may stay after fx's own summary unchanged. Vertex,
+  // so no turn Claude signed may stay after junket's own summary unchanged. Vertex,
   // OpenRouter and the 1M context window name Claude 4.6 with a suffix.
-  for (const model of ["claude-opus-4-6", "claude-opus-4-6@20260115", "claude-opus-4-6:thinking", "claude-opus-4-6[1m]"]) test(`an anthropic-messages connection on ${model} keeps no turn whose thinking Claude signed after fx's summary`, async () => {
+  for (const model of ["claude-opus-4-6", "claude-opus-4-6@20260115", "claude-opus-4-6:thinking", "claude-opus-4-6[1m]"]) test(`an anthropic-messages connection on ${model} keeps no turn whose thinking Claude signed after junket's summary`, async () => {
     const signature = /signature-t\d+/g;
     const firstPrefix = new Map<string, string>();
     const refused: string[] = [];
@@ -1518,14 +1518,14 @@ describe("fx's own summary on a connection whose model binds its reasoning", () 
     const summarized = () => sent().filter(request => JSON.stringify(request.body.messages).includes("<compacted_conversation>"));
     let id: string | undefined;
     try {
-      // Each turn fits the part fx's summary keeps raw, a few times over.
+      // Each turn fits the part junket's summary keeps raw, a few times over.
       for (let turn = 1; turn <= 80 && summarized().length < 2; turn++) {
         const result = await runFx(["ask", "--json", ...(id ? ["--resume", id] : []), `TURN ${turn} Continue.`], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
         if (result.code !== 0) throw new Error(`turn ${turn}: ${refused.join(", ")}\n${result.stdout}${result.stderr}`);
         id = JSON.parse(result.stdout).session_id;
       }
       expect(summarized().length).toBeGreaterThanOrEqual(2);
-      // What Claude had signed when fx's summary was first sent.
+      // What Claude had signed when junket's summary was first sent.
       const signedBefore = new Set(sent().slice(0, sent().indexOf(summarized()[0])).flatMap(request => JSON.stringify(request.body.messages).match(signature) ?? []));
       for (const request of summarized()) {
         const kept = request.body.messages.flatMap((message: unknown) => JSON.stringify(message).match(signature) ?? []);
@@ -1538,7 +1538,7 @@ describe("fx's own summary on a connection whose model binds its reasoning", () 
 
 // The bytes a real server sent, unedited (`fixtures/custom-endpoint-captures/`):
 // a tool call, then text, for each protocol.
-describe("replay: fx reads the replies a real local server sent", () => {
+describe("replay: junket reads the replies a real local server sent", () => {
   const capture = (name: string) => new Response(readFileSync(join(REPO_ROOT, "tests/e2e/fixtures/custom-endpoint-captures", name)), { headers: { "content-type": "text/event-stream" } });
   test.each([
     ["openai-chat-completions", "/v1/chat/completions", "chat", "ok", "call_wbzs0x5v"],
@@ -1653,7 +1653,7 @@ describe("custom connection limits", () => {
 });
 
 // OpenAI's Responses API answers 400 when a request asks for encrypted
-// reasoning from a model that does not reason, and `include` is a field fx
+// reasoning from a model that does not reason, and `include` is a field junket
 // owns, so settings cannot take it out.
 describe("custom connection on openai-responses: encrypted reasoning", () => {
   const high = { high: { reasoning: { effort: "high" } } };
@@ -1773,34 +1773,34 @@ describe("automatic permission review on a custom connection", () => {
 // the setting's path, and what to do, on every surface that reports it.
 describe("custom connection errors name the setting", () => {
   const settingsFile = "~/.junket/settings.json";
-  const owned = "fx writes this field itself; remove it";
+  const owned = "junket writes this field itself; remove it";
   test.each([
-    ["a model's request field fx writes", (f: ReturnType<typeof fixture>) => { metadata(f).request = { messages: [] }; },
+    ["a model's request field junket writes", (f: ReturnType<typeof fixture>) => { metadata(f).request = { messages: [] }; },
       "providers.local.model_metadata.local-model.request.messages", owned],
-    ["an effort level's field fx writes", (f: ReturnType<typeof fixture>) => { metadata(f).reasoning_efforts = { high: { model: "other" } }; },
+    ["an effort level's field junket writes", (f: ReturnType<typeof fixture>) => { metadata(f).reasoning_efforts = { high: { model: "other" } }; },
       "providers.local.model_metadata.local-model.reasoning_efforts.high.model", owned],
-    ["a header fx sets", (f: ReturnType<typeof fixture>) => { connection(f).headers = { authorization: { env: "JUNKET_TEST_PROVIDER_ORG" } }; },
-      "providers.local.headers.authorization", "fx sets this header itself; remove it"],
+    ["a header junket sets", (f: ReturnType<typeof fixture>) => { connection(f).headers = { authorization: { env: "JUNKET_TEST_PROVIDER_ORG" } }; },
+      "providers.local.headers.authorization", "junket sets this header itself; remove it"],
     ["a header given its value", (f: ReturnType<typeof fixture>) => { connection(f).headers = { "X-Org": "acme" }; },
       "providers.local.headers.X-Org", "a header's value is {\"env\": \"VARIABLE\"}, the environment variable that holds it"],
-    ["an effort level fx can't name", (f: ReturnType<typeof fixture>) => { metadata(f).reasoning_efforts = { "High Effort!": {} }; },
+    ["an effort level junket can't name", (f: ReturnType<typeof fixture>) => { metadata(f).reasoning_efforts = { "High Effort!": {} }; },
       "providers.local.model_metadata.local-model.reasoning_efforts.\"High Effort!\"", "an effort level's name uses letters, digits, -, _, and ., and is not auto, adaptive, or default"],
     ["a timeout of 0", (f: ReturnType<typeof fixture>) => { connection(f).timeouts = { stall_ms: 0 }; },
       "providers.local.timeouts.stall_ms", "a timeout is a whole number of milliseconds from 1 to 86400000"],
-    ["a field fx does not know", (f: ReturnType<typeof fixture>) => { metadata(f).bogus = 1; },
-      "providers.local.model_metadata.local-model.bogus", "fx doesn't know this field; check its spelling or remove it"],
-    ["a protocol fx does not speak", (f: ReturnType<typeof fixture>) => { connection(f).protocol = "openai"; },
+    ["a field junket does not know", (f: ReturnType<typeof fixture>) => { metadata(f).bogus = 1; },
+      "providers.local.model_metadata.local-model.bogus", "junket doesn't know this field; check its spelling or remove it"],
+    ["a protocol junket does not speak", (f: ReturnType<typeof fixture>) => { connection(f).protocol = "openai"; },
       "providers.local.protocol", "the protocol is openai-chat-completions, openai-responses, or anthropic-messages"],
     ["a model id with a dot", (f: ReturnType<typeof fixture>) => { connection(f).model_metadata["gpt-4.1"] = { request: { model: "x" } }; },
       "providers.local.model_metadata.\"gpt-4.1\".request.model", owned],
-  ])("settings: fx refuses %s with the setting's path and what to do", async (_what, change, path, fix) => {
+  ])("settings: junket refuses %s with the setting's path and what to do", async (_what, change, path, fix) => {
     const f = fixture();
     try {
       change(f);
       f.save();
       const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_TEST_PROVIDER_ORG: "org-fixture-123" }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe(`fx: ${settingsFile}: ${path}: ${fix}\n`);
+      expect(result.stderr).toBe(`junket: ${settingsFile}: ${path}: ${fix}\n`);
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 15000);
@@ -1812,13 +1812,13 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: f.env, timeoutMs: 10000 });
       expect(result.code).toBe(1);
-      expect(result.stderr.startsWith(`fx: ${settingsFile}: providers.local.model_metadata.local-model.request.kkkk`)).toBe(true);
+      expect(result.stderr.startsWith(`junket: ${settingsFile}: providers.local.model_metadata.local-model.request.kkkk`)).toBe(true);
       expect(result.stderr.split("\n")).toHaveLength(2);
       expect(result.stderr.length).toBeLessThan(400);
     } finally { f.close(); }
   }, 15000);
 
-  test("settings: fx provider names the same setting", async () => {
+  test("settings: junket provider names the same setting", async () => {
     const f = fixture();
     try {
       const models = f.settings.providers.local.model_metadata as Record<string, any>;
@@ -1826,12 +1826,12 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const result = await runFx(["provider", "local"], { cwd: f.workspace, env: f.env, timeoutMs: 15000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe("fx provider: ~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: fx writes this field itself; remove it\n");
+      expect(result.stderr).toBe("junket provider: ~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: junket writes this field itself; remove it\n");
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 30000);
 
-  test("settings: fx doctor names the same setting", async () => {
+  test("settings: junket doctor names the same setting", async () => {
     const f = fixture();
     try {
       metadata(f).request = { messages: [] };
@@ -1853,7 +1853,7 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROBE_ORG: value }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe(`fx: the header X-Org of connection local reads JUNKET_PROBE_ORG, ${rest}\n`);
+      expect(result.stderr).toBe(`junket: the header X-Org of connection local reads JUNKET_PROBE_ORG, ${rest}\n`);
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 15000);
@@ -1866,12 +1866,12 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const result = await runFx(["ask", "--no-save", "hello"], { cwd: f.workspace, env: { ...f.env, JUNKET_PROBE_ORG: undefined, JUNKET_PROBE_TEAM: "" }, timeoutMs: 10000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe("fx: 2 headers can't be sent: X-Org of connection local reads JUNKET_PROBE_ORG, which is not set; X-Team of connection remote reads JUNKET_PROBE_TEAM, which is empty. Set or fix each variable, or remove its header from ~/.junket/settings.json or its mod\n");
+      expect(result.stderr).toBe("junket: 2 headers can't be sent: X-Org of connection local reads JUNKET_PROBE_ORG, which is not set; X-Team of connection remote reads JUNKET_PROBE_TEAM, which is empty. Set or fix each variable, or remove its header from ~/.junket/settings.json or its mod\n");
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 15000);
 
-  const changed = "fx ask: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.\n";
+  const changed = "junket ask: This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.\n";
   test.each([
     ["its protocol", (f: ReturnType<typeof fixture>) => { connection(f).protocol = "anthropic-messages"; }],
     ["its base_url", (f: ReturnType<typeof fixture>) => { connection(f).base_url = connection(f).base_url.replace("127.0.0.1", "localhost"); }],
@@ -1902,7 +1902,7 @@ describe("custom connection errors name the setting", () => {
       f.save();
       const resumed = await runFx(["ask", "--resume", session, "second turn"], { cwd: f.workspace, env: f.env, timeoutMs: 15000 });
       expect(resumed.code).toBe(1);
-      expect(resumed.stderr).toBe("fx ask: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session.\n");
+      expect(resumed.stderr).toBe("junket ask: This session's custom connection is no longer in ~/.junket/settings.json or an installed mod. Add it back, or start a new session.\n");
       expect(f.requests).toHaveLength(1);
     } finally { f.close(); }
   }, 30000);
@@ -1933,7 +1933,7 @@ function makeRsaPrivateCa(dir: string) {
     if (result.exitCode !== 0) throw new Error(`openssl ${args[0]} failed: ${result.stderr.toString()}`);
   };
   writeFileSync(join(dir, "san.cnf"), `subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=serverAuth\n`);
-  run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-days", "2", "-subj", "/CN=fx e2e RSA private CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-out", "ca.pem"]);
+  run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-days", "2", "-subj", "/CN=junket e2e RSA private CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-out", "ca.pem"]);
   run(["req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "server.key", "-subj", "/CN=127.0.0.1", "-out", "server.csr"]);
   run(["x509", "-req", "-in", "server.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-extfile", "san.cnf", "-out", "server.pem"]);
   return { caPath: join(dir, "ca.pem"), cert: readFileSync(join(dir, "server.pem"), "utf8"), key: readFileSync(join(dir, "server.key"), "utf8") };
@@ -1989,7 +1989,7 @@ describe("custom connection behind a private CA", () => {
     const ask = (env: Record<string, string | undefined>, timeoutMs = 60000) =>
       runFx(["ask", "--json", "--no-save", "say hello"], { cwd: f.workspace, env: { ...f.env, ...env }, timeoutMs });
     try {
-      // Without the CA the handshake never completes, so fx retries until the
+      // Without the CA the handshake never completes, so junket retries until the
       // run is stopped, and the server never receives a request.
       const untrusted = await ask({ SSL_CERT_FILE: undefined }, 10000);
       expect(untrusted.code).not.toBe(0);
@@ -2064,7 +2064,7 @@ describe("custom connection behind a private CA", () => {
     f.settings.providers.local.base_url = `https://127.0.0.1:${tls.port}/v1`;
     f.save();
     try {
-      // Before the fix, the handshake reads the damaged key and fx ends by a
+      // Before the fix, the handshake reads the damaged key and junket ends by a
       // signal (SIGABRT, exit 134). After it, the file is refused at load.
       const run = await runFx(["ask", "--no-save", "say hello"], { cwd: f.workspace, env: { ...f.env, SSL_CERT_FILE: damaged }, timeoutMs: 20000 });
       expect(run.signal).toBeNull();
@@ -2235,7 +2235,7 @@ describe("custom connection command auth", () => {
     } finally { f.close(); }
   }, 25000);
 
-  test("8. fx models --json with fetch_models and command auth sends helper token and lists served models", async () => {
+  test("8. junket models --json with fetch_models and command auth sends helper token and lists served models", async () => {
     const f = fixture(undefined, {
       "/v1/models": () => Response.json({ object: "list", data: [{ id: "served-cmd-1" }, { id: "local-model" }] }),
     });
@@ -2304,7 +2304,7 @@ describe("custom connection command auth", () => {
     }
   }, 25000);
 
-  test("10. SIGINT while waiting for helper ends fx and helper exits within 3s", async () => {
+  test("10. SIGINT while waiting for helper ends junket and helper exits within 3s", async () => {
     const f = fixture();
     let helperPid: number | null = null;
     try {
@@ -2341,7 +2341,7 @@ describe("custom connection command auth", () => {
       ]);
       if (!exitedInTime) {
         child.kill("SIGKILL");
-        throw new Error("SIGINT did not end fx ask while waiting for command auth helper");
+        throw new Error("SIGINT did not end junket ask while waiting for command auth helper");
       }
 
       const helperGone = await waitForCondition(() => {
@@ -2361,7 +2361,7 @@ describe("custom connection command auth", () => {
     }
   }, 25000);
 
-  test("11. fx doctor reports executable command program and fails with fix for missing program", async () => {
+  test("11. junket doctor reports executable command program and fails with fix for missing program", async () => {
     const f = fixture();
     try {
       const helper = installCommandHelper(f.home, "doc-ok.sh", `exit 99`);
@@ -2453,7 +2453,7 @@ describe("custom connection command auth", () => {
       ]);
       if (!exitedInTime) {
         child.kill("SIGKILL");
-        throw new Error("SIGINT did not end fx ask while waiting for a helper that ignores signals");
+        throw new Error("SIGINT did not end junket ask while waiting for a helper that ignores signals");
       }
 
       const helperGone = await waitForCondition(() => !processRuns(helperPid!), 3000);
@@ -2508,7 +2508,7 @@ describe("custom connection command auth", () => {
       ]);
       if (!exitedInTime) {
         child.kill("SIGKILL");
-        throw new Error("SIGINT did not end fx ask while waiting for command auth helper");
+        throw new Error("SIGINT did not end junket ask while waiting for command auth helper");
       }
 
       const allGone = await waitForCondition(() => !processRuns(helperPid!) && !processRuns(childPid!), 3000);
@@ -2523,7 +2523,7 @@ describe("custom connection command auth", () => {
     }
   }, 25000);
 
-  test("14. SIGHUP while waiting for helper ends fx by SIGHUP and ends what the helper started", async () => {
+  test("14. SIGHUP while waiting for helper ends junket by SIGHUP and ends what the helper started", async () => {
     const f = fixture();
     const pids = helperPidFiles(f.home);
     try {
@@ -2533,13 +2533,13 @@ describe("custom connection command auth", () => {
       const child = Bun.spawn([JUNKET_BIN, "ask", "--no-save", "hello"], { cwd: f.workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
 
       expect(await waitForHelperPids(pids, 5000)).toBe(true);
-      // `fx ask` closes on SIGHUP: the closer stops the helper's group, and
-      // only the closer ends fx, by the signal.
+      // `junket ask` closes on SIGHUP: the closer stops the helper's group, and
+      // only the closer ends junket, by the signal.
       child.kill("SIGHUP");
       const exitedInTime = await Promise.race([child.exited.then(() => true), Bun.sleep(10000).then(() => false)]);
       if (!exitedInTime) {
         child.kill("SIGKILL");
-        throw new Error("SIGHUP did not end fx ask while waiting for command auth helper");
+        throw new Error("SIGHUP did not end junket ask while waiting for command auth helper");
       }
       expect(child.signalCode).toBe("SIGHUP");
       expect(await waitForCondition(() => !processRuns(pids.helper!) && !processRuns(pids.child!), 3000)).toBe(true);
@@ -2687,7 +2687,7 @@ describe("outbound proxy", () => {
       socket: {
         data(socket, data) {
           heads.push(Buffer.from(data).toString("latin1").split("\r\n")[0]);
-          socket.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"fx\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+          socket.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"junket\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         },
       },
     });
@@ -2750,13 +2750,13 @@ describe("outbound proxy", () => {
       f.save();
       await ask(f, { HTTPS_PROXY: at, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy" });
       expect(proxy.heads.map(firstLine)).toContain("CONNECT model.invalid:443 HTTP/1.1");
-      // The one byte past the limit makes the whole value invalid: fx connects
+      // The one byte past the limit makes the whole value invalid: junket connects
       // directly and says why, without the URL.
       proxy.heads.length = 0;
       const result = await ask(f, { HTTPS_PROXY: over, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "proxy" });
       expect(proxy.heads).toEqual([]);
       expect(readFileSync(tracePath, "utf8")).toContain("variable=HTTPS_PROXY reason=invalid_url");
-      expect(result.stderr).toContain("HTTPS_PROXY is not a valid proxy URL, so fx connects directly.");
+      expect(result.stderr).toContain("HTTPS_PROXY is not a valid proxy URL, so junket connects directly.");
     } finally { proxy.close(); f.close(); }
   }, 90000);
 
@@ -2808,14 +2808,14 @@ describe("outbound proxy", () => {
       const trace = readFileSync(tracePath, "utf8");
       expect(trace).toContain("variable=HTTPS_PROXY reason=unsupported_scheme scheme=socks5");
       // The user sees it once, as a warning, not only in the trace.
-      const warning = "fx ask: warning: HTTPS_PROXY names a socks5 proxy, which fx does not support, so fx connects directly.";
+      const warning = "junket ask: warning: HTTPS_PROXY names a socks5 proxy, which junket does not support, so junket connects directly.";
       expect(result.stderr.split(warning).length - 1).toBe(1);
       expect(trace.includes(password) || trace.includes(user) || result.stderr.includes(password)).toBe(false);
     } finally { proxy.close(); f.close(); }
   }, 60000);
 
   // A CONNECT proxy: it answers 407 unless the request carries `auth` (when
-  // set), then 200, and pipes the tunnel to `target` or records what fx sends
+  // set), then 200, and pipes the tunnel to `target` or records what junket sends
   // into it. `extra` goes right after the 200 head, as if part of the tunnel.
   async function connectProxy(opts: { auth?: string; target?: number; extra?: string }) {
     const seen = { heads: [] as string[], auth: [] as (string | null)[], tunnelBytes: [] as Buffer[] };
@@ -2840,7 +2840,7 @@ describe("outbound proxy", () => {
         const given = /\r\nproxy-authorization: *([^\r\n]*)/i.exec(head)?.[1] ?? null;
         seen.auth.push(given);
         if (opts.auth !== undefined && given !== opts.auth) {
-          sock.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"fx\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+          sock.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"junket\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
           return;
         }
         sock.write("HTTP/1.1 200 Connection established\r\n\r\n" + (opts.extra ?? ""));
@@ -2870,7 +2870,7 @@ describe("outbound proxy", () => {
 
   const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString("base64")}`;
 
-  // A TLS model server for model.test, signed by a private CA that fx trusts
+  // A TLS model server for model.test, signed by a private CA that junket trusts
   // through SSL_CERT_FILE. model.test never resolves: only the proxy reaches it.
   function privateModelServer() {
     const dir = mkdtempSync(join(tmpdir(), "fx-proxy-ca-"));
@@ -2996,7 +2996,7 @@ describe("outbound proxy", () => {
 });
 
 // A custom connection's reply can name a model other than the one requested.
-// fx notices it once per session, and JSON and the saved session name the
+// junket notices it once per session, and JSON and the saved session name the
 // model that answered.
 const servedNotice = (requested: string, served: string) => `requested model "${requested}", but the server answered with "${served}"`;
 
@@ -3171,7 +3171,7 @@ describe.each(OTHER_PROTOCOLS)("served model on $protocol", ({ protocol, fake })
 });
 
 describe("a custom connection as a run's choice", () => {
-  test("fx ask does not keep a --provider that has no model outside JUNKET_MODEL, says so, and the session goes on with its own", async () => {
+  test("junket ask does not keep a --provider that has no model outside JUNKET_MODEL, says so, and the session goes on with its own", async () => {
     const f = fixture();
     try {
       // `remote` has no saved model, so this run's model comes from JUNKET_MODEL alone.
@@ -3188,7 +3188,7 @@ describe("a custom connection as a run's choice", () => {
       const flagged = await ask(["--resume", "last", "--provider", "remote", "second"], { JUNKET_MODEL: "remote-model" });
       expect(flagged.code).toBe(0);
       expect(last()).toEqual({ model: "remote-model", authorization: "Bearer own-provider-token" });
-      expect(flagged.stderr).toContain("fx ask: note: --provider remote is not kept for this session: no remote model is set outside JUNKET_MODEL\n");
+      expect(flagged.stderr).toContain("junket ask: note: --provider remote is not kept for this session: no remote model is set outside JUNKET_MODEL\n");
 
       // The session keeps the provider and model it had.
       const resumed = await ask(["--resume", "last", "third"]);
@@ -3209,7 +3209,7 @@ describe("a custom connection as a run's choice", () => {
       const fresh = await ask(["--provider", "remote", "new session"], { JUNKET_MODEL: "remote-model" });
       expect(fresh.code).toBe(0);
       expect(last()).toEqual({ model: "remote-model", authorization: "Bearer own-provider-token" });
-      expect(fresh.stderr).toContain("fx ask: note: --provider remote is not kept for this session: no remote model is set outside JUNKET_MODEL\n");
+      expect(fresh.stderr).toContain("junket ask: note: --provider remote is not kept for this session: no remote model is set outside JUNKET_MODEL\n");
       expect((await ask(["--resume", "last", "after the new session"])).code).toBe(0);
       expect(last()).toEqual({ model: "local-model", authorization: null });
 

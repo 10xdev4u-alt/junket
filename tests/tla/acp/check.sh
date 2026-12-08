@@ -11,22 +11,22 @@
 # change hints, likewise not landed. AcpSharedSession: what the clients of
 # one session see of each other's prompts, approvals, cancels, and presence,
 # likewise not landed. AcpSubagents: child sessions in the shape of ACP's
-# Subagent Sessions, likewise not landed. Their Today configs show fx now, and each
+# Subagent Sessions, likewise not landed. Their Today configs show junket now, and each
 # must fail on the rule it names. The other configs must pass.
 #
-# AcpStopReasons: ACP v1 stop reasons for fx acp, fx's own names for libfx, and
+# AcpStopReasons: ACP v1 stop reasons for junket acp, junket's own names for libfx, and
 # a stop reason that agrees with what the next prompt holds, for every cause: a
-# failed turn that fx keeps in its history ends with end_turn, one it leaves out
+# failed turn that junket keeps in its history ends with end_turn, one it leaves out
 # ends with refusal, and a step-limit stop ends with max_turn_requests and keeps
 # its turn.
 # AcpConfigCategories: only the model option has config category `model`.
 # AcpCommandOutput: command progress text stays valid UTF-8 when a chunk ends
-# inside a character. Their fixed configs must pass. The configs with fx's
+# inside a character. Their fixed configs must pass. The configs with junket's
 # behavior before the fix (Unmapped, StepLimitRefused, KeptRefused, Shared, Raw)
 # and the planted bugs (LibfxMapped, StepLimitDropped, DroppedEnded, SharedTail,
 # NoFlush) must each violate the named invariant.
 #
-# The planted bugs and the runs of the real `fx acp` binary are in
+# The planted bugs and the runs of the real `junket acp` binary are in
 # ../drivers/acp/:
 #   bun ../drivers/acp/permission_modes/check-spec.ts
 #   bun ../drivers/acp/permission_modes/driver.ts
@@ -34,10 +34,10 @@
 #   bun ../drivers/acp/speed/driver.ts
 #   bun ../drivers/acp/conformance/driver.ts
 #   bun ../drivers/acp/prompt_delivery/check-spec.ts
-#   bun ../drivers/acp/prompt_delivery/driver.ts   # today's fx acp; --model rules fails until the rules land
+#   bun ../drivers/acp/prompt_delivery/driver.ts   # today's junket acp; --model rules fails until the rules land
 #   bun ../drivers/acp/follow/check-spec.ts
 #   bun ../drivers/acp/session_state/check-spec.ts
-#   bun ../drivers/acp/session_state/driver.ts   # today's fx acp; --model rules fails until the rules land
+#   bun ../drivers/acp/session_state/driver.ts   # today's junket acp; --model rules fails until the rules land
 #   bun ../drivers/acp/shared_session/check-spec.ts
 #   bun ../drivers/acp/subagents/check-spec.ts
 #
@@ -46,7 +46,7 @@
 # the checks, not the code. Name configs to check only those.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes, and Bun and a
-# built fx for --ci.
+# built junket for --ci.
 set -eu
 
 ci=false
@@ -63,12 +63,12 @@ status=0
 tlc_verdicts "$@" <<'EOF' || status=1
 MCAcpPermissionModes MCAcpPermissionModes -
 # AcpNotices: what a client with and without ACP v1 Session Notices gets for
-# each kind of text fx emits about a turn, and for the text of each cause that
-# ends a turn. MCAcpNotices must pass; Before is fx before the rule, the two
-# Head configs are fx before the turn-failure notice (the provider error exit
+# each kind of text junket emits about a turn, and for the text of each cause that
+# ends a turn. MCAcpNotices must pass; Before is junket before the rule, the two
+# Head configs are junket before the turn-failure notice (the provider error exit
 # or the response-language exit still sends a system notice), and the other
 # seven are planted bugs, each caught by the invariant named.
-# ../drivers/acp/notices/driver.ts runs the real fx acp.
+# ../drivers/acp/notices/driver.ts runs the real junket acp.
 AcpNotices MCAcpNotices -
 AcpNotices MCAcpNoticesBefore OperationalAsNotice
 AcpNotices MCAcpNoticesHeadProviderError NoTurnEndingNotice

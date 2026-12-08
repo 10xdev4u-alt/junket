@@ -243,7 +243,7 @@ function tapeLatencyToLastOutput(
   };
 }
 
-// fx writes each tape frame after handing its bytes to the terminal, so a read
+// junket writes each tape frame after handing its bytes to the terminal, so a read
 // can catch the final frame half-written. Re-read until the tape parses.
 async function readCompleteTape(path: string): Promise<TapeFrame[]> {
   const started = performance.now();
@@ -368,7 +368,7 @@ async function waitForPaneDeath(session: TmuxSession, timeoutMs: number): Promis
     if (status.dead) return status.status;
     await Bun.sleep(25);
   }
-  throw new Error("timed out waiting for fx process exit");
+  throw new Error("timed out waiting for junket process exit");
 }
 
 const binary = realpathSync(requiredEnv("JUNKET_APPROVAL_PROFILE_BIN"));
@@ -767,7 +767,7 @@ try {
     );
     assert(decisions.length === 1, `${callId} decision count was ${decisions.length}, expected 1`);
   }
-  assert(readFileSync(stderrPath, "utf8") === "", "fx wrote to stderr");
+  assert(readFileSync(stderrPath, "utf8") === "", "junket wrote to stderr");
   // Escape cancels without a tool-result request. Ctrl-C reports the
   // interrupted tool result once before returning to the composer.
   const expectedGatewayRequests = 1 + cycles * 2 + 3;
@@ -788,7 +788,7 @@ try {
     children: 0,
     exit_status: exitStatus,
   });
-  assert(exitStatus === 0, `fx exit status was ${exitStatus}`);
+  assert(exitStatus === 0, `junket exit status was ${exitStatus}`);
   passed = true;
   console.log(JSON.stringify({
     status: "PASS",

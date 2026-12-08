@@ -2276,7 +2276,7 @@ fn failedOutcome(work_id: []u8, stage: []const u8, err: anyerror) OneOutcome {
 fn unstartedFailure(child_id: []const u8, work_id: ?[]const u8, stage: []const u8, err: anyerror) void {
     debug_trace.logf(
         "subagent",
-        "failed start could not be ended child_id={s} work_id={s} stage={s} err={s}: the work may still be marked running in the registry, and the child may refuse messages until fx restarts",
+        "failed start could not be ended child_id={s} work_id={s} stage={s} err={s}: the work may still be marked running in the registry, and the child may refuse messages until junket restarts",
         .{ child_id, work_id orelse "unknown", stage, @errorName(err) },
     );
 }

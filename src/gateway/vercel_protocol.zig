@@ -1115,7 +1115,7 @@ test "only one provider compaction block counts as a block" {
     }) |parts| try std.testing.expect(!holdsCompactionBlock(std.testing.allocator, parts));
 }
 
-test "a provider compaction block fx accepts goes back whole on fuzzed parts" {
+test "a provider compaction block junket accepts goes back whole on fuzzed parts" {
     try std.testing.fuzz({}, fuzzCompactionBlock, .{
         .corpus = &(@import("fuzz_seed").slices(.{
             "[{\"type\":\"text\",\"offset\":0,\"length\":12,\"providerOptions\":{\"anthropic\":{\"type\":\"compaction\",\"signature\":\"sig\"}}}]",

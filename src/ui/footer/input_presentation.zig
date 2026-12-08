@@ -2032,7 +2032,7 @@ test "compose hint row keeps the red warning and the esc cue beside a cut model"
 
     var danger_ctx = testRenderContext(&input);
     danger_ctx.permission_mode = .yolo;
-    danger_ctx.danger_status = "Full access enabled: fx permission checks disabled";
+    danger_ctx.danger_status = "Full access enabled: junket permission checks disabled";
     danger_ctx.danger_status_compact = "Full access";
 
     var danger = try composeHintRow(std.testing.allocator, false, danger_ctx, 60);
@@ -2071,7 +2071,7 @@ test "compose hint row gives the red warning and the esc cue a row they exactly 
     try std.testing.expect(std.mem.find(u8, cue.items, "esc again to clear") != null);
 
     var danger_ctx = testRenderContext(&input);
-    danger_ctx.danger_status = "Full access enabled: fx permission checks disabled";
+    danger_ctx.danger_status = "Full access enabled: junket permission checks disabled";
     var danger = try composeHintRow(std.testing.allocator, false, danger_ctx, 50);
     defer danger.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("", hintRowLeftText(danger.items, &buf));
@@ -2290,7 +2290,7 @@ test "compose hint row prioritizes red yolo warning with compact fallback" {
     var input = InputRuntime{};
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
-    ctx.danger_status = "Full access enabled: fx permission checks disabled";
+    ctx.danger_status = "Full access enabled: junket permission checks disabled";
     ctx.danger_status_compact = "Full access";
 
     var full = try composeHintRow(std.testing.allocator, false, ctx, 80);
@@ -2314,7 +2314,7 @@ test "compose hint row yields the yolo warning to a pending ctrl+c quit hint" {
     var input = InputRuntime{};
     defer input.deinit(std.testing.allocator);
     var ctx = testRenderContext(&input);
-    ctx.danger_status = "Full access enabled: fx permission checks disabled";
+    ctx.danger_status = "Full access enabled: junket permission checks disabled";
     ctx.danger_status_compact = "Full access";
     ctx.ctrl_c_pending = true;
 

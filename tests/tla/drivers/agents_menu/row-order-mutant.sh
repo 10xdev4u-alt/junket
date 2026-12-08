@@ -3,7 +3,7 @@
 # checkout, builds the copy, and runs row-order.ts on it.
 #
 # Usage: row-order-mutant.sh <bug|late>
-#   bug   fx before the fix: a subagent whose turn ended but is not applied
+#   bug   junket before the fix: a subagent whose turn ended but is not applied
 #         shows idle, and hidden agents are visited late, so the gap is wide
 #         enough to draw. row-order.ts must fail (exit 1).
 #   late  the fix with the same late visits. row-order.ts must pass: the row

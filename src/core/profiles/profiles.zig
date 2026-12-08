@@ -226,7 +226,7 @@ pub fn validName(name: []const u8) bool {
 pub fn builtin(name: []const u8) ?Profile {
     if (std.mem.eql(u8, name, main_name)) return .{
         .name = main_name,
-        .description = "fx itself, with every tool",
+        .description = "junket itself, with every tool",
         .source = .builtin,
     };
     if (std.mem.eql(u8, name, agent_name)) return .{
@@ -1097,7 +1097,7 @@ fn readFailure(arena: Allocator, err: anyerror, max_bytes: usize, source: Source
             "it is larger than the 256 KiB a profile file may hold"
         else
             "it is larger than the 64 KiB a profile file may hold",
-        error.AccessDenied, error.PermissionDenied => "fx isn't allowed to read it",
+        error.AccessDenied, error.PermissionDenied => "junket isn't allowed to read it",
         error.IsDir => "it is a folder, not a file",
         error.NotRegularFile => "it isn't a regular file",
         error.OutsideRepository => if (source == .mod)
@@ -1544,7 +1544,7 @@ test "a name resolves from the user's profiles, then the repository's, then fx's
     try writeTestProfile(tmp.dir, "project/reviewer", "{\"description\": \"Repo reviewer\"}");
     try writeTestProfile(tmp.dir, "project/tester", "{\"description\": \"Repo tester\", \"permission_mode\": \"full-access\"}");
     try writeTestProfile(tmp.dir, "project/broken", "{not json");
-    try writeTestProfile(tmp.dir, "home/main", "{\"description\": \"Not fx\", \"tools\": []}");
+    try writeTestProfile(tmp.dir, "home/main", "{\"description\": \"Not junket\", \"tools\": []}");
     const roots: Roots = .{
         .home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home"),
         .project = try io_mod.dirRealpathAlloc(arena, tmp.dir, "project"),
@@ -1621,7 +1621,7 @@ test "completion keeps the user's profiles over the repository's and fx's, sorte
     try writeTestProfile(tmp.dir, "project/tester", "{\"description\": \"Repo tester\"}");
     try writeTestProfile(tmp.dir, "project/agent", "{\"description\": \"Repo agent\"}");
     try writeTestProfile(tmp.dir, "project/broken", "{not json");
-    try writeTestProfile(tmp.dir, "home/main", "{\"description\": \"Not fx\"}");
+    try writeTestProfile(tmp.dir, "home/main", "{\"description\": \"Not junket\"}");
     const roots: Roots = .{
         .home = try io_mod.dirRealpathAlloc(arena, tmp.dir, "home"),
         .project = try io_mod.dirRealpathAlloc(arena, tmp.dir, "project"),

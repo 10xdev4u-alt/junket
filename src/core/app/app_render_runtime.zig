@@ -464,7 +464,7 @@ noinline fn approvalScreenNeedsClear(
 
 /// What the person reads when the approval screen fails and fx denies the
 /// request instead.
-const approval_screen_failure_notice = "The approval screen could not open, so fx denied this request.";
+const approval_screen_failure_notice = "The approval screen could not open, so junket denied this request.";
 
 /// `JUNKET_TEST_APPROVAL_SCREEN_FAIL` makes the next approval screen fail, so a
 /// test can prove the deny reaches the request's owner
@@ -551,7 +551,7 @@ pub fn Runtime(comptime App: type) type {
             // A switch whose redraw fails keeps the theme on screen, so the
             // recorded source goes back with it.
             const prior_source = shared_theme.currentSource();
-            switch (if (value) |text| themes.parseValue(text) orelse .junket else .fx) {
+            switch (if (value) |text| themes.parseValue(text) orelse .fx else .fx) {
                 inline .light, .dark => |_, tag| {
                     shared_theme.setSource(null, if (tag == .light) .light else .dark);
                     _ = try redrawInThemeFrom(app, tag == .light, rgb, prior_source, true);
@@ -567,7 +567,7 @@ pub fn Runtime(comptime App: type) type {
                     if (was_pinned) watchTerminalMode(app);
                     return redrawInThemeFrom(app, terminalLight(), rgb, prior_source, true);
                 },
-                .junket => {
+                .fx => {
                     shared_theme.setSource(null, .none);
                     if (was_pinned) watchTerminalMode(app);
                     _ = try redrawInThemeFrom(app, terminalLight(), rgb, prior_source, true);
@@ -3256,7 +3256,7 @@ test "a pick of another named theme watches its files once it shows" {
     try std.testing.expectEqual(stamp, app.theme_sync.files_stamp);
 }
 
-test "a switch from a theme file or a mod's theme to colors fx draws lets its source and pin go" {
+test "a switch from a theme file or a mod's theme to colors junket draws lets its source and pin go" {
     var home: ThemeTestHome = undefined;
     try home.setUp();
     defer home.tearDown();
@@ -7535,7 +7535,7 @@ test "core.app_render_runtime main skill menu origins share the inline footer" {
         .{ .label = "Keep going", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "What should fx do next?", .options = &options },
+        .{ .question = "What should junket do next?", .options = &options },
     };
     try app.agent().question_prompt.syncFrom(alloc, &entries);
     app.shell.render_requests.request(.modal);
@@ -8480,7 +8480,7 @@ test "core.app_render_runtime question prompt exits the full transcript screen b
         .{ .label = "Keep going", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "What should fx do next?", .options = &options },
+        .{ .question = "What should junket do next?", .options = &options },
     };
     try app.agent().question_prompt.syncFrom(alloc, &entries);
 
@@ -9294,7 +9294,7 @@ test "core.app_render_runtime coordinator physically scrolls preserved shell row
 
     var terminal = try vt_emulator.Grid.init(alloc, layout.cols, layout.rows);
     defer terminal.deinit();
-    const shell_markers = "\x1b[1;1HSHELL01\nSHELL02\nSHELL03\nSHELL04\nSHELL05\nSHELL06\nSHELL07\n$ fx";
+    const shell_markers = "\x1b[1;1HSHELL01\nSHELL02\nSHELL03\nSHELL04\nSHELL05\nSHELL06\nSHELL07\n$ junket";
     try terminal.feed(shell_markers);
     try app.shell.shadow_vt.?.feed(shell_markers);
 

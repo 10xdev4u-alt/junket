@@ -487,7 +487,7 @@ test "SSL_CERT_FILE is read once, so a change during the system scan changes no 
     }
 }
 
-test "an SSL_CERT_FILE that grows after fx reads its size is read only up to that size" {
+test "an SSL_CERT_FILE that grows after junket reads its size is read only up to that size" {
     const gpa = std.testing.allocator;
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});

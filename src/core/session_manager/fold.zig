@@ -738,7 +738,7 @@ test "snapshot state round trips" {
     try testing.expectEqual(@as(?[]u8, null), decoded.prefs);
 }
 
-test "a snapshot an older fx wrote, without open_turn_cancelling, reads as unmarked" {
+test "a snapshot an older junket wrote, without open_turn_cancelling, reads as unmarked" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var decoded = try decodeState(testing.allocator, arena.allocator(), "{\"open_turn\":2,\"last_turn\":2,\"committed\":1,\"interrupted\":0,\"last_interrupted\":null,\"children\":[],\"last_compaction_seq\":null,\"compaction_offset\":null}");

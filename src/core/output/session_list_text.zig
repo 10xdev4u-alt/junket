@@ -312,9 +312,9 @@ pub fn writeLive(writer: *std.Io.Writer, alloc: Allocator, sessions: []const ses
     try writeTable(writer, arena, style, columns.items, rows.items);
 
     try writer.writeByte('\n');
-    try writeHint(writer, arena, style.color, "Read a session", "fx session <session id> --tail 5");
-    try writeHint(writer, arena, style.color, "Read a subagent", "fx session <session id>/<name> --tail 5");
-    try writeHint(writer, arena, style.color, "Every field", if (all_workspaces) "fx sessions --live --all --json" else "fx sessions --live --json");
+    try writeHint(writer, arena, style.color, "Read a session", "junket session <session id> --tail 5");
+    try writeHint(writer, arena, style.color, "Read a subagent", "junket session <session id>/<name> --tail 5");
+    try writeHint(writer, arena, style.color, "Every field", if (all_workspaces) "junket sessions --live --all --json" else "junket sessions --live --json");
 }
 
 /// One row per subagent below its parent's, its branches drawn from
@@ -374,10 +374,10 @@ pub fn writeSaved(writer: *std.Io.Writer, alloc: Allocator, list: Saved, style: 
 
     try writer.writeByte('\n');
     if (list.has_more) if (list.next_cursor) |cursor| {
-        try writeHint(writer, arena, style.color, "More", try fmt_rt.allocPrint(arena, "fx sessions {s}--cursor {s}", .{ if (list.all_workspaces) "--all " else "", cursor }));
+        try writeHint(writer, arena, style.color, "More", try fmt_rt.allocPrint(arena, "junket sessions {s}--cursor {s}", .{ if (list.all_workspaces) "--all " else "", cursor }));
     };
-    try writeHint(writer, arena, style.color, "Read a session", "fx session <session id> --tail 5");
-    try writeHint(writer, arena, style.color, "Running now", "fx sessions --live");
+    try writeHint(writer, arena, style.color, "Read a session", "junket session <session id> --tail 5");
+    try writeHint(writer, arena, style.color, "Running now", "junket sessions --live");
     try writeSkipped(writer, arena, style.color, list.skipped_invalid);
 }
 
@@ -385,7 +385,7 @@ fn writeSkipped(writer: *std.Io.Writer, arena: Allocator, color: bool, skipped: 
     if (skipped == 0) return;
     try writePainted(writer, color, .yellow, &.{try fmt_rt.allocPrint(
         arena,
-        "Skipped {d} unreadable saved session{s}; run `fx doctor` for recovery guidance",
+        "Skipped {d} unreadable saved session{s}; run `junket doctor` for recovery guidance",
         .{ skipped, plural(skipped) },
     )});
     try writer.writeByte('\n');
@@ -448,9 +448,9 @@ test "a live list puts working sessions first, each subagent in a tree, and each
             "\n" ++
             "An idle one        idle     30m ago   idle0000aaaa\n" ++
             "\n" ++
-            "Read a session    fx session <session id> --tail 5\n" ++
-            "Read a subagent   fx session <session id>/<name> --tail 5\n" ++
-            "Every field       fx sessions --live --json\n",
+            "Read a session    junket session <session id> --tail 5\n" ++
+            "Read a subagent   junket session <session id>/<name> --tail 5\n" ++
+            "Every field       junket sessions --live --json\n",
         text,
     );
 }
@@ -470,7 +470,7 @@ test "a live list adds the workspace with --all, leaves out MODEL when every ses
     try testing.expect(std.mem.find(u8, text, "MODEL\n") == null);
     try testing.expect(std.mem.find(u8, text, "Elsewhere    unknown  3m ago   def000000000  /srv/w\n") != null);
     try testing.expect(std.mem.find(u8, text, "In a folder  idle     2m ago   abc000000000  ~/code/fx\n") != null);
-    try testing.expect(std.mem.endsWith(u8, text, "Every field       fx sessions --live --all --json\n"));
+    try testing.expect(std.mem.endsWith(u8, text, "Every field       junket sessions --live --all --json\n"));
 
     for ([_]bool{ false, true }) |all| {
         const empty = try renderLive(&.{}, all, .{ .now_ms = test_now_ms });
@@ -565,10 +565,10 @@ test "a saved list shows title, turns, age, and id in columns, and says how to p
             "Fix the login bug      3  4m ago      abc000000000\n" ++
             "Untitled session       3  2026-12-16  old000000000\n" ++
             "\n" ++
-            "More              fx sessions --cursor v1:2:old000000000\n" ++
-            "Read a session    fx session <session id> --tail 5\n" ++
-            "Running now       fx sessions --live\n" ++
-            "Skipped 1 unreadable saved session; run `fx doctor` for recovery guidance\n",
+            "More              junket sessions --cursor v1:2:old000000000\n" ++
+            "Read a session    junket session <session id> --tail 5\n" ++
+            "Running now       junket sessions --live\n" ++
+            "Skipped 1 unreadable saved session; run `junket doctor` for recovery guidance\n",
         text,
     );
 
@@ -586,7 +586,7 @@ test "an empty saved list says so, and names unreadable sessions" {
     defer testing.allocator.free(unreadable);
     try testing.expectEqualStrings(
         "No readable saved sessions in all workspaces.\n" ++
-            "Skipped 2 unreadable saved sessions; run `fx doctor` for recovery guidance\n",
+            "Skipped 2 unreadable saved sessions; run `junket doctor` for recovery guidance\n",
         unreadable,
     );
 }

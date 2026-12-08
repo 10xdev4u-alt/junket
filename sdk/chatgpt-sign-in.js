@@ -30,7 +30,7 @@ export async function startSignIn() {
     id_token_add_organizations: "true",
     codex_cli_simplified_flow: "true",
     state,
-    originator: "fx",
+    originator: "junket",
   })) url.searchParams.set(key, value);
   return { url: url.href, state, verifier };
 }

@@ -24,7 +24,7 @@ import { readTapeFrames, stdoutFrames } from "./render-lab/tape";
 import { traceReportNames, waitForNewTraceReport } from "./trace-report";
 import { endedLogLines, logLines, parseCompleteJsonlLines } from "./saved-sessions";
 
-// Switching between main and its subagents through the agent list, in one fx
+// Switching between main and its subagents through the agent list, in one junket
 // process: ↓ on an empty composer or Ctrl+X opens it, moving through it shows
 // each agent, Enter keeps the one shown, and Esc goes back. Each agent keeps
 // its own conversation and draft, a message typed on a subagent's screen goes
@@ -71,7 +71,7 @@ function agentRows(paneEscapes: string): Array<{ name: string; selected: boolean
 }
 
 // Shows `agent`, "main" or a subagent's name, through the agent list: Ctrl+X
-// opens it whatever the composer holds, once fx has another agent to switch to
+// opens it whatever the composer holds, once junket has another agent to switch to
 // (`openAgentList`), each arrow shows the next row's agent, and Enter keeps it.
 // Main's row comes first, then its working subagents, then the rest by their
 // latest reply. Those rows can move while the list is open, so each step reads
@@ -90,7 +90,7 @@ function sentRow(name: string): RegExp {
 
 // Waits until main, on screen, shows it sent each of `agents` its message. Main
 // starts a subagent a moment after the prompt that asks it to, and until then
-// Ctrl+X opens no list: fx drops the key while only one agent is open.
+// Ctrl+X opens no list: junket drops the key while only one agent is open.
 async function waitForSent(session: TmuxSession, ...agents: string[]) {
   await session.waitForPane((pane) => agents.every((agent) => sentRow(agent).test(pane)), 30_000);
 }
@@ -126,17 +126,17 @@ async function waitForSelectedRow(session: TmuxSession, agent: string, timeoutMs
   }
 }
 
-// The trace file of the fx that `withFx` started last, which names why fx
-// refused a Ctrl+X. Empty when a test runs fx another way, and then
+// The trace file of the junket that `withFx` started last, which names why junket
+// refused a Ctrl+X. Empty when a test runs junket another way, and then
 // `openAgentList` can only wait out its timeout.
 let switchTrace = "";
 
-// That trace file's text, "" when fx has written none yet.
+// That trace file's text, "" when junket has written none yet.
 function traceText(): string {
   return switchTrace.length > 0 && existsSync(switchTrace) ? readFileSync(switchTrace, "utf8") : "";
 }
 
-// The refusal fx's trace holds after `mark`, the trace's length before a send,
+// The refusal junket's trace holds after `mark`, the trace's length before a send,
 // such as "open_agent_list refused reason=no_other_agent", or "" when it holds
 // none.
 function refusedSince(mark: number): string {
@@ -146,11 +146,11 @@ function refusedSince(mark: number): string {
 }
 
 // Opens the agent list, which shows `LIST_HINT` while it is open. Ctrl+X opens
-// it whatever the composer holds, but fx drops the key while it has no other
+// it whatever the composer holds, but junket drops the key while it has no other
 // agent to switch to, so a test that just asked main to start a subagent waits
-// for main's row for it first (`waitForSent`). fx saves a subagent before main's
+// for main's row for it first (`waitForSent`). junket saves a subagent before main's
 // row for it is drawn, so a key sent after that row is never refused. A refusal
-// fx traces fails the wait at once and names fx's reason.
+// junket traces fails the wait at once and names junket's reason.
 async function openAgentList(session: TmuxSession): Promise<string> {
   const mark = traceText().length;
   await session.sendKeys("C-x");
@@ -158,7 +158,7 @@ async function openAgentList(session: TmuxSession): Promise<string> {
   const refused = refusedSince(mark);
   if (refused.length > 0) {
     const why = refused.includes("reason=no_other_agent") ? ": Ctrl+X came before another agent was open" : "";
-    throw new Error(`fx ${refused}${why}`);
+    throw new Error(`junket ${refused}${why}`);
   }
   return pane;
 }
@@ -197,13 +197,13 @@ function toolCall(id: string, tool: string, input: object): Response {
   ]);
 }
 
-/** `text` without the runtime context updates fx adds to the end of a user
+/** `text` without the runtime context updates junket adds to the end of a user
  * message, such as main's list of subagents, which quotes each one's task. */
 function withoutContextUpdates(text: string): string {
   return text.replace(/\s*<fx-context-update>[\s\S]*?<\/fx-context-update>/g, "");
 }
 
-// Each user message's text, without the runtime context updates fx adds.
+// Each user message's text, without the runtime context updates junket adds.
 function userTexts(body: string): string[] {
   const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
   return (request.prompt ?? []).filter((message) => message.role === "user").map((message) => {
@@ -253,7 +253,7 @@ function childLogLines(home: string): Array<{ kind?: string; work_id?: string; d
   });
 }
 
-test("the child lines of a saved log leave out a line fx is still appending", () => {
+test("the child lines of a saved log leave out a line junket is still appending", () => {
   const home = mkdtempSync(join(tmpdir(), "fx-host-switch-log-"));
   try {
     const folder = join(home, ".junket", "sessions", "v2", "ABCDEFGHIJKL");
@@ -374,7 +374,7 @@ function mainSessionLog(home: string): Array<{ kind?: string; type?: string; tur
   return [];
 }
 
-test("main's saved log leaves out a line fx is still appending", () => {
+test("main's saved log leaves out a line junket is still appending", () => {
   const home = mkdtempSync(join(tmpdir(), "fx-host-switch-log-"));
   try {
     const folder = join(home, ".junket", "sessions", "v2", "ABCDEFGHIJKL");
@@ -429,7 +429,7 @@ function tapeFrames(path: string): string {
   return new TextDecoder().decode(replay.stdout);
 }
 
-// A provider outage fx waits out and then sends the request again.
+// A provider outage junket waits out and then sends the request again.
 function unavailable(): Response {
   return new Response(JSON.stringify({ error: { message: "provider temporarily unavailable" } }), {
     status: 503,
@@ -438,7 +438,7 @@ function unavailable(): Response {
 }
 
 // A request the gateway refuses, as it did a tool a team's providers don't
-// allow; fx waits for the user, or the parent, to send it again.
+// allow; junket waits for the user, or the parent, to send it again.
 function refused(): Response {
   return new Response(JSON.stringify({
     error: {
@@ -450,7 +450,7 @@ function refused(): Response {
 
 type SubagentRecordReport = { state: string; id: string; kind?: string; app?: string; title: string; msg: string };
 
-// Each subagent's own Program Status reports, decoded, in the order fx wrote
+// Each subagent's own Program Status reports, decoded, in the order junket wrote
 // them; the root record's reports carry no id.
 function subagentRecords(stdout: Buffer): SubagentRecordReport[] {
   const decode = (value?: string) => (value ? Buffer.from(value, "base64").toString("utf8") : "");
@@ -470,7 +470,7 @@ function subagentRecords(stdout: Buffer): SubagentRecordReport[] {
     }));
 }
 
-// A user skill, which fx finds in the profile's skills folder.
+// A user skill, which junket finds in the profile's skills folder.
 function writeHostSwitchSkill(home: string, name: string) {
   const dir = join(home, ".junket", "skills", name);
   mkdirSync(dir, { recursive: true });
@@ -529,7 +529,7 @@ async function reportBehindAnsweredPrompt(prompt: "approval" | "out_of_credits")
   let writerDone = false;
   let tracePath = "";
   const env: Record<string, string> = {};
-  const promptText = prompt === "approval" ? "Subagent writer needs permission" : "Out of credits. What should fx do?";
+  const promptText = prompt === "approval" ? "Subagent writer needs permission" : "Out of credits. What should junket do?";
   await withFx(async (body) => {
     const latest = latestUserText(body);
     if (latest.startsWith(REPORT_HEADER)) {
@@ -615,16 +615,16 @@ function sessionsHolding(home: string, marker: string): string[] {
 interface Run {
   workspace: string;
   home: string;
-  /// Starts another fx with the same profile, such as `--resume <id>`.
+  /// Starts another junket with the same profile, such as `--resume <id>`.
   launch: (args?: string) => Promise<TmuxSession>;
-  /// The first fx's terminal recording, when `withFx` was asked to record.
+  /// The first junket's terminal recording, when `withFx` was asked to record.
   tape: string;
   /// Every request the fake gateway answered, in order, with its headers: the
   /// model rides `ai-language-model-id`, not the body.
   requests: Array<{ body: string; headers: Headers }>;
   /// Every safety review the fake gateway answered, in order.
   classifierRequests: Array<{ body: string; headers: Headers }>;
-  /// The file the first fx writes its stderr to, when `withFx` keeps it.
+  /// The file the first junket writes its stderr to, when `withFx` keeps it.
   stderrPath?: string;
 }
 
@@ -650,8 +650,8 @@ async function withFx(
     mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
     setupHome(home);
-    const tape = join(workspace, "fx.fxtape");
-    // Every fx here traces the input scope, so a test can see why a switch key
+    const tape = join(workspace, "junket.fxtape");
+    // Every junket here traces the input scope, so a test can see why a switch key
     // opened no list. A test that reads its own trace passes its path in `env`.
     switchTrace = env.JUNKET_TRACE_LOG ?? join(home, "fx-trace.log");
     const activeHome = home;
@@ -672,7 +672,7 @@ async function withFx(
           JUNKET_SOUND: "0",
           JUNKET_TRACE_LOG: switchTrace,
           // A test that reads its own trace decides what it records; every other
-          // fx here records the input scope, which holds the refusal lines.
+          // junket here records the input scope, which holds the refusal lines.
           ...(env.JUNKET_TRACE_LOG === undefined && env.JUNKET_TRACE_SCOPES === undefined ? { JUNKET_TRACE_SCOPES: "input" } : {}),
           ...(record && sessions.length === 0 ? { JUNKET_RECORD: tape } : {}),
           ...env,
@@ -760,7 +760,7 @@ async function reportWhilePromptStaysOpen(prompt: "approval" | "out_of_credits" 
   let writerDone = false;
   let tracePath = "";
   const env: Record<string, string> = {};
-  const promptText = prompt === "approval" ? "Subagent writer needs permission" : "Out of credits. What should fx do?";
+  const promptText = prompt === "approval" ? "Subagent writer needs permission" : "Out of credits. What should junket do?";
   await withFx(async (body) => {
     const latest = latestUserText(body);
     if (latest.startsWith(REPORT_HEADER)) {
@@ -906,7 +906,7 @@ async function reportWhilePromptStaysOpen(prompt: "approval" | "out_of_credits" 
       expect(after.split(marker).length - 1).toBe(1);
     }
 
-    // fx saved the first turn once, and no streamed turn was cut off or dropped as stale.
+    // junket saved the first turn once, and no streamed turn was cut off or dropped as stale.
     const lines = mainSessionLog(home);
     expect(lines.filter((line) => line.type === "superseded" || line.kind === "superseded")).toEqual([]);
     expect(lines.filter((line) => line.kind === "turn_interrupted")).toEqual([]);
@@ -1035,7 +1035,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           const subagent = await session.waitForPane((pane) =>
             pane.includes("SWITCH_CHILD_ANSWER") && pane.includes("reviewer \u00b7 "), 15_000);
           expect(subagent).toContain("SWITCH_TASK look for nothing");
-          // A new subagent opens with fx's welcome, as a fresh fx does.
+          // A new subagent opens with junket's welcome, as a fresh junket does.
           expect(subagent).toContain("Run /help for commands");
           expect(subagent).not.toContain("SWITCH_MAIN_FINAL");
           expect(await session.captureFullScrollback()).not.toContain("SWITCH_USER");
@@ -1208,7 +1208,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.waitForText("esc again to interrupt", 10_000);
         await session.sendKeys("Escape");
         // The stop shows before the next key, which must not join the Esc.
-        await session.waitForText("What can fx do differently?", 15_000);
+        await session.waitForText("What can junket do differently?", 15_000);
         await showAgent(session, "main");
         // Main hears of the dropped message from the stopped work's report.
         await session.waitForText("SWITCH_MAIN_SAW_DROP", 30_000);
@@ -1398,7 +1398,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.sendKeys("Escape");
         await session.waitForText("esc again to interrupt", 10_000);
         await session.sendKeys("Escape");
-        await session.waitForText("What can fx do differently?", 15_000);
+        await session.waitForText("What can junket do differently?", 15_000);
         await showAgent(session, "main");
         await session.waitForText("STOP_MAIN_SAW", 30_000);
         held_turn.release();
@@ -1416,7 +1416,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   test(
     "a subagent's toolbox lists only the tools behind it that its profile allows",
     async () => {
-      const installSkill = "Install a skill into fx's skill storage";
+      const installSkill = "Install a skill into junket's skill storage";
       const childBodies: string[] = [];
       let mainBody = "";
       await withFx(async (body) => {
@@ -1491,7 +1491,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.sendKeys("Escape");
           await session.waitForText("esc again to interrupt", 10_000);
           await session.sendKeys("Escape");
-          await session.waitForText("What can fx do differently?", 15_000);
+          await session.waitForText("What can junket do differently?", 15_000);
           // The stopped turn is ending, held before its end is handled.
           await until("the stopped turn's held end", () => existsSync(`${endHeld}.1`), 15_000);
           expect(readFileSync(`${endHeld}.1`, "utf8")).toContain("by=user");
@@ -1515,9 +1515,9 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
 
   // Main starts subagent `worker` under the never rule, so its completed work
   // owes no report, and calls wait. The settle hold
-  // (src/core/subagent/end_test_controls.zig) stops fx after it has told main
+  // (src/core/subagent/end_test_controls.zig) stops junket after it has told main
   // of the work's end and before it clears the subagent's busy flag. Main's
-  // wait starts in that gap, and fx lets the end go once its trace shows the
+  // wait starts in that gap, and junket lets the end go once its trace shows the
   // wait began. The wait has to come back and main has to finish its turn.
   test(
     "a wait that starts as a subagent's work ends with nothing to report still returns",
@@ -1535,7 +1535,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
             return text("main_done", "WAITGAP_MAIN_DONE");
           }
           if (body.includes('"main_sub"')) {
-            // The subagent's work has ended, and fx is held before it settles it.
+            // The subagent's work has ended, and junket is held before it settles it.
             await until("the held end", () => existsSync(`${settleHeld}.1`), 30_000);
             void until("the wait to begin", () => traceHas(tracePath, "event=wait_begin"), 30_000).then(() => writeFileSync(settleRelease, ""));
             return toolCall("main_wait", "subagent", { request: { action: "wait" } });
@@ -1560,7 +1560,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  // The settle hold stops fx after it has told main that the subagent's work
+  // The settle hold stops junket after it has told main that the subagent's work
   // ended, and before it settles the subagent. Main's next message waits for
   // the subagent in that window. The user's close drops that message after
   // the subagent's last report, so main must still get the notice.
@@ -1585,7 +1585,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
             return toolCall("main_sub", "subagent", { request: { action: "message", agent: "worker", message: "CLOSEGAP_TASK" } });
           }
           if (!body.includes('"main_more"')) {
-            // The worker's work has ended and its report is out; fx is held before it settles.
+            // The worker's work has ended and its report is out; junket is held before it settles.
             await until("the held end", () => existsSync(`${settleHeld}.1`), 30_000);
             return toolCall("main_more", "subagent", { request: { action: "message", agent: "worker", message: "CLOSEGAP_MORE" } });
           }
@@ -1663,7 +1663,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.sendKeys("Escape");
           await session.waitForText("esc again to interrupt", 10_000);
           await session.sendKeys("Escape");
-          await session.waitForText("What can fx do differently?", 15_000);
+          await session.waitForText("What can junket do differently?", 15_000);
           await session.sendText("SWITCH_AFTER_ESC");
           await session.waitForText("SWITCH_MAIN_NEXT", 15_000);
           // Main's turn ended with the stop, not when the 30 s wait ran out.
@@ -1694,7 +1694,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.sendText("SWITCH_USER");
           await until("the held start", () => existsSync(`${startHeld}.1`), 20_000);
           await until("main's message", () => state.noteCalled, 20_000);
-          // The gateway sees main's request before fx runs the message it
+          // The gateway sees main's request before junket runs the message it
           // returns. Close only once main shows the message working, which it
           // does while the message waits for the start; a close before that
           // makes the message start a new worker instead. The worker's row
@@ -1794,7 +1794,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   }
 
   test(
-    "a subagent's work that /quit cuts short reports after a resume, saying fx quit",
+    "a subagent's work that /quit cuts short reports after a resume, saying junket quit",
     async () => {
       let mainCalls = 0;
       let childCalls = 0;
@@ -1802,7 +1802,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       await withFx(async (body) => {
         if (!isMainRequest(body)) {
           childCalls += 1;
-          // The subagent's turn is still waiting when fx quits.
+          // The subagent's turn is still waiting when junket quits.
           await child.promise;
           return text("child_answer", "SWITCH_CHILD_LATE");
         }
@@ -1904,7 +1904,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         if (body.includes("SWITCH_HI_FROM_CHILD")) {
           const frame = userTexts(body).find((t) => t.includes("SWITCH_HI_FROM_CHILD")) ?? "";
           markedByUser = frame.includes('"started_by":"user"');
-          // fx adds the words the user typed in the turn that sent it, which
+          // junket adds the words the user typed in the turn that sent it, which
           // the subagent can't write, so main can check the relay.
           typed = JSON.parse(frame.slice(frame.indexOf("{"))).user_typed ?? null;
           return text("main_got_hi", "SWITCH_MAIN_GOT_HI");
@@ -2109,7 +2109,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await showAgent(session, "main");
         await session.waitForText("SWITCH_MAIN_GOT_HI", 30_000);
 
-        // Once main's session holds its answer to the message, kill fx as a
+        // Once main's session holds its answer to the message, kill junket as a
         // crash would.
         const sessions = join(home, ".junket", "sessions", "v2");
         const holds = (path: string, marker: string): boolean => readdirSync(path).some((entry) => {
@@ -2162,7 +2162,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         expect(await session.paneTitle()).not.toBe("pwned");
         await showAgent(session, "main");
         await session.waitForComposer(15_000);
-        // fx never wrote the sequences themselves to the terminal.
+        // junket never wrote the sequences themselves to the terminal.
         const written = readFileSync(tape).toString("latin1");
         expect(written).not.toContain("\u001b]2;pwned");
         expect(written).not.toContain("\u001b[31mred");
@@ -2234,7 +2234,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
   test(
-    "a turn typed on a subagent's screen that fx dies during reaches main after a resume as the user's",
+    "a turn typed on a subagent's screen that junket dies during reaches main after a resume as the user's",
     async () => {
       const typed = held();
       let typedReached = false;
@@ -2268,7 +2268,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.sendText("SWITCH_TYPED a turn the crash cuts off");
           await until("the typed turn's request", () => typedReached);
 
-          // Kill fx while that turn's request is out, as a crash would.
+          // Kill junket while that turn's request is out, as a crash would.
           const pid = session.processPid();
           process.kill(pid, "SIGKILL");
           const deadline = Date.now() + 10_000;
@@ -2340,7 +2340,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.sendText("SWITCH_USER");
         await session.waitForText("SWITCH_MAIN_DONE", 30_000);
         first.release();
-        // fx waits out the outage and sends the same request again, then the
+        // junket waits out the outage and sends the same request again, then the
         // turn takes main's message, and the subagent's report says so.
         await session.waitForText("SWITCH_MAIN_SAW_MORE", 30_000);
         expect(resentAsItWas).toBe(true);
@@ -2362,7 +2362,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         if (!isMainRequest(body)) {
           if (userTexts(body).some((text) => text.includes("SWITCH_HELPER_TASK"))) {
             helperRole ||= body.includes('You are the subagent \\"helper\\", started by \\"lead\\"');
-            // fx nests two levels: lead's own subagent starts none.
+            // junket nests two levels: lead's own subagent starts none.
             helperNests ||= toolNames(body).includes("subagent");
             // The helper answers once lead's turn has ended, so its report wakes lead.
             await until("lead's report", () => leadReported);
@@ -2614,7 +2614,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       }, async (session, { workspace, home }) => {
         await session.sendText("SWITCH_USER");
         await session.waitForText("SWITCH_MAIN_STOPPED", 60_000);
-        // fx answered and stays up: it quits from the composer, cleanly.
+        // junket answered and stays up: it quits from the composer, cleanly.
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(15_000)).toBe(true);
         // The refused command never ran.
@@ -2942,7 +2942,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         "payer",
         "SWITCH_PAY_TASK",
         async (session) => {
-          await session.waitForPane((pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("I added credits, retry"), 30_000);
+          await session.waitForPane((pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("I added credits, retry"), 30_000);
         },
         async (session) => {
           await session.sendKeys("1");
@@ -3005,7 +3005,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   );
 
   test(
-    "/trace says fx deleted the saved login after the issuer refused its refresh token",
+    "/trace says junket deleted the saved login after the issuer refused its refresh token",
     async () => {
       const issuer = startFakeIssuer({ refresh: () => Response.json({ error: "invalid_grant" }, { status: 400 }) });
       const traceDir = mkdtempSync(join(tmpdir(), "fx-sign-in-trace-"));
@@ -3415,10 +3415,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         return text("main_done", "SWITCH_MAIN_DONE");
       }, async (session) => {
         await session.sendText("SWITCH_USER");
-        await session.waitForPane((pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("payer"), 30_000);
+        await session.waitForPane((pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("payer"), 30_000);
         promptShows.release();
         // The picker leaves main's screen with the subagent's turn.
-        const main = await session.waitForPane((pane) => pane.includes("SWITCH_MAIN_DONE") && !pane.includes("Out of credits. What should fx do?"), 30_000);
+        const main = await session.waitForPane((pane) => pane.includes("SWITCH_MAIN_DONE") && !pane.includes("Out of credits. What should junket do?"), 30_000);
         expect(main).not.toContain("I added credits, retry");
       });
       expect(stopResult).toContain("Stopped payer: its turn ended");
@@ -3592,7 +3592,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         const subagent = await resumed.waitForPane((pane) =>
           pane.includes("SWITCH_SAVED_ANSWER") && pane.includes("reviewer \u00b7 done"), 15_000);
         expect(subagent).toContain("SWITCH_SAVED_TASK");
-        // One with a saved conversation shows it instead, as a resumed fx does.
+        // One with a saved conversation shows it instead, as a resumed junket does.
         expect(subagent).not.toContain("Run /help for commands");
         await showAgent(resumed, "main");
         await resumed.waitForPane((pane) => pane.includes("SWITCH_MAIN_FINAL"), 15_000);
@@ -3680,15 +3680,15 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  // The person's ruling on a Ctrl+X that lands before fx can switch is "trace
-  // only": fx keeps dropping the key, and the trace says why. This case pins
+  // The person's ruling on a Ctrl+X that lands before junket can switch is "trace
+  // only": junket keeps dropping the key, and the trace says why. This case pins
   // both halves of that, so it fails on a build whose refusal is silent.
   test(
     "Ctrl+X with one agent open opens no list, and the trace says why",
     async () => {
       await withFx(() => text("unused", "unused"), async (session) => {
         await session.sendKeys("C-x");
-        await until("fx to trace the switch key it refused", () =>
+        await until("junket to trace the switch key it refused", () =>
           traceText().includes("open_agent_list refused reason=no_other_agent"));
         const pane = await session.capturePane();
         expect(pane).not.toContain(LIST_HINT);
@@ -4060,7 +4060,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       const reviewer = held();
       const folder = mkdtempSync(join(tmpdir(), "fx-turn-end-sound-"));
       const tracePath = join(folder, "trace.log");
-      const tapePath = join(folder, "fx.fxtape");
+      const tapePath = join(folder, "junket.fxtape");
       const traceText = () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "");
       const traceLines = (trace: string, needle: string) => trace.split("\n").filter((line) => line.includes(needle));
       // The root record's reports; the reviewer's own record has an id.
@@ -4092,7 +4092,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           const reportsWhileWorking = statusReports(
             Buffer.concat(readTapeFrames(tapePath, { ignoreTruncatedTail: true }).filter((frame) => frame.kind === 1).map((frame) => frame.payload)),
           );
-          expect(reportsWhileWorking.at(-1)).toBe("state=working:app=fx");
+          expect(reportsWhileWorking.at(-1)).toBe("state=working:app=junket");
           const reviewerRecords = subagentRecords(
             Buffer.concat(readTapeFrames(tapePath, { ignoreTruncatedTail: true }).filter((frame) => frame.kind === 1).map((frame) => frame.payload)),
           );
@@ -4110,10 +4110,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           const reports = statusReports(Buffer.concat(stdoutFrames(tapePath).map((frame) => frame.payload)));
           const cleared = reports.lastIndexOf("state=clear");
           expect(cleared).toBeGreaterThan(0);
-          expect(reports[cleared - 1]).toBe("state=done:app=fx");
-          const lastWorking = reports.lastIndexOf("state=working:app=fx");
+          expect(reports[cleared - 1]).toBe("state=done:app=junket");
+          const lastWorking = reports.lastIndexOf("state=working:app=junket");
           expect(lastWorking).toBeGreaterThan(-1);
-          expect(reports.slice(0, lastWorking)).not.toContain("state=done:app=fx");
+          expect(reports.slice(0, lastWorking)).not.toContain("state=done:app=junket");
         }, (home) => {
           writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", sound: { turn_end: true, attention_required: true } }));
         }, false, {
@@ -4163,7 +4163,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         const two = blockedOn("TWO")!;
         expect(one.id).not.toBe(two.id);
         expect([one.title, two.title].sort()).toEqual(["asker1", "asker2"]);
-        expect(one.app).toBe("fx");
+        expect(one.app).toBe("junket");
 
         // The first choice retries, once for each picker.
         await session.waitForPane((pane) => pane.includes("I added credits, retry"), 30_000);
@@ -4184,7 +4184,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   );
 
   test(
-    "fx holds at most 63 subagent records, a waiting subagent's first, so a terminal never drops the root record",
+    "junket holds at most 63 subagent records, a waiting subagent's first, so a terminal never drops the root record",
     async () => {
       const workers = held();
       const workerCount = 65;
@@ -4280,10 +4280,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.sendKeys("Escape");
           await session.waitForText("esc again to interrupt", 10_000);
           await session.sendKeys("Escape");
-          await session.waitForText("What can fx do differently?", 15_000);
+          await session.waitForText("What can junket do differently?", 15_000);
           // Main's turn stopped; the reviewer still works, in its own record
           // and in the root record.
-          await until("the stop to settle", () => reports().filter((report) => !report.includes(":id=")).at(-1) === "state=working:app=fx");
+          await until("the stop to settle", () => reports().filter((report) => !report.includes(":id=")).at(-1) === "state=working:app=junket");
           const records = subagentRecords(Buffer.concat(readTapeFrames(context.tape, { ignoreTruncatedTail: true }).filter((frame) => frame.kind === 1).map((frame) => frame.payload)));
           expect(records.at(-1)?.state).toBe("working");
           expect(records.at(-1)?.title).toBe("reviewer");
@@ -4292,7 +4292,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           await session.waitForReplyAndTurnEnd("STOP_MAIN_AFTER", 30_000);
           await session.waitForPane((pane) => turnSettled(pane) && !pane.includes("subagent working"), TIMEOUT);
           const after = reports();
-          expect(after.filter((report) => !report.includes(":id=")).at(-1)).toBe("state=done:app=fx");
+          expect(after.filter((report) => !report.includes(":id=")).at(-1)).toBe("state=done:app=junket");
           expect(after.filter((report) => report.includes(":id=")).at(-1)).toMatch(/^state=clear:id=subagent\/[A-Za-z0-9_-]+$/);
         }, () => {}, true);
       } finally {
@@ -4346,7 +4346,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
           const whileWorking = rootReports(
             Buffer.concat(readTapeFrames(context.tape, { ignoreTruncatedTail: true }).filter((frame) => frame.kind === 1).map((frame) => frame.payload)),
           );
-          expect(whileWorking.at(-1)).toBe("state=working:app=fx");
+          expect(whileWorking.at(-1)).toBe("state=working:app=junket");
 
           helper.release();
           await session.waitForReplyAndTurnEnd("NESTED_MAIN_SAW_LEAD_AFTER", 30_000);
@@ -4356,10 +4356,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
 
           // Nothing reported the work done while the helper still worked.
           const reports = rootReports(Buffer.concat(stdoutFrames(context.tape).map((frame) => frame.payload)));
-          const lastWorking = reports.lastIndexOf("state=working:app=fx");
+          const lastWorking = reports.lastIndexOf("state=working:app=junket");
           expect(lastWorking).toBeGreaterThan(-1);
-          expect(reports.slice(0, lastWorking)).not.toContain("state=done:app=fx");
-          expect(reports.slice(lastWorking + 1)).toEqual(["state=done:app=fx", "state=clear"]);
+          expect(reports.slice(0, lastWorking)).not.toContain("state=done:app=junket");
+          expect(reports.slice(lastWorking + 1)).toEqual(["state=done:app=junket", "state=clear"]);
         }, () => {}, true);
       } finally {
         helper.release();
@@ -4829,7 +4829,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     async () => {
       const reviewer = held();
       let childCalls = 0;
-      // The trace lives in the test's home, set before fx starts.
+      // The trace lives in the test's home, set before junket starts.
       const env: Record<string, string> = {};
       let tracePath = "";
       await withFx(async (body) => {
@@ -4849,7 +4849,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await until("the reviewer's turn", () => childCalls >= 1);
         await session.sendKeys("Down");
         await session.waitForText("esc back", 10_000);
-        // On main's row, Delete does nothing: closing the only instance would end fx. The
+        // On main's row, Delete does nothing: closing the only instance would end junket. The
         // next key is handled once the hint changes, so by then the trace
         // shows whether Delete armed anything.
         await session.sendKeys("BSpace");
@@ -4947,7 +4947,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     }
   }
 
-  // `key` sent `count` times in one write, as a held key repeats it: fx reads
+  // `key` sent `count` times in one write, as a held key repeats it: junket reads
   // them one after the other with nothing between.
   const held_key = (key: string, count: number) => Array.from({ length: count }, () => key).join(" ");
 
@@ -4996,7 +4996,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         // Three presses empty the search and four more follow, as a held key
         // repeats, with no other key between.
         await session.sendKeys(held_key("BSpace", 7));
-        // fx logs each press it leaves alone; before this change nothing did,
+        // junket logs each press it leaves alone; before this change nothing did,
         // and the fourth press armed the close instead.
         await until("the held Backspace to be handled", () =>
           eventCount(trace(), "agents_menu_close_ignored") >= 4 || trace().includes("agents_menu_close_armed"));
@@ -5404,7 +5404,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.sendText("SWITCH_USER start them, then close tester");
         await until("main's turn that closes tester", () => mainCalls >= 3);
         await session.waitForPane((pane) => pane.includes("Started tester"), 15_000);
-        // fx saved tester before it drew "Started tester", so Ctrl+X opens the
+        // junket saved tester before it drew "Started tester", so Ctrl+X opens the
         // list now.
         await openAgentList(session);
         const rows = agentRows(await session.capturePaneEscapes()).map((row) => row.name);
@@ -5530,13 +5530,13 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   );
 
   test(
-    "a subagent fx stops for repeated invalid shell calls reports to main that it failed, and why",
+    "a subagent junket stops for repeated invalid shell calls reports to main that it failed, and why",
     async () => {
       const env: Record<string, string> = {};
       let tracePath = "";
       let report = "";
       let laneSteps = 0;
-      // The same invalid call each step: fx validates it, runs nothing, and
+      // The same invalid call each step: junket validates it, runs nothing, and
       // stops the subagent's tool loop after the second identical failure.
       const invalidShell = (id: string) => toolCall(id, "shell", {
         request: { command: "printf unexpected > must-not-run.txt", tty: true, shell: { kind: "executable", path: "/bin/bash" } },
@@ -5598,14 +5598,14 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     const fifoDir = options.earlyReport ? mkdtempSync(join(tmpdir(), "fx-fifo-early-")) : "";
     const fifoPath = fifoDir ? join(fifoDir, "hold.fifo") : "";
     const fineGatewayDone = held();
-    // With `trace`, fx writes its trace log, which `run` reads as its last argument.
+    // With `trace`, junket writes its trace log, which `run` reads as its last argument.
     let tracePath = "";
     const env: Record<string, string> = {};
     const trace = () => (tracePath && existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "");
     // The reports main has been told of, by the work they end.
     const reported = new Map<string, ReportSeen>();
     const steps = { broken: 0, typed: 0 };
-    // Two identical invalid calls make fx stop the tool loop: the turn fails.
+    // Two identical invalid calls make junket stop the tool loop: the turn fails.
     const invalidShell = (id: string) => toolCall(id, "shell", {
       request: { command: "printf unexpected > must-not-run.txt", tty: true, shell: { kind: "executable", path: "/bin/bash" } },
       yield_time_ms: "1000",
@@ -5734,7 +5734,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     await session.sendKeys("Escape");
     await session.waitForText("esc again to interrupt", 10_000);
     await session.sendKeys("Escape");
-    await session.waitForText("What can fx do differently?", 15_000);
+    await session.waitForText("What can junket do differently?", 15_000);
   }
 
   test(
@@ -5935,10 +5935,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
   );
 
   test(
-    "after a restart and a resume, a restored subagent says failed or stopped as it did, one cut short by fx quitting says stopped, and the footer on its screen too",
+    "after a restart and a resume, a restored subagent says failed or stopped as it did, one cut short by junket quitting says stopped, and the footer on its screen too",
     async () => {
       await withEndedSubagents(async (session, { home, launch }) => {
-        // `cut` still works as fx quits, so its work ends as one fx cut short.
+        // `cut` still works as junket quits, so its work ends as one junket cut short.
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(15_000)).toBe(true);
 
@@ -6359,10 +6359,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         process.kill(second.processPid(), "SIGHUP");
         expect(await second.waitForSessionEnd(15_000)).toBe(true);
 
-        // fx never crashed, so main's request goes out again without asking.
+        // junket never crashed, so main's request goes out again without asking.
         const third = await context.launch(`--resume ${records.rootId}`);
         await until("main's request to resume again", () => mainSends === 3, 30_000);
-        expect(await third.capturePane()).not.toContain("This turn crashed fx three times");
+        expect(await third.capturePane()).not.toContain("This turn crashed junket three times");
       }, (dir) => {
         home = dir;
       }, false, env);
@@ -6441,7 +6441,7 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await session.sendKeys("Escape");
         await session.waitForPane((pane) => !pane.includes(LIST_HINT), 10_000);
         // The child's wait ends past the quiet limit while main waits, and
-        // fx's note wakes main's wait before the child ends.
+        // junket's note wakes main's wait before the child ends.
         const pane = await session.waitForPane((pane) =>
           pane.includes("TUI_MAIN_SAW_RELAY") || pane.includes("TUI_MAIN_NO_RELAY"), 30_000);
         expect(pane).toContain("TUI_MAIN_SAW_RELAY");
@@ -6808,7 +6808,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
   );
 
   // A request main's model asked for is registered, and it shows on the
-  // subagent's own screen. When that screen fails, fx denies it there and the
+  // subagent's own screen. When that screen fails, junket denies it there and the
   // binding goes with the answer, so main's later answer finds no request at
   // all instead of resolving one whose worker already took the deny.
   test(
@@ -6986,7 +6986,7 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
         }
         if (body.includes(SPIKE_NOTE)) {
           // Approve the agent the newest note names, once per agent: a fixed
-          // order approved writer before writer's request had reached fx ("has
+          // order approved writer before writer's request had reached junket ("has
           // no approval request waiting"), and helper's earlier note then made
           // the later one find both approve calls in the history and never get
           // answered. The note's quotes arrive JSON-escaped inside its message,
@@ -7121,7 +7121,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           // A quota wait also opens its picker, and a wait with a prompt shows
           // as the prompt: the same choices its own screen offers.
           const picker = await session.waitForPane(
-            (pane) => pane.includes("payer: Out of credits") || (pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model")),
+            (pane) => pane.includes("payer: Out of credits") || (pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model")),
             30_000,
           );
           expect(picker).not.toContain("payer needs you");
@@ -7199,10 +7199,10 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => composerContains(pane, "WAIT_S2D_DRAFT"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
-          // The choice and Ctrl+X reach fx in one read, so the agent list opens
+          // The choice and Ctrl+X reach junket in one read, so the agent list opens
           // before the subagent's worker asks for the model picker.
           await session.sendKeys(`${cardDigit(picker, "Switch to another model")} C-x`);
           // The picker the choice asked for closes the list, and its query box
@@ -7260,7 +7260,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => /Commands \d+/.test(pane), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           await session.sendKeys(cardDigit(picker, "Switch to another model"));
@@ -7317,7 +7317,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => composerContains(pane, "WAIT_S2EL_DRAFT"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           await session.sendKeys(cardDigit(picker, "Switch to another model"));
@@ -7369,7 +7369,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => pane.includes("Sessions"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           // The subagent's worker opens the picker while main is on screen, so
@@ -7480,7 +7480,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => pane.includes("Status") && !composerContains(pane, "WAIT_S2H_DRAFT"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           await session.sendKeys(cardDigit(picker, "Switch to another model"));
@@ -7534,7 +7534,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => pane.includes("enter fork"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           await session.sendKeys(cardDigit(picker, "Switch to another model"));
@@ -7585,7 +7585,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => pane.includes("s2j-skill") && composerContains(pane, "WAIT_S2J_DRAFT $"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           await session.sendKeys(cardDigit(picker, "Switch to another model"));
@@ -7645,7 +7645,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => composerContains(pane, "mini"), 10_000);
           childWaits.release();
           const picker = await session.waitForPane(
-            (pane) => pane.includes("Out of credits. What should fx do?") && pane.includes("Switch to another model"),
+            (pane) => pane.includes("Out of credits. What should junket do?") && pane.includes("Switch to another model"),
             30_000,
           );
           await session.sendKeys(cardDigit(picker, "Switch to another model"));
@@ -8436,7 +8436,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
             expect(card).not.toContain("signer needs you");
             await session.sendKeys(cardDigit(card, "Sign in"));
             // The sign-in starts for the subagent and never submits main's
-            // draft. Its failure notice is fx's own record that the sign-in
+            // draft. Its failure notice is junket's own record that the sign-in
             // ran, in its own order; the picker may take the composer's line,
             // but it must not send it.
             await session.waitForText("Vercel sign-in failed", 30_000);
@@ -8494,7 +8494,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
   );
 
   test(
-    "S5: stopping the subagent takes its card away and leaves fx up",
+    "S5: stopping the subagent takes its card away and leaves junket up",
     async () => {
       const childWaits = held();
       await withFx(
@@ -8965,7 +8965,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           return text("main_s7_done", "WAIT_S7_MAIN_DONE");
         },
         async (session) => {
-          // The second instance starts the subagent, so the wait is fx 2's.
+          // The second instance starts the subagent, so the wait is junket 2's.
           await session.sendKeys("C-x");
           await session.waitForText(LIST_HINT, 10_000);
           await session.sendKeys("Down");
@@ -8973,14 +8973,14 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.sendText("SWITCH_USER WAIT_S7_TASK");
           await session.waitForText("WAIT_S7_MAIN_DONE", 30_000);
           childWaits.release();
-          // Back on fx 1: nothing of that wait shows there.
+          // Back on junket 1: nothing of that wait shows there.
           await session.sendKeys("C-x");
           await session.waitForText(LIST_HINT, 10_000);
           await session.sendKeys("Up");
           await session.sendKeys("Enter");
           const first = await session.capturePane();
           expect(first).not.toContain("worker: The provider rejected this request");
-          // And fx 2 shows its card.
+          // And junket 2 shows its card.
           await session.sendKeys("C-x");
           await session.waitForText(LIST_HINT, 10_000);
           await session.sendKeys("Down");
@@ -9067,7 +9067,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.sendKeys(cardDigit(card, "Retry"));
           // The Enter beside that digit, as a person may press: no main request.
           await session.sendKeys("Enter");
-          // The child's retried turn runs to its report, so fx has handled the
+          // The child's retried turn runs to its report, so junket has handled the
           // Enter before this check reads the draft's fate.
           await session.waitForText("reviewer finished", 30_000);
           expect(draftSubmits).toBe(0);
@@ -9255,7 +9255,7 @@ test(
         if (!isMainRequest(body)) return text("hf_child", "HIDDEN_FAIL_CHILD_DONE");
         if (latestUserText(body).includes("HIDDEN_FAIL_PROMPT")) {
           failAttempts += 1;
-          // A dropped stream, which fx resends, then a reply no retry can fix,
+          // A dropped stream, which junket resends, then a reply no retry can fix,
           // so main's turn stops and gives the prompt back.
           if (failAttempts === 1) {
             await mainHeld.promise;
@@ -9276,7 +9276,7 @@ test(
         await showAgent(session, "viewer");
         mainHeld.release();
         // Either the prompt shows in the subagent's composer (the leak), or
-        // fx keeps it with main.
+        // junket keeps it with main.
         const pane = await session.waitForPane(
           (current) => composerContains(current, "HIDDEN_FAIL_PROMPT") || traceText().includes("restore_failed_prompt_kept_with_hidden_agent"),
           30_000,
@@ -9311,7 +9311,7 @@ test(
         if (!isMainRequest(body)) return text("hu_child", "HIDDEN_UNDO_CHILD_DONE");
         if (latestUserText(body).includes("HIDDEN_UNDO_PROMPT")) {
           failAttempts += 1;
-          // A dropped stream, which fx resends, then a reply no retry can fix,
+          // A dropped stream, which junket resends, then a reply no retry can fix,
           // so main's turn stops and gives the prompt back.
           if (failAttempts === 1) {
             await mainHeld.promise;
@@ -9341,7 +9341,7 @@ test(
         await showAgent(session, "main");
         await session.waitForPane((pane) => liveComposerLine(pane).includes("SWITCH_USER HIDDEN_UNDO_PROMPT"), 10_000);
         await session.sendKeys("C-_");
-        // A key typed after the undo shows only once fx has handled the undo.
+        // A key typed after the undo shows only once junket has handled the undo.
         await session.sendLiteral("Z");
         const pane = await session.waitForPane((current) => liveComposerLine(current).includes("Z"), 10_000);
         // Undo has nothing from before the switch to bring back, so only the Z
@@ -9362,7 +9362,7 @@ test(
       async (body) => {
         if (latestUserText(body).includes("ONSCREEN_DOWN_PROMPT")) {
           failAttempts += 1;
-          // A dropped stream, which fx resends, then a reply no retry can fix,
+          // A dropped stream, which junket resends, then a reply no retry can fix,
           // so main's turn stops and gives the prompt back.
           if (failAttempts === 1) {
             await mainHeld.promise;
@@ -9387,7 +9387,7 @@ test(
         await session.waitForPane((pane) => liveComposerLine(pane).includes("SWITCH_USER ONSCREEN_DOWN_PROMPT"), 30_000);
         expect(failAttempts).toBe(2);
         await session.sendKeys("Down");
-        // A key typed after Down shows only once fx has handled Down.
+        // A key typed after Down shows only once junket has handled Down.
         await session.sendLiteral("Z");
         const pane = await session.waitForPane((current) => liveComposerLine(current).includes("Z"), 10_000);
         // Down has no browsing from before the failure to step back into, so

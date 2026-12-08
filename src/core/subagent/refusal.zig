@@ -85,7 +85,7 @@ pub const Refusal = union(enum) {
             .host_unavailable => try writer.writeAll("Subagents are not available in this session. Do the work yourself."),
             .caller_unavailable => |fault| try writer.writeAll(switch (fault) {
                 .not_owner => "Only the agent that started the subagents can message, stop, close or list them. You can still send a message to \"parent\".",
-                .unidentified => "fx could not tell which agent made this call, so it was refused. Continue without it.",
+                .unidentified => "junket could not tell which agent made this call, so it was refused. Continue without it.",
             }),
             .wait_unavailable => try writer.writeAll("wait is not available here. A subagent's report arrives on its own when its work ends, so keep working or end your turn."),
             .child_busy => try writer.writeAll("The subagent is busy, and instructions can only be set while it is idle. Send the message again without instructions, or wait for its report and then send it with them."),
@@ -97,7 +97,7 @@ pub const Refusal = union(enum) {
             },
             .child_not_persistent => try writer.writeAll("That subagent comes from an older session and takes no messages. Message a new name to start another."),
             .child_cancelled => try writer.writeAll("The subagent's turn was cancelled before it took the message, so it was not sent. Call status, then send it again."),
-            .state_unavailable => try writer.writeAll("fx could not reach the subagent's turn, so the message was not sent. Call status, then send it again."),
+            .state_unavailable => try writer.writeAll("junket could not reach the subagent's turn, so the message was not sent. Call status, then send it again."),
             .operation_conflict => try writer.writeAll("This call reuses the id of an earlier call that carried different content, so nothing was sent. Send the message again."),
             .queue_full => |fault| try writer.writeAll(switch (fault) {
                 .subagent => subagent_queue_full,
@@ -109,7 +109,7 @@ pub const Refusal = union(enum) {
             }),
             .host_failure => |fault| try writer.writeAll(switch (fault) {
                 .subagent_limit => subagent_limit,
-                .internal => "fx hit an internal error before it could finish this call. Call status to see where your subagents stand, then try again; if it fails again, do the work yourself.",
+                .internal => "junket hit an internal error before it could finish this call. Call status to see where your subagents stand, then try again; if it fails again, do the work yourself.",
             }),
         }
     }

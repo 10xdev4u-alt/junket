@@ -1028,7 +1028,7 @@ test "an owner the session starts is reaped once it exits, so none stays a zombi
     try testing.expectEqual(std.c.E.CHILD, std.c.errno(again));
 }
 
-test "an fx home whose socket path is too long cannot share" {
+test "an junket home whose socket path is too long cannot share" {
     const long = "/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/home";
     const alloc = testing.allocator;
     var woken: u8 = 0;

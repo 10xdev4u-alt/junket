@@ -340,7 +340,7 @@ fn openRefusal(file_path: []const u8, err: OpenRegularError) ?LoadError {
             return error.TrustFileNotRegular;
         },
         error.Changed => {
-            debug_trace.logf("hooks", "refused to read {s}: it changed while fx opened it", .{file_path});
+            debug_trace.logf("hooks", "refused to read {s}: it changed while junket opened it", .{file_path});
             return error.TrustFileUnreadable;
         },
         error.Unreadable => return error.TrustFileUnreadable,
@@ -658,7 +658,7 @@ fn hexDigit(c: u8) ?u8 {
 /// fx's own agent, which may not give or take back trust.
 pub fn refusedForAgent(ai_agent: ?[]const u8) bool {
     const value = ai_agent orelse return false;
-    return std.mem.eql(u8, value, "fx");
+    return std.mem.eql(u8, value, "junket");
 }
 
 /// Lowercase hex of a hash.
@@ -734,7 +734,7 @@ test "a saved store loads back with its mode, its folders, its approvals, and it
     try std.testing.expect(loaded.isDisabled("/work/app", "lint"));
 }
 
-test "an old trust file with per-hook entries loads, and a save keeps them for the older fx" {
+test "an old trust file with per-hook entries loads, and a save keeps them for the older junket" {
     const alloc = std.testing.allocator;
     var fixture = try Fixture.init(alloc);
     defer fixture.deinit(alloc);
@@ -785,7 +785,7 @@ test "a saved store reads back the same, so a store survives any number of saves
     try std.testing.expectEqualStrings(once, twice);
 }
 
-test "a trust file that is not what fx wrote is refused" {
+test "a trust file that is not what junket wrote is refused" {
     const alloc = std.testing.allocator;
     const refused = [_][]const u8{
         "{not json}",
@@ -911,7 +911,7 @@ test "a hook file's hash follows its hooks of one layer, and not its other setti
     try std.testing.expectEqualSlices(u8, &hooksSha256(&.{}, .claude_project), &hooksSha256(base.hooks, .project));
 }
 
-test "a hook file's hash changes when a hook's id is renamed or removed, since fx hook disable names hooks by id" {
+test "a hook file's hash changes when a hook's id is renamed or removed, since junket hook disable names hooks by id" {
     const alloc = std.testing.allocator;
     const named = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"id\":\"guard\",\"command\":\"./guard.sh\"}]}]}}";
     const renamed = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"shell\",\"hooks\":[{\"type\":\"command\",\"id\":\"guard2\",\"command\":\"./guard.sh\"}]}]}}";
@@ -960,7 +960,7 @@ test "untrusting a folder forgets it and its own files' approvals, and keeps the
     try std.testing.expect(!store.untrustFolder(alloc, "/work/app", &repo_files));
 }
 
-test "fx refuses to trust the filesystem root, a parent of home, and folders inside the profile" {
+test "junket refuses to trust the filesystem root, a parent of home, and folders inside the profile" {
     const home = "/Users/example";
     const profile = "/Users/example/.junket";
     try std.testing.expectEqual(FolderRefusal.filesystem_root, folderRefusal("/", home, profile).?);
@@ -1116,7 +1116,7 @@ test "a lock with no wait takes a free lock at once, and a held one times out as
 }
 
 test "fx's own agent may not give trust" {
-    try std.testing.expect(refusedForAgent("fx"));
+    try std.testing.expect(refusedForAgent("junket"));
     try std.testing.expect(!refusedForAgent(null));
     try std.testing.expect(!refusedForAgent("codex"));
     try std.testing.expect(!refusedForAgent(""));

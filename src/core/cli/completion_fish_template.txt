@@ -1,5 +1,5 @@
-# fish completion for fx. Load it with:
-#   fx completion fish | source
+# fish completion for junket. Load it with:
+#   junket completion fish | source
 
 function __fx_words
     switch $argv[1]
@@ -97,4 +97,4 @@ function __fx_complete
     end
 end
 
-complete -c fx -f -a '(__fx_complete)'
+complete -c junket -f -a '(__fx_complete)'

@@ -37,17 +37,17 @@ pub fn reason(
         "";
     return switch (failure.category) {
         .cancellation => alloc.dupe(u8, "Provider switching was cancelled."),
-        .transport => fmt_rt.allocPrint(alloc, "fx couldn't connect to {s} to load the target provider catalog. Check your network connection or firewall.", .{model_catalog.serviceName(target)}),
+        .transport => fmt_rt.allocPrint(alloc, "junket couldn't connect to {s} to load the target provider catalog. Check your network connection or firewall.", .{model_catalog.serviceName(target)}),
         .authentication => if (isForbidden(failure))
             fmt_rt.allocPrint(alloc, "{s} refused access to its model list{s}. Check that this account or team can use {s}, then switch again.", .{ name, status, name })
         else
             fmt_rt.allocPrint(alloc, "{s} did not accept {s} for its model list{s}. {s}", .{ name, credentialNoun(context.source), status, rejectedNextStep(context) }),
-        .rate_limited => fmt_rt.allocPrint(alloc, "{s} is busy{s}, so fx could not load its model list. Try again in a moment.", .{ name, status }),
-        .gateway_unavailable => fmt_rt.allocPrint(alloc, "{s} did not answer{s}, so fx could not load its model list. Try again in a moment.", .{ name, status }),
-        .malformed_response => fmt_rt.allocPrint(alloc, "{s} sent a model list fx could not read{s}. Try again in a moment.", .{ name, status }),
+        .rate_limited => fmt_rt.allocPrint(alloc, "{s} is busy{s}, so junket could not load its model list. Try again in a moment.", .{ name, status }),
+        .gateway_unavailable => fmt_rt.allocPrint(alloc, "{s} did not answer{s}, so junket could not load its model list. Try again in a moment.", .{ name, status }),
+        .malformed_response => fmt_rt.allocPrint(alloc, "{s} sent a model list junket could not read{s}. Try again in a moment.", .{ name, status }),
         .http_status => fmt_rt.allocPrint(alloc, "{s} refused the model list request{s}.", .{ name, status }),
-        .resource_exhausted => fmt_rt.allocPrint(alloc, "fx ran out of memory while it loaded the {s} model list.", .{name}),
-        .runtime => fmt_rt.allocPrint(alloc, "fx could not load the {s} model list because of an internal error.", .{name}),
+        .resource_exhausted => fmt_rt.allocPrint(alloc, "junket ran out of memory while it loaded the {s} model list.", .{name}),
+        .runtime => fmt_rt.allocPrint(alloc, "junket could not load the {s} model list because of an internal error.", .{name}),
     };
 }
 
@@ -83,7 +83,7 @@ fn rejectedNextStep(context: Context) []const u8 {
     return switch (credentialKind(context.source)) {
         .sign_in => switch (context.surface) {
             .tui => "Sign in again with /login, then switch again.",
-            .cli => "Sign in again with fx login, then switch again.",
+            .cli => "Sign in again with junket login, then switch again.",
             .acp => "Sign in again, then switch again.",
         },
         .api_key => "Check the API key, then switch again.",
@@ -101,15 +101,15 @@ test "each failure category says what failed and what to do next" {
     const Case = struct { target: model_provider.ProviderId, failure: model_catalog.Failure, want: []const u8 };
     const cases = [_]Case{
         .{ .target = .gateway, .failure = .{ .category = .cancellation }, .want = "Provider switching was cancelled." },
-        .{ .target = .gateway, .failure = .{ .category = .transport }, .want = "fx couldn't connect to AI Gateway to load the target provider catalog. Check your network connection or firewall." },
-        .{ .target = .codex, .failure = .{ .category = .transport }, .want = "fx couldn't connect to the model provider to load the target provider catalog. Check your network connection or firewall." },
-        .{ .target = .grok, .failure = .{ .category = .rate_limited, .http_status = testStatus(429) }, .want = "Grok subscription is busy (HTTP 429), so fx could not load its model list. Try again in a moment." },
-        .{ .target = .codex, .failure = .{ .category = .gateway_unavailable, .http_status = testStatus(503) }, .want = "Codex subscription did not answer (HTTP 503), so fx could not load its model list. Try again in a moment." },
-        .{ .target = .gateway, .failure = .{ .category = .gateway_unavailable }, .want = "Vercel AI Gateway did not answer, so fx could not load its model list. Try again in a moment." },
-        .{ .target = .codex, .failure = .{ .category = .malformed_response, .http_status = testStatus(200) }, .want = "Codex subscription sent a model list fx could not read (HTTP 200). Try again in a moment." },
+        .{ .target = .gateway, .failure = .{ .category = .transport }, .want = "junket couldn't connect to AI Gateway to load the target provider catalog. Check your network connection or firewall." },
+        .{ .target = .codex, .failure = .{ .category = .transport }, .want = "junket couldn't connect to the model provider to load the target provider catalog. Check your network connection or firewall." },
+        .{ .target = .grok, .failure = .{ .category = .rate_limited, .http_status = testStatus(429) }, .want = "Grok subscription is busy (HTTP 429), so junket could not load its model list. Try again in a moment." },
+        .{ .target = .codex, .failure = .{ .category = .gateway_unavailable, .http_status = testStatus(503) }, .want = "Codex subscription did not answer (HTTP 503), so junket could not load its model list. Try again in a moment." },
+        .{ .target = .gateway, .failure = .{ .category = .gateway_unavailable }, .want = "Vercel AI Gateway did not answer, so junket could not load its model list. Try again in a moment." },
+        .{ .target = .codex, .failure = .{ .category = .malformed_response, .http_status = testStatus(200) }, .want = "Codex subscription sent a model list junket could not read (HTTP 200). Try again in a moment." },
         .{ .target = .gateway, .failure = .{ .category = .http_status, .http_status = testStatus(404) }, .want = "Vercel AI Gateway refused the model list request (HTTP 404)." },
-        .{ .target = .grok, .failure = .{ .category = .resource_exhausted }, .want = "fx ran out of memory while it loaded the Grok subscription model list." },
-        .{ .target = .google, .failure = .{ .category = .runtime }, .want = "fx could not load the Google model list because of an internal error." },
+        .{ .target = .grok, .failure = .{ .category = .resource_exhausted }, .want = "junket ran out of memory while it loaded the Grok subscription model list." },
+        .{ .target = .google, .failure = .{ .category = .runtime }, .want = "junket could not load the Google model list because of an internal error." },
     };
     for (cases) |case| {
         const text = try reason(alloc, case.target, case.failure, .{ .surface = .tui });
@@ -124,7 +124,7 @@ test "a rejected credential names the next step for that credential and surface"
     const cases = [_]Case{
         .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui, .source = .fx_login }, .want = "Vercel AI Gateway did not accept the sign-in for its model list (HTTP 401). Sign in again with /login, then switch again." },
         .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui }, .want = "Vercel AI Gateway did not accept the sign-in for its model list (HTTP 401). Sign in again with /login, then switch again." },
-        .{ .target = .codex, .status = 401, .context = .{ .surface = .cli, .source = .chatgpt_subscription }, .want = "Codex subscription did not accept the sign-in for its model list (HTTP 401). Sign in again with fx login, then switch again." },
+        .{ .target = .codex, .status = 401, .context = .{ .surface = .cli, .source = .chatgpt_subscription }, .want = "Codex subscription did not accept the sign-in for its model list (HTTP 401). Sign in again with junket login, then switch again." },
         .{ .target = .grok, .status = 401, .context = .{ .surface = .acp, .source = .grok_subscription }, .want = "Grok subscription did not accept the sign-in for its model list (HTTP 401). Sign in again, then switch again." },
         .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui, .source = .ai_gateway_api_key }, .want = "Vercel AI Gateway did not accept the API key for its model list (HTTP 401). Check the API key, then switch again." },
         .{ .target = .google, .status = 401, .context = .{ .surface = .cli, .source = .gemini_api_key }, .want = "Google did not accept the API key for its model list (HTTP 401). Check the API key, then switch again." },

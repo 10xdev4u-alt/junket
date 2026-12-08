@@ -1,4 +1,4 @@
-// Runs the built fx along tests/tla/subagent/StopMessage.tla. The driver
+// Runs the built junket along tests/tla/subagent/StopMessage.tla. The driver
 // plays main and every subagent: it writes main's steps from a walk, holds
 // every subagent turn until the walk finishes it, holds the start of every
 // turn through JUNKET_TEST_SUBAGENT_START_HELD and the end of every stopped or
@@ -6,16 +6,16 @@
 // holds the slot of a work whose end the host has handled through
 // JUNKET_TEST_SUBAGENT_PUBLISH_HELD, where an `install` action keeps it for a stop
 // or close of the walk to land before the next work's turn begins,
-// and has TLC check that what fx answered is a behavior of the model
+// and has TLC check that what junket answered is a behavior of the model
 // (StopMessageTrace.tla). The driver acts for a subagent only after main's
 // step has run and every answer is in, so each walk is one ordered sequence
 // of observations. The one exception is a message to a turn that is still
-// starting: fx holds main's call until the turn begins, so the driver lets
-// the start go once fx says the message waits for it.
+// starting: junket holds main's call until the turn begins, so the driver lets
+// the start go once junket says the message waits for it.
 //
-// Each finish and end also carries what fx told main about it: no report,
+// Each finish and end also carries what junket told main about it: no report,
 // a report that says the subagent is idle, or a plain one (the idle= of
-// fx's report_queued trace line); and each message carries the idle
+// junket's report_queued trace line); and each message carries the idle
 // subagents its answer named when it started a new one.
 //
 //   bun test ./tests/tla/drivers/subagent/stop-message.test.ts
@@ -136,7 +136,7 @@ function rng(seed: number): () => number {
   };
 }
 
-// A random walk over two subagents. The driver skips an action fx gives it
+// A random walk over two subagents. The driver skips an action junket gives it
 // no way to take (a finish without a held turn, an end without a held end).
 function randomWalk(seed: number): Walk {
   const next = rng(seed);
@@ -287,7 +287,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
   // began but whose first model request the driver has not looked at.
   const starting = new Set<string>();
   const firstPending = new Set<string>();
-  // The messages that joined each subagent's turns, in the order fx took them.
+  // The messages that joined each subagent's turns, in the order junket took them.
   const joinedOrder = new Map<string, string[]>();
   // Messages that started a turn: the turn has them from its start, and a
   // stop can end it before it ever asks the model.
@@ -391,7 +391,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     const ids = childIds(sub);
     return records().filter((r) => r.kind === "child_finished" && ids.has(r.child)).length;
   };
-  // How many reports of `sub`'s works fx has queued for main. The end of a
+  // How many reports of `sub`'s works junket has queued for main. The end of a
   // finished work queues it before the work is idle, so a stop sent before
   // that still finds the work running and says it stopped it.
   const reportsQueued = (sub: string) => {
@@ -401,7 +401,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     return [...readFileSync(log, "utf8").matchAll(/event=report_queued to=main from=(\S+)/g)].filter((m) => ids.has(m[1]!)).length;
   };
   // What the newest report of `sub`'s works told main: whether it said the
-  // subagent is idle (the idle= of fx's report_queued trace line).
+  // subagent is idle (the idle= of junket's report_queued trace line).
   const reportNote = (sub: string): string => {
     const log = join(root, "trace.log");
     if (!existsSync(log)) return "plain";
@@ -410,7 +410,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
       .filter((m) => ids.has(m[1]!)).at(-1);
     return last?.[2] === "true" ? "idle" : "plain";
   };
-  // Whether fx's trace says the close of `sub` was written: it says "closed"
+  // Whether junket's trace says the close of `sub` was written: it says "closed"
   // once the registry has dropped the child.
   const closeWritten = (sub: string) => {
     const log = join(root, "trace.log");
@@ -442,7 +442,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     }
     return held.sort((a, b) => a - b)[0];
   };
-  // How many times fx said a message to `sub` waits for its turn to begin.
+  // How many times junket said a message to `sub` waits for its turn to begin.
   const waitsStart = (sub: string) => {
     const log = join(root, "trace.log");
     if (!existsSync(log)) return 0;
@@ -505,7 +505,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     push({ op: "begin", sub });
   };
   // The joined messages of `sub` that a turn took into a step
-  // (`feedback_applied` in fx's trace), matched to the joins in order: calls
+  // (`feedback_applied` in junket's trace), matched to the joins in order: calls
   // to one subagent run in order.
   const appliedTokens = (sub: string): string[] => {
     const log = join(root, "trace.log");
@@ -565,7 +565,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
     push({ op: keep ? "end_gap" : "end", sub, note });
     if (wasClosing) {
       // The close is written once nothing of the work runs, and the child is
-      // closing until then; the walk goes on only after fx says it is gone.
+      // closing until then; the walk goes on only after junket says it is gone.
       if ((await poll(() => closeWritten(sub) || undefined, 15_000)) === undefined) throw new Error(`${walk.name}: ${sub}'s close was never written`);
       push({ op: "write_close", sub });
     }
@@ -709,7 +709,7 @@ async function runWalk(walk: Walk, dir: string): Promise<Result> {
           push({ op: "step", calls: calls.map(({ op, sub, msg }) => ({ op, sub, msg })) });
           pending = calls;
           stepRunning = true;
-          // fx holds a message to a starting turn until the turn begins:
+          // junket holds a message to a starting turn until the turn begins:
           // once it says so, the driver lets the start go.
           for (const s of new Set(calls.filter((c) => c.op === "send" && starting.has(c.sub)).map((c) => c.sub))) {
             const before = waitsStart(s);
@@ -883,7 +883,7 @@ for (const walk of walks) {
   }
 }
 
-// The trace check rejects a walk that fx would show if one of the fixes were
+// The trace check rejects a walk that junket would show if one of the fixes were
 // missing, so an accepted walk means something.
 test("the trace check rejects planted changes to a walk", async () => {
   const dir = join(artifacts, "stop-message", "planted");
@@ -895,7 +895,7 @@ test("the trace check rejects planted changes to a walk", async () => {
   const subs = ["s1"];
   expect(await checkTrace(base("stop-then-message"), subs, join(dir, "kept"))).toBe("ACCEPTED");
   const planted: Record<string, Obs[]> = {};
-  // A message after the stop refused, as fx did before.
+  // A message after the stop refused, as junket did before.
   planted.refused = base("stop-then-message").map((o) => o.op === "send" && o.answer === "waits" ? { ...o, answer: "refused" } : o);
   // In one step, the message joined the turn before the stop ended it.
   planted["joined-before-stop"] = base("stop-and-message-one-step").map((o) =>
@@ -904,7 +904,7 @@ test("the trace check rejects planted changes to a walk", async () => {
   planted.uncounted = base("message-then-stop-one-step").map((o) => o.op === "stop" ? { ...o, count: 0 } : o);
   // The stopped turn's end dropped the waiting message.
   planted["lost-at-end"] = base("stop-then-message").map((o) => o.op === "begin" ? { ...o, msgs: [] } : o);
-  // A message to a starting turn waited for the next one, as fx did before.
+  // A message to a starting turn waited for the next one, as junket did before.
   planted["start-next-turn"] = base("message-while-starting").map((o) =>
     o.op === "send" && o.answer === "joined" ? { ...o, answer: "waits" } : o);
   // The message joined the turn before the turn began.
@@ -912,7 +912,7 @@ test("the trace check rejects planted changes to a walk", async () => {
   const at = early.findIndex((o) => o.op === "begin");
   planted["joined-before-begin"] = [...early.slice(0, at), early[at + 1]!, early[at]!, ...early.slice(at + 2)];
   // A message started a new subagent before the close was written, which
-  // fx's mark forbids: the close's write is missing from the walk.
+  // junket's mark forbids: the close's write is missing from the walk.
   planted["started-before-close-written"] = base("close-working-then-message").filter((o) => o.op !== "write_close");
   // The stop of the next work the host chose left its messages out of the count.
   expect(await checkTrace(base("stop-between-works"), subs, join(dir, "kept-between"))).toBe("ACCEPTED");
@@ -924,9 +924,9 @@ test("the trace check rejects planted changes to a walk", async () => {
   const pair = ["s1", "s2"];
   expect(await checkTrace(base("start-beside-idle"), pair, join(dir, "kept-idle"))).toBe("ACCEPTED");
   const idle: Record<string, Obs[]> = {};
-  // A finished turn's report did not say its subagent is idle, as fx did before.
+  // A finished turn's report did not say its subagent is idle, as junket did before.
   idle["plain-when-idle"] = base("start-beside-idle").map((o) => o.op === "finish" ? { ...o, note: "plain" } : o);
-  // A new subagent's start named no idle subagent, as fx did before.
+  // A new subagent's start named no idle subagent, as junket did before.
   idle["names-missing"] = base("start-beside-idle").map((o) => o.op === "send" && o.named.length > 0 ? { ...o, named: [] } : o);
   // A new subagent's start named one that was still working.
   idle["names-working"] = base("start-beside-working").map((o) => o.op === "send" && o.sub === "s2" ? { ...o, named: ["s1"] } : o);

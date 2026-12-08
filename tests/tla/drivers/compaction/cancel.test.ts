@@ -1,23 +1,23 @@
-// Runs fx along tests/tla/compaction/CompactionCancel.tla: a turn whose first
-// request compacts while the person cancels it or fx crashes.
+// Runs junket along tests/tla/compaction/CompactionCancel.tla: a turn whose first
+// request compacts while the person cancels it or junket crashes.
 //
 // TLC simulates behaviors of compaction-cancel.cfg. Each one runs on the built
-// fx, on the provider the behavior names: the Gateway, whose build sees a
+// junket, on the provider the behavior names: the Gateway, whose build sees a
 // cancel, or a custom chat-completions connection, whose build does not. A
-// saved turn with a tool call and a long reply comes first, then `fx ask
+// saved turn with a tool call and a long reply comes first, then `junket ask
 // --resume`. A behavior with no retry status runs at JUNKET_AUTO_COMPACT_PERCENT=10,
 // so its first request compacts; one whose request shows a retry first gets a
 // 503 and then a refusal for its size, so the compaction follows them. The
 // fake provider answers the first notes so that they leave the turn out when
 // the behavior asks a follow-up, and holds the request where the behavior
-// cancels (SIGINT) or crashes (SIGKILL). A cancel or crash at a step fx passes
+// cancels (SIGINT) or crashes (SIGKILL). A cancel or crash at a step junket passes
 // without waiting on the network, such as the commit, cannot be forced, and
 // that behavior is skipped with its reason.
 //
 // Spec to binary: the session log must end as the behavior's last state says:
 // whether it holds the prompt and the summary, how it ends the turn, whether a
 // turn request went out after the summary, and how the request's retry status
-// ended. Binary to spec: TLC checks that the model reaches the end state fx
+// ended. Binary to spec: TLC checks that the model reaches the end state junket
 // left.
 //
 //   JUNKET_TLA_TRACES  behaviors to simulate (default 2000)
@@ -50,15 +50,15 @@ function savedRecovery(recovery: string): Recovery {
   return recovery === "cancelled" ? "shown" : (recovery as Recovery);
 }
 
-/// What fx must do for one behavior, or why it cannot be forced.
+/// What junket must do for one behavior, or why it cannot be forced.
 function plan(states: State[]): Plan | { skip: string } {
   const first = states[0]!;
   const last = states.at(-1)!;
   if (last.phase !== "ended" && last.phase !== "crashed") return { skip: `stops at ${last.phase}` };
   const followUp = states.some((state) => state.phase === "followup");
-  // fx ends a cancelled turn at once, so a crash between the cancel and that
+  // junket ends a cancelled turn at once, so a crash between the cancel and that
   // end cannot be timed from outside.
-  if (last.phase === "crashed" && last.cancelled) return { skip: "a crash after the cancel, before fx ends the turn" };
+  if (last.phase === "crashed" && last.cancelled) return { skip: "a crash after the cancel, before junket ends the turn" };
   let stop: Plan["stop"] = null;
   for (let index = 1; index < states.length; index += 1) {
     const before = states[index - 1]!;
@@ -66,7 +66,7 @@ function plan(states: State[]): Plan | { skip: string } {
     const signal = after.phase === "crashed" ? "SIGKILL" : !before.cancelled && after.cancelled ? "SIGINT" : null;
     if (!signal) continue;
     const at = before.phase as string;
-    if (at !== "notes" && at !== "followup" && at !== "sent") return { skip: `${signal} at ${at}, where fx waits on nothing` };
+    if (at !== "notes" && at !== "followup" && at !== "sent") return { skip: `${signal} at ${at}, where junket waits on nothing` };
     // A cancel as the notes end: the reply and the signal cannot be timed
     // against each other from outside; text_completion.zig's tests cover it.
     if (signal === "SIGINT" && at === "notes" && states.slice(index).some((state) => state.notes === "whole")) {
@@ -244,9 +244,9 @@ async function drive(file: string, out: string): Promise<{ status: "pass" | "fai
     const turn = ask(steps.retried ? 80 : 10, ["--resume", id], PROMPT);
     if (steps.stop) {
       const at = steps.stop.at;
-      // The server holds the whole request it received, so fx waits for its
+      // The server holds the whole request it received, so junket waits for its
       // reply, and the stop comes during that wait.
-      if (!(await until(() => seen[at] > 0, 20_000))) reasons.push(`fx never sent the ${at} request`);
+      if (!(await until(() => seen[at] > 0, 20_000))) reasons.push(`junket never sent the ${at} request`);
       turn.kill(steps.stop.signal);
     }
     await turn.exited;
@@ -254,7 +254,7 @@ async function drive(file: string, out: string): Promise<{ status: "pass" | "fai
     const observed = observe(route.home, id, seen.sent > 0, turnRequests, join(root, "log.jsonl"), steps.stop?.signal === "SIGKILL");
     writeFileSync(join(root, "observed.json"), JSON.stringify({ plan: steps, observed, seen, turnRequests }, null, 1));
     if (JSON.stringify(observed) !== JSON.stringify(steps.end)) reasons.push(`log ${JSON.stringify(observed)}, the model ends ${JSON.stringify(steps.end)}`);
-    // Binary to spec: the model must reach the end state fx left.
+    // Binary to spec: the model must reach the end state junket left.
     const dir = join(root, "tlc");
     mkdirSync(dir, { recursive: true });
     const tla = (value: boolean) => (value ? "TRUE" : "FALSE");
@@ -262,7 +262,7 @@ async function drive(file: string, out: string): Promise<{ status: "pass" | "fai
     writeFileSync(join(dir, "CompactionCancelObserved.tla"), `---- MODULE CompactionCancelObserved ----\nEXTENDS CompactionCancel\nUnseen == ~(phase \\in {"ended", "crashed"} /\\ logPrompt = ${tla(observed.logPrompt)} /\\ logSummary = ${tla(observed.logSummary)} /\\ ending = "${observed.ending}" /\\ provider = "${steps.provider}" /\\ recovery \\in ${recoveries})\n====\n`);
     writeFileSync(join(dir, "observed.cfg"), "SPECIFICATION Spec\nCONSTANTS\n  SavesAtStart = TRUE\n  KeepsFinished = TRUE\n  ChecksEachAttempt = TRUE\n  SaveFaults = FALSE\n  FaultHandling = \"uncertain\"\nINVARIANTS\n  Unseen\n");
     const run = await runTlc(dir, "CompactionCancelObserved", "observed.cfg", ["CompactionCancel.tla"], SPECS, ["-deadlock"]);
-    if (run.violated !== "Unseen") reasons.push(`TLC: the model never ends as fx did (see ${join(dir, "tlc.log")})`);
+    if (run.violated !== "Unseen") reasons.push(`TLC: the model never ends as junket did (see ${join(dir, "tlc.log")})`);
   } finally {
     route.close();
   }
@@ -271,7 +271,7 @@ async function drive(file: string, out: string): Promise<{ status: "pass" | "fai
 }
 
 describe("compaction cancel along CompactionCancel.tla", () => {
-  test("every behavior fx can be forced into ends as the model says", async () => {
+  test("every behavior junket can be forced into ends as the model says", async () => {
     const out = artifacts;
     const seed = Number(process.env.JUNKET_TLA_SEED ?? "1");
     const files = simulate(out, Number(process.env.JUNKET_TLA_TRACES ?? "2000"), seed);
@@ -279,7 +279,7 @@ describe("compaction cancel along CompactionCancel.tla", () => {
     const driven = new Set<string>();
     for (const file of files) {
       const steps = plan(parseBehavior(readFileSync(file, "utf8")));
-      // Behaviors that drive fx the same way run once.
+      // Behaviors that drive junket the same way run once.
       const key = JSON.stringify(steps);
       if (driven.has(key)) continue;
       driven.add(key);

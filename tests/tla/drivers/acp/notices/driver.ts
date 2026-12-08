@@ -1,9 +1,9 @@
-// Runtime driver for tests/tla/acp/AcpNotices.tla: runs the built `fx acp`
+// Runtime driver for tests/tla/acp/AcpNotices.tla: runs the built `junket acp`
 // against a local fake Gateway, once for a client that advertises ACP v1
 // Session Notices and once for one that does not, and has TLC check each
 // turn the client saw through tests/tla/acp/AcpNoticesTrace.tla. It also
 // checks, for the notices client, that the turn's agent messages match what
-// session/load replays, except an HTTP failure, which fx doesn't save.
+// session/load replays, except an HTTP failure, which junket doesn't save.
 //
 // The text of every cause that ends a turn must reach a notices client as an
 // agent message, never a notice. Plans cover an HTTP failure, a second empty
@@ -15,7 +15,7 @@
 //   bun tests/tla/drivers/acp/notices/driver.ts                # after zig build
 //   bun tests/tla/drivers/acp/notices/driver.ts --stress 100   # adds one turn with 100 stalls
 //
-// JUNKET_TLA_BIN names another binary. No live model calls: every fx process gets
+// JUNKET_TLA_BIN names another binary. No live model calls: every junket process gets
 // its environment written out in full, with a fake key and the fake
 // Gateway's URLs, and each turn checks the fake Gateway saw the requests the
 // plan expects.
@@ -34,8 +34,8 @@ const SPECS = ["AcpNotices.tla", "AcpNoticesTrace.tla"];
 // What the fake Gateway answers each model request with.
 type Reply =
   | "reply" //          text, then stop
-  | "empty_other" //    no text, stops for `other`: fx nudges once, then fails
-  | "empty_stop" //     no text, stops: fx shows and saves "Done."
+  | "empty_other" //    no text, stops for `other`: junket nudges once, then fails
+  | "empty_stop" //     no text, stops: junket shows and saves "Done."
   | "unauthorized" //   HTTP 401
   | "length_text" //    text cut by the output limit
   | "length_tools" //   only a tool call cut by the output limit
@@ -47,7 +47,7 @@ type Reply =
 
 // requests is how many model requests the fake Gateway must see. replay
 // says whether the notices client's agent messages must match what
-// session/load replays: fx saves no HTTP failure (it saves "fx stopped
+// session/load replays: junket saves no HTTP failure (it saves "junket stopped
 // before this turn finished"), and saves no partial answer it restarted.
 // rpcError says the turn ends with a JSON-RPC error instead of a stop
 // reason, so the text a client got is the only reason it ended. expectKind
@@ -74,7 +74,7 @@ const PLANS: Plan[] = [
   { name: "length-cut-text", replies: ["length_text", "reply"], requests: 2, replay: true },
   { name: "length-cut-tools", replies: ["length_tools", "length_tools", "reply"], requests: 3, replay: true },
   // The third cut in a row ends the turn: a warning that the reply may be
-  // incomplete, then the reply fx saves, which says it ran none of the calls.
+  // incomplete, then the reply junket saves, which says it ran none of the calls.
   { name: "length-cut-three-times", replies: ["length_tools", "length_tools", "length_tools"], requests: 3, replay: true, expectKind: "saved_reply", expectNotice: "system" },
   { name: "restart-after-partial", replies: ["partial_eof", "reply"], requests: 2, replay: false },
   // The turns below end on a provider error or a language failure, so the
@@ -146,7 +146,7 @@ function respond(reply: Reply, n: number): Response {
 
 export type Observation = { kind: string; blank: boolean; type: "message" | "notice"; severity: string; same: boolean; text: string };
 
-// The kind of text fx emitted, read from the text a client got. A text no
+// The kind of text junket emitted, read from the text a client got. A text no
 // rule names is "unknown", which no step of the spec matches.
 export function classify(raw: string): string {
   const text = raw.trim();
@@ -156,15 +156,15 @@ export function classify(raw: string): string {
   if (/^The model stopped without a reply \(.*\)\. Continue with a follow-up prompt if needed\.$/.test(text)) return "turn_failure";
   if (/^Agent step limit reached|^Repeated malformed tool arguments/.test(text)) return "turn_failure";
   if (text === "Done.") return "saved_reply";
-  // The reply fx saves when a cut reply ends the turn (outputLimitEndNotice in
+  // The reply junket saves when a cut reply ends the turn (outputLimitEndNotice in
   // src/core/agent/runtime/orchestrator.zig). It comes before the rule for the
-  // notes that fx goes on, which start the same way.
-  if (/^The reply reached (its output limit|the output limit of \d+ tokens)( \d+ times in a row)? before (it was complete, so fx stopped the turn|its tool calls were complete, so fx did not run them)\./.test(text)) return "saved_reply";
+  // notes that junket goes on, which start the same way.
+  if (/^The reply reached (its output limit|the output limit of \d+ tokens)( \d+ times in a row)? before (it was complete, so junket stopped the turn|its tool calls were complete, so junket did not run them)\./.test(text)) return "saved_reply";
   if (/Restarted the answer$|^Response interrupted\. Restarting\.$/.test(text)) return "restarted";
   if (/^The reply reached (its|the) output limit/.test(text)) return "operational";
   // Warnings: emitProviderLengthNotice in assistant_stream.zig, and the
   // reporting failure after a file change in tool_batch.zig.
-  if (/^The response hit the provider's length limit and may be incomplete\.$|^fx saved the file change, but could not report all of it\.$/.test(text)) return "system";
+  if (/^The response hit the provider's length limit and may be incomplete\.$|^junket saved the file change, but could not report all of it\.$/.test(text)) return "system";
   if (/authentication failed · HTTP \d{3}$|^HTTP \d{3}/.test(text)) return "http_failure";
   // The text that ends a turn on a provider error event or a language failure.
   if (/NOTICE_CHECK_INVALID_/.test(text)) return "turn_failure_notice";
@@ -360,7 +360,7 @@ function obsModule(observations: Observation[], notices: boolean): string {
     `[kind |-> ${tla(o.kind)}, blank |-> ${o.blank ? "TRUE" : "FALSE"}, type |-> ${tla(o.type)}, severity |-> ${tla(o.severity)}, same |-> ${o.same ? "TRUE" : "FALSE"}]`;
   return [
     "---------------------------- MODULE AcpNoticesObs ----------------------------",
-    "(* Generated from one observed fx acp turn. *)",
+    "(* Generated from one observed junket acp turn. *)",
     `Notices == ${notices ? "TRUE" : "FALSE"}`,
     `TMaxSteps == ${observations.length * 4 + 4}`,
     "TraceLog == <<",

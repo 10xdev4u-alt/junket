@@ -1,10 +1,10 @@
-// Fakes for fx processes that share one saved login: an issuer that rotates
+// Fakes for junket processes that share one saved login: an issuer that rotates
 // the refresh token on every refresh and stops taking older access tokens, a
 // model endpoint that takes only the issuer's newest access token, and one
 // ordered log of what both saw. tests/e2e/auth-refresh.test.ts asserts on
 // them, and tests/tla/drivers/auth/ hands the log to TLC.
 //
-// The login is the fx login (the Vercel issuer and AI Gateway), or a Codex
+// The login is the junket login (the Vercel issuer and AI Gateway), or a Codex
 // or Grok subscription login (the provider's token endpoint and its
 // responses endpoint). Tokens are numbered by the issuer's generation, and
 // the saved login starts at generation 0.
@@ -22,7 +22,7 @@ import {
 } from "./tmux-helpers";
 
 /** Whose login the processes share. */
-export type SharedProvider = "fx" | "codex" | "grok";
+export type SharedProvider = "junket" | "codex" | "grok";
 
 export const sharedAccess = (generation: number) => `shared-access-${generation}`;
 export const sharedRefresh = (generation: number) => `shared-refresh-${generation}`;
@@ -32,9 +32,9 @@ export const SHARED_SUBSCRIPTION_ACCOUNT = "acct_shared_login";
 
 /** Generation `generation`'s access token for `provider`. */
 export function accessTokenFor(provider: SharedProvider, generation: number): string {
-  if (provider === "fx") return sharedAccess(generation);
+  if (provider === "junket") return sharedAccess(generation);
   if (provider === "grok") return `grok-shared-${generation}`;
-  // fx reads the Codex account from the token's namespaced claim.
+  // junket reads the Codex account from the token's namespaced claim.
   const payload = Buffer.from(JSON.stringify({
     "https://api.openai.com/auth": { chatgpt_account_id: SHARED_SUBSCRIPTION_ACCOUNT },
   })).toString("base64url");
@@ -43,7 +43,7 @@ export function accessTokenFor(provider: SharedProvider, generation: number): st
 
 /** Generation `generation`'s refresh token for `provider`. */
 export function refreshTokenFor(provider: SharedProvider, generation: number): string {
-  return provider === "fx" ? sharedRefresh(generation) : `${provider}-shared-refresh-${generation}`;
+  return provider === "junket" ? sharedRefresh(generation) : `${provider}-shared-refresh-${generation}`;
 }
 
 /** The prompt that names a process, and the answer the model gives it. */
@@ -74,14 +74,14 @@ export type SharedLoginEvent =
   | { event: "remove"; data: { none: number } }
   | { event: "kill"; data: { p: string } };
 
-/** Where fx's file store keeps `provider`'s saved login. */
-export function authPath(home: string, provider: SharedProvider = "fx"): string {
-  const name = provider === "fx" ? "auth.json" : provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json";
+/** Where junket's file store keeps `provider`'s saved login. */
+export function authPath(home: string, provider: SharedProvider = "junket"): string {
+  const name = provider === "junket" ? "auth.json" : provider === "codex" ? "chatgpt-auth.json" : "grok-auth.json";
   return join(home, ".junket", name);
 }
 
 /** The generation the saved login holds, or -1 when there is none or it can't be read. */
-export function savedGeneration(home: string, provider: SharedProvider = "fx"): number {
+export function savedGeneration(home: string, provider: SharedProvider = "junket"): number {
   try {
     return generationOf(JSON.parse(readFileSync(authPath(home, provider), "utf8")).access_token);
   } catch {
@@ -90,8 +90,8 @@ export function savedGeneration(home: string, provider: SharedProvider = "fx"): 
 }
 
 /**
- * Saves `provider`'s login for `generation` as fx's file store does, renamed
- * into place so an fx reading it never sees half a file. `expiresAtMs`
+ * Saves `provider`'s login for `generation` as junket's file store does, renamed
+ * into place so an junket reading it never sees half a file. `expiresAtMs`
  * defaults to an hour from now. `refreshGeneration` names the saved refresh
  * token when it differs, as after a refresh that kept the old one.
  */
@@ -100,14 +100,14 @@ export function writeSharedLogin(
   issuerUrl: string,
   generation: number,
   expiresAtMs = Date.now() + HOUR_MS,
-  provider: SharedProvider = "fx",
+  provider: SharedProvider = "junket",
   refreshGeneration = generation,
 ): void {
   const fxDir = join(home, ".junket");
   mkdirSync(fxDir, { recursive: true, mode: 0o700 });
   chmodSync(fxDir, 0o700);
   const staged = join(home, "auth.json.staged");
-  const login = provider === "fx"
+  const login = provider === "junket"
     ? {
       version: 1,
       issuer: issuerUrl,
@@ -161,7 +161,7 @@ export type SharedHoldResult = void | "drop";
  * One shared login's world: the saved login in `home`, the issuer, and the
  * model endpoint. `hold(label, attempt)` is awaited before the model endpoint
  * answers request `attempt` (0 for the first) of the process named `label`.
- * A hold that returns "drop" stands for an fx killed while it waited: the
+ * A hold that returns "drop" stands for an junket killed while it waited: the
  * endpoint records no answer for that request.
  */
 export function startSharedLoginWorld(opts: {
@@ -171,7 +171,7 @@ export function startSharedLoginWorld(opts: {
   hold?: (label: string, attempt: number) => Promise<SharedHoldResult> | SharedHoldResult;
 }) {
   const { home } = opts;
-  const provider = opts.provider ?? "fx";
+  const provider = opts.provider ?? "junket";
   const issuerOptions = opts.issuer ?? {};
   const events: SharedLoginEvent[] = [];
   /** The refresh token each token request carried. */
@@ -189,7 +189,7 @@ export function startSharedLoginWorld(opts: {
 
   /** Redeems the refresh token one token request presented. */
   async function token(body: string): Promise<Response> {
-    // fx holds the login's lock and has read the saved login while it waits
+    // junket holds the login's lock and has read the saved login while it waits
     // for this answer, so the file now is what it read.
     const saved = savedGeneration(home, provider);
     let presented = "";
@@ -244,14 +244,14 @@ export function startSharedLoginWorld(opts: {
     attempts.set(label, attempt + 1);
     events.push({ event: "send", data: { p: label, tok } });
     if ((await opts.hold?.(label, attempt)) === "drop") {
-      // Its fx is gone, so nothing reads this response. Ending the request
+      // Its junket is gone, so nothing reads this response. Ending the request
       // this way, not by throwing, leaves the server no error to report into
       // whichever test is running.
       return new Response(null, { status: 503 });
     }
     const ok = accepts(tok);
     events.push({ event: "answer", data: { p: label, tok, ok } });
-    if (ok) return provider === "fx" ? fakeGatewayFinalText(sharedAskAnswer(label)) : responsesText(sharedAskAnswer(label));
+    if (ok) return provider === "junket" ? fakeGatewayFinalText(sharedAskAnswer(label)) : responsesText(sharedAskAnswer(label));
     return new Response(JSON.stringify({ error: { message: "the access token is no longer valid" } }), {
       status: 401,
       headers: { "content-type": "application/json" },
@@ -297,15 +297,15 @@ export function startSharedLoginWorld(opts: {
   });
   const issuerUrl = `http://127.0.0.1:${server.port}`;
 
-  // fx login's model requests go to the gateway; for a subscription it only
-  // keeps fx away from the real gateway.
+  // junket login's model requests go to the gateway; for a subscription it only
+  // keeps junket away from the real gateway.
   let gateway: ReturnType<typeof startDynamicFakeGateway>;
   // A world that fails to start leaves nothing running: what started before
   // the throw is stopped.
   let startedGateway: { stop(): void } | undefined;
   try {
     gateway = startDynamicFakeGateway(async (body) => {
-      if (provider !== "fx") return new Response("unexpected gateway request", { status: 500 });
+      if (provider !== "junket") return new Response("unexpected gateway request", { status: 500 });
       // serveFakeGateway records each request just before it calls this, so
       // the newest record is this one. Read it before the first await.
       const headers = gateway.requests[gateway.requests.length - 1]!.headers;
@@ -325,7 +325,7 @@ export function startSharedLoginWorld(opts: {
     provider,
     issuerUrl,
     // How many replies are still out on the issuer and the gateway: held by
-    // a test, or not sent yet. `opts.hold` runs on the gateway for fx login
+    // a test, or not sent yet. `opts.hold` runs on the gateway for junket login
     // and on the issuer for a subscription.
     heldReplyCount() {
       return pending.size + gateway.heldReplyCount();
@@ -342,7 +342,7 @@ export function startSharedLoginWorld(opts: {
       events.push({ event: "revoke", data: { tok } });
     },
     /**
-     * Another fx's refresh, done outside the processes under test: the
+     * Another junket's refresh, done outside the processes under test: the
      * issuer rotates, and the new login is saved with `expiresAtMs`.
      */
     replaceOutside(expiresAtMs = Date.now() + HOUR_MS) {
@@ -361,7 +361,7 @@ export function startSharedLoginWorld(opts: {
     noteKill(label: string) {
       events.push({ event: "kill", data: { p: label } });
     },
-    /** The environment for an fx that uses this world's saved login. */
+    /** The environment for an junket that uses this world's saved login. */
     env(): Record<string, string | undefined> {
       const common = {
         HOME: home,
@@ -427,8 +427,8 @@ export type SharedAsk = {
 };
 
 /**
- * Starts `fx ask --json --no-save` as process `label`, with the environment
- * `fxChildEnv` gives a test's fx, and keeps the handle so a test can kill it.
+ * Starts `junket ask --json --no-save` as process `label`, with the environment
+ * `fxChildEnv` gives a test's junket, and keeps the handle so a test can kill it.
  * `bin` defaults to this checkout's zig-out/bin/fx.
  */
 export function spawnSharedAsk(
@@ -437,7 +437,7 @@ export function spawnSharedAsk(
   extraEnv: Record<string, string> = {},
   bin = JUNKET_BIN,
 ): SharedAsk {
-  if (!existsSync(bin)) throw new Error(`fx binary not found at ${bin}. Run 'zig build' first.`);
+  if (!existsSync(bin)) throw new Error(`junket binary not found at ${bin}. Run 'zig build' first.`);
   const env: Record<string, string> = {};
   const merged = fxChildEnv({
     NO_COLOR: "1",

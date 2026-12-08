@@ -7,7 +7,7 @@
 #
 # review-packet.cfg is the design and must pass: the Chat Completions edge
 # sends only the instruction and the user context, never the pending
-# assistant call. review-packet-today-*.cfg is fx before it: a DeepSeek
+# assistant call. review-packet-today-*.cfg is junket before it: a DeepSeek
 # thinking endpoint that cannot restore the call's omitted reasoning answers
 # 400 (ReviewNeverRejected), and one that restores it from the tool-call ID
 # hands the main agent's reasoning to the reviewer (NoReasoningToReviewer).
@@ -20,25 +20,25 @@
 #   replay          the core forwards the call's real reasoning              NoReasoningToReviewer
 #   core-text-only  the core drops the pending call for every provider       SharedPacketsUnchanged
 #
-# ReviewPacketTrace.tla checks runs of the built fx binary against the model;
+# ReviewPacketTrace.tla checks runs of the built junket binary against the model;
 # tests/tla/drivers/auto_classifier/driver.ts runs it.
 #
-# ReviewWait.tla models what fx does when a review cannot reach its reviewer
+# ReviewWait.tla models what junket does when a review cannot reach its reviewer
 # (auto_classifier.zig Reviewer.decide, review_retry.zig, and
 # tool_admission.zig promptUnavailableReview). review-wait.cfg is the design
-# and must pass. review-wait-hold-child.cfg is fx before it, which held a
-# subagent's action silently (NoSilentHold), and review-wait-today.cfg is fx
+# and must pass. review-wait-hold-child.cfg is junket before it, which held a
+# subagent's action silently (NoSilentHold), and review-wait-today.cfg is junket
 # before both, which held it silently with a person present (NoSilentHold).
 # Each review-wait-mutation-*.cfg plants one defect:
 #
 #   retry-permanent    a 401, 400, or content filter is sent again       NoRetryAfterPermanent
-#   asks-model         fx ask's no one is asked to approve               OnlyPersonOrParentAsked
+#   asks-model         junket ask's no one is asked to approve               OnlyPersonOrParentAsked
 #   parent-word        the parent's approval runs without its own check  RunsOnlyApproved
 #   unbounded          temporary failures retry past the budget          RetriesBounded
 #   runs-unavailable   a held action runs without a clear or a person    RunsOnlyApproved
 #   no-review-again    the same held action gets no new review           ReviewsAgain
 #
-# ReviewWaitTrace.tla checks runs of the built fx against it;
+# ReviewWaitTrace.tla checks runs of the built junket against it;
 # tests/tla/drivers/auto_classifier/review-wait.ts runs them.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

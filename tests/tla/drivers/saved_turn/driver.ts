@@ -1,13 +1,13 @@
-// Runs the built fx binary along tests/tla/saved_turn/SavedTurn.tla and has TLC
+// Runs the built junket binary along tests/tla/saved_turn/SavedTurn.tla and has TLC
 // check every turn it observes (SavedTurnTrace.tla).
 //
-// Each scenario is one turn of fx against a local fake gateway that serves a
+// Each scenario is one turn of junket against a local fake gateway that serves a
 // script of replies: tool calls, an empty reply that stops for `other` (which
-// fx answers with its nudge), a blank reply after silent tool steps (which fx
+// junket answers with its nudge), a blank reply after silent tool steps (which junket
 // answers with "Summarize what you just did."), and a final answer. Some replies
-// switch the git branch of the workspace while fx handles them, as another
-// process would, so the runtime context changes between two steps and fx adds a
-// note at the next one. Then a second turn follows: `fx ask --resume`, or a
+// switch the git branch of the workspace while junket handles them, as another
+// process would, so the runtime context changes between two steps and junket adds a
+// note at the next one. Then a second turn follows: `junket ask --resume`, or a
 // second ACP prompt in the same session.
 //
 // The driver maps every request of the first turn, and the part of the second
@@ -16,8 +16,8 @@
 // actions. A request the model cannot send, or a next turn whose restored turn
 // is not what the model's Restore gives, is REJECTED.
 //
-// Every scenario is also replayed through the model of fx before the change
-// (Bug = "append_notes"). The scenarios where a note and fx's own prompt share a
+// Every scenario is also replayed through the model of junket before the change
+// (Bug = "append_notes"). The scenarios where a note and junket's own prompt share a
 // boundary tell the two models apart, so a run is a self-check of the model too:
 //   --self-check   the built binary, which must be ACCEPTED by the design in every
 //                  scenario, and REJECTED by the old model in the order-sensitive
@@ -43,7 +43,7 @@ type Scenario = {
   name: string;
   via: "ask" | "acp";
   replies: Reply[];
-  // A note and fx's own prompt share a boundary, so the order they join in matters.
+  // A note and junket's own prompt share a boundary, so the order they join in matters.
   orderSensitive: boolean;
 };
 type Observation = { name: string; sent: string[][]; next: string[]; evidence: Record<string, unknown> };
@@ -135,7 +135,7 @@ function promptOf(body: string): PromptMessage[] {
   return JSON.parse(body).prompt as PromptMessage[];
 }
 
-// The atom of a user message fx wrote or the user typed, without a carried note.
+// The atom of a user message junket wrote or the user typed, without a carried note.
 function userAtom(own: string): string {
   if (own.includes(NUDGE) || own.includes(SUMMARIZE)) return "K";
   throw new Error(`a user message the driver cannot map: ${JSON.stringify(own.slice(0, 120))}`);
@@ -221,7 +221,7 @@ async function runAsk(args: string[], ws: Workspace, env: Record<string, string>
   try {
     json = JSON.parse(stdout.trim());
   } catch {
-    // The evidence below says what fx printed.
+    // The evidence below says what junket printed.
   }
   return { exit, json, tail: `${stdout}\n${stderr}`.slice(-400) };
 }

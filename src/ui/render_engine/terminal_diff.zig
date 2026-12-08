@@ -2598,7 +2598,7 @@ test "normal-screen restore partial write retries to the committed frame" {
     try expect_grid_and_cursor_equal(uninterrupted, physical);
 }
 
-test "a cut anywhere in a normal-screen reset replay ends fx, after its cleanup" {
+test "a cut anywhere in a normal-screen reset replay ends junket, after its cleanup" {
     const alloc = std.testing.allocator;
     const transition: FrameTerminalTransition = .{
         .restore_normal_screen = .{ .mouse_tracking_active = true },
@@ -3576,7 +3576,7 @@ test "flushFrame shadow feed retry converges physical and authoritative grids" {
     try expect_grid_and_cursor_equal(uninterrupted, physical);
 }
 
-test "flushFrame retries a cut resize or external clear to uninterrupted state, and a cut reset ends fx" {
+test "flushFrame retries a cut resize or external clear to uninterrupted state, and a cut reset ends junket" {
     for (std.meta.tags(RecoveryScenario)) |scenario| {
         const plan = try recovery_scenario_plan(scenario);
 

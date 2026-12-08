@@ -1,22 +1,22 @@
-// Walks fx's provider compaction along tests/tla/compaction/ProviderCompaction.tla.
+// Walks junket's provider compaction along tests/tla/compaction/ProviderCompaction.tla.
 //
 // TLC simulates behaviors of DriveSpec (provider-compaction-drive.cfg), and
-// each one runs on the built fx against tests/e2e/provider-compaction-gateway.ts,
-// one `fx ask --resume last` per turn with the turn's model (m1 is
+// each one runs on the built junket against tests/e2e/provider-compaction-gateway.ts,
+// one `junket ask --resume last` per turn with the turn's model (m1 is
 // anthropic/claude-fable-5.2, m2 openai/gpt-6.1-sol). Every AddStep is one
 // agent request: a shell call, or the turn's final answer. The driver makes a
 // step large when a later compaction must cut right after it, and runs a turn
 // that compacts at JUNKET_AUTO_COMPACT_PERCENT=10 and every other turn at 80, so
-// fx compacts exactly where the behavior does. The provider answers each
+// junket compacts exactly where the behavior does. The provider answers each
 // compaction with its block, a failure (an error status, a reply without a
 // block, an empty or cut-off stream, an oversized block), or never; then the
-// driver kills fx, as a crash before the commit.
+// driver kills junket, as a crash before the commit.
 //
 // Spec to binary: every agent request must send what the model state sends
 // at that AddStep, and every compaction request what the model's compaction
-// sends to the provider. Binary to spec: TLC replays every request fx sent
+// sends to the provider. Binary to spec: TLC replays every request junket sent
 // through ProviderCompactionTrace.tla, and the run passes only when it stops
-// on ReplayIncomplete. A behavior the driver cannot force on fx is skipped
+// on ReplayIncomplete. A behavior the driver cannot force on junket is skipped
 // with its reason.
 //
 //   JUNKET_TLA_TRACES  behaviors to simulate (default 12)
@@ -53,13 +53,13 @@ type Plan = { agents: Agent[]; compactions: Compaction[]; turns: Turn[]; first: 
 
 const item = (k: string, n = 0, m = "none", b = 0): Item => ({ k, n, m, b });
 
-/** What fx sends for the model's saved items to `model` (ProviderCompaction Wire). */
+/** What junket sends for the model's saved items to `model` (ProviderCompaction Wire). */
 function wire(ctx: Value[], model: string): Item[] {
   return (ctx as Rec[]).map((saved) => {
-    if (saved.k === "block") return saved.m === model ? item("block", 0, saved.m) : item("fx");
+    if (saved.k === "block") return saved.m === model ? item("block", 0, saved.m) : item("junket");
     if (saved.k === "step") return saved.m === model ? item("step", saved.n, saved.m) : item("text", saved.n, saved.m);
     if (saved.k === "text") return item("text", saved.n, saved.m);
-    if (saved.k === "fx") return item("fx");
+    if (saved.k === "junket") return item("junket");
     if (saved.k === "note") return item("note");
     return item("user", saved.n);
   });
@@ -109,7 +109,7 @@ function plan(states: State[]): Plan | { skip: string } {
         const turn = turns.at(-1)!;
         turn.low = true;
         if (answer.kind === "hold") turn.crash = true;
-        // fx's window cuts right after the newest step that does not fit,
+        // junket's window cuts right after the newest step that does not fit,
         // so that step is the one made large.
         const last = older.at(-1);
         if (!last || last.k !== "step") return { skip: "the cut follows no step" };
@@ -119,7 +119,7 @@ function plan(states: State[]): Plan | { skip: string } {
       }
     }
   }
-  // fx can't stop inside a turn: a behavior that ends with its turn open and
+  // junket can't stop inside a turn: a behavior that ends with its turn open and
   // no compaction asked gets one more request, the turn's final reply, sent
   // as the model would send its next step. After a reply the model has not
   // committed yet, that request goes unchecked.
@@ -131,7 +131,7 @@ function plan(states: State[]): Plan | { skip: string } {
       expected: ending === "none" ? wire(end.ctx as Value[], end.model as string) : null,
     });
   }
-  // fx's window never keeps a large step, even one a later compaction made
+  // junket's window never keeps a large step, even one a later compaction made
   // large.
   if (keptSteps.some((steps) => steps.some((one) => big.has(one)))) return { skip: "a large step would be kept" };
   for (const agent of agents) agent.big = big.has(agent.step);
@@ -167,7 +167,7 @@ function simulate(out: string, traces: number, depth: number, seed: number): str
   return readdirSync(dir).filter((name) => name.startsWith("t_")).sort().map((name) => join(dir, name));
 }
 
-/** The model's view of one request fx sent: its items after the instructions. */
+/** The model's view of one request junket sent: its items after the instructions. */
 function abstract(request: any, stepOf: Map<number, number>, ownerOf: Map<number, string>, blockAt: Map<string, number>): Item[] {
   const prompt = request.body.prompt as Array<{ role: string; content: unknown }>;
   const items: Item[] = [];
@@ -181,7 +181,7 @@ function abstract(request: any, stepOf: Map<number, number>, ownerOf: Map<number
     }
     if (message.role === "user") {
       const turn = text.match(/TURN (\d+)/);
-      items.push(text.includes("compacted_conversation") ? item("fx") : turn ? item("user", Number(turn[1])) : item("note"));
+      items.push(text.includes("compacted_conversation") ? item("junket") : turn ? item("user", Number(turn[1])) : item("note"));
       continue;
     }
     const key = provider.blockKeyOf(message);
@@ -225,9 +225,9 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
   const stepOf = new Map<number, number>();
   const ownerOf = new Map<number, string>(planned.agents.map((agent) => [agent.step, agent.owner]));
   let agentAt = 0, compactionAt = 0;
-  // fx retries a compaction request the provider failed with a retryable
+  // junket retries a compaction request the provider failed with a retryable
   // status or a cut-off stream. A retry is the same request from the same
-  // fx process: it gets the same answer and is not another compaction of
+  // junket process: it gets the same answer and is not another compaction of
   // the model. A later turn may send the same request again after a crash,
   // and that one is the model's next compaction.
   const retries = new Set<number>();
@@ -294,7 +294,7 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
         if (!held) reasons.push(`turn ${turn.turn}: the compaction was never held`);
         held = false;
       } else if (code !== 0) {
-        reasons.push(`turn ${turn.turn}: fx exited ${code}`);
+        reasons.push(`turn ${turn.turn}: junket exited ${code}`);
       }
     }
   } finally {
@@ -324,7 +324,7 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
     if (JSON.stringify(sent) !== JSON.stringify(wanted)) reasons.push(`compaction ${index + 1} (request ${request.index}) sent [${sent}], the model sends [${wanted}]`);
   });
 
-  // Binary to spec: TLC replays what fx sent.
+  // Binary to spec: TLC replays what junket sent.
   const requests = traced.map((request: any) => {
     const items = abstract(request, stepOf, ownerOf, blockAt);
     const produces = request.kind === "agent" ? stepOf.get(request.index) ?? 0 : 0;
@@ -341,7 +341,7 @@ async function replay(file: string, out: string): Promise<{ status: "pass" | "fa
 }
 
 describe("provider compaction along ProviderCompaction.tla", () => {
-  test("every simulated behavior runs on fx, and TLC accepts every request fx sent", async () => {
+  test("every simulated behavior runs on junket, and TLC accepts every request junket sent", async () => {
     const out = artifacts;
     const given = process.env.JUNKET_TLA_FILES?.split(",").filter(Boolean);
     const seed = Number(process.env.JUNKET_TLA_SEED ?? "1");

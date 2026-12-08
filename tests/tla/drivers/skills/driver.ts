@@ -1,10 +1,10 @@
-// Runs the built fx binary along tests/tla/skills/SkillWalk.tla and has TLC
+// Runs the built junket binary along tests/tla/skills/SkillWalk.tla and has TLC
 // check every run it observes (SkillWalkTrace.tla).
 //
 // Each run builds one folder layout under the system temp folder: a chain of
 // folders f0/f1/.../f<depth>, each with its own skill in
 // `skills/walk-p<i>/SKILL.md` (a workspace-only root, so no global root can
-// list it), and runs `fx ask` from the deepest folder against a local fake
+// list it), and runs `junket ask` from the deepest folder against a local fake
 // gateway. HOME is one of the chain folders, a folder beside the chain, or a
 // folder beside a chain folder whose path is a string prefix of it (`.../f`
 // beside `.../f1`). Every subset of the chain folders holds `.git`: a
@@ -12,7 +12,7 @@
 // odd ones. The driver runs every layout up to --depth, reads which chain
 // skills the first request advertised, and has TLC replay the runs through the
 // model's own Walk action. --self-check also replays them through the model of
-// fx before the change (Rule = "today"), which must reject them.
+// junket before the change (Rule = "today"), which must reject them.
 //
 // Usage (from the repository root, after zig build):
 //   bun tests/tla/drivers/skills/driver.ts
@@ -279,7 +279,7 @@ async function main(): Promise<number> {
   }
   if (options.selfCheck) {
     const today = await runTrace(observations, "today", out);
-    console.log(`self-check, the model of fx before the change: ${today.verdict} (must be REJECTED)`);
+    console.log(`self-check, the model of junket before the change: ${today.verdict} (must be REJECTED)`);
     if (today.verdict !== "REJECTED") return today.verdict === "TOOL_ERROR" ? 2 : 1;
   }
   console.log("ACCEPTED");

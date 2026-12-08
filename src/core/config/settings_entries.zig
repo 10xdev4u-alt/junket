@@ -8,7 +8,7 @@ const settings_keys = @import("settings_keys.zig");
 const Allocator = std.mem.Allocator;
 
 pub const Origin = enum {
-    /// A project `.fx.json`.
+    /// A project `.junket.json`.
     project,
     /// The top level of the profile `settings.json`.
     global,
@@ -35,7 +35,7 @@ pub const Entry = struct {
 pub const Files = struct {
     /// The parsed profile `settings.json`, or null when it is absent.
     profile: ?std.json.Value = null,
-    /// The parsed project `.fx.json`, or null when it is absent.
+    /// The parsed project `.junket.json`, or null when it is absent.
     project: ?std.json.Value = null,
     /// The workspace whose override applies, as `workspaces` stores it.
     workspace_root: []const u8,
@@ -52,7 +52,7 @@ pub const Entries = struct {
 };
 
 /// Every value set in `files` for `scope`, lowest precedence first: the
-/// project-safe keys of `.fx.json`, the profile's own settings, then this
+/// project-safe keys of `.junket.json`, the profile's own settings, then this
 /// workspace's override. A key that repeats takes its last entry. Unknown and
 /// retired keys are left out; `settings_keys.findUnknown` reports them.
 /// Caller deinits the result, whose values borrow from `files`.
@@ -239,7 +239,7 @@ test "scopes pick the profile's own settings or this workspace's override" {
     try std.testing.expectEqual(@as(usize, 0), none.items.len);
 }
 
-test "lookup keeps the entry fx uses for each key under the name" {
+test "lookup keeps the entry junket uses for each key under the name" {
     const alloc = std.testing.allocator;
     var profile = try parseForTest(
         \\{"fast_mode":true,"status_line":{"context":true,"session":true},

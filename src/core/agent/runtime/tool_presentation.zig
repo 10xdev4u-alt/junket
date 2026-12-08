@@ -1570,7 +1570,7 @@ pub fn finishExecutedToolStatus(
             );
             if (std.mem.eql(u8, call.name, "shell")) {
                 if (try tool_result_errors.isTerminalEndedFailure(display_result)) {
-                    break :blk try arena.print("{s} · ended when fx exited", .{base});
+                    break :blk try arena.print("{s} · ended when junket exited", .{base});
                 }
                 if (try tool_result_errors.inspectTerminalActionFieldCorrection(
                     display_result,
@@ -2070,7 +2070,7 @@ test "a check tells the transcript it found its command ended and keeps its own 
     }
 }
 
-test "a shell call that ended with its fx process reads ended when fx exited, from its padded output in the turn" {
+test "a shell call that ended with its junket process reads ended when junket exited, from its padded output in the turn" {
     const output = "{\"pad\":[" ++ text_utils.repeat("1,", 16 * 1024) ++ "0],\"error\":{\"tool\":\"shell\",\"code\":\"TerminalEnded\"}}";
     const call: ToolCall = .{ .id = "s", .name = "shell", .arguments_json = "{\"action\":\"interact\",\"session_id\":\"shell-1\"}" };
     var capture = ProvisionalStatusTestCapture{ .alloc = std.testing.allocator };
@@ -2091,7 +2091,7 @@ test "a shell call that ended with its fx process reads ended when fx exited, fr
         null,
         &.{},
     );
-    try std.testing.expectEqualStrings("Failed shell · ended when fx exited", capture.events.items[0].terminal.outcome.summary);
+    try std.testing.expectEqualStrings("Failed shell · ended when junket exited", capture.events.items[0].terminal.outcome.summary);
     try std.testing.expect(turn.requested_bytes < 4096);
 }
 

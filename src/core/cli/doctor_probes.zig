@@ -715,28 +715,28 @@ pub fn catalogChecks(
     const label = providerLabel(provider);
     const login = doctor_runtime.loginCommand(provider);
     if (probe.start_error) |err| {
-        try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "fx could not start the check of {s} ({s})", .{ label, @errorName(err) }), "run fx doctor again");
+        try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "junket could not start the check of {s} ({s})", .{ label, @errorName(err) }), "run junket doctor again");
         return;
     }
     if (!probe.in_time) {
-        try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "could not reach {s} in {d} s", .{ label, seconds(deadline_ms) }), "check the network connection, then run fx doctor again");
+        try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "could not reach {s} in {d} s", .{ label, seconds(deadline_ms) }), "check the network connection, then run junket doctor again");
         return;
     }
     switch (probe.outcome) {
         .failed => |category| switch (category) {
             .authentication => try appendStaticFix(checks, alloc, "auth", .fail, try fmt_rt.allocPrint(alloc, "{s} refused the credential", .{label}), login),
-            .rate_limited => try appendStaticFix(checks, alloc, "provider", .warn, try fmt_rt.allocPrint(alloc, "{s} rate-limited the check, so the credential is not confirmed", .{label}), "run fx doctor again in a minute"),
-            .malformed_response => try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "{s} sent a model list fx cannot read", .{label}), "run fx doctor again later"),
-            .resource_exhausted => try appendStaticFix(checks, alloc, "provider", .fail, try alloc.dupe(u8, "fx ran out of memory reading the model list"), "close other programs, then run fx doctor again"),
+            .rate_limited => try appendStaticFix(checks, alloc, "provider", .warn, try fmt_rt.allocPrint(alloc, "{s} rate-limited the check, so the credential is not confirmed", .{label}), "run junket doctor again in a minute"),
+            .malformed_response => try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "{s} sent a model list junket cannot read", .{label}), "run junket doctor again later"),
+            .resource_exhausted => try appendStaticFix(checks, alloc, "provider", .fail, try alloc.dupe(u8, "junket ran out of memory reading the model list"), "close other programs, then run junket doctor again"),
             // The provider answered, but with an error status.
-            .gateway_unavailable, .http_status => try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "{s} answered the check with an error", .{label}), "run fx doctor again later"),
-            .cancellation, .transport, .runtime => try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "could not reach {s}", .{label}), "check the network connection, then run fx doctor again"),
+            .gateway_unavailable, .http_status => try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "{s} answered the check with an error", .{label}), "run junket doctor again later"),
+            .cancellation, .transport, .runtime => try appendStaticFix(checks, alloc, "provider", .fail, try fmt_rt.allocPrint(alloc, "could not reach {s}", .{label}), "check the network connection, then run junket doctor again"),
         },
         .loaded => |loaded| {
             if (loaded.refused_key) {
                 try appendStaticFix(checks, alloc, "auth", .fail, try fmt_rt.allocPrint(alloc, "{s} refused the credential", .{label}), login);
             } else if (loaded.public_only) |reason| {
-                const fix = if (reason == .fx_login_team_required) "fx teams" else login;
+                const fix = if (reason == .fx_login_team_required) "junket teams" else login;
                 try appendStaticFix(checks, alloc, "auth", .warn, try fmt_rt.allocPrint(alloc, "{s} sent only its public model list, so the credential is not confirmed", .{label}), fix);
             } else {
                 try appendCheck(checks, alloc, "auth", .ok, try fmt_rt.allocPrint(alloc, "{s} accepted the credential", .{label}), null);
@@ -744,9 +744,9 @@ pub fn catalogChecks(
             if (loaded.has_model) {
                 try appendCheck(checks, alloc, "model", .ok, try fmt_rt.allocPrint(alloc, "{s} is available", .{probe.model}), null);
             } else if (loaded.public_only != null) {
-                try appendStaticFix(checks, alloc, "model", .warn, try fmt_rt.allocPrint(alloc, "{s} is not in the models fx can see", .{probe.model}), "fx models");
+                try appendStaticFix(checks, alloc, "model", .warn, try fmt_rt.allocPrint(alloc, "{s} is not in the models junket can see", .{probe.model}), "junket models");
             } else {
-                try appendStaticFix(checks, alloc, "model", .fail, try fmt_rt.allocPrint(alloc, "{s} is not an available model", .{probe.model}), "fx models");
+                try appendStaticFix(checks, alloc, "model", .fail, try fmt_rt.allocPrint(alloc, "{s} is not an available model", .{probe.model}), "junket models");
             }
         },
     }
@@ -783,7 +783,7 @@ const Found = struct {
 fn mcpCommand(alloc: Allocator, verb: []const u8, name: []const u8) Allocator.Error![]u8 {
     const quoted = try command_lex.quoteWord(alloc, name);
     defer alloc.free(quoted);
-    return fmt_rt.allocPrint(alloc, "fx mcp {s} {s}", .{ verb, quoted });
+    return fmt_rt.allocPrint(alloc, "junket mcp {s} {s}", .{ verb, quoted });
 }
 
 /// Appends a check whose fix is `fx mcp VERB NAME`. It takes `detail` and frees it when the fix cannot be made, which
@@ -814,19 +814,19 @@ fn serverChildCheck(checks: *std.ArrayList(Check), alloc: Allocator, c: *const P
         return timed_out;
     }
     if (c.spawn_error) |err| {
-        try appendMcpCheck(checks, alloc, .fail, try fmt_rt.allocPrint(alloc, "{s} could not be checked: fx could not start a check ({s})", .{ c.name, @errorName(err) }), "show", c.name);
+        try appendMcpCheck(checks, alloc, .fail, try fmt_rt.allocPrint(alloc, "{s} could not be checked: junket could not start a check ({s})", .{ c.name, @errorName(err) }), "show", c.name);
         return failed;
     }
     const term = c.term orelse {
-        try appendMcpCheck(checks, alloc, .fail, try fmt_rt.allocPrint(alloc, "{s} could not be checked: fx lost its check", .{c.name}), "show", c.name);
+        try appendMcpCheck(checks, alloc, .fail, try fmt_rt.allocPrint(alloc, "{s} could not be checked: junket lost its check", .{c.name}), "show", c.name);
         return failed;
     };
     if (term != .exited) {
-        try appendMcpCheck(checks, alloc, .fail, try alloc.print("{s}: fx crashed while checking it ({f})", .{ c.name, term }), "show", c.name);
+        try appendMcpCheck(checks, alloc, .fail, try alloc.print("{s}: junket crashed while checking it ({f})", .{ c.name, term }), "show", c.name);
         return failed;
     }
     const parsed = c.status.?.result() catch {
-        try appendMcpCheck(checks, alloc, .fail, try fmt_rt.allocPrint(alloc, "{s}: fx could not read its check", .{c.name}), "show", c.name);
+        try appendMcpCheck(checks, alloc, .fail, try fmt_rt.allocPrint(alloc, "{s}: junket could not read its check", .{c.name}), "show", c.name);
         return failed;
     };
     const word = std.meta.stringToEnum(ChildWord, parsed.status) orelse return wordFailure(checks, alloc, c.name, parsed.status, parsed.err);
@@ -891,10 +891,10 @@ pub fn serverStatusChecks(checks: *std.ArrayList(Check), alloc: Allocator, statu
 /// gets one or needs no line. The caller owns the detail.
 fn statusLine(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error!?struct { CheckStatus, []u8 } {
     return switch (s.state) {
-        .idle => if (readsAsOption(s.name)) .{ .warn, try fmt_rt.allocPrint(alloc, "{s} was not checked: fx mcp show reads a name that starts with \"-\" as an option", .{s.name}) } else null,
+        .idle => if (readsAsOption(s.name)) .{ .warn, try fmt_rt.allocPrint(alloc, "{s} was not checked: junket mcp show reads a name that starts with \"-\" as an option", .{s.name}) } else null,
         .waiting_for_approval => .{ .warn, try fmt_rt.allocPrint(alloc, "{s} is waiting for approval", .{s.name}) },
         .missing_env, .invalid_env => .{ .fail, try fmt_rt.allocPrint(alloc, "{s} needs {s}", .{ s.name, s.missing orelse "an environment variable" }) },
-        .unsupported => .{ .warn, try fmt_rt.allocPrint(alloc, "{s} uses a transport fx does not support", .{s.name}) },
+        .unsupported => .{ .warn, try fmt_rt.allocPrint(alloc, "{s} uses a transport junket does not support", .{s.name}) },
         .failed => .{ .fail, try fmt_rt.allocPrint(alloc, "{s} failed: {s}", .{ s.name, s.last_error orelse "no detail" }) },
         .connecting, .ready, .retrying, .rejected, .disabled => null,
     };
@@ -915,7 +915,7 @@ fn statusFix(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error![]u8 {
         .missing_env, .invalid_env => {
             const variable = if (s.missing) |name| try command_lex.quoteWord(alloc, name) else try alloc.dupe(u8, "the variable");
             defer alloc.free(variable);
-            return fmt_rt.allocPrint(alloc, "set {s}, then run fx doctor again", .{variable});
+            return fmt_rt.allocPrint(alloc, "set {s}, then run junket doctor again", .{variable});
         },
         .unsupported => {
             const quoted = try command_lex.quoteWord(alloc, s.name);
@@ -925,7 +925,7 @@ fn statusFix(alloc: Allocator, s: mcp_runtime.Status) Allocator.Error![]u8 {
                 defer alloc.free(file);
                 return fmt_rt.allocPrint(alloc, "give {s} a stdio command or an HTTP URL in {s}", .{ quoted, file });
             }
-            return fmt_rt.allocPrint(alloc, "give {s} a stdio command or an HTTP URL, or run fx mcp remove {s}", .{ quoted, quoted });
+            return fmt_rt.allocPrint(alloc, "give {s} a stdio command or an HTTP URL, or run junket mcp remove {s}", .{ quoted, quoted });
         },
         .idle, .failed, .connecting, .ready, .retrying, .rejected, .disabled => mcpCommand(alloc, "show", s.name),
     };
@@ -950,7 +950,7 @@ pub fn ghCheck(checks: *std.ArrayList(Check), alloc: Allocator, probe: ?*const P
     const p = probe orelse return;
     const see_why = "run gh repo view to see why";
     if (p.spawn_error) |err| {
-        const why = "fx pr --create and fx issue --create need it";
+        const why = "junket pr --create and junket issue --create need it";
         if (err == error.FileNotFound) {
             return appendStaticFix(checks, alloc, "gh", .warn, try fmt_rt.allocPrint(alloc, "GitHub CLI not found on PATH; {s}", .{why}), "install gh from https://cli.github.com");
         }
@@ -1026,10 +1026,10 @@ test "a public list asks for the step that would let the provider answer" {
     var probe: CatalogProbe = .{ .provider = undefined, .access = .{ .public_only = .no_credential }, .endpoint = "", .model = "m", .in_time = true };
     const Case = struct { provider: model_provider.ProviderId, reason: credentials.CatalogPublicOnlyReason, fix: []const u8 };
     for ([_]Case{
-        .{ .provider = .gateway, .reason = .fx_login_team_required, .fix = "fx teams" },
-        .{ .provider = .gateway, .reason = .fx_login_refresh_required, .fix = "fx login" },
-        .{ .provider = .codex, .reason = .chatgpt_subscription, .fix = "fx login codex" },
-        .{ .provider = .grok, .reason = .grok_subscription, .fix = "fx login grok" },
+        .{ .provider = .gateway, .reason = .fx_login_team_required, .fix = "junket teams" },
+        .{ .provider = .gateway, .reason = .fx_login_refresh_required, .fix = "junket login" },
+        .{ .provider = .codex, .reason = .chatgpt_subscription, .fix = "junket login codex" },
+        .{ .provider = .grok, .reason = .grok_subscription, .fix = "junket login grok" },
     }) |case| {
         probe.outcome = .{ .loaded = .{ .has_model = true, .refused_key = false, .public_only = case.reason } };
         var checks: std.ArrayList(Check) = .empty;
@@ -1049,7 +1049,7 @@ test "a refused key never reads as accepted" {
     defer freeChecks(alloc, &checks);
     try catalogChecks(&checks, alloc, &probe, .gateway, 5_000);
     try std.testing.expectEqual(CheckStatus.fail, checks.items[0].status);
-    try std.testing.expectEqualStrings("fx login", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("junket login", checks.items[0].fix.?);
 }
 
 test "deadline override accepts only a bounded number that is not negative" {
@@ -1256,7 +1256,7 @@ test "a waiter blocked by a process that left the group is cancelled after the g
     try std.testing.expect(took >= reap_grace_ms and took < 50 + reap_grace_ms + 1_000);
 }
 
-test "a server whose name fx mcp would read as an option gets no child and a rename fix in every state" {
+test "a server whose name junket mcp would read as an option gets no child and a rename fix in every state" {
     const alloc = std.testing.allocator;
     var checks: std.ArrayList(Check) = .empty;
     defer freeChecks(alloc, &checks);
@@ -1273,14 +1273,14 @@ test "a server whose name fx mcp would read as an option gets no child and a ren
     try serverStatusChecks(&checks, alloc, &statuses);
     try std.testing.expectEqual(@as(usize, 7), checks.items.len);
     try std.testing.expectEqual(CheckStatus.warn, checks.items[0].status);
-    try std.testing.expectEqualStrings("-x was not checked: fx mcp show reads a name that starts with \"-\" as an option", checks.items[0].detail);
+    try std.testing.expectEqualStrings("-x was not checked: junket mcp show reads a name that starts with \"-\" as an option", checks.items[0].detail);
     const profile_fix = "rename the server in ~/.junket/mcp.json so its name does not start with \"-\"";
     const project_fix = "rename the server in .mcp.json so its name does not start with \"-\"";
     try std.testing.expectEqualStrings(profile_fix, checks.items[0].fix.?);
     try std.testing.expectEqualStrings(project_fix, checks.items[1].fix.?);
     try std.testing.expectEqualStrings("-w is waiting for approval", checks.items[2].detail);
     try std.testing.expectEqualStrings(project_fix, checks.items[2].fix.?);
-    try std.testing.expectEqualStrings("-u uses a transport fx does not support", checks.items[3].detail);
+    try std.testing.expectEqualStrings("-u uses a transport junket does not support", checks.items[3].detail);
     try std.testing.expectEqualStrings(profile_fix, checks.items[3].fix.?);
     try std.testing.expectEqualStrings("-f failed: boom", checks.items[4].detail);
     try std.testing.expectEqualStrings(profile_fix, checks.items[4].fix.?);
@@ -1330,19 +1330,19 @@ test "every fix line passes a name from a config file to a shell as one word" {
     defer results.deinit(alloc);
     try serverChildChecks(&checks, &results, alloc, &.{ &login, &unstarted }, 5_000);
     const want = [_][]const u8{
-        "fx mcp approve 'x; touch /tmp/p #'",
-        "give 'it'\\''s' a stdio command or an HTTP URL, or run fx mcp remove 'it'\\''s'",
-        "fx mcp show '$(id)'",
-        "set 'A`id`', then run fx doctor again",
-        "set the variable, then run fx doctor again",
-        "fx mcp login 'a b'",
-        "fx mcp show '`id`'",
+        "junket mcp approve 'x; touch /tmp/p #'",
+        "give 'it'\\''s' a stdio command or an HTTP URL, or run junket mcp remove 'it'\\''s'",
+        "junket mcp show '$(id)'",
+        "set 'A`id`', then run junket doctor again",
+        "set the variable, then run junket doctor again",
+        "junket mcp login 'a b'",
+        "junket mcp show '`id`'",
     };
     try std.testing.expectEqual(want.len, checks.items.len);
     for (want, checks.items) |fix, check| try std.testing.expectEqualStrings(fix, check.fix.?);
 }
 
-test "doctor reads each status word that fx mcp show can write" {
+test "doctor reads each status word that junket mcp show can write" {
     const alloc = std.testing.allocator;
     // A row with only a word is a failed check with no sign-in finding.
     const Row = struct {
@@ -1493,7 +1493,7 @@ test "the gh check that runs out of memory at any allocation leaks nothing, howe
     try std.testing.checkAllAllocationFailures(testing_allocator.no_resize, checkEveryGhOutcome, .{});
 }
 
-test "doctor knows every status word that fx mcp list and show can write" {
+test "doctor knows every status word that junket mcp list and show can write" {
     const mcp_verbs = @import("../mcp_host/verbs.zig");
     for (std.enums.values(mcp_runtime.State)) |state| {
         for ([_]bool{ false, true }) |needs_login| {
@@ -1858,7 +1858,7 @@ test "a queued check needs a share of the limit left to start, and one too late 
         try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, trace, line));
         const detail = try alloc.print("{s} was not checked: too little of doctor's 60 s limit was left to start it", .{p.name});
         try std.testing.expectEqualStrings(detail, check.detail);
-        const fix = try alloc.print("fx mcp show {s}", .{p.name});
+        const fix = try alloc.print("junket mcp show {s}", .{p.name});
         try std.testing.expectEqualStrings(fix, check.fix.?);
     }
 }
@@ -1903,7 +1903,7 @@ test "a check the limit cuts says how long it ran, not the whole limit" {
     defer results.deinit(alloc);
     try serverChildChecks(&checks, &results, alloc, &.{ &cut, &whole }, 5_000);
     try std.testing.expectEqualStrings("late did not answer in 1.2 s, when doctor's 5 s limit ended", checks.items[0].detail);
-    try std.testing.expectEqualStrings("fx mcp show late", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("junket mcp show late", checks.items[0].fix.?);
     try std.testing.expectEqualStrings("hung did not answer in 5.0 s, when doctor's 5 s limit ended", checks.items[1].detail);
     try std.testing.expectEqual(ServerResult.Connection.timed_out, results.items[0].connection);
 }
@@ -1926,7 +1926,7 @@ test "the gh line reads only how gh repo view ended" {
         .{ .probe = &failed, .status = .warn, .detail = "gh could not use this repository", .fix = see_why },
         .{ .probe = &crashed, .status = .warn, .detail = "gh repo view ended early (terminated with signal SEGV)", .fix = see_why },
         .{ .probe = &late, .status = .warn, .detail = "gh repo view did not answer in 5 s", .fix = see_why },
-        .{ .probe = &missing, .status = .warn, .detail = "GitHub CLI not found on PATH; fx pr --create and fx issue --create need it", .fix = "install gh from https://cli.github.com" },
+        .{ .probe = &missing, .status = .warn, .detail = "GitHub CLI not found on PATH; junket pr --create and junket issue --create need it", .fix = "install gh from https://cli.github.com" },
         .{ .probe = &lost, .status = .warn, .detail = "gh repo view gave no result", .fix = see_why },
     }) |case| {
         var checks: std.ArrayList(Check) = .empty;

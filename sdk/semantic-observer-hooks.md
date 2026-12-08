@@ -6,7 +6,7 @@ See [the SDK contract](README.md#observe-semantic-execution) for usage and
 `sdk/types/libfx.d.cts` for event types.
 
 The JavaScript host owns trace topology, span names, attribute conventions,
-capture policy, and export. fx doesn't depend on a tracing library, an
+capture policy, and export. Junket doesn't depend on a tracing library, an
 OpenTelemetry SDK, or a collector.
 
 ## Separate observation from control
@@ -61,7 +61,7 @@ model delegates work.
 The main model, compaction, review, vision, and title paths report distinct
 purposes without synthesizing user turns for auxiliary calls. Review retries
 have separate model-call IDs. Title tasks borrow an observer only while their
-owner guarantees a join before releasing it. MCP instrumentation stays in fx's
+owner guarantees a join before releasing it. MCP instrumentation stays in junket's
 host boundary; the isolated MCP engine has no tracing imports.
 
 Native child runtimes allocate a fresh execution observer and carry the existing
@@ -108,5 +108,5 @@ host-owned input effects, MCP correlation, and child engines on both backends.
 
 The host still owns span topology, asynchronous export, and any trace-state
 recovery. No trace continuation state, durable export outbox, or tracing package
-is added to fx or its checkpoint format. The standalone CLI doesn't configure
+is added to junket or its checkpoint format. The standalone CLI doesn't configure
 a sink or collector; native runtime consumers can install the typed sink.

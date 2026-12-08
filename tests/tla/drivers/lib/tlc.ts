@@ -1,6 +1,6 @@
 // Shared helpers for the Bun drivers under tests/tla/drivers/: find TLC and
 // Java the same way tests/tla/lib/tlc.sh does, run TLC on a model in a
-// scratch folder, and locate the fx binary under test.
+// scratch folder, and locate the junket binary under test.
 //
 // TLC comes from TLA2TOOLS_JAR or ~/.local/share/tla/tla2tools.jar. Java comes
 // from JAVA_HOME, Homebrew's OpenJDK, or PATH. The binary is JUNKET_TLA_BIN, or
@@ -22,9 +22,9 @@ export function sha256Text(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-/// The fx binary under test. Throws when it has not been built.
+/// The junket binary under test. Throws when it has not been built.
 export function fxBin(): string {
-  const bin = process.env.JUNKET_TLA_BIN ?? join(REPO_ROOT, "zig-out", "bin", "fx");
+  const bin = process.env.JUNKET_TLA_BIN ?? join(REPO_ROOT, "zig-out", "bin", "junket");
   if (!existsSync(bin)) throw new Error(`missing ${bin}; run zig build first or set JUNKET_TLA_BIN`);
   return bin;
 }

@@ -1,5 +1,5 @@
 // What the mcp-v2-model scenarios share: private fixture folders outside
-// every repository, the real fx binary with a scratch HOME, fixture logs,
+// every repository, the real junket binary with a scratch HOME, fixture logs,
 // the credential files, loopback probes, and evidence files.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ export function fixture(root: string, name: string, options?: { home?: string })
   return { base, home, workspace, control, serverLog: join(base, "servers.jsonl"), traceLog: join(base, "fx-trace.log") };
 }
 
-/** fx's environment: scratch HOME, no Keychain, no browser, no sound, a fake gateway key. */
+/** junket's environment: scratch HOME, no Keychain, no browser, no sound, a fake gateway key. */
 export function fxEnv(f: Fixture, extra: Record<string, string> = {}): Record<string, string> {
   return {
     PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -112,7 +112,7 @@ export function checkAnswers(entries: FakeEntry[]): { token: string; t: number; 
   return out;
 }
 
-/** `fx mcp login --no-browser web` with stdin left open, its output read as it comes. */
+/** `junket mcp login --no-browser web` with stdin left open, its output read as it comes. */
 export async function cliLogin(binary: string, f: Fixture) {
   const child = Bun.spawn([binary, "mcp", "login", "--no-browser", "web"], { cwd: f.workspace, env: fxEnv(f), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   let out = "", err = "";

@@ -550,7 +550,7 @@ fn showsCommittedFilePresentation(call: types.ToolCall, result: types.PersistedT
         (std.mem.eql(u8, call.name, "write_file") or std.mem.eql(u8, call.name, "edit_file"));
 }
 
-test "a resumed file change shows its diff for the call fx ran, also through toolbox" {
+test "a resumed file change shows its diff for the call junket ran, also through toolbox" {
     const edit: types.ToolCall = .{ .id = "c", .name = "edit_file", .arguments_json = "{}" };
     const read: types.ToolCall = .{ .id = "c", .name = "read_file", .arguments_json = "{}" };
     const saved: types.PersistedToolResult = .{
@@ -717,10 +717,10 @@ pub fn Runtime(comptime App: type) type {
             // With no HOME and no JUNKET_HOME there is no folder to name, so the
             // notice says why in words.
             const body = if (err == error.HomeNotSet)
-                try app.alloc.dupe(u8, "Sessions are not saved: HOME is not set, so fx has no folder to keep them in. This chat cannot be resumed.")
+                try app.alloc.dupe(u8, "Sessions are not saved: HOME is not set, so junket has no folder to keep them in. This chat cannot be resumed.")
             else
                 try app.alloc.print(
-                    "Sessions are not saved: fx could not open {s}/sessions ({s}). This chat cannot be resumed.",
+                    "Sessions are not saved: junket could not open {s}/sessions ({s}). This chat cannot be resumed.",
                     .{ profile_paths.displayRoot(), @errorName(err) },
                 );
             defer app.alloc.free(body);
@@ -2554,7 +2554,7 @@ pub fn Runtime(comptime App: type) type {
         fn noteResumeDropped(app: *App, err: anyerror) void {
             if (comptime !@hasDecl(App, "writeDomainNotice")) return;
             var buffer: [256]u8 = undefined;
-            const body = std.mem.print(&buffer, "fx could not send the interrupted request again ({s}). The turn's work is saved; send a message to go on from it.", .{@errorName(err)}) catch "fx could not send the interrupted request again. The turn's work is saved; send a message to go on from it.";
+            const body = std.mem.print(&buffer, "junket could not send the interrupted request again ({s}). The turn's work is saved; send a message to go on from it.", .{@errorName(err)}) catch "junket could not send the interrupted request again. The turn's work is saved; send a message to go on from it.";
             app.writeDomainNotice(.{ .topic = "session", .tone = .@"error", .body = body }, true) catch |write_err|
                 debug_trace.logf("recovery", "event=resume_drop_notice_failed err={s}", .{@errorName(write_err)});
         }
@@ -3804,7 +3804,7 @@ pub fn Runtime(comptime App: type) type {
             app_worker_runtime.Runtime(App).pushSemanticNotice(app, agent, .{
                 .topic = "rex",
                 .tone = .information,
-                .body = "fx added its Rex resume rule",
+                .body = "junket added its Rex resume rule",
             }) catch |err| debug_trace.logf("rex_rule", "notice dropped err={s}", .{@errorName(err)});
         }
 
@@ -3821,7 +3821,7 @@ pub fn Runtime(comptime App: type) type {
             const Reporter = @TypeOf(app.program_resume);
             // pathForPeerReexec allocates two copies of the path, so twice the path size fits any path fx can hold.
             var path_buffer: [2 * std.Io.Dir.max_path_bytes]u8 = undefined;
-            const executable: []const u8 = App.programResumeExecutable(&path_buffer) orelse "fx";
+            const executable: []const u8 = App.programResumeExecutable(&path_buffer) orelse "junket";
             const process = Reporter.Process{
                 .pid = @intCast(std.c.getpid()),
                 .time_s = @divFloor(io_mod.milliTimestamp(), std.time.ms_per_s),
@@ -4027,11 +4027,11 @@ pub fn Runtime(comptime App: type) type {
             else
                 "";
             const folder = if (basename.len == 0) "workspace" else basename;
-            const prefix = "fx v" ++ build_options.app_version ++ " | ";
+            const prefix = "junket v" ++ build_options.app_version ++ " | ";
             var label_buffer: [prefix.len + std.Io.Dir.max_path_bytes]u8 = undefined;
             const label = std.mem.print(&label_buffer, "{s}{s}", .{ prefix, folder }) catch |err| {
                 debug_trace.logf("session", "terminal title workspace omitted err={s}", .{@errorName(err)});
-                provider.set("fx v" ++ build_options.app_version);
+                provider.set("junket v" ++ build_options.app_version);
                 return;
             };
             provider.set(label);
@@ -9166,7 +9166,7 @@ const BridgeReplayFixture = struct {
     }
 };
 
-test "a resume shows each saved fx mcp call row right after its shell call's row, as it ended (D99)" {
+test "a resume shows each saved junket mcp call row right after its shell call's row, as it ended (D99)" {
     const alloc = std.testing.allocator;
     var app = try TestApp.init(alloc, "/workspace");
     defer app.deinit();
@@ -9342,7 +9342,7 @@ test "a resumed cancelled MCP call names the server and tool its session recorde
     try std.testing.expectEqual(@as(usize, 1), named);
 }
 
-test "a resumed fx mcp call row joins its shell call's group with no arguments or result (D99)" {
+test "a resumed junket mcp call row joins its shell call's group with no arguments or result (D99)" {
     const alloc = std.testing.allocator;
     var app = try TestApp.init(alloc, "/workspace");
     defer app.deinit();
@@ -11270,7 +11270,7 @@ test "a failed open shows on its row while that row is selected, and in a notice
     // The selected row is another session, which did not fail.
     try std.testing.expectEqual(@as(?session_catalog.ResumeFailure, null), picker.selection_failure);
     try std.testing.expectEqual(notices_before + 1, app.notices.items.len);
-    try std.testing.expect(std.mem.find(u8, app.notices.items[notices_before], "This session is open in another fx") != null);
+    try std.testing.expect(std.mem.find(u8, app.notices.items[notices_before], "This session is open in another junket") != null);
 
     try std.testing.expect(picker.moveVisibleItems(-1, 5));
     try std.testing.expect(try Runtime(TestApp).resumeSelectedSession(&app, (&app).agent()));
@@ -11299,7 +11299,7 @@ test "a failure notice that names a moved-from session shows its saved title as 
     try std.testing.expect(std.mem.findScalar(u8, body, 0x1b) == null);
     try std.testing.expect(std.mem.findScalar(u8, body, 0x07) == null);
     // A joined emoji keeps its joiner.
-    try std.testing.expect(std.mem.find(u8, body, "InjectedTitle \u{1f469}\u{200d}\u{1f4bb}: This session is open in another fx") != null);
+    try std.testing.expect(std.mem.find(u8, body, "InjectedTitle \u{1f469}\u{200d}\u{1f4bb}: This session is open in another junket") != null);
 }
 
 test "a conversion's notices, problem, and exit reason show v1 file names as terminal-safe text" {
@@ -11489,7 +11489,7 @@ test "resumeRequestedSession replays persisted model Markdown without parsing ge
     );
     try std.testing.expectEqual(@as(usize, 1), app.assistant_thematic_rule_count);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Cancelled") != null);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "What can fx do differently?") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "What can junket do differently?") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "System:") == null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Cancelling") == null);
     try std.testing.expectEqual(
@@ -11608,7 +11608,7 @@ test "resumeRequestedSession replays active-tool interruption with live cancella
     try std.testing.expectEqual(@as(usize, 1), app.cards.items.len);
     try std.testing.expectEqualStrings("inspect the browser", app.cards.items[0].text);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Cancelled") != null);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "What can fx do differently?") != null);
+    try std.testing.expect(std.mem.find(u8, app.transcript.items, "What can junket do differently?") != null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "System:") == null);
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "Cancelling") == null);
     try std.testing.expectEqual(@as(usize, 1), app.notices.items.len);
@@ -13766,7 +13766,7 @@ test "ensureCachedSessionTitle derives from the first prompt and then freezes" {
     try std.testing.expect(Runtime(TestApp).cachedSessionTitle((&app).agent()) == null);
 
     try app.agent().session.appendHistoryEntry(alloc, .{ .assistant = .{
-        .user = .{ .text = @constCast("add a session name display to the bottom status row in fx") },
+        .user = .{ .text = @constCast("add a session name display to the bottom status row in junket") },
         .assistant = @constCast("ok"),
         .execution = .{},
     } });
@@ -14142,11 +14142,11 @@ test "terminal title shows the session title once cached and falls back to build
 
     try std.testing.expectEqualStrings("", app.terminalTitleLabelText());
     Runtime(TestApp).syncTerminalTitle(&app, (&app).agent());
-    try std.testing.expectEqualStrings("fx v" ++ build_options.app_version ++ " | workspace", app.terminalTitleLabelText());
+    try std.testing.expectEqualStrings("junket v" ++ build_options.app_version ++ " | workspace", app.terminalTitleLabelText());
 
     try app.selected_model.appendSlice(alloc, "zai/glm-5.2");
     Runtime(TestApp).syncTerminalTitle(&app, (&app).agent());
-    try std.testing.expectEqualStrings("fx v" ++ build_options.app_version ++ " | workspace", app.terminalTitleLabelText());
+    try std.testing.expectEqualStrings("junket v" ++ build_options.app_version ++ " | workspace", app.terminalTitleLabelText());
 
     try app.agent().session.appendHistoryEntry(alloc, .{ .assistant = .{
         .user = .{ .text = @constCast("wire the release notes generator") },
@@ -14167,7 +14167,7 @@ test "terminal title shows the session title once cached and falls back to build
 
     Runtime(TestApp).clearCachedSessionTitle(&app, (&app).agent());
     try std.testing.expect(Runtime(TestApp).cachedSessionTitle((&app).agent()) == null);
-    try std.testing.expectEqualStrings("fx v" ++ build_options.app_version ++ " | workspace", app.terminalTitleLabelText());
+    try std.testing.expectEqualStrings("junket v" ++ build_options.app_version ++ " | workspace", app.terminalTitleLabelText());
 }
 
 test "cached session title drops control bytes before they reach the terminal" {
@@ -14205,7 +14205,7 @@ test "terminal title uses the workspace basename and handles unnamed roots" {
         defer app.deinit();
         Runtime(TestApp).syncTerminalTitle(&app, (&app).agent());
         var expected_buffer: [128]u8 = undefined;
-        const expected = try std.mem.print(&expected_buffer, "fx v{s} | {s}", .{ build_options.app_version, case.folder });
+        const expected = try std.mem.print(&expected_buffer, "junket v{s} | {s}", .{ build_options.app_version, case.folder });
         try std.testing.expectEqualStrings(expected, app.terminalTitleLabelText());
     }
 }
@@ -14503,7 +14503,7 @@ test "eb03: restore on resume into empty composer writes singular notice and wit
     try std.testing.expectEqualStrings("queued before crash", app.input_runtime.edit_state.input.items);
     var restore_notices: usize = 0;
     for (app.notices.items) |notice| {
-        if (std.mem.find(u8, notice, "1 prompt you sent before fx stopped was not delivered. It is back in the composer.") != null) {
+        if (std.mem.find(u8, notice, "1 prompt you sent before junket stopped was not delivered. It is back in the composer.") != null) {
             restore_notices += 1;
         }
     }
@@ -14555,7 +14555,7 @@ test "eb03: restore on resume appends to non-empty composer and emits plural not
     try std.testing.expectEqualStrings("existing draft\n\nfirst queued\n\nsecond queued", app.input_runtime.edit_state.input.items);
     var restore_notices: usize = 0;
     for (app.notices.items) |notice| {
-        if (std.mem.find(u8, notice, "2 prompts you sent before fx stopped were not delivered. They are back in the composer.") != null) {
+        if (std.mem.find(u8, notice, "2 prompts you sent before junket stopped were not delivered. They are back in the composer.") != null) {
             restore_notices += 1;
         }
     }
@@ -14957,7 +14957,7 @@ test "eb03-b4a2: restore with missing image file leaves image out and adds missi
     try std.testing.expectEqualStrings("check [Image #1]", app.input_runtime.edit_state.input.items);
     var saw_notice = false;
     for (app.notices.items) |notice| {
-        if (std.mem.eql(u8, notice, "1 prompt you sent before fx stopped was not delivered. It is back in the composer. 1 image could not be restored.")) {
+        if (std.mem.eql(u8, notice, "1 prompt you sent before junket stopped was not delivered. It is back in the composer. 1 image could not be restored.")) {
             saw_notice = true;
         }
     }
@@ -15022,7 +15022,7 @@ test "eb03-b4a2: restore with hash-mismatched image files leaves them out and ad
     try std.testing.expectEqual(@as(usize, 0), app.input_runtime.entities.image_tokens.items.len);
     var saw_notice = false;
     for (app.notices.items) |notice| {
-        if (std.mem.eql(u8, notice, "1 prompt you sent before fx stopped was not delivered. It is back in the composer. 2 images could not be restored.")) {
+        if (std.mem.eql(u8, notice, "1 prompt you sent before junket stopped was not delivered. It is back in the composer. 2 images could not be restored.")) {
             saw_notice = true;
         }
     }
@@ -15082,7 +15082,7 @@ test "eb03-b4d: installResumedV2Session leaves composer empty before main-loop r
     try std.testing.expectEqualStrings("deferred prompt", app.input_runtime.edit_state.input.items);
     var restore_notices: usize = 0;
     for (app.notices.items) |notice| {
-        if (std.mem.find(u8, notice, "1 prompt you sent before fx stopped was not delivered. It is back in the composer.") != null) {
+        if (std.mem.find(u8, notice, "1 prompt you sent before junket stopped was not delivered. It is back in the composer.") != null) {
             restore_notices += 1;
         }
     }
@@ -15522,7 +15522,7 @@ test "eb03: restore skips pending record with deleted blob, restores others, wit
     try std.testing.expectEqualStrings("surviving prompt", app.input_runtime.edit_state.input.items);
     var saw_notice = false;
     for (app.notices.items) |notice| {
-        if (std.mem.find(u8, notice, "1 prompt you sent before fx stopped was not delivered. It is back in the composer. 1 prompt could not be restored.") != null) {
+        if (std.mem.find(u8, notice, "1 prompt you sent before junket stopped was not delivered. It is back in the composer. 1 prompt could not be restored.") != null) {
             saw_notice = true;
         }
     }
@@ -15581,7 +15581,7 @@ test "eb03: failed pending input restore scan shows error notice and keeps recor
     try std.testing.expectEqualStrings("", app.input_runtime.edit_state.input.items);
     var saw_err = false;
     for (app.notices.items) |notice| {
-        if (std.mem.find(u8, notice, "Couldn't restore prompts sent before fx stopped:") != null) {
+        if (std.mem.find(u8, notice, "Couldn't restore prompts sent before junket stopped:") != null) {
             saw_err = true;
         }
     }
@@ -15655,7 +15655,7 @@ test "eb03: restore with FIFO at snapshot path does not block and counts image n
     try std.testing.expectEqual(@as(usize, 0), app.agent().pending_images.items.len);
     var saw_notice = false;
     for (app.notices.items) |notice| {
-        if (std.mem.find(u8, notice, "1 prompt you sent before fx stopped was not delivered. It is back in the composer. 1 image could not be restored.") != null) {
+        if (std.mem.find(u8, notice, "1 prompt you sent before junket stopped was not delivered. It is back in the composer. 1 image could not be restored.") != null) {
             saw_notice = true;
         }
     }
@@ -15861,7 +15861,7 @@ test "the Rex resume rule notice reaches the open instance once the first instan
     defer events.deinit(std.heap.c_allocator);
     defer for (events.items) |event| worker_runtime.freeWorkerEvent(std.heap.c_allocator, event);
     try std.testing.expectEqual(@as(usize, 1), events.items.len);
-    try std.testing.expectEqualStrings("fx added its Rex resume rule", events.items[0].semantic_notice.body);
+    try std.testing.expectEqualStrings("junket added its Rex resume rule", events.items[0].semantic_notice.body);
 }
 
 test "the Rex resume rule notice is dropped, and main takes none, when no instance is open" {

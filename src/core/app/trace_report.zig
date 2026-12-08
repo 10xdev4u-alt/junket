@@ -2939,7 +2939,7 @@ fn writeSettingRecords(
             .origin = @tagName(entry.origin),
             .variable = maybeText(if (entry.origin == .env) entry.variable.? else null),
             .file = maybeText(switch (entry.origin) {
-                .project => ".fx.json",
+                .project => ".junket.json",
                 .global, .workspace => profile_paths.displayText("~/.junket/settings.json"),
                 .env, .default => null,
             }),
@@ -4167,7 +4167,7 @@ test "network call record leaves out the generation, served-by, and effort when 
     try expectAbsent(record, "effort");
 }
 
-test "fatal error record names the error and the words fx shows" {
+test "fatal error record names the error and the words junket shows" {
     const w = try TestWriter.create();
     defer w.destroy();
     try writeFatalError(&w.records, error.InvalidTranscriptTransition);
@@ -4413,7 +4413,7 @@ test "trace crash save counts a report the disk did not sync as saved" {
     try std.testing.expectEqualStrings("report\n", bytes);
 }
 
-test "trace crash save names the fx folder when it is a link" {
+test "trace crash save names the junket folder when it is a link" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "elsewhere");
@@ -5775,7 +5775,7 @@ test "trace auth state keeps missing and loaded status text" {
     try writeAuthState(&loaded.records, &app);
     try loaded.records.end();
     try std.testing.expectEqualStrings(
-        "{\"type\":\"current_state\",\"auth\":{\"source\":\"fx login\",\"refreshable\":true,\"gateway_team\":\"unset\"}}\n",
+        "{\"type\":\"current_state\",\"auth\":{\"source\":\"junket login\",\"refreshable\":true,\"gateway_team\":\"unset\"}}\n",
         loaded.out.written(),
     );
 }
@@ -6489,7 +6489,7 @@ test "trace successful tool calls keep only a short result preview" {
     var call: diagnostics.ToolCallMetric = .{ .started_at_ms = 3000, .duration_ms = 1, .outcome = .succeeded };
     call.setName("read_file");
     call.setArgs("{\"path\":\"README.md\"}");
-    call.setResult("<path>README.md</path>\n<content>\n# fx\n\nlong body line\n</content>");
+    call.setResult("<path>README.md</path>\n<content>\n# junket\n\nlong body line\n</content>");
     diagnostics.recordToolCall(call);
     var long: diagnostics.ToolCallMetric = .{ .started_at_ms = 3001, .duration_ms = 1, .outcome = .succeeded };
     long.setName("shell");
@@ -6502,7 +6502,7 @@ test "trace successful tool calls keep only a short result preview" {
     var trace = try w.trace();
     defer trace.deinit();
     const record = try trace.nth("tool_call", 0);
-    try std.testing.expectEqualStrings("# fx", try testString(record, "result_preview"));
+    try std.testing.expectEqualStrings("# junket", try testString(record, "result_preview"));
     try expectNotIn(w.out.written(), "<path>README.md</path>");
     try expectNotIn(w.out.written(), "long body line");
     const long_record = try trace.nth("tool_call", 1);
@@ -6978,7 +6978,7 @@ test "trace problems list the newest kept failures the windows no longer hold" {
     }
 }
 
-test "trace problems list replies cut off at their output limit and what fx did next" {
+test "trace problems list replies cut off at their output limit and what junket did next" {
     diagnostics.resetForTest();
     defer diagnostics.resetForTest();
     // A cut reply's network call succeeded, so it is no network problem.
@@ -7959,7 +7959,7 @@ test "a review record lists each send to the reviewer" {
     try expectAbsent(plain, "attempts_omitted");
 }
 
-test "trace git record says when fx won't run git or the folder is not a repository" {
+test "trace git record says when junket won't run git or the folder is not a repository" {
     const w = try TestWriter.create();
     defer w.destroy();
     try writeGitParts(&w.records, .{ .refused = .git_too_old });
@@ -8108,7 +8108,7 @@ test "trace settings records keep each origin, mask values, and list unknown key
     try std.testing.expectEqualStrings(workspace, try testString(override, "workspace"));
     const project = try trace.nth("setting", 2);
     try std.testing.expectEqualStrings("project", try testString(project, "origin"));
-    try std.testing.expectEqualStrings(".fx.json", try testString(project, "file"));
+    try std.testing.expectEqualStrings(".junket.json", try testString(project, "file"));
     const env = try trace.nth("setting", 3);
     try std.testing.expectEqualStrings("env", try testString(env, "origin"));
     try std.testing.expectEqualStrings("JUNKET_REVIEW_MODEL", try testString(env, "variable"));

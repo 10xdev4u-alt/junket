@@ -1,5 +1,5 @@
 #!/bin/sh
-# Model-check fx processes sharing one Google Gemini DPoP-bound login
+# Model-check junket processes sharing one Google Gemini DPoP-bound login
 # (GeminiDpopRefresh.tla), and require each config's expected verdict.
 #
 # design-a and design-a-no-rotate hold every invariant and Settles.
@@ -10,7 +10,7 @@
 # NoSpentRefresh at depth 10) because SignOutSticks is checked in all configs.
 # mutant-signout-unlocked (Design A without locking SignOut) fails SignOutSticks.
 #
-# tests/tla/drivers/gemini_auth/ runs real fx along GeminiDpopRefreshTrace.tla:
+# tests/tla/drivers/gemini_auth/ runs real junket along GeminiDpopRefreshTrace.tla:
 #   zig build && cd tests/tla/drivers/gemini_auth && bun test
 #
 # Usage:

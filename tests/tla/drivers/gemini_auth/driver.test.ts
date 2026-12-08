@@ -1,5 +1,5 @@
-// GeminiDpopRefresh: real fx processes (`fx ask --provider google` and
-// `fx logout google` from zig-out/bin/fx, or JUNKET_TLA_BIN) share one saved Google
+// GeminiDpopRefresh: real junket processes (`junket ask --provider google` and
+// `junket logout google` from zig-out/bin/fx, or JUNKET_TLA_BIN) share one saved Google
 // AI Ultra plan login (`google-auth.json` under `google-auth.lock`) against a
 // fake Google OAuth + Gemini server. Each scenario's ordered log of token
 // requests (with DPoP nonce), issuer answers, disk saves/clears, sign-outs, and
@@ -301,7 +301,7 @@ test("the cleanup after each test puts the real trace check and abandon hook bac
 });
 
 test(
-  "expired-concurrent-2: two fx processes refreshing the same expired login share one refresh and the other adopts",
+  "expired-concurrent-2: two junket processes refreshing the same expired login share one refresh and the other adopts",
   async () => {
     const nowS = Math.floor(Date.now() / 1000);
     const firstHold = deferred<void>();
@@ -351,7 +351,7 @@ test(
 );
 
 test(
-  "401-concurrent-2: two fx processes hitting 401 together refresh once and both replay with the saved token",
+  "401-concurrent-2: two junket processes hitting 401 together refresh once and both replay with the saved token",
   async () => {
     const bothSent = barrier(2);
     let r1!: Awaited<SpawnedFx["done"]>;
@@ -570,7 +570,7 @@ test(
 );
 
 test(
-  "signout-during-refresh: fx logout google during another process's refresh keeps the login deleted",
+  "signout-during-refresh: junket logout google during another process's refresh keeps the login deleted",
   async () => {
     const nowS = Math.floor(Date.now() / 1000);
     const tokenHold = deferred<void>();

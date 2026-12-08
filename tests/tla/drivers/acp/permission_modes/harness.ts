@@ -1,7 +1,7 @@
 // Shared runtime bridge for the permission-mode bundle: an ACP stdio client
-// that declines permission requests, an isolated fx home and fake Gateway,
+// that declines permission requests, an isolated junket home and fake Gateway,
 // the client-visible projection of the mode option, the profile's saved
-// mode, and a prompt probe that shows how fx enforced the current mode.
+// mode, and a prompt probe that shows how junket enforced the current mode.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,15 +121,15 @@ export class Acp {
   private async readLine(): Promise<any> {
     const buffered = this.lines.shift();
     if (buffered) return JSON.parse(buffered);
-    if (this.closed) throw new Error(`fx acp exited: ${this.stderr.slice(-400)}`);
+    if (this.closed) throw new Error(`junket acp exited: ${this.stderr.slice(-400)}`);
     const line = await new Promise<string>((resolveLine, reject) => {
-      const timer = setTimeout(() => reject(new Error(`fx acp read timeout: ${this.stderr.slice(-400)}`)), 30_000);
+      const timer = setTimeout(() => reject(new Error(`junket acp read timeout: ${this.stderr.slice(-400)}`)), 30_000);
       this.waiters.push((value) => {
         clearTimeout(timer);
         resolveLine(value);
       });
     });
-    if (!line) throw new Error(`fx acp exited: ${this.stderr.slice(-400)}`);
+    if (!line) throw new Error(`junket acp exited: ${this.stderr.slice(-400)}`);
     return JSON.parse(line);
   }
 
@@ -146,7 +146,7 @@ export class Acp {
       const message = await this.readLine();
       if ("method" in message && "id" in message) {
         // Agent-to-client request. Permission requests are declined with the
-        // reject option fx offers, so an "ask" turn never runs the tool.
+        // reject option junket offers, so an "ask" turn never runs the tool.
         if (message.method === "session/request_permission") {
           this.permissionRequests += 1;
           const options: any[] = message.params?.options ?? [];
@@ -179,7 +179,7 @@ export class Acp {
   }
 }
 
-// -------------------------------------------------------------- fx fixture --
+// -------------------------------------------------------------- junket fixture --
 
 type Helpers = {
   startDynamicFakeGateway: (respond: (body: string) => Response, options: object) => any;
@@ -197,7 +197,7 @@ const STRIPPED_ENV = [
   "JUNKET_PERMISSION_MODE", "JUNKET_DEBUG_RECORD",
 ];
 
-/// An isolated fx home, workspace and fake Gateway for one run. `profile` is
+/// An isolated junket home, workspace and fake Gateway for one run. `profile` is
 /// the saved permission_mode the run starts from ("unset" leaves it out).
 export class Fixture {
   readonly root: string;
@@ -255,7 +255,7 @@ export class Fixture {
   }
 
   async start(): Promise<Acp> {
-    const fxBin = join(this.worktree, "zig-out", "bin", "fx");
+    const fxBin = join(this.worktree, "zig-out", "bin", "junket");
     const processNumber = this.processes.length + 1;
     this.acp = new Acp(
       Bun.spawn([fxBin, "acp"], { cwd: this.workspace, env: this.env(), stdin: "pipe", stdout: "pipe", stderr: "pipe" }),
@@ -271,8 +271,8 @@ export class Fixture {
   }
 
   /// Runs one turn whose model asks to write a marker file with the shell
-  /// tool, and reports how fx handled it: "asked" (a permission request
-  /// reached the client), "reviewed" (fx's automatic reviewer was called),
+  /// tool, and reports how junket handled it: "asked" (a permission request
+  /// reached the client), "reviewed" (junket's automatic reviewer was called),
   /// or "direct", plus whether the command ran.
   async probePrompt(sessionId: string): Promise<{ ok: boolean; enforce: string; detail: object }> {
     const acp = this.acp!;
@@ -299,10 +299,10 @@ export class Fixture {
     return storedMode(this.home);
   }
 
-  /// Runs `fx status --json` in the workspace and projects its modes the way
+  /// Runs `junket status --json` in the workspace and projects its modes the way
   /// a client would read them before a session exists.
   status(): { ok: boolean; view: View | null; detail: object } {
-    const fxBin = join(this.worktree, "zig-out", "bin", "fx");
+    const fxBin = join(this.worktree, "zig-out", "bin", "junket");
     const run = Bun.spawnSync([fxBin, "status", "--json"], { cwd: this.workspace, env: this.env(), stdout: "pipe", stderr: "pipe" });
     const text = new TextDecoder().decode(run.stdout).trim();
     let parsed: any = null;
@@ -321,8 +321,8 @@ export class Fixture {
     return { ok, view, detail: { exit: run.exitCode, stderr: new TextDecoder().decode(run.stderr).slice(0, 300), permission_mode: parsed?.permission_mode ?? null } };
   }
 
-  /// Saves a mode the way another fx process would (the CLI's /permissions
-  /// or another ACP process). Older fx saved full access as "yolo", which fx
+  /// Saves a mode the way another junket process would (the CLI's /permissions
+  /// or another ACP process). Older junket saved full access as "yolo", which junket
   /// still reads.
   saveFromOtherProcess(mode: string) {
     const path = join(this.home, ".junket", "settings.json");

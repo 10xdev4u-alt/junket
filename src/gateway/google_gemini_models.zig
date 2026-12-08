@@ -713,7 +713,7 @@ test "a refused list traces only Google's upper-case error status" {
     try std.testing.expectEqualStrings("unknown", refusalStatus(arena, "not json"));
 }
 
-test "a model fx knows keeps its table name and thinking levels" {
+test "a model junket knows keeps its table name and thinking levels" {
     const alloc = std.testing.allocator;
     var catalog = try catalogFromBody(alloc, live_list_fixture);
     defer model_catalog.freeModelCatalog(alloc, &catalog);
@@ -742,7 +742,7 @@ test "a model only the live list names gets safe defaults" {
     try std.testing.expectEqual(@as(u32, 262_144), gemma.context_window);
 }
 
-test "a listed name fx cannot send back or draw is refused or replaced" {
+test "a listed name junket cannot send back or draw is refused or replaced" {
     const alloc = std.testing.allocator;
     var catalog = try catalogFromBody(alloc,
         \\{"models":[
@@ -1128,7 +1128,7 @@ test "a redirected list is not followed and falls back to the fixed table" {
     try std.testing.expectEqual(@as(usize, 1), server.served);
 }
 
-test "without a Google credential the list is the fixed table and fx sends nothing" {
+test "without a Google credential the list is the fixed table and junket sends nothing" {
     var server = try ListServer.init(&.{okAnswer(live_list_fixture)});
     defer server.deinit();
     for ([_]credentials.CatalogAccess{ .host_managed, .{ .public_only = .no_credential } }) |access| {

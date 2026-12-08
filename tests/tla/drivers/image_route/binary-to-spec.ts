@@ -1,4 +1,4 @@
-// Binary to spec: drives the built fx binary through `fx ask` turns against a
+// Binary to spec: drives the built junket binary through `junket ask` turns against a
 // fake gateway, records what each turn did, and has TLC check every turn
 // against ImageRoute (BinaryImageRoute.tla).
 //
@@ -9,8 +9,8 @@
 // the wrong source, such as counting an earlier turn's image as one attached
 // now, passes every core check and fails here.
 //
-// Each session is one saved fx session with its own HOME, and each turn is
-// one `fx ask` process that sees one catalog view: listed with vision,
+// Each session is one saved junket session with its own HOME, and each turn is
+// one `junket ask` process that sees one catalog view: listed with vision,
 // listed without it, missing the model, or down (its host refuses
 // connections, as an unreachable gateway does). The matrix runs every view
 // with and without an image attached now, after a turn that left an image
@@ -31,10 +31,10 @@ const VISION_MODEL = "google/gemini-2.5-flash";
 const IMAGE = join(REPO_ROOT, "tests", "e2e", "fixtures", "placeholder-logo.png");
 
 // What the binary prints, matched by stable prefixes of its own text.
-const UNKNOWN_NOTE = "was not sent with this request: fx could not confirm image input support";
+const UNKNOWN_NOTE = "was not sent with this request: junket could not confirm image input support";
 const DEAD_END_NOTE = "was not sent with this request: this model does not accept inline images";
 // Both catalog-down notices say it: the one for a catalog that answered with a
-// failure, and the one for a catalog fx could not connect to, which the "down"
+// failure, and the one for a catalog junket could not connect to, which the "down"
 // view below is (`catalogDownNotice` in src/core/agent/runtime/orchestrator.zig).
 const CATALOG_DOWN_NOTICE = "aren't reaching the model";
 
@@ -284,7 +284,7 @@ function mismatchesFrom(output: string, observations: Observation[]): Mismatch[]
 }
 
 export async function binaryToSpec(options: { bin: string; dir: string; seed: number; randomSessions: number; maxTurns: number; all?: boolean }): Promise<BinaryToSpecResult> {
-  if (!existsSync(options.bin)) throw new Error(`no fx binary at ${options.bin}; run zig build, or point JUNKET_TLA_BIN at one`);
+  if (!existsSync(options.bin)) throw new Error(`no junket binary at ${options.bin}; run zig build, or point JUNKET_TLA_BIN at one`);
   const sessions = [...matrixSessions(), ...randomSessions(options.seed, options.randomSessions, options.maxTurns)];
   mkdirSync(options.dir, { recursive: true });
   const refused = await refusedBase();

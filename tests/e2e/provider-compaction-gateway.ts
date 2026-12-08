@@ -31,7 +31,7 @@ export type Family = {
   name: FamilyName;
   model: string;
   signed: (signature: string) => Record<string, unknown>;
-  /** The block key of a part fx sends back, or null for any other part. */
+  /** The block key of a part junket sends back, or null for any other part. */
   blockKey: (part: any) => string | null;
   /** A recorded compaction reply whose block carries `key`. */
   compactionReply: (key: string) => string;
@@ -102,7 +102,7 @@ export function isCompactionRequest(body: Body): boolean {
   return body.providerOptions?.anthropic?.compaction !== undefined || body.providerOptions?.openai?.compactionTrigger === true;
 }
 
-/** fx's own summary: its notes request, after the conversation or alone. */
+/** junket's own summary: its notes request, after the conversation or alone. */
 export function isFxSummaryRequest(body: Body): boolean {
   return JSON.stringify(body.prompt).includes("You write compaction notes");
 }
@@ -142,7 +142,7 @@ function signedReasoning(family: Family | null, label: string, text: string): ob
 
 /** A reply: a shell call that echoes, or the turn's final answer. `hold`
  * never answers; `overflow` refuses the request for its size; `refused`
- * refuses it with a 400 that fx does not send again; `length` spends its
+ * refuses it with a 400 that junket does not send again; `length` spends its
  * output limit reasoning, with nothing to run or show, and reports
  * `inputTokens` as the request's size. */
 export type StepReply = { kind: "tool"; text?: string } | { kind: "final"; text: string } | { kind: "hold" } | { kind: "overflow" } | { kind: "refused" } | { kind: "refuses_updates" } | { kind: "length"; inputTokens: number };
@@ -185,14 +185,14 @@ export type Observed = {
 
 export type ProviderGatewayOptions = {
   models: FakeGatewayModel[];
-  /** The model fx asks for when a request carries no model header. */
+  /** The model junket asks for when a request carries no model header. */
   defaultModel: string;
   step: (request: Observed) => StepReply;
   compaction: (request: Observed) => CompactionReply;
   /** Called when a held compaction or step request arrives. */
   onHold?: (request: Observed) => void;
   /** Whether this request's signatures and blocks are checked; always when
-   * unset. A test that makes a log as an older fx saved it turns the checks
+   * unset. A test that makes a log as an older junket saved it turns the checks
    * off while it does: replies are still signed and recorded. */
   checksSignatures?: () => boolean;
 };
@@ -202,7 +202,7 @@ export function startProviderGateway(options: ProviderGatewayOptions) {
   const blocks = new Map<string, { family: FamilyName; covers: unknown[] }>();
   const edits: string[] = [];
   const observed: Observed[] = [];
-  const counts = { provider: 0, fx: 0, blocks: 0 };
+  const counts = { provider: 0, junket: 0, blocks: 0 };
   let gateway: ReturnType<typeof startDynamicFakeGateway>;
 
   // What a reply's reasoning is bound to: the prompt before it, with each

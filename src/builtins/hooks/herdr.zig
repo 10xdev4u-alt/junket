@@ -20,8 +20,8 @@ const custom_status_max = 32;
 const response_wait_ms: i64 = 250;
 
 // Third-party reporters use the `custom:` source prefix.
-const source = "custom:fx";
-const agent_name = "fx";
+const source = "custom:junket";
+const agent_name = "junket";
 
 const Request = union(enum) {
     report: struct { state: State, custom_status: ?[]const u8 },
@@ -405,7 +405,7 @@ test "report_agent serializes a single newline-delimited json line" {
     try writeReportAgent(&out.writer, 7, "w1:p1", .working, "editing");
     try std.testing.expectEqualStrings(
         "{\"id\":\"7\",\"method\":\"pane.report_agent\",\"params\":{\"pane_id\":\"w1:p1\"," ++
-            "\"source\":\"custom:fx\",\"agent\":\"fx\",\"state\":\"working\"," ++
+            "\"source\":\"custom:junket\",\"agent\":\"junket\",\"state\":\"working\"," ++
             "\"custom_status\":\"editing\"}}\n",
         out.written(),
     );
@@ -417,7 +417,7 @@ test "report_agent omits custom_status when null" {
     try writeReportAgent(&out.writer, 1, "w1:p1", .idle, null);
     try std.testing.expectEqualStrings(
         "{\"id\":\"1\",\"method\":\"pane.report_agent\",\"params\":{\"pane_id\":\"w1:p1\"," ++
-            "\"source\":\"custom:fx\",\"agent\":\"fx\",\"state\":\"idle\"}}\n",
+            "\"source\":\"custom:junket\",\"agent\":\"junket\",\"state\":\"idle\"}}\n",
         out.written(),
     );
 }
@@ -428,7 +428,7 @@ test "report_agent escapes pane id" {
     try writeReportAgent(&out.writer, 2, "pane\"x", .blocked, null);
     try std.testing.expectEqualStrings(
         "{\"id\":\"2\",\"method\":\"pane.report_agent\",\"params\":{\"pane_id\":\"pane\\\"x\"," ++
-            "\"source\":\"custom:fx\",\"agent\":\"fx\",\"state\":\"blocked\"}}\n",
+            "\"source\":\"custom:junket\",\"agent\":\"junket\",\"state\":\"blocked\"}}\n",
         out.written(),
     );
 }
@@ -436,9 +436,9 @@ test "report_agent escapes pane id" {
 test "pane.rename labels the pane" {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
-    try writeRename(&out.writer, 4, "pane.rename", "pane_id", "w1:p1", "label", "fx");
+    try writeRename(&out.writer, 4, "pane.rename", "pane_id", "w1:p1", "label", "junket");
     try std.testing.expectEqualStrings(
-        "{\"id\":\"4\",\"method\":\"pane.rename\",\"params\":{\"pane_id\":\"w1:p1\",\"label\":\"fx\"}}\n",
+        "{\"id\":\"4\",\"method\":\"pane.rename\",\"params\":{\"pane_id\":\"w1:p1\",\"label\":\"junket\"}}\n",
         out.written(),
     );
 }
@@ -446,9 +446,9 @@ test "pane.rename labels the pane" {
 test "agent.rename names the agent" {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
-    try writeRename(&out.writer, 5, "agent.rename", "target", "w1:p1", "name", "fx");
+    try writeRename(&out.writer, 5, "agent.rename", "target", "w1:p1", "name", "junket");
     try std.testing.expectEqualStrings(
-        "{\"id\":\"5\",\"method\":\"agent.rename\",\"params\":{\"target\":\"w1:p1\",\"name\":\"fx\"}}\n",
+        "{\"id\":\"5\",\"method\":\"agent.rename\",\"params\":{\"target\":\"w1:p1\",\"name\":\"junket\"}}\n",
         out.written(),
     );
 }
@@ -463,12 +463,12 @@ test "rename with null value clears the label" {
     );
 }
 
-test "clear_agent_authority removes fx from the pane" {
+test "clear_agent_authority removes junket from the pane" {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
     try writeClearAuthority(&out.writer, 7, "w1:p1");
     try std.testing.expectEqualStrings(
-        "{\"id\":\"7\",\"method\":\"pane.clear_agent_authority\",\"params\":{\"pane_id\":\"w1:p1\",\"source\":\"custom:fx\"}}\n",
+        "{\"id\":\"7\",\"method\":\"pane.clear_agent_authority\",\"params\":{\"pane_id\":\"w1:p1\",\"source\":\"custom:junket\"}}\n",
         out.written(),
     );
 }
@@ -479,7 +479,7 @@ test "report_agent_session serializes session identity" {
     try writeReportAgentSession(&out.writer, 3, "w1:p1", "session-42");
     try std.testing.expectEqualStrings(
         "{\"id\":\"3\",\"method\":\"pane.report_agent_session\",\"params\":{\"pane_id\":\"w1:p1\"," ++
-            "\"source\":\"custom:fx\",\"agent\":\"fx\",\"agent_session_id\":\"session-42\"}}\n",
+            "\"source\":\"custom:junket\",\"agent\":\"junket\",\"agent_session_id\":\"session-42\"}}\n",
         out.written(),
     );
 }

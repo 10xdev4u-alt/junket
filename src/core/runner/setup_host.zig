@@ -37,16 +37,16 @@ const copy_key = "copy";
 const choice_yes = "Yes";
 const choice_no = "No";
 
-const e4_prefix = "fx did not run this command: ";
+const e4_prefix = "junket did not run this command: ";
 const e4_suffix = " Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.";
-pub const e5_text = "fx did not run this command: no Vercel login. Ask the person to run `vercel login` or set VERCEL_TOKEN.";
-pub const e6_text = "fx did not run this command: the Vercel login has expired or was rejected. Ask the person to run `vercel whoami` to refresh it, or run `vercel login`.";
-pub const e7_text = "fx did not run this command: this repository needs remote consent, and fx cannot ask here. Run the first remote command in the fx TUI or `fx ask` in a terminal.";
-pub const e8_text = "fx did not run this command: the person declined copying this repository to Vercel. Do not retry in this turn.";
-const e9_prefix = "fx did not run this command: remote setup failed: ";
-pub const e10_text = "fx did not run this command: this repository is not set up for remote commands. Set it up from the main conversation first.";
-const e14_text = "fx did not run this command: ~/.junket/sandbox/config.json changed since fx started. Restart fx to use it.";
-pub const e15_text = "fx did not run this command: the remote copy question was not answered in 15 minutes. Do not retry in this turn.";
+pub const e5_text = "junket did not run this command: no Vercel login. Ask the person to run `vercel login` or set VERCEL_TOKEN.";
+pub const e6_text = "junket did not run this command: the Vercel login has expired or was rejected. Ask the person to run `vercel whoami` to refresh it, or run `vercel login`.";
+pub const e7_text = "junket did not run this command: this repository needs remote consent, and junket cannot ask here. Run the first remote command in the junket TUI or `junket ask` in a terminal.";
+pub const e8_text = "junket did not run this command: the person declined copying this repository to Vercel. Do not retry in this turn.";
+const e9_prefix = "junket did not run this command: remote setup failed: ";
+pub const e10_text = "junket did not run this command: this repository is not set up for remote commands. Set it up from the main conversation first.";
+const e14_text = "junket did not run this command: ~/.junket/sandbox/config.json changed since junket started. Restart junket to use it.";
+pub const e15_text = "junket did not run this command: the remote copy question was not answered in 15 minutes. Do not retry in this turn.";
 
 pub const SetupIntent = setup.Intent;
 
@@ -156,13 +156,13 @@ pub fn callFor(
 /// shell would split or expand the path, with terminal control bytes made
 /// visible, and `fx` when the path is empty. The caller owns the result.
 pub fn fxCommandWord(alloc: std.mem.Allocator, fx_bin: []const u8) std.mem.Allocator.Error![]u8 {
-    const word = try command_lex.quoteWord(alloc, if (fx_bin.len > 0) fx_bin else "fx");
+    const word = try command_lex.quoteWord(alloc, if (fx_bin.len > 0) fx_bin else "junket");
     defer alloc.free(word);
     return alloc.print("{f}", .{text_utils.terminalSafe(word)});
 }
 
 pub fn runningBinaryPath(arena: std.mem.Allocator) []const u8 {
-    return std.process.executablePathAlloc(io_mod.getIo(), arena) catch "fx";
+    return std.process.executablePathAlloc(io_mod.getIo(), arena) catch "junket";
 }
 
 fn binaryOf(host: *const Host, arena: std.mem.Allocator) []const u8 {
@@ -320,7 +320,7 @@ const EffectiveDestination = struct {
 
 /// Resolves the effective destination inputs in one place (R1.8) with no REST calls:
 /// team = `sandbox_team`, else Vercel CLI `currentTeam`, else cached `defaultTeamId`;
-/// project = `sandbox_project`, else `fx-sandbox`.
+/// project = `sandbox_project`, else `junket-sandbox`.
 fn effectiveDestination(
     host: *const Host,
     arena: std.mem.Allocator,
@@ -584,7 +584,7 @@ fn askCopy(call: Call, state: setup.State, ask: setup.CopyAsk) std.mem.Allocator
         else => return .prompt_failed,
     };
     const message = try call.arena.print(
-        "Copy this repository to Vercel team {f}, project {f}? fx copies its tracked and unignored files to a sandbox there for remote commands.",
+        "Copy this repository to Vercel team {f}, project {f}? junket copies its tracked and unignored files to a sandbox there for remote commands.",
         .{ text_utils.terminalSafe(ask.team.name), text_utils.terminalSafe(ask.project_name) },
     );
     const schema = try copySchema(call.arena);
@@ -737,7 +737,7 @@ fn refusalText(arena: std.mem.Allocator, fx_bin: []const u8, refusal: setup.Refu
         .no_team => |missing| noTeamText(arena, fx_bin, missing),
         .project_not_found => |missing| model_context_encoding.formatModelAndDisplay(
             arena,
-            "fx did not run this command: Vercel project `{f}` (from `{s}`) was not found on team `{f}`. Ask the person for a project name and run `{f} config set {s} <name>`.",
+            "junket did not run this command: Vercel project `{f}` (from `{s}`) was not found on team `{f}`. Ask the person for a project name and run `{f} config set {s} <name>`.",
             .{
                 try outsideValue(arena, missing.name),
                 project_setting_key,
@@ -769,7 +769,7 @@ fn fixedText(arena: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error
 fn refusalWithDetail(arena: std.mem.Allocator, detail: []const u8) std.mem.Allocator.Error!model_context_encoding.ModelAndDisplay {
     return model_context_encoding.formatModelAndDisplay(
         arena,
-        "fx did not run this command: {f}",
+        "junket did not run this command: {f}",
         .{model_context_encoding.scalar(detail)},
     );
 }
@@ -787,26 +787,26 @@ fn noTeamText(arena: std.mem.Allocator, fx_bin: []const u8, missing: setup.TeamM
         if (limit > 0) {
             return model_context_encoding.formatModelAndDisplay(
                 arena,
-                "fx did not run this command: Vercel team `{f}` (from `{s}`) was not found. Available teams: {f}. Ask the person which one to use and run `{f} config set {s} <slug>`.",
+                "junket did not run this command: Vercel team `{f}` (from `{s}`) was not found. Available teams: {f}. Ask the person which one to use and run `{f} config set {s} <slug>`.",
                 .{ try outsideValue(arena, slug), team_setting_key, listed, model_context_encoding.scalar(bin), team_setting_key },
             );
         }
         return model_context_encoding.formatModelAndDisplay(
             arena,
-            "fx did not run this command: Vercel team `{f}` (from `{s}`) was not found, and no teams were listed for this login. Ask the person which team slug to use and run `{f} config set {s} <slug>`.",
+            "junket did not run this command: Vercel team `{f}` (from `{s}`) was not found, and no teams were listed for this login. Ask the person which team slug to use and run `{f} config set {s} <slug>`.",
             .{ try outsideValue(arena, slug), team_setting_key, model_context_encoding.scalar(bin), team_setting_key },
         );
     }
     if (limit > 0) {
         return model_context_encoding.formatModelAndDisplay(
             arena,
-            "fx did not run this command: no Vercel team is selected. Available teams: {f}. Ask the person which one to use and run `{f} config set {s} <slug>`.",
+            "junket did not run this command: no Vercel team is selected. Available teams: {f}. Ask the person which one to use and run `{f} config set {s} <slug>`.",
             .{ listed, model_context_encoding.scalar(bin), team_setting_key },
         );
     }
     return model_context_encoding.formatModelAndDisplay(
         arena,
-        "fx did not run this command: no Vercel team was found for this login. Ask the person which team slug to use and run `{f} config set {s} <slug>`.",
+        "junket did not run this command: no Vercel team was found for this login. Ask the person which team slug to use and run `{f} config set {s} <slug>`.",
         .{ model_context_encoding.scalar(bin), team_setting_key },
     );
 }
@@ -820,7 +820,7 @@ fn projectCreateFailedText(arena: std.mem.Allocator, fx_bin: []const u8, failure
     };
     return model_context_encoding.formatModelAndDisplay(
         arena,
-        "fx did not run this command: could not create project `{s}` ({f}). Ask the person for a project name and run `{f} config set {s} <name>`.",
+        "junket did not run this command: could not create project `{s}` ({f}). Ask the person for a project name and run `{f} config set {s} <name>`.",
         .{
             vercel.sandbox_project_name,
             model_context_encoding.scalar(detail),
@@ -833,7 +833,7 @@ fn projectCreateFailedText(arena: std.mem.Allocator, fx_bin: []const u8, failure
 pub fn settingsErrorText(arena: std.mem.Allocator, settings_path: []const u8, err: anyerror) std.mem.Allocator.Error!model_context_encoding.ModelAndDisplay {
     return model_context_encoding.formatModelAndDisplay(
         arena,
-        "fx did not run this command: could not read settings {f} ({s}). Fix it and try again.",
+        "junket did not run this command: could not read settings {f} ({s}). Fix it and try again.",
         .{ try outsideValue(arena, settings_path), @errorName(err) },
     );
 }
@@ -899,7 +899,7 @@ const team_evil_reply: test_server.Reply = .{ .body = "{\"id\":\"team_1\",\"slug
 const teams_list_reply: test_server.Reply = .{
     .body = "{\"teams\":[{\"id\":\"team_1\",\"slug\":\"acme\",\"name\":\"Acme\"},{\"id\":\"team_2\",\"slug\":\"beta\",\"name\":\"Beta\"}],\"pagination\":{\"next\":null}}",
 };
-const project_sandbox_reply: test_server.Reply = .{ .body = "{\"id\":\"prj_sandbox\",\"name\":\"fx-sandbox\"}" };
+const project_sandbox_reply: test_server.Reply = .{ .body = "{\"id\":\"prj_sandbox\",\"name\":\"junket-sandbox\"}" };
 const project_custom_reply: test_server.Reply = .{ .body = "{\"id\":\"prj_custom\",\"name\":\"my-proj\"}" };
 const project_evil_reply: test_server.Reply = .{ .body = "{\"id\":\"prj_1\",\"name\":\"re\\u001b[2Jpo\"}" };
 const not_found_reply: test_server.Reply = .{ .status = "404 Not Found", .body = "{}" };
@@ -1155,7 +1155,7 @@ fn expectReady(result: Result, team_id: []const u8, project_id: []const u8) !voi
     }
 }
 
-test "team from CLI config resolves team and fx-sandbox, asks copy question once, writes config and consent" {
+test "team from CLI config resolves team and junket-sandbox, asks copy question once, writes config and consent" {
     const alloc = testing.allocator;
     const steps = [_]Step{.{ .answer = .{ .json = accept_yes } }};
     const env = try TestEnv.create(alloc, &.{ user_plain_reply, team_acme_reply, project_sandbox_reply }, &steps);
@@ -1167,7 +1167,7 @@ test "team from CLI config resolves team and fx-sandbox, asks copy question once
     const a = arena.allocator();
     try expectReady(try env.run(a, env.repo_a, "session-a", 5), "team_1", "prj_sandbox");
     try testing.expectEqual(@as(usize, 1), env.scripted.prompts);
-    try testing.expect(std.mem.find(u8, env.scripted.lastMessage(), "Vercel team Acme, project fx-sandbox?") != null);
+    try testing.expect(std.mem.find(u8, env.scripted.lastMessage(), "Vercel team Acme, project junket-sandbox?") != null);
     try testing.expect(try consentExists(a, env, "usr_1", env.repo_a, "team_1", "prj_sandbox"));
     const cfg = try readConfig(a, env.tmp.dir);
     try testing.expect(std.mem.find(u8, cfg, "\"team_id\": \"team_1\"") != null);
@@ -1232,7 +1232,7 @@ test "team from explicit slug overrides CLI config and defaultTeamId" {
     try testing.expectEqualStrings("GET /v2/teams/explicit-slug HTTP/1.1", env.server.line(1));
 }
 
-test "no team found refuses with up to 10 team slugs and fx config set fix" {
+test "no team found refuses with up to 10 team slugs and junket config set fix" {
     const alloc = testing.allocator;
     const env = try TestEnv.create(alloc, &.{ user_plain_reply, teams_list_reply }, &.{});
     defer env.destroy();
@@ -1281,7 +1281,7 @@ test "explicit project exists uses it; missing explicit project refuses with pro
     try testing.expectEqual(@as(usize, 0), env_missing.scripted.prompts);
 }
 
-test "fx-sandbox missing asks copy question first, then creates after yes" {
+test "junket-sandbox missing asks copy question first, then creates after yes" {
     const alloc = testing.allocator;
     const steps = [_]Step{.{ .answer = .{ .json = accept_yes } }};
     const env = try TestEnv.create(alloc, &.{ user_default_team_reply, team_def_reply, not_found_reply, project_sandbox_reply }, &steps);
@@ -1295,7 +1295,7 @@ test "fx-sandbox missing asks copy question first, then creates after yes" {
     try testing.expectEqualStrings("POST /v11/projects?teamId=team_def HTTP/1.1", env.server.line(3));
 }
 
-test "fx-sandbox create failure refuses with HTTP status and project fix, writes nothing" {
+test "junket-sandbox create failure refuses with HTTP status and project fix, writes nothing" {
     const alloc = testing.allocator;
     const steps = [_]Step{.{ .answer = .{ .json = accept_yes } }};
     const env = try TestEnv.create(alloc, &.{ user_default_team_reply, team_def_reply, not_found_reply, status_500 }, &steps);
@@ -1546,7 +1546,7 @@ test "E5, E6, E14, E15, and terminal-safe outside text hold" {
     try testing.expect(std.mem.find(u8, env_evil.capture.captured(), leak_token) == null);
 }
 
-test "unset project goes back to fx-sandbox and asks again, and same effective values make no REST call" {
+test "unset project goes back to junket-sandbox and asks again, and same effective values make no REST call" {
     const alloc = testing.allocator;
     const steps = [_]Step{
         .{ .answer = .{ .json = accept_yes } },
@@ -1556,7 +1556,7 @@ test "unset project goes back to fx-sandbox and asks again, and same effective v
         user_default_team_reply,
         team_def_reply,
         project_custom_reply,
-        // After unsetting sandbox_project, fresh discovery checks team_def and fx-sandbox:
+        // After unsetting sandbox_project, fresh discovery checks team_def and junket-sandbox:
         team_def_reply,
         project_sandbox_reply,
     }, &steps);
@@ -1576,10 +1576,10 @@ test "unset project goes back to fx-sandbox and asks again, and same effective v
     try testing.expectEqual(@as(usize, 1), env.scripted.prompts);
     try testing.expectEqual(before_repeat, env.server.servedCount());
 
-    // 3. Unsetting project falls back to fx-sandbox and asks again.
+    // 3. Unsetting project falls back to junket-sandbox and asks again.
     try expectReady(try env.run(a, env.repo_a, "session-a", 7), "team_def", "prj_sandbox");
     try testing.expectEqual(@as(usize, 2), env.scripted.prompts);
-    try testing.expect(std.mem.find(u8, env.scripted.lastMessage(), "project fx-sandbox?") != null);
+    try testing.expect(std.mem.find(u8, env.scripted.lastMessage(), "project junket-sandbox?") != null);
 }
 
 test "a Vercel CLI currentTeam change asks again for the new team" {
@@ -1610,10 +1610,10 @@ test "a Vercel CLI currentTeam change asks again for the new team" {
     try env.writeCliLogin("team_exp");
     try expectReady(try env.run(a, env.repo_a, "session-a", 6), "team_exp", "prj_sandbox");
     try testing.expectEqual(@as(usize, 2), env.scripted.prompts);
-    try testing.expect(std.mem.find(u8, env.scripted.lastMessage(), "Vercel team Explicit Team, project fx-sandbox?") != null);
+    try testing.expect(std.mem.find(u8, env.scripted.lastMessage(), "Vercel team Explicit Team, project junket-sandbox?") != null);
 }
 
-test "refusal text builders use the provided fx binary path and runningBinaryPath is absolute" {
+test "refusal text builders use the provided junket binary path and runningBinaryPath is absolute" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -1635,14 +1635,14 @@ test "refusal text builders use the provided fx binary path and runningBinaryPat
     try testing.expect(std.mem.find(u8, create_msg, "/opt/custom/bin/fx config set " ++ project_setting_key ++ " <name>") != null);
 }
 
-test "the fx command word quotes a path a shell would split, and keeps a plain path bare" {
+test "the junket command word quotes a path a shell would split, and keeps a plain path bare" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
 
     try testing.expectEqualStrings("/opt/custom/bin/fx", try fxCommandWord(a, "/opt/custom/bin/fx"));
     try testing.expectEqualStrings("'/Users/example/My Tools/fx'", try fxCommandWord(a, "/Users/example/My Tools/fx"));
-    try testing.expectEqualStrings("fx", try fxCommandWord(a, ""));
+    try testing.expectEqualStrings("junket", try fxCommandWord(a, ""));
 
     const proj_msg = (try refusalText(a, "/Users/example/My Tools/fx", .{ .project_not_found = .{
         .team = .{ .id = "team_1", .slug = "acme", .name = "Acme" },
@@ -1658,11 +1658,11 @@ test "FXC-2596: config_invalid refusal encodes the diagnostic for the model and 
 
     const texts = try refusalText(a, "/opt/custom/bin/fx", .{ .config_invalid = "rules[0] \"bad\x1b]0;x\x07\n\"" });
     try testing.expectEqualStrings(
-        "fx did not run this command: rules[0] &quot;bad&#x1b;]0;x&#x07;&#x0a;&quot; Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
+        "junket did not run this command: rules[0] &quot;bad&#x1b;]0;x&#x07;&#x0a;&quot; Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
         texts.model,
     );
     try testing.expectEqualStrings(
-        "fx did not run this command: rules[0] \"bad\\x1b]0;x\\x07\\x0a\" Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
+        "junket did not run this command: rules[0] \"bad\\x1b]0;x\\x07\\x0a\" Fix ~/.junket/sandbox/config.json, or turn off experimental.sandbox_execution.",
         texts.display.?,
     );
 }
@@ -1705,21 +1705,21 @@ test "FXC-2596: workspace and settings refusals encode the outside values for th
 
     const workspace = try workspaceRefusalText(a, "/w\x1b\"x", error.FileNotFound);
     try testing.expectEqualStrings(
-        "fx did not run this command: the workspace folder /w\\x1b&quot;x could not be resolved: FileNotFound",
+        "junket did not run this command: the workspace folder /w\\x1b&quot;x could not be resolved: FileNotFound",
         workspace.model,
     );
     try testing.expectEqualStrings(
-        "fx did not run this command: the workspace folder /w\\x1b\"x could not be resolved: FileNotFound",
+        "junket did not run this command: the workspace folder /w\\x1b\"x could not be resolved: FileNotFound",
         workspace.display.?,
     );
 
     const settings = try settingsErrorText(a, "/home/a\x1b\"/settings.json", error.FileNotFound);
     try testing.expectEqualStrings(
-        "fx did not run this command: could not read settings /home/a\\x1b&quot;/settings.json (FileNotFound). Fix it and try again.",
+        "junket did not run this command: could not read settings /home/a\\x1b&quot;/settings.json (FileNotFound). Fix it and try again.",
         settings.model,
     );
     try testing.expectEqualStrings(
-        "fx did not run this command: could not read settings /home/a\\x1b\"/settings.json (FileNotFound). Fix it and try again.",
+        "junket did not run this command: could not read settings /home/a\\x1b\"/settings.json (FileNotFound). Fix it and try again.",
         settings.display.?,
     );
 }

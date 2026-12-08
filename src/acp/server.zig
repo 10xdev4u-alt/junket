@@ -2565,7 +2565,7 @@ fn handleKernelRestore(
             .code = ErrorCode.invalid_params,
             // The host reports a newer checkpoint as it reports a newer journal.
             .message = if (err == error.UnsupportedCheckpointVersion)
-                "libfx checkpoint was written by a newer fx"
+                "libfx checkpoint was written by a newer junket"
             else
                 "Invalid or non-fresh libfx checkpoint",
         });
@@ -2691,7 +2691,7 @@ fn handleKernelJournalOpen(
         }),
         error.UnsupportedJournalVersion => return state.writer.writeError(alloc, msg.id, .{
             .code = ErrorCode.invalid_params,
-            .message = "libfx journal was written by a newer fx",
+            .message = "libfx journal was written by a newer junket",
         }),
         error.OutOfOrderJournalEvent => return state.writer.writeError(alloc, msg.id, .{
             .code = ErrorCode.invalid_params,
@@ -4277,7 +4277,7 @@ test "ACP keeps its model catalog when a due refresh cannot connect" {
 /// taken (`handleUserCancel`). ACP's code for a method aborted by shutdown.
 const cancel_not_taken_closing: jsonrpc.RpcError = .{
     .code = ErrorCode.request_cancelled,
-    .message = "fx is closing, so it did not cancel the turn; the turn stays open for the next launch",
+    .message = "junket is closing, so it did not cancel the turn; the turn stays open for the next launch",
 };
 
 /// The client cancelled the running turn: the session's cancel marker writes
@@ -5808,7 +5808,7 @@ test "ACP initialize reads configOptionUpdates as listed only for true under cli
     try std.testing.expect(!bare.client_config_option_updates);
 }
 
-test "ACP initialize reads the fx login from the Keychain once, and every later read still reaches it" {
+test "ACP initialize reads the junket login from the Keychain once, and every later read still reaches it" {
     if (@import("builtin").single_threaded) return error.SkipZigTest;
     const oauth_session = @import("../core/auth/oauth_session.zig");
     const alloc = std.testing.allocator;
@@ -6017,7 +6017,7 @@ test "a session's skills, loaded while the launch folder's still load, are the o
     try std.testing.expect(names[1]);
 }
 
-test "ACP initialize reads the fx login once when settings prefer a sign-in of another provider" {
+test "ACP initialize reads the junket login once when settings prefer a sign-in of another provider" {
     if (@import("builtin").single_threaded) return error.SkipZigTest;
     const oauth_session = @import("../core/auth/oauth_session.zig");
     const alloc = std.testing.allocator;
@@ -6202,7 +6202,7 @@ test "a session/cancel after a close was taken neither marks nor cancels the tur
     try std.testing.expect(!session.cancel_flag.load(.seq_cst));
 }
 
-test "a session/cancel request after a close was taken gets an error that fx is closing, never success" {
+test "a session/cancel request after a close was taken gets an error that junket is closing, never success" {
     const alloc = std.testing.allocator;
     const Capture = struct {
         var bytes: std.ArrayList(u8) = .empty;
@@ -7317,8 +7317,8 @@ test "ACP setConfigOption provider=google reports Google guidance when no creden
     };
     try handleSetConfigOption(&state, alloc, &msg);
 
-    try std.testing.expect(std.mem.find(u8, capture.buf.items, "fx login google") != null);
-    try std.testing.expect(std.mem.find(u8, capture.buf.items, "fx login google --api-key") != null);
+    try std.testing.expect(std.mem.find(u8, capture.buf.items, "junket login google") != null);
+    try std.testing.expect(std.mem.find(u8, capture.buf.items, "junket login google --api-key") != null);
     try std.testing.expect(std.mem.find(u8, capture.buf.items, "GEMINI_API_KEY") != null);
     try std.testing.expect(std.mem.find(u8, capture.buf.items, "Vercel AI Gateway") == null);
 }

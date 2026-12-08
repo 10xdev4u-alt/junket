@@ -1,9 +1,9 @@
-// Replays LeanUsageDrive behaviors from TLC against the real fx binary.
+// Replays LeanUsageDrive behaviors from TLC against the real junket binary.
 //
 //   bun tests/tla/drivers/usage/lean/drive.ts [--traces N] [--depth D] [--seed S] [file...]
 //
 // TLC simulates N random behaviors of tests/tla/usage/LeanUsageDrive.tla (or the given
-// trace files are replayed). Each behavior runs two fx TUIs (p1, p2) in tmux
+// trace files are replayed). Each behavior runs two junket TUIs (p1, p2) in tmux
 // that share one HOME, so one ~/.junket/usage-cache. Identity a and b are two
 // AI Gateway API keys; each process has its own fake gateway that holds every
 // /v1/report request until the behavior says the fetch completes or fails.
@@ -186,7 +186,7 @@ class Process {
   /** Claims the first request of a fetch the model started. */
   async claimStart(f: Fetch): Promise<void> {
     const got = await until(() => this.held.length > 0);
-    if (!got) throw new Divergence(`${this.name}: the model starts a fetch, fx sent no request`, { fetch: f });
+    if (!got) throw new Divergence(`${this.name}: the model starts a fetch, junket sent no request`, { fetch: f });
     const today = this.held.shift()!;
     const day = utcDate(tickMs(f.at));
     const range = `${today.url.searchParams.get("start_date")}..${today.url.searchParams.get("end_date")}`;
@@ -198,7 +198,7 @@ class Process {
 
   async answerNext(label: string, start: string, end: string, cost: number): Promise<void> {
     const got = await until(() => this.held.length > 0);
-    if (!got) throw new Divergence(`${this.name}: fetch reads finished days in the model, fx sent no ${label} request`);
+    if (!got) throw new Divergence(`${this.name}: fetch reads finished days in the model, junket sent no ${label} request`);
     const h = this.held.shift()!;
     const range = `${h.url.searchParams.get("start_date")}..${h.url.searchParams.get("end_date")}`;
     if (range !== `${start}..${end}`) {
@@ -277,7 +277,7 @@ async function perform(action: Action, s: State, t: State, procs: Record<Proc, P
       await proc.claimStart(fetchOf(t, action.p)!);
       return;
     case "Timer":
-      // fx starts it on its own once the clock moved; the request may already be held.
+      // junket starts it on its own once the clock moved; the request may already be held.
       await proc.claimStart(fetchOf(t, action.p)!);
       return;
     case "Complete": {
@@ -313,14 +313,14 @@ const sameCache = (real: CacheRec, want: CacheRec) =>
 
 async function settleAndCheck(t: State, procs: Record<Proc, Process>, home: string): Promise<void> {
   await sleep(SETTLE_MS);
-  // No fetch the model does not start. fx fires every due timer at once,
+  // No fetch the model does not start. junket fires every due timer at once,
   // while the model takes them one step at a time: a process whose timer is
   // due may already have sent its first request.
   for (const p of PROCS) {
     const allowed = timerDue(t, p) ? 1 : 0;
     if (procs[p].held.length > allowed) {
       const ranges = procs[p].held.map((h) => `${h.url.searchParams.get("start_date")}..${h.url.searchParams.get("end_date")}`);
-      throw new Divergence(`${p}: fx sent a request the model does not make`, { ranges });
+      throw new Divergence(`${p}: junket sent a request the model does not make`, { ranges });
     }
   }
   // The shared cache file, per identity.

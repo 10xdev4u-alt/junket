@@ -2,8 +2,8 @@
 
 `src/ui/transcript/transcript_window.zig` is the core. With
 `JUNKET_TLA_NEXT_TRANSCRIPT_WINDOW=1` the transcript runtime drives it through
-`src/ui/transcript/transcript_window_shell.zig`; "In fx" below says which of
-its effects fx runs.
+`src/ui/transcript/transcript_window_shell.zig`; "In junket" below says which of
+its effects junket runs.
 
 The architect questionnaire was skipped at the user's request: the design was
 worked out with the user directly and is recorded below as decisions D1 to D11.
@@ -49,7 +49,7 @@ current code.
   content for cycles it reads from the log. Notices of the held session stay in
   memory like any finished block.
 
-## In fx
+## In junket
 
 - One transcript entry is one block, keyed by its entry id. The shell walks
   the entries it has not reported at sync points (a turn summary or

@@ -6,7 +6,7 @@
 #
 # fetch-admission.cfg is the design and must pass: a 64:ff9b::/96 address is
 # judged by the IPv4 address in its last 32 bits. fetch-admission-today.cfg is
-# fx before it, which refused every NAT64 address and so every fetch on a
+# junket before it, which refused every NAT64 address and so every fetch on a
 # DNS64 network (issue #1184, PublicHostAdmitted). Each
 # fetch-admission-mutation-*.cfg plants one defect, and the rule it names must
 # catch it:

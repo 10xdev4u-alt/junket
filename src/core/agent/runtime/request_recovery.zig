@@ -1168,7 +1168,7 @@ const StoredSignInProbe = struct {
     }
 };
 
-test "a request waiting for a sign-in resends once another fx process saves a login" {
+test "a request waiting for a sign-in resends once another junket process saves a login" {
     var fake = support.FakeAgentRuntimeDeps.init(std.testing.allocator);
     defer fake.deinit();
     var deps = fake.deps();
@@ -1390,7 +1390,7 @@ test "a silent resend keeps its retry status on the host through a minute of tic
     try std.testing.expectEqualStrings("Connection lost · retrying (try 2)", shown.text.slice());
 }
 
-test "a failure tells its hook whether fx sends the request again on its own" {
+test "a failure tells its hook whether junket sends the request again on its own" {
     var fake = support.FakeAgentRuntimeDeps.init(std.testing.allocator);
     defer fake.deinit();
     const deps = fake.deps();

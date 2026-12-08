@@ -1,7 +1,7 @@
-// Drives the built fx through the close paths of design-a in tests/tla/tui_close.
+// Drives the built junket through the close paths of design-a in tests/tla/tui_close.
 //
 // TLC writes the state graph of TuiClose.tla under design-a.cfg. Every close
-// chain in the graph is a signal (INT, TERM, HUP) in a phase the real fx can be
+// chain in the graph is a signal (INT, TERM, HUP) in a phase the real junket can be
 // put into: idle, a turn in flight, the alternate screen open, or both. Each
 // such phase runs once per signal in tmux, with the fake gateway holding the
 // turn. The run is checked against the model's end state: the tty mode, the
@@ -13,7 +13,7 @@
 //
 //   bun test ./tests/tla/drivers/tui_close/
 //
-// Needs tmux, Java with tla2tools.jar, and a built fx (JUNKET_TLA_BIN or zig-out/bin/fx).
+// Needs tmux, Java with tla2tools.jar, and a built junket (JUNKET_TLA_BIN or zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from "node:fs";
@@ -148,7 +148,7 @@ function alternateScreenOn(session: { name: string; run(args: readonly string[],
   return state === "1";
 }
 
-// The deadline ends a wait on a fx that hangs; it is not how the wait is met.
+// The deadline ends a wait on a junket that hangs; it is not how the wait is met.
 function within<T>(event: Promise<T>, label: string): Promise<T> {
   const expired = new Promise<never>((_, reject) => {
     AbortSignal.timeout(TIMEOUT).addEventListener("abort", () => reject(new Error(`timed out waiting for ${label}`)));
@@ -194,8 +194,8 @@ function lastRecordClean(home: string, saved: any): boolean {
   return last;
 }
 
-// One real run: fx under a wrapper that records the tty mode and the exit status
-// once fx has ended. The pane stays open so the screen can be read afterwards.
+// One real run: junket under a wrapper that records the tty mode and the exit status
+// once junket has ended. The pane stays open so the screen can be read afterwards.
 async function realRun(helpers: any, saved: any, sig: string, phase: Phase): Promise<Observed & { ttyText: string }> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-close-${sig.toLowerCase()}-${phase}-`)));
   const home = join(root, "home");
@@ -407,7 +407,7 @@ test.skipIf(!isTmux())("every reachable close of design-a is run or listed, and 
       const want = { tty: model.tty, screen: model.screen, rec: model.rec, endCause: model.endCause, status: wantStatus };
       const got = { tty: real.tty, screen: real.screen, rec: real.rec, endCause: real.endCause, status: real.status };
       runs[key] = { model: want, real: got, modelStates: model.states, tty: real.ttyText };
-      if (JSON.stringify(want) !== JSON.stringify(got)) failures.push(`${key}: model ${JSON.stringify(want)}, fx ${JSON.stringify(got)}`);
+      if (JSON.stringify(want) !== JSON.stringify(got)) failures.push(`${key}: model ${JSON.stringify(want)}, junket ${JSON.stringify(got)}`);
     }
   }
 

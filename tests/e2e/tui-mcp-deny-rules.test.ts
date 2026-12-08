@@ -1,4 +1,4 @@
-// The terminal UI builds its tool context apart from fx ask, so the rule of
+// The terminal UI builds its tool context apart from junket ask, so the rule of
 // full access (no MCP deny rule hides or blocks an MCP tool) is checked here
 // too, with the mode changing in a running session and with a rule the
 // person saved for the session. The wider matrix of paths and modes is in

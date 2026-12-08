@@ -1,4 +1,4 @@
-// `bun run verify` from tests/tla/mcp_call/: the one gate for the `fx mcp
+// `bun run verify` from tests/tla/mcp_call/: the one gate for the `junket mcp
 // call` bridge design. In order, and every step must pass:
 //
 //   1. the pinned TLC and the Java that runs it;
@@ -16,7 +16,7 @@
 //      and rejects designs that drop one.
 //
 // The binary stage in design/FINISH.md (D1) is still open, so nothing here runs
-// the fx binary yet.
+// the junket binary yet.
 //
 // Settings: JUNKET_MCP_CALL_SEED (default 20261029), JUNKET_MCP_CALL_TRACES (random
 // traces, default 300), JUNKET_TLA_OUT (where the report goes).

@@ -2,25 +2,25 @@
 # Model-check AcpEof: stdin EOF vs outbound requests (permission, host tool,
 # journal flush) in src/acp/server.zig and src/acp/prompt.zig.
 #
-# design-a and design-b, which are `fx acp` (Host fx_acp: the end of input while
-# a prompt runs closes fx), and design-a-libfx, where the end of input cancels
+# design-a and design-b, which are `junket acp` (Host fx_acp: the end of input while
+# a prompt runs closes junket), and design-a-libfx, where the end of input cancels
 # and reaps, must pass. current shows the old unbounded wait after EOF;
 # mutant-* plant single defects that their named invariants must catch, and
-# mutant-eof-cancels is `fx acp` before the close (EofLeavesRunningTurnOpen),
+# mutant-eof-cancels is `junket acp` before the close (EofLeavesRunningTurnOpen),
 # and mutant-eof-closes-cancelled keeps a prompt the client cancelled
 # (CancelledNeverLeftOpen).
 # simulate-ideal and simulate-nonideal run random simulation walks.
 #
 # CatalogWait: a request on the reader's thread waits for the model catalog's
 # load while the client sends lines, a cancel, or EOF (src/acp/input_watch.zig).
-# catalog-wait-design must pass; catalog-wait-current is fx before the watch,
+# catalog-wait-design must pass; catalog-wait-current is junket before the watch,
 # where EOF and the cancel wait for the load; each catalog-wait-mutant-* must
 # fail its named check.
 #
-# CatalogUpdate: a setup reply lists what fx holds while the catalog's first
+# CatalogUpdate: a setup reply lists what junket holds while the catalog's first
 # load may still run, and one config_option_update follows when the load
 # lands and changes it (src/acp/catalog_update.zig). catalog-update-design
-# must pass; catalog-update-current is fx before it, whose reply waits for
+# must pass; catalog-update-current is junket before it, whose reply waits for
 # the load; each catalog-update-mutant-* must fail its named check.
 set -eu
 

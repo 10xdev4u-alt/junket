@@ -1,7 +1,7 @@
 // Many MCP servers from one process, for stress runs: each path
 // /s/<index>/mcp is its own server with its own generated tools, over the
 // 2025-06-18 Streamable HTTP protocol answered with plain JSON. One process
-// keeps a run with 1000 servers about fx, not about starting 1000 programs.
+// keeps a run with 1000 servers about junket, not about starting 1000 programs.
 
 import { writeFileSync } from "node:fs";
 
@@ -64,7 +64,7 @@ export function startManyMcpHttpServers(options: ManyMcpOptions) {
       const message = await request.json() as { id?: unknown; method?: string; params?: any };
       switch (message.method) {
         case "server/discover":
-          // Not a 2026-07-28 server: fx falls back to initialize.
+          // Not a 2026-07-28 server: junket falls back to initialize.
           return new Response(null, { status: 404 });
         case "notifications/initialized":
         case "notifications/cancelled":

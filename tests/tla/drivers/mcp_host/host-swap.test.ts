@@ -1,4 +1,4 @@
-// HostSwap: the real fx shell in tmux with fixture stdio servers, along HostSwap.tla.
+// HostSwap: the real junket shell in tmux with fixture stdio servers, along HostSwap.tla.
 // A call the harness holds (the fixture's `hold` tool, which answers only once the harness
 // writes a file) keeps the host it leased while `/mcp remove` and `/mcp add` swap hosts. The
 // trace is the fixtures' own log (start, call_start, call_end, eof: one process each, by pid)

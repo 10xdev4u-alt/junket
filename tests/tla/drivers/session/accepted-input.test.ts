@@ -1,15 +1,15 @@
-// Runs the real fx binary along tests/tla/session/AcceptedInput.tla (Design
-// "a2"): launches fx in tmux with a fake gateway and the stalled HTTP MCP
+// Runs the real junket binary along tests/tla/session/AcceptedInput.tla (Design
+// "a2"): launches junket in tmux with a fake gateway and the stalled HTTP MCP
 // fixture across five scenarios covering Submit during a held MCP call,
 // delivery at a steering boundary, retract via Up, /new, SIGKILL, -c, and
 // resubmitting restored composer text as a new prompt. After each step the
-// driver reads fx's session log (`input_accepted`, `input_delivered`,
+// driver reads junket's session log (`input_accepted`, `input_delivered`,
 // `input_withdrawn`, `item user` and `steering`) and tmux pane (`┋` rows,
 // composer, scrollback notices), and TLC checks each trace against the "a2"
 // spec (`AcceptedInputTrace.tla`).
 //
 // Planted deviations from a kept trace must be rejected, an empty trace must
-// return TOOL_ERROR, and running against an fx binary built before EB-03
+// return TOOL_ERROR, and running against an junket binary built before EB-03
 // (`JUNKET_TLA_BIN=<base>`) must reject the kill scenario trace.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -36,9 +36,9 @@ const TIMEOUT = 90_000;
 const PANE_WAIT_TIMEOUT = 30_000;
 
 const RESTORE_SINGULAR_NOTICE =
-  "1 prompt you sent before fx stopped was not delivered. It is back in the composer.";
+  "1 prompt you sent before junket stopped was not delivered. It is back in the composer.";
 const RESTORE_PLURAL_NOTICE =
-  "prompts you sent before fx stopped were not delivered. They are back in the composer.";
+  "prompts you sent before junket stopped were not delivered. They are back in the composer.";
 const SWITCH_SINGULAR_NOTICE =
   "1 queued prompt was not sent. It comes back when you reopen this session.";
 
@@ -194,7 +194,7 @@ async function checkTrace(observations: Observation[], dir: string): Promise<Tra
 }
 
 // ---------------------------------------------------------------------------
-// Helpers for driving fx in tmux and mapping log + pane to observations
+// Helpers for driving junket in tmux and mapping log + pane to observations
 
 function createFixture(prefix: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -348,7 +348,7 @@ interface PromptSpec {
   text: string;
 }
 
-// fx keeps its resume notice as a steering item, and an old log keeps it as a user turn.
+// junket keeps its resume notice as a steering item, and an old log keeps it as a user turn.
 const resumeNoticeText = "Resuming from unexpected session interruption.";
 const oldResumeNote = "<session_resumed>";
 

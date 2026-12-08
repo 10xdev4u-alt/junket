@@ -3,8 +3,8 @@
 // session grants, the open saved session's remembered rules, and how to
 // change them. Its subcommands still confirm in the transcript. Each
 // scenario drives the real binary in a terminal and reads every panel back
-// from the recorded tape through fx's own virtual terminal (vt_emulator),
-// then checks it against what fx was told and did.
+// from the recorded tape through junket's own virtual terminal (vt_emulator),
+// then checks it against what junket was told and did.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import {

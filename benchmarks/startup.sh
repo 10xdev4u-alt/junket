@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Startup latency benchmarks for fx.
+# Startup latency benchmarks for junket.
 #
 # Measures wall-clock time for common CLI commands using hyperfine.
 # Results are written to benchmarks/results/ in JSON format for CI consumption.
@@ -45,12 +45,12 @@ case "${1:-}" in
 esac
 
 if [ "$SKIP_BUILD" = false ]; then
-  echo "Building fx (ReleaseSafe)..."
+  echo "Building junket (ReleaseSafe)..."
   (CDPATH='' cd -- "$REPO_ROOT" && zig build -Doptimize=ReleaseSafe)
 fi
 
 if [ ! -x "$JUNKET_BIN" ]; then
-  echo "error: fx binary not found at $JUNKET_BIN"
+  echo "error: junket binary not found at $JUNKET_BIN"
   exit 1
 fi
 
@@ -75,13 +75,13 @@ else
   TRUE_BIN=true
 fi
 
-echo "=== fx startup benchmarks ==="
+echo "=== junket startup benchmarks ==="
 echo "binary: $JUNKET_BIN"
 echo "runs:   $RUNS (warmup: $WARMUP)"
 echo ""
 
 # Baseline: process launch floor on this host. This is reported for context;
-# the budget checker still enforces each fx command's raw wall-clock mean.
+# the budget checker still enforces each junket command's raw wall-clock mean.
 echo "--- process baseline ---"
 HOME="$GENERAL_FIXTURE_HOME" hyperfine \
   "${SHELL_OPTS[@]}" \
@@ -93,50 +93,50 @@ HOME="$GENERAL_FIXTURE_HOME" hyperfine \
 
 echo ""
 
-# Benchmark 0: fx startup (CLI dispatch, no TTY needed)
-echo "--- fx (startup) ---"
+# Benchmark 0: junket startup (CLI dispatch, no TTY needed)
+echo "--- junket (startup) ---"
 HOME="$GENERAL_FIXTURE_HOME" JUNKET_BENCH=1 hyperfine \
   "${SHELL_OPTS[@]}" \
   --runs "$RUNS" \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/startup.json" \
-  --command-name "fx (startup)" \
+  --command-name "junket (startup)" \
   "$JUNKET_BIN"
 
 echo ""
 
-# Benchmark 1: fx help (minimal startup path)
-echo "--- fx help ---"
+# Benchmark 1: junket help (minimal startup path)
+echo "--- junket help ---"
 HOME="$GENERAL_FIXTURE_HOME" hyperfine \
   "${SHELL_OPTS[@]}" \
   --runs "$RUNS" \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/help.json" \
-  --command-name "fx help" \
+  --command-name "junket help" \
   "$JUNKET_BIN help"
 
 echo ""
 
-# Benchmark 2: fx status --json (config load + JSON serialize)
-echo "--- fx status --json ---"
+# Benchmark 2: junket status --json (config load + JSON serialize)
+echo "--- junket status --json ---"
 HOME="$GENERAL_FIXTURE_HOME" hyperfine \
   "${SHELL_OPTS[@]}" \
   --runs "$RUNS" \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/status.json" \
-  --command-name "fx status --json" \
+  --command-name "junket status --json" \
   "$JUNKET_BIN status --json"
 
 echo ""
 
-# Benchmark 3: fx sessions --json (file I/O path)
-echo "--- fx sessions --json ---"
+# Benchmark 3: junket sessions --json (file I/O path)
+echo "--- junket sessions --json ---"
 HOME="$SESSION_FIXTURE_HOME" hyperfine \
   "${SHELL_OPTS[@]}" \
   --runs "$RUNS" \
   --warmup "$WARMUP" \
   --export-json "${RESULTS_DIR}/sessions.json" \
-  --command-name "fx sessions --json" \
+  --command-name "junket sessions --json" \
   "$JUNKET_BIN sessions --json"
 
 echo ""

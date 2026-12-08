@@ -11,7 +11,7 @@ const limits = @import("limits.zig");
 
 /// One of fx's own in-process handlers, such as sound. Builtins run before user hooks.
 pub const Builtin = struct {
-    /// Shown in traces and notices, such as "fx.sound".
+    /// Shown in traces and notices, such as "junket.sound".
     name: []const u8,
     /// The events it runs for.
     events: std.EnumSet(event.EventName),
@@ -436,7 +436,7 @@ test "process endings become failures" {
     try std.testing.expectEqual(@as(usize, 4), outcome.notices.len);
     try std.testing.expectEqualStrings("slow failed: timed out", outcome.notices[0].text);
     try std.testing.expectEqualStrings("sig failed: was stopped by signal 9", outcome.notices[1].text);
-    try std.testing.expectEqualStrings("big failed: wrote more output than fx reads", outcome.notices[2].text);
+    try std.testing.expectEqualStrings("big failed: wrote more output than junket reads", outcome.notices[2].text);
     try std.testing.expectEqualStrings("blocker failed: timed out", outcome.notices[3].text);
 }
 
@@ -483,13 +483,13 @@ test "builtins run before user hooks" {
     var counter = Counter{};
     const builtins = [_]Builtin{
         .{
-            .name = "fx.test",
+            .name = "junket.test",
             .events = std.EnumSet(event.EventName).initOne(.notification),
             .ctx = &counter,
             .run = dingRun,
         },
         .{
-            .name = "fx.idle",
+            .name = "junket.idle",
             .events = std.EnumSet(event.EventName).initOne(.stop),
             .ctx = &counter,
             .run = countRun,
@@ -502,7 +502,7 @@ test "builtins run before user hooks" {
 
     try std.testing.expectEqual(@as(usize, 2), outcome.notices.len);
     try std.testing.expectEqual(answer.NoticeKind.message, outcome.notices[0].kind);
-    try std.testing.expectEqualStrings("fx.test", outcome.notices[0].hook_id);
+    try std.testing.expectEqualStrings("junket.test", outcome.notices[0].hook_id);
     try std.testing.expectEqualStrings("ding", outcome.notices[0].text);
     try std.testing.expectEqualStrings("user-hook", outcome.notices[1].hook_id);
     try std.testing.expectEqualStrings("user", outcome.notices[1].text);
@@ -527,7 +527,7 @@ test "a cancelled run starts no hook" {
     var counter = Counter{};
     const builtins = [_]Builtin{
         .{
-            .name = "fx.count",
+            .name = "junket.count",
             .events = std.EnumSet(event.EventName).initOne(.pre_tool_use),
             .ctx = &counter,
             .run = countRun,

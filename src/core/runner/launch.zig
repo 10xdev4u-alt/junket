@@ -276,7 +276,7 @@ test "isolated invocation names the profile arguments and passes no env" {
     );
 }
 
-test "built-in invocation runs fx __fx_runner__ with the L1 values, and the token only as its hash" {
+test "built-in invocation runs junket __fx_runner__ with the L1 values, and the token only as its hash" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const text = try invocation(

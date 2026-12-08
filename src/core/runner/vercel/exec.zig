@@ -21,9 +21,9 @@ const Allocator = std.mem.Allocator;
 /// The wrapper of V6, run by bash as `bash -c W fx STAMP C cmd`. It applies the local
 /// deletions, stamps the start, makes the folder, and runs the command.
 /// The wrapper's own refusal (V6, L6). A 125 that comes with this line means the command never ran.
-pub const cwd_refused_line = "fx: did not run: the sandbox could not prepare the cwd";
+pub const cwd_refused_line = "junket: did not run: the sandbox could not prepare the cwd";
 
-pub const wrapper = "for f in .git/fx-delete-*; do [ -f \"$f\" ] || continue; { xargs -0 rm -f -- < \"$f\" && rm -f \"$f\"; } || echo \"fx: could not apply $f\" >&2; done; mkdir -p \"$2\" && touch \"$1\" && sleep 0.05 && cd \"$2\" || { echo '" ++ cwd_refused_line ++ "' >&2; exit 125; }; exec bash -c \"$3\"";
+pub const wrapper = "for f in .git/fx-delete-*; do [ -f \"$f\" ] || continue; { xargs -0 rm -f -- < \"$f\" && rm -f \"$f\"; } || echo \"junket: could not apply $f\" >&2; done; mkdir -p \"$2\" && touch \"$1\" && sleep 0.05 && cd \"$2\" || { echo '" ++ cwd_refused_line ++ "' >&2; exit 125; }; exec bash -c \"$3\"";
 
 /// V6: the exec's timeout when the call set none (5 hours).
 pub const default_timeout_ms: i64 = 18_000_000;
@@ -348,7 +348,7 @@ fn noteExtendFailure(shared: *Shared, detail: []const u8) void {
 /// N23: the sandbox time limit could not be extended. Written once per run, after the watch
 /// ends, and the run continues.
 pub fn writeExtendNote(stderr: *std.Io.Writer, detail: []const u8) void {
-    fmt_rt.print(stderr, "fx: could not extend the sandbox time limit: {s}; the run continued\n", .{detail}) catch return;
+    fmt_rt.print(stderr, "junket: could not extend the sandbox time limit: {s}; the run continued\n", .{detail}) catch return;
     // No reader is left to tell when stderr fails; the run's exit code still reports the result.
     stderr.flush() catch {};
 }
@@ -694,7 +694,7 @@ test "the wrapper's refusal line on stderr makes a 125 a refusal, and a command'
 
 test "the wrapper is pinned byte for byte (V6)" {
     try std.testing.expectEqualStrings(
-        "for f in .git/fx-delete-*; do [ -f \"$f\" ] || continue; { xargs -0 rm -f -- < \"$f\" && rm -f \"$f\"; } || echo \"fx: could not apply $f\" >&2; done; mkdir -p \"$2\" && touch \"$1\" && sleep 0.05 && cd \"$2\" || { echo 'fx: did not run: the sandbox could not prepare the cwd' >&2; exit 125; }; exec bash -c \"$3\"",
+        "for f in .git/fx-delete-*; do [ -f \"$f\" ] || continue; { xargs -0 rm -f -- < \"$f\" && rm -f \"$f\"; } || echo \"junket: could not apply $f\" >&2; done; mkdir -p \"$2\" && touch \"$1\" && sleep 0.05 && cd \"$2\" || { echo 'junket: did not run: the sandbox could not prepare the cwd' >&2; exit 125; }; exec bash -c \"$3\"",
         wrapper,
     );
 }
@@ -1241,7 +1241,7 @@ test "a failed extend is one N23 line with its detail, and the run continues (V1
     cancel.store(true, .seq_cst);
     thread.join();
     try testing.expectEqualStrings(
-        "fx: could not extend the sandbox time limit: HTTP 500; the run continued\n",
+        "junket: could not extend the sandbox time limit: HTTP 500; the run continued\n",
         out_stderr.written(),
     );
 }

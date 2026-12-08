@@ -548,7 +548,7 @@ describe("@ file picker", () => {
       expect(await active.waitForSessionEnd(TIMEOUT)).toBe(true);
       session = null;
 
-      // Every frame fx wrote, interleaved with the keystrokes that caused them.
+      // Every frame junket wrote, interleaved with the keystrokes that caused them.
       const framesDir = join(current.root, "frames");
       const replay = await runFx(["replay", current.tapePath, "--frames-dir", framesDir], {
         cwd: current.workspace, env: { HOME: current.home }, timeoutMs: TIMEOUT,
@@ -2548,7 +2548,7 @@ async function launchFileIndex(current: Fixture): Promise<TmuxSession> {
   return session;
 }
 
-/// The process group of the fx process under `pane`, once fx has started.
+/// The process group of the junket process under `pane`, once junket has started.
 async function fxProcessGroup(pane: number): Promise<number> {
   const started = Date.now();
   while (Date.now() - started < TIMEOUT) {
@@ -2560,7 +2560,7 @@ async function fxProcessGroup(pane: number): Promise<number> {
       try {
         name = execFileSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
       } catch {}
-      if (name.split("/").pop() === "fx") {
+      if (name.split("/").pop() === "junket") {
         return Number(execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim());
       }
       try {
@@ -2570,10 +2570,10 @@ async function fxProcessGroup(pane: number): Promise<number> {
     }
     await Bun.sleep(5);
   }
-  throw new Error("fx never started in the tmux pane");
+  throw new Error("junket never started in the tmux pane");
 }
 
-/// Kills everything in the pane's process group with SIGKILL, fx included,
+/// Kills everything in the pane's process group with SIGKILL, junket included,
 /// as a crash would, and waits until none of it is left.
 async function crashPane(pane: number): Promise<void> {
   process.kill(-pane, "SIGKILL");
@@ -2639,8 +2639,8 @@ function toolResultText(body: string, callId: string): string {
   return text(result.output);
 }
 
-/// One `fx ask` turn that runs each search, with the tool results and
-/// whether each listing reused the snapshot, from fx's trace log.
+/// One `junket ask` turn that runs each search, with the tool results and
+/// whether each listing reused the snapshot, from junket's trace log.
 async function runSearches(
   current: Fixture,
   label: string,
@@ -2755,7 +2755,7 @@ describe("glob_files and grep_files with the @ snapshot", () => {
         `[glob] count 800 matches for **/*.py\n${note}`,
       ]);
       const first = "... skipped 2400 entries named build, dist, node_modules outside a git repository; pass path to search one\n";
-      // fx runs in its pane's process group, so killing the group kills fx.
+      // junket runs in its pane's process group, so killing the group kills junket.
       const probe = (await launchFileIndex(current)).panePid();
       expect(await fxProcessGroup(probe)).toBe(probe);
       await closeFileIndex();

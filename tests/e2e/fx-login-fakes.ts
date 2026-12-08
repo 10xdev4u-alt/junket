@@ -1,8 +1,8 @@
-// A refreshable fx login for tests: writeFxLogin seeds ~/.junket/auth.json the
-// way `fx login` saves it when JUNKET_DISABLE_KEYCHAIN=1 is set, rotateFxLogin
-// stands in for another fx process that refreshed the same login, and
+// A refreshable junket login for tests: writeFxLogin seeds ~/.junket/auth.json the
+// way `junket login` saves it when JUNKET_DISABLE_KEYCHAIN=1 is set, rotateFxLogin
+// stands in for another junket process that refreshed the same login, and
 // startFakeIssuer answers discovery, token refreshes, and team lookups. Pass
-// the issuer's URL to fx as JUNKET_TEST_OAUTH_ISSUER_URL.
+// the issuer's URL to junket as JUNKET_TEST_OAUTH_ISSUER_URL.
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -35,7 +35,7 @@ export function writeFxLogin(
   });
 }
 
-/// Saves a new access token into the login another fx process shares, as its
+/// Saves a new access token into the login another junket process shares, as its
 /// own refresh would. The file is replaced in one rename.
 export function rotateFxLogin(home: string, accessToken: string, refreshToken = `${accessToken}-refresh`): void {
   const login = JSON.parse(readFileSync(fxLoginPath(home), "utf8"));
@@ -45,7 +45,7 @@ export function rotateFxLogin(home: string, accessToken: string, refreshToken = 
   writeLoginFile(home, login);
 }
 
-/// Saves a login for another team, as `fx login` in another fx process would.
+/// Saves a login for another team, as `junket login` in another junket process would.
 export function signInFxLoginToTeam(home: string, accessToken: string, teamId: string): void {
   const login = JSON.parse(readFileSync(fxLoginPath(home), "utf8"));
   login.access_token = accessToken;

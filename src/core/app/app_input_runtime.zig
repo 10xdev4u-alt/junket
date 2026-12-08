@@ -267,7 +267,7 @@ pub fn Runtime(comptime App: type) type {
         fn clipboardReadFailureBody(err: anyerror) []const u8 {
             return switch (err) {
                 error.ReadTimedOut => "couldn't read the clipboard: it took too long",
-                error.ReadTooLarge => "clipboard text is larger than fx can paste",
+                error.ReadTooLarge => "clipboard text is larger than junket can paste",
                 else => "couldn't read the clipboard text",
             };
         }
@@ -712,7 +712,7 @@ pub fn Runtime(comptime App: type) type {
             try app.writeDomainNotice(.{
                 .topic = "input",
                 .tone = if (takes_text) .warning else .neutral,
-                .body = if (takes_text) "The paste stopped before it finished, so fx dropped it. Paste again." else input_paste_runtime.no_text_notice,
+                .body = if (takes_text) "The paste stopped before it finished, so junket dropped it. Paste again." else input_paste_runtime.no_text_notice,
             }, true);
         }
 
@@ -10261,7 +10261,7 @@ test "an arrow, Home, or End between two Esc presses ends the double-Esc clear, 
     }
 }
 
-test "an Alt chord that fx ignores ends an armed double-Esc clear or interrupt" {
+test "an Alt chord that junket ignores ends an armed double-Esc clear or interrupt" {
     const alloc = std.testing.allocator;
     // Alt+J names a key but has no meaning in the composer.
     const alt_j = "\x1b[106;3u";
@@ -13489,7 +13489,7 @@ test "app_input_runtime a composer paste that never ends stops after a stall, ke
     try passStalledPaste(&app);
     try std.testing.expect(!app.input_runtime.paste.active());
     try std.testing.expectEqualStrings("keep", app.input_runtime.edit_state.input.items);
-    try std.testing.expectEqualStrings("The paste stopped before it finished, so fx dropped it. Paste again.", app.notice_body.items);
+    try std.testing.expectEqualStrings("The paste stopped before it finished, so junket dropped it. Paste again.", app.notice_body.items);
 
     // The keys after the stall are the person's own again.
     try feedRoutingBytes(&app, "x");
@@ -13501,7 +13501,7 @@ test "app_input_runtime a composer paste that never ends stops after a stall, ke
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, trace, "composer paste dropped bytes=5 reason=stalled"));
 }
 
-test "app_input_runtime a paste whose bytes wait unread while fx is slow does not stall" {
+test "app_input_runtime a paste whose bytes wait unread while junket is slow does not stall" {
     const alloc = std.testing.allocator;
     var app = try RoutingFakeApp.init(alloc);
     defer app.deinit();
@@ -13537,7 +13537,7 @@ test "app_input_runtime a picker paste that never ends stops after a stall, so t
     try feedRoutingBytes(&app, "\x1b[200~ab");
     try passStalledPaste(&app);
     try std.testing.expect(!app.input_runtime.paste.active());
-    try std.testing.expectEqualStrings("The paste stopped before it finished, so fx dropped it. Paste again.", app.notice_body.items);
+    try std.testing.expectEqualStrings("The paste stopped before it finished, so junket dropped it. Paste again.", app.notice_body.items);
     try std.testing.expectEqual(@as(usize, 0), app.auth.pickerView().api_key_mask_count);
     try feedRoutingBytes(&app, "\x03");
     try std.testing.expect(!app.auth.apiKeyEntryActive());
@@ -15020,7 +15020,7 @@ test "app_input_runtime ctrl+v reports a failed clipboard read, not an empty cli
     defer app.deinit();
     const cases = [_]struct { err: anyerror, body: []const u8 }{
         .{ .err = error.ReadTimedOut, .body = "couldn't read the clipboard: it took too long" },
-        .{ .err = error.ReadTooLarge, .body = "clipboard text is larger than fx can paste" },
+        .{ .err = error.ReadTooLarge, .body = "clipboard text is larger than junket can paste" },
         .{ .err = error.ReadFailed, .body = "couldn't read the clipboard text" },
     };
     for (cases) |case| {
@@ -16326,7 +16326,7 @@ test "app_input_runtime active Ctrl-C cancels stream and arms exit window" {
     var rendered = try app.shell.prepareTranscriptSource(alloc, null);
     defer rendered.deinit(alloc);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "Cancelled") != null);
-    try std.testing.expect(std.mem.find(u8, rendered.bytes, "What can fx do differently?") != null);
+    try std.testing.expect(std.mem.find(u8, rendered.bytes, "What can junket do differently?") != null);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "System:") == null);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "Cancelling") == null);
     try std.testing.expectEqual(@as(usize, 0), app.notice_write_count);
@@ -16351,7 +16351,7 @@ test "automatic compaction cancellation is silent only while compaction is activ
         try std.testing.expect(app.agent().worker.cancel_requested);
         var rendered = try app.shell.prepareTranscriptSource(alloc, null);
         defer rendered.deinit(alloc);
-        try std.testing.expectEqual(settled, std.mem.find(u8, rendered.bytes, "What can fx do differently?") != null);
+        try std.testing.expectEqual(settled, std.mem.find(u8, rendered.bytes, "What can junket do differently?") != null);
         try std.testing.expectEqualStrings("", app.notice_body.items);
     }
 }
@@ -16383,7 +16383,7 @@ test "app_input_runtime active tool Escape presents final cancellation immediate
     var rendered = try app.shell.prepareTranscriptSource(alloc, null);
     defer rendered.deinit(alloc);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "Cancelled") != null);
-    try std.testing.expect(std.mem.find(u8, rendered.bytes, "What can fx do differently?") != null);
+    try std.testing.expect(std.mem.find(u8, rendered.bytes, "What can junket do differently?") != null);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "System:") == null);
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "Cancelling") == null);
     try std.testing.expectEqual(@as(usize, 1), app.shell.activeToolActivityCount());
@@ -16406,7 +16406,7 @@ test "app_input_runtime second Ctrl-C after active cancellation exits without du
     defer rendered.deinit(alloc);
     try std.testing.expectEqual(
         @as(usize, 1),
-        std.mem.count(u8, rendered.bytes, "What can fx do differently?"),
+        std.mem.count(u8, rendered.bytes, "What can junket do differently?"),
     );
     try std.testing.expect(std.mem.find(u8, rendered.bytes, "System:") == null);
 }
@@ -17323,7 +17323,7 @@ test "a question submission the worker refuses keeps the question open" {
         .{ .label = "Continue", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "How should fx continue?", .options = &opts },
+        .{ .question = "How should junket continue?", .options = &opts },
     };
     for (std.enums.values(worker_runtime.QuestionPromptSource)) |source| {
         var app = try RoutingFakeApp.init(alloc);
@@ -17356,7 +17356,7 @@ test "route recovery question submit does not write agent question transcript" {
         .{ .label = "Try again later", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "Route failed after 3 attempts. What should fx do?", .options = &opts },
+        .{ .question = "Route failed after 3 attempts. What should junket do?", .options = &opts },
     };
     try app.agent().question_prompt.syncFrom(alloc, &entries);
     try std.testing.expectEqual(
@@ -17372,7 +17372,7 @@ test "route recovery question submit does not write agent question transcript" {
         app.agent().worker.submitted_question_answers[0][0..app.agent().worker.submitted_question_answer_lens[0]],
     );
     try std.testing.expect(!app.agent().question_prompt.isActive());
-    try std.testing.expectEqual(@as(usize, 0), countOccurrences(app.transcript.items, "Route failed after 3 attempts. What should fx do?"));
+    try std.testing.expectEqual(@as(usize, 0), countOccurrences(app.transcript.items, "Route failed after 3 attempts. What should junket do?"));
 }
 
 test "route recovery question cancel stays local" {
@@ -17386,7 +17386,7 @@ test "route recovery question cancel stays local" {
         .{ .label = "Try again later", .description = null },
     };
     const entries = [_]types.QuestionBatchEntry{
-        .{ .question = "Route failed. What should fx do?", .options = &opts },
+        .{ .question = "Route failed. What should junket do?", .options = &opts },
     };
     try app.agent().question_prompt.syncFrom(alloc, &entries);
 
@@ -17397,7 +17397,7 @@ test "route recovery question cancel stays local" {
     try std.testing.expect(!app.agent().worker.cancel_requested);
     try std.testing.expect(!app.agent().question_prompt.isActive());
     try std.testing.expect(!app.agent().stream.active);
-    try std.testing.expectEqual(@as(usize, 0), countOccurrences(app.transcript.items, "Route failed. What should fx do?"));
+    try std.testing.expectEqual(@as(usize, 0), countOccurrences(app.transcript.items, "Route failed. What should junket do?"));
 }
 
 test "app_input_runtime submits multi-question answers in entry order" {

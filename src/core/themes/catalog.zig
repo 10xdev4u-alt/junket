@@ -516,7 +516,7 @@ const ScanTask = struct {
     }
 };
 
-test "the catalog lists off, fx, the shipped themes, the person's files, and mod themes, with why a file does not load" {
+test "the catalog lists off, junket, the shipped themes, the person's files, and mod themes, with why a file does not load" {
     if (comptime build_options.libfx) return error.SkipZigTest;
     const gpa = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
@@ -574,7 +574,7 @@ test "the catalog lists off, fx, the shipped themes, the person's files, and mod
     try std.testing.expectEqualStrings("/theme \\x1b]0;x", rows[8].full);
     try std.testing.expectEqualStrings("your file has a name /theme can't take", rows[8].description.?);
     try std.testing.expectEqualStrings("your file is not valid JSON", rows[9].description.?);
-    try std.testing.expectEqualStrings("your file has a name fx keeps for its own values", rows[11].description.?);
+    try std.testing.expectEqualStrings("your file has a name junket keeps for its own values", rows[11].description.?);
 }
 
 test "only a theme that loads is marked current" {

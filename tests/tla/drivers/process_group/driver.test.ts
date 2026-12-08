@@ -1,16 +1,16 @@
-// Drives the built fx along tests/tla/process_group/ProcessGroup.tla. Each
-// run starts fx with a custom connection whose sign-in helper starts a child
+// Drives the built junket along tests/tla/process_group/ProcessGroup.tla. Each
+// run starts junket with a custom connection whose sign-in helper starts a child
 // in the helper's own process group and then waits, sends one ending signal
 // while the helper runs, and maps what it sees to the spec: who handled each
-// signal when fx started, the signal sent, how fx ended, and whether the
+// signal when junket started, the signal sent, how junket ended, and whether the
 // helper or its child still runs. TLC must confirm that the spec can reach
 // that state. A helper or child left running is a state the spec cannot
 // reach (NoGroupAfterEnd), so such a run fails.
 //
-// The spec's "int" stands for SIGINT and SIGTERM, which `fx ask` and the
-// terminal UI handle themselves, and its "hup" for SIGHUP, which `fx ask`
+// The spec's "int" stands for SIGINT and SIGTERM, which `junket ask` and the
+// terminal UI handle themselves, and its "hup" for SIGHUP, which `junket ask`
 // leaves at its default and the terminal UI handles. A closed terminal
-// window sends the terminal UI SIGHUP. `fx mod add` handles none of them,
+// window sends the terminal UI SIGHUP. `junket mod add` handles none of them,
 // and its git runs in a group of its own too: a fake ssh stalls the clone
 // and starts a child of its own.
 import { describe, expect, test } from "bun:test";
@@ -22,7 +22,7 @@ import { TmuxSession, tmuxAvailable } from "../../../e2e/tmux-helpers";
 import { fxChildEnv } from "../../../evals/eval-helpers";
 import { fxBin, outDir, runTlc, TLA_ROOT } from "../lib/tlc";
 
-type Handler = "dfl" | "ign" | "fx";
+type Handler = "dfl" | "ign" | "junket";
 type SpecSignal = "int" | "hup";
 type Ending = SpecSignal | "exit";
 type Mode = "ask" | "ask-nohup" | "tui" | "mod-add";
@@ -41,13 +41,13 @@ const FX = fxBin();
 const TLC_TIMEOUT_MS = 300_000;
 
 const cases: Case[] = [
-  { name: "ask-hup", mode: "ask", send: "SIGHUP", start: { int: "fx", hup: "dfl" }, sent: "hup", ending: "hup" },
-  { name: "ask-int", mode: "ask", send: "SIGINT", start: { int: "fx", hup: "dfl" }, sent: "int", ending: "int" },
-  { name: "ask-term", mode: "ask", send: "SIGTERM", start: { int: "fx", hup: "dfl" }, sent: "int", ending: "int" },
-  { name: "ask-nohup", mode: "ask-nohup", send: "SIGHUP", start: { int: "fx", hup: "ign" }, sent: "hup", ending: "exit" },
-  { name: "tui-term", mode: "tui", send: "SIGTERM", start: { int: "fx", hup: "fx" }, sent: "int", ending: "int" },
-  { name: "tui-hup", mode: "tui", send: "SIGHUP", start: { int: "fx", hup: "fx" }, sent: "hup", ending: "hup" },
-  { name: "tui-close", mode: "tui", send: "close", start: { int: "fx", hup: "fx" }, sent: "hup", ending: "hup" },
+  { name: "ask-hup", mode: "ask", send: "SIGHUP", start: { int: "junket", hup: "dfl" }, sent: "hup", ending: "hup" },
+  { name: "ask-int", mode: "ask", send: "SIGINT", start: { int: "junket", hup: "dfl" }, sent: "int", ending: "int" },
+  { name: "ask-term", mode: "ask", send: "SIGTERM", start: { int: "junket", hup: "dfl" }, sent: "int", ending: "int" },
+  { name: "ask-nohup", mode: "ask-nohup", send: "SIGHUP", start: { int: "junket", hup: "ign" }, sent: "hup", ending: "exit" },
+  { name: "tui-term", mode: "tui", send: "SIGTERM", start: { int: "junket", hup: "junket" }, sent: "int", ending: "int" },
+  { name: "tui-hup", mode: "tui", send: "SIGHUP", start: { int: "junket", hup: "junket" }, sent: "hup", ending: "hup" },
+  { name: "tui-close", mode: "tui", send: "close", start: { int: "junket", hup: "junket" }, sent: "hup", ending: "hup" },
   { name: "mod-add-int", mode: "mod-add", send: "SIGINT", start: { int: "dfl", hup: "dfl" }, sent: "int", ending: "int" },
   { name: "mod-add-term", mode: "mod-add", send: "SIGTERM", start: { int: "dfl", hup: "dfl" }, sent: "int", ending: "int" },
   { name: "mod-add-hup", mode: "mod-add", send: "SIGHUP", start: { int: "dfl", hup: "dfl" }, sent: "hup", ending: "hup" },
@@ -115,7 +115,7 @@ async function drive(c: Case): Promise<Observation> {
     Object.assign(connection, { auth: { type: "command", command: [helper.path] } });
     // The terminal UI runs the helper after its first frame to list models.
     if (c.mode === "tui") Object.assign(connection, { fetch_models: true });
-    // Mods ship dark; `fx mod add` needs them on (`src/core/config/experiments.zig`).
+    // Mods ship dark; `junket mod add` needs them on (`src/core/config/experiments.zig`).
     if (c.mode === "mod-add") Object.assign(f.settings, { experimental: { mods: true } });
     f.save();
     const env = Object.fromEntries(
@@ -135,10 +135,10 @@ async function drive(c: Case): Promise<Observation> {
       const fxPid = session.processPid();
       if (c.send === "close") session.killPane();
       else process.kill(fxPid, c.send);
-      if (!(await waitFor(() => !processRuns(fxPid), 10000))) throw new Error(`${c.name}: fx did not end`);
+      if (!(await waitFor(() => !processRuns(fxPid), 10000))) throw new Error(`${c.name}: junket did not end`);
       const status = c.send === "close" ? null : session.recordedExitStatus();
-      // A closed window ends the pane's shell too, so nothing records fx's
-      // status; fx ended by the hang-up.
+      // A closed window ends the pane's shell too, so nothing records junket's
+      // status; junket ended by the hang-up.
       ending = c.send === "close" ? "hup" : exitEnding(null, status);
     } else {
       const argv = c.mode === "ask-nohup"
@@ -154,7 +154,7 @@ async function drive(c: Case): Promise<Observation> {
         throw new Error(`${c.name}: the helper never started`);
       }
       readPids();
-      // git, the leader of the fake ssh's group, is fx's child.
+      // git, the leader of the fake ssh's group, is junket's child.
       if (c.mode === "mod-add") pids.push(...childPids(child.pid));
       child.kill(c.send as NodeJS.Signals);
       const exited = await Promise.race([child.exited.then(() => true), Bun.sleep(20000).then(() => false)]);
@@ -178,7 +178,7 @@ async function reachable(c: Case, observed: Observation): Promise<boolean> {
   const dir = outDir(`process-group-driver-${c.name}`);
   const groups = observed.left ? `\\E r \\in Runs : group[r] = "alive"` : `\\A r \\in Runs : group[r] /= "alive"`;
   const state = [
-    `fx = "ended"`,
+    `junket = "ended"`,
     `endedBy = "${observed.ending}"`,
     `start = [s \\in Sigs |-> IF s = "int" THEN "${c.start.int}" ELSE "${c.start.hup}"]`,
     `"${c.sent}" \\in sent`,
@@ -209,7 +209,7 @@ async function reachable(c: Case, observed: Observation): Promise<boolean> {
   throw new Error(`TLC failed for ${c.name}: ${tlc.output.slice(-2000)}`);
 }
 
-describe("fx along ProcessGroup.tla", () => {
+describe("junket along ProcessGroup.tla", () => {
   for (const c of cases) {
     const run = c.mode === "tui" ? test.skipIf(!tmuxAvailable()) : test;
     run(c.name, async () => {
@@ -219,7 +219,7 @@ describe("fx along ProcessGroup.tla", () => {
     }, 60_000 + TLC_TIMEOUT_MS);
   }
 
-  test("the spec rejects a helper left running after fx ends", async () => {
+  test("the spec rejects a helper left running after junket ends", async () => {
     expect(await reachable(cases[0], { ending: "hup", left: true })).toBe(false);
   }, TLC_TIMEOUT_MS);
 });

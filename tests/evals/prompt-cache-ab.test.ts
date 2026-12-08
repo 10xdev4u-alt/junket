@@ -305,7 +305,7 @@ describe("prompt cache A/B helpers", () => {
 
   test("the config names two absolute binaries, the models, and known scenarios", () => {
     expect(() => loadCacheAbConfigFromEnv({})).toThrow("JUNKET_CACHE_AB_MODELS");
-    expect(() => loadCacheAbConfigFromEnv({ JUNKET_CACHE_AB_MODELS: "a/b", JUNKET_CACHE_AB_BASELINE_BIN: "fx" })).toThrow("absolute");
+    expect(() => loadCacheAbConfigFromEnv({ JUNKET_CACHE_AB_MODELS: "a/b", JUNKET_CACHE_AB_BASELINE_BIN: "junket" })).toThrow("absolute");
     expect(() =>
       loadCacheAbConfigFromEnv({
         JUNKET_CACHE_AB_MODELS: "a/b",
@@ -317,7 +317,7 @@ describe("prompt cache A/B helpers", () => {
   });
 });
 
-// Live: JUNKET_CACHE_AB_BASELINE_BIN and JUNKET_CACHE_AB_CANDIDATE_BIN name two fx
+// Live: JUNKET_CACHE_AB_BASELINE_BIN and JUNKET_CACHE_AB_CANDIDATE_BIN name two junket
 // builds, JUNKET_CACHE_AB_MODELS a comma-separated list of models. Billed calls.
 const live =
   !!process.env.JUNKET_CACHE_AB_BASELINE_BIN && !!process.env.JUNKET_CACHE_AB_CANDIDATE_BIN && !!process.env.JUNKET_CACHE_AB_MODELS;

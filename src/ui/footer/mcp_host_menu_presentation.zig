@@ -580,7 +580,7 @@ const Confirm = struct {
         const asked = switch (c) {
             .remove => std.mem.print(&asked_buf, "Remove {s} from {s}?", .{ name, p.fileOf(r, &file_buf) }),
             .approve => std.mem.print(&asked_buf, "Approve {s} for this project? It {s}:", .{ name, if (r.status.transport == .stdio) "runs" else "connects to" }),
-            .reject => std.mem.print(&asked_buf, "Reject {s}? fx won't start it in this project.", .{name}),
+            .reject => std.mem.print(&asked_buf, "Reject {s}? junket won't start it in this project.", .{name}),
             .login, .logout => std.mem.print(&asked_buf, "{s} {s}?", .{ c.label(), name }),
         } catch "Are you sure?";
         out.question = try drawnText(alloc, asked);
@@ -726,7 +726,7 @@ fn question(arena: Allocator, p: Projection, r: menu.Row, c: menu.Choice) ![]con
             arena.print("Remove {s} and its login from {s}?", .{ name, p.fileOf(r, &file_buf) })
         else
             arena.print("Remove {s} from {s}?", .{ name, p.fileOf(r, &file_buf) }),
-        else => arena.print("Reject {s}? fx won't start it in this project.", .{name}),
+        else => arena.print("Reject {s}? junket won't start it in this project.", .{name}),
     };
 }
 
@@ -1080,7 +1080,7 @@ test "a tool filter on a server's screen keeps the panel's height" {
     }
 }
 
-test "a server's screen says what fx left out of its tool list, between its status and its protocol" {
+test "a server's screen says what junket left out of its tool list, between its status and its protocol" {
     var gh = testStatus("github", .ready);
     gh.tools = 2;
     gh.version = "2025-11-25";

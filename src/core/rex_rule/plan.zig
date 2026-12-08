@@ -9,8 +9,8 @@
 const std = @import("std");
 
 pub const max_init_bytes: usize = 1024 * 1024;
-pub const require_line = "require(\"fx\") -- fx resume rule; turn it off with the rex_resume_rule setting";
-pub const fx_lua_first_line = "-- Written by fx. fx owns this file and its Rex resume rule.";
+pub const require_line = "require(\"junket\") -- junket resume rule; turn it off with the rex_resume_rule setting";
+pub const fx_lua_first_line = "-- Written by junket. junket owns this file and its Rex resume rule.";
 
 pub const InitState = enum { missing, plain, not_plain, read_only, too_big, not_text };
 pub const FxLuaState = enum { missing, ours, foreign, not_plain };
@@ -23,7 +23,7 @@ pub const Observation = struct {
     record: RecordState, // Rex's answer about fx's own record
     init: InitState,
     line: LineState, // .absent when init is .missing
-    mentions_fx_rule: bool, // init.lua text contains "resume.trust.fx"
+    mentions_fx_rule: bool, // init.lua text contains "resume.trust.junket"
     fx_lua: FxLuaState,
     check_ok: bool, // `rex config check` passed before any change
 };
@@ -45,10 +45,10 @@ pub const Skip = enum {
 
 pub const Step = union(enum) { skip: Skip, add, remove };
 
-const fx_rule_key = "resume.trust.fx";
-const fx_path_rule_key = "resume.trust.fx_path";
-const fx_program = "fx";
-const fx_lua_second_line = "-- Turn it off with the rex_resume_rule setting in fx's settings.json.\n";
+const fx_rule_key = "resume.trust.junket";
+const fx_path_rule_key = "resume.trust.junket_path";
+const fx_program = "junket";
+const fx_lua_second_line = "-- Turn it off with the rex_resume_rule setting in junket's settings.json.\n";
 const newline_lf = "\n";
 const newline_crlf = "\r\n";
 
@@ -284,14 +284,14 @@ fn separatorStart(text: []const u8, newline_at: usize) usize {
     return newline_at;
 }
 
-test "decide removes our line when fx is off and init.lua is plain" {
+test "decide removes our line when junket is off and init.lua is plain" {
     var obs = fresh;
     obs.setting_on = false;
     obs.line = .ours;
     try expectStep(.remove, decide(obs));
 }
 
-test "decide skips when fx is off and the line is not ours" {
+test "decide skips when junket is off and the line is not ours" {
     var obs = fresh;
     obs.setting_on = false;
     try expectSkip(.setting_off, decide(obs));
@@ -314,7 +314,7 @@ test "decide skips any record that is not a no_rule record" {
     try expectSkip(.record_not_no_rule, decide(obs));
 }
 
-test "decide skips init.lua that fx cannot edit" {
+test "decide skips init.lua that junket cannot edit" {
     var obs = fresh;
     obs.init = .not_plain;
     try expectSkip(.init_not_plain, decide(obs));
@@ -338,19 +338,19 @@ test "decide skips when the config check failed before any change" {
     try expectSkip(.config_broken, decide(obs));
 }
 
-test "decide skips when the user already wrote a resume.trust.fx rule" {
+test "decide skips when the user already wrote a resume.trust.junket rule" {
     var obs = fresh;
     obs.mentions_fx_rule = true;
     try expectSkip(.user_rule, decide(obs));
 }
 
-test "decide skips a foreign require of fx" {
+test "decide skips a foreign require of junket" {
     var obs = fresh;
     obs.line = .foreign;
     try expectSkip(.foreign_line, decide(obs));
 }
 
-test "decide skips a fx.lua that is foreign or not plain" {
+test "decide skips a junket.lua that is foreign or not plain" {
     var obs = fresh;
     obs.fx_lua = .foreign;
     try expectSkip(.foreign_fx_lua, decide(obs));
@@ -358,13 +358,13 @@ test "decide skips a fx.lua that is foreign or not plain" {
     try expectSkip(.foreign_fx_lua, decide(obs));
 }
 
-test "decide skips when the user removed fx's line after fx added it" {
+test "decide skips when the user removed fx's line after junket added it" {
     var obs = fresh;
     obs.added_before = true;
     try expectSkip(.user_removed, decide(obs));
 }
 
-test "decide adds the rule when fx added it before and the line is still there" {
+test "decide adds the rule when junket added it before and the line is still there" {
     var obs = fresh;
     obs.added_before = true;
     obs.line = .ours;
@@ -401,15 +401,15 @@ test "scanLine finds our line, with or without a CR" {
     try std.testing.expectEqual(LineState.ours, scanLine("a\r\n" ++ require_line ++ "\r\nb\n"));
 }
 
-test "scanLine finds every foreign spelling of require fx" {
+test "scanLine finds every foreign spelling of require junket" {
     const spellings = [_][]const u8{
-        "require(\"fx\")\n",
+        "require(\"junket\")\n",
         "require('fx')\n",
-        "require \"fx\"\n",
+        "require \"junket\"\n",
         "require 'fx'\n",
-        "require\"fx\"\n",
+        "require\"junket\"\n",
         "require'fx'\n",
-        "  \trequire \"fx\" -- mine\n",
+        "  \trequire \"junket\" -- mine\n",
     };
     for (spellings) |text| {
         try std.testing.expectEqual(LineState.foreign, scanLine(text));
@@ -419,7 +419,7 @@ test "scanLine finds every foreign spelling of require fx" {
 test "scanLine reports absent for other text" {
     try std.testing.expectEqual(LineState.absent, scanLine(""));
     try std.testing.expectEqual(LineState.absent, scanLine("print('hi')\n"));
-    try std.testing.expectEqual(LineState.absent, scanLine("-- require(\"fx\") in a comment\n"));
+    try std.testing.expectEqual(LineState.absent, scanLine("-- require(\"junket\") in a comment\n"));
 }
 
 test "scanLine lets ours win over a foreign line" {
@@ -504,8 +504,8 @@ test "isText accepts UTF-8 without NUL and refuses the rest" {
 }
 
 test "mentionsFxRule finds the rule key in either name" {
-    try std.testing.expect(mentionsFxRule("rex.set(\"resume.trust.fx\", {})"));
-    try std.testing.expect(mentionsFxRule("rex.set(\"resume.trust.fx_path\", {})"));
+    try std.testing.expect(mentionsFxRule("rex.set(\"resume.trust.junket\", {})"));
+    try std.testing.expect(mentionsFxRule("rex.set(\"resume.trust.junket_path\", {})"));
     try std.testing.expect(!mentionsFxRule("rex.set(\"resume.trust.other\", {})"));
 }
 
@@ -528,26 +528,26 @@ test "luaString escapes a quote, backslash, newline, ]], space, and non-ASCII by
 
 test "fxLua writes the rules for a full exe path" {
     var buffer: [1024]u8 = undefined;
-    const text = fxLua(&buffer, "/Users/example/.local/bin/fx", "/Users/example/.junket/sessions/v2").?;
+    const text = fxLua(&buffer, "/Users/example/.local/bin/junket", "/Users/example/.junket/sessions/v2").?;
     try std.testing.expectEqualStrings(
-        \\-- Written by fx. fx owns this file and its Rex resume rule.
-        \\-- Turn it off with the rex_resume_rule setting in fx's settings.json.
-        \\rex.set("resume.trust.fx", { command = { "fx", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
-        \\rex.set("resume.trust.fx_path", { command = { "/Users/example/.local/bin/fx", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
+        \\-- Written by junket. junket owns this file and its Rex resume rule.
+        \\-- Turn it off with the rex_resume_rule setting in junket's settings.json.
+        \\rex.set("resume.trust.junket", { command = { "junket", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
+        \\rex.set("resume.trust.junket_path", { command = { "/Users/example/.local/bin/junket", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
         \\
     , text);
 }
 
-test "fxLua leaves out the fx_path rule when the exe is null or fx" {
+test "fxLua leaves out the fx_path rule when the exe is null or junket" {
     var buffer: [1024]u8 = undefined;
     const expected =
-        \\-- Written by fx. fx owns this file and its Rex resume rule.
-        \\-- Turn it off with the rex_resume_rule setting in fx's settings.json.
-        \\rex.set("resume.trust.fx", { command = { "fx", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
+        \\-- Written by junket. junket owns this file and its Rex resume rule.
+        \\-- Turn it off with the rex_resume_rule setting in junket's settings.json.
+        \\rex.set("resume.trust.junket", { command = { "junket", "--resume", rex.match.under("/Users/example/.junket/sessions/v2") } })
         \\
     ;
     try std.testing.expectEqualStrings(expected, fxLua(&buffer, null, "/Users/example/.junket/sessions/v2").?);
-    try std.testing.expectEqualStrings(expected, fxLua(&buffer, "fx", "/Users/example/.junket/sessions/v2").?);
+    try std.testing.expectEqualStrings(expected, fxLua(&buffer, "junket", "/Users/example/.junket/sessions/v2").?);
 }
 
 test "fxLua returns null when the buffer is too small" {

@@ -2171,10 +2171,10 @@ test "sent messages stay readable and keep the rail clear under every theme and 
         answered: bool,
     };
     const cases = [_]Case{
-        .{ .name = "fx dark, dark terminal", .theme = shared_theme.fx_dark, .terminal = dark, .answered = true },
-        .{ .name = "fx dark, black terminal", .theme = shared_theme.fx_dark, .terminal = black, .answered = true },
-        .{ .name = "fx light, light terminal", .theme = shared_theme.fx_light, .terminal = light, .answered = true },
-        .{ .name = "fx light, white terminal", .theme = shared_theme.fx_light, .terminal = white, .answered = true },
+        .{ .name = "junket dark, dark terminal", .theme = shared_theme.fx_dark, .terminal = dark, .answered = true },
+        .{ .name = "junket dark, black terminal", .theme = shared_theme.fx_dark, .terminal = black, .answered = true },
+        .{ .name = "junket light, light terminal", .theme = shared_theme.fx_light, .terminal = light, .answered = true },
+        .{ .name = "junket light, white terminal", .theme = shared_theme.fx_light, .terminal = white, .answered = true },
         .{ .name = "custom dark", .theme = custom_dark, .terminal = dark, .answered = true },
         .{ .name = "custom light", .theme = custom_light, .terminal = light, .answered = true },
         .{ .name = "VS Code dark", .theme = vscode_dark, .terminal = dark, .answered = true },

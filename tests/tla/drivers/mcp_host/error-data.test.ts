@@ -1,4 +1,4 @@
-// ErrorData: a real `fx ask` in a terminal whose fake-gateway model calls a
+// ErrorData: a real `junket ask` in a terminal whose fake-gateway model calls a
 // 2025-06-18 stdio server, tests/e2e/fixtures/mcp-legacy-stdio.mjs, that refuses
 // the call with an error that may hold data. One run per kind and size of data.
 // The model output each case checks is the text the fake gateway receives in its

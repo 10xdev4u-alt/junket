@@ -413,7 +413,7 @@ pub fn writeResponse(stream: std.Io.net.Stream, outcome: Response, cors_origin: 
         try writer.interface.print(headers ++ "{s}", .{ body.len, body });
     } else {
         const title: []const u8 = if (outcome == .ok) "Authorization complete" else "Authorization failed";
-        const detail: []const u8 = if (outcome == .ok) "You can close this tab and return to fx." else "Return to fx for details.";
+        const detail: []const u8 = if (outcome == .ok) "You can close this tab and return to junket." else "Return to junket for details.";
         const logo = logoShapes();
         const tmpl = callbackPageTemplate();
         var icon_buf: [callback_icon_b64_len]u8 = undefined;
@@ -469,7 +469,7 @@ fn setSocketTimeouts(socket: std.posix.socket_t) void {
     }
 }
 
-test "callback tab icon decodes to the fx logo" {
+test "callback tab icon decodes to the junket logo" {
     var icon_buf: [callback_icon_b64_len]u8 = undefined;
     const encoded = encodeCallbackIcon(&icon_buf);
     const decoder = std.base64.standard.Decoder;
@@ -500,10 +500,10 @@ test "browser callback page templates inflate byte for byte with pinned SHA-256"
     var page_digest: [Sha256.digest_length]u8 = undefined;
     Sha256.hash(tmpl, &page_digest, .{});
     const expected_page = [Sha256.digest_length]u8{
-        0xda, 0x2c, 0xb8, 0x9e, 0x08, 0x90, 0xd7, 0xf8,
-        0x06, 0x73, 0x81, 0x53, 0xd1, 0x01, 0x44, 0xf9,
-        0x7f, 0x32, 0xfe, 0x5e, 0xd8, 0x67, 0xab, 0xac,
-        0x34, 0x0c, 0x36, 0xfa, 0x07, 0xbe, 0xc4, 0x69,
+        0xbf, 0x99, 0xb2, 0x8b, 0xb8, 0xdc, 0x72, 0x32,
+        0xa0, 0x00, 0xd5, 0x56, 0x11, 0x70, 0xfc, 0xe7,
+        0x23, 0xe1, 0x9e, 0xf6, 0x98, 0x0a, 0x18, 0xe5,
+        0x79, 0x2d, 0xbf, 0x77, 0x0f, 0xc9, 0x33, 0x40,
     };
     try std.testing.expectEqualSlices(u8, &expected_page, &page_digest);
 
@@ -513,7 +513,7 @@ test "browser callback page templates inflate byte for byte with pinned SHA-256"
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
     const title = "Authorization complete";
-    const detail = "You can close this tab and return to fx.";
+    const detail = "You can close this tab and return to junket.";
     try writeCallbackPageBody(&out.writer, tmpl, icon, logo, title, detail);
     const markers_len = "@@ICON@@".len + "@@LOGO@@".len + "@@TITLE@@".len + "@@DETAIL@@".len;
     try std.testing.expectEqual(tmpl.len - markers_len + icon.len + logo.len + title.len + detail.len, out.written().len);
@@ -934,7 +934,7 @@ test "a form callback gives back no block that still holds the authorization cod
     var listener_open = true;
     defer if (listener_open) listener.deinit(io_mod.getIo());
     const port = listener.socket.address.getPort();
-    const origin = "https://fx.sh";
+    const origin = "https://github.com/10xdev4u-alt/junket";
     const body = "state=S1&code=AUTH_CODE_MARK%2Bplus";
     var request_buf: [512]u8 = undefined;
     const request = try std.mem.print(&request_buf, "POST /slack/oauth/callback HTTP/1.1\r\nHost: 127.0.0.1:{d}\r\nOrigin: {s}\r\n" ++

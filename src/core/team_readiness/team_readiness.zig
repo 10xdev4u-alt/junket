@@ -323,7 +323,7 @@ test "a 401 on one team is that team's refusal; a 401 on every asked team is the
     try std.testing.expect(!loginRefusedEverywhere(&testRows(&.{})));
 }
 
-test "the default row is never a team fx knows it cannot use while another row may serve" {
+test "the default row is never a team junket knows it cannot use while another row may serve" {
     const refused: State = .{ .refused = .{ .reason = .no_access, .http_status = 403 } };
     const sso: State = .{ .needs_team_sign_in = .{ .saml = true } };
     const busy: State = .{ .busy = .{ .http_status = 503 } };
@@ -344,7 +344,7 @@ test "the default row is never a team fx knows it cannot use while another row m
     for (cases) |case| try std.testing.expectEqual(case.want, defaultIndex(case.rows, case.saved));
 }
 
-test "a team row shows a mark only when fx cannot use the team as it is" {
+test "a team row shows a mark only when junket cannot use the team as it is" {
     try std.testing.expectEqualStrings("", rowMark(.usable));
     try std.testing.expectEqualStrings("", rowMark(.unchecked));
     try std.testing.expectEqualStrings("AI Gateway busy", rowMark(.{ .busy = .{ .http_status = 503 } }));

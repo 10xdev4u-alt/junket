@@ -16,7 +16,7 @@
 // (sdk/tests/restarted-world.mjs). A crash child is killed with SIGKILL
 // mid-turn. A fake clock in each restarted child lets world-local make every
 // redelivery it would make, so the trace holds them all. Nothing here starts
-// fx or reaches the network.
+// junket or reaches the network.
 //
 // Each scenario's events, observed module, and TLC log go to a folder under
 // JUNKET_TLA_OUT or the system temp folder. Exits 1 when TLC rejects a trace.

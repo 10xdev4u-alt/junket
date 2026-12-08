@@ -132,9 +132,9 @@ fn emptyText(projection: SkillsMenuProjection, buf: []u8) EmptyText {
 
 fn skillSourceScopeLabel(source: skill_runtime.SkillSource) []const u8 {
     return switch (source) {
-        .global_fx => "fx · Global",
-        .workspace_fx => "fx · Workspace",
-        .workspace_shared => "fx · Workspace",
+        .global_fx => "junket · Global",
+        .workspace_fx => "junket · Workspace",
+        .workspace_shared => "junket · Workspace",
         .workspace_opencode => "OpenCode · Workspace",
         .global_opencode => "OpenCode · Global",
         .workspace_codex => "Codex · Workspace",
@@ -154,7 +154,7 @@ fn testSkill(name: []const u8, source: skill_runtime.SkillSource) skill_runtime.
 }
 
 test "skills menu labels native workspace skills with lowercase product name" {
-    try std.testing.expectEqualStrings("fx · Workspace", skillSourceScopeLabel(.workspace_fx));
+    try std.testing.expectEqualStrings("junket · Workspace", skillSourceScopeLabel(.workspace_fx));
 }
 
 test "skills menu shows a plain title, only the active source, and single-line rows" {

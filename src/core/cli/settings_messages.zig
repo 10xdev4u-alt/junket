@@ -86,8 +86,8 @@ test "unknown settings name the file, the workspace, and the closest key" {
         },
         .{
             .key = .{ .name = "colour", .known = &.{ "model", "theme" } },
-            .file = ".fx.json",
-            .expected = "unknown setting colour in .fx.json",
+            .file = ".junket.json",
+            .expected = "unknown setting colour in .junket.json",
         },
     };
     for (cases) |case| {

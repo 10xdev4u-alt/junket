@@ -1,4 +1,4 @@
-// Connects an xterm.js Terminal to an fx terminal, native or WebAssembly.
+// Connects an xterm.js Terminal to an junket terminal, native or WebAssembly.
 
 export function encodeXtermKeyEvent(event) {
   if (event.type !== "keydown" || event.altKey || event.ctrlKey) return null;

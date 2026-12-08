@@ -19,7 +19,7 @@ export const EXPANDED_TERMINAL_TOOL_MARKER = "Ran sleep 1; i=1";
 const ACTIVE_TOOL_FINAL_MARKER = "RENDER_LAB_LOCAL_GATEWAY_OK";
 const OBSERVABILITY_PERMISSION_PROMPT = "Would you like to run the following command?";
 const OBSERVABILITY_PERMISSION_REVIEW = "Permission needed";
-// The shell prompt the scenarios print before each fx launch.
+// The shell prompt the scenarios print before each junket launch.
 export const PROMPT_TEXT = "JUNKET_RENDER_LAB%";
 
 export function commandMoreCount(text: string): number | null {
@@ -91,7 +91,7 @@ export function analyzeRun(manifest: RenderLabManifest) {
     assertTuiObservabilityFrame(failures, frame, manifest);
 
     if (countLogoBlocks(frame.grid, activeLogoRows) > 1) {
-      push(failures, "single-active-logo", frame, "more than one active fx logo block is visible");
+      push(failures, "single-active-logo", frame, "more than one active junket logo block is visible");
     }
 
     if (footers.length > 1) {
@@ -1037,8 +1037,8 @@ function semanticText(line: string): string {
   return line;
 }
 
-// The active fx starts below the last shell prompt above its footer. Output
-// from an earlier fx session sits above that prompt, so it is not part of the band.
+// The active junket starts below the last shell prompt above its footer. Output
+// from an earlier junket session sits above that prompt, so it is not part of the band.
 function activeRegionStart(grid: string[], footer: Footer | undefined): number {
   const end = footer ? footer.input : grid.length;
   for (let index = end - 1; index >= 0; index -= 1) {

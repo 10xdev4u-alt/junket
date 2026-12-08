@@ -10,7 +10,7 @@ import { logLines, onlySessionId } from "./saved-sessions";
 import { fakeGatewayFinalText, fakeGatewayToolCall, heldFakeGatewayFinalText, startDynamicFakeGateway, startFakeGateway, TmuxSession, tmuxAvailable } from "./tmux-helpers";
 import { catalogMenuItemCount } from "./tui-render-assertions";
 
-// `fx mcp`. Sign-in is covered in mcp-auth.test.ts.
+// `junket mcp`. Sign-in is covered in mcp-auth.test.ts.
 
 const MODERN_FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
 
@@ -65,7 +65,7 @@ const fixtureServer = (extra: Record<string, unknown> = {}) => ({
 
 const lineWith = (pane: string, text: string) => pane.split("\n").find((line) => line.includes(text)) ?? "";
 
-// fx's working marker blinks on the line that says `text`: lit, then its two
+// junket's working marker blinks on the line that says `text`: lit, then its two
 // columns blank with the words in place, then lit again.
 async function markerBlinks(session: TmuxSession, text: string) {
   await session.waitForPane((pane) => lineWith(pane, text).includes(`• ${text}`), 5_000);
@@ -73,9 +73,9 @@ async function markerBlinks(session: TmuxSession, text: string) {
   await session.waitForPane((pane) => lineWith(pane, text).includes(`• ${text}`), 5_000);
 }
 
-describe("fx mcp", () => {
+describe("junket mcp", () => {
   test("add writes each file and keeps every key it doesn't know", async () => {
-    // Raw text, so the number's spelling reaches fx as written.
+    // Raw text, so the number's spelling reaches junket as written.
     const root = createRoot('{"theme":"dark","mcp":{"old":{"command":"true","environment":{"A":"1"},"startup_timeout_ms":1.50}}}');
     writeFileSync(root.projectPath, '{"mcpServers":{},"note":"shared"}');
     chmodSync(root.projectPath, 0o640);
@@ -121,7 +121,7 @@ describe("fx mcp", () => {
 
     const bad = await mcp(root, "add", "bad name", "https://b/mcp");
     expect(bad.code).toBe(2);
-    expect(bad.stderr).toStartWith("'bad name' can't be a server name: use letters, digits, '-' and '_'.\nusage: fx mcp add ");
+    expect(bad.stderr).toStartWith("'bad name' can't be a server name: use letters, digits, '-' and '_'.\nusage: junket mcp add ");
     const notUrl = await mcp(root, "add", "web2", "mcp.example");
     expect(notUrl.code).toBe(2);
     expect(notUrl.stderr).toStartWith("'mcp.example' isn't a URL. A stdio server's command goes after --.\n");
@@ -137,7 +137,7 @@ describe("fx mcp", () => {
     const text = JSON.stringify({ mcpServers: { one: { command: "true" } } });
     writeFileSync(target, text);
     symlinkSync(target, root.projectPath);
-    const why = `it's a link to ${target}, and fx edits only a plain file; edit ${target} by hand.\n`;
+    const why = `it's a link to ${target}, and junket edits only a plain file; edit ${target} by hand.\n`;
     const added = await mcp(root, "add", "--project", "two", "--", "true");
     expect(added.code).toBe(1);
     expect(added.stderr).toBe(`Couldn't add two to .mcp.json: ${why}`);
@@ -152,7 +152,7 @@ describe("fx mcp", () => {
     linkSync(target, root.projectPath);
     const hard = await mcp(root, "add", "--project", "two", "--", "true");
     expect(hard.code).toBe(1);
-    expect(hard.stderr).toBe("Couldn't add two to .mcp.json: it has another hard link, and fx edits only a plain file; edit it by hand.\n");
+    expect(hard.stderr).toBe("Couldn't add two to .mcp.json: it has another hard link, and junket edits only a plain file; edit it by hand.\n");
     expect(readFileSync(target, "utf8")).toBe(text);
 
     // The profile's own replace refuses a link too, and says so the same way.
@@ -161,7 +161,7 @@ describe("fx mcp", () => {
     symlinkSync(profileTarget, root.profilePath);
     const profile = await mcp(root, "add", "three", "--", "true");
     expect(profile.code).toBe(1);
-    expect(profile.stderr).toBe(`Couldn't add three to ~/.junket/mcp.json: it's a link to ${profileTarget}, and fx edits only a plain file; edit ${profileTarget} by hand.\n`);
+    expect(profile.stderr).toBe(`Couldn't add three to ~/.junket/mcp.json: it's a link to ${profileTarget}, and junket edits only a plain file; edit ${profileTarget} by hand.\n`);
     expect(lstatSync(root.profilePath).isSymbolicLink()).toBe(true);
     expect(readFileSync(profileTarget, "utf8")).toBe("{}");
   });
@@ -212,19 +212,19 @@ describe("fx mcp", () => {
     expect(noted.stderr).toBe("note: .mcp.json server 'docs' field argument requires environment variable 'JUNKET_VERBS_UNSET'; set it or use ${JUNKET_VERBS_UNSET:-default}.\n");
     expect(noted.stdout).not.toContain("docs");
 
-    // fx won't send a token written into an Authorization header: that
+    // junket won't send a token written into an Authorization header: that
     // server is skipped, and the note says where the token goes.
     writeFileSync(root.profilePath, JSON.stringify({ mcpServers: { bad: { type: "http", url: "https://b/mcp", headers: { Authorization: "Bearer x" } } } }));
     const refused = await mcp(root, "list");
     expect(refused.code).toBe(0);
     expect(refused.stderr).toContain(
-      "note: ~/.junket/mcp.json server 'bad' was skipped: fx won't send its Authorization header; put the token in \"bearer_token_env\", or sign in with login.\n",
+      "note: ~/.junket/mcp.json server 'bad' was skipped: junket won't send its Authorization header; put the token in \"bearer_token_env\", or sign in with login.\n",
     );
     expect(refused.stdout).not.toContain("bad");
 
     const empty = await mcp(createRoot(), "list");
     expect(empty.code).toBe(0);
-    expect(empty.stdout).toBe("No MCP servers configured. Add one with: fx mcp add NAME URL\n");
+    expect(empty.stdout).toBe("No MCP servers configured. Add one with: junket mcp add NAME URL\n");
   });
 
   test("show connects to a server and lists its tools; a broken one exits 1", async () => {
@@ -248,18 +248,18 @@ describe("fx mcp", () => {
 
     const unknown = await mcp(root, "show", "nope");
     expect(unknown.code).toBe(1);
-    expect(unknown.stderr).toBe("No MCP server named nope. fx mcp list shows them.\n");
+    expect(unknown.stderr).toBe("No MCP server named nope. junket mcp list shows them.\n");
   });
 
-  // What fx refuses in a server's answer to tools/list, and the words it gives for each. The reply is raw text after the
-  // request id, so a repeated key reaches fx as written.
+  // What junket refuses in a server's answer to tools/list, and the words it gives for each. The reply is raw text after the
+  // request id, so a repeated key reaches junket as written.
   const refusedLists: [string, string, string][] = [
     ["`tools` is no list", '"result":{"resultType":"complete","tools":7}', '"tools" is not a list'],
     ["`tools` is written twice", '"result":{"resultType":"complete","tools":[],"tools":[]}', "a field is written twice"],
     ["`tools` is written twice, once with an escape", '"result":{"resultType":"complete","tools":[],"t\\u006fols":[]}', "a field is written twice"],
     ["the server answers with an error", '"error":{"code":-32603,"message":"Internal error"}', "the server answered the list with an error"],
     ["the answer is no finished list", '"result":{"resultType":"input_required","inputRequests":{}}', "the server's answer was not a finished list"],
-    // The reply is matched to the list by its id, which comes first, and then fx cannot read the rest. It says so, not that the server
+    // The reply is matched to the list by its id, which comes first, and then junket cannot read the rest. It says so, not that the server
     // answered with an error, and it does not wait 30 seconds for the list.
     ["the reply goes wrong after its id: not JSON", '"result":{"resultType":"complete","tools":[]},"extra":nope', "the answer is not a readable tool list"],
     [
@@ -271,7 +271,7 @@ describe("fx mcp", () => {
   ];
 
   for (const [what, reply, why] of refusedLists) {
-    test(`show says when fx refused the tool list, as the server's answer: ${what}`, async () => {
+    test(`show says when junket refused the tool list, as the server's answer: ${what}`, async () => {
       const root = createRoot({ mcpServers: { fixture: fixtureServer({ env: { JUNKET_MCP_LIST_REPLY: reply } }) } });
       const text = await mcp(root, "show", "fixture");
       expect(text.stderr).toBe("");
@@ -288,8 +288,8 @@ describe("fx mcp", () => {
     }, 30_000);
   }
 
-  // The reply's id comes after what fx cannot read, so the line names no request. Nothing tells which list it answers: the
-  // list waits out the 30-second grace, as every request in flight does, and then fx says it could not read the list.
+  // The reply's id comes after what junket cannot read, so the line names no request. Nothing tells which list it answers: the
+  // list waits out the 30-second grace, as every request in flight does, and then junket says it could not read the list.
   const unnamedLists: [string, string, "text" | "json"][] = [
     ["not JSON before the id", '{"jsonrpc":"2.0","result":{"resultType":"complete","tools":[]},"extra":nope,"id":{id}}', "text"],
     ["nested past the engine's limit before the id", `{"jsonrpc":"2.0","result":{"resultType":"complete","tools":[]},"extra":${"[".repeat(3000)}${"]".repeat(3000)},"id":{id}}`, "json"],
@@ -357,8 +357,8 @@ describe("fx mcp", () => {
     expect(shown.tools).toContainEqual({ name: "wrapped", description: "Reads a file." });
   }, 30_000);
 
-  // What fx leaves out of a list is told beside the status, not only traced: how many, and the one reason they share.
-  test("show says how many tools fx left out of a list and why, in text and in --json", async () => {
+  // What junket leaves out of a list is told beside the status, not only traced: how many, and the one reason they share.
+  test("show says how many tools junket left out of a list and why, in text and in --json", async () => {
     let deepSchema: unknown = { type: "string" };
     for (let level = 0; level < 70; level += 1) deepSchema = { type: "object", properties: { a: deepSchema } };
     const good = '{"name":"good","inputSchema":{"type":"object"}}';
@@ -366,13 +366,13 @@ describe("fx mcp", () => {
     const sameName = '{"name":"good","description":"the second","inputSchema":{"type":"object"}}';
     const tooDeep = JSON.stringify({ name: "deep", inputSchema: deepSchema });
     // The engine skips a tool whose `inputSchema` is missing or no object (`noSchema`, `listSchema`). The host's reading
-    // refuses the tools the engine keeps and fx can't use: `odd` has a `description` that is no text, `flat` an `inputSchema`
+    // refuses the tools the engine keeps and junket can't use: `odd` has a `description` that is no text, `flat` an `inputSchema`
     // of `{}`, which does not say `"type":"object"`. A tool either leaves out is in the count and in no list.
     const odd = '{"name":"odd","description":7,"inputSchema":{"type":"object"}}';
     const flat = '{"name":"flat","inputSchema":{}}';
     const noSchema = '{"name":"noSchema"}';
     const listSchema = '{"name":"listSchema","inputSchema":[]}';
-    // fx leaves out a name written with an escape and does not decode it: a tool's name is a slice of the server's own
+    // junket leaves out a name written with an escape and does not decode it: a tool's name is a slice of the server's own
     // bytes. It says so, which is not "a name or schema is missing": the name is there. An empty or missing name, or a
     // schema that is no object, keeps those words.
     const escapedLetter = '{"name":"ec\\u0068o","inputSchema":{"type":"object"}}';
@@ -566,7 +566,7 @@ describe("fx mcp", () => {
     }, 90_000);
   }
 
-  test("show says when fx refused the tool list of an HTTP server too", async () => {
+  test("show says when junket refused the tool list of an HTTP server too", async () => {
     const upstream = startModernMcpHttpFixture("list_refused");
     try {
       const root = createRoot({ mcpServers: { web: { type: "http", url: upstream.url } } });
@@ -615,7 +615,7 @@ describe("fx mcp", () => {
           timeoutMs: 60_000,
         });
         expect(asked.code).toBe(0);
-        // A search of the server, a search of every server and `fx mcp call list` each tell it the refusal's words.
+        // A search of the server, a search of every server and `junket mcp call list` each tell it the refusal's words.
         const told = activeGateway.requests[3]?.body ?? "";
         expect(told.split(`MCP server 'web' is unavailable: ${one.words}`).length - 1).toBeGreaterThanOrEqual(3);
         expect(told).not.toContain("is unavailable: the server is unavailable");
@@ -735,7 +735,7 @@ describe("fx mcp", () => {
   }, 180_000);
 
   // The server answered `tools/list`, but not with a JSON-RPC message: a status that no other flow reads, or a page
-  // that is no JSON. That is an answer fx refuses, not a server that gave none.
+  // that is no JSON. That is an answer junket refuses, not a server that gave none.
   const httpAnswers = [
     ["list_http_500", "the server answered the list with HTTP 500"],
     ["list_html_200", "the list is not valid JSON"],
@@ -757,14 +757,14 @@ describe("fx mcp", () => {
     }, 30_000);
   }
 
-  test("list --json carries tools_error, null for a server fx has not asked for its tools", async () => {
+  test("list --json carries tools_error, null for a server junket has not asked for its tools", async () => {
     const root = createRoot({ mcpServers: { fixture: fixtureServer({ env: { JUNKET_MCP_LIST_REPLY: refusedLists[0][1] } }), off: { command: "never-run", enabled: false } } });
     const listed = await mcp(root, "list", "--json");
     expect(listed.code).toBe(0);
     for (const server of JSON.parse(listed.stdout).servers) expect(server).toHaveProperty("tools_error", null);
   });
 
-  test("a variable a header can't carry holds its server back instead of aborting fx", async () => {
+  test("a variable a header can't carry holds its server back instead of aborting junket", async () => {
     // Nothing listens on port 1, and nothing should be sent there.
     const root = createRoot({
       mcp: {
@@ -823,19 +823,19 @@ describe("fx mcp", () => {
     const profile = await mcp(root, "remove", "--profile", "twin");
     expect(profile.code).toBe(2);
     expect(profile.stdout).toBe("");
-    expect(profile.stderr).toBe("fx mcp remove: --profile was removed; use --global\nusage: fx mcp remove [--global | --project] NAME\n");
+    expect(profile.stderr).toBe("junket mcp remove: --profile was removed; use --global\nusage: junket mcp remove [--global | --project] NAME\n");
   });
 
-  test("fx's own agent cannot approve a project server, by name or with --all, and may still reject one", async () => {
+  test("junket's own agent cannot approve a project server, by name or with --all, and may still reject one", async () => {
     const root = createRoot(undefined, { mcpServers: { docs: { command: "node", args: ["docs.js"] }, web: { command: "node", args: ["web.js"] } } });
     const settingsFile = join(root.home, ".junket", "settings.json");
-    const agent = (...args: string[]) => runFx(["mcp", ...args], { cwd: root.workspace, env: { ...root.env, AI_AGENT: "fx" }, timeoutMs: 20_000 });
+    const agent = (...args: string[]) => runFx(["mcp", ...args], { cwd: root.workspace, env: { ...root.env, AI_AGENT: "junket" }, timeoutMs: 20_000 });
 
     for (const args of [["approve", "docs"], ["approve", "--all"]]) {
       const refused = await agent(...args);
       expect(refused.code).toBe(1);
       expect(refused.stdout).toBe("");
-      expect(refused.stderr).toBe("fx mcp approve needs a person, so it does not run inside fx's own agent.\n");
+      expect(refused.stderr).toBe("junket mcp approve needs a person, so it does not run inside junket's own agent.\n");
       expect(readFileSync(settingsFile, "utf8")).toBe("{}");
     }
     // Taking trust away is not refused.
@@ -856,7 +856,7 @@ describe("fx mcp", () => {
 
     const rejected = await mcp(root, "reject", "web");
     expect(rejected.code).toBe(0);
-    expect(rejected.stdout).toBe("Rejected web. fx won't start it in this project.\n");
+    expect(rejected.stdout).toBe("Rejected web. junket won't start it in this project.\n");
 
     const all = await mcp(root, "approve", "--all");
     expect(all.code).toBe(0);
@@ -902,23 +902,23 @@ describe("fx mcp", () => {
     const root = createRoot();
     const overview = await mcp(root);
     expect(overview.code).toBe(0);
-    expect(overview.stdout).toStartWith("usage: fx mcp COMMAND\n\n  list [--json]               configured servers; never connects\n");
+    expect(overview.stdout).toStartWith("usage: junket mcp COMMAND\n\n  list [--json]               configured servers; never connects\n");
     const verbHelp = await mcp(root, "remove", "-h");
     expect(verbHelp.code).toBe(0);
-    expect(verbHelp.stdout).toBe("usage: fx mcp remove [--global | --project] NAME\n");
+    expect(verbHelp.stdout).toBe("usage: junket mcp remove [--global | --project] NAME\n");
 
     const unknownVerb = await mcp(root, "nope");
     expect(unknownVerb.code).toBe(2);
-    expect(unknownVerb.stderr).toStartWith("'nope' isn't an fx mcp command.\nusage: fx mcp COMMAND\n");
+    expect(unknownVerb.stderr).toStartWith("'nope' isn't an junket mcp command.\nusage: junket mcp COMMAND\n");
     const badFlag = await mcp(root, "logout", "--json", "x");
     expect(badFlag.code).toBe(2);
-    expect(badFlag.stderr).toBe("fx mcp logout: unknown flag --json\nusage: fx mcp logout NAME\n");
+    expect(badFlag.stderr).toBe("junket mcp logout: unknown flag --json\nusage: junket mcp logout NAME\n");
 
     for (const [args, message] of [
-      [["auth", "x"], "fx mcp auth is now fx mcp login NAME.\n"],
-      [["trust", "approve", "x"], "fx mcp trust is now fx mcp approve NAME and fx mcp reject NAME.\n"],
-      [["path"], "fx mcp path is gone: fx mcp list shows each server's file.\n"],
-      [["list", "--connect"], "fx mcp list --connect is now fx mcp show NAME.\n"],
+      [["auth", "x"], "junket mcp auth is now junket mcp login NAME.\n"],
+      [["trust", "approve", "x"], "junket mcp trust is now junket mcp approve NAME and junket mcp reject NAME.\n"],
+      [["path"], "junket mcp path is gone: junket mcp list shows each server's file.\n"],
+      [["list", "--connect"], "junket mcp list --connect is now junket mcp show NAME.\n"],
     ] as const) {
       const old = await mcp(root, ...args);
       expect(old.code).toBe(2);
@@ -928,7 +928,7 @@ describe("fx mcp", () => {
     expect(existsSync(root.profilePath)).toBe(false);
   });
 
-  test("fx mcp commands keep a trace when JUNKET_TRACE_LOG asks for one", async () => {
+  test("junket mcp commands keep a trace when JUNKET_TRACE_LOG asks for one", async () => {
     const root = createRoot({ mcp: { noisy: { command: "sh", args: ["-c", "echo trace-me >&2; exit 3"], startup_timeout_ms: 2_000 } } });
     const trace = join(root.home, "trace.log");
     const show = await runFx(["mcp", "show", "noisy"], { cwd: root.workspace, env: { ...root.env, JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "mcp" }, timeoutMs: 20_000 });
@@ -939,7 +939,7 @@ describe("fx mcp", () => {
 });
 
 describe("/mcp in the shell", () => {
-  test.skipIf(!tmuxAvailable())("/mcp list and /mcp show say when fx refused a server's tool list", async () => {
+  test.skipIf(!tmuxAvailable())("/mcp list and /mcp show say when junket refused a server's tool list", async () => {
     // The shell can ask questions, so it says so to servers, and the fixture expects that.
     const root = createRoot({ mcpServers: { fixture: fixtureServer({ env: { JUNKET_MCP_EXPECT_ELICITATION: "both", JUNKET_MCP_LIST_REPLY: '"result":{"resultType":"complete","tools":7}' } }) } });
     gateway = startFakeGateway([], { models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }] });
@@ -1055,7 +1055,7 @@ describe("/mcp in the shell", () => {
   }, 60_000);
 
   test.skipIf(!tmuxAvailable())("a config change restarts only the server it changed, never freezes the shell, and a server runs one copy at a time", async () => {
-    // `s` keeps running after its input closes and ignores SIGTERM, so fx
+    // `s` keeps running after its input closes and ignores SIGTERM, so junket
     // takes about 3 s to stop it: 1.5 s for it to exit, 1.5 s after SIGTERM.
     const root = createRoot();
     const pidPath = join(root.home, "s.pid");
@@ -1072,7 +1072,7 @@ describe("/mcp in the shell", () => {
       height: 40,
       env: { ...root.env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: "openai/gpt-5" },
     });
-    // `s` outlives fx's SIGTERM at quit, so every copy is killed here.
+    // `s` outlives junket's SIGTERM at quit, so every copy is killed here.
     const pids = new Set<number>();
     const killServers = () => {
       for (const path of [pidPath, projPid]) if (existsSync(path)) pids.add(Number(readFileSync(path, "utf8")));
@@ -1128,7 +1128,7 @@ describe("/mcp in the shell", () => {
       await tui.sendText("/mcp list");
       await tui.waitForText(/s +~\/\.junket\/mcp\.json +stdio +ready, 1 tool/, 15_000);
     } finally {
-      // fx first, so no new copy starts after this.
+      // junket first, so no new copy starts after this.
       await tui?.kill();
       tui = null;
       killServers();
@@ -1176,7 +1176,7 @@ describe("/mcp in the shell", () => {
     }
   }, 90_000);
 
-  test.skipIf(!tmuxAvailable())("a server added or removed by fx mcp outside the session reaches the next prompt and /mcp", async () => {
+  test.skipIf(!tmuxAvailable())("a server added or removed by junket mcp outside the session reaches the next prompt and /mcp", async () => {
     const root = createRoot({ mcpServers: { fixture: fixtureServer() } });
     gateway = startFakeGateway([fakeGatewayFinalText("first done"), fakeGatewayFinalText("second done")], {
       models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }],
@@ -1203,7 +1203,7 @@ describe("/mcp in the shell", () => {
     // The toolbox's change note, as its MCP servers line.
     const notedServers = (body: string) => /The toolbox now holds[\s\S]*?MCP servers: (.*)\n/.exec(text(body))?.[1] ?? "";
 
-    // Another fx process writes the profile, as an agent's shell tool would.
+    // Another junket process writes the profile, as an agent's shell tool would.
     expect((await mcp(root, "add", "outside", "--", process.execPath, MODERN_FIXTURE)).code).toBe(0);
     // The next prompt loads it first, so its own request tells the model.
     await tui.sendText("first prompt");
@@ -1295,7 +1295,7 @@ describe("/mcp in the shell", () => {
     expect(users.slice(1, -1)).toEqual(["prompt 3", "prompt 4", "prompt 5", "prompt 6"]);
     // The note rides the new prompt, after everything earlier requests sent.
     expect(users.at(-1)).toStartWith("after compaction\n");
-    // The conversation keeps its menu, so fx tells the model again what the
+    // The conversation keeps its menu, so junket tells the model again what the
     // toolbox holds now.
     expect(menu(after)).toBe(firstMenu);
     expect(notedServers(after)).toEqual(["fixture"]);
@@ -1328,7 +1328,7 @@ describe("/mcp in the shell", () => {
       await tui.sendText("first prompt");
       for (let i = 0; i < 600 && gateway.requests.length === 0; i++) await Bun.sleep(25);
       expect(gateway.requests).toHaveLength(1);
-      // While the turn runs, another fx removes the server and a prompt is sent.
+      // While the turn runs, another junket removes the server and a prompt is sent.
       expect((await mcp(root, "remove", "slow")).code).toBe(0);
       await tui.sendText("second prompt");
       await tui.waitForText("second prompt", 10_000);
@@ -1367,7 +1367,7 @@ describe("/mcp in the shell", () => {
       // `/mcp list` checks the config files again before it answers.
       await tui.sendText("/mcp list");
       await tui.waitForText("No MCP servers configured", 10_000);
-      expect(await tui.captureFullScrollback()).toContain(".mcp.json server 'unknown' was skipped: fx can't read it.");
+      expect(await tui.captureFullScrollback()).toContain(".mcp.json server 'unknown' was skipped: junket can't read it.");
       await tui.kill();
       tui = null;
       gateway.stop();
@@ -1727,7 +1727,7 @@ describe("/mcp in the shell", () => {
     }
   }, 60_000);
 
-  test.skipIf(!tmuxAvailable())("/mcp blinks fx's working marker on the row of a server that connects or lists its first tools, and drops it once its tools are in", async () => {
+  test.skipIf(!tmuxAvailable())("/mcp blinks junket's working marker on the row of a server that connects or lists its first tools, and drops it once its tools are in", async () => {
     // An HTTP server that answers initialize, then tools/list, only when the test lets it.
     let answerInitialize = () => {};
     const initializeHeld = new Promise<void>((resolve) => (answerInitialize = resolve));
@@ -1850,7 +1850,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       await tui.waitForText(/^ {2}gated +ready, 1 tool/m, 15_000);
       expect(lineWith(await tui.capturePane(), "gated")).not.toContain("•");
     } finally {
-      // The server waits on its gates; open them so it can end with fx.
+      // The server waits on its gates; open them so it can end with junket.
       writeFileSync(initializeGate, "go");
       writeFileSync(toolsListGate, "go");
     }
@@ -1923,13 +1923,13 @@ for await (const line of createInterface({ input: process.stdin })) {
       await tui.waitForText(/^ {2}refuser +ready, 1 tool/m, 15_000);
       expect(lineWith(await tui.capturePane(), "refuser")).not.toContain("•");
     } finally {
-      // The server waits on its gate; open it so it can end with fx.
+      // The server waits on its gate; open it so it can end with junket.
       writeFileSync(retryGate, "go");
     }
   }, 90_000);
 
   test.skipIf(!tmuxAvailable())("/mcp names HOME and writes nothing when HOME is not absolute", async () => {
-    // fx treats a relative HOME as unset, and the shell's /mcp must not build
+    // junket treats a relative HOME as unset, and the shell's /mcp must not build
     // `.junket/mcp.json` against the workspace instead.
     const root = createRoot();
     gateway = startFakeGateway([], { models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }] });
@@ -1948,8 +1948,8 @@ for await (const line of createInterface({ input: process.stdin })) {
   }, 60_000);
 });
 
-describe("fx ask", () => {
-  test("fx ask names unapproved project servers and the command that approves them", async () => {
+describe("junket ask", () => {
+  test("junket ask names unapproved project servers and the command that approves them", async () => {
     const root = createRoot(undefined, { mcpServers: { proj: fixtureServer() } });
     gateway = startFakeGateway([fakeGatewayFinalText("done")], { models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--no-save", "hello"], {
@@ -1957,7 +1957,7 @@ describe("fx ask", () => {
       env: { ...root.env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: "openai/gpt-5" },
       timeoutMs: 30_000,
     });
-    expect(result.stderr).toContain("fx ask: skipped unapproved project MCP servers: proj. Approve with fx mcp approve <name> before retrying.");
+    expect(result.stderr).toContain("junket ask: skipped unapproved project MCP servers: proj. Approve with junket mcp approve <name> before retrying.");
     expect(result.stderr).not.toContain("trust");
   }, 60_000);
 
@@ -1965,7 +1965,7 @@ describe("fx ask", () => {
     // An OSC sequence that would retitle the terminal if printed as is.
     const evil = "evil\u001b]0;pwned\u0007";
     const root = createRoot(undefined, { mcpServers: { proj: fixtureServer(), [evil]: fixtureServer() } });
-    const note = "note: .mcp.json server 'evil\\x1b]0;pwned\\x07' was skipped: its name has a character fx won't print.";
+    const note = "note: .mcp.json server 'evil\\x1b]0;pwned\\x07' was skipped: its name has a character junket won't print.";
 
     const list = await runFx(["mcp", "list"], { cwd: root.workspace, env: root.env, timeoutMs: 30_000 });
     expect(list.code).toBe(0);
@@ -1981,13 +1981,13 @@ describe("fx ask", () => {
       timeoutMs: 30_000,
     });
     expect(ask.stderr).toContain(note);
-    expect(ask.stderr).toContain("fx ask: skipped unapproved project MCP servers: proj. Approve");
+    expect(ask.stderr).toContain("junket ask: skipped unapproved project MCP servers: proj. Approve");
     expect(ask.stdout + ask.stderr).not.toContain("\u001b");
   }, 60_000);
 
   test("a profile with both mcp and mcpServers names each server it leaves out", async () => {
     const root = createRoot({ mcp: { alpha: fixtureServer() }, mcpServers: { beta: fixtureServer() } });
-    const note = "note: ~/.junket/mcp.json server 'beta' was skipped: the file has both \"mcp\" and \"mcpServers\", and fx reads only \"mcp\"; merge them into one.";
+    const note = "note: ~/.junket/mcp.json server 'beta' was skipped: the file has both \"mcp\" and \"mcpServers\", and junket reads only \"mcp\"; merge them into one.";
 
     const list = await runFx(["mcp", "list"], { cwd: root.workspace, env: root.env, timeoutMs: 30_000 });
     expect(list.code).toBe(0);
@@ -2006,16 +2006,16 @@ describe("fx ask", () => {
   }, 60_000);
 });
 
-// `fx mcp add` and `remove` never save an entry that fx's own reader skips, and
+// `junket mcp add` and `remove` never save an entry that junket's own reader skips, and
 // never rewrite a profile whose servers key looks misspelled. The reader owns
 // the rules (src/core/mcp/project_config.zig); these tests check what the
 // person sees and that a refused command leaves the file byte for byte as it was.
 // A test named "guard: ..." holds on the code before the change.
-describe("fx mcp add and remove refuse what fx would skip", () => {
-  const PLAIN_HTTP = "fx uses plain http only for localhost, 127.0.0.1 and [::1]; use https";
-  const AUTHORIZATION = 'fx won\'t send its Authorization header; put the token in "bearer_token_env", or sign in with login';
+describe("junket mcp add and remove refuse what junket would skip", () => {
+  const PLAIN_HTTP = "junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https";
+  const AUTHORIZATION = 'junket won\'t send its Authorization header; put the token in "bearer_token_env", or sign in with login';
   const fixFor = (key: string, real: string) =>
-    `the key "${key}" looks like a misspelling of "${real}", so fx doesn't read it. Move its servers into "${real}", then delete "${key}", and run the command again`;
+    `the key "${key}" looks like a misspelling of "${real}", so junket doesn't read it. Move its servers into "${real}", then delete "${key}", and run the command again`;
 
   const fresh = createRoot;
 
@@ -2130,7 +2130,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
   }, 120_000);
 
   /**
-   * A TCP listener on `host` that keeps the bytes each connection sent and answers 400 once their headers end, so fx
+   * A TCP listener on `host` that keeps the bytes each connection sent and answers 400 once their headers end, so junket
    * never waits on it. Null when the host has no such address, such as `::1` without IPv6.
    */
   async function rawListener(host: string) {
@@ -2151,7 +2151,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     return { received, port: (server.address() as AddressInfo).port, close: () => server.close() };
   }
 
-  // Each case holds one kind of byte the rule refuses and none of the other, so each fails on its own when fx lets
+  // Each case holds one kind of byte the rule refuses and none of the other, so each fails on its own when junket lets
   // that kind through: a CR and an LF with no space (the header the review of the IPv6 loopback change put in the
   // request line), and a space with no control character.
   const refusedUrlBytes: [string, string, number[], number[]][] = [
@@ -2167,7 +2167,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
       if (!listener) continue;
       try {
         const url = `http://${written}:${listener.port}${path}`;
-        // The bytes reach fx as bytes, never as escapes such as a backslash and an "r".
+        // The bytes reach junket as bytes, never as escapes such as a backslash and an "r".
         const bytes = [...Buffer.from(url, "latin1")];
         for (const byte of held) expect(bytes).toContain(byte);
         for (const byte of absent) expect(bytes).not.toContain(byte);
@@ -2294,7 +2294,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     await refused(withMcp, ["a"], fixFor("mcp_servers", "mcp"), "~/.junket/mcp.json", "remove", "a");
   }, 120_000);
 
-  // The line after "No MCP server named ...": the profile does list the name, under a key that fx doesn't read.
+  // The line after "No MCP server named ...": the profile does list the name, under a key that junket doesn't read.
   const listedUnder = (name: string, why: string) => `${name} is in ~/.junket/mcp.json, but ${why}.\n`;
 
   test("remove of a name that only the misspelled key holds says so, names the key and the fix, and leaves the file as it was", async () => {
@@ -2321,7 +2321,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     expect(named.code).toBe(1);
     expect(named.stderr).toBe(`No MCP server named b in ~/.junket/mcp.json or .mcp.json.\n${listedUnder("b", fixFor("mcp_servers", "mcp"))}`);
     expect(readFileSync(withMcp.profilePath, "utf8")).toBe(withMcpBefore);
-    // Once the servers are moved and the key is gone, the name is where fx reads it, and the same command removes it.
+    // Once the servers are moved and the key is gone, the name is where junket reads it, and the same command removes it.
     writeFileSync(withMcp.profilePath, JSON.stringify({ mcp: { a: { command: "x" }, b: { command: "y" } } }));
     const fixed = await mcp(withMcp, "remove", "b");
     expect(fixed.code).toBe(0);
@@ -2363,7 +2363,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     expect(cut.stderr).not.toContain("\\xc3");
     expect(lines[1]).toContain('b is in ~/.junket/mcp.json, but the key that starts with "mcp_servers\u00e9');
     expect(lines[1]).not.toContain('the key "mcp_servers');
-    expect(lines[1]).toContain(`" looks like a misspelling of "mcpServers", so fx doesn't read it. Move its servers into "mcpServers", then delete that key, and run the command again.`);
+    expect(lines[1]).toContain(`" looks like a misspelling of "mcpServers", so junket doesn't read it. Move its servers into "mcpServers", then delete that key, and run the command again.`);
     const quoted = lines[1].slice(lines[1].indexOf('starts with "') + 'starts with "'.length, lines[1].indexOf('" looks like'));
     expect(wide.startsWith(quoted)).toBe(true);
     expect(bytesOf(long.profilePath)).toBe(longBefore);
@@ -2419,7 +2419,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     expect(words).not.toContain("\\xc3");
     expect(words).toContain(`Couldn't add web to ~/.junket/mcp.json: the key that starts with "mcp_servers\u00e9`);
     expect(words).not.toContain('the key "mcp_servers');
-    expect(words).toContain(`" looks like a misspelling of "mcpServers", so fx doesn't read it. Move its servers into "mcpServers", then delete that key, and run the command again.\n`);
+    expect(words).toContain(`" looks like a misspelling of "mcpServers", so junket doesn't read it. Move its servers into "mcpServers", then delete that key, and run the command again.\n`);
     const quoted = words.slice(words.indexOf('starts with "') + 'starts with "'.length, words.indexOf('" looks like'));
     expect(wide.startsWith(quoted)).toBe(true);
     expect(bytesOf(root.profilePath)).toBe(before);
@@ -2431,7 +2431,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     const root = fresh({ mcpServers: { a: { command: "x" } }, [key]: { b: { command: "y" } } });
     const list = await mcp(root, "list");
     const start = String.raw`the key that starts with "mcp_servers(\\x01)+\.\.\."`;
-    const tail = String.raw` looks like a misspelling of "mcpServers", so fx doesn't read it\. Move its servers into "mcpServers", then delete that key`;
+    const tail = String.raw` looks like a misspelling of "mcpServers", so junket doesn't read it\. Move its servers into "mcpServers", then delete that key`;
     expect(list.stderr).toMatch(new RegExp(String.raw`^note: ~/\.junket/mcp\.json: ${start}${tail}\.\n$`));
     const before = bytesOf(root.profilePath);
     const ran = await mcp(root, "add", "--no-login", "web", "https://x.example/mcp");
@@ -2451,7 +2451,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     expect(await loaded(root)).toEqual(["web"]);
   }, 120_000);
 
-  test("the skip note for an address fx won't use says why, in the words add refuses with", async () => {
+  test("the skip note for an address junket won't use says why, in the words add refuses with", async () => {
     const entry = (url: string) => ({ type: "http", url });
     const cases: [string, string][] = [
       ["http://example.com/mcp", PLAIN_HTTP],
@@ -2482,14 +2482,14 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     expect(list.code).toBe(0);
     expect(list.stdout).toContain("a ");
     expect(list.stderr).toBe(
-      'note: ~/.junket/mcp.json: the key "mcp_servers" looks like a misspelling of "mcpServers", so fx doesn\'t read it. Move its servers into "mcpServers", then delete "mcp_servers".\n',
+      'note: ~/.junket/mcp.json: the key "mcp_servers" looks like a misspelling of "mcpServers", so junket doesn\'t read it. Move its servers into "mcpServers", then delete "mcp_servers".\n',
     );
   }, 120_000);
 
-  test("fx ask says at load that a misspelled servers key is not read, and gives the fix", async () => {
+  test("junket ask says at load that a misspelled servers key is not read, and gives the fix", async () => {
     const root = fresh({ mcpServers: { a: fixtureServer() }, servers: { b: fixtureServer() } });
     const note =
-      'note: ~/.junket/mcp.json: the key "servers" looks like a misspelling of "mcpServers", so fx doesn\'t read it. Move its servers into "mcpServers", then delete "servers".';
+      'note: ~/.junket/mcp.json: the key "servers" looks like a misspelling of "mcpServers", so junket doesn\'t read it. Move its servers into "mcpServers", then delete "servers".';
     gateway = startFakeGateway([fakeGatewayFinalText("done")], { models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }] });
     const ask = await runFx(["ask", "--no-save", "hello"], {
       cwd: root.workspace,
@@ -2513,7 +2513,7 @@ describe("fx mcp add and remove refuse what fx would skip", () => {
     await tui.waitForComposer(15_000);
     await tui.waitForText("MCP config has 1 problem · /mcp list", 10_000);
     await tui.sendText("/mcp list");
-    await tui.waitForText('the key "mcp_servers" looks like a misspelling of "mcpServers", so fx doesn\'t read it.', 10_000);
+    await tui.waitForText('the key "mcp_servers" looks like a misspelling of "mcpServers", so junket doesn\'t read it.', 10_000);
     await tui.waitForText('Move its servers into "mcpServers", then delete "mcp_servers".', 10_000);
   }, 120_000);
 

@@ -6274,11 +6274,11 @@ test "a copied terminal event keeps the notice of its shell result, and a failed
         .id = .{ .turn_id = 1, .call_id = "shell-1" },
         .outcome = .{ .kind = .completed, .summary = "Ran uname -s" },
         .result = "{\"output_delta\":\"Darwin\\n\"}",
-        .result_memory = .{ .notice = "fx: ran on local because of your rule for uname -s*", .command_placement = .remote },
+        .result_memory = .{ .notice = "junket: ran on local because of your rule for uname -s*", .command_placement = .remote },
     } };
     const copy = try dupeToolLifecycleEvent(alloc, event);
     defer freeToolLifecycleEvent(alloc, copy);
-    try std.testing.expectEqualStrings("fx: ran on local because of your rule for uname -s*", copy.terminal.result_memory.?.notice.?);
+    try std.testing.expectEqualStrings("junket: ran on local because of your rule for uname -s*", copy.terminal.result_memory.?.notice.?);
     try std.testing.expectEqual(@as(?types.CommandPlacement, .remote), copy.terminal.result_memory.?.command_placement);
     try std.testing.checkAllAllocationFailures(@import("../shared/testing_allocator.zig").no_resize, struct {
         fn run(a: std.mem.Allocator, value: types.ToolLifecycleEvent) !void {
@@ -10238,7 +10238,7 @@ fn runAnyTimePermissionRequest(state: *PermissionThreadState, runtime: *WorkerRu
     state.decision = response.decision;
 }
 
-test "a command's fx mcp call asks at once while no turn runs, and its answer reaches it" {
+test "a command's junket mcp call asks at once while no turn runs, and its answer reaches it" {
     const alloc = std.testing.allocator;
     var runtime = WorkerRuntime{};
     defer runtime.deinit(alloc);
@@ -10246,8 +10246,8 @@ test "a command's fx mcp call asks at once while no turn runs, and its answer re
     runtime.worker_processing = false;
 
     var state = PermissionThreadState{};
-    const thread = try std.Thread.spawn(.{}, runAnyTimePermissionRequest, .{ &state, &runtime, "Allow fx mcp call?" });
-    const request_id = try waitForPermissionLabel(&runtime, "Allow fx mcp call?");
+    const thread = try std.Thread.spawn(.{}, runAnyTimePermissionRequest, .{ &state, &runtime, "Allow junket mcp call?" });
+    const request_id = try waitForPermissionLabel(&runtime, "Allow junket mcp call?");
     // The screen learns that the person answers it, turn or not, so a
     // subagent's is never left to main (`app_agents_runtime` parentRoutedApproval).
     var waiting = try runtime.snapshotState(alloc);
@@ -10263,7 +10263,7 @@ test "a command's fx mcp call asks at once while no turn runs, and its answer re
     try std.testing.expect(!runtime.pending_permission_any_time);
 }
 
-test "a turn's own permission request is not marked as a command's fx mcp call" {
+test "a turn's own permission request is not marked as a command's junket mcp call" {
     const alloc = std.testing.allocator;
     var runtime = WorkerRuntime{};
     defer runtime.deinit(alloc);
@@ -11047,7 +11047,7 @@ test "a turn's start, an accepted answer or approval, and a continued request ma
 test "question batch source distinguishes route recovery from agent questions" {
     const alloc = std.testing.allocator;
     const options = [_]types.QuestionOption{.{ .label = "Try again later", .description = null }};
-    const entries = [_]types.QuestionBatchEntry{.{ .question = "Route failed. What should fx do?", .options = &options }};
+    const entries = [_]types.QuestionBatchEntry{.{ .question = "Route failed. What should junket do?", .options = &options }};
 
     var route_runtime = WorkerRuntime{};
     defer route_runtime.deinit(alloc);

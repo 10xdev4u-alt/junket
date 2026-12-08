@@ -1,7 +1,7 @@
 // The resumed-history fill harness shared by `tui-resume-history-fill.test.ts`
 // and `tests/tla/drivers/flow_ledger/driver.ts`: it seeds a session with a
 // numbered history, resumes it with a live turn, and reads what each frame
-// showed from fx's own terminal tape (`JUNKET_RECORD`).
+// showed from junket's own terminal tape (`JUNKET_RECORD`).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,19 +35,19 @@ const SYNC_END = "\x1b[?2026l";
 /// How a cut frame's cleanup starts: CAN, then the hyperlink and style reset.
 const RECOVERY_START = "\x18\x1b]8;;\x1b\\\x1b[0m";
 export const TRANSCRIPT_VIEW_HINT = "esc close · pgup/pgdn scroll";
-/// What fx says when a busy terminal took only part of a full redraw.
-export const BUSY_REDRAW_MESSAGE = "the terminal was too busy to take a full redraw, so fx stopped";
+/// What junket says when a busy terminal took only part of a full redraw.
+export const BUSY_REDRAW_MESSAGE = "the terminal was too busy to take a full redraw, so junket stopped";
 
 export type Scenario = {
   lines: number;
-  /// `launch` passes the prompt to `fx --resume`; `typed` sends it once the
-  /// composer shows; `picker` opens the session from `fx -r` and types it.
+  /// `launch` passes the prompt to `junket --resume`; `typed` sends it once the
+  /// composer shows; `picker` opens the session from `junket -r` and types it.
   send: "launch" | "typed" | "picker";
   /// The turn's first step: read a file, or run a shell command that prints
   /// a line every few milliseconds, so its row replaces itself many times.
   tool?: "read" | "storm";
   /// Runs while the history is still owed, after the prompt is sent. `trace`
-  /// reads fx's trace so far.
+  /// reads junket's trace so far.
   duringFill?: (terminal: TmuxSession, trace: () => string, steps: FillSteps) => Promise<void>;
   /// Sends Esc while the turn's request waits, then a second prompt.
   escThenSecond?: boolean;
@@ -56,34 +56,34 @@ export type Scenario = {
   /// Lowers the per-frame history budget via `JUNKET_TEST_HISTORY_SLICE_BYTES`
   /// for tests that assert mid-fill state before sending a prompt.
   sliceBytes?: number;
-  /// The fx build to run; the tape is read with this checkout's build.
+  /// The junket build to run; the tape is read with this checkout's build.
   bin?: string;
-  /// Starts fx on a terminal whose writes do not wait (`O_NONBLOCK`), as a
+  /// Starts junket on a terminal whose writes do not wait (`O_NONBLOCK`), as a
   /// tty another program left that way is: when tmux does not read fast
-  /// enough, fx's writes stop part way with `EAGAIN`.
+  /// enough, junket's writes stop part way with `EAGAIN`.
   busyTerminal?: boolean;
-  /// Stops the terminal's reader, the test's own tmux server: at fx's start,
-  /// or once the turn has started. fx's next frames fill the terminal, and the
-  /// reader resumes once fx's trace shows a write the terminal refused
+  /// Stops the terminal's reader, the test's own tmux server: at junket's start,
+  /// or once the turn has started. junket's next frames fill the terminal, and the
+  /// reader resumes once junket's trace shows a write the terminal refused
   /// (`err=WouldBlock`), and with `toolWhileStopped` once the turn's tool rows
-  /// have landed too. fx's CPU time and the frames it plans meanwhile are
+  /// have landed too. junket's CPU time and the frames it plans meanwhile are
   /// measured.
   stopReader?: "at_start" | "after_turn_starts";
   /// With `stopReader`: the gateway answers the turn's first request with its
   /// tool call only after the stopped terminal refused a write, so the tool's
-  /// rows land while fx waits to recover from that frame.
+  /// rows land while junket waits to recover from that frame.
   toolWhileStopped?: boolean;
   /// With `toolWhileStopped`: the turn's reply streams these lines while the
-  /// terminal is still stopped, and the reader resumes once fx's trace shows
+  /// terminal is still stopped, and the reader resumes once junket's trace shows
   /// them in its transcript (`assistant tail applied`).
   textWhileStopped?: string;
   /// With `stopReader`: once the stopped terminal refused a write, its size
-  /// changes (`stty` on fx's tty, which needs no tmux), so fx redraws the
+  /// changes (`stty` on junket's tty, which needs no tmux), so junket redraws the
   /// whole flow after the reader resumes.
   resizeWhileStopped?: { cols: number; rows: number };
-  /// Once fx has recovered from every cut and the turn has ended, a program
-  /// outside fx clears the screen and its scrollback on fx's tty, and the run
-  /// reports the cursor checks fx made at the next key (`native_clear`).
+  /// Once junket has recovered from every cut and the turn has ended, a program
+  /// outside junket clears the screen and its scrollback on junket's tty, and the run
+  /// reports the cursor checks junket made at the next key (`native_clear`).
   clearAfterRecovery?: boolean;
   /// With `stopReader: "after_turn_starts"`: the terminal shows progress
   /// (OSC 9;4), and the reader stays stopped until the running turn has
@@ -92,7 +92,7 @@ export type Scenario = {
   /// how many progress reports the terminal got when it read again
   /// (`progress`).
   progressWhileStopped?: { reports: number };
-  /// fx must end on its own: the run returns its stderr instead of the fill's
+  /// junket must end on its own: the run returns its stderr instead of the fill's
   /// facts.
   expectExit?: boolean;
 };
@@ -108,16 +108,16 @@ function cpuSeconds(pid: number): number {
   }
 }
 
-/// Sets `O_NONBLOCK` on the terminal fx writes to, then runs fx.
+/// Sets `O_NONBLOCK` on the terminal junket writes to, then runs junket.
 const NONBLOCKING_TTY = "use Fcntl; my $f = fcntl(STDOUT, F_GETFL, 0) or die; fcntl(STDOUT, F_SETFL, $f | O_NONBLOCK) or die; exec @ARGV or die";
 
-/// Frames a busy terminal took only part of, from fx's trace.
+/// Frames a busy terminal took only part of, from junket's trace.
 export function partialFrames(trace: string) {
   const recoveries = [...trace.matchAll(/transcript_transition_plan source_state=recovering .*?attempt_total_visual_rows=(\d+) target_total_visual_rows=(\d+)/g)];
   return {
     cut: trace.split("transcript_transition_commit state=recovering").length - 1,
     inside_append: trace.split("append_interrupted=true").length - 1,
-    /// Cuts whose cleanup the terminal refused too, so fx owes it.
+    /// Cuts whose cleanup the terminal refused too, so junket owes it.
     cleanup_owed: trace.split("cleanup=owed").length - 1,
     /// Recoveries that found rows which landed after the frame they recover from.
     live_while_recovering: recoveries.filter((match) => Number(match[2]) > Number(match[1])).length,
@@ -127,7 +127,7 @@ export function partialFrames(trace: string) {
 /// Steps that need the session's own tmux server.
 export type FillSteps = {
   /// The terminal turns light, or dark again on the next call, as a real one
-  /// reports it: tmux answers fx's background query from the pane's style,
+  /// reports it: tmux answers junket's background query from the pane's style,
   /// after the theme notification.
   switchTheme: () => void;
 };
@@ -180,7 +180,7 @@ export function frameFacts(tapePath: string, framesRoot: string) {
   try {
     grids = replayGrids(JUNKET_BIN, tapePath, framesRoot);
   } catch (err) {
-    // fx's terminal engine refuses one synchronized update over 1 MiB, so a
+    // junket's terminal engine refuses one synchronized update over 1 MiB, so a
     // frame that large leaves no screens to check; its size is the fact.
     return { shown: false, hidden: -1, first_hidden: `replay refused: ${String(err).slice(0, 200)}`, largest_write: largestWrite };
   }
@@ -210,7 +210,7 @@ export function frameFacts(tapePath: string, framesRoot: string) {
   return { shown, hidden, first_hidden: firstHidden, largest_write: largest };
 }
 
-/// OSC 9;4 progress reports fx wrote between `from` and `to` (ms since the
+/// OSC 9;4 progress reports junket wrote between `from` and `to` (ms since the
 /// epoch), from its tape: the header holds the start time, and each frame the
 /// time since the one before it.
 function progressSent(tapePath: string, from: number, to: number): number {
@@ -352,7 +352,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
         // The refused write, and the commit of the frame it cut.
         const cutCommitted = /err=WouldBlock[\s\S]*transcript_transition_commit state=recovering/;
         await waitFor(() => cutCommitted.test(trace()), "a write the stopped terminal refused", TIMEOUT);
-        // Frames fx plans from here on, while nothing reads the terminal.
+        // Frames junket plans from here on, while nothing reads the terminal.
         const refusedAt = trace().lastIndexOf("transcript_transition_commit state=recovering");
         terminalRefused();
         if (scenario.toolWhileStopped) await waitFor(() => held, "the turn's tool rows while the terminal is stopped", TIMEOUT);
@@ -362,7 +362,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
         }
         if (scenario.textWhileStopped !== undefined) {
           hold.send(scenario.textWhileStopped);
-          await waitFor(() => trace().includes("assistant tail applied"), "the reply's rows in fx's transcript while the terminal is stopped", TIMEOUT);
+          await waitFor(() => trace().includes("assistant tail applied"), "the reply's rows in junket's transcript while the terminal is stopped", TIMEOUT);
         }
         if (scenario.progressWhileStopped) {
           const owedReports = () => trace().slice(refusedAt).split("progress owed bytes=").length - 1;
@@ -398,7 +398,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
     if (scenario.expectExit) {
       const ended = await terminal.waitForSessionEnd(TIMEOUT * 2);
       if (ended) terminal = undefined;
-      // A run where fx did not end keeps its evidence.
+      // A run where junket did not end keeps its evidence.
       passed = ended;
       return {
         exit: {
@@ -412,8 +412,8 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
     await waitFor(() => held, "the turn's request");
     if (scenario.escThenSecond) {
       // The first Esc arms the stop and the second stops the turn. Typing
-      // before fx reads the second Esc would join it and the first letter
-      // into Alt+letter, so wait for fx's own record of the stop.
+      // before junket reads the second Esc would join it and the first letter
+      // into Alt+letter, so wait for junket's own record of the stop.
       const stops = () => trace().split("[input] cancel active operation").length - 1;
       const stopsBefore = stops();
       await terminal.sendKeys("Escape");
@@ -449,7 +449,7 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
       await terminal.sendLiteral("y");
       const after = () => trace().slice(before.length);
       const checks = () => [...after().matchAll(/native_clear_probe (match|mismatch|ignored_after_cut) /g)].map((m) => m[1]!);
-      await waitFor(() => checks().length > 0, "fx's cursor check after the clear", TIMEOUT);
+      await waitFor(() => checks().length > 0, "junket's cursor check after the clear", TIMEOUT);
       nativeClear = {
         cuts_before_clear: partialFrames(before).cut,
         recovering_at_clear: before.lastIndexOf("transcript_transition_commit state=recovering") > before.lastIndexOf("transcript_transition_commit state=stable"),
@@ -466,11 +466,11 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
     const progress = progressWhileStopped && {
       ...progressWhileStopped,
       // The progress reports the terminal got from the moment it read again
-      // until fx owed it nothing.
+      // until junket owed it nothing.
       sent_after_resume: progressSent(tapePath, resumedAt, drainedAt),
     };
     const stderr = readFileSync(stderrPath, "utf8");
-    if (stderr !== "") throw new Error(`fx wrote to stderr: ${stderr.slice(0, 400)}`);
+    if (stderr !== "") throw new Error(`junket wrote to stderr: ${stderr.slice(0, 400)}`);
     passed = true;
     return {
       scrollback: scrollbackFacts(scrollback, scenario.lines),

@@ -773,7 +773,7 @@ test "a line refused after its id still names its request, whatever the bad part
     }
 }
 
-test "an id read before the bad part is kept when a method comes after it, because fx cannot know that one will" {
+test "an id read before the bad part is kept when a method comes after it, because junket cannot know that one will" {
     // The scan stops at the first thing that goes wrong, so the `method` after the bad `x` is never read. This line looks
     // like a reply with a broken extra key, and fx cannot tell it from one: it keeps the id. A server's own request that
     // is broken this way before its `method` can therefore end fx's request of the same number, and that is accepted.
@@ -1283,7 +1283,7 @@ test "encodes a 2026 request with _meta first in params" {
         .modern = .{
             .protocol_version = "2026-07-28",
             .client_capabilities = "{}",
-            .client_info = .{ .name = "fx", .version = "0.0.0" },
+            .client_info = .{ .name = "junket", .version = "0.0.0" },
         },
     });
     try w.field("name");
@@ -1294,7 +1294,7 @@ test "encodes a 2026 request with _meta first in params" {
     try testing.expectEqualStrings(
         "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"progressToken\":7," ++
             "\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}," ++
-            "\"io.modelcontextprotocol/clientInfo\":{\"name\":\"fx\",\"version\":\"0.0.0\"}}," ++
+            "\"io.modelcontextprotocol/clientInfo\":{\"name\":\"junket\",\"version\":\"0.0.0\"}}," ++
             "\"name\":\"search\",\"arguments\":{   \"q\": \"a\\nb\"  }}}",
         out.written(),
     );

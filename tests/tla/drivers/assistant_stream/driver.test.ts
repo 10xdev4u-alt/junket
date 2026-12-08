@@ -1,5 +1,5 @@
-// Runs the built fx along the token sequences of tests/tla/assistant_stream/
-// StreamTail.tla. Each sequence is one `fx ask` reply on a terminal, streamed one
+// Runs the built junket along the token sequences of tests/tla/assistant_stream/
+// StreamTail.tla. Each sequence is one `junket ask` reply on a terminal, streamed one
 // token per piece through a held fake gateway. After every piece and after the
 // end, the screen is read back as cells and checked against the model.
 //

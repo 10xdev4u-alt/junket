@@ -52,7 +52,7 @@ function createIsolatedRoot(prefix: string) {
 
 function parseFxJson(result: { stdout: string; stderr: string; code: number | null }): FxJson {
   if (result.code !== 0) {
-    throw new Error(`fx exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
+    throw new Error(`junket exited ${result.code}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
   }
   return JSON.parse(result.stdout.trim()) as FxJson;
 }
@@ -102,7 +102,7 @@ async function waitForPaneExit(
     await Bun.sleep(25);
   }
   throw new Error(
-    `Timed out waiting for fx ask to exit.\n${await session.captureFullScrollback()}`,
+    `Timed out waiting for junket ask to exit.\n${await session.captureFullScrollback()}`,
   );
 }
 
@@ -135,7 +135,7 @@ async function runTtyPromptPermissionsCase(
       remainOnExit: true,
     });
     const prompt = await session.waitForText("Approve? [y/N]", TIMEOUT);
-    expect(prompt).toContain("fx wants to run:");
+    expect(prompt).toContain("junket wants to run:");
     expect(existsSync(marker)).toBe(false);
     await session.sendText(decision === "approve" ? "y" : "n");
     await waitForPaneExit(session, 0);
@@ -179,7 +179,7 @@ describe("generic permission typed errors", () => {
         fakeGatewayFinalText("tool name deny observed"),
       ]);
       try {
-        // The rule takes the shell tool out of the tools fx sends; a call of
+        // The rule takes the shell tool out of the tools junket sends; a call of
         // it, by name or through toolbox, must be refused all the same.
         writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission: { shell: "deny" } }));
         const result = await runFx(["ask", "--json", "--no-save", "--auto", "Run both commands."], {

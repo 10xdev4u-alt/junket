@@ -45,7 +45,7 @@ export async function startSignIn() {
     code_challenge: await pkceChallenge(verifier),
     code_challenge_method: "S256",
     state,
-    referrer: "fx",
+    referrer: "junket",
   })) url.searchParams.set(key, value);
   return { url: url.href, state, verifier, redirectUri };
 }

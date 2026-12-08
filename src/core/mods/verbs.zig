@@ -29,14 +29,14 @@ pub const Surface = enum {
 
     fn prog(s: Surface) []const u8 {
         return switch (s) {
-            .cli => "fx mod",
+            .cli => "junket mod",
             .shell => "/mods",
         };
     }
 
     fn progWithArticle(s: Surface) []const u8 {
         return switch (s) {
-            .cli => "an fx mod",
+            .cli => "an junket mod",
             .shell => "a /mods",
         };
     }
@@ -45,8 +45,8 @@ pub const Surface = enum {
 pub const Verb = enum { list, show, add, update, enable, disable, remove };
 
 const verb_names = [_][]const u8{ "list", "show", "add", "update", "enable", "disable", "remove" };
-const shell_apply_note = " Skills, agent profiles, and MCP servers apply now. Model connections and themes apply the next time fx starts.";
-const cli_apply_note = " Running fx sessions pick up skills, agent profiles, and MCP servers on their next message. Model connections and themes apply when fx starts.";
+const shell_apply_note = " Skills, agent profiles, and MCP servers apply now. Model connections and themes apply the next time junket starts.";
+const cli_apply_note = " Running junket sessions pick up skills, agent profiles, and MCP servers on their next message. Model connections and themes apply when junket starts.";
 const max_scanned_assets: usize = 256;
 
 pub const Command = union(enum) {
@@ -555,7 +555,7 @@ noinline fn runShow(c: Context, arena: Allocator, root: []const u8, name: []cons
                     .not_installed => return writeShowMissing(c, arena, name, json, null),
                     .bad_link => return writeShowBroken(c, arena, name, m.on, record, modProblemText(.dangling), json),
                     .busy => {
-                        const msg = try arena.print("another fx is changing mod '{f}'; try again.", .{text_utils.terminalSafe(name)});
+                        const msg = try arena.print("another junket is changing mod '{f}'; try again.", .{text_utils.terminalSafe(name)});
                         if (json) {
                             const rendered = try (output_contracts.CommandFailureSnapshot{
                                 .kind = "mod_show",
@@ -830,7 +830,7 @@ noinline fn runSingleUpdate(
                 } else if (!(try c.prompt.is_tty(c.prompt.ctx))) {
                     if (batch) {
                         try c.err.print(
-                            "{f}: update adds or changes what the mod runs or sends; run fx mod update {f} --yes\n",
+                            "{f}: update adds or changes what the mod runs or sends; run junket mod update {f} --yes\n",
                             .{ text_utils.terminalSafe(name), text_utils.terminalSafe(name) },
                         );
                     } else {
@@ -1413,7 +1413,7 @@ fn sourceProblemText(problem: mods.source.Problem) []const u8 {
     return switch (problem) {
         .empty => "source path or URL cannot be empty.",
         .too_long => "source path or URL is too long.",
-        .bad_characters => "source path or URL has characters fx does not allow.",
+        .bad_characters => "source path or URL has characters junket does not allow.",
         .bad_ref => "git ref is invalid.",
     };
 }
@@ -1457,7 +1457,7 @@ noinline fn writeFetchFailure(c: Context, verb_name: []const u8, label: []const 
         .timed_out => try writeErrSafeLine(c, verb_name, "git timed out while fetching '", label, "'."),
         .cancelled => try writeErrLine(c, verb_name, "cancelled."),
         .signaled => try writeErrLine(c, verb_name, "git exited on a signal."),
-        .too_large => try writeErrLine(c, verb_name, "git output was larger than fx reads."),
+        .too_large => try writeErrLine(c, verb_name, "git output was larger than junket reads."),
         .spawn_failed => try writeErrLine(c, verb_name, "could not start git."),
         .bad_commit => try writeErrLine(c, verb_name, "git returned an invalid commit hash."),
         .git_failed => {
@@ -1475,7 +1475,7 @@ noinline fn writeOutcomeFailure(c: Context, verb_name: []const u8, name: []const
         .ok => {},
         .exists => try writeErrSafeLine(c, verb_name, "mod '", name, "' is already installed."),
         .missing => try writeErrSafeLine(c, verb_name, "mod '", name, "' is not installed."),
-        .busy => try writeErrSafeLine(c, verb_name, "another fx is changing mod '", name, "'; try again."),
+        .busy => try writeErrSafeLine(c, verb_name, "another junket is changing mod '", name, "'; try again."),
         .invalid => |inv| try writeErrLine(c, verb_name, invalidText(inv)),
     }
 }
@@ -1486,8 +1486,8 @@ fn invalidText(inv: mods.Invalid) []const u8 {
         .no_manifest => "mod.json is missing.",
         .bad_manifest => "mod.json is invalid.",
         .name_mismatch => "mod.json names a different mod.",
-        .symlink => "mod folder contains a symbolic link, which fx refuses.",
-        .special_file => "mod folder contains a special file, which fx refuses.",
+        .symlink => "mod folder contains a symbolic link, which junket refuses.",
+        .special_file => "mod folder contains a special file, which junket refuses.",
         .too_large => "mod exceeds the 4096-file or 64 MiB limit.",
         .ambiguous => "mod has both enabled and disabled links.",
         .reserved_source_record => "mod folder contains a reserved .fx-mod-source.json file.",
@@ -1653,7 +1653,7 @@ test "mods verbs exercise cli and shell add preview, list, show, on/off, update,
     try std.testing.expectEqual(@as(u8, 0), try runTestVerbs(alloc, .shell, home, &.{ "add", src, "--yes" }, &prompt, &out, &err));
     try std.testing.expect(std.mem.find(u8, out.items, "Mod: glm (1.0.0)") != null);
     try std.testing.expect(std.mem.find(u8, out.items, "Installed glm (1.0.0).") != null);
-    try std.testing.expect(std.mem.find(u8, out.items, "Skills, agent profiles, and MCP servers apply now. Model connections and themes apply the next time fx starts.") != null);
+    try std.testing.expect(std.mem.find(u8, out.items, "Skills, agent profiles, and MCP servers apply now. Model connections and themes apply the next time junket starts.") != null);
 
     // CLI list --json and show --json.
     out.clearRetainingCapacity();
@@ -1674,8 +1674,8 @@ test "mods verbs exercise cli and shell add preview, list, show, on/off, update,
     err.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 0), try runTestVerbs(alloc, .cli, home, &.{ "off", "glm" }, &prompt, &out, &err));
     try std.testing.expect(std.mem.find(u8, out.items, "Disabled glm.") != null);
-    try std.testing.expect(std.mem.find(u8, out.items, "Running fx sessions pick up skills, agent profiles, and MCP servers on their next message.") != null);
-    try std.testing.expect(std.mem.find(u8, out.items, "next time fx starts") == null);
+    try std.testing.expect(std.mem.find(u8, out.items, "Running junket sessions pick up skills, agent profiles, and MCP servers on their next message.") != null);
+    try std.testing.expect(std.mem.find(u8, out.items, "next time junket starts") == null);
 
     out.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 0), try runTestVerbs(alloc, .cli, home, &.{ "on", "glm" }, &prompt, &out, &err));
@@ -1684,7 +1684,7 @@ test "mods verbs exercise cli and shell add preview, list, show, on/off, update,
     out.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 0), try runTestVerbs(alloc, .cli, home, &.{"update"}, &prompt, &out, &err));
     try std.testing.expect(std.mem.find(u8, out.items, "glm: updated from folder") != null);
-    try std.testing.expect(std.mem.find(u8, out.items, "Running fx sessions pick up skills, agent profiles, and MCP servers on their next message.") != null);
+    try std.testing.expect(std.mem.find(u8, out.items, "Running junket sessions pick up skills, agent profiles, and MCP servers on their next message.") != null);
 
     out.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 0), try runTestVerbs(alloc, .cli, home, &.{ "rm", "glm" }, &prompt, &out, &err));
@@ -2038,7 +2038,7 @@ test "mods update confirmation paths cover no-tty, tty yes/no, --yes, batch skip
     out.clearRetainingCapacity();
     err.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 1), try runTestVerbs(alloc, .cli, home, &.{"update"}, &prompt, &out, &err));
-    try std.testing.expect(std.mem.find(u8, err.items, "fx mod update alpha --yes") != null);
+    try std.testing.expect(std.mem.find(u8, err.items, "junket mod update alpha --yes") != null);
     try std.testing.expect(std.mem.find(u8, out.items, "beta: updated from folder") != null);
 
     // 5. CLI TTY answer `y` updates alpha to 2.0.0.
@@ -2176,7 +2176,7 @@ test "add and update print bad_mcp server path and reason on invalid mod mcp ent
         .data = "{\"name\":\"alpha\",\"version\":\"1.0.0\",\"mcp\":{\"web\":{\"type\":\"http\",\"url\":\"http://example.com/mcp\"}}}",
     });
     try std.testing.expectEqual(@as(u8, 1), try runTestVerbs(alloc, .cli, home, &.{ "add", src, "--yes" }, &prompt, &out, &err));
-    try std.testing.expect(std.mem.find(u8, err.items, "fx mod add: mcp.web:") != null);
+    try std.testing.expect(std.mem.find(u8, err.items, "junket mod add: mcp.web:") != null);
     try std.testing.expect(std.mem.find(u8, err.items, "https") != null);
 
     // Install valid v1, then fail update on bad mcp.
@@ -2195,6 +2195,6 @@ test "add and update print bad_mcp server path and reason on invalid mod mcp ent
     out.clearRetainingCapacity();
     err.clearRetainingCapacity();
     try std.testing.expectEqual(@as(u8, 1), try runTestVerbs(alloc, .cli, home, &.{ "update", "alpha", "--yes" }, &prompt, &out, &err));
-    try std.testing.expect(std.mem.find(u8, err.items, "fx mod update: mcp.web:") != null);
+    try std.testing.expect(std.mem.find(u8, err.items, "junket mod update: mcp.web:") != null);
     try std.testing.expect(std.mem.find(u8, err.items, "Authorization header") != null);
 }

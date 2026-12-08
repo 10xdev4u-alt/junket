@@ -226,7 +226,7 @@ fn parseChildStatus(reader: *ChildStatusReader, bytes: []const u8) error{Unreada
     return reader.result();
 }
 
-test "child status parser reads fx mcp show output and refuses anything else" {
+test "child status parser reads junket mcp show output and refuses anything else" {
     var reader: ChildStatusReader = undefined;
     const ready = try parseChildStatus(&reader, "{\"name\":\"a\",\"status\":\"ready\",\"error\":null,\"tools\":[{\"name\":\"x\"},{\"name\":\"y\"}]}\n");
     try std.testing.expectEqualStrings("ready", ready.status);

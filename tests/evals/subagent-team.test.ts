@@ -13,10 +13,10 @@ import {
 } from "./eval-helpers";
 
 // Main manages its subagents the way a lead manages a team. Every subagent
-// keeps its conversation until main closes it, and fx closes none on its
+// keeps its conversation until main closes it, and junket closes none on its
 // own, so main must judge each one: keep a subagent whose context related
 // work will need, close one whose work is done, and ask the user when only
-// the user knows. fx gives it the facts (its list of subagents at each
+// the user knows. junket gives it the facts (its list of subagents at each
 // turn's start, the idle ones when it starts another, and a note on each
 // report); these cases check what main does with them.
 
@@ -113,7 +113,7 @@ function setup(): { ask: (args: string[]) => Promise<any> } {
       env: { HOME: home!, JUNKET_MODEL: EVAL_MODEL, JUNKET_SOUND: "0" },
       timeoutMs: 435_000,
     });
-    if (run.code !== 0) throw new Error(`fx ask failed: code=${run.code}\nstdout=${run.stdout.slice(-2000)}\nstderr=${run.stderr.slice(-2000)}`);
+    if (run.code !== 0) throw new Error(`junket ask failed: code=${run.code}\nstdout=${run.stdout.slice(-2000)}\nstderr=${run.stderr.slice(-2000)}`);
     return JSON.parse(run.stdout.trim());
   };
   return { ask };

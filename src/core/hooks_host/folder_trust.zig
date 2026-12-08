@@ -233,9 +233,9 @@ pub fn writeListing(writer: *std.Io.Writer, files: []const ListedFile) std.Io.Wr
 /// The words for a folder fx does not trust as a whole.
 pub fn refusalText(refusal: trust.FolderRefusal) []const u8 {
     return switch (refusal) {
-        .filesystem_root => "fx doesn't trust the filesystem root as a whole.",
-        .parent_of_home => "fx doesn't trust a folder that holds your home folder as a whole.",
-        .inside_profile => "fx doesn't trust a folder inside its profile as a whole.",
+        .filesystem_root => "junket doesn't trust the filesystem root as a whole.",
+        .parent_of_home => "junket doesn't trust a folder that holds your home folder as a whole.",
+        .inside_profile => "junket doesn't trust a folder inside its profile as a whole.",
     };
 }
 

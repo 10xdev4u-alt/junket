@@ -20,7 +20,7 @@ function storeHoldsLogin(f: Fixture): boolean {
 
 /**
  * The model's `check` record for the first request that carried each token the fake
- * issued, and `store`: whether the login is kept. `ended` is when fx exited.
+ * issued, and `store`: whether the login is kept. `ended` is when junket exited.
  */
 function confirmRecords(f: Fixture, fake: { entries: () => import("./driver").FakeEntry[] }, ended: number, login = 1, unrenewed = false): TraceRecord[] {
   const answers = checkAnswers(fake.entries());
@@ -59,7 +59,7 @@ async function signInScenario(name: string, tamper: boolean, opts: { gate?: Reco
     expect(state).toBe(authorize.searchParams.get("state"));
     let stray: { status: number; open: string } | undefined;
     if (tamper) {
-      // A return with a state fx never made gets a 404 and the wait goes on.
+      // A return with a state junket never made gets a 404 and the wait goes on.
       const wrong = new URL(location.toString());
       wrong.searchParams.set("state", "not-the-state-fx-made");
       records.push({ event: "callback", data: { login: 1, state: 0, kind: "get" }, at: at() });
@@ -70,7 +70,7 @@ async function signInScenario(name: string, tamper: boolean, opts: { gate?: Reco
       stray = { status: reply.status, open: still.result };
       save(join(f.base, "stray.json"), { location: wrong.toString(), ...stray });
     }
-    // Recorded when sent: fx answers the page and redeems before this fetch returns.
+    // Recorded when sent: junket answers the page and redeems before this fetch returns.
     records.push({ event: "callback", data: { login: 1, state: 1, kind: "get" }, at: at() });
     const back = await fetch(location.toString());
     save(join(f.base, "callback.json"), { location: location.toString(), status: back.status, body: (await back.text()).slice(0, 400) });
@@ -104,7 +104,7 @@ test("control: a sign-in redeems the code of the callback whose state matches, t
   expect(r.verdict.verdict).toBe("ACCEPTED");
 }, 120_000);
 
-// Fixed. Before the fix a return with a state fx never made ended the
+// Fixed. Before the fix a return with a state junket never made ended the
 // sign-in ("Couldn't sign in to web"), so anything that could reach the port
 // could cancel it. It fails that way on the code before.
 test("contract: a return whose state isn't the live sign-in's gets a 404 and the sign-in goes on; its own return still signs in (trace ACCEPTED)", async () => {
@@ -119,9 +119,9 @@ test("contract: a return whose state isn't the live sign-in's gets a 404 and the
 }, 120_000);
 
 // Fixed. A return whose iss names another authorization server is
-// never redeemed; before the fix fx called it "the sign-in page returned an
+// never redeemed; before the fix junket called it "the sign-in page returned an
 // error". It fails that way on the code before.
-test("contract: a return naming another issuer redeems nothing, and fx says the answer wasn't for this sign-in", async () => {
+test("contract: a return naming another issuer redeems nothing, and junket says the answer wasn't for this sign-in", async () => {
   const f = fixture(artifacts, "signin-wrong-iss");
   const fake = await startFake(f, { iss: "wrong" });
   writeProfile(f, { web: { type: "http", url: fake.url } });
@@ -145,9 +145,9 @@ test("contract: a return naming another issuer redeems nothing, and fx says the 
 }, 120_000);
 
 // A pasted address goes to the sign-in without
-// the listener's state check. One with a state fx never made is never
-// redeemed; before the fix fx called it "the sign-in page returned an error".
-test("contract: a pasted return with a state fx never made redeems nothing, and fx says the answer wasn't for this sign-in", async () => {
+// the listener's state check. One with a state junket never made is never
+// redeemed; before the fix junket called it "the sign-in page returned an error".
+test("contract: a pasted return with a state junket never made redeems nothing, and junket says the answer wasn't for this sign-in", async () => {
   const f = fixture(artifacts, "signin-pasted-wrong-state");
   const fake = await startFake(f);
   writeProfile(f, { web: { type: "http", url: fake.url } });
@@ -313,7 +313,7 @@ test("contract: a reload that leaves a server alone keeps its sign-in going, and
 //
 // The ClickState report: the sign-in said "Signed in" and every request after it got
 // 401 invalid_token, because the server refused the login's token. Before the fix
-// each of these fails: fx reports the sign-in as it came out of the token exchange.
+// each of these fails: junket reports the sign-in as it came out of the token exchange.
 
 const REFUSE = { refuseTokens: { error: "invalid_token", description: "No authorization provided" } };
 
@@ -323,7 +323,7 @@ test("contract: a server that refuses the new login ends the sign-in with its er
   expect(r.out).not.toContain("Signed in");
   expect(r.err).toContain("Couldn't sign in to web: web refused the new login (invalid_token: \"No authorization provided\").");
   expect(r.code).toBe(1);
-  // A refused token is never written, so no other fx process can take it (NeverTakeRefused).
+  // A refused token is never written, so no other junket process can take it (NeverTakeRefused).
   expect(r.saved).toBe(false);
   expect(r.tokens.length).toBe(1);
   expect(r.verdict.verdict).toBe("ACCEPTED");
@@ -357,7 +357,7 @@ for (const fault of ["500", "drop"] as const) {
   test(`contract: a check request that fails (${fault}) keeps the login and says it couldn't check, exit 0 (trace ACCEPTED)`, async () => {
     const r = await signInScenario(`signin-check-${fault}`, false, { gate: { tokenFault: fault } });
     expect(r.checks.map((c) => c.result)).toEqual(["fail"]);
-    expect(r.out).toContain("Signed in to web, but fx couldn't check the login with it.");
+    expect(r.out).toContain("Signed in to web, but junket couldn't check the login with it.");
     expect(r.code).toBe(0);
     expect(r.saved).toBe(true);
     expect(r.verdict.verdict).toBe("ACCEPTED");
@@ -368,16 +368,16 @@ test("contract: a check request that gets no answer ends at the server's timeout
   // operation_timeout_ms and startup_timeout_ms accept 1 ms and up, so the real timeout path runs in seconds.
   const r = await signInScenario("signin-check-hang", false, { gate: { tokenFault: "hang" }, web: { startup_timeout_ms: 1500, operation_timeout_ms: 1500 } });
   expect(r.checks.map((c) => c.result)).toEqual(["fail"]);
-  expect(r.out).toContain("Signed in to web, but fx couldn't check the login with it.");
+  expect(r.out).toContain("Signed in to web, but junket couldn't check the login with it.");
   expect(r.code).toBe(0);
   expect(r.saved).toBe(true);
   expect(r.verdict.verdict).toBe("ACCEPTED");
 }, 120_000);
 
-// The login is kept only once the server has answered, so fx killed while the check
+// The login is kept only once the server has answered, so junket killed while the check
 // request is in flight leaves nothing saved: the next start needs a login, with no
 // reason, as for any server never signed in to.
-test("crash recovery: fx killed while the check request is in flight leaves no saved login, and the server needs a login", async () => {
+test("crash recovery: junket killed while the check request is in flight leaves no saved login, and the server needs a login", async () => {
   const f = fixture(artifacts, "signin-killed-mid-check");
   const fake = await startFake(f, {}, { tokenFault: "hang" });
   writeProfile(f, { web: { type: "http", url: fake.url } });
@@ -422,8 +422,8 @@ test("stress: repeated sign-ins to a server that refuses every login never repor
   } finally { fake.stop(); }
 }, 600_000);
 
-// The trace check itself, with no fx run: a sign-in that waits for the server's answer
-// is a behavior of SignIn.tla (CheckFirst), and each of fx before the fix, a refused login
+// The trace check itself, with no junket run: a sign-in that waits for the server's answer
+// is a behavior of SignIn.tla (CheckFirst), and each of junket before the fix, a refused login
 // that is kept, and a refused login that is reported as signed in is not.
 describe("the trace check holds SignIn.tla's check rules", () => {
   const start: TraceRecord[] = [
@@ -454,7 +454,7 @@ describe("the trace check holds SignIn.tla's check rules", () => {
   test("a refused check whose refresh then failed, kept and reported as signed in, is not a behavior (the failed refresh read as a check that couldn't be made)", async () => {
     expect(await verdictOf("unrenewed-kept", [check("refuse_unrenewed"), ended("signed_in"), store(true)])).toBe("REJECTED");
   }, 120_000);
-  test("signed in with no check before it is not a behavior (fx before the fix)", async () => {
+  test("signed in with no check before it is not a behavior (junket before the fix)", async () => {
     expect(await verdictOf("no-check", [ended("signed_in"), store(true)])).toBe("REJECTED");
   }, 120_000);
   test("a refused login that is kept is not a behavior", async () => {

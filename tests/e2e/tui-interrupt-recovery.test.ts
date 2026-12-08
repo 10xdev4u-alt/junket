@@ -29,7 +29,7 @@ import {
 } from "./tmux-helpers";
 
 const SKIP = !tmuxAvailable();
-// The persistence fault comes from a library the loader preloads into fx.
+// The persistence fault comes from a library the loader preloads into junket.
 const PRELOADS_LIBRARIES = loadsPreloadedLibraries(JUNKET_BIN);
 const TIMEOUT = 30_000;
 const TRACE_SCOPES = "agent,worker,gateway,history,interrupt,prompt";
@@ -177,7 +177,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       await pressCtrlC();
       const cleared = (await session.capturePaneGrid()).join("\n");
       expect(cleared).not.toContain("DISCARD_THIS_DRAFT");
-      expect(cleared).not.toContain("What can fx do differently?");
+      expect(cleared).not.toContain("What can junket do differently?");
       expect(held.cancelCount).toBe(0);
       expect(readTrace(tracePath)).toContain("draft cleared reason=ctrl_c");
       expect(readTrace(tracePath)).not.toContain("event=cancel_requested");
@@ -185,14 +185,14 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
 
       await pressCtrlC();
       await waitForCondition(() => held.cancelled, "second Control-C cancellation");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       expect(held.cancelCount).toBe(1);
       expect(session.isPaneAlive()).toBe(true);
 
       await session.sendText("Continue after cancellation.");
       await session.waitForReplyAndTurnEnd("COMPOSER_INTERRUPT_RECOVERED", TIMEOUT);
       const scrollback = await session.captureFullScrollback();
-      expect(countOccurrences(scrollback, "What can fx do differently?")).toBe(1);
+      expect(countOccurrences(scrollback, "What can junket do differently?")).toBe(1);
       expect(scrollback).not.toContain("DISCARD_THIS_DRAFT");
       expect(gateway.requests).toHaveLength(2);
       expect(gateway.requests[1]!.body).not.toContain("DISCARD_THIS_DRAFT");
@@ -202,7 +202,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       expect(replay.exitCode).toBe(0);
       expect(replay.stdout.toString()).toContain("COMPOSER_INTERRUPT_RECOVERED");
       if (mode !== "unbound") {
-        // Idle again: fx's own Ctrl+C arms its exit warning, and the profile's
+        // Idle again: junket's own Ctrl+C arms its exit warning, and the profile's
         // reserved binding never runs /version.
         await pressCtrlC();
         await session.waitForText("press ctrl+c again to exit", TIMEOUT);
@@ -287,7 +287,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       );
       const scrollback = await session.captureFullScrollback();
       expect(scrollback).toContain("Read probe.txt");
-      expect(countOccurrences(scrollback, "What can fx do differently?")).toBe(2);
+      expect(countOccurrences(scrollback, "What can junket do differently?")).toBe(2);
       expect((await session.capturePaneGrid()).join("\n")).not.toContain("Thinking");
       expect(gateway.requests).toHaveLength(4);
       expect(held.cancelCount).toBe(1);
@@ -543,7 +543,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       await session.sendKeys("Escape");
       await waitForCondition(() => held.cancelled, "gateway stream cancellation");
       await waitForTrace(tracePath, "event=interrupt_persisted", TIMEOUT);
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       const cancelledGrid = await session.capturePaneGrid();
       const footer = findFooterBlocks(cancelledGrid).at(-1);
       const cancelledRow = cancelledGrid.findIndex((row) => row.includes("▪ Cancelled"));
@@ -566,7 +566,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         expect(interruptedScrollback).toContain(chunk.trim());
       }
       expect(
-        countOccurrences(interruptedScrollback, "What can fx do differently?"),
+        countOccurrences(interruptedScrollback, "What can junket do differently?"),
       ).toBe(1);
       expect(interruptedScrollback).not.toContain("⊘ Cancelled");
       expect(interruptedScrollback).not.toContain("Cancelling");
@@ -583,7 +583,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       }
       expect(finalScrollback).toContain(FOLLOW_UP_RESPONSE);
       expect(
-        countOccurrences(finalScrollback, "What can fx do differently?"),
+        countOccurrences(finalScrollback, "What can junket do differently?"),
       ).toBe(1);
       expect(finalScrollback).not.toContain("⊘ Cancelled");
       expect(finalScrollback).not.toContain("Cancelling");
@@ -730,7 +730,7 @@ while :; do sleep 1; done
       const cancelStartedAt = Date.now();
       await session.sendKeys("Escape");
       const immediateCancellation = await session.waitForText(
-        "What can fx do differently?",
+        "What can junket do differently?",
         TIMEOUT,
       );
       expect(Date.now() - cancelStartedAt).toBeLessThan(500);
@@ -910,7 +910,7 @@ while :; do sleep 1; done
       await Bun.sleep(150);
       const cancelStartedAt = Date.now();
       await session.sendKeys("Escape");
-      await session.waitForText("What can fx do differently?", TIMEOUT);
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       expect(Date.now() - cancelStartedAt).toBeLessThan(500);
       expect(readTrace(tracePath)).not.toContain(
         `event=after_tool_execution call_id=${callId}`,
@@ -934,7 +934,7 @@ while :; do sleep 1; done
       await session.waitForText(`Searched ${pattern}`, TIMEOUT);
       const scrollback = await session.captureFullScrollback();
       expect(scrollback).toContain(`Searched ${pattern}`);
-      expect(countOccurrences(scrollback, "What can fx do differently?")).toBe(1);
+      expect(countOccurrences(scrollback, "What can junket do differently?")).toBe(1);
       expect(scrollback).not.toContain("⊘ Cancelled");
       expect(scrollback).not.toContain("Cancelling");
       expect(gateway.requests).toHaveLength(1);

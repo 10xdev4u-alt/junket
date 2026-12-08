@@ -144,7 +144,7 @@ fn isIrreversible(_: tool_dispatch.ToolInput) bool {
     return false;
 }
 
-test "a call of a tool fx does not know names it as visible text, and a plain name reads as before" {
+test "a call of a tool junket does not know names it as visible text, and a plain name reads as before" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -314,7 +314,7 @@ fn callFixture(
     return .{ .model_output = try alloc.dupe(u8, "mcp ok") };
 }
 
-test "an MCP result may be as large as the result store keeps where fx stores results" {
+test "an MCP result may be as large as the result store keeps where junket stores results" {
     var seen: usize = 0;
     const advertised = [_][]const u8{"mcp_fs_read"};
     const runtime = tool_mcp_runtime.RuntimeCapabilities{ .context = @ptrCast(&seen), .call_tool = callRecordingBytes };

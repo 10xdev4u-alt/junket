@@ -1,11 +1,11 @@
-// Runtime driver: drives the real `fx acp` binary against a local fake
+// Runtime driver: drives the real `junket acp` binary against a local fake
 // Gateway and asks TLC whether what a client sees is a behavior of the models
 // in tests/tla/acp/:
 //   - the stop reason of finished, length-limited, step-limited, kept-failure,
 //     dropped-failure, cancelled, and steered turns, and whether the next
 //     prompt's request holds the turn the stop reason ended
 //     (AcpStopReasons.tla, through AcpStopReasonsTrace.tla). A kept failure is
-//     a failed turn fx saves (an empty reply twice, malformed tool arguments,
+//     a failed turn junket saves (an empty reply twice, malformed tool arguments,
 //     a repeated terminal validation or shell failure, a failed request after
 //     a tool step); a dropped failure is one it leaves out (HTTP 401 or 400 on
 //     the first request, a stream cut inside a tool call);
@@ -21,7 +21,7 @@
 //
 //   bun tests/tla/drivers/acp/conformance/driver.ts --label main   # after zig build
 //
-// No live model calls: every fx process gets an environment written out in
+// No live model calls: every junket process gets an environment written out in
 // full, with a fake key and the fake Gateway's URLs, and each run checks the
 // fake Gateway saw its requests.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -83,7 +83,7 @@ function makeRun(prefix: string, settings: object = {}): Run {
   return { root, home, workspace };
 }
 
-/// The whole environment of an fx process under test, written out: nothing
+/// The whole environment of an junket process under test, written out: nothing
 /// is inherited, so no real credential or Gateway URL can reach it.
 function fxEnvironment(run: Run, gateway: Gateway, extra: Record<string, string> = {}): Record<string, string> {
   return {
@@ -204,7 +204,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
       if (options.checkLog) {
         // A clean exit writes the session's log, so the refused turn's end is read after it.
         const closed = await acp.close();
-        // A killed fx may have torn its last line, so only a clean exit is read strictly.
+        // A killed junket may have torn its last line, so only a clean exit is read strictly.
         const saved = savedTurnEnds(run, sessionId, closed.killed ? readers.complete : readers.ended);
         if (JSON.stringify(saved.ends) !== JSON.stringify(["failed"]) || saved.superseded !== 1) {
           throw new Error(`${name}: the session log ends the refused turn as ${JSON.stringify(saved.ends)} with ${saved.superseded} superseded; expected [\"failed\"] and 1`);
@@ -217,7 +217,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
     }
   };
   await single("finished", "finished", [helpers.fakeGatewayFinalText("Done."), helpers.fakeGatewayFinalText("Next.")], { probe: true });
-  // A cut reply that holds text makes fx ask the model to go on, and the third
+  // A cut reply that holds text makes junket ask the model to go on, and the third
   // cut reply in a row ends the turn length-limited (output_limit.zig decide).
   await single("length", "length_limit", [lengthReply(), lengthReply(), lengthReply()]);
   await single("auth", "dropped_failure", [unauthorized(), helpers.fakeGatewayFinalText("Next.")], { probe: true });
@@ -234,7 +234,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
   );
 
 
-  // A failed turn fx keeps. Each ends the turn with a notice that says to
+  // A failed turn junket keeps. Each ends the turn with a notice that says to
   // continue, and the saved history holds the prompt and, where the turn ran a
   // tool call, the call.
   const emptyReply = () => helpers.fakeGatewaySse([
@@ -303,7 +303,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
     { mode: "full-access", probe: true, keeps: ["tool_1"] },
   );
 
-  // A failed turn fx leaves out: HTTP 400 on the first request. There is no broken-stream case: ACP retries a dropped stream without a cap (recovery.zig retry_budget_ms, Recovery.tla BudgetEnds), so it never ends the turn.
+  // A failed turn junket leaves out: HTTP 400 on the first request. There is no broken-stream case: ACP retries a dropped stream without a cap (recovery.zig retry_budget_ms, Recovery.tla BudgetEnds), so it never ends the turn.
   await single("first-400", "dropped_failure", [badRequest(), next()], { probe: true });
 
   // A cancel while the model is still answering.
@@ -356,7 +356,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
       acp.send(first, "session/prompt", { sessionId, prompt: [{ type: "text", text: "First question." }] });
       await asked.promise;
       const steer = acp.allocateId();
-      acp.send(steer, "session/prompt", { sessionId, prompt: [{ type: "text", text: "Second question too." }], _meta: { fx: { steer: true } } });
+      acp.send(steer, "session/prompt", { sessionId, prompt: [{ type: "text", text: "Second question too." }], _meta: { junket: { steer: true } } });
       release.resolve();
       const answers = await acp.responses([first, steer]);
       const original = answers.get(first);
@@ -499,13 +499,13 @@ function commandFor(plan: OutputPlan, gates: string[]): string {
 }
 
 /// An output update has no status or `in_progress`. Only `completed` and
-/// `failed` end the call, and fx's content updates for command output have no
+/// `failed` end the call, and junket's content updates for command output have no
 /// status (`writeToolCallContentUpdate` in src/acp/types.zig).
 function isOutputStatus(status: unknown): boolean {
   return status === undefined || status === "in_progress";
 }
 
-/// The output frames fx has sent so far for `callId`: updates that carry text.
+/// The output frames junket has sent so far for `callId`: updates that carry text.
 function progressFrames(acp: Acp, callId: string): number {
   return acp.lines.filter(({ message }) => {
     const update = message?.params?.update;
@@ -582,7 +582,7 @@ function controls(stop: StopObservation[], options: OptionsObservation[], output
   const tamperedStop = structuredClone(stop);
   const length = tamperedStop.find((o) => o.cause === "length_limit");
   if (length) length.wire = "max_output_tokens";
-  // The step limit answered with refusal, as fx did before it named itself.
+  // The step limit answered with refusal, as junket did before it named itself.
   const refusedLimit = structuredClone(stop);
   const limit = refusedLimit.find((o) => o.cause === "step_limit" && o.history === "kept");
   if (limit) limit.wire = "refusal";
@@ -594,11 +594,11 @@ function controls(stop: StopObservation[], options: OptionsObservation[], output
   const keptFailure = structuredClone(stop);
   const failed = keptFailure.find((o) => o.cause === "dropped_failure" && o.history === "dropped");
   if (failed) failed.history = "kept";
-  // A failed turn fx keeps answered with refusal, as fx did before it.
+  // A failed turn junket keeps answered with refusal, as junket did before it.
   const refusedKept = structuredClone(stop);
   const keptAnswer = refusedKept.find((o) => o.cause === "kept_failure");
   if (keptAnswer) keptAnswer.wire = "refusal";
-  // A failed turn fx leaves out answered with end_turn.
+  // A failed turn junket leaves out answered with end_turn.
   const endedDropped = structuredClone(stop);
   const droppedAnswer = endedDropped.find((o) => o.cause === "dropped_failure");
   if (droppedAnswer) droppedAnswer.wire = "end_turn";
@@ -640,7 +640,7 @@ function git(worktree: string, ...args: string[]): string {
 
 async function main() {
   const worktree = resolve(argValue("--worktree") ?? REPO_ROOT);
-  const fxBin = join(worktree, "zig-out", "bin", "fx");
+  const fxBin = join(worktree, "zig-out", "bin", "junket");
   if (!existsSync(fxBin)) throw new Error(`missing ${fxBin}; run zig build first`);
   const label = argValue("--label") ?? "run";
   const seed = Number(argValue("--seed") ?? "20261107");

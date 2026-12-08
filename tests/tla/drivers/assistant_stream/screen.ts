@@ -83,7 +83,7 @@ function glyphsOf(line: string): Glyph[] {
 }
 
 const TOKEN = /w\d+|\*\*|===|`/;
-// A thematic break that fx draws for a line made of marks only.
+// A thematic break that junket draws for a line made of marks only.
 const RULE = /^\s*[─━═]{3,}\s*$/;
 
 function kindOf(style: Style, calibration: Calibration): ObsKind {

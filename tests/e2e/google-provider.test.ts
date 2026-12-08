@@ -17,7 +17,7 @@ import { waitForNewTraceReport } from "./trace-report";
 
 const TIMEOUT = 30_000;
 const MODEL = "gemini-4-hydrogen";
-/** The model fx picks on the Google route when none is saved or named. */
+/** The model junket picks on the Google route when none is saved or named. */
 const DEFAULT_MODEL = "gemini-4-neon";
 const TITLE_MODEL = "gemini-3.5-flash-lite";
 const TEST_API_KEY = "AIza-fake-gemini-key-for-e2e-tests";
@@ -230,7 +230,7 @@ function createGeminiFixture(handler: FakeGeminiHandler, options: { modelList?: 
   return { root, home, fxHome, workspace, baseUrl, env, requests, titleRequests, allRequests, modelListRequests };
 }
 
-/** The live model list fx reads before it chats; kept out of `requests`. */
+/** The live model list junket reads before it chats; kept out of `requests`. */
 const FAKE_MODEL_LIST = {
   models: [
     { name: "models/gemini-4-hydrogen", displayName: "Gemini 4 Hydrogen", supportedGenerationMethods: ["generateContent"], thinking: true },
@@ -276,7 +276,7 @@ async function startRefusingConnectProxy(targetPort: number) {
       if (refuseNext) {
         refuseNext = false;
         seen.refusals += 1;
-        sock.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="fx"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+        sock.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="junket"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
         return;
       }
       const up = netConnect(targetPort, "127.0.0.1", () => {
@@ -310,7 +310,7 @@ describe("Google provider (Gemini API key)", () => {
       { cwd: f.workspace, env: { ...f.env, JUNKET_PROVIDER: "google" }, timeoutMs: TIMEOUT },
     );
     expect(models.code).toBe(0);
-    // Google lists Hydrogen first; fx shows Neon, Carbon, Hydrogen, then the rest in Google's order.
+    // Google lists Hydrogen first; junket shows Neon, Carbon, Hydrogen, then the rest in Google's order.
     expect(JSON.parse(models.stdout).ids).toEqual(["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash"]);
 
     const ask = await runFx(
@@ -549,9 +549,9 @@ describe("Google provider (Gemini API key)", () => {
       { cwd: f.workspace, env: f.env, timeoutMs: TIMEOUT },
     );
 
-    // fx would send the lowest listed level in its place, so it says so instead.
+    // junket would send the lowest listed level in its place, so it says so instead.
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain(`fx ask: Reasoning effort "minimal" is not available for model "${MODEL}" (available: `);
+    expect(result.stderr).toContain(`junket ask: Reasoning effort "minimal" is not available for model "${MODEL}" (available: `);
     expect(f.requests).toHaveLength(0);
   }, TIMEOUT);
 
@@ -666,7 +666,7 @@ describe("Google provider (Gemini API key)", () => {
           cwd: f.workspace,
           env: {
             ...f.env,
-            // No test base URL: fx targets the real Gemini host name, which
+            // No test base URL: junket targets the real Gemini host name, which
             // only this run's proxy reaches, because it answers for it.
             JUNKET_TEST_GEMINI_BASE_URL: undefined,
             // This run's proxy is the only one: another proxy name would win
@@ -719,7 +719,7 @@ describe("Google provider (Gemini API key)", () => {
     const stderrPath = join(f.root, "model-query-stderr.log");
     writeFileSync(stderrPath, "");
     // TmuxSession sets JUNKET_TEST_INPUT_LOOP_NETWORK_GUARD=1, so a request on the
-    // input loop ends fx with a panic.
+    // input loop ends junket with a panic.
     const session = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       cwd: f.workspace,
@@ -730,7 +730,7 @@ describe("Google provider (Gemini API key)", () => {
     });
     try {
       await session.waitForComposer(TIMEOUT);
-      // "carbon" names no model id, so fx needs Google's list to resolve it.
+      // "carbon" names no model id, so junket needs Google's list to resolve it.
       await session.sendText("/model carbon");
       await session.sendLiteral("still typing");
       await session.waitForText("still typing", 5_000);
@@ -776,13 +776,13 @@ describe("Google provider (Gemini API key)", () => {
       await session.sendText("/model carbon");
       await session.waitForText("Loading the model list to find carbon.", 5_000);
       // The query was typed for instance 1, so it must not switch instance 2.
-      await switchTo("Down", "fx 2/2");
+      await switchTo("Down", "junket 2/2");
       releaseList();
-      await switchTo("Up", "fx 1/2");
+      await switchTo("Up", "junket 1/2");
       await session.waitForText("Model not changed: you left this chat before the model list loaded. Run /model carbon again.", 5_000);
       await session.sendText("Answer on the first instance.");
       await session.waitForReplyAndTurnEnd("ANSWER_OK", TIMEOUT);
-      await switchTo("Down", "fx 2/2");
+      await switchTo("Down", "junket 2/2");
       await session.sendText("Answer on the second instance.");
       await session.waitForPane(() => f.requests.length === 2, TIMEOUT);
       await session.waitForComposer(TIMEOUT);
@@ -1024,7 +1024,7 @@ describe("Google provider (Gemini API key)", () => {
       await session.waitForText("enter switch", 10_000);
       await session.sendKeys("Down");
       await session.sendKeys("Enter");
-      await session.waitForPane((pane) => pane.includes("fx 2/2") && !pane.includes("enter switch"), 15_000);
+      await session.waitForPane((pane) => pane.includes("junket 2/2") && !pane.includes("enter switch"), 15_000);
       await session.waitForComposer(15_000);
       await session.sendText("/model carbon");
       await session.waitForText("Loading the model list to find carbon.", 5_000);
@@ -1195,7 +1195,7 @@ describe("with experimental.google off", () => {
     expect(f.allRequests).toHaveLength(0);
   }, TIMEOUT * 2);
 
-  test("fx config set experimental.google true turns the provider on, and unset turns it off again", async () => {
+  test("junket config set experimental.google true turns the provider on, and unset turns it off again", async () => {
     const f = createGeminiFixture(() => textTurnResponse("Hello from fake Gemini!"));
     googleOff(f);
     const run = (args: string[]) => runFx(args, { cwd: f.workspace, env: f.env, timeoutMs: TIMEOUT });

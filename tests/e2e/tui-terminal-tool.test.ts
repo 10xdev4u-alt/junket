@@ -1303,7 +1303,7 @@ test.skipIf(!tmuxAvailable())(
     await first.sendText("/quit");
     expect(await first.waitForSessionEnd(TIMEOUT)).toBe(true);
 
-    // The terminal belonged to the fx process and ended with it, with no prompt.
+    // The terminal belonged to the junket process and ended with it, with no prompt.
     await waitUntilGone([shellPid, ...processesMatching("sleep 37.25")], 1_000);
     expect(terminalRecord(fixture.home, sessionId).lifecycle).toBe("lost");
     expectNoTerminalHostDaemon(fixture);
@@ -1323,18 +1323,18 @@ test.skipIf(!tmuxAvailable())(
     ] as const) {
       const result = toolResultEnvelope(gateway.requests[index]!.body, id);
       expect(result).toContain("TerminalEnded");
-      expect(result).toContain("ended when the fx process that started it exited");
+      expect(result).toContain("ended when the junket process that started it exited");
       expect(result).toContain("Start a new terminal");
     }
     // The transcript shows why the terminal is gone.
-    expect(await resumed.captureFullScrollback()).toContain("ended when fx exited");
+    expect(await resumed.captureFullScrollback()).toContain("ended when junket exited");
     expect(terminalRecord(fixture.home, sessionId).lifecycle).toBe("lost");
     expect(readFileSync(fixture.stderrPath, "utf8")).toBe("");
   },
   60_000,
 );
 
-test("fx ask exit ends its TTY terminal within one second", async () => {
+test("junket ask exit ends its TTY terminal within one second", async () => {
   const fixture = createFixture("fx-shell-tty-ask-exit-");
   let sessionId = "";
   const gateway = startFakeGateway([
@@ -1356,7 +1356,7 @@ test("fx ask exit ends its TTY terminal within one second", async () => {
   expect(JSON.parse(result.stdout).output).toBe("ASK_TTY_STARTED");
   expect(sessionId).toMatch(/^shell-[A-Za-z0-9_-]{22}$/);
 
-  // fx may exit before the launcher records the shell pid.
+  // junket may exit before the launcher records the shell pid.
   const shellPid = recordedPid(fixture.home, sessionId);
   // Match the exact command line of a duration nothing else uses, so other
   // processes that merely mention it do not count.
@@ -1404,7 +1404,7 @@ test("TTY runs in the requested cwd on a real PTY and reports the exact exit", a
 }, TIMEOUT);
 
 test.skipIf(!tmuxAvailable())(
-  "another fx process can neither drive nor end a running owner's terminal",
+  "another junket process can neither drive nor end a running owner's terminal",
   async () => {
     const fixture = createFixture("fx-shell-tty-owner-");
     let ownerTerminal = "";
@@ -1517,7 +1517,7 @@ test("the full terminal budget starts, refuses one more, and ends together at ex
 
   const records = terminalRecords(fixture.home);
   expect(records).toHaveLength(budget);
-  // A terminal still starting when fx exits has no shell pid yet; its
+  // A terminal still starting when junket exits has no shell pid yet; its
   // command is still found by name below.
   const shellPids = records.flatMap((record) => pidOf(record) ?? []);
   await waitUntilGone(

@@ -76,7 +76,7 @@ tmuxTest("direct native-clear recovery resets the view and replays the held draf
   expect(readFileSync(stderr_path, "utf8")).toBe("");
 }, 30_000);
 
-tmuxTest("native-clear recovery after a tool call keeps fx running and the tool in full history", async () => {
+tmuxTest("native-clear recovery after a tool call keeps junket running and the tool in full history", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fx-native-clear-tool-"));
   temp_dirs.push(dir);
   const trace_path = join(dir, "trace.log");
@@ -292,7 +292,7 @@ tmuxTest("typing inside the ctrl+o full transcript never starts the native-clear
   }
 }, 30_000);
 
-tmuxTest("bracketed paste comes back after the terminal turns it off under fx", async () => {
+tmuxTest("bracketed paste comes back after the terminal turns it off under junket", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fx-paste-rearm-"));
   temp_dirs.push(dir);
   const home = join(dir, "home");
@@ -322,7 +322,7 @@ tmuxTest("bracketed paste comes back after the terminal turns it off under fx", 
   session.startPaneOutputCapture(capture_path);
 
   // A terminal reset, or another program's restore, turns bracketed paste off
-  // and tells fx nothing. Without it, each line break in a paste presses Enter.
+  // and tells junket nothing. Without it, each line break in a paste presses Enter.
   const tty = session.run(
     ["display-message", "-t", session.name, "-p", "#{pane_tty}"],
     { encoding: "utf-8" },
@@ -330,7 +330,7 @@ tmuxTest("bracketed paste comes back after the terminal turns it off under fx", 
   writeFileSync(tty, paste_off);
   await session.waitForPane(() => readFileSync(capture_path, "latin1").includes(paste_off), 5_000);
 
-  // fx turns bracketed paste on again within one 30 second interval.
+  // junket turns bracketed paste on again within one 30 second interval.
   await session.waitForPane(() => {
     const bytes = readFileSync(capture_path, "latin1");
     const off = bytes.lastIndexOf(paste_off);

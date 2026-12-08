@@ -574,7 +574,7 @@ pub fn processCommittedFileResult(
         }
     }
     if (reporting_degraded) {
-        hooks.pushWarningNotice("fx saved the file change, but could not report all of it.") catch |err| {
+        hooks.pushWarningNotice("junket saved the file change, but could not report all of it.") catch |err| {
             debug_trace.eventf(
                 "tool",
                 "committed_reporting_warning_failed",

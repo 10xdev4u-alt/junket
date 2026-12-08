@@ -1,10 +1,10 @@
-// Runs the built fx along tests/tla/sandbox/SandboxProvider.tla, code to spec:
-// each scenario is one `fx ask` whose scripted model makes one shell call that
+// Runs the built junket along tests/tla/sandbox/SandboxProvider.tla, code to spec:
+// each scenario is one `junket ask` whose scripted model makes one shell call that
 // a rule in the private sandbox config places locally, with a third-party
 // provider (spec L2), or isolated. The provider is provider-fixture.sh in this
 // folder: a small shell program that records each step in a JSON log and ends
 // with the spec's notes. The driver adds its own steps to that log (a stop or a
-// crash), reads what fx told the model, and has TLC check that the model has a
+// crash), reads what junket told the model, and has TLC check that the model has a
 // behavior that gives the whole run (SandboxProviderTrace.tla).
 //
 // Usage (from the repository root, after zig build):
@@ -32,7 +32,7 @@ const evals = await import(pathToFileURL(join(worktree, "tests", "evals", "eval-
 const { cleanupIsolatedTestHome, createIsolatedTestHome, runFx } = evals;
 
 const FIXTURE = join(worktree, "tests", "tla", "drivers", "sandbox", "provider-fixture.sh");
-// The stand-in for a remote sandbox: it runs each command outside fx's process tree.
+// The stand-in for a remote sandbox: it runs each command outside junket's process tree.
 const DAEMON = join(worktree, "tests", "tla", "drivers", "sandbox", "sandbox-daemon.sh");
 const SPEC_DIR = join(TLA_ROOT, "sandbox");
 const ALL_PLACEMENTS = ["local", "workspace", "isolated"] as const;
@@ -70,7 +70,7 @@ type Scenario = {
   holdMs?: number;
   killDelayMs?: number;
   graceMs?: number;
-  // The call's own timeout, which makes fx stop the run.
+  // The call's own timeout, which makes junket stop the run.
   timeoutMs?: number;
 };
 
@@ -111,7 +111,7 @@ type Run = { observation: Observation; constants: Record<string, number>; text: 
 function git(cwd: string, args: string[]) {
   execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
     cwd,
-    env: { ...process.env, GIT_AUTHOR_NAME: "fx test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "fx test", GIT_COMMITTER_EMAIL: "test@example.com" },
+    env: { ...process.env, GIT_AUTHOR_NAME: "junket test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "junket test", GIT_COMMITTER_EMAIL: "test@example.com" },
     stdio: "ignore",
   });
 }
@@ -172,10 +172,10 @@ function alive(pid: number): boolean {
 }
 
 // The provider's log and the driver's steps as model events. The trace hides the
-// steps fx cannot see (a refused create, a stop before the start, a SIGKILL that
+// steps junket cannot see (a refused create, a stop before the start, a SIGKILL that
 // left no line, the sends and bring-backs), so they are not listed: an observed
-// event the model hides could never match. A timeout is a stop by fx, so a stop
-// comes before the first kill when fx says it timed out.
+// event the model hides could never match. A timeout is a stop by junket, so a stop
+// comes before the first kill when junket says it timed out.
 function modelEvents(raw: Array<Record<string, unknown>>, timedOut: boolean): string[] {
   const events: string[] = [];
   for (const e of raw) {
@@ -216,14 +216,14 @@ function sessionId(body: string): string {
   return match[1]!;
 }
 
-// fx's own refusals start with "fx did not run this command:"; the provider's
-// notes start with "fx: " and use the spec's wording (N1, N5, N7, N24, N3, N4, N6).
+// junket's own refusals start with "junket did not run this command:"; the provider's
+// notes start with "junket: " and use the spec's wording (N1, N5, N7, N24, N3, N4, N6).
 function classify(text: string, events: string[], ranLocal: boolean): string {
   if (ranLocal) return "local";
   if (/fx did not run this command:/.test(text) && events.length === 0) return "refused";
-  if (/fx: did not run:|fx: stopped before the command was sent/.test(text)) return "didnotrun";
-  if (/fx: result unknown|fx: lost contact|fx: force stop/.test(text)) return "mayhaveran";
-  if (/fx: stopped;|fx: timed out after|TimeoutExpired/.test(text)) return "stopped";
+  if (/fx: did not run:|junket: stopped before the command was sent/.test(text)) return "didnotrun";
+  if (/fx: result unknown|junket: lost contact|junket: force stop/.test(text)) return "mayhaveran";
+  if (/fx: stopped;|junket: timed out after|TimeoutExpired/.test(text)) return "stopped";
   if (events.includes("exit")) return "exit";
   if (events.length === 0) return "refused";
   return "mayhaveran";
@@ -246,7 +246,7 @@ async function runScenario(s: Scenario, dir: string): Promise<Run> {
     mkdirSync(providerHome);
     const spool = join(root, "spool");
     mkdirSync(spool);
-    // Started in its own session, outside fx's process tree, before fx runs.
+    // Started in its own session, outside junket's process tree, before junket runs.
     daemon = spawn("sh", [DAEMON, spool], { stdio: "ignore", detached: true });
     daemon.unref();
     await waitForFile(join(spool, "daemon.pid"));
@@ -265,7 +265,7 @@ async function runScenario(s: Scenario, dir: string): Promise<Run> {
       env: s.env ? ["SECRET"] : [],
       rules: s.placement === "local" ? [] : [{ command: remote, runner: configRunner(s.placement) }],
     };
-    if (s.ready === false) config.provider = ["/nonexistent/fx-sandbox-provider"];
+    if (s.ready === false) config.provider = ["/nonexistent/junket-sandbox-provider"];
     writeFileSync(join(fxHome, "sandbox", "config.json"), JSON.stringify(config));
 
     const callArgs = s.then ? { yield_time_ms: 500 } : s.tty ? { tty: true } : {};
@@ -304,7 +304,7 @@ async function runScenario(s: Scenario, dir: string): Promise<Run> {
       L2_KILL_DELAY_S: s.killDelayMs ? String(s.killDelayMs / 1000) : "0",
       SECRET: "s3cret",
     });
-    // runFx passes this process's environment through; no real login reaches fx.
+    // runFx passes this process's environment through; no real login reaches junket.
     env.VERCEL_TOKEN = undefined;
     env.VERCEL_OIDC_TOKEN = undefined;
 
@@ -320,7 +320,7 @@ async function runScenario(s: Scenario, dir: string): Promise<Run> {
       cwd: repo, env, timeoutMs: 120_000,
     });
     await editor;
-    if (result.code !== 0 && !s.tty) throw new Error(`fx exited ${result.code}: ${result.stderr}`);
+    if (result.code !== 0 && !s.tty) throw new Error(`junket exited ${result.code}: ${result.stderr}`);
     const text = toolTexts(gateway.requests);
     const raw = readEvents(providerHome);
     const orphan = commandPids(raw).some(alive);

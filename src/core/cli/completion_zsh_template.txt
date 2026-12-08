@@ -1,5 +1,5 @@
-# zsh completion for fx. Load it after compinit with:
-#   source <(fx completion zsh)
+# zsh completion for junket. Load it after compinit with:
+#   source <(junket completion zsh)
 
 _fx_words() {
     case "$1" in
@@ -69,18 +69,18 @@ _fx() {
     fi
     if [[ ${words[CURRENT]} == -* ]]; then
         _fx_flags "$path"
-        _describe -t options 'fx option' reply
+        _describe -t options 'junket option' reply
         return
     fi
     if (( extra > 0 )); then _files; return; fi
     if _fx_takes_settable_key "$path"; then compadd -a _fx_settable_keys; return; fi
     if _fx_takes_key "$path"; then compadd -a _fx_keys; return; fi
     _fx_words "$path"
-    if (( ${#reply} )); then _describe -t commands 'fx command' reply; else _files; fi
+    if (( ${#reply} )); then _describe -t commands 'junket command' reply; else _files; fi
 }
 
 if (( $+functions[compdef] )); then
-    compdef _fx fx
+    compdef _fx junket
 else
-    print -u2 'fx completion: run compinit before loading this script'
+    print -u2 'junket completion: run compinit before loading this script'
 fi

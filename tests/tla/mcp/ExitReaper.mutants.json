@@ -7,8 +7,8 @@
  },
  {
   "description": "The helper acts on the close without reading the rest of the pipe",
-  "old": "    /\\ helper = \"reading\" /\\ fx = \"gone\" /\\ pipe = <<>>",
-  "new": "    /\\ helper = \"reading\" /\\ fx = \"gone\"",
+  "old": "    /\\ helper = \"reading\" /\\ junket = \"gone\" /\\ pipe = <<>>",
+  "new": "    /\\ helper = \"reading\" /\\ junket = \"gone\"",
   "invariant": "NoStrayKill"
  },
  {

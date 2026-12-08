@@ -14,7 +14,7 @@ const MODEL = "glm-model";
 const MODEL_METADATA = { [MODEL]: { context_window: 262144, max_output_tokens: 8192, supports_tool_use: true } };
 
 /**
- * Mods ship dark: fx offers `fx mod` and loads mod content only when the
+ * Mods ship dark: junket offers `junket mod` and loads mod content only when the
  * profile sets `experimental.mods` (`src/core/config/experiments.zig`), so each
  * fixture here turns it on in its own profile.
  */
@@ -104,7 +104,7 @@ function fxMod(f: Fixture, args: string[], timeoutMs = 20000) {
   return runFx(["mod", ...args], { cwd: f.workspace, env: f.env, timeoutMs });
 }
 
-/** Runs fx with stderr joined into stdout on one pipe, as a terminal shows both. */
+/** Runs junket with stderr joined into stdout on one pipe, as a terminal shows both. */
 async function fxModOneStream(f: Fixture, args: string[]): Promise<{ code: number; output: string; err: string }> {
   const env = Object.fromEntries(
     Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -116,7 +116,7 @@ async function fxModOneStream(f: Fixture, args: string[]): Promise<{ code: numbe
   return { code, output, err };
 }
 
-/** Runs fx with stderr closed, as `2>&-` does in a shell: its preview cannot be written, and the command must still run. */
+/** Runs junket with stderr closed, as `2>&-` does in a shell: its preview cannot be written, and the command must still run. */
 async function fxModStderrClosed(f: Fixture, args: string[]): Promise<{ code: number; output: string }> {
   const env = Object.fromEntries(
     Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -128,7 +128,7 @@ async function fxModStderrClosed(f: Fixture, args: string[]): Promise<{ code: nu
   return { code, output };
 }
 
-/** Runs fx with stdout closed, as `1>&-` does in a shell: its result lines cannot be written, and the command must still run. */
+/** Runs junket with stdout closed, as `1>&-` does in a shell: its result lines cannot be written, and the command must still run. */
 async function fxModStdoutClosed(f: Fixture, args: string[]): Promise<{ code: number; stderr: string }> {
   const env = Object.fromEntries(
     Object.entries(fxChildEnv({ ...f.env, JUNKET_SOUND: "0" })).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -163,14 +163,14 @@ function isModLink(f: Fixture, name: string): boolean {
   }
 }
 
-/** The fx command in a shell that prints an exit marker, so a tmux test can wait for the outcome. */
+/** The junket command in a shell that prints an exit marker, so a tmux test can wait for the outcome. */
 function terminalCommand(args: string[]): string {
-  const fx = [JUNKET_BIN, ...args].map(shellQuote).join(" ");
-  const script = `${fx}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+  const junket = [JUNKET_BIN, ...args].map(shellQuote).join(" ");
+  const script = `${junket}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
   return `/bin/sh -c ${shellQuote(script)}`;
 }
 
-describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_BIN))("fx mod add on a revoked terminal, Linux", () => {
+describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_BIN))("junket mod add on a revoked terminal, Linux", () => {
   test.each([
     ["a read error", { JUNKET_STDIN_KEEP_ISATTY: "1" }, "readv-eio"],
     ["end of input", { JUNKET_STDIN_KEEP_ISATTY: "1", JUNKET_STDIN_HANGUP_EOF: "1" }, "readv-eof"],
@@ -184,15 +184,15 @@ describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_
     expect(built.exitCode).toBe(0);
     const arm = join(dir, "stdin-eio.arm");
     const record = join(dir, "stdin-eio.record");
-    const errPath = join(dir, "fx.stderr");
-    // The terminal is revoked from the start, so fx's stdin reads fail with EIO.
+    const errPath = join(dir, "junket.stderr");
+    // The terminal is revoked from the start, so junket's stdin reads fail with EIO.
     writeFileSync(arm, "");
     const folder = makeModFolder(f, "glm", glmManifest("http://127.0.0.1:1/v1", null));
     mkdirSync(join(dir, "holder"));
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: f.home, dir: join(dir, "holder") });
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
-      const fx = Bun.spawn(["/bin/sh", "-c", 'exec "$1" mod add "$2" 0<"$3" 2>"$4"', "sh", JUNKET_BIN, folder, ttyPath, errPath], {
+      const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" mod add "$2" 0<"$3" 2>"$4"', "sh", JUNKET_BIN, folder, ttyPath, errPath], {
         cwd: f.workspace,
         env: { ...f.env, ...mode, LD_PRELOAD: library, JUNKET_STDIN_EIO_ARM: arm, JUNKET_STDIN_EIO_RECORD: record },
         stdin: "ignore",
@@ -202,10 +202,10 @@ describe.skipIf(process.platform !== "linux" || !loadsPreloadedLibraries(JUNKET_
       let timedOut = false;
       const timer = setTimeout(() => {
         timedOut = true;
-        fx.kill("SIGKILL");
+        junket.kill("SIGKILL");
       }, 45_000);
       try {
-        const exitCode = await fx.exited;
+        const exitCode = await junket.exited;
         expect(timedOut).toBe(false);
         const stderr = readFileSync(errPath, "utf8");
         expect(stderr).toContain("Install glm? [y/N]");
@@ -228,7 +228,7 @@ function definedEnv(env: Record<string, string | undefined>): Record<string, str
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
 
-/** Runs `fx` with `args` on a PTY that the test hangs up before fx starts. A /bin/sh wrapper waits on a FIFO that the test writes after the hang-up, so fx's first use of the terminal finds it gone. With `stdoutPath`, fx's stdout goes to that file instead of the terminal. With `stderrOnTerminal`, fx's stderr is that same terminal rather than the file `stderr` reads. */
+/** Runs `junket` with `args` on a PTY that the test hangs up before junket starts. A /bin/sh wrapper waits on a FIFO that the test writes after the hang-up, so junket's first use of the terminal finds it gone. With `stdoutPath`, junket's stdout goes to that file instead of the terminal. With `stderrOnTerminal`, junket's stderr is that same terminal rather than the file `stderr` reads. */
 async function runFxAfterHangUp(f: Fixture, name: string, args: string[], stdoutPath: string | null = null, stderrOnTerminal = false): Promise<{ exited: boolean; code: number | null; stderr: string; stdout: string }> {
   const dir = join(f.home, "hung-up", name);
   mkdirSync(dir, { recursive: true });
@@ -270,8 +270,8 @@ async function expectPreviewSize(f: Fixture, args: string[], size: "small" | "la
   expect(preview <= 512).toBe(size === "small");
 }
 
-describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("fx mod on a terminal that hung up before the command", () => {
-  test("fx mod list with stdout on a hung-up terminal ends quietly with 129", async () => {
+describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("junket mod on a terminal that hung up before the command", () => {
+  test("junket mod list with stdout on a hung-up terminal ends quietly with 129", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const folder = makeModFolder(f, "glm", glmManifest("http://127.0.0.1:1/v1", null));
@@ -285,7 +285,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
     }
   }, 60_000);
 
-  test("fx mod list longer than its output buffer, with stdout on a hung-up terminal, prints no error after the hang-up", async () => {
+  test("junket mod list longer than its output buffer, with stdout on a hung-up terminal, prints no error after the hang-up", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       // 20 mods list past the 1 KiB output buffer, so the write fails mid-listing, not at the final flush.
@@ -305,7 +305,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
     }
   }, 120_000);
 
-  test("fx mod add with stdin on a hung-up terminal ends quietly with 129 and installs nothing", async () => {
+  test("junket mod add with stdin on a hung-up terminal ends quietly with 129 and installs nothing", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const folder = makeModFolder(f, "glm", glmManifest("http://127.0.0.1:1/v1", null));
@@ -325,7 +325,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
   test.each([
     ["a single mod", ["mod", "update", "glm"]],
     ["every mod", ["mod", "update"]],
-  ])("fx mod update of %s with stdin on a hung-up terminal ends quietly with 129 and keeps the version", async (_which, args) => {
+  ])("junket mod update of %s with stdin on a hung-up terminal ends quietly with 129 and keeps the version", async (_which, args) => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const base = "http://127.0.0.1:1/v1";
@@ -350,7 +350,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
   test.each([
     ["small", ""],
     ["large", LONG_SOURCE_PARENT],
-  ])("fx mod add --yes with a %s preview and stderr on a hung-up terminal ends with 129 and installs nothing", async (size, parent) => {
+  ])("junket mod add --yes with a %s preview and stderr on a hung-up terminal ends with 129 and installs nothing", async (size, parent) => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const folder = makeModFolder(f, `${parent}plain`, { name: "plain", version: "1.0.0", description: "Plain" });
@@ -370,7 +370,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
   test.each([
     ["small", ""],
     ["large", LONG_SOURCE_PARENT],
-  ])("fx mod update glm --yes with a %s preview and stderr on a hung-up terminal ends with 129 and keeps the version", async (size, parent) => {
+  ])("junket mod update glm --yes with a %s preview and stderr on a hung-up terminal ends with 129 and keeps the version", async (size, parent) => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const base = "http://127.0.0.1:1/v1";
@@ -391,7 +391,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
     }
   }, 60_000);
 
-  test("a batch fx mod update --yes with stdout and stderr on one hung-up terminal stops before the next mod's change", async () => {
+  test("a batch junket mod update --yes with stdout and stderr on one hung-up terminal stops before the next mod's change", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const base = "http://127.0.0.1:1/v1";
@@ -418,7 +418,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
     ["without --yes, when alpha and beta change only their version", ["mod", "update"], true],
     ["with --yes, when alpha is up to date and beta changes only its version", ["mod", "update", "--yes"], false],
     ["without --yes, when alpha is up to date and beta changes only its version", ["mod", "update"], false],
-  ])("a batch fx mod update %s stops before beta on one hung-up terminal and exits 129", async (_which, args, alphaChanges) => {
+  ])("a batch junket mod update %s stops before beta on one hung-up terminal and exits 129", async (_which, args, alphaChanges) => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const alpha = makeModFolder(f, "alpha", { name: "alpha", version: "1.0.0", description: "Alpha" });
@@ -441,7 +441,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")("
 });
 
 // `/dev/full` is a stderr that fails with no space left, which is not a hang-up. Its `--yes` install still runs and reports itself.
-describe.skipIf(process.platform !== "linux")("fx mod add --yes with a stderr that fails without a hang-up, Linux", () => {
+describe.skipIf(process.platform !== "linux")("junket mod add --yes with a stderr that fails without a hang-up, Linux", () => {
   test("the install still runs and reports itself when stderr is /dev/full", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
@@ -462,7 +462,7 @@ describe.skipIf(process.platform !== "linux")("fx mod add --yes with a stderr th
   }, 60_000);
 });
 
-describe("fx mod add on a live terminal", () => {
+describe("junket mod add on a live terminal", () => {
   test.each([
     ["y", 0, true],
     ["n", 1, false],
@@ -474,7 +474,7 @@ describe("fx mod add on a live terminal", () => {
       mkdirSync(dir, { recursive: true });
       const session = await PtySession.launch({ bin: JUNKET_BIN, args: ["mod", "add", folder], env: definedEnv(f.env), cwd: f.workspace, dir });
       try {
-        // The answer waits in the terminal's input until fx reads the question.
+        // The answer waits in the terminal's input until junket reads the question.
         session.write(`${answer}\r`);
         const exit = await session.waitForExit(45_000);
         expect(exit?.code).toBe(code);
@@ -489,7 +489,7 @@ describe("fx mod add on a live terminal", () => {
   }, 60_000);
 });
 
-describe("fx mod add", () => {
+describe("junket mod add", () => {
   test("a folder installs as an enabled mod and records the folder as its source", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
@@ -531,14 +531,14 @@ describe("fx mod add", () => {
     } finally { f.close(); }
   }, 60000);
 
-  test("a clone that fails names git's reason, not its progress line or the folder fx cloned into", async () => {
+  test("a clone that fails names git's reason, not its progress line or the folder junket cloned into", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const repo = makeRepo(f, "glm", glmManifest("http://127.0.0.1:1/v1", null));
       for (const source of [`file://${join(f.home, "repos", "missing")}`, `file://${repo}@nosuchtag`]) {
         const failed = await fxMod(f, ["add", "--yes", source]);
         expect(failed.code, failed.stderr).toBe(1);
-        expect(failed.stderr).toStartWith("fx mod add: git failed: fatal: ");
+        expect(failed.stderr).toStartWith("junket mod add: git failed: fatal: ");
         expect(failed.stderr).not.toContain("Cloning into");
         expect(failed.stderr).not.toContain(".fetch");
         expect(isModLink(f, "glm")).toBe(false);
@@ -547,7 +547,7 @@ describe("fx mod add", () => {
   }, 60000);
 
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-    test(`${signal} during a stalled clone ends fx by ${signal} and ends git's whole process group`, async () => {
+    test(`${signal} during a stalled clone ends junket by ${signal} and ends git's whole process group`, async () => {
       const f = fixture(() => completion("glm-model", "unused"));
       const pidFile = join(f.home, "ssh.pid");
       const childPidFile = join(f.home, "ssh-child.pid");
@@ -699,7 +699,7 @@ function manySkills(count: number): Record<string, string> {
   return files;
 }
 
-describe("fx mod --yes with a closed stderr", () => {
+describe("junket mod --yes with a closed stderr", () => {
   test.each([
     ["small", 0],
     ["large", 30],
@@ -735,7 +735,7 @@ describe("fx mod --yes with a closed stderr", () => {
     }
   }, 60000);
 
-  test("a batch fx mod update --yes with a closed stderr updates the mods after a preview past 512 bytes and reports the mod that failed", async () => {
+  test("a batch junket mod update --yes with a closed stderr updates the mods after a preview past 512 bytes and reports the mod that failed", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const alpha = makeModFolder(f, "alpha", { ...glmManifest("https://a.example/v1", null, "1.0.0"), name: "alpha" });
@@ -764,8 +764,8 @@ describe("fx mod --yes with a closed stderr", () => {
   }, 60000);
 });
 
-describe("fx mod with a closed stdout", () => {
-  test("a batch fx mod update --yes over 32 mods updates every mod with stdout closed, and no file receives its result text", async () => {
+describe("junket mod with a closed stdout", () => {
+  test("a batch junket mod update --yes over 32 mods updates every mod with stdout closed, and no file receives its result text", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       // Each result line is about 60 bytes, so the 32 lines pass the 1 KiB stdout buffer.
@@ -794,7 +794,7 @@ describe("fx mod with a closed stdout", () => {
   }, 180_000);
 });
 
-describe("fx mod list, show, ls and rm", () => {
+describe("junket mod list, show, ls and rm", () => {
   test("list and show report each mod, and --json carries the mod_list and mod_show kinds", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
@@ -879,7 +879,7 @@ describe("fx mod list, show, ls and rm", () => {
   }, 60000);
 });
 
-describe("fx mod off, on and update", () => {
+describe("junket mod off, on and update", () => {
   test("off hides a mod's provider from ask and on brings it back", async () => {
     const f = fixture(body => completion(body.model, "mod reply"));
     try {
@@ -960,7 +960,7 @@ describe("mod providers", () => {
 
       const result = await runFx(["ask", "--no-save", "--provider", "glm", "--model", MODEL, "hello"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
       expect(result.code).toBe(1);
-      expect(result.stderr).toBe("fx: the header X-Team of connection glm reads GLM_TEAM, which is not set; set it, or remove the header from mod glm\n");
+      expect(result.stderr).toBe("junket: the header X-Team of connection glm reads GLM_TEAM, which is not set; set it, or remove the header from mod glm\n");
       expect(f.requests).toHaveLength(0);
     } finally { f.close(); }
   }, 60000);
@@ -1114,7 +1114,7 @@ describe("mod threats", () => {
       writeFileSync(join(f.home, "secret.txt"), "outside");
       const added = await fxMod(f, ["add", "--yes", folder]);
       expect(added.code).toBe(1);
-      expect(added.stderr).toContain("mod folder contains a symbolic link, which fx refuses.");
+      expect(added.stderr).toContain("mod folder contains a symbolic link, which junket refuses.");
       expect(isModLink(f, "glm")).toBe(false);
     } finally { f.close(); }
   }, 60000);
@@ -1243,7 +1243,7 @@ describe("mod threats", () => {
 });
 
 describe("mods as skill roots", () => {
-  test.skipIf(!tmuxAvailable())("a mod's skill is listed with its mod in /skills, and leaves the list after fx mod rm", async () => {
+  test.skipIf(!tmuxAvailable())("a mod's skill is listed with its mod in /skills, and leaves the list after junket mod rm", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     let session: TmuxSession | null = null;
     const openSkills = async (): Promise<TmuxSession> => {
@@ -1331,7 +1331,7 @@ describe("mod profiles and themes", () => {
     } finally { f.close(); }
   }, 60000);
 
-  test.skipIf(!tmuxAvailable())("JUNKET_THEME loads a theme from an enabled mod in fx ask presentation", async () => {
+  test.skipIf(!tmuxAvailable())("JUNKET_THEME loads a theme from an enabled mod in junket ask presentation", async () => {
     const f = fixture(body => completion(body.model, "themed `reply`"));
     let session: TmuxSession | null = null;
     try {
@@ -1405,7 +1405,7 @@ function storeVersion(f: Fixture, name: string): string {
   return join(modsDir(f), ".store", version);
 }
 
-/** The bodies fx sent to the gateway from request `from` on, as JSON text. */
+/** The bodies junket sent to the gateway from request `from` on, as JSON text. */
 function sentSince(f: Fixture, from: number): string {
   return JSON.stringify(f.requests.slice(from).map(request => request.body));
 }
@@ -1434,7 +1434,7 @@ function doctorJson(f: Fixture) {
   return runFx(["doctor", "--json"], { cwd: f.workspace, env: f.env, timeoutMs: 30000 });
 }
 
-/** The theme escapes of a one-line `fx ask` run in a terminal that accepts colors. */
+/** The theme escapes of a one-line `junket ask` run in a terminal that accepts colors. */
 async function themedEscapes(f: Fixture, theme: string): Promise<string> {
   let session: TmuxSession | null = null;
   try {
@@ -1600,8 +1600,8 @@ describe("mod clashes and order", () => {
   }, 90000);
 });
 
-describe("mods change a running fx", () => {
-  test.skipIf(!tmuxAvailable())("a skill from a mod added while the TUI runs shows in /skills after the next turn, and leaves after fx mod off", async () => {
+describe("mods change a running junket", () => {
+  test.skipIf(!tmuxAvailable())("a skill from a mod added while the TUI runs shows in /skills after the next turn, and leaves after junket mod off", async () => {
     let replies = 0;
     const f = fixture(body => completion(body.model, `live reply ${++replies}`));
     let session: TmuxSession | null = null;
@@ -1683,7 +1683,7 @@ describe("mods change a running fx", () => {
     // Another process holds the pin locks of four mods. A refresh waits up to
     // 2 s for each pin (`src/core/mods/pins.zig` default_lock_deadline_ms), so
     // the prompt's refresh takes about 8 s. The prompt goes after 5 s with the
-    // catalog fx has (`src/core/session/submission_state.zig` skill_refresh_wait_ms),
+    // catalog junket has (`src/core/session/submission_state.zig` skill_refresh_wait_ms),
     // and the refresh's catalog reaches a later prompt.
     let replies = 0;
     const f = fixture(body => completion(body.model, `locked reply ${++replies}`));
@@ -1700,7 +1700,7 @@ describe("mods change a running fx", () => {
         mods.push({ link, target: readlinkSync(link), pin: join(modsDir(f), ".locks", "pins", realpathSync(link).split("/").pop()!) });
       }
       // Locked, then unlinked: the launch catalog pins none of them, and the
-      // held locks keep the store's cleanup away from their folders. fx makes
+      // held locks keep the store's cleanup away from their folders. junket makes
       // the private pins folder at its first pin, which has not happened yet.
       mkdirSync(join(modsDir(f), ".locks", "pins"), { recursive: true, mode: 0o700 });
       locks = await holdExclusiveLocks(mods.map(mod => mod.pin));
@@ -1902,7 +1902,7 @@ describe("mod preview, update confirmation, and live TUI refresh", () => {
     }
   }, 60000);
 
-  test("the install screen and fx mod show --json list skills, profiles (with ignored permission_mode note), and themes", async () => {
+  test("the install screen and junket mod show --json list skills, profiles (with ignored permission_mode note), and themes", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const folder = makeModFolder(
@@ -1923,7 +1923,7 @@ describe("mod preview, update confirmation, and live TUI refresh", () => {
       expect(preview.stderr).toContain("skills       1");
       expect(preview.stderr).toContain("    review");
       expect(preview.stderr).toContain("profiles     2");
-      expect(preview.stderr).toContain("    auditor  (fx ignores its permission_mode)");
+      expect(preview.stderr).toContain("    auditor  (junket ignores its permission_mode)");
       expect(preview.stderr).toContain("    helper\n");
       expect(preview.stderr).toContain("themes       1");
       expect(preview.stderr).toContain("    nord");
@@ -2064,7 +2064,7 @@ describe("mod updates that change where a provider sends prompts", () => {
 });
 
 describe("mod assets past the listed cap", () => {
-  test("a mod with 257 skills lists 256 and counts the one past them in the screen and in fx mod show --json", async () => {
+  test("a mod with 257 skills lists 256 and counts the one past them in the screen and in junket mod show --json", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const files: Record<string, string> = {};
@@ -2101,7 +2101,7 @@ describe("mod MCP servers", () => {
       : body.replace('process.env.JUNKET_MCP_RESULT_TEXT ?? "MODERN_MCP_TOOL_RESULT"', JSON.stringify(resultText));
   }
 
-  test("fx mcp list shows mod <name>, fx ask calls its tool without project approval, and order/clash rules hold", async () => {
+  test("junket mcp list shows mod <name>, junket ask calls its tool without project approval, and order/clash rules hold", async () => {
     const f = fixture(body => {
       const messages = Array.isArray(body.messages) ? body.messages : [];
       const toolCount = messages.filter((m: any) => m.role === "tool").length;
@@ -2162,7 +2162,7 @@ describe("mod MCP servers", () => {
       expect((await fxMod(f, ["add", "--yes", alpha])).code).toBe(0);
       expect((await fxMod(f, ["add", "--yes", beta])).code).toBe(0);
 
-      // `fx mcp list` shows mod <name>, profile wins, mod shadows project, clash loads neither with note.
+      // `junket mcp list` shows mod <name>, profile wins, mod shadows project, clash loads neither with note.
       const listed = await runFx(["mcp", "list"], { cwd: f.workspace, env: f.env, timeoutMs: TIMEOUT_MS });
       expect(listed.code, listed.stderr).toBe(0);
       expect(listed.stderr).toContain("MCP server 'clash_srv' is defined by multiple mods (alpha, beta), so neither loads.");
@@ -2186,12 +2186,12 @@ describe("mod MCP servers", () => {
       expect(servers.find(s => s.name === "prof_wins")).toMatchObject({ source: "profile" });
       expect(servers.find(s => s.name === "clash_srv")).toBeUndefined();
 
-      // `fx doctor` warns on the cross-mod clash under `mcp`.
+      // `junket doctor` warns on the cross-mod clash under `mcp`.
       const doc = await doctorJson(f);
       const docParsed = JSON.parse(doc.stdout);
       expect(docParsed.checks.some((c: any) => c.name === "mcp" && c.status === "warn" && String(c.detail).includes("clash_srv"))).toBe(true);
 
-      // `fx ask` calls the mod server's tool without workspace approval.
+      // `junket ask` calls the mod server's tool without workspace approval.
       const asked = await runFx(["ask", "--json", "--full-access", "--no-save", "Use modsrv echo."], {
         cwd: f.workspace,
         env: f.env,
@@ -2323,7 +2323,7 @@ describe("mod MCP servers", () => {
 });
 
 describe("mod MCP servers in the install screen and update question", () => {
-  test("the install screen and fx mod show --json list each server's transport, program, URL, variables, and headers", async () => {
+  test("the install screen and junket mod show --json list each server's transport, program, URL, variables, and headers", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const folder = makeModFolder(
@@ -2351,7 +2351,7 @@ describe("mod MCP servers in the install screen and update question", () => {
       const preview = await fxMod(f, ["add", folder]);
       expect(preview.code).toBe(1);
       expect(preview.stderr).toContain("  mcp          2\n");
-      // LOG_LEVEL is set by the mod; fx reads only FS_LOG from your environment.
+      // LOG_LEVEL is set by the mod; junket reads only FS_LOG from your environment.
       expect(preview.stderr).toContain("    fs  stdio  bin/fs-server --stdio\n      uses $FS_LOG\n");
       expect(preview.stderr).toContain(
         "    remote  http  https://mcp.example.com/mcp\n      uses $ROUTE_ENV, $MCP_TOKEN\n      header X-Team\n      header X-Route from $ROUTE_ENV\n",
@@ -2462,7 +2462,7 @@ async function holdExclusiveLocks(files: string[]): Promise<{ release: () => voi
   return { release: () => proc.kill("SIGKILL") };
 }
 
-describe("mod connections in fx models and fx provider", () => {
+describe("mod connections in junket models and junket provider", () => {
   /** These tests walk the /provider rows, which list Google when it is on, as it was when they were written. */
   function connectionsFixture(...args: Parameters<typeof createConfiguredProviderFixture>) {
     const f = fixture(...args);
@@ -2490,7 +2490,7 @@ describe("mod connections in fx models and fx provider", () => {
     };
   }
 
-  test("fx models ls shows a mod connection's declared models under its own heading, and JSON lists it in connections", async () => {
+  test("junket models ls shows a mod connection's declared models under its own heading, and JSON lists it in connections", async () => {
     const f = connectionsFixture(() => completion("local-model", "unused"));
     try {
       const folder = makeModFolder(f, "demo-kit", demoKitManifest(f.settings.providers.local.base_url));
@@ -2499,7 +2499,7 @@ describe("mod connections in fx models and fx provider", () => {
       const text = await runFx(["models", "ls"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
       expect(text.code, text.stdout + text.stderr).toBe(0);
       expect(text.stdout).toContain("[models] gw-demo (mod demo-kit): 1 declared\n - openai/gpt-4.1-mini\n");
-      expect(text.stdout).toContain("[models] use one with fx provider <name> or /provider\n");
+      expect(text.stdout).toContain("[models] use one with junket provider <name> or /provider\n");
 
       const json = await runFx(["models", "ls", "--json"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
       expect(json.code, json.stdout + json.stderr).toBe(0);
@@ -2510,7 +2510,7 @@ describe("mod connections in fx models and fx provider", () => {
     } finally { f.close(); }
   }, 60000);
 
-  test("fx models ls labels a settings.json connection (settings) and leaves out the active one", async () => {
+  test("junket models ls labels a settings.json connection (settings) and leaves out the active one", async () => {
     const f = connectionsFixture(() => completion("local-model", "unused"));
     try {
       const text = await runFx(["models", "ls"], { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
@@ -2521,7 +2521,7 @@ describe("mod connections in fx models and fx provider", () => {
     } finally { f.close(); }
   }, 60000);
 
-  test("fx provider names a mod connection with no saved model by its first declared model", async () => {
+  test("junket provider names a mod connection with no saved model by its first declared model", async () => {
     const f = connectionsFixture(() => completion("local-model", "unused"));
     try {
       const folder = makeModFolder(f, "demo-kit", demoKitManifest(f.settings.providers.local.base_url));
@@ -2902,7 +2902,7 @@ describe("mod connections in fx models and fx provider", () => {
       for (let i = 0; i < localRow; i += 1) await session.sendKeys("Down");
       await session.sendKeys("Enter");
       const pane = await session.waitForText("custom connection changed", TIMEOUT_MS);
-      expect(pane).toContain("after fx started");
+      expect(pane).toContain("after junket started");
       expect(pane).not.toContain("session was saved");
       expect(pane).not.toContain("temporarily unavailable");
       expect(pane).toContain("The current provider is unchanged.");
@@ -3011,7 +3011,7 @@ function withWord(text: string, word: string): string {
 }
 
 describe("with experimental.mods off", () => {
-  test("fx mod and fx mods act like any unknown word, and help and completion leave them out", async () => {
+  test("junket mod and junket mods act like any unknown word, and help and completion leave them out", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const help = (args: string[]) => runFx(args, { cwd: f.workspace, env: f.env, timeoutMs: 20000 });
@@ -3128,14 +3128,14 @@ describe("with experimental.mods off", () => {
       const before = f.requests.length;
       const listed = await fxMod(f, ["list"]);
       expect(listed.code).not.toBe(0);
-      expect(listed.stderr).toContain('put the prompt in quotes: fx "mod list"');
+      expect(listed.stderr).toContain('put the prompt in quotes: junket "mod list"');
       const glm = await askGlm(f, "project tries");
       expect(glm.code).not.toBe(0);
       expect(f.requests.length).toBe(before);
     } finally { f.close(); }
   }, 60000);
 
-  test("fx config set and unset turn mods on and off without listing the key", async () => {
+  test("junket config set and unset turn mods on and off without listing the key", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       setModsExperiment(f, false);

@@ -293,23 +293,23 @@ const FxLoginRefreshMode = union(enum) {
     replace_rejected: []const u8,
 };
 
-pub const missing_credential_message = "fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
-pub const missing_interactive_credential_message = "fx needs access to Vercel AI Gateway. Run /login to sign in, /provider to use an API key, or set AI_GATEWAY_API_KEY.";
-pub const missing_chatgpt_credential_message = "fx needs a Codex subscription login for this model. Run fx login codex.";
+pub const missing_credential_message = "junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
+pub const missing_interactive_credential_message = "junket needs access to Vercel AI Gateway. Run /login to sign in, /provider to use an API key, or set AI_GATEWAY_API_KEY.";
+pub const missing_chatgpt_credential_message = "junket needs a Codex subscription login for this model. Run junket login codex.";
 pub const missing_chatgpt_interactive_credential_message = "Codex needs a subscription login. Run /login, open Connections, then choose Codex subscription.";
-pub const missing_grok_credential_message = "fx needs a Grok subscription login for this model. Run fx login grok.";
+pub const missing_grok_credential_message = "junket needs a Grok subscription login for this model. Run junket login grok.";
 pub const missing_grok_interactive_credential_message = "Grok needs a subscription login. Run /login, open Connections, then choose Grok subscription.";
-pub const missing_google_credential_message = "fx needs a Google login or Gemini API key for this model. Run fx login google, fx login google --api-key, or set GEMINI_API_KEY.";
-pub const google_sign_in_required_message = "Sign in with Google again: run fx login google.";
-pub const google_session_damaged_message = "Your saved Google sign-in is damaged. Run fx login google to sign in again.";
-pub const unreadable_store_message = "fx could not read the stored API key from " ++ stored_key_backend_label ++ ". A key may be saved but unreadable. Set JUNKET_TRACE_LOG for the failing step, or set AI_GATEWAY_API_KEY.";
+pub const missing_google_credential_message = "junket needs a Google login or Gemini API key for this model. Run junket login google, junket login google --api-key, or set GEMINI_API_KEY.";
+pub const google_sign_in_required_message = "Sign in with Google again: run junket login google.";
+pub const google_session_damaged_message = "Your saved Google sign-in is damaged. Run junket login google to sign in again.";
+pub const unreadable_store_message = "junket could not read the stored API key from " ++ stored_key_backend_label ++ ". A key may be saved but unreadable. Set JUNKET_TRACE_LOG for the failing step, or set AI_GATEWAY_API_KEY.";
 pub const host_managed_auth_message = "Authentication is managed by the host.";
 
-test "public credential guidance spells fx lowercase" {
-    try std.testing.expect(std.mem.startsWith(u8, missing_credential_message, "fx needs"));
-    try std.testing.expect(std.mem.startsWith(u8, missing_interactive_credential_message, "fx needs"));
-    try std.testing.expect(std.mem.startsWith(u8, missing_google_credential_message, "fx needs"));
-    try std.testing.expect(std.mem.startsWith(u8, unreadable_store_message, "fx could"));
+test "public credential guidance spells junket lowercase" {
+    try std.testing.expect(std.mem.startsWith(u8, missing_credential_message, "junket needs"));
+    try std.testing.expect(std.mem.startsWith(u8, missing_interactive_credential_message, "junket needs"));
+    try std.testing.expect(std.mem.startsWith(u8, missing_google_credential_message, "junket needs"));
+    try std.testing.expect(std.mem.startsWith(u8, unreadable_store_message, "junket could"));
 }
 
 test "auth mode accepts only local and host-managed process values" {
@@ -545,7 +545,7 @@ pub fn resolvePreferring(
         if (err == error.OutOfMemory or err == error.Cancelled) return err;
         fx_login_status = .unavailable;
         failure = .{ .source = .fx_login, .err = err };
-        debug_trace.logf("auth", "fx login load failed mode={t} err={t}; using precedence", .{ mode, err });
+        debug_trace.logf("auth", "junket login load failed mode={t} err={t}; using precedence", .{ mode, err });
         break :blk null;
     };
     if (fx_login) |credential| return .{ .credential = credential };
@@ -1045,7 +1045,7 @@ fn refreshFxLoginCredentialSteps(
         try refreshFxSession(alloc, transport, &mutation, &session);
         refreshed_at_ms = io_mod.milliTimestamp();
     } else if (mode == .replace_rejected) {
-        debug_trace.logf("auth", "fx login refresh skipped reason=saved_login_replaced", .{});
+        debug_trace.logf("auth", "junket login refresh skipped reason=saved_login_replaced", .{});
     }
     sign_in_trace.record(.refresh, false, "mode={t} outcome={s} saved_expired={} ms={d}", .{
         mode,
@@ -1119,13 +1119,13 @@ fn refreshFxSessionSteps(
         session.refresh_token,
     ) catch |err| {
         if (err == error.InvalidOAuthResponse) {
-            debug_trace.logf("auth", "retiring fx login session reason={s}", .{@errorName(err)});
+            debug_trace.logf("auth", "retiring junket login session reason={s}", .{@errorName(err)});
             try retire_fx_session(alloc, mutation, session);
             progress.login_deleted = true;
             return error.NoRefreshToken;
         }
         if (refresh_rejection_requires_sign_in(err)) {
-            debug_trace.logf("auth", "retiring terminal fx login session reason={s}", .{@errorName(err)});
+            debug_trace.logf("auth", "retiring terminal junket login session reason={s}", .{@errorName(err)});
             try retire_fx_session(alloc, mutation, session);
             progress.login_deleted = true;
         }
@@ -1135,7 +1135,7 @@ fn refreshFxSessionSteps(
     progress.step = .save;
 
     const rotated_refresh_token = refreshed.refresh_token orelse {
-        debug_trace.logf("auth", "retiring fx login session reason=NoRefreshToken", .{});
+        debug_trace.logf("auth", "retiring junket login session reason=NoRefreshToken", .{});
         try retire_fx_session(alloc, mutation, session);
         progress.login_deleted = true;
         return error.NoRefreshToken;
@@ -1144,7 +1144,7 @@ fn refreshFxSessionSteps(
         io_mod.milliTimestamp(),
         refreshed.expires_in,
     ) catch |err| {
-        debug_trace.logf("auth", "retiring fx login session reason={s}", .{@errorName(err)});
+        debug_trace.logf("auth", "retiring junket login session reason={s}", .{@errorName(err)});
         try retire_fx_session(alloc, mutation, session);
         progress.login_deleted = true;
         return error.NoRefreshToken;
@@ -1162,11 +1162,11 @@ fn refreshFxSessionSteps(
         .team_id = session.team_id,
     };
     mutation.save(alloc, replacement) catch |err| {
-        debug_trace.logf("auth", "retiring fx login session after refresh save failed err={s}", .{@errorName(err)});
+        debug_trace.logf("auth", "retiring junket login session after refresh save failed err={s}", .{@errorName(err)});
         if (retire_fx_session(alloc, mutation, session)) |_| {
             progress.login_deleted = true;
         } else |cleanup_err| {
-            debug_trace.logf("auth", "fx login session retirement failed err={s}", .{@errorName(cleanup_err)});
+            debug_trace.logf("auth", "junket login session retirement failed err={s}", .{@errorName(cleanup_err)});
         }
         return error.OAuthSessionCleanupUncertain;
     };
@@ -1228,10 +1228,10 @@ fn keepRetiredTeam(
 ) void {
     if (oauth_session.hasKeepableTeam(session.team_id, session.team_slug)) {
         mutation.keepTeam(alloc, session.team_id, session.team_slug) catch |err| {
-            debug_trace.logf("auth", "retired fx login team not kept err={s}", .{@errorName(err)});
+            debug_trace.logf("auth", "retired junket login team not kept err={s}", .{@errorName(err)});
             return;
         };
-        debug_trace.logf("auth", "retired fx login team kept", .{});
+        debug_trace.logf("auth", "retired junket login team kept", .{});
         return;
     }
     const forgotten = mutation.forgetTeam() catch |err| {
@@ -1268,7 +1268,7 @@ pub fn sourceLabel(source: Source) []const u8 {
     return switch (source) {
         .vercel_oidc_token => "VERCEL_OIDC_TOKEN",
         .ai_gateway_api_key => "AI_GATEWAY_API_KEY",
-        .fx_login => "fx login",
+        .fx_login => "junket login",
         .stored_key => "stored API key (" ++ stored_key_backend_label ++ ")",
         .chatgpt_subscription => "Codex subscription",
         .grok_subscription => "Grok subscription",
@@ -1301,13 +1301,13 @@ test "stored key label discloses the backend that answered" {
 }
 
 test "missing credential messages use surface commands in preferred order" {
-    const cli_login = std.mem.find(u8, missing_credential_message, "fx login").?;
-    const cli_api_key = std.mem.find(u8, missing_credential_message, "fx login vercel --api-key").?;
+    const cli_login = std.mem.find(u8, missing_credential_message, "junket login").?;
+    const cli_api_key = std.mem.find(u8, missing_credential_message, "junket login vercel --api-key").?;
     const cli_env = std.mem.find(u8, missing_credential_message, "AI_GATEWAY_API_KEY").?;
 
     try std.testing.expect(cli_login < cli_api_key);
     try std.testing.expect(cli_api_key < cli_env);
-    try std.testing.expect(std.mem.find(u8, missing_credential_message, "fx setup") == null);
+    try std.testing.expect(std.mem.find(u8, missing_credential_message, "junket setup") == null);
 
     const tui_login = std.mem.find(u8, missing_interactive_credential_message, "/login").?;
     const tui_setup = std.mem.find(u8, missing_interactive_credential_message, "/provider").?;
@@ -1367,7 +1367,7 @@ test "catalog access isolates public and authenticated provider credentials" {
     try std.testing.expect(rejected.teamContext() == null);
 }
 
-test "selected fx login authorizes its team model catalog" {
+test "selected junket login authorizes its team model catalog" {
     var login = Credential{
         .token = try std.testing.allocator.dupe(u8, "login-token"),
         .source = .fx_login,
@@ -1382,7 +1382,7 @@ test "selected fx login authorizes its team model catalog" {
     try std.testing.expectEqualStrings("team_123", access.teamContext().?);
 }
 
-test "fx login catalog access requires a fresh credential and selected team" {
+test "junket login catalog access requires a fresh credential and selected team" {
     var login = Credential{
         .token = try std.testing.allocator.dupe(u8, "login-token"),
         .source = .fx_login,
@@ -1613,7 +1613,7 @@ test "a remembered choice outranks the environment" {
     try std.testing.expectEqualStrings("api-key", credential.token);
 }
 
-test "a remembered fx login never refreshes in stored mode" {
+test "a remembered junket login never refreshes in stored mode" {
     const alloc = std.testing.allocator;
     const env = try CredentialTestEnv.install(alloc, &.{});
     defer env.deinit();
@@ -1885,7 +1885,7 @@ const FxLoginRefreshProbe = struct {
     }
 };
 
-test "the stored fx login is read as saved, without a refresh" {
+test "the stored junket login is read as saved, without a refresh" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -1996,19 +1996,19 @@ fn expectReplaceRejected(fixture: *const SavedLoginFixture, saved: []const u8, r
 
 const hour_ms: i64 = 60 * 60 * 1000;
 
-test "a forced fx login refresh after a 401 uses the login another fx saved" {
+test "a forced junket login refresh after a 401 uses the login another junket saved" {
     var fixture = try savedFxLogin(std.testing.allocator, "saved-by-another-fx", "saved-refresh", io_mod.milliTimestamp() + hour_ms);
     defer fixture.deinit();
     try expectReplaceRejected(&fixture, "saved-by-another-fx", "rejected-access", false);
 }
 
-test "a forced fx login refresh after a 401 rotates the saved login that holds the rejected token" {
+test "a forced junket login refresh after a 401 rotates the saved login that holds the rejected token" {
     var fixture = try savedFxLogin(std.testing.allocator, "rejected-access", "saved-refresh", io_mod.milliTimestamp() + hour_ms);
     defer fixture.deinit();
     try expectReplaceRejected(&fixture, "rejected-access", "rejected-access", true);
 }
 
-test "a forced fx login refresh after a 401 rotates a replaced login past its refresh deadline" {
+test "a forced junket login refresh after a 401 rotates a replaced login past its refresh deadline" {
     // The refresh deadline is a minute before expiry (oauth_session expiry_skew_ms).
     var fixture = try savedFxLogin(std.testing.allocator, "saved-by-another-fx", "saved-refresh", io_mod.milliTimestamp() + 30 * 1000);
     defer fixture.deinit();
@@ -2135,7 +2135,7 @@ fn fuzzFxLoginReplaceRejected(_: void, smith: *std.testing.Smith) !void {
     try expectReplaceRejected(&fixture, drawn.saved, drawn.rejected, drawn.rotates());
 }
 
-test "a forced fx login refresh rotates only a rejected or expired saved login on fuzzed tokens and deadlines" {
+test "a forced junket login refresh rotates only a rejected or expired saved login on fuzzed tokens and deadlines" {
     try @import("fuzz_seed").expectSeedsReadWhole({}, fuzzFxLoginReplaceRejected, &fxLoginSeeds());
     try std.testing.fuzz({}, fuzzFxLoginReplaceRejected, .{
         .corpus = &(fxLoginSeeds() ++ @import("fuzz_corpus").fx_login_replace_rejected.*),
@@ -2222,7 +2222,7 @@ fn expectSubscriptionReplaceRejected(fixture: *const SavedLoginFixture, which: S
     }
 }
 
-test "a forced Codex or Grok refresh after a 401 uses the login another fx saved" {
+test "a forced Codex or Grok refresh after a 401 uses the login another junket saved" {
     for ([_]Subscription{ .codex, .grok }) |which| {
         var fixture = try savedSubscriptionLogin(std.testing.allocator, which, "saved-by-another-fx", io_mod.milliTimestamp() + hour_ms);
         defer fixture.deinit();
@@ -2263,7 +2263,7 @@ test "a forced Codex or Grok refresh rotates only a rejected or expired saved lo
     });
 }
 
-test "an invalid fx login refresh retires the rejected session" {
+test "an invalid junket login refresh retires the rejected session" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2283,7 +2283,7 @@ test "an invalid fx login refresh retires the rejected session" {
     try std.testing.expect(persisted == null);
 }
 
-test "an fx login refresh without a rotated refresh token retires the session" {
+test "an junket login refresh without a rotated refresh token retires the session" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2308,7 +2308,7 @@ test "an fx login refresh without a rotated refresh token retires the session" {
     try std.testing.expect(persisted == null);
 }
 
-test "a malformed successful fx login refresh retires the session" {
+test "a malformed successful junket login refresh retires the session" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2328,7 +2328,7 @@ test "a malformed successful fx login refresh retires the session" {
     try std.testing.expect(persisted == null);
 }
 
-test "an fx login refresh retires the consumed token when durable replacement fails" {
+test "an junket login refresh retires the consumed token when durable replacement fails" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2352,7 +2352,7 @@ test "an fx login refresh retires the consumed token when durable replacement fa
     try expectIssuerFailure("step=save err=OAuthSessionCleanupUncertain", "login_deleted=true");
 }
 
-test "an fx login refresh whose save and delete both fail says the login was not deleted" {
+test "an junket login refresh whose save and delete both fail says the login was not deleted" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2388,7 +2388,7 @@ fn expectIssuerFailure(step_and_error: []const u8, deleted: []const u8) !void {
     try std.testing.expectEqual(@as(usize, 1), issuer_failures);
 }
 
-test "a disabled store still reports why the fx login was silent" {
+test "a disabled store still reports why the junket login was silent" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2434,7 +2434,7 @@ const CancelDuringFxLoginRefresh = struct {
     }
 };
 
-test "a cancel while an fx login refresh is on the wire never cuts it off, and the new login is saved" {
+test "a cancel while an junket login refresh is on the wire never cuts it off, and the new login is saved" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2473,7 +2473,7 @@ const CancelBeforeFxLoginSend = struct {
     }
 };
 
-test "a cancel before the fx login refresh sends ends resolution without reading the stored key" {
+test "a cancel before the junket login refresh sends ends resolution without reading the stored key" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();
@@ -2497,7 +2497,7 @@ test "a cancel before the fx login refresh sends ends resolution without reading
     try std.testing.expectEqualStrings(before, after);
 }
 
-test "a cancel before the fx login issuer sends records outcome=cancelled at both levels, not a failure" {
+test "a cancel before the junket login issuer sends records outcome=cancelled at both levels, not a failure" {
     const alloc = std.testing.allocator;
     var fixture = try ExpiredFxLoginFixture.install(alloc);
     defer fixture.deinit();

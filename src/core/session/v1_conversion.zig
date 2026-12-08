@@ -153,7 +153,7 @@ pub fn kindProblem(store: *session_store.Store, alloc: Allocator, id: []const u8
             if (conversation) return problem.set("its subagent marker can't be read ({s})", .{@errorName(err)});
         },
     }
-    return problem.set("session.json can't be read in any format this fx knows ({s})", .{@errorName(err)});
+    return problem.set("session.json can't be read in any format this junket knows ({s})", .{@errorName(err)});
 }
 
 /// A v1 root, or a folder whose kind could not be told, with why.
@@ -497,7 +497,7 @@ fn recordUnsafe(store: *session_store.Store, id: []const u8, role: MemberRole, p
     const subagent_end: []const u8 = if (role == .subagent) ": " else "";
     const shown_id = if (role == .subagent) id else "";
     const folder: []const u8 = if (profile_paths.fxHomeActive()) "\"$JUNKET_HOME\"" else "~/" ++ profile_paths.root_dir_name;
-    const fix = "so its files may not be the ones fx saved; make it private with `chmod -R go-w {s}/" ++ profile_paths.sessions_dir_name ++ "/{s}`";
+    const fix = "so its files may not be the ones junket saved; make it private with `chmod -R go-w {s}/" ++ profile_paths.sessions_dir_name ++ "/{s}`";
     if (entry.len > 0 and problem.tryRecord("{s}{s}{s}others can write {f} in its folder, " ++ fix, .{ subagent, shown_id, subagent_end, text_utils.terminalSafe(entry), folder, id })) return;
     problem.record("{s}{s}{s}others can write {s}, " ++ fix, .{ subagent, shown_id, subagent_end, if (entry.len > 0) "something in its folder" else "its folder", folder, id });
 }
@@ -1192,7 +1192,7 @@ fn coveredSteps(events: []const Event, seqs: []const u64, coverage: u64) !types.
 fn readOlderFormat(a: Allocator, store: *session_store.Store, locked: *Locked, member: *Member, problem: *Problem) !void {
     var detail = store.loadReadOnlyDetail(a, locked.id, .{ .allow_large_legacy = true }) catch |err| switch (err) {
         error.OutOfMemory => return err,
-        else => return problem.set("session.json can't be read in any format this fx knows ({s})", .{@errorName(err)}),
+        else => return problem.set("session.json can't be read in any format this junket knows ({s})", .{@errorName(err)}),
     };
     member.listed_ms = @intCast(@max(detail.summary.updated_at_ms, 0));
     member.title = detail.summary.title;
@@ -1753,7 +1753,7 @@ test "FXC-2589: kindProblem never blames invalid JSON when its JSON check runs o
             kindProblem(&store, failing.allocator(), "v1oomkind1", error.InvalidSessionFormat, &problem),
         );
         if (!failing.has_induced_failure) {
-            try std.testing.expectEqualStrings("session.json can't be read in any format this fx knows (InvalidSessionFormat)", problem.text());
+            try std.testing.expectEqualStrings("session.json can't be read in any format this junket knows (InvalidSessionFormat)", problem.text());
             saw_non_oom = true;
             break;
         }

@@ -45,15 +45,15 @@ pub const Surface = enum {
 
     fn prog(s: Surface) []const u8 {
         return switch (s) {
-            .cli => "fx mcp",
+            .cli => "junket mcp",
             .shell => "/mcp",
         };
     }
 
-    /// `prog` after its article, as said aloud: "an fx mcp", "a /mcp".
+    /// `prog` after its article, as said aloud: "an junket mcp", "a /mcp".
     fn progWithArticle(s: Surface) []const u8 {
         return switch (s) {
-            .cli => "an fx mcp",
+            .cli => "an junket mcp",
             .shell => "a /mcp",
         };
     }
@@ -100,9 +100,9 @@ pub fn parse(arena: Allocator, surface: Surface, args: []const []const u8) Alloc
         if (std.mem.eql(u8, old, "auth")) return moved(arena, "{s} auth is now {s} login NAME.", .{ p, p });
         if (std.mem.eql(u8, old, "trust")) return moved(arena, "{s} trust is now {s} approve NAME and {s} reject NAME.", .{ p, p, p });
         if (std.mem.eql(u8, old, "path")) return moved(arena, "{s} path is gone: {s} list shows each server's file.", .{ p, p });
-        if (std.mem.eql(u8, old, "reload")) return moved(arena, "{s} reload is gone: fx loads MCP config changes at your next prompt or /mcp command.", .{p});
+        if (std.mem.eql(u8, old, "reload")) return moved(arena, "{s} reload is gone: junket loads MCP config changes at your next prompt or /mcp command.", .{p});
         if (std.mem.eql(u8, old, "resource") or std.mem.eql(u8, old, "prompt"))
-            return moved(arena, "{s} {s} is gone: fx doesn't support MCP resources and prompts yet.", .{ p, old });
+            return moved(arena, "{s} {s} is gone: junket doesn't support MCP resources and prompts yet.", .{ p, old });
         const command = surface.progWithArticle();
         const shown_old = (try text_utils.encodeTerminalSafe(arena, old, std.math.maxInt(usize))).bytes;
         if (settings_messages.closest(old, &verb_names)) |near|
@@ -197,7 +197,7 @@ pub fn parse(arena: Allocator, surface: Surface, args: []const []const u8) Alloc
             return .{ .command = .{ .add = .{ .name = name, .file = file, .entry = .{ .http = .{ .url = url, .headers = pairs.items } }, .login = !no_login } } };
         },
         .call => {
-            if (surface == .shell) return usage(arena, verb, "/mcp call runs only in a command that fx's shell tool runs: fx mcp call TOOL [JSON].", .{});
+            if (surface == .shell) return usage(arena, verb, "/mcp call runs only in a command that fx's shell tool runs: junket mcp call TOOL [JSON].", .{});
             if (n.len == 0) return usage(arena, verb, "{s} call needs a TOOL, or list, search, or help.", .{p});
             const first = n[0];
             const rest_names = n[1..];
@@ -346,7 +346,7 @@ const overview = [_][2][]const u8{
     .{ "logout NAME", "sign out and delete the login" },
     .{ "approve NAME | --all", "approve project servers from .mcp.json" },
     .{ "reject NAME", "reject a project server" },
-    .{ "call TOOL [JSON | -]", "run an MCP tool from a command fx runs" },
+    .{ "call TOOL [JSON | -]", "run an MCP tool from a command junket runs" },
     .{ "call list | search | help", "find MCP tools and their arguments" },
 };
 
@@ -370,7 +370,7 @@ pub fn writeUsage(w: *Writer, surface: Surface, verb: ?Verb) Writer.Error!void {
             \\usage: {s} add [--global | --project] [--no-login] [--header K=V]... NAME URL
             \\       {s} add [--global | --project] [--env K=V]... NAME -- COMMAND [ARGS...]
             \\       {s} add [--global | --project] [--no-login] slack
-            \\  --global    write mcp.json in the fx profile (~/.fx, or $JUNKET_HOME), the default
+            \\  --global    write mcp.json in the junket profile (~/.junket, or $JUNKET_HOME), the default
             \\  --project   write ./.mcp.json
             \\  --no-login  don't sign in to an HTTP server that needs a login
             \\
@@ -403,7 +403,7 @@ pub fn writeUsage(w: *Writer, surface: Surface, verb: ?Verb) Writer.Error!void {
             \\  Exits 0 on success, 1 when the call fails, 2 for a usage mistake,
             \\  3 outside a command fx's shell tool runs, after that command or its
             \\  agent ends, after 2 minutes with no prompt to ask in, or against
-            \\  another fx version, 4 when too many calls are running, 5 when
+            \\  another junket version, 4 when too many calls are running, 5 when
             \\  permission is not granted, 6 when the tool returns an error, and 7
             \\  when the tool ran and returned more than 16 MiB.
             \\
@@ -466,7 +466,7 @@ const KeptSignOutRetry = struct {
         }
         if (outcome.dropped == 0) return;
         const notice: pending_revocation.DroppedNotice = .{ .count = outcome.dropped, .provider = "MCP" };
-        err.print("fx: {f}\n", .{notice}) catch |write_err| {
+        err.print("junket: {f}\n", .{notice}) catch |write_err| {
             debug_trace.logf("mcp", "dropped MCP kept sign-outs not reported count={d} err={s}", .{ outcome.dropped, @errorName(write_err) });
         };
     }
@@ -580,7 +580,7 @@ fn runParsed(c: Context, arena: Allocator, args: []const []const u8) !u8 {
 // "~/.junket/mcp.json".
 const not_plain_words = "isn't a plain file; replace it with one";
 const link_loop_words = "is a link that loops or passes through too many links; replace it with a plain file";
-const too_large_words = std.fmt.comptimePrint("is over {d} MB, the most fx reads; make it smaller", .{config_file.max_read_bytes / (1024 * 1024)});
+const too_large_words = std.fmt.comptimePrint("is over {d} MB, the most junket reads; make it smaller", .{config_file.max_read_bytes / (1024 * 1024)});
 const too_deep_words = std.fmt.comptimePrint("is nested more than {d} levels deep; flatten it by hand first", .{json_depth.max_depth});
 
 /// Why a write to `path` failed; a link says what it points to.
@@ -598,10 +598,10 @@ fn whyNot(arena: Allocator, err: anyerror, path: []const u8) ![]const u8 {
         // file such as a fifo.
         const stat = std.Io.Dir.cwd().statFile(io_mod.getIo(), path, .{ .follow_symlinks = false }) catch return describe(err);
         if (stat.kind != .file) return "it " ++ not_plain_words;
-        return "it has another hard link, and fx edits only a plain file; edit it by hand";
+        return "it has another hard link, and junket edits only a plain file; edit it by hand";
     };
     const target = try safe(arena, buffer[0..n]);
-    return try fmt_rt.allocPrint(arena, "it's a link to {s}, and fx edits only a plain file; edit {s} by hand", .{ target, target });
+    return try fmt_rt.allocPrint(arena, "it's a link to {s}, and junket edits only a plain file; edit {s} by hand", .{ target, target });
 }
 
 /// Why an edit isn't made, ending a sentence like "Couldn't add NAME to FILE: ...".
@@ -640,13 +640,13 @@ pub fn describe(err: anyerror) []const u8 {
         error.DurablePathUnsafe => "an MCP config file " ++ not_plain_words,
         error.SymLinkLoop => "an MCP config file " ++ link_loop_words,
         error.StreamTooLong => "an MCP config file " ++ too_large_words,
-        error.Timeout, error.LockTimeout => "another fx is changing the MCP config; try again",
+        error.Timeout, error.LockTimeout => "another junket is changing the MCP config; try again",
         error.McpConfigInvalidJson => profile_paths.displayText("~/.junket/mcp.json isn't valid JSON"),
         error.McpConfigNotPlainFile => profile_paths.displayText("~/.junket/mcp.json " ++ not_plain_words),
         error.McpConfigLinkLoop => profile_paths.displayText("~/.junket/mcp.json " ++ link_loop_words),
         error.McpConfigTooLarge => profile_paths.displayText("~/.junket/mcp.json " ++ too_large_words),
-        error.McpConfigInvalidHeaders, error.McpConfigAuthorizationHeader => profile_paths.displayText("a server in ~/.junket/mcp.json has headers fx won't send; put a token in bearer_token_env, or sign in with login"),
-        else => if (isProfileConfigError(err)) profile_paths.displayText("~/.junket/mcp.json has a server entry fx can't read") else "something went wrong",
+        error.McpConfigInvalidHeaders, error.McpConfigAuthorizationHeader => profile_paths.displayText("a server in ~/.junket/mcp.json has headers junket won't send; put a token in bearer_token_env, or sign in with login"),
+        else => if (isProfileConfigError(err)) profile_paths.displayText("~/.junket/mcp.json has a server entry junket can't read") else "something went wrong",
     };
 }
 
@@ -820,7 +820,7 @@ fn writeListRefusal(w: *Writer, s: Status) !void {
     const why = s.tools_error orelse return;
     const kind = if (s.tools_unavailable == 0) "refused" else "unavailable";
     if (s.tools == 0) return fmt_rt.print(w, "  tool list  {s}: {s}\n", .{ kind, why });
-    try fmt_rt.print(w, "  tool list  newer list {s}: {s}. fx still uses the older list of {d} tool{s}.\n", .{ kind, why, s.tools, if (s.tools == 1) "" else "s" });
+    try fmt_rt.print(w, "  tool list  newer list {s}: {s}. junket still uses the older list of {d} tool{s}.\n", .{ kind, why, s.tools, if (s.tools == 1) "" else "s" });
 }
 
 /// The `status` word of `list --json` and `show --json`, which `fx doctor` reads from each check child (`src/core/cli/doctor_probes.zig`).
@@ -1207,7 +1207,7 @@ fn trust(c: Context, arena: Allocator, action: project_config.ProjectMcpAction) 
         const target = s.command orelse s.url orelse "";
         const how = if (s.command != null) "runs" else "connects to";
         if (action == .reject) {
-            try fmt_rt.print(c.out, "{s} {s}. fx won't start it in this project.\n", .{ verb, try safe(arena, s.name) });
+            try fmt_rt.print(c.out, "{s} {s}. junket won't start it in this project.\n", .{ verb, try safe(arena, s.name) });
         } else {
             try fmt_rt.print(c.out, "{s} {s}, which {s}: {s}\n", .{ verb, try safe(arena, s.name), how, try safe(arena, target) });
         }
@@ -1218,7 +1218,7 @@ fn trust(c: Context, arena: Allocator, action: project_config.ProjectMcpAction) 
 /// A sign-in or sign-out that changed nothing, since the saved sign-ins can't
 /// be read.
 fn unreadableLogins(c: Context, arena: Allocator, doing: []const u8, name: []const u8) !u8 {
-    try fmt_rt.print(c.err, "Can't {s} {s}: fx can't read the saved MCP sign-ins in {s}. A newer fx saved them, or they're damaged; fix or delete them, then try again.\n", .{
+    try fmt_rt.print(c.err, "Can't {s} {s}: junket can't read the saved MCP sign-ins in {s}. A newer junket saved them, or they're damaged; fix or delete them, then try again.\n", .{
         doing, try safe(arena, name), credentials.Store.detect(arena, c.home).place(),
     });
     return 1;
@@ -1435,7 +1435,7 @@ fn waitForLogin(c: Context, arena: Allocator, host: *Host, waiter: *Waiter, open
             };
             if (ok) {
                 if (unchecked) {
-                    try fmt_rt.print(c.out, "Signed in to {s}, but fx couldn't check the login with it.\n", .{try safe(arena, name)});
+                    try fmt_rt.print(c.out, "Signed in to {s}, but junket couldn't check the login with it.\n", .{try safe(arena, name)});
                 } else try fmt_rt.print(c.out, "Signed in to {s}.\n", .{try safe(arena, name)});
                 try c.out.flush();
                 KeptSignOutRetry.run(c.kept_sign_outs, c.gpa, c.home, c.err);
@@ -1602,7 +1602,7 @@ test "a verb that fails for another reason says it in fx's words and exits 1" {
     var err: std.Io.Writer.Allocating = .init(testing.allocator);
     defer err.deinit();
     try testing.expectEqual(@as(u8, 1), reportFailure(&err.writer, .cli, error.OutOfMemory));
-    try testing.expectEqualStrings("fx mcp: out of memory\n", err.written());
+    try testing.expectEqualStrings("junket mcp: out of memory\n", err.written());
 }
 
 test "FXC-2450: toolDescription returns OutOfMemory when the tool JSON parse runs out of memory" {
@@ -1691,18 +1691,18 @@ test "parse reads every verb, with flags before --" {
     try testing.expectEqual(@as(?Verb, .call), (try parseCli(a, &.{ "call", "-h" })).command.help);
 }
 
-test "parse turns fx mcp call mistakes into usage" {
+test "parse turns junket mcp call mistakes into usage" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const cases = [_]struct { args: []const []const u8, message: []const u8 }{
-        .{ .args = &.{"call"}, .message = "fx mcp call needs a TOOL, or list, search, or help." },
-        .{ .args = &.{ "call", "t", "{}", "{}" }, .message = "fx mcp call needs a TOOL and at most one JSON argument." },
-        .{ .args = &.{ "call", "list" }, .message = "fx mcp call list needs one server NAME." },
-        .{ .args = &.{ "call", "list", "a", "b" }, .message = "fx mcp call list needs one server NAME." },
-        .{ .args = &.{ "call", "help" }, .message = "fx mcp call help needs one TOOL." },
-        .{ .args = &.{ "call", "help", "" }, .message = "fx mcp call help needs one TOOL." },
-        .{ .args = &.{ "call", "search", " " }, .message = "fx mcp call search needs a QUERY." },
+        .{ .args = &.{"call"}, .message = "junket mcp call needs a TOOL, or list, search, or help." },
+        .{ .args = &.{ "call", "t", "{}", "{}" }, .message = "junket mcp call needs a TOOL and at most one JSON argument." },
+        .{ .args = &.{ "call", "list" }, .message = "junket mcp call list needs one server NAME." },
+        .{ .args = &.{ "call", "list", "a", "b" }, .message = "junket mcp call list needs one server NAME." },
+        .{ .args = &.{ "call", "help" }, .message = "junket mcp call help needs one TOOL." },
+        .{ .args = &.{ "call", "help", "" }, .message = "junket mcp call help needs one TOOL." },
+        .{ .args = &.{ "call", "search", " " }, .message = "junket mcp call search needs a QUERY." },
     };
     for (cases) |case| try testing.expectEqualStrings(case.message, (try parseCli(a, case.args)).usage.message);
     try testing.expect((try parse(a, .shell, &.{ "call", "list", "linear" })).usage.message.len > 0);
@@ -1718,7 +1718,7 @@ test "list and show report a usage error as JSON only when the line asks for it"
 
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
-    try writeJsonUsage(&out.writer, "mcp_list", "fx mcp list: ", "fx mcp list: unknown flag --bogus");
+    try writeJsonUsage(&out.writer, "mcp_list", "junket mcp list: ", "junket mcp list: unknown flag --bogus");
     try testing.expectEqualStrings("{\"kind\":\"mcp_list\",\"error\":\"unknown flag --bogus\",\"code\":\"InvalidLocalSurfaceArgs\"}\n", out.written());
 }
 
@@ -1728,29 +1728,29 @@ test "parse turns mistakes into usage, and old verbs into pointers" {
     const a = arena_state.allocator();
 
     const cases = [_]struct { args: []const []const u8, message: []const u8 }{
-        .{ .args = &.{"nope"}, .message = "'nope' isn't an fx mcp command." },
-        .{ .args = &.{"lsit"}, .message = "'lsit' isn't an fx mcp command; did you mean list?" },
-        .{ .args = &.{"show"}, .message = "fx mcp show needs one server NAME." },
-        .{ .args = &.{ "show", "a", "b" }, .message = "fx mcp show needs one server NAME." },
+        .{ .args = &.{"nope"}, .message = "'nope' isn't an junket mcp command." },
+        .{ .args = &.{"lsit"}, .message = "'lsit' isn't an junket mcp command; did you mean list?" },
+        .{ .args = &.{"show"}, .message = "junket mcp show needs one server NAME." },
+        .{ .args = &.{ "show", "a", "b" }, .message = "junket mcp show needs one server NAME." },
         .{ .args = &.{ "add", "bad name", "https://w" }, .message = "'bad name' can't be a server name: use letters, digits, '-' and '_'." },
         .{ .args = &.{ "add", "web", "w.example" }, .message = "'w.example' isn't a URL. A stdio server's command goes after --." },
-        .{ .args = &.{ "add", "web" }, .message = "fx mcp add needs a URL, or -- and a command." },
-        .{ .args = &.{ "add", "web", "--" }, .message = "fx mcp add needs a command after --." },
+        .{ .args = &.{ "add", "web" }, .message = "junket mcp add needs a URL, or -- and a command." },
+        .{ .args = &.{ "add", "web", "--" }, .message = "junket mcp add needs a command after --." },
         .{ .args = &.{ "add", "--env", "A=1", "web", "https://w" }, .message = "--env is for stdio servers; use --header for HTTP." },
         .{ .args = &.{ "add", "--header", "A=1", "web", "--", "node" }, .message = "--header is for HTTP servers; use --env for a command." },
         .{ .args = &.{ "add", "--env", "noequals", "web", "--", "node" }, .message = "--env needs KEY=VALUE." },
         .{ .args = &.{ "remove", "--project", "--global", "x" }, .message = "Use --project or --global, not both." },
         .{ .args = &.{ "add", "--global", "--project", "web", "https://w/mcp" }, .message = "Use --project or --global, not both." },
-        .{ .args = &.{ "approve", "--all", "x" }, .message = "fx mcp approve takes a NAME or --all, not both." },
-        .{ .args = &.{ "logout", "--json", "x" }, .message = "fx mcp logout: unknown flag --json" },
-        .{ .args = &.{ "show", "x", "--", "y" }, .message = "fx mcp show takes no command after --." },
+        .{ .args = &.{ "approve", "--all", "x" }, .message = "junket mcp approve takes a NAME or --all, not both." },
+        .{ .args = &.{ "logout", "--json", "x" }, .message = "junket mcp logout: unknown flag --json" },
+        .{ .args = &.{ "show", "x", "--", "y" }, .message = "junket mcp show takes no command after --." },
     };
     for (cases) |case| {
         const parsed = try parseCli(a, case.args);
         try testing.expectEqualStrings(case.message, parsed.usage.message);
     }
-    try testing.expectEqualStrings("fx mcp auth is now fx mcp login NAME.", (try parseCli(a, &.{ "auth", "x" })).moved);
-    try testing.expectEqualStrings("/mcp reload is gone: fx loads MCP config changes at your next prompt or /mcp command.", (try parse(a, .shell, &.{"reload"})).moved);
+    try testing.expectEqualStrings("junket mcp auth is now junket mcp login NAME.", (try parseCli(a, &.{ "auth", "x" })).moved);
+    try testing.expectEqualStrings("/mcp reload is gone: junket loads MCP config changes at your next prompt or /mcp command.", (try parse(a, .shell, &.{"reload"})).moved);
     try testing.expectEqualStrings("/mcp list: unknown flag --json", (try parse(a, .shell, &.{ "list", "--json" })).usage.message);
     try testing.expectEqualStrings("'nope' isn't a /mcp command.", (try parse(a, .shell, &.{"nope"})).usage.message);
 }
@@ -1790,12 +1790,12 @@ test "status words: an idle server says a saved login only when it holds one, he
     try testing.expectEqualStrings("waiting for approval", try statusText(a, s));
 }
 
-test "fx mcp add help names the profile folder that JUNKET_HOME can move" {
+test "junket mcp add help names the profile folder that JUNKET_HOME can move" {
     const alloc = std.testing.allocator;
     var out: Writer.Allocating = .init(alloc);
     defer out.deinit();
     try writeUsage(&out.writer, .cli, .add);
-    try std.testing.expect(std.mem.find(u8, out.written(), "  --global    write mcp.json in the fx profile (~/.fx, or $JUNKET_HOME), the default\n") != null);
+    try std.testing.expect(std.mem.find(u8, out.written(), "  --global    write mcp.json in the junket profile (~/.junket, or $JUNKET_HOME), the default\n") != null);
 }
 
 test "every verb that uses ~/.junket needs an absolute home" {
@@ -1856,7 +1856,7 @@ test "fx's own agent cannot approve a project server on either surface, before a
                 .agent_is_fx = true,
             };
             try testing.expectEqual(@as(u8, 1), run(c, args));
-            const want = if (surface == .cli) "fx mcp" else "/mcp";
+            const want = if (surface == .cli) "junket mcp" else "/mcp";
             const expected = try testing.allocator.print("{s} approve needs a person, so it does not run inside fx's own agent.\n", .{want});
             defer testing.allocator.free(expected);
             try testing.expectEqualStrings(expected, err.written());
@@ -1876,7 +1876,7 @@ test "list lines up its columns and keeps hostile names inert" {
     var out: Writer.Allocating = .init(a);
     try writeList(&out.writer, a, &statuses);
     try testing.expectEqualStrings(
-        \\NAME      SOURCE          TRANSPORT  STATUS
+        \\NAME      SOURCE              TRANSPORT  STATUS
         \\context7  ~/.junket/mcp.json  http       ready, 2 tools
         \\x\x1b[2J  .mcp.json       stdio      waiting for approval
         \\
@@ -1903,7 +1903,7 @@ test "a refused tool list shows in the status, the JSON and a line of show, and 
     var out: Writer.Allocating = .init(a);
     try writeList(&out.writer, a, &statuses);
     try testing.expectEqualStrings(
-        \\NAME   SOURCE          TRANSPORT  STATUS
+        \\NAME   SOURCE              TRANSPORT  STATUS
         \\none   ~/.junket/mcp.json  stdio      ready, tool list refused
         \\older  ~/.junket/mcp.json  stdio      ready, 3 tools, newer list refused
         \\fine   ~/.junket/mcp.json  stdio      ready, 3 tools
@@ -1922,7 +1922,7 @@ test "a refused tool list shows in the status, the JSON and a line of show, and 
     for (statuses) |s| try writeListRefusal(&lines.writer, s);
     try testing.expectEqualStrings(
         \\  tool list  refused: "tools" is not a list
-        \\  tool list  newer list refused: "tools" is not a list. fx still uses the older list of 3 tools.
+        \\  tool list  newer list refused: "tools" is not a list. junket still uses the older list of 3 tools.
         \\
     , lines.written());
 }
@@ -1950,7 +1950,7 @@ test "a tool list answered with a temporary status is unavailable, in the status
     for ([_]Status{ none, older, refused }) |s| try writeListRefusal(&lines.writer, s);
     try testing.expectEqualStrings(
         \\  tool list  unavailable: the server answered the list with HTTP 503, which is temporary
-        \\  tool list  newer list unavailable: the server answered the list with HTTP 503, which is temporary. fx still uses the older list of 3 tools.
+        \\  tool list  newer list unavailable: the server answered the list with HTTP 503, which is temporary. junket still uses the older list of 3 tools.
         \\  tool list  refused: the server answered the list with HTTP 403
         \\
     , lines.written());
@@ -1979,7 +1979,7 @@ test "a name that only a misspelled key holds gets a line with the key and the f
     const arena = arena_state.allocator();
     const text = "{\"mcpServers\":{\"a\":{\"command\":\"x\"}},\"mcp_servers\":{\"b\":{\"command\":\"y\"}}}";
     try testing.expectEqualStrings(
-        "b is in ~/.junket/mcp.json, but the key \"mcp_servers\" looks like a misspelling of \"mcpServers\", so fx doesn't read it. Move its servers into \"mcpServers\", then delete \"mcp_servers\", and run the command again.",
+        "b is in ~/.junket/mcp.json, but the key \"mcp_servers\" looks like a misspelling of \"mcpServers\", so junket doesn't read it. Move its servers into \"mcpServers\", then delete \"mcp_servers\", and run the command again.",
         (try misspelledKeyHint(arena, text, "b")) orelse return error.TestExpectedHint,
     );
     try testing.expect(try misspelledKeyHint(arena, text, "a") == null);
@@ -2016,12 +2016,12 @@ test "a refused add names a misspelled key by how it starts when it is too long 
     // A key that fits is named whole, in the skip note's words.
     const small = (try project_config.misspelledKey(arena, "{\"mcp_servers\":{\"a\":{\"command\":\"x\"}}}")).?;
     try std.testing.expectEqualStrings(
-        "the key \"mcp_servers\" looks like a misspelling of \"mcpServers\", so fx doesn't read it. Move its servers into \"mcpServers\", then delete \"mcp_servers\", and run the command again",
+        "the key \"mcp_servers\" looks like a misspelling of \"mcpServers\", so junket doesn't read it. Move its servers into \"mcpServers\", then delete \"mcp_servers\", and run the command again",
         try refusalWords(arena, .{ .misspelled = small }),
     );
 }
 
-test "an MCP file fx can't read gets fx's words, and only mcp.json's own errors name it" {
+test "an MCP file junket can't read gets fx's words, and only mcp.json's own errors name it" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -2030,7 +2030,7 @@ test "an MCP file fx can't read gets fx's words, and only mcp.json's own errors 
         profileConfigNotice(error.McpConfigLinkLoop).?,
     );
     try testing.expectEqualStrings(
-        profile_paths.displayText("~/.junket/mcp.json is over 1 MB, the most fx reads; make it smaller"),
+        profile_paths.displayText("~/.junket/mcp.json is over 1 MB, the most junket reads; make it smaller"),
         profileConfigNotice(error.McpConfigTooLarge).?,
     );
     try testing.expectEqualStrings(
@@ -2043,9 +2043,9 @@ test "an MCP file fx can't read gets fx's words, and only mcp.json's own errors 
     try testing.expect(profileConfigNotice(error.SymLinkLoop) == null);
     try testing.expect(profileConfigNotice(error.AccessDenied) == null);
     try testing.expectEqualStrings("an MCP config file is a link that loops or passes through too many links; replace it with a plain file", describe(error.SymLinkLoop));
-    try testing.expectEqualStrings("an MCP config file is over 1 MB, the most fx reads; make it smaller", describe(error.StreamTooLong));
+    try testing.expectEqualStrings("an MCP config file is over 1 MB, the most junket reads; make it smaller", describe(error.StreamTooLong));
     try testing.expectEqualStrings("it is a link that loops or passes through too many links; replace it with a plain file", try whyNot(a, error.SymLinkLoop, "/example/.mcp.json"));
-    try testing.expectEqualStrings("it is over 1 MB, the most fx reads; make it smaller", try whyNot(a, error.StreamTooLong, "/example/.mcp.json"));
+    try testing.expectEqualStrings("it is over 1 MB, the most junket reads; make it smaller", try whyNot(a, error.StreamTooLong, "/example/.mcp.json"));
 }
 
 test "a saved login is said by an idle server only, in words and in JSON, and a connected one says it is ready" {
@@ -2107,7 +2107,7 @@ test "the menu's words for a status are the list's, except that an idle server n
     }
 }
 
-test "tools fx left out are said once, in the same words, by show's line and the JSON, and kept tools say nothing" {
+test "tools junket left out are said once, in the same words, by show's line and the JSON, and kept tools say nothing" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -2186,7 +2186,7 @@ test "golden byte-exact mcp_host verbs usage, JSON, and status formatting" {
 
     // 1. writeJsonUsage
     var ju: Writer.Allocating = .init(a);
-    try writeJsonUsage(&ju.writer, "mcp_list", "fx mcp list: ", "fx mcp list: unknown flag");
+    try writeJsonUsage(&ju.writer, "mcp_list", "junket mcp list: ", "junket mcp list: unknown flag");
     try testing.expectEqualStrings("{\"kind\":\"mcp_list\",\"error\":\"unknown flag\",\"code\":\"InvalidLocalSurfaceArgs\"}\n", ju.written());
 
     // 2. writeListJson (profile + mod + dropped)
@@ -2208,14 +2208,14 @@ test "golden byte-exact mcp_host verbs usage, JSON, and status formatting" {
     try testing.expectEqualStrings("1 tool: a name or schema is missing", (try droppedText(a, statuses[1])).?);
     var lr: Writer.Allocating = .init(a);
     try writeListRefusal(&lr.writer, .{ .name = "x", .source = .profile, .transport = .http, .state = .ready, .tools = 1, .tools_error = "bad schema" });
-    try testing.expectEqualStrings("  tool list  newer list refused: bad schema. fx still uses the older list of 1 tool.\n", lr.written());
+    try testing.expectEqualStrings("  tool list  newer list refused: bad schema. junket still uses the older list of 1 tool.\n", lr.written());
 
     // 4. parse moved/usage messages
-    try testing.expectEqualStrings("fx mcp auth is now fx mcp login NAME.", (try parse(a, .cli, &.{"auth"})).moved);
-    try testing.expectEqualStrings("fx mcp list --connect is now fx mcp show NAME.", (try parse(a, .cli, &.{ "list", "--connect" })).moved);
-    try testing.expectEqualStrings("fx mcp add needs a NAME.", (try parse(a, .cli, &.{"add"})).usage.message);
+    try testing.expectEqualStrings("junket mcp auth is now junket mcp login NAME.", (try parse(a, .cli, &.{"auth"})).moved);
+    try testing.expectEqualStrings("junket mcp list --connect is now junket mcp show NAME.", (try parse(a, .cli, &.{ "list", "--connect" })).moved);
+    try testing.expectEqualStrings("junket mcp add needs a NAME.", (try parse(a, .cli, &.{"add"})).usage.message);
     try testing.expectEqualStrings("--env needs KEY=VALUE.", (try parse(a, .cli, &.{ "add", "--env", "NOEQ", "a", "--", "x" })).usage.message);
-    try testing.expectEqualStrings("'  bad\\x09cmd  ' isn't an fx mcp command.", (try parse(a, .cli, &.{"  bad\tcmd  "})).usage.message);
+    try testing.expectEqualStrings("'  bad\\x09cmd  ' isn't an junket mcp command.", (try parse(a, .cli, &.{"  bad\tcmd  "})).usage.message);
 
     // 5. writeUsage across both surfaces + all verbs
     var u_out: Writer.Allocating = .init(a);
@@ -2225,9 +2225,9 @@ test "golden byte-exact mcp_host verbs usage, JSON, and status formatting" {
     }
     var h: u64 = 0xcbf29ce484222325;
     for (u_out.written()) |b| h = (h ^ b) *% 0x100000001b3;
-    try testing.expectEqual(@as(u64, 17025308527658835691), h);
+    try testing.expectEqual(@as(u64, 7913629726539475377), h);
 
     var bad_utf8: Writer.Allocating = .init(a);
-    try writeJsonUsage(&bad_utf8.writer, "usage", "fx mcp", "bad\xff");
+    try writeJsonUsage(&bad_utf8.writer, "usage", "junket mcp", "bad\xff");
     try testing.expectEqualStrings("{\"kind\":\"usage\",\"error\":[98,97,100,255],\"code\":\"InvalidLocalSurfaceArgs\"}\n", bad_utf8.written());
 }

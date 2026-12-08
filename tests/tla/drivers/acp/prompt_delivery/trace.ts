@@ -32,7 +32,7 @@ export function obsModule(observations: Observation[], bounds: Bounds): string {
     `[act |-> ${tla(o.act)}, msg |-> ${tla(o.msg)}, checkAnswers |-> ${bool(o.checkAnswers)}, answers |-> ${answers(o.answers)}, checkCtx |-> ${bool(o.checkCtx)}, ctx |-> {${o.ctx.map(tla).join(", ")}}]`;
   return [
     "---------------------- MODULE AcpPromptDeliveryObs ----------------------",
-    "(* Generated from one observed fx acp run. *)",
+    "(* Generated from one observed junket acp run. *)",
     "EXTENDS Integers",
     `TRules == ${bool(bounds.rules)}`,
     `TMsgs == {${bounds.msgs.map(tla).join(", ")}}`,

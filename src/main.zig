@@ -3988,7 +3988,7 @@ const App = struct {
         return ProfileAppRuntime.profileMode(agent, "instance", parent);
     }
 
-    /// The footer's agent indicator, such as "fx 2/3 ↓".
+    /// The footer's agent indicator, such as "junket 2/3 ↓".
     pub fn footerAgentLabel(self: *App) []const u8 {
         return AgentsAppRuntime.footerIndicator(self);
     }
@@ -4381,6 +4381,9 @@ fn mainC(c_argc: c_int, c_argv: [*][*:0]c_char, c_envp: [*:null]?[*:0]c_char) !v
     if (isBuiltinRunnerInvocation(raw_args)) runBuiltinRunner(raw_args, raw_env);
     // Before any mode runs, since terminal helpers write under fx's folder too.
     try useFxHomeFromEnv(raw_env);
+    // Before anything reads the profile: a login saved under the old folder
+    // name must still be there for this build.
+    migrateLegacyProfileRaw(raw_env);
 
     if (mcp_owner.isModeRaw(raw_args)) {
         io_mod.setRawEnviron(raw_env);
@@ -4447,14 +4450,14 @@ fn useFxHomeFromEnv(raw_env: RawEnviron) !void {
     const value = rawEnvValue(raw_env, "JUNKET_HOME") orelse return;
     profile_paths.useFxHome(value, rawEnvValue(raw_env, "HOME")) catch |err| {
         try writeStderrFast(switch (err) {
-            error.FxHomeNotAbsolute => "fx: JUNKET_HOME must be an absolute path\n",
-            error.FxHomeIsRoot => "fx: JUNKET_HOME can't be the root folder\n",
-            error.FxHomeIsHome => "fx: JUNKET_HOME can't be your home folder; fx keeps its folder private\n",
+            error.FxHomeNotAbsolute => "junket: JUNKET_HOME must be an absolute path\n",
+            error.FxHomeIsRoot => "junket: JUNKET_HOME can't be the root folder\n",
+            error.FxHomeIsHome => "junket: JUNKET_HOME can't be your home folder; junket keeps its folder private\n",
         });
         exitFast(1);
     };
     if (namesNonFolderRaw(value)) {
-        try writeStderrFast("fx: JUNKET_HOME must name a folder, but it or a folder above it is a file\n");
+        try writeStderrFast("junket: JUNKET_HOME must name a folder, but it or a folder above it is a file\n");
         exitFast(1);
     }
     // fx creates its own folder on first use, but opens the folder that holds
@@ -4497,6 +4500,68 @@ test "JUNKET_HOME is refused only when it is a file or a path through one" {
         defer std.testing.allocator.free(path);
         try std.testing.expectEqual(case.refused, namesNonFolderRaw(path));
     }
+}
+
+/// Moves the profile the previous name kept in `~/.fx` to `~/.junket` on the
+/// first run of this build, so a saved login, settings, sessions and history
+/// survive the rename. `JUNKET_HOME` means there is no old folder to find, and
+/// a failed move is ignored: the new folder is created on demand anyway.
+fn migrateLegacyProfileRaw(raw_env: RawEnviron) void {
+    if (profile_paths.fxHomeActive()) return;
+    const home = rawEnvValue(raw_env, "HOME") orelse return;
+    migrateLegacyProfile(home);
+}
+
+fn migrateLegacyProfile(home: []const u8) void {
+    var old_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    var new_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const old = joinFolderRaw(&old_buffer, home, ".fx") orelse return;
+    const new = joinFolderRaw(&new_buffer, home, ".junket") orelse return;
+    // Never merge into a profile that already exists: the new folder wins.
+    if (std.c.access(new.ptr, std.c.F_OK) == 0) return;
+    if (std.c.access(old.ptr, std.c.F_OK) != 0) return;
+    _ = std.c.rename(old.ptr, new.ptr);
+}
+
+/// `parent/name`, null-terminated in `buffer`. This runs before fx's I/O is
+/// set up, so the callers hand the result to libc.
+fn joinFolderRaw(buffer: []u8, parent: []const u8, name: []const u8) ?[:0]u8 {
+    const slash: usize = if (parent.len != 0 and parent[parent.len - 1] == '/') 0 else 1;
+    const len = parent.len + slash + name.len;
+    if (len + 1 > buffer.len) return null;
+    var at: usize = 0;
+    @memcpy(buffer[at..][0..parent.len], parent);
+    at += parent.len;
+    if (slash == 1) {
+        buffer[at] = '/';
+        at += 1;
+    }
+    @memcpy(buffer[at..][0..name.len], name);
+    at += name.len;
+    buffer[at] = 0;
+    return buffer[0..at :0];
+}
+
+test "the first run moves a legacy .fx profile to .junket, once" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io_mod.getIo(), ".fx/sessions");
+    try tmp.dir.writeFile(io_mod.getIo(), .{ .sub_path = ".fx/settings.json", .data = "{}" });
+    const root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
+    defer std.testing.allocator.free(root);
+
+    migrateLegacyProfile(root);
+    const data = try tmp.dir.readFileAlloc(io_mod.getIo(), ".junket/settings.json", std.testing.allocator, .limited(64));
+    defer std.testing.allocator.free(data);
+    try std.testing.expectEqualStrings("{}", data);
+
+    // A second run finds the new folder and leaves it, and any old folder, alone.
+    try tmp.dir.createDirPath(io_mod.getIo(), ".fx");
+    migrateLegacyProfile(root);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.readFileAlloc(io_mod.getIo(), ".fx/settings.json", std.testing.allocator, .limited(64)));
+    const again = try tmp.dir.readFileAlloc(io_mod.getIo(), ".junket/settings.json", std.testing.allocator, .limited(64));
+    defer std.testing.allocator.free(again);
+    try std.testing.expectEqualStrings("{}", again);
 }
 
 /// Creates `path` and every folder above it that is missing. This runs before
@@ -4554,7 +4619,7 @@ fn runNonBenchmark(raw_args: []const [*:0]const u8, raw_env: RawEnviron, cli_arg
 
     const alloc = processAllocator();
     const auth_mode = credentials.parseAuthMode(rawEnvValue(raw_env, "JUNKET_AUTH_MODE")) catch {
-        try writeStderrFast("fx: JUNKET_AUTH_MODE must be local or host-managed\n");
+        try writeStderrFast("junket: JUNKET_AUTH_MODE must be local or host-managed\n");
         exitFast(1);
     };
     const cfg = if (cli_args.len == 0)
@@ -4821,7 +4886,7 @@ test "auth commands use early threaded io" {
     try std.testing.expect(needsEarlyThreadedIo(&.{ @as([:0]const u8, "mods"), "update" }));
 }
 
-test "fx hook test uses early threaded io, and the other hook verbs do not" {
+test "junket hook test uses early threaded io, and the other hook verbs do not" {
     const test_pre = [_][:0]const u8{ "hook", "test", "PreToolUse" };
     const test_stop = [_][:0]const u8{ "hooks", "test", "Stop" };
     const list = [_][:0]const u8{ "hook", "list" };
@@ -4931,7 +4996,7 @@ test "lightweight local commands do not request early threaded io" {
     }
 }
 
-test "process io connects through a reachable address while fx tasks hold every async slot" {
+test "process io connects through a reachable address while junket tasks hold every async slot" {
     // This test builds the process Io from processIoOptions instead of using
     // std.testing.io, because those options are what it checks. Only name
     // lookup and the unreachable address are faked. std's HostName.connect,
@@ -4989,7 +5054,7 @@ test "process io connects through a reachable address while fx tasks hold every 
         }
     };
 
-    const argv = [_][*:0]const u8{"fx"};
+    const argv = [_][*:0]const u8{"junket"};
     const environ = [_:null]?[*:0]const u8{};
     var threaded = std.Io.Threaded.init(std.testing.allocator, processIoOptions(.{ .vector = &argv }, .{ .slice = &environ }));
     defer threaded.deinit();
@@ -5732,8 +5797,8 @@ test "quit exits after a timed-out handoff without a completed input epoch" {
 }
 
 test "raw benchmark preflight matches no-arg JUNKET_BENCH presence" {
-    const no_args = [_][*:0]const u8{"fx"};
-    const help_args = [_][*:0]const u8{ "fx", "help" };
+    const no_args = [_][*:0]const u8{"junket"};
+    const help_args = [_][*:0]const u8{ "junket", "help" };
     const bench_env = [_:null]?[*:0]const u8{"JUNKET_BENCH=1"};
     const empty_env = [_:null]?[*:0]const u8{};
 
@@ -7059,7 +7124,7 @@ fn expectSameToolbox(tui: tool_runtime.Context, wired: tool_runtime.Context, are
     return from_tui.model_output;
 }
 
-test "one catalog adapter: with no MCP host the TUI's toolbox search says what ACP and fx ask say" {
+test "one catalog adapter: with no MCP host the TUI's toolbox search says what ACP and junket ask say" {
     const alloc = std.testing.allocator;
     var app = App{ .alloc = alloc };
     defer app.shell.deinit(alloc);
@@ -9269,7 +9334,7 @@ test "a mouse report, a Kitty key release, or a stray paste end in the agent lis
     };
 }
 
-test "a run of Backspace presses that emptied the agent list's search goes on through a mouse report, a key release, or a stray paste end, and a named key that fx ignores ends it" {
+test "a run of Backspace presses that emptied the agent list's search goes on through a mouse report, a key release, or a stray paste end, and a named key that junket ignores ends it" {
     const alloc = std.testing.allocator;
     const backspace = "\x7f";
     const Case = struct { name: []const u8, bytes: []const u8, ends_run: bool };
@@ -9310,7 +9375,7 @@ test "a run of Backspace presses that emptied the agent list's search goes on th
     }
 }
 
-test "a named key that fx ignores in the agent list ends the close that the first Delete armed" {
+test "a named key that junket ignores in the agent list ends the close that the first Delete armed" {
     const alloc = std.testing.allocator;
     const delete = "\x1b[3~";
     const Case = struct { name: []const u8, bytes: []const u8 };

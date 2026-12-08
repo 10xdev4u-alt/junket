@@ -1,4 +1,4 @@
-// SubagentAccess: a real subagent's `fx mcp call`. The fake model starts a
+// SubagentAccess: a real subagent's `junket mcp call`. The fake model starts a
 // subagent with a profile, and the subagent's shell command runs the call
 // (tests/e2e/mcp-rules-paths.ts scripts it through a fake gateway, against a
 // small stdio server a and a large HTTP server b). Each call's answer is
@@ -27,7 +27,7 @@ interface Scenario {
   childServers?: string[];
   /** The mode its profile sets; the host is in full access. */
   childMode?: "auto";
-  /** The tools whose `fx mcp call` its command runs, in order. */
+  /** The tools whose `junket mcp call` its command runs, in order. */
   calls: string[];
   /** What the parent ran before it started the subagent, as built-in steps. */
   parentFirst?: string[];
@@ -50,7 +50,7 @@ async function trace(label: string, s: Scenario): Promise<TraceRecord[]> {
     { event: "create", data: { scope, mode } },
     ...s.calls.map((tool): TraceRecord => {
       const text = seen(result, "bridge_call", tool).text;
-      // Exit 5 is fx mcp call's refusal. Another exit (the host's own access check ends a call with 1) is "other", which the model does not take.
+      // Exit 5 is junket mcp call's refusal. Another exit (the host's own access check ends a call with 1) is "other", which the model does not take.
       const answer = text.includes("exit=0") ? "ran" : text.includes("exit=5") ? "refused" : "other";
       return { event: "bridge", data: { scope, mode, server: TOOL[tool]!.server, n: TOOL[tool]!.n, answer } };
     }),

@@ -1500,7 +1500,7 @@ test "quotes and # inside $(...) and ${...} in double quotes do not end the oute
     try expectPromptedCommands(
         "$ name=\"$(awk -F'\"' '{print $2}' config.json)\"\n" ++
             "$ echo \"$name\"\n" ++
-            "fx\n" ++
+            "junket\n" ++
             "$ echo \"msg: $(echo \"don't\")\"\n" ++
             "msg: don't\n" ++
             "$ echo \"$(echo \"a # b\")\" \\\n" ++

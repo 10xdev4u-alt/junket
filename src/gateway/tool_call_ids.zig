@@ -270,7 +270,7 @@ test "a reply keeps every provider id no other call has, byte for byte" {
     }
 }
 
-test "a reply's repeated, missing, blank, or unstorable ids get fx ids" {
+test "a reply's repeated, missing, blank, or unstorable ids get junket ids" {
     const alloc = std.testing.allocator;
     var ids = try ReplyIds.init(alloc, .{});
     defer ids.deinit();
@@ -283,7 +283,7 @@ test "a reply's repeated, missing, blank, or unstorable ids get fx ids" {
     try std.testing.expectEqualStrings("fx_call_6", try ids.assign("bad\xff"));
 }
 
-test "an id an earlier step or this turn's compacted steps used gets an fx id" {
+test "an id an earlier step or this turn's compacted steps used gets an junket id" {
     const alloc = std.testing.allocator;
     const step = [_]types.ToolCall{.{ .id = "dup", .name = "edit", .arguments_json = "{}" }};
     const compacted = [_]types.ToolCall{.{ .id = "gone", .name = "edit", .arguments_json = "{}" }};
@@ -304,7 +304,7 @@ test "an id an earlier step or this turn's compacted steps used gets an fx id" {
     try std.testing.expectEqualStrings("user_field", try ids.assign("user_field"));
 }
 
-test "fx ids skip every id the conversation holds, fx's own forms too" {
+test "junket ids skip every id the conversation holds, fx's own forms too" {
     const alloc = std.testing.allocator;
     const nonportable = "functions.read:0";
     var projection = try Projection.init(alloc, &.{.{ .role = .assistant, .tool_calls = &.{.{ .id = nonportable, .name = "read", .arguments_json = "{}" }} }});
@@ -353,7 +353,7 @@ test "a call from an earlier reply sent again keeps its id, once per reply" {
     try std.testing.expect(!try other.sameCallAgain("fresh", "read", "{}"));
 }
 
-test "a call sent again matches with or without the request wrapper fx takes off" {
+test "a call sent again matches with or without the request wrapper junket takes off" {
     const alloc = std.testing.allocator;
     const earlier = [_]types.ToolCall{
         .{ .id = "unwrapped", .name = "subagent", .arguments_json = "{\"action\":\"message\",\"agent\":\"a\",\"message\":\"go\"}" },

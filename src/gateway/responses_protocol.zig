@@ -2816,7 +2816,7 @@ test "Responses usage projection retains optional cached and reasoning detail" {
     try std.testing.expectEqual(@as(?u64, 3), usage.reasoning_tokens);
 }
 
-test "a Responses event that is not JSON is malformed, and valid JSON fx refuses is invalid" {
+test "a Responses event that is not JSON is malformed, and valid JSON junket refuses is invalid" {
     var garbled = ToolRecordTest.init(std.testing.allocator);
     defer garbled.deinit();
     try std.testing.expectError(error.MalformedEvent, garbled.apply("{\"type\":\"response.output_text.delta\",\"delta\":\"\x01broken"));

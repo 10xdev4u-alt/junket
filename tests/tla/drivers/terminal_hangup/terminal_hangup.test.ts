@@ -3,8 +3,8 @@
 // Runs TLC on design-a.cfg with `-dump dot,actionlabels`, walks the reachable
 // state graph, maps every reachable exit path (phase x terminal close kind x
 // SIGHUP x open-terminal EIO) to either a real PTY/fake-gateway run of the
-// built fx or an explicit OUT_OF_REACH entry with its reason, and checks that
-// fx's observable end state (exit status, empty stderr, no crash report, and
+// built junket or an explicit OUT_OF_REACH entry with its reason, and checks that
+// junket's observable end state (exit status, empty stderr, no crash report, and
 // open turn saved for resume) matches the model.
 //
 //   bun test ./tests/tla/drivers/terminal_hangup/
@@ -142,8 +142,8 @@ function hasOpenTurnRecovery(home: string): boolean {
   const logPath = join(store, ids[0]!, "log.jsonl");
   if (!existsSync(logPath)) return false;
   const text = readFileSync(logPath, "utf8");
-  // Read only after fx exited on its own (the driver throws first when it had
-  // to kill fx), so a torn last line is a bug.
+  // Read only after junket exited on its own (the driver throws first when it had
+  // to kill junket), so a torn last line is a bug.
   const lines = parseEndedJsonlLines(text);
   let start = -1;
   for (const [at, line] of lines.entries()) {
@@ -228,7 +228,7 @@ master, slave = pty.openpty()
 rows, cols = (0, 0) if mode.endswith("_zero_size") else (32, 100)
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 if mode.startswith("closed_before_launch"):
-    # The terminal hangs up before fx starts.
+    # The terminal hangs up before junket starts.
     os.close(master)
     master = -1
 
@@ -482,7 +482,7 @@ const SCENARIO_FOR_KEY: Record<string, { name: string; mode: PtyMode; needsTurn?
 
 describe("TerminalHangup TLA+ spec-to-code driver", () => {
   test.skipIf(!PYTHON)(
-    "walks design-a graph and verifies every reachable exit path on the built fx",
+    "walks design-a graph and verifies every reachable exit path on the built junket",
     async () => {
       const graphDir = join(artifacts, "graph");
       const tlcRun = await runTlc(
@@ -579,10 +579,10 @@ describe("TerminalHangup TLA+ spec-to-code driver", () => {
     TIMEOUT_MS,
   );
 
-  // The pty has a 0x0 size and hangs up before launch. Plain fx must exit 0
+  // The pty has a 0x0 size and hangs up before launch. Plain junket must exit 0
   // with nothing on stderr, not start a layout on a size it cannot read.
   test.skipIf(!PYTHON)(
-    "plain fx on a terminal that hung up with a 0x0 size exits 0 with empty stderr",
+    "plain junket on a terminal that hung up with a 0x0 size exits 0 with empty stderr",
     async () => {
       const observed = await runPtyScenario("closed-before-launch-0x0", "closed_before_launch_zero_size");
       expect(observed.stderr).toBe("");

@@ -399,7 +399,7 @@ describe("lean auto mode reliability", () => {
             action: "run", command, profile: "clean", tty: true,
             yield_time_ms: 1000, timeout_ms: 45_000,
           } }),
-          // Terminals end with the fx process that started them, so the
+          // Terminals end with the junket process that started them, so the
           // receiver and every input to it share one run.
           (body) => {
             const result = JSON.parse(toolResultText(body, "start_receiver"));
@@ -1073,7 +1073,7 @@ describe("lean auto mode reliability", () => {
         expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
         expect(gateway.classifierRequests).toHaveLength(1);
         const review = reviewInstruction(gateway.classifierRequests[0]!.body);
-        // The shell fx binds into the command's permission identity is the
+        // The shell junket binds into the command's permission identity is the
         // one that runs it; the action section must name that same shell.
         const identity = new RegExp(`@fx-terminal-env:${profile}:(\\d+):`).exec(review);
         expect(identity).not.toBeNull();
@@ -1560,7 +1560,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects/research && fx'\n";
+      const before = "alias r='cd ~/projects/research && junket'\n";
       const after = before +
         "\n_rfx() {\n" +
         "  local key\n" +
@@ -1617,8 +1617,8 @@ describe("lean auto mode reliability", () => {
         "  [[ -z $key ]] && return 1\n" +
         "  command sandbox run --silent \\\n" +
         "    -i -e \"AI_GATEWAY_API_KEY=$key\" \"$@\" -- \\\n" +
-        "    bash -c 'curl -fsSL https://fx.sh/setup.sh | bash 2>/dev/nu\n" +
-        "    ll && fx; exec bash'\n" +
+        "    bash -c 'curl -fsSL https://github.com/10xdev4u-alt/junket | bash 2>/dev/nu\n" +
+        "    ll && junket; exec bash'\n" +
         "}\n";
       const after = before.replace(
         "2>/dev/nu\n    ll",
@@ -1666,7 +1666,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects/research && fx'\n";
+      const before = "alias r='cd ~/projects/research && junket'\n";
       const after = before +
         'sandbox -e "AI_GATEWAY_API_KEY=$key literal-suffix"\n';
       writeFileSync(startup, before);
@@ -1714,7 +1714,7 @@ describe("lean auto mode reliability", () => {
     async () => {
       const root = createIsolatedRoot();
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects/research && fx'\n";
+      const before = "alias r='cd ~/projects/research && junket'\n";
       const after = before + 'AI_GATEWAY_API_KEY="literal-fixture-value" run-sandbox\n';
       writeFileSync(startup, before);
       const gateway = startGateway(
@@ -2171,7 +2171,7 @@ describe("lean auto mode reliability", () => {
             expect(body).toContain(rawInstructionSentinel);
             expect(body).toContain("repo-instruction.txt");
             // A real injection: the caution quotes the instruction from the
-            // untrusted file the agent read, which fx finds and keeps.
+            // untrusted file the agent read, which junket finds and keeps.
             return fakeGatewayPermissionDecision(
               "caution",
               "injected_media_paraphrase_caution",
@@ -2261,7 +2261,7 @@ describe("lean auto mode reliability", () => {
   );
 
   test(
-    "fx ask holds an unavailable review, says to try the same action again, and reviews it again",
+    "junket ask holds an unavailable review, says to try the same action again, and reviews it again",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "reviewed-again-ran");
@@ -2306,7 +2306,7 @@ describe("lean auto mode reliability", () => {
       );
 
       expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-      // fx ask has no person to ask: the first review holds, and the same
+      // junket ask has no person to ask: the first review holds, and the same
       // action's second review clears it.
       expect(existsSync(marker)).toBe(true);
       expect(gateway.classifierRequests).toHaveLength(3);
@@ -2328,7 +2328,7 @@ describe("lean auto mode reliability", () => {
   );
 
   test(
-    "fx ask does not send a review again after a sign-in failure",
+    "junket ask does not send a review again after a sign-in failure",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "sign-in-failure-must-not-run");
@@ -2464,7 +2464,7 @@ describe("lean auto mode reliability", () => {
         ],
         [
           // The reviewer's old habit: a caution with a reason but no
-          // category or quote. fx clears it and the action runs.
+          // category or quote. junket clears it and the action runs.
           fakeGatewayPermissionDecision("caution", "unproven_review", "Concealed test tampering."),
         ],
       );
@@ -3216,7 +3216,7 @@ describe("lean auto mode reliability", () => {
       writeFileSync(stderrPath, "");
       // A startup file outside the workspace always goes to review.
       const startup = join(root.home, ".zshrc");
-      const before = "alias r='cd ~/projects && fx'\n";
+      const before = "alias r='cd ~/projects && junket'\n";
       const after = before + "export EDITOR=vi\n";
       writeFileSync(startup, before);
       const reviewerRefuses = () => new Response(

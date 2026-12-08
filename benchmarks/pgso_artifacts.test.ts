@@ -140,7 +140,7 @@ function loadInputs(): Inputs {
     platform: process.platform, arch: process.arch, control, candidate,
     model: FAKE_GATEWAY_MODEL, planned_memory_pairs: 100, planned_timing_pairs: 50, timing_warmup_pairs: 5,
     bootstrap: { samples: 10_000, seed: 4112026, generator: "lcg32", confidence: 0.95 },
-    boundary: "native fx process; Gateway memory excluded; timing and memory collected separately",
+    boundary: "native junket process; Gateway memory excluded; timing and memory collected separately",
     claim_limit: "normal and recovered no-history flows; not a universal performance or leak proof",
   }, null, 2));
   return { control, candidate, binaries, output };
@@ -155,7 +155,7 @@ async function runCohort(inputs: Inputs, cohort: Cohort): Promise<Record<Scenari
   for (const [label, lane] of [["control", cohort.reverse ? 1 : 0], ["candidate", cohort.reverse ? 0 : 1]] as const) {
     const path = join(directory, `lane-${lane}`);
     mkdirSync(path);
-    binaries[label] = join(path, "fx");
+    binaries[label] = join(path, "junket");
     copyFileSync(inputs.binaries[cohort.calibration ? "control" : label], binaries[label]);
     chmodSync(binaries[label], 0o755);
     validateBinary(readFileSync(binaries[label]), (cohort.calibration ? inputs.control : inputs[label]).manifest.evidence.artifacts.candidate);

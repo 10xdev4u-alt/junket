@@ -662,7 +662,7 @@ test "loadCliTeamId reads config.json from the folder of the chosen XDG auth.jso
     try std.testing.expectEqual(@as(usize, 0), capture.len);
 }
 
-test "loadCliTeamId uses the folder of a broken auth.json that fx chose" {
+test "loadCliTeamId uses the folder of a broken auth.json that junket chose" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     var fake: FakeFiles = .{ .entries = &.{

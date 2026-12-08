@@ -1,4 +1,4 @@
-// Hooks on the real interactive screen. Each test drives fx through tmux against a
+// Hooks on the real interactive screen. Each test drives junket through tmux against a
 // fake gateway, checks what the person sees on the pane, and checks what really
 // happened on disk, or in the gateway's log of requests.
 import { afterEach, expect, test } from "bun:test";
@@ -117,7 +117,7 @@ function guardHooks(workspace: string) {
   };
 }
 
-// A ConfigChange hook that fails: fx keeps the change and shows a warning.
+// A ConfigChange hook that fails: junket keeps the change and shows a warning.
 function failingConfigChangeHooks() {
   return {
     hooks: {
@@ -126,7 +126,7 @@ function failingConfigChangeHooks() {
   };
 }
 
-// Trusts the folder, as `fx hook trust` does. One step turns on every hook in it; `_hookId` names the hook the test
+// Trusts the folder, as `junket hook trust` does. One step turns on every hook in it; `_hookId` names the hook the test
 // expects to run.
 async function trust(fixture: Fixture, _hookId: string): Promise<void> {
   const result = await runFx(["hook", "trust"], {
@@ -141,8 +141,8 @@ async function launch(fixture: Fixture, responses: FakeGatewayResponse[]): Promi
   return launchGateway(fixture, startFakeGateway(responses, { models: () => catalog }));
 }
 
-// Starts fx on the screen against a gateway the test built, so a test can answer by request body. `extraEnv` adds
-// variables for one test, such as JUNKET_TRACE_LOG, so the test can wait on a line fx writes. `resume` starts fx on that
+// Starts junket on the screen against a gateway the test built, so a test can answer by request body. `extraEnv` adds
+// variables for one test, such as JUNKET_TRACE_LOG, so the test can wait on a line junket writes. `resume` starts junket on that
 // saved session, as `--resume` does.
 async function launchGateway(
   fixture: Fixture,
@@ -290,17 +290,17 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "/trust inside fx's own agent is refused, and trusts no .mcp.json server, with hooks off",
+  "/trust inside junket's own agent is refused, and trusts no .mcp.json server, with hooks off",
   async () => {
     const fixture = makeFixture();
     const settingsFile = join(fixture.home, ".junket", "settings.json");
     writeFileSync(settingsFile, JSON.stringify({ experimental: { hooks: false } }));
     writeFileSync(join(fixture.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "true" } } }));
     const gateway = startFakeGateway([], { models: () => catalog });
-    const { session } = await launchGateway(fixture, gateway, { AI_AGENT: "fx" });
+    const { session } = await launchGateway(fixture, gateway, { AI_AGENT: "junket" });
 
     await session.sendText("/trust");
-    await session.waitForText("/trust needs a person, so it does not run inside fx's own agent.", TIMEOUT);
+    await session.waitForText("/trust needs a person, so it does not run inside junket's own agent.", TIMEOUT);
     await session.waitForComposer(TIMEOUT);
     // No folder entry, so no server of .mcp.json is trusted.
     expect(JSON.parse(readFileSync(settingsFile, "utf8")).workspaces).toBeUndefined();
@@ -309,15 +309,15 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "/mcp approve and the /mcp menu's Approve inside fx's own agent are refused, and approve no server",
+  "/mcp approve and the /mcp menu's Approve inside junket's own agent are refused, and approve no server",
   async () => {
     const fixture = makeFixture();
     const settingsFile = join(fixture.home, ".junket", "settings.json");
     writeFileSync(settingsFile, JSON.stringify({ experimental: { hooks: false } }));
     writeFileSync(join(fixture.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "true" } } }));
     const gateway = startFakeGateway([], { models: () => catalog });
-    const { session } = await launchGateway(fixture, gateway, { AI_AGENT: "fx" });
-    const refusal = "/mcp approve needs a person, so it does not run inside fx's own agent.";
+    const { session } = await launchGateway(fixture, gateway, { AI_AGENT: "junket" });
+    const refusal = "/mcp approve needs a person, so it does not run inside junket's own agent.";
     const noApproval = () => expect(JSON.parse(readFileSync(settingsFile, "utf8")).workspaces).toBeUndefined();
 
     await session.sendText("/mcp approve docs");
@@ -420,7 +420,7 @@ async function stopTurn(session: TmuxSession): Promise<void> {
   await session.sendKeys("Escape");
   await session.waitForText("esc again to interrupt", TIMEOUT);
   await session.sendKeys("Escape");
-  await session.waitForText("What can fx do differently?", TIMEOUT);
+  await session.waitForText("What can junket do differently?", TIMEOUT);
   await session.waitForComposer(TIMEOUT);
 }
 
@@ -548,7 +548,7 @@ test.skipIf(!tmuxAvailable())(
     const pid = Number(readFileSync(pidFile, "utf8").trim());
     expect(processGroupAlive(pid)).toBe(true);
 
-    // The signal goes to the fx process itself. Its close path stops the hook group before fx ends (R3.9).
+    // The signal goes to the junket process itself. Its close path stops the hook group before junket ends (R3.9).
     process.kill(session.processPid(), "SIGTERM");
     // Each process the hook started holds the FIFO open, so end of file means all have exited (a group check races the exit).
     expect(await hookGone).toBe(true);
@@ -632,7 +632,7 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-// Whether the run log holds a whole line: fx writes each line with its newline in one append.
+// Whether the run log holds a whole line: junket writes each line with its newline in one append.
 function runLogWritten(path: string): boolean {
   return existsSync(path) && readFileSync(path, "utf8").endsWith("\n");
 }
@@ -846,7 +846,7 @@ function eventHooks(event: string, id: string, command: string) {
   return { hooks: { [event]: [{ hooks: [{ type: "command", id, command }] }] } };
 }
 
-// Starts fx on a gateway that lists the second model, so /model can switch to it.
+// Starts junket on a gateway that lists the second model, so /model can switch to it.
 async function launchSwitchable(fixture: Fixture, responses: FakeGatewayResponse[]): Promise<Shell> {
   return launchGateway(fixture, startFakeGateway(responses, { models: () => switchCatalog }));
 }
@@ -1052,7 +1052,7 @@ test.skipIf(!tmuxAvailable())(
 // The catalog of this file with MODEL offering fast mode, so /fast can turn it on.
 const fastCatalog = catalog.map((model) => ({ ...model, fast_options: [{ type: "toggle" }] }));
 
-// Starts fx on a gateway whose model offers fast mode.
+// Starts junket on a gateway whose model offers fast mode.
 async function launchFastCapable(
   fixture: Fixture,
   responses: FakeGatewayResponse[],
@@ -1066,7 +1066,7 @@ function requestSpeed(body: string): string | undefined {
   return (JSON.parse(body) as { providerOptions?: { gateway?: { speed?: string } } }).providerOptions?.gateway?.speed;
 }
 
-// Whether fx's trace file holds `needle` yet. A held prompt shows no text of its own, so fx's trace line is its signal.
+// Whether junket's trace file holds `needle` yet. A held prompt shows no text of its own, so junket's trace line is its signal.
 function traced(path: string, needle: string): boolean {
   return existsSync(path) && readFileSync(path, "utf8").includes(needle);
 }
@@ -1218,11 +1218,11 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-// How long fx may take to end the processes of a SessionEnd hook that was still running when fx quit.
+// How long junket may take to end the processes of a SessionEnd hook that was still running when junket quit.
 const SESSION_END_GONE_MS = 10_000;
 
 test.skipIf(!tmuxAvailable())(
-  "/quit ends a SessionEnd hook that is still running in the background: its processes are gone when fx exits",
+  "/quit ends a SessionEnd hook that is still running in the background: its processes are gone when junket exits",
   async () => {
     const fixture = makeFixture();
     const pidFile = join(fixture.workspace, "session-end-exit.pid");
@@ -1393,7 +1393,7 @@ test.skipIf(!tmuxAvailable())(
         },
         { models: () => catalog },
       ),
-      // The outer fx's values: its chat stays as JUNKET_PARENT_SESSION_ID, and its names reach no hook.
+      // The outer junket's values: its chat stays as JUNKET_PARENT_SESSION_ID, and its names reach no hook.
       { JUNKET_SESSION_ID: "outer-chat-03", JUNKET_AGENT: "outer-agent" },
     );
     await run.session.sendText(typed);
@@ -1420,7 +1420,7 @@ const COMPACT_SEED_TURNS = 3;
 const COMPACT_SEED_LINES = 400;
 const compactSeedReply = (turn: number) => `COMPACT_SEED_${turn}\n${"history alpha beta gamma delta sample line\n".repeat(COMPACT_SEED_LINES)}SEED_DONE_${turn}`;
 const COMPACT_SUMMARY = "Facts:\nF1: COMPACT_HANDOFF_5a1f: preserve COMPACT_SEED_1 and SEED_DONE_3; follow the latest user request.";
-// How long fx may take to write the hook marks once /compact has finished. A missing mark fails here, not at the test timeout.
+// How long junket may take to write the hook marks once /compact has finished. A missing mark fails here, not at the test timeout.
 const COMPACT_HOOK_MARKS_MS = 10_000;
 
 test.skipIf(!tmuxAvailable())(
@@ -1429,7 +1429,7 @@ test.skipIf(!tmuxAvailable())(
     const fixture = makeFixture();
     const sessionId = await seedCompactSession(fixture);
 
-    // Both hooks are trusted and in place before fx starts, and no prompt is sent in the resumed process.
+    // Both hooks are trusted and in place before junket starts, and no prompt is sent in the resumed process.
     const marks = join(fixture.workspace, "compact-hook-marks.log");
     writeProjectHooks(fixture, {
       hooks: {
@@ -1466,10 +1466,10 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-const COMPACT_STOPPED = "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or fx hook trust to review it.";
+const COMPACT_STOPPED = "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it.";
 
 test.skipIf(!tmuxAvailable())(
-  "/compact with a PreCompact hook whose file changed since trust says fx stopped the compaction",
+  "/compact with a PreCompact hook whose file changed since trust says junket stopped the compaction",
   async () => {
     const fixture = makeFixture();
     const sessionId = await seedCompactSession(fixture);
@@ -1541,8 +1541,8 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-// Seeds a saved session with COMPACT_SEED_TURNS older turns, written by separate fx runs. Each turn reads a file first,
-// as the compaction activity test's seed does, and has no usage: the resumed fx scales its size estimates by the last
+// Seeds a saved session with COMPACT_SEED_TURNS older turns, written by separate junket runs. Each turn reads a file first,
+// as the compaction activity test's seed does, and has no usage: the resumed junket scales its size estimates by the last
 // usage the session saved, and a small usage would hide the seed's size from /compact.
 async function seedCompactSession(fixture: Fixture): Promise<string> {
   writeFileSync(join(fixture.workspace, "seed-notes.txt"), "seed notes\n");
@@ -1737,7 +1737,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 // The hook runs once: its first run waits on the FIFO, and every later run exits at once. It names its files through
-// environment variables the test sets on fx, not in its command text: fx digests the files a command names, and a file
+// environment variables the test sets on junket, not in its command text: junket digests the files a command names, and a file
 // that changes after trust is refused on the next run.
 const STEP1_HOOK_CMD = 'if [ ! -f "$REV_ONCE" ]; then touch "$REV_ONCE"; exec 3> "$REV_FIFO"; echo $$ > "$REV_PID"; exec sleep 30; fi';
 
@@ -1819,7 +1819,7 @@ async function steerDuringStep1PreCompact(extraEnv: Record<string, string>): Pro
       expect(scrollback).not.toContain("changed since you trusted it");
       expect(scrollback).not.toContain("Compaction stopped");
       expect(scrollback).not.toContain("Agent step limit reached");
-      // fx cancelled the hook to let the steer in; the hook did not fail. \s+ also catches a line that wraps.
+      // junket cancelled the hook to let the steer in; the hook did not fail. \s+ also catches a line that wraps.
       expect(scrollback).not.toMatch(/failed:\s+was\s+cancelled/);
       expect(steerInTurnRequest).toBe(true);
 
@@ -2161,7 +2161,7 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT * 2,
 );
 
-// The first request of a resumed turn is refused for its size, so fx compacts and sends it again. Steering sent during
+// The first request of a resumed turn is refused for its size, so junket compacts and sends it again. Steering sent during
 // that retry's PreCompact hook must join the retry: the request is refused once, compacted once, and sent with the steer.
 test.skipIf(!tmuxAvailable())(
   "steering during PreCompact on an overflow retry compacts before sending again",

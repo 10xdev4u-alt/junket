@@ -19,7 +19,7 @@ pub fn writeLaunchFlagHint(writer: *std.Io.Writer, command: []const u8, failure:
     for (0..builtin_commands.launch_wide_options.len()) |index| {
         const flag = builtin_commands.launch_wide_options.flag(index);
         if (!std.mem.eql(u8, cli_flags.flagName(flag), name)) continue;
-        try fmt_rt.print(writer, "; it goes before the command: fx {s} {s}", .{ flag, command });
+        try fmt_rt.print(writer, "; it goes before the command: junket {s} {s}", .{ flag, command });
         return;
     }
 }
@@ -28,7 +28,7 @@ test "a launch-wide flag after the command says where it goes" {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
     try writeLaunchFlagHint(&out.writer, "ask", .{ .unknown = .{ .flag = "--add-dir=/tmp", .suggestion = null } });
-    try std.testing.expectEqualStrings("; it goes before the command: fx --add-dir <path> ask", out.written());
+    try std.testing.expectEqualStrings("; it goes before the command: junket --add-dir <path> ask", out.written());
 
     out.clearRetainingCapacity();
     try writeLaunchFlagHint(&out.writer, "ask", .{ .unknown = .{ .flag = "--verbose", .suggestion = null } });

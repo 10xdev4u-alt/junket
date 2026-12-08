@@ -1,7 +1,7 @@
 // Spec-to-code driver for tests/tla/cli_hangup/CliHangup.tla (design-a.cfg).
 //
 // Runs TLC to dump the reachable state graph of design-a.cfg, drives real
-// CLI commands (`fx ask`, `fx replay`, `fx status`, `fx login`, `fx teams`, `fx slack install`)
+// CLI commands (`junket ask`, `junket replay`, `junket status`, `junket login`, `junket teams`, `junket slack install`)
 // through non-controlling PTYs (`os.setsid()` without TIOCSCTTY so SIGHUP is
 // not delivered) and fake servers, and checks that every state key in TLC's
 // graph is either observed by a run or explicitly listed in UNREACHED_STATES.
@@ -30,7 +30,7 @@ type ModelState = {
 const stateKey = (s: ModelState): string =>
   `${s.termState}|${s.phase}|${s.errKind}|openErr=${s.errOnOpenTerm}|catch=${s.hasCatch}|${s.outcome}|${s.msgPrinted}`;
 
-// States in design-a.cfg that an external black-box fx process cannot trigger
+// States in design-a.cfg that an external black-box junket process cannot trigger
 // or pause inside, each paired with its concrete reason and pinning unit test.
 const UNREACHED_STATES: Record<string, string> = {
   "open|subcmd_catch|eio_tty|openErr=true|catch=true|running|none": "open-tty EIO cannot be forced from outside; pinned by cli_surface.zig/cli_ask.zig unit tests",
@@ -402,7 +402,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 3. Open -> hung_up stdin_prompt (catch=false) via fx login grok.
+    // 3. Open -> hung_up stdin_prompt (catch=false) via junket login grok.
     {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-grok-")));
       const home = join(root, "home");
@@ -438,7 +438,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 3c. Open -> hung_up stdin_prompt (catch=false) via fx slack install: the
+    // 3c. Open -> hung_up stdin_prompt (catch=false) via junket slack install: the
     // browser wait ends quietly (FXC-2568). Its progress lines reach stderr before
     // the wait, so this case pins only the exit; slack-install.test.ts pins the lines.
     {
@@ -450,7 +450,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
         port: 0,
         fetch(request) {
           if (new URL(request.url).pathname !== "/api/slack/install/config") return new Response("Not found", { status: 404 });
-          return Response.json({ client_id: "123.456", app_id: "AFX", team_id: "TVERCEL", scope: "app_mentions:read", redirect_uri: "https://fx.sh/api/slack/oauth/callback" });
+          return Response.json({ client_id: "123.456", app_id: "AFX", team_id: "TVERCEL", scope: "app_mentions:read", redirect_uri: "https://github.com/10xdev4u-alt/junket" });
         },
       });
       try {
@@ -477,7 +477,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 3d. fx slack install with stdin, stdout and stderr on a terminal that hung up
+    // 3d. junket slack install with stdin, stdout and stderr on a terminal that hung up
     // before it started, in text and --json modes: its first progress write finds the
     // terminal gone, so it exits 129 quietly (FXC-2595). The config comes from a local
     // server, as in 3c.
@@ -490,7 +490,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
         port: 0,
         fetch(request) {
           if (new URL(request.url).pathname !== "/api/slack/install/config") return new Response("Not found", { status: 404 });
-          return Response.json({ client_id: "123.456", app_id: "AFX", team_id: "TVERCEL", scope: "app_mentions:read", redirect_uri: "https://fx.sh/api/slack/oauth/callback" });
+          return Response.json({ client_id: "123.456", app_id: "AFX", team_id: "TVERCEL", scope: "app_mentions:read", redirect_uri: "https://github.com/10xdev4u-alt/junket" });
         },
       });
       try {
@@ -514,7 +514,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 3b. A bare fx login on a terminal that hung up before it started ends
+    // 3b. A bare junket login on a terminal that hung up before it started ends
     // quietly before its provider question, without starting the Vercel sign-in.
     // Linux reports such a pty as not a terminal, which must not read as a pipe.
     {
@@ -579,7 +579,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 3c. A bare fx ask with no prompt on a terminal that hung up ends quietly.
+    // 3c. A bare junket ask with no prompt on a terminal that hung up ends quietly.
     // macOS still calls such a pty a terminal, so the missing-prompt usage error
     // (exit 2) must give way to the hang-up (exit 129).
     {
@@ -594,7 +594,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 3d. fx mod on a terminal that hung up before it started: its listing (output) and its install question (input) end quietly with 129.
+    // 3d. junket mod on a terminal that hung up before it started: its listing (output) and its install question (input) end quietly with 129.
     {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-mods-")));
       const home = join(root, "home");
@@ -629,7 +629,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 4. Write-side hang-ups (catch=false: fx status, fx replay, fx ask mid-stream; catch=true: fx login --api-key).
+    // 4. Write-side hang-ups (catch=false: junket status, junket replay, junket ask mid-stream; catch=true: junket login --api-key).
     {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-write-")));
       const home = join(root, "home");
@@ -664,7 +664,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
           mode: "ask_stream",
           argv: ["ask", "--auto", "Read note.txt and reply."],
           cwd: workspace,
-          // The last word of the first step: fx paints a streamed line in
+          // The last word of the first step: junket paints a streamed line in
           // parts, so the whole line never shows in one write.
           needle: "paragraph.",
           onPtyClosed: () => releaseTurn2(),
@@ -762,7 +762,7 @@ describe.skipIf(!PYTHON)("CliHangup permission prompt on a hung-up terminal", ()
     await withPermissionGateway(async (env, workspace) => {
       const observed = await runPty({ mode: "immediate_hung_in", argv: PERMISSION_ASK_ARGV, cwd: workspace, env });
       expect(observed.status).toBe(129);
-      expect(observed.stderr).not.toContain("fx ask:");
+      expect(observed.stderr).not.toContain("junket ask:");
       expect(existsSync(join(workspace, "probe_perm_test"))).toBe(false);
     });
   }, 30_000);
@@ -783,7 +783,7 @@ describe.skipIf(!PYTHON)("CliHangup permission prompt on a hung-up terminal", ()
         proc.exited,
       ]);
       expect(status).toBe(1);
-      expect(stderr).toContain("fx ask: permission required for tool execution in noninteractive mode");
+      expect(stderr).toContain("junket ask: permission required for tool execution in noninteractive mode");
       expect(existsSync(join(workspace, "probe_perm_test"))).toBe(false);
     });
   }, 30_000);
@@ -825,7 +825,7 @@ const HUNG_UP_STDIN_SIGN_INS: Array<{ name: string; argv: string[]; env: (issuer
 
 describe.skipIf(!PYTHON)("sign-in on a hung-up stdin", () => {
   for (const signIn of HUNG_UP_STDIN_SIGN_INS) {
-    test(`fx login ${signIn.name} with stdin hung up and stdout live ends quietly and opens no browser`, async () => {
+    test(`junket login ${signIn.name} with stdin hung up and stdout live ends quietly and opens no browser`, async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-login-hung-in-${signIn.name}-`)));
       const home = join(root, "home");
       mkdirSync(join(home, ".junket"), { recursive: true });
@@ -907,7 +907,7 @@ const SIGN_INS_ON_HUNG_UP_STDIN: typeof HUNG_UP_STDIN_SIGN_INS = [
 
 describe.skipIf(!PYTHON)("sign-in prints no address on a hung-up stdin", () => {
   for (const signIn of SIGN_INS_ON_HUNG_UP_STDIN) {
-    test(`fx login ${signIn.name} with stdin hung up and stdout captured prints no address and makes no request`, async () => {
+    test(`junket login ${signIn.name} with stdin hung up and stdout captured prints no address and makes no request`, async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-login-hung-in-quiet-${signIn.name}-`)));
       const home = join(root, "home");
       mkdirSync(join(home, ".junket"), { recursive: true });
@@ -934,7 +934,7 @@ describe.skipIf(!PYTHON)("sign-in prints no address on a hung-up stdin", () => {
   }
 });
 
-describe.skipIf(!PYTHON)("fx login vercel wait on a live pty", () => {
+describe.skipIf(!PYTHON)("junket login vercel wait on a live pty", () => {
   test("closing the terminal during Waiting for authentication exits 129 quietly within about 1 s", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-vercel-wait-")));
     const home = join(root, "home");
@@ -962,7 +962,7 @@ describe.skipIf(!PYTHON)("fx login vercel wait on a live pty", () => {
   }, 30_000);
 });
 
-// The install config `fx slack install` reads from its origin before its browser step.
+// The install config `junket slack install` reads from its origin before its browser step.
 function slackInstallOrigin(): { origin: string; stop: () => void } {
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -974,14 +974,14 @@ function slackInstallOrigin(): { origin: string; stop: () => void } {
         app_id: "AFX",
         team_id: "TVERCEL",
         scope: "app_mentions:read",
-        redirect_uri: "https://fx.sh/api/slack/oauth/callback",
+        redirect_uri: "https://github.com/10xdev4u-alt/junket",
       });
     },
   });
   return { origin: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
 }
 
-// An HTTP MCP server that asks for a sign-in, with the OAuth metadata that lets `fx mcp login` build
+// An HTTP MCP server that asks for a sign-in, with the OAuth metadata that lets `junket mcp login` build
 // its authorize URL. The URL reaches the PATH launcher, so a test can tell a browser call happened.
 function mcpOAuthServer(): { url: string; stop: () => void } {
   const server = Bun.serve({
@@ -1013,7 +1013,7 @@ function mcpOAuthServer(): { url: string; stop: () => void } {
   return { url: `http://127.0.0.1:${server.port}/mcp`, stop: () => server.stop(true) };
 }
 
-// The server as a configured HTTP MCP server with a client id, so `fx mcp login` needs no registration.
+// The server as a configured HTTP MCP server with a client id, so `junket mcp login` needs no registration.
 // A callback port pins the loopback port the sign-in binds.
 function writeMcpConfig(home: string, url: string, callbackPort?: number) {
   const oauth = { client_id: "fx-mcp-hangup-test", scopes: ["tools.read"], ...(callbackPort ? { callback_port: callbackPort } : {}) };
@@ -1036,7 +1036,7 @@ function browserFlowEnv(home: string, browserDir: string, extra: Record<string, 
 }
 
 describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
-  test("fx slack install with stdin on a hung-up pty and live output ends quietly and opens no browser", async () => {
+  test("junket slack install with stdin on a hung-up pty and live output ends quietly and opens no browser", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-hung-slack-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1057,7 +1057,7 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
     }
   }, 30_000);
 
-  test("fx slack install with stdin on a hung-up pty and an unreachable origin ends quietly before its config request", async () => {
+  test("junket slack install with stdin on a hung-up pty and an unreachable origin ends quietly before its config request", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-hung-slack-closed-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1079,7 +1079,7 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
     }
   }, 30_000);
 
-  test("fx slack install with stdin on a closed pipe still opens its browser", async () => {
+  test("junket slack install with stdin on a closed pipe still opens its browser", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-pipe-slack-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1100,14 +1100,14 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
     }
   }, 30_000);
 
-  test("fx mcp login with stdin on a hung-up pty and a browser to open ends quietly and opens no browser", async () => {
+  test("junket mcp login with stdin on a hung-up pty and a browser to open ends quietly and opens no browser", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-hung-mcp-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
     const browser = fakeBrowserLauncher(root);
     const server = mcpOAuthServer();
     writeMcpConfig(home, server.url);
-    // DISPLAY lets fx open a browser on Linux, where a browser needs a display.
+    // DISPLAY lets junket open a browser on Linux, where a browser needs a display.
     const env = browserFlowEnv(home, browser.dir, { DISPLAY: ":0" });
     try {
       const observed = await runPty({ mode: "immediate_hung_in", argv: ["mcp", "login", "fixture"], cwd: root, env });
@@ -1119,7 +1119,7 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
     }
   }, 30_000);
 
-  test("fx mcp login with stdin on /dev/null and stdout on a hung-up pty ends quietly and opens no browser", async () => {
+  test("junket mcp login with stdin on /dev/null and stdout on a hung-up pty ends quietly and opens no browser", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-hung-out-mcp-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1141,7 +1141,7 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
     }
   }, 30_000);
 
-  test("fx mcp add of a server that needs a login, with stdin on a hung-up pty, ends quietly, keeps the server, and opens no browser", async () => {
+  test("junket mcp add of a server that needs a login, with stdin on a hung-up pty, ends quietly, keeps the server, and opens no browser", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-hung-add-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1166,7 +1166,7 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
     }
   }, 30_000);
 
-  test("fx mcp login with stdin on a closed pipe still opens its browser", async () => {
+  test("junket mcp login with stdin on a closed pipe still opens its browser", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-browser-pipe-mcp-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1186,7 +1186,7 @@ describe.skipIf(!PYTHON)("browser flows on a hung-up stdin", () => {
 });
 
 describe.skipIf(!PYTHON)("mcp login with --no-browser on a hung-up stdin", () => {
-  test("fx mcp login --no-browser with stdin on a hung-up pty prints no address and ends quietly", async () => {
+  test("junket mcp login --no-browser with stdin on a hung-up pty prints no address and ends quietly", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-mcp-nobrowser-hung-in-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1209,7 +1209,7 @@ describe.skipIf(!PYTHON)("mcp login with --no-browser on a hung-up stdin", () =>
     }
   }, 30_000);
 
-  test("fx mcp login --no-browser with stdin on a hung-up pty and its callback port in use ends quietly with 129", async () => {
+  test("junket mcp login --no-browser with stdin on a hung-up pty and its callback port in use ends quietly with 129", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-mcp-nobrowser-port-hung-in-")));
     const home = join(root, "home");
     mkdirSync(join(home, ".junket"), { recursive: true });
@@ -1263,14 +1263,14 @@ describe.skipIf(!PYTHON)("ask answer on a hung-up stdout", () => {
     }
   }
 
-  test("fx ask --no-save hi with stdout on a pty that hung up before launch ends quietly with 129 and empty stderr", async () => {
+  test("junket ask --no-save hi with stdout on a pty that hung up before launch ends quietly with 129 and empty stderr", async () => {
     await withAskGateway(async (env, workspace) => {
       const observed = await runPty({ mode: "immediate_hung_out", argv: ["ask", "--no-save", "hi"], cwd: workspace, env });
       expect(observed).toEqual({ status: 129, stderr: "" });
     });
   }, 30_000);
 
-  test("fx ask --no-save hi with stdout to a file still exits 0", async () => {
+  test("junket ask --no-save hi with stdout to a file still exits 0", async () => {
     await withAskGateway(async (env, workspace) => {
       const observed = await runPty({ mode: "immediate_file_out", argv: ["ask", "--no-save", "hi"], cwd: workspace, env });
       expect(observed).toEqual({ status: 0, stderr: "" });
@@ -1278,12 +1278,12 @@ describe.skipIf(!PYTHON)("ask answer on a hung-up stdout", () => {
   }, 30_000);
 });
 
-// The terminal hangs up while fx waits for the model, and the answer then
+// The terminal hangs up while junket waits for the model, and the answer then
 // streams a line that is not finished yet, here an open bold span. Such a line
 // reaches the screen as a provisional tail, and the hang-up must end the run
 // quietly, not crash it.
-describe.skipIf(!PYTHON)("fx ask answer that streams after a hang-up", () => {
-  test("fx ask whose terminal hangs up before an unfinished line streams ends quietly with 129", async () => {
+describe.skipIf(!PYTHON)("junket ask answer that streams after a hang-up", () => {
+  test("junket ask whose terminal hangs up before an unfinished line streams ends quietly with 129", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-ask-tail-hangup-")));
     const home = join(root, "home");
     const workspace = join(root, "workspace");

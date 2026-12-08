@@ -212,7 +212,7 @@ pub const SessionRecord = struct {
     }
 };
 
-test "a session record names the calls of the session fx has open, after a resume too" {
+test "a session record names the calls of the session junket has open, after a resume too" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

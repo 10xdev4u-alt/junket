@@ -1,7 +1,7 @@
 {
   "name": "libfx",
   "version": "0.0.0",
-  "description": "Embed fx agents and terminals in JavaScript hosts",
+  "description": "Embed junket agents and terminals in JavaScript hosts",
   "type": "module",
   "repository": {
     "type": "git",

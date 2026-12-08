@@ -368,7 +368,7 @@ test "a retried call names its failure as the status row did, and its kind after
     );
 }
 
-test "a failed call fx sends again names the try, and the call that worked says so" {
+test "a failed call junket sends again names the try, and the call that worked says so" {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
     try writeModelCallText(&out.writer, .{
@@ -398,7 +398,7 @@ test "a failed call fx sends again names the try, and the call that worked says 
     );
 }
 
-test "a saved failed call reads its next try from the call fx resent on its own" {
+test "a saved failed call reads its next try from the call junket resent on its own" {
     const call = struct {
         fn at(step: usize, outcome: types.ModelCallOutcome, purpose: types.ModelCallPurpose, resent_as_try: ?u32) types.ModelCallRecord {
             return .{ .at_ms = 1, .provider = "gateway", .model = "m", .after_tool_step_count = step, .outcome = outcome, .purpose = purpose, .resent_as_try = resent_as_try };
@@ -423,7 +423,7 @@ test "a saved failed call reads its next try from the call fx resent on its own"
     }
 }
 
-test "a saved failed call reads its retry cause from the call fx resent on its own, and an older one reads none" {
+test "a saved failed call reads its retry cause from the call junket resent on its own, and an older one reads none" {
     const call = struct {
         fn at(outcome: types.ModelCallOutcome, resent_as_try: ?u32, resent_cause: ?[]const u8) types.ModelCallRecord {
             return .{ .at_ms = 1, .provider = "gateway", .model = "m", .outcome = outcome, .resent_as_try = resent_as_try, .resent_cause = resent_cause };

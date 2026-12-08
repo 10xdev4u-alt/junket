@@ -4,9 +4,9 @@
 # src/core/app/model_cache_runtime.zig) with TLC and require each config's
 # expected verdict.
 #
-# session-title.cfg (fx login or a subscription) and session-title-static.cfg
+# session-title.cfg (junket login or a subscription) and session-title-static.cfg
 # (a static key) are the design and must pass. Each session-title-today-*.cfg
-# checks fx before the change against one rule it broke:
+# checks junket before the change against one rule it broke:
 #
 #   today-stale-title   the title sent the in-memory token      TitleFirstSendUsesStore
 #   today-gives-up      the title gave up after one 401         TitleGivesUpOnlyWhenUnrecoverable
@@ -26,7 +26,7 @@
 #   catalog-no-reload    the model list sends the in-memory token   CatalogFirstSendUsesStore
 #   catalog-no-replay    the model list falls back after one 401    CatalogFallsBackOnlyWhenUnrecoverable
 #
-# SessionTitleTrace.tla checks runs of the built fx binary against the model;
+# SessionTitleTrace.tla checks runs of the built junket binary against the model;
 # tests/tla/drivers/session_title/driver.ts runs it.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes.

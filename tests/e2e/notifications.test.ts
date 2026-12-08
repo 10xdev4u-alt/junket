@@ -175,7 +175,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(1);
-      expect(trace).toContain("handler=fx.sound.turn_end");
+      expect(trace).toContain("handler=junket.sound.turn_end");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     } finally {
       if (session) await session.kill();
@@ -213,7 +213,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(1);
-      expect(trace).toContain("handler=fx.sound.turn_end");
+      expect(trace).toContain("handler=junket.sound.turn_end");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     } finally {
       if (session) await session.kill();
@@ -225,7 +225,7 @@ test.skipIf(!tmuxAvailable())(
 );
 
 test(
-  "fx ask keeps redirected stdout JSON, stderr, and notifications silent when sound is enabled",
+  "junket ask keeps redirected stdout JSON, stderr, and notifications silent when sound is enabled",
   async () => {
     const fixture = createNotificationRoot();
     const gateway = startFakeGateway([
@@ -252,7 +252,7 @@ test(
       const trace = readFileSync(tracePath, "utf8");
       expect(trace).toContain("[agent]");
       expect(trace).not.toContain("sound play");
-      expect(trace).not.toContain("fx.sound.");
+      expect(trace).not.toContain("junket.sound.");
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(0);
     } finally {
       gateway.stop();
@@ -263,7 +263,7 @@ test(
 );
 
 test.skipIf(!tmuxAvailable())(
-  "fx ask stays silent on permission prompts and turn end even when sound is enabled",
+  "junket ask stays silent on permission prompts and turn end even when sound is enabled",
   async () => {
     const fixture = createNotificationRoot();
     const marker = join(fixture.workspace, "ask-permission-marker.txt");
@@ -300,7 +300,7 @@ test.skipIf(!tmuxAvailable())(
       const trace = readFileSync(tracePath, "utf8");
       expect(trace).toContain("[agent]");
       expect(trace).not.toContain("sound play");
-      expect(trace).not.toContain("fx.sound.");
+      expect(trace).not.toContain("junket.sound.");
       expect(handlerStartCount(trace, "AttentionRequired")).toBe(0);
       expect(handlerStartCount(trace, "PostTurnEnd")).toBe(0);
       expect(bellCount(paneOutputPath)).toBe(0);
@@ -353,7 +353,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
       expect(handlerStartCount(waitingTrace, "AttentionRequired")).toBe(1);
-      expect(waitingTrace).toContain("handler=fx.sound.attention_required");
+      expect(waitingTrace).toContain("handler=junket.sound.attention_required");
       expect(existsSync(marker)).toBe(false);
       await waitForBellCount(paneOutputPath, 1);
       await Bun.sleep(250);

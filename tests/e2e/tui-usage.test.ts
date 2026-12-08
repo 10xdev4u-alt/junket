@@ -75,7 +75,7 @@ async function browseAwayFromDraft(active: TmuxSession, draft: string, recalled:
   await active.waitForPane((pane) => isEmptyComposerLine(liveComposerLine(pane)), TIMEOUT);
 }
 
-/** Presses Down, then types Z, which shows only once fx has handled Down, and returns the composer's text. */
+/** Presses Down, then types Z, which shows only once junket has handled Down, and returns the composer's text. */
 async function composerAfterDown(active: TmuxSession): Promise<string> {
   await active.sendKeys("Down");
   await active.sendLiteralText("Z");
@@ -160,7 +160,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
   );
 
   test(
-    "an fx login's /usage refused for a token another fx replaced reads again with the newer stored login",
+    "an junket login's /usage refused for a token another junket replaced reads again with the newer stored login",
     async () => {
       const issuer = startFakeIssuer({ refresh: () => "unexpected-refresh" });
       let usage: ReturnType<typeof usageFake> | undefined;
@@ -181,11 +181,11 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
         env: { ...env, JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl, JUNKET_OAUTH_CLIENT_ID: "test-client", JUNKET_NO_OPEN_BROWSER: "1" },
       });
       await session.waitForComposer(TIMEOUT);
-      // Another fx renews the shared login after this one read it.
+      // Another junket renews the shared login after this one read it.
       rotateFxLogin(home, "rotated-token");
       await session.sendText("/usage");
       const month = await session.waitForText("Usage 2  today  7d  [month]", TIMEOUT);
-      expect(month).toContain("(fx login) · updated");
+      expect(month).toContain("(junket login) · updated");
       expect(month).toMatch(/month\s+\$2\.50\s+6\s/);
       expect(fake.requests.filter((request) => request.path === "/v1/report").map((request) => request.authorization)).toEqual([
         "Bearer launch-token",
@@ -840,7 +840,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
   );
 
   test(
-    "a personal shortcut that opens /help ends an armed Ctrl+C exit, so Ctrl+C then closes /help and fx stays",
+    "a personal shortcut that opens /help ends an armed Ctrl+C exit, so Ctrl+C then closes /help and junket stays",
     async () => {
       const { home, env } = start("fx-tui-usage-chord-armed-", { report: (from) => rows(from) });
       const fxDir = join(home, ".junket");
@@ -1431,7 +1431,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
   );
 
   test(
-    "2125_E2: /usage first reopen with null in-memory entry filters future-day cache written by another fx process",
+    "2125_E2: /usage first reopen with null in-memory entry filters future-day cache written by another junket process",
     async () => {
       const DAY_MS = 24 * 60 * 60 * 1000;
       const DAY1_MS = USAGE_NOW_MS - DAY_MS;
@@ -1482,7 +1482,7 @@ describe.skipIf(!tmuxAvailable())("tui: /usage", () => {
       await session.sendKeys("Escape");
       await session.waitForComposer(TIMEOUT);
 
-      // Another fx process writes Day 2's cache file while its clock is Day 2.
+      // Another junket process writes Day 2's cache file while its clock is Day 2.
       allowDay2 = true;
       const seedProc = Bun.spawn([JUNKET_BIN, "usage", "--period", "month"], {
         env: fxChildEnv({

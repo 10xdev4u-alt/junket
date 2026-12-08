@@ -1,31 +1,31 @@
-// Drives the built fx through HeadlessClose.tla's CloseStop: a close stops
-// every process fx started before fx ends.
+// Drives the built junket through HeadlessClose.tla's CloseStop: a close stops
+// every process junket started before junket ends.
 //
 // TLC checks the model first: under headless-close-ask.cfg ToolsStopped,
 // StoppedToolUnsaved, StopsByKind, CancelScope, and ChildrenStopped hold,
-// close-skips-stop (fx before #4350, where the close stopped only the helper
-// groups fx lists) breaks ToolsStopped, stopped-tool-saves breaks
+// close-skips-stop (junket before #4350, where the close stopped only the helper
+// groups junket lists) breaks ToolsStopped, stopped-tool-saves breaks
 // StoppedToolUnsaved, chain-skips-hold breaks NoStepAfterClose, and the
 // planted bugs of #4350's deep review break theirs: close-kills-launcher
 // StopsByKind, cancel-stops-process-entry CancelScope, reserve-then-check
 // NoStepAfterClose, and wait-skips-reserved ChildrenStopped. Each real run
 // then starts a process that writes
-// `started`, sleeps, and writes `finished`, closes fx by SIGTERM while it
+// `started`, sleeps, and writes `finished`, closes junket by SIGTERM while it
 // runs, and holds the closer after its stop
 // (JUNKET_TEST_CLOSER_FINISH_HELD). `finished` never appears, while the closer
-// holds or after fx ended (ToolsStopped), for:
+// holds or after junket ended (ToolsStopped), for:
 //
-// - `fx ask`: a foreground shell command, a background one, a tty command,
+// - `junket ask`: a foreground shell command, a background one, a tty command,
 //   and a hook; and a stdio MCP server that a call waits on, which is gone
 //   while the closer holds;
-// - `fx acp` and the interactive app: a foreground shell command.
+// - `junket acp` and the interactive app: a foreground shell command.
 //
 // A second hook of a chain whose first one runs at the save never starts
 // (#4263's deep review, bug 1).
 //
 // A tty command that ignores SIGHUP (`tty-hup`) ends only by its terminal's
-// own stop, or by its launcher's watchdog once fx is gone. It ends, and its
-// launcher never ends before it (StopsByKind), across `fx ask`'s close, its
+// own stop, or by its launcher's watchdog once junket is gone. It ends, and its
+// launcher never ends before it (StopsByKind), across `junket ask`'s close, its
 // Ctrl+C, which stops only what the turns own (CancelScope), and the
 // interactive app's hang-up while no turn runs (#4350's deep review, bugs 1
 // and 2).
@@ -36,7 +36,7 @@
 //
 //   bun test ./tests/tla/drivers/cli_hangup/close_stops_processes.test.ts
 //
-// Needs Java with tla2tools.jar, tmux for the interactive app, and a built fx
+// Needs Java with tla2tools.jar, tmux for the interactive app, and a built junket
 // (JUNKET_TLA_BIN or zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -57,7 +57,7 @@ function within<T>(event: Promise<T>, label: string, ms = TIMEOUT): Promise<T> {
   ]);
 }
 
-// Resolves true once `ready()` is true, or false after `ms`. fx and the
+// Resolves true once `ready()` is true, or false after `ms`. junket and the
 // processes it starts write the files this waits for and give no other sign,
 // so it looks again every 10 ms.
 async function eventually(ready: () => boolean, ms: number): Promise<boolean> {
@@ -97,7 +97,7 @@ function alive(pid: number): boolean {
   }
 }
 
-// The pid of fx's terminal launcher, the child fx starts for each tty
+// The pid of junket's terminal launcher, the child junket starts for each tty
 // command's terminal, or 0.
 function launcherPid(fxPid: number): number {
   const out = execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" });
@@ -190,7 +190,7 @@ function slowScript(run: Run, kind: Kind = "foreground"): string {
 }
 
 // `endTurn`: the turn's next request, after a command yielded, ends the turn
-// with this text, so fx is idle while the command runs on in its terminal.
+// with this text, so junket is idle while the command runs on in its terminal.
 async function startRun(host: Host, kind: Kind, endTurn?: string): Promise<Run> {
   const helpers = await targetHelpers();
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-close-stops-${host}-${kind}-`)));
@@ -387,24 +387,24 @@ async function callPieces(run: Run) {
 
 async function closeAcross(host: Host, kind: Kind) {
   const run = await startRun(host, kind);
-  let fx: Started | null = null;
+  let junket: Started | null = null;
   try {
-    fx = host === "ask" ? startAsk(run) : host === "acp" ? await startAcp(run) : await startTui(run);
+    junket = host === "ask" ? startAsk(run) : host === "acp" ? await startAcp(run) : await startTui(run);
     const ready = kind === "mcp" ? () => existsSync(run.mcpPid) && readFileSync(run.mcpPid, "utf8").trim() !== "" : () => existsSync(run.started);
     await within(eventually(ready, TIMEOUT), `the ${kind} process to start`);
     const mcpPid = kind === "mcp" ? Number(readFileSync(run.mcpPid, "utf8").trim()) : 0;
-    const terminal = kind === "tty-hup" ? watchTerminal(launcherPid(fx.pid()), Number(readFileSync(run.shellPid, "utf8").trim())) : null;
-    process.kill(fx.pid(), "SIGTERM");
+    const terminal = kind === "tty-hup" ? watchTerminal(launcherPid(junket.pid()), Number(readFileSync(run.shellPid, "utf8").trim())) : null;
+    process.kill(junket.pid(), "SIGTERM");
     await within(eventually(() => existsSync(run.held), TIMEOUT), "the closer's save and stop");
     // The closer holds after its stop. The process would have ended by now.
-    // The shared MCP owner stops the server once this fx's connection ends,
+    // The shared MCP owner stops the server once this junket's connection ends,
     // with SIGTERM and a grace.
     const ranOn = kind === "mcp"
       ? !(await eventually(() => !alive(mcpPid), 4_500))
       : await eventually(() => existsSync(run.finished), 4_500);
     writeFileSync(run.release, "");
-    const end = await within(fx.exited, "the closer to end fx");
-    // Nor does it run on once fx has ended.
+    const end = await within(junket.exited, "the closer to end junket");
+    // Nor does it run on once junket has ended.
     const ranAfterEnd = kind === "mcp" ? alive(mcpPid) : await eventually(() => existsSync(run.finished), 2_000);
     mkdirSync(join(artifacts, "close-stops-processes"), { recursive: true });
     writeFileSync(join(artifacts, "close-stops-processes", `${host}-${kind}.trace.log`), lines(run.trace).join("\n"));
@@ -422,17 +422,17 @@ async function closeAcross(host: Host, kind: Kind) {
     if (kind === "foreground") expect(lines(run.trace).some((line) => line.includes("event=close_hold step=tool_end"))).toBe(true);
     // The interactive app's end shows only as its process gone.
     if (host !== "tui") expect(end.signal).toBe("SIGTERM");
-    expect(fx.stderr()).not.toContain("panic");
+    expect(junket.stderr()).not.toContain("panic");
   } finally {
     if (!existsSync(run.release)) writeFileSync(run.release, "");
-    await fx?.end();
+    await junket?.end();
     run.stop();
     rmSync(run.root, { recursive: true, force: true });
   }
 }
 
 for (const kind of ["foreground", "background", "tty", "tty-hup", "hook", "mcp"] as const) {
-  test(`fx ask's close stops a running ${kind} process`, async () => {
+  test(`junket ask's close stops a running ${kind} process`, async () => {
     await closeAcross("ask", kind);
   }, TIMEOUT * 3);
 }
@@ -441,7 +441,7 @@ for (const kind of ["foreground", "background", "tty", "tty-hup", "hook", "mcp"]
 // chain_skips_hold): two PreModelRequest hooks match one step. The first
 // starts before the close and is still running when the close saves; the
 // second must never start, whether the first ends or the close's stop ends it.
-test("fx ask starts no next hook of a chain once its close saved", async () => {
+test("junket ask starts no next hook of a chain once its close saved", async () => {
   const helpers = await targetHelpers();
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-close-stops-hook-chain-")));
   const home = join(root, "home");
@@ -493,7 +493,7 @@ test("fx ask starts no next hook of a chain once its close saved", async () => {
     const secondRan = await eventually(() => lines(hookLog).includes("second"), 3_000);
     const holds = lines(trace).some((line) => line.includes("event=close_hold step=process_start"));
     writeFileSync(release, "");
-    const end = await within(started.exited, "the closer to end fx");
+    const end = await within(started.exited, "the closer to end junket");
     mkdirSync(join(artifacts, "close-stops-processes"), { recursive: true });
     writeFileSync(join(artifacts, "close-stops-processes", "ask-hook-chain.trace.log"), lines(trace).join("\n"));
     expect({ rule: "NoStepAfterClose", secondRan, holds }).toEqual({ rule: "NoStepAfterClose", secondRan: false, holds: true });
@@ -507,7 +507,7 @@ test("fx ask starts no next hook of a chain once its close saved", async () => {
   }
 }, TIMEOUT * 3);
 
-test("fx acp's close stops a running foreground command", async () => {
+test("junket acp's close stops a running foreground command", async () => {
   await closeAcross("acp", "foreground");
 }, TIMEOUT * 3);
 
@@ -515,26 +515,26 @@ test.skipIf(!tmuxAvailable())("the interactive app's close stops a running foreg
   await closeAcross("tui", "foreground");
 }, TIMEOUT * 3);
 
-// #4350's deep review, bug 2 (HeadlessClose.tla CancelScope): in fx ask a
+// #4350's deep review, bug 2 (HeadlessClose.tla CancelScope): in junket ask a
 // SIGINT cancels the turn, and a cancel stops only what the cancelled turn
-// owns. A terminal belongs to fx, not to the turn, so the cancel leaves its
-// launcher alone, and fx's exit then ends the terminal by its own stop. On
+// owns. A terminal belongs to junket, not to the turn, so the cancel leaves its
+// launcher alone, and junket's exit then ends the terminal by its own stop. On
 // #4350's head the SIGINT killed the launcher in the signal handler: the
-// terminal was then lost, nothing ended its command, and fx waited 3 s for it
-// (before #4350 fx ended in about 60 ms).
-test("fx ask's SIGINT cancel ends a tty command that ignores SIGHUP, at once", async () => {
+// terminal was then lost, nothing ended its command, and junket waited 3 s for it
+// (before #4350 junket ended in about 60 ms).
+test("junket ask's SIGINT cancel ends a tty command that ignores SIGHUP, at once", async () => {
   const run = await startRun("ask", "tty-hup");
-  // A SIGINT in fx ask is a cancel, not a close: no closer runs.
+  // A SIGINT in junket ask is a cancel, not a close: no closer runs.
   delete run.env.JUNKET_TEST_CLOSER_FINISH_HELD;
   delete run.env.JUNKET_TEST_CLOSER_FINISH_RELEASE;
-  let fx: Started | null = null;
+  let junket: Started | null = null;
   try {
-    fx = startAsk(run);
+    junket = startAsk(run);
     await within(eventually(() => existsSync(run.started), TIMEOUT), "the tty command to start");
-    const terminal = watchTerminal(launcherPid(fx.pid()), Number(readFileSync(run.shellPid, "utf8").trim()));
+    const terminal = watchTerminal(launcherPid(junket.pid()), Number(readFileSync(run.shellPid, "utf8").trim()));
     const sent = Date.now();
-    process.kill(fx.pid(), "SIGINT");
-    await within(fx.exited, "fx ask to end after its cancel");
+    process.kill(junket.pid(), "SIGINT");
+    await within(junket.exited, "junket ask to end after its cancel");
     const exitMs = Date.now() - sent;
     const ranAfterEnd = await eventually(() => existsSync(run.finished), 4_000);
     const launcherFirstMs = await terminal();
@@ -549,7 +549,7 @@ test("fx ask's SIGINT cancel ends a tty command that ignores SIGHUP, at once", a
     // The launcher outlived its session's processes only when something
     // other than the terminal's own stop ended it.
     expect(lines(run.trace).filter((line) => line.includes("terminal launcher kept until its session ends"))).toEqual([]);
-    expect(fx.stderr()).not.toContain("panic");
+    expect(junket.stderr()).not.toContain("panic");
   } finally {
     run.stop();
     rmSync(run.root, { recursive: true, force: true });
@@ -561,16 +561,16 @@ const BLOCK_SIGHUP =
 
 // #4350's deep review, bugs 1 and 2 (HeadlessClose.tla StopsByKind): the
 // interactive app's window closes while no turn runs and a tty command runs
-// on in its terminal. fx starts with SIGHUP blocked, so it sees the hang-up
+// on in its terminal. junket starts with SIGHUP blocked, so it sees the hang-up
 // first and stops its processes itself (closeOnHangup with no turn running).
 // Each stops by its own kind: the terminal by its own stop, which ends the
 // command. On #4350's head the hang-up SIGKILLed the terminal's launcher
-// first, the terminal was lost, and the command ran on after fx ended.
+// first, the terminal was lost, and the command ran on after junket ended.
 //
 // The plain form closes the window with SIGHUP free, as a person does. There
-// fx can end by SIGHUP before its own stop runs, which leaves a job-control
+// junket can end by SIGHUP before its own stop runs, which leaves a job-control
 // command running (FXC-426), so that form checks only the clean stderr: on
-// macOS the terminal's release once answered ENOENT, and fx printed it as an
+// macOS the terminal's release once answered ENOENT, and junket printed it as an
 // unexpected errno.
 for (const form of ["blocked", "plain"] as const)
 test.skipIf(!tmuxAvailable())(form === "blocked"
@@ -600,7 +600,7 @@ test.skipIf(!tmuxAvailable())(form === "blocked"
     const terminal = watchTerminal(launcherPid(pid), Number(readFileSync(run.shellPid, "utf8").trim()));
     await session.kill();
     session = null;
-    await within(eventually(() => !alive(pid), TIMEOUT), "fx to end after its window closed");
+    await within(eventually(() => !alive(pid), TIMEOUT), "junket to end after its window closed");
     const ranAfterEnd = await eventually(() => existsSync(run.finished), 4_000);
     const launcherFirstMs = await terminal();
     mkdirSync(join(artifacts, "close-stops-processes"), { recursive: true });

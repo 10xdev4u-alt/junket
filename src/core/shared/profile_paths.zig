@@ -394,7 +394,7 @@ test "JUNKET_HOME moves every profile path and how messages name it" {
 
     try useFxHome("/fx", null);
     try std.testing.expectEqualStrings("/", rootParent("/tmp/fake-home"));
-    try std.testing.expectEqualStrings("fx", rootName());
+    try std.testing.expectEqualStrings("junket", rootName());
 }
 
 test "file index folder follows JUNKET_HOME" {

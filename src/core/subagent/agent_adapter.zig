@@ -191,7 +191,7 @@ const McpCallRun = struct {
         if (self.id == 0) return;
         self.ended.store(true, .seq_cst);
         if (self.asking.load(.seq_cst) > 0) {
-            debug_trace.logf("mcp-call", "subagent run ended while a command's fx mcp call asked its parent; the question is dropped dropped=bridge_approval", .{});
+            debug_trace.logf("mcp-call", "subagent run ended while a command's junket mcp call asked its parent; the question is dropped dropped=bridge_approval", .{});
             // The run's own work is done, and the run's worker ends with it.
             // A hosted run's worker is the app's child agent's, which the
             // app's own end of the agent stops.

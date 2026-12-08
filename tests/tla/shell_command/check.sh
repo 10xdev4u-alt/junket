@@ -4,12 +4,12 @@
 #
 # GitAdmission (src/core/shell_command/safe_git.zig): how an agent git command
 # is planned, admitted, and run in every permission mode and shell environment,
-# and how a workspace capture writes into fx's own store. git-admission.cfg must
+# and how a workspace capture writes into junket's own store. git-admission.cfg must
 # pass; git-admission-mutation.cfg plants a bug that HoldSafety must catch, and
 # the git-admission-capture-*-mutation.cfg files plant a store route that reads
 # the repository, which CaptureNeverFires and CaptureLeavesUserIndex must catch.
 #
-# ShellContract: one model turn through the shell tool, for the design fx
+# ShellContract: one model turn through the shell tool, for the design junket
 # implements ("current") and a redesign ("proposed"). proposed.cfg and
 # current-holds.cfg must pass. Each current-*.cfg shows a property the current
 # design breaks, and each mutant-*.cfg plants a bug that its property must
@@ -17,7 +17,7 @@
 #
 # FailureStreak (src/core/agent/runtime/tool_admission.zig
 # ShellExecutionFailureRetryState): when repeated shell failures end a turn.
-# failure-streak.cfg must pass. failure-streak-current.cfg is fx before the
+# failure-streak.cfg must pass. failure-streak-current.cfg is junket before the
 # streak restarted on a file change, which breaks EditedRetryContinues, and
 # each failure-streak-mutant-*.cfg plants a bug that its property must catch.
 #

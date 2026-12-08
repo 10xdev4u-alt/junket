@@ -1,11 +1,11 @@
 #!/bin/sh
 # Model-check SessionOpen.tla, opening a saved session from the session
-# picker (`fx -r`, `/resume`): SessionPickerOpen in
+# picker (`junket -r`, `/resume`): SessionPickerOpen in
 # src/core/session/session_persistence.zig and its steps in
 # src/core/app/app_session_runtime.zig. Each config must meet its verdict.
 #
 # design-b.cfg is the design and must pass, with its liveness rules.
-# current.cfg is fx before: Enter opens, decodes, replays, finalizes, and
+# current.cfg is junket before: Enter opens, decodes, replays, finalizes, and
 # installs on the UI thread, which breaks UiNeverSlow. design-a.cfg runs the
 # replay on the worker too, where it reads app state the UI thread changes
 # (NoWorkerReadsAppState). Each mutant-*.cfg plants one bug in design-b:
@@ -35,7 +35,7 @@
 #                           picker, shows that subagent and leaves
 #                           the picker's open running              ThemeNotWedged (temporal)
 #   footer-keeps-open       a picker that takes the footer, such
-#                           as a sign-in fx opens, closes this one
+#                           as a sign-in junket opens, closes this one
 #                           and leaves its open running            OpenNeedsPicker
 #
 # current.cfg, design-a.cfg, and each mutant check only TypeOK and the rule

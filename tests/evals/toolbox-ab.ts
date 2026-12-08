@@ -1,5 +1,5 @@
 /**
- * Model-backed A/B eval of the tools fx sends: whether a conversation's tools
+ * Model-backed A/B eval of the tools junket sends: whether a conversation's tools
  * stay the same, and what that does to the prompt cache.
  *
  * Each task is one conversation in its own profile and folder, with a skill,
@@ -20,7 +20,7 @@
  * the first and how much of it was read from the cache, the request count,
  * the bytes of the first request's tools, and whether the answer is right.
  *
- * It compares two explicit fx binaries on the same models. Results vary
+ * It compares two explicit junket binaries on the same models. Results vary
  * between runs. It makes billed calls and is not a pull request check.
  */
 import { spawn } from "node:child_process";
@@ -46,7 +46,7 @@ export type TaskName = "skill" | "mcp" | "file" | "added" | "many";
 
 export interface Task {
   name: TaskName;
-  /** One prompt for `fx ask`; the TUI task's two prompts, in order. */
+  /** One prompt for `junket ask`; the TUI task's two prompts, in order. */
   prompts: string[];
   /** Whether the answer is right. */
   check: (answer: string) => boolean;
@@ -145,7 +145,7 @@ export interface SideTotals {
   requests: number;
   manyRequests: number;
   /**
-   * The fewest and most bytes of a first request's tools in the `fx ask`
+   * The fewest and most bytes of a first request's tools in the `junket ask`
    * tasks. They differ by model; the TUI sends more tools, so it is left out.
    */
   toolBytes: { min: number; max: number };
@@ -191,7 +191,7 @@ export function writeTaskFixture(root: string, opts: { mcp: boolean; manyUrl?: s
 
 /**
  * The fixture MCP server, and the 100-tool one when `manyUrl` names it. The
- * TUI asks for form and URL elicitation and `fx ask` for none; the fixture
+ * TUI asks for form and URL elicitation and `junket ask` for none; the fixture
  * refuses a client that doesn't ask for what it expects.
  */
 export function writeMcpConfig(home: string, opts: { manyUrl?: string; tui?: boolean } = {}): void {

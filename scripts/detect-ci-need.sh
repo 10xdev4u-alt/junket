@@ -16,7 +16,7 @@
 # mcp: the TLA+ MCP jobs, the engine models and driver and the host models and
 # drivers (three parts of one job: the SignIn model, the other models, and the
 # drivers), model-check tests/tla/mcp/ and tests/tla/mcp_host/ and drive the
-# MCP engine and fx along them. They run in parallel and take 7 to 28 minutes.
+# MCP engine and junket along them. They run in parallel and take 7 to 28 minutes.
 # A pull request runs them only when it touches src/mcp/,
 # src/core/mcp_host/, src/core/mcp/, src/core/shared/net_connect.zig (the
 # connect its model Connect.tla checks), those models, their drivers in
@@ -53,7 +53,7 @@
 #
 # subagent: the TLA+ subagent and session-write models job model-checks the
 # design configs of tests/tla/subagent/ and the session-write, live sessions,
-# and accepted-input models in tests/tla/session/, and drives a built fx along
+# and accepted-input models in tests/tla/session/, and drives a built junket along
 # them, which takes a few minutes. A pull request runs it only when it touches
 # src/core/subagent/, src/core/session/, src/core/agent/worker_runtime.zig,
 # src/core/agent/runtime/parallel_execution.zig,
@@ -67,7 +67,7 @@
 #
 # managed_execution: the TLA+ shell quiet notice model job model-checks the
 # design configs of tests/tla/managed_execution/ and drives quiet_notice.zig
-# and a built fx along the model. A pull request runs it only when it touches
+# and a built junket along the model. A pull request runs it only when it touches
 # src/core/execution/quiet_notice.zig,
 # src/core/execution/managed_execution.zig, src/tools/shell/, that model, its
 # drivers in tests/tla/drivers/managed_execution/, the shared code in
@@ -76,7 +76,7 @@
 # tests/evals/eval-helpers.ts.
 #
 # acp: the TLA+ ACP models and drivers job model-checks tests/tla/acp/ and
-# drives the built fx acp along those models. A pull request runs it only when
+# drives the built junket acp along those models. A pull request runs it only when
 # it touches src/acp/, those models, their drivers in tests/tla/drivers/acp/,
 # the code they share: tests/tla/drivers/lib/ and tests/tla/lib/, or the
 # helpers the drivers load: the fake Gateway in tests/e2e/tmux-helpers.ts,

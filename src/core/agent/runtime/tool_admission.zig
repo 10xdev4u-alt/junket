@@ -171,7 +171,7 @@ pub const ReviewWaitLine = struct {
 
 fn permissionActionId(call: ToolCall) PermissionActionId {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    hash.update("fx.permission-action.v1\x00");
+    hash.update("junket.permission-action.v1\x00");
     hash.update(call.name);
     hash.update("\x00");
     hash.update(call.arguments_json);
@@ -350,7 +350,7 @@ pub const IdenticalFailureEscalationState = struct {
 
     fn failureDigest(call: ToolCall) [32]u8 {
         var hash = std.crypto.hash.sha2.Sha256.init(.{});
-        hash.update("fx.identical-failure.v1\x00");
+        hash.update("junket.identical-failure.v1\x00");
         hash.update(call.name);
         hash.update("\x00");
         hash.update(call.arguments_json);

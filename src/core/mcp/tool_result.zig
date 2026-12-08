@@ -86,7 +86,7 @@ pub fn extract(alloc: Allocator, options: ExtractOptions) !tool_mcp_runtime.Call
 /// The caller owns `model_output`.
 fn protocolFailure(alloc: Allocator, tool_name: []const u8, err: anyerror, max_tool_result_bytes: usize) !tool_mcp_runtime.CallResult {
     const raw = if (err == error.NestingTooDeep)
-        try fmt_rt.allocPrint(alloc, "MCP protocol failure: the server's reply is nested deeper than fx accepts ({d} levels)", .{server_json_depth.max_server_json_depth})
+        try fmt_rt.allocPrint(alloc, "MCP protocol failure: the server's reply is nested deeper than junket accepts ({d} levels)", .{server_json_depth.max_server_json_depth})
     else
         try fmt_rt.allocPrint(alloc, "MCP protocol failure: {s}", .{@errorName(err)});
     defer alloc.free(raw);
@@ -149,12 +149,12 @@ pub fn commandData(alloc: Allocator, options: CommandDataOptions) !tool_mcp_runt
 pub fn tooLargeText(alloc: Allocator, tool_name: []const u8, max_bytes: usize, restarted: bool) Allocator.Error![]u8 {
     var out: std.Io.Writer.Allocating = .init(alloc);
     errdefer out.deinit();
-    out.writer.print("{f} ran and returned more than {f}, over the {f} fx takes from one call; nothing was saved. Ask the tool for less, such as one page.", .{
+    out.writer.print("{f} ran and returned more than {f}, over the {f} junket takes from one call; nothing was saved. Ask the tool for less, such as one page.", .{
         text_utils.terminalSafe(tool_name),
         ByteSize{ .bytes = max_bytes },
         ByteSize{ .bytes = max_bytes },
     }) catch return error.OutOfMemory;
-    if (restarted) out.writer.writeAll(" fx restarted the MCP server.") catch return error.OutOfMemory;
+    if (restarted) out.writer.writeAll(" junket restarted the MCP server.") catch return error.OutOfMemory;
     return out.toOwnedSlice();
 }
 
@@ -195,7 +195,7 @@ fn parseAnswerJson(scratch: Allocator, json: []const u8) error{ OutOfMemory, Inv
     };
 }
 
-test "fx mcp call's answer content past the server limit is refused before it parses, and content at the limit reaches the parse" {
+test "junket mcp call's answer content past the server limit is refused before it parses, and content at the limit reaches the parse" {
     const limit = server_json_depth.max_server_json_depth;
     const past = text_utils.repeat("[", limit) ++ text_utils.repeat("]", limit);
     const at = text_utils.repeat("[", limit - 1) ++ text_utils.repeat("]", limit - 1);
@@ -1749,7 +1749,7 @@ test "a -32602 as the TypeScript SDK's zod issues names each path and type" {
     );
 }
 
-test "a -32602 fx can't read says the server refused the parameters" {
+test "a -32602 junket can't read says the server refused the parameters" {
     const general = "the server rejected the call's parameters (-32602)";
     try expectCause(protocol_error_words ++ "-32602: Unknown tool: nope", general);
     try expectCause(protocol_error_words ++ "-32602: ", general);
@@ -2476,7 +2476,7 @@ test "a command's answer over its cap is too large, with no cut and no cut's tra
     defer data.deinit(alloc);
     try std.testing.expectEqual(tool_mcp_runtime.CallStatus.too_large, data.status);
     try std.testing.expectEqualStrings(
-        "mcp_srv_tool ran and returned more than 64 KiB, over the 64 KiB fx takes from one call; nothing was saved. Ask the tool for less, such as one page.",
+        "mcp_srv_tool ran and returned more than 64 KiB, over the 64 KiB junket takes from one call; nothing was saved. Ask the tool for less, such as one page.",
         data.model_output,
     );
 
@@ -2508,7 +2508,7 @@ test "a command's structured data over its cap gives the server's text copy when
     var none = try commandData(alloc, .{ .tool_name = "mcp_srv_tool", .content_json = "[]", .structured_json = structured, .is_error = false, .max_bytes = 1024 });
     defer none.deinit(alloc);
     try std.testing.expectEqual(tool_mcp_runtime.CallStatus.too_large, none.status);
-    try std.testing.expectEqualStrings("mcp_srv_tool ran and returned more than 1 KiB, over the 1 KiB fx takes from one call; nothing was saved. Ask the tool for less, such as one page.", none.model_output);
+    try std.testing.expectEqualStrings("mcp_srv_tool ran and returned more than 1 KiB, over the 1 KiB junket takes from one call; nothing was saved. Ask the tool for less, such as one page.", none.model_output);
 }
 
 test "a command takes one text item as large as its whole call, past the model's limit for an item" {
@@ -2527,7 +2527,7 @@ test "the too-large words name the limit as people read it, and a restarted serv
     const alloc = std.testing.allocator;
     const text = try tooLargeText(alloc, "mcp_s_\x1bt", 16 * 1024 * 1024, true);
     defer alloc.free(text);
-    try std.testing.expectEqualStrings("mcp_s_\\x1bt ran and returned more than 16 MiB, over the 16 MiB fx takes from one call; nothing was saved. Ask the tool for less, such as one page. fx restarted the MCP server.", text);
+    try std.testing.expectEqualStrings("mcp_s_\\x1bt ran and returned more than 16 MiB, over the 16 MiB junket takes from one call; nothing was saved. Ask the tool for less, such as one page. junket restarted the MCP server.", text);
     const odd = try tooLargeText(alloc, "t", 1000, false);
     defer alloc.free(odd);
     try std.testing.expect(std.mem.find(u8, odd, "more than 1000 bytes, over the 1000 bytes") != null);

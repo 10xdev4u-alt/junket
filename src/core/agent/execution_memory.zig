@@ -1151,7 +1151,7 @@ test "FXC-2231: redactToolArgumentsJson allocation sweep returns OutOfMemory and
     try std.testing.expectEqualStrings("{not json", malformed);
 }
 
-test "redactToolArgumentsJson masks arguments deeper than fx writes as text, without walking them" {
+test "redactToolArgumentsJson masks arguments deeper than junket writes as text, without walking them" {
     const alloc = std.testing.allocator;
     // Text keeps its spaces, which a walk of the parsed value would drop.
     const depth = json_depth.stringify_max_depth + 1;

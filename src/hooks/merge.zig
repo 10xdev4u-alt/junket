@@ -62,8 +62,8 @@ const Builder = struct {
             .cancelled => "was cancelled",
             .exit_code => self.codeOrSignalWhat("exited with code", @intCast(failure.exit_code.?), detail),
             .signaled => self.codeOrSignalWhat("was stopped by signal", @intCast(failure.signal.?), detail),
-            .invalid_output => self.keep(try self.alloc.print("returned output fx could not read: {s}", .{detail})),
-            .output_too_large => "wrote more output than fx reads",
+            .invalid_output => self.keep(try self.alloc.print("returned output junket could not read: {s}", .{detail})),
+            .output_too_large => "wrote more output than junket reads",
         };
     }
 
@@ -192,13 +192,13 @@ pub fn merge(
                 effective[index] = eff;
             },
             .changed => {
-                try builder.addOwned(.changed, result.hook_id, try alloc.print("{s}: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it.", .{
+                try builder.addOwned(.changed, result.hook_id, try alloc.print("{s}: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it.", .{
                     result.hook_id,
                 }));
                 // On an event that can deny, a hook that changed since it was trusted stops the action, since the
                 // trust that let its command run is gone. Other events only warn.
                 if (caps.deny) {
-                    const reason = try builder.keep(try alloc.print("hook {s} changed since you trusted this folder. Run /trust or fx hook trust to review it.", .{
+                    const reason = try builder.keep(try alloc.print("hook {s} changed since you trusted this folder. Run /trust or junket hook trust to review it.", .{
                         result.hook_id,
                     }));
                     effective[index] = .{ .decision = .deny, .reason = reason };
@@ -386,13 +386,13 @@ test "a hook that changed since it was trusted denies on an event that can deny,
 
     try std.testing.expectEqual(answer.Decision.deny, outcome.decision);
     try std.testing.expectEqualStrings("guard", outcome.decided_by.?);
-    try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or fx hook trust to review it.", outcome.reason.?);
+    try std.testing.expectEqualStrings("hook guard changed since you trusted this folder. Run /trust or junket hook trust to review it.", outcome.reason.?);
     try std.testing.expectEqual(@as(usize, 1), outcome.ran);
     try std.testing.expectEqual(@as(usize, 1), outcome.notices.len);
     try std.testing.expectEqual(answer.NoticeKind.changed, outcome.notices[0].kind);
     try std.testing.expectEqualStrings("guard", outcome.notices[0].hook_id);
     try std.testing.expectEqualStrings(
-        "guard: its hook file changed since you trusted this folder. Run /trust or fx hook trust to review it.",
+        "guard: its hook file changed since you trusted this folder. Run /trust or junket hook trust to review it.",
         outcome.notices[0].text,
     );
 }
@@ -508,7 +508,7 @@ test "merge turns a blocking failure into a deny" {
     try std.testing.expectEqualStrings("A failed: exited with code 1: boom", outcome.notices[0].text);
 }
 
-test "merge gives no failure notice for a hook fx cancelled, and still notes a timed-out one" {
+test "merge gives no failure notice for a hook junket cancelled, and still notes a timed-out one" {
     const alloc = std.testing.allocator;
     const results = [_]answer.HandlerResult{
         failed("A", .proceed, .{ .kind = .cancelled }),
@@ -523,7 +523,7 @@ test "merge gives no failure notice for a hook fx cancelled, and still notes a t
     try std.testing.expectEqualStrings("B failed: timed out", outcome.notices[0].text);
 }
 
-test "merge keeps the deny of a blocking hook that fx cancelled, with no failure notice" {
+test "merge keeps the deny of a blocking hook that junket cancelled, with no failure notice" {
     const alloc = std.testing.allocator;
     const results = [_]answer.HandlerResult{
         failed("A", .block, .{ .kind = .cancelled }),
@@ -579,7 +579,7 @@ test "merge builds no failure text for a cancelled hook that neither notes nor b
     try std.testing.expect(try mergeAllocations(.pre_tool_use, &.{failed("A", .proceed, .{ .kind = .timed_out })}) > floor);
 }
 
-test "merge marks a run that fx cancelled, and keeps the deny of a blocking hook" {
+test "merge marks a run that junket cancelled, and keeps the deny of a blocking hook" {
     const alloc = std.testing.allocator;
     const results = [_]answer.HandlerResult{
         failed("A", .block, .{ .kind = .cancelled }),

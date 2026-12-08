@@ -145,7 +145,7 @@ pub fn collect(
             "hooks",
             .warn,
             try alloc.dupe(u8, "not checked: the settings could not be read, so whether hooks run is unknown"),
-            profile_paths.displayText("fix ~/.junket/settings.json, then run fx doctor again"),
+            profile_paths.displayText("fix ~/.junket/settings.json, then run junket doctor again"),
         );
         try appendConfigLoadFailureCheck(&checks, alloc, "startup", "failed to resolve startup settings", err);
         snapshot.in_git_repository = try appendGitCheck(&checks, alloc, snapshot.workspace_root);
@@ -199,7 +199,7 @@ fn appendConfigDiagnosticChecks(
     for (diagnostics) |diagnostic| {
         if (diagnostic.cause == .mod_provider_problem) {
             const detail = try alloc.dupe(u8, diagnostic.message orelse "mod provider problem");
-            try appendCheckOwnedStaticFix(checks, alloc, "config", .warn, detail, "fix, disable, or remove that mod, then run fx doctor again");
+            try appendCheckOwnedStaticFix(checks, alloc, "config", .warn, detail, "fix, disable, or remove that mod, then run junket doctor again");
             continue;
         }
         // The cause is an environment variable, not a settings file.
@@ -216,12 +216,12 @@ fn appendConfigDiagnosticChecks(
         // fx refuses to start with such a value, so it fails the check.
         if (refusedOverride(diagnostic.cause)) |override| {
             const detail = try alloc.dupe(u8, override.rule);
-            try appendCheckPrintedFix(checks, alloc, "env", .fail, detail, "fix or unset {s}, then run fx doctor again", .{override.name});
+            try appendCheckPrintedFix(checks, alloc, "env", .fail, detail, "fix or unset {s}, then run junket doctor again", .{override.name});
             continue;
         }
         const file = switch (diagnostic.layer) {
             .user => profile_paths.displayText("~/.junket/settings.json"),
-            .project => ".fx.json",
+            .project => ".junket.json",
         };
         const rejected = causeRejectsLayer(diagnostic.cause);
         var detail_writer: std.Io.Writer.Allocating = .init(alloc);
@@ -234,7 +234,7 @@ fn appendConfigDiagnosticChecks(
         try config_runtime.writeDiagnosticMetadata(&detail_writer.writer, diagnostic);
         const detail = try detail_writer.toOwnedSlice();
         if (rejected) {
-            try appendCheckPrintedFix(checks, alloc, "config", .fail, detail, "fix or remove {s}, then run fx doctor again", .{file});
+            try appendCheckPrintedFix(checks, alloc, "config", .fail, detail, "fix or remove {s}, then run junket doctor again", .{file});
         } else {
             const fix = blk: {
                 errdefer alloc.free(detail);
@@ -249,16 +249,16 @@ fn appendConfigDiagnosticChecks(
 fn configWarningFix(alloc: Allocator, diagnostic: config_runtime.ConfigDiagnostic, file: []const u8) ![]u8 {
     return switch (diagnostic.cause) {
         .invalid_additional_directories => fmt_rt.allocPrint(alloc, "fix additional_directories in {s}", .{file}),
-        .ignored_project_user_only_setting => fmt_rt.allocPrint(alloc, "move {s} from .fx.json to {s}", .{ diagnostic.setting_key orelse "that setting", profile_paths.displayText("~/.junket/settings.json") }),
+        .ignored_project_user_only_setting => fmt_rt.allocPrint(alloc, "move {s} from .junket.json to {s}", .{ diagnostic.setting_key orelse "that setting", profile_paths.displayText("~/.junket/settings.json") }),
         .legacy_workspace_preferences => fmt_rt.allocPrint(alloc, "move these preferences out of workspaces in {s}", .{file}),
         .manual_backup_available => if (diagnostic.recovery_path) |path| blk: {
             const quoted = try command_lex.quoteWord(alloc, path);
             defer alloc.free(quoted);
             break :blk fmt_rt.allocPrint(alloc, "to go back to the last good settings, copy {s} to {s}", .{ quoted, file });
-        } else fmt_rt.allocPrint(alloc, "fix or remove {s}, then run fx doctor again", .{file}),
+        } else fmt_rt.allocPrint(alloc, "fix or remove {s}, then run junket doctor again", .{file}),
         .private_state_permissions_tightened => fmt_rt.allocPrint(alloc, "check {s} if you did not write it yourself", .{file}),
         .reserved_provider_id => fmt_rt.allocPrint(alloc, "rename or remove the reserved connection in {s}", .{file}),
-        else => fmt_rt.allocPrint(alloc, "fix or remove {s}, then run fx doctor again", .{file}),
+        else => fmt_rt.allocPrint(alloc, "fix or remove {s}, then run junket doctor again", .{file}),
     };
 }
 
@@ -270,7 +270,7 @@ fn appendUnknownSettingChecks(
     paths: config_runtime.Paths,
 ) !void {
     if (paths.user_settings) |path| try appendUnknownSettingChecksFor(checks, alloc, path, profile_paths.displayText("~/.junket/settings.json"), .profile);
-    try appendUnknownSettingChecksFor(checks, alloc, paths.workspace_settings, ".fx.json", .project);
+    try appendUnknownSettingChecksFor(checks, alloc, paths.workspace_settings, ".junket.json", .project);
 }
 
 fn appendUnknownSettingChecksFor(
@@ -320,7 +320,7 @@ fn appendConfigCheck(
     const user_present = if (paths.user_settings) |path| try fileExists(path) else false;
     const repo_present = try fileExists(paths.workspace_settings);
     if (!user_present and !repo_present) {
-        try appendCheck(checks, alloc, "config", .ok, "no config files; fx uses its defaults and env overrides");
+        try appendCheck(checks, alloc, "config", .ok, "no config files; junket uses its defaults and env overrides");
         return;
     }
     const user_exists = user_present and !configLayerRejected(diagnostics, .user);
@@ -389,9 +389,9 @@ fn causeRejectsLayer(cause: @FieldType(config_runtime.ConfigDiagnostic, "cause")
 /// The command that signs in to `provider`.
 pub fn loginCommand(provider: model_provider.ProviderId) []const u8 {
     return switch (provider) {
-        .gateway => "fx login",
-        .codex => "fx login codex",
-        .grok => "fx login grok",
+        .gateway => "junket login",
+        .codex => "junket login codex",
+        .grok => "junket login grok",
         .google => "set GEMINI_API_KEY",
         .configured => profile_paths.displayText("check the connection's auth in ~/.junket/settings.json or its mod"),
     };
@@ -528,8 +528,8 @@ fn appendResolvedStartupCheck(
         // Startup refuses this provider, so no model would run.
         snapshot.model = "";
         const fix: []const u8 = switch (err) {
-            error.CodexModelNotSelected => "fx provider codex",
-            error.GrokModelNotSelected => "fx provider grok",
+            error.CodexModelNotSelected => "junket provider codex",
+            error.GrokModelNotSelected => "junket provider grok",
             error.ConfiguredModelNotSelected => profile_paths.displayText("save a model under \"models\" in ~/.junket/settings.json"),
         };
         try checks.append(alloc, .{ .name = "startup", .status = .fail, .detail = config_runtime.modelNotSelectedMessage(err) orelse @errorName(err), .fix = fix });
@@ -549,7 +549,7 @@ fn appendResolvedStartupCheck(
 
 fn appendConfigLoadFailureCheck(checks: *std.ArrayList(Check), alloc: Allocator, name: []const u8, prefix: []const u8, err: anyerror) !void {
     const detail = try formatConfigLoadFailure(alloc, prefix, err);
-    try appendCheckOwnedStaticFix(checks, alloc, name, .fail, detail, profile_paths.displayText("check that ~/.junket/settings.json and .fx.json can be read, then run fx doctor again"));
+    try appendCheckOwnedStaticFix(checks, alloc, name, .fail, detail, profile_paths.displayText("check that ~/.junket/settings.json and .junket.json can be read, then run junket doctor again"));
 }
 
 fn formatConfigLoadFailure(alloc: Allocator, prefix: []const u8, err: anyerror) ![]u8 {
@@ -602,21 +602,21 @@ pub fn appendStateChecks(checks: *std.ArrayList(Check), alloc: Allocator, option
     for (report.damaged.items) |id| try appendDamagedSessionCheck(checks, alloc, id);
     for (report.stuck.items) |stuck| try appendStuckCheck(checks, alloc, stuck);
     for (report.kept_children) |kept| {
-        const detail = try fmt_rt.allocPrint(alloc, "session {s}, a subagent an older fx saved, is kept as it is: {s}", .{ kept.id, kept.reason });
+        const detail = try fmt_rt.allocPrint(alloc, "session {s}, a subagent an older junket saved, is kept as it is: {s}", .{ kept.id, kept.reason });
         try appendCheckOwned(checks, alloc, "session", .ok, detail);
     }
     if (report.unfinished > 0) {
         const detail = if (options.limit_ms) |limit_ms|
-            try fmt_rt.allocPrint(alloc, "{d} of {d} session(s) were not checked to the end in doctor's {d} s limit; fx doctor --deep checks them all", .{ report.unfinished, report.checked + report.unfinished, @divCeil(limit_ms, 1000) })
+            try fmt_rt.allocPrint(alloc, "{d} of {d} session(s) were not checked to the end in doctor's {d} s limit; junket doctor --deep checks them all", .{ report.unfinished, report.checked + report.unfinished, @divCeil(limit_ms, 1000) })
         else
             try fmt_rt.allocPrint(alloc, "{d} session(s) were not checked to the end", .{report.unfinished});
         try appendCheckOwned(checks, alloc, "sessions", .ok, detail);
     }
     if (report.v1_incomplete) {
         const detail = if (options.limit_ms) |limit_ms|
-            try fmt_rt.allocPrint(alloc, "sessions saved by an older fx were not all read in doctor's {d} s limit; fx doctor --deep reads them all", .{@divCeil(limit_ms, 1000)})
+            try fmt_rt.allocPrint(alloc, "sessions saved by an older junket were not all read in doctor's {d} s limit; junket doctor --deep reads them all", .{@divCeil(limit_ms, 1000)})
         else
-            try alloc.dupe(u8, "sessions saved by an older fx were not all read");
+            try alloc.dupe(u8, "sessions saved by an older junket were not all read");
         try appendCheckOwned(checks, alloc, "sessions", .ok, detail);
     }
     // The limit covers v1's unconverted sessions too (D73).
@@ -628,7 +628,7 @@ pub fn appendStateChecks(checks: *std.ArrayList(Check), alloc: Allocator, option
     }
     if (report.kept > 0) {
         const detail = try fmt_rt.allocPrint(alloc, "{d} terminal or side folder(s) whose session is gone could not be removed", .{report.kept});
-        try appendCheckOwnedStaticFix(checks, alloc, "session", .warn, detail, profile_paths.displayText("check that you own the folders in ~/.junket/session-files and ~/.junket/terminal, then run fx doctor --fix again"));
+        try appendCheckOwnedStaticFix(checks, alloc, "session", .warn, detail, profile_paths.displayText("check that you own the folders in ~/.junket/session-files and ~/.junket/terminal, then run junket doctor --fix again"));
     }
     if (report.keeps_left_out > 0) {
         const detail = try keptFoldersDetail(alloc, report.keeps_left_out);
@@ -636,7 +636,7 @@ pub fn appendStateChecks(checks: *std.ArrayList(Check), alloc: Allocator, option
     }
     const convertible = report.unconverted - report.stuck.items.len;
     if (convertible > 0) {
-        const detail = try fmt_rt.allocPrint(alloc, "{d} session(s) saved by an older fx will be converted when first opened", .{convertible});
+        const detail = try fmt_rt.allocPrint(alloc, "{d} session(s) saved by an older junket will be converted when first opened", .{convertible});
         try appendCheckOwned(checks, alloc, "sessions", .ok, detail);
     }
     try appendSessionsCountCheck(checks, alloc, report.sessions, report.latest orelse "", report.unconverted > 0);
@@ -647,21 +647,21 @@ fn keptFoldersDetail(alloc: Allocator, kept: usize) ![]u8 {
 }
 
 fn appendDamagedSessionCheck(checks: *std.ArrayList(Check), alloc: Allocator, id: []const u8) !void {
-    const detail = try fmt_rt.allocPrint(alloc, "session {s} has a damaged log; `fx session recover {s}` copies its good turns", .{ id, id });
-    try appendCheckPrintedFix(checks, alloc, "session", .warn, detail, "fx session recover {s}", .{id});
+    const detail = try fmt_rt.allocPrint(alloc, "session {s} has a damaged log; `junket session recover {s}` copies its good turns", .{ id, id });
+    try appendCheckPrintedFix(checks, alloc, "session", .warn, detail, "junket session recover {s}", .{id});
 }
 
 fn appendRemovableFoldersCheck(checks: *std.ArrayList(Check), alloc: Allocator, removable: usize) !void {
     const detail = try fmt_rt.allocPrint(alloc, "{d} old terminal or side folder(s) whose session is gone can be removed", .{removable});
-    try appendCheckOwnedStaticFix(checks, alloc, "session", .warn, detail, "fx doctor --fix");
+    try appendCheckOwnedStaticFix(checks, alloc, "session", .warn, detail, "junket doctor --fix");
 }
 
 /// The sessions could not be inspected at all.
 fn appendStateFailure(checks: *std.ArrayList(Check), alloc: Allocator, status: CheckStatus, err: anyerror) !void {
     const fix = switch (err) {
-        error.HomeNotSet => "set HOME, then run fx doctor again",
-        error.PrivateStatePermissionsUnsupported => profile_paths.displayText("make ~/.junket private with chmod -R go-rwx ~/.fx, then run fx doctor again"),
-        else => profile_paths.displayText("check that you own ~/.junket and can read it, then run fx doctor again"),
+        error.HomeNotSet => "set HOME, then run junket doctor again",
+        error.PrivateStatePermissionsUnsupported => profile_paths.displayText("make ~/.junket private with chmod -R go-rwx ~/.junket, then run junket doctor again"),
+        else => profile_paths.displayText("check that you own ~/.junket and can read it, then run junket doctor again"),
     };
     try appendCheckOwnedStaticFix(checks, alloc, "state", status, try fmt_rt.allocPrint(alloc, "failed to inspect sessions: {s}", .{@errorName(err)}), fix);
 }
@@ -673,7 +673,7 @@ fn appendStuckCheck(checks: *std.ArrayList(Check), alloc: Allocator, stuck: sess
         // The one problem with no fix: fx can copy nothing out of it.
         const detail = try fmt_rt.allocPrint(
             alloc,
-            "session {s} saved by an older fx can't be converted: {s}; nothing in it can be copied, so it is kept as it is",
+            "session {s} saved by an older junket can't be converted: {s}; nothing in it can be copied, so it is kept as it is",
             .{ stuck.id, stuck.reason },
         );
         return appendCheckOwned(checks, alloc, "session", .warn, detail);
@@ -681,17 +681,17 @@ fn appendStuckCheck(checks: *std.ArrayList(Check), alloc: Allocator, stuck: sess
     const detail = switch (stuck.recover) {
         .without_rules => try fmt_rt.allocPrint(
             alloc,
-            "session {s} saved by an older fx can't be converted: {s}; `fx session recover {s}` copies its conversation without its saved permission rules",
+            "session {s} saved by an older junket can't be converted: {s}; `junket session recover {s}` copies its conversation without its saved permission rules",
             .{ stuck.id, stuck.reason, stuck.id },
         ),
         .good_turns => try fmt_rt.allocPrint(
             alloc,
-            "session {s} saved by an older fx can't be converted: {s}; `fx session recover {s}` copies its good turns",
+            "session {s} saved by an older junket can't be converted: {s}; `junket session recover {s}` copies its good turns",
             .{ stuck.id, stuck.reason, stuck.id },
         ),
         .nothing => unreachable,
     };
-    try appendCheckPrintedFix(checks, alloc, "session", .warn, detail, "fx session recover {s}", .{stuck.id});
+    try appendCheckPrintedFix(checks, alloc, "session", .warn, detail, "junket session recover {s}", .{stuck.id});
 }
 
 fn appendSessionDiagnosticsTruncatedCheck(
@@ -704,7 +704,7 @@ fn appendSessionDiagnosticsTruncatedCheck(
         "session diagnostics truncated after {d} session director{s} to keep doctor bounded",
         .{ inspected_count, if (inspected_count == 1) "y" else "ies" },
     );
-    try appendCheckOwnedStaticFix(checks, alloc, "session", .warn, detail, "run fx session ID to check a session doctor did not reach");
+    try appendCheckOwnedStaticFix(checks, alloc, "session", .warn, detail, "run junket session ID to check a session doctor did not reach");
 }
 
 fn appendSessionsCountCheck(
@@ -727,7 +727,7 @@ fn appendSessionsCountCheck(
 /// Returns whether the workspace is in a git repository.
 fn appendGitCheck(checks: *std.ArrayList(Check), alloc: Allocator, workspace_root: []const u8) !bool {
     if (!try inGitRepository(alloc, workspace_root)) {
-        try checks.append(alloc, .{ .name = "git", .status = .warn, .detail = "this folder is not in a git repository; fx pr and fx issue need one", .fix = "run git init here, or run fx in a repository" });
+        try checks.append(alloc, .{ .name = "git", .status = .warn, .detail = "this folder is not in a git repository; junket pr and junket issue need one", .fix = "run git init here, or run junket in a repository" });
         return false;
     }
     var arena_state = std.heap.ArenaAllocator.init(alloc);
@@ -736,16 +736,16 @@ fn appendGitCheck(checks: *std.ArrayList(Check), alloc: Allocator, workspace_roo
         .ready => try appendCheck(checks, alloc, "git", .ok, "git is installed and this folder is in a repository"),
         .refused => |reason| {
             const text: struct { []const u8, []const u8 } = switch (reason) {
-                .git_missing => .{ "git was not found where fx looks for it, such as /usr/bin/git; fx pr and fx issue need it", "install git" },
-                .git_version_unknown => .{ "fx could not read the version of git", "git --version" },
-                .git_too_old => .{ "git is too old for fx", "update git" },
-                .repo_config_unavailable => .{ "fx could not read this repository's git config", "git config --list --show-origin" },
-                .unsupported_filter_name => .{ "this repository's git config names a filter fx cannot turn off, so fx does not run git here", "rename that filter in the repository's git config so its name has no =" },
-                .repository_mismatch => .{ "git would use a different repository than the one fx read here", "check GIT_DIR and GIT_WORK_TREE" },
-                .hook_config_unavailable => .{ "fx could not list the hooks your git config defines", "git config --get-regexp '^hook\\..*\\.command$'" },
-                .unsupported_hook_name => .{ "your git config names a hook with = in its name, which fx cannot turn off", "rename that hook so its name has no =" },
-                .timed_out => .{ "git did not answer fx's checks in time", "run fx doctor again" },
-                .cancelled => .{ "fx's git checks were cancelled", "run fx doctor again" },
+                .git_missing => .{ "git was not found where junket looks for it, such as /usr/bin/git; junket pr and junket issue need it", "install git" },
+                .git_version_unknown => .{ "junket could not read the version of git", "git --version" },
+                .git_too_old => .{ "git is too old for junket", "update git" },
+                .repo_config_unavailable => .{ "junket could not read this repository's git config", "git config --list --show-origin" },
+                .unsupported_filter_name => .{ "this repository's git config names a filter junket cannot turn off, so junket does not run git here", "rename that filter in the repository's git config so its name has no =" },
+                .repository_mismatch => .{ "git would use a different repository than the one junket read here", "check GIT_DIR and GIT_WORK_TREE" },
+                .hook_config_unavailable => .{ "junket could not list the hooks your git config defines", "git config --get-regexp '^hook\\..*\\.command$'" },
+                .unsupported_hook_name => .{ "your git config names a hook with = in its name, which junket cannot turn off", "rename that hook so its name has no =" },
+                .timed_out => .{ "git did not answer fx's checks in time", "run junket doctor again" },
+                .cancelled => .{ "fx's git checks were cancelled", "run junket doctor again" },
             };
             try checks.append(alloc, .{ .name = "git", .status = .warn, .detail = text[0], .fix = text[1] });
         },
@@ -765,11 +765,11 @@ fn inGitRepository(alloc: Allocator, workspace_root: []const u8) !bool {
 /// The running fx, and any other `fx` on PATH that a shell could run instead.
 fn appendInstallCheck(checks: *std.ArrayList(Check), alloc: Allocator, version: []const u8, channel: []const u8) !void {
     const self_path = std.process.executablePathAlloc(io_mod.getIo(), alloc) catch {
-        try appendCheckOwnedStaticFix(checks, alloc, "install", .warn, try fmt_rt.allocPrint(alloc, "fx {s}; fx could not find its own binary", .{version}), "reinstall fx from https://fx.sh, then run fx doctor again");
+        try appendCheckOwnedStaticFix(checks, alloc, "install", .warn, try fmt_rt.allocPrint(alloc, "junket {s}; junket could not find its own binary", .{version}), "reinstall junket from https://github.com/10xdev4u-alt/junket then run junket doctor again");
         return;
     };
     defer alloc.free(self_path);
-    try appendCheckOwned(checks, alloc, "install", .ok, try fmt_rt.allocPrint(alloc, "fx {s} at {s} ({s} channel)", .{ version, self_path, channel }));
+    try appendCheckOwned(checks, alloc, "install", .ok, try fmt_rt.allocPrint(alloc, "junket {s} at {s} ({s} channel)", .{ version, self_path, channel }));
     const self_real = io_mod.realpathAlloc(alloc, self_path) catch try alloc.dupe(u8, self_path);
     defer alloc.free(self_real);
     const path_env = io_mod.getenv("PATH") orelse return;
@@ -781,7 +781,7 @@ fn appendInstallCheck(checks: *std.ArrayList(Check), alloc: Allocator, version: 
     var it = std.mem.splitScalar(u8, path_env, std.Io.Dir.path.delimiter);
     while (it.next()) |entry| {
         if (entry.len == 0) continue;
-        const candidate = try std.Io.Dir.path.join(alloc, &.{ entry, "fx" });
+        const candidate = try std.Io.Dir.path.join(alloc, &.{ entry, "junket" });
         defer alloc.free(candidate);
         if (!pathExists(candidate)) continue;
         const real = io_mod.realpathAlloc(alloc, candidate) catch continue;
@@ -811,8 +811,8 @@ fn appendOtherFxCheck(checks: *std.ArrayList(Check), alloc: Allocator, candidate
         alloc,
         "install",
         .warn,
-        try fmt_rt.allocPrint(alloc, "another fx at {s} is on PATH; a shell may run it instead of this one", .{candidate}),
-        "remove the copy you do not use, so one fx is on PATH",
+        try fmt_rt.allocPrint(alloc, "another junket at {s} is on PATH; a shell may run it instead of this one", .{candidate}),
+        "remove the copy you do not use, so one junket is on PATH",
     );
 }
 
@@ -826,14 +826,14 @@ fn appendEnvChecks(
 ) !void {
     if (io_mod.getenv("JUNKET_PERMISSION_MODE")) |raw| if (config_runtime.parsePermissionMode(raw) == null) {
         const used = permissionModeLabel(configured_mode orelse config_runtime.default_permission_mode);
-        try appendCheckOwnedStaticFix(checks, alloc, "env", .warn, try fmt_rt.allocPrint(alloc, "JUNKET_PERMISSION_MODE={s} is not a mode; fx uses {s}", .{ raw, used }), "set it to ask, auto, or full-access, or unset it");
+        try appendCheckOwnedStaticFix(checks, alloc, "env", .warn, try fmt_rt.allocPrint(alloc, "JUNKET_PERMISSION_MODE={s} is not a mode; junket uses {s}", .{ raw, used }), "set it to ask, auto, or full-access, or unset it");
     };
     if (io_mod.getenv("JUNKET_MAX_AGENT_STEPS")) |raw| if (agent_steps.parseMaxAgentSteps(raw) == null) {
         const used = agent_steps.resolveMaxAgentSteps(configured_steps, default_steps);
         const detail = if (used == 0)
-            try fmt_rt.allocPrint(alloc, "JUNKET_MAX_AGENT_STEPS={s} is not a whole number; fx uses no step limit", .{raw})
+            try fmt_rt.allocPrint(alloc, "JUNKET_MAX_AGENT_STEPS={s} is not a whole number; junket uses no step limit", .{raw})
         else
-            try fmt_rt.allocPrint(alloc, "JUNKET_MAX_AGENT_STEPS={s} is not a whole number; fx uses {d}", .{ raw, used });
+            try fmt_rt.allocPrint(alloc, "JUNKET_MAX_AGENT_STEPS={s} is not a whole number; junket uses {d}", .{ raw, used });
         try appendCheckOwnedStaticFix(checks, alloc, "env", .warn, detail, "set it to a whole number, or unset it");
     };
 }
@@ -1016,7 +1016,7 @@ fn appendCheckOwned(checks: *std.ArrayList(Check), alloc: Allocator, name: []con
     });
 }
 
-const hook_list_hint = "Run fx hook list for details.";
+const hook_list_hint = "Run junket hook list for details.";
 
 /// The `hooks` check: ok when hooks are off, or when the hook files load with no problem and the
 /// trust file is not refused. Otherwise it warns and names each problem. It never fails doctor.
@@ -1107,7 +1107,7 @@ fn appendMcpConfigCheck(
                 "failed to load {s}/mcp.json: {s}",
                 .{ profile_paths.displayRoot(), @errorName(err) },
             );
-            try appendCheckOwnedStaticFix(checks, alloc, "mcp_config", .fail, detail, profile_paths.displayText("fix or remove ~/.junket/mcp.json, then run fx doctor again"));
+            try appendCheckOwnedStaticFix(checks, alloc, "mcp_config", .fail, detail, profile_paths.displayText("fix or remove ~/.junket/mcp.json, then run junket doctor again"));
             return;
         },
     }
@@ -1120,9 +1120,9 @@ fn appendMcpConfigCheck(
 fn appendMcpIssueChecks(checks: *std.ArrayList(Check), alloc: Allocator, issues: []const mcp_health.ConfigurationIssue) !void {
     for (issues) |issue| {
         if (issue.mod_name) |mod_name| {
-            try appendCheckPrintedFix(checks, alloc, "mcp_config", .fail, try alloc.dupe(u8, issue.message), "fix {s}/mods/{s}/mod.json, then run fx doctor again", .{ profile_paths.displayRoot(), mod_name });
+            try appendCheckPrintedFix(checks, alloc, "mcp_config", .fail, try alloc.dupe(u8, issue.message), "fix {s}/mods/{s}/mod.json, then run junket doctor again", .{ profile_paths.displayRoot(), mod_name });
         } else {
-            const fix = if (issue.profile) profile_paths.displayText("fix ~/.junket/mcp.json, then run fx doctor again") else "fix .mcp.json, then run fx doctor again";
+            const fix = if (issue.profile) profile_paths.displayText("fix ~/.junket/mcp.json, then run junket doctor again") else "fix .mcp.json, then run junket doctor again";
             try appendCheckOwnedStaticFix(checks, alloc, "mcp_config", .fail, try alloc.dupe(u8, issue.message), fix);
         }
     }
@@ -1141,7 +1141,7 @@ fn formatConfigPresence(alloc: Allocator, user_exists: bool, repo_exists: bool) 
     }
     if (repo_exists) {
         if (!first) try out.writer.writeAll(", ");
-        try out.writer.writeAll(".fx.json");
+        try out.writer.writeAll(".junket.json");
     }
     return try out.toOwnedSlice();
 }
@@ -1293,7 +1293,7 @@ test "config check handles user and workspace config files together" {
     try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try writeDoctorFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"ask\"}");
-    try writeDoctorFixtureFile(tmp.dir, "workspace/.fx.json", "{\"permission_mode\":\"auto\"}");
+    try writeDoctorFixtureFile(tmp.dir, "workspace/.junket.json", "{\"permission_mode\":\"auto\"}");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -1314,7 +1314,7 @@ test "config check handles user and workspace config files together" {
     try std.testing.expectEqual(@as(usize, 1), checks.items.len);
     try std.testing.expectEqual(CheckStatus.ok, checks.items[0].status);
     try std.testing.expect(std.mem.find(u8, checks.items[0].detail, "~/.junket/settings.json") != null);
-    try std.testing.expect(std.mem.find(u8, checks.items[0].detail, ".fx.json") != null);
+    try std.testing.expect(std.mem.find(u8, checks.items[0].detail, ".junket.json") != null);
 }
 
 test "config check does not claim rejected user settings loaded" {
@@ -1324,7 +1324,7 @@ test "config check does not claim rejected user settings loaded" {
     try tmp.dir.createDirPath(io_mod.getIo(), "home/.junket");
     try tmp.dir.createDirPath(io_mod.getIo(), "workspace");
     try writeDoctorFixtureFile(tmp.dir, "home/.junket/settings.json", "{\"permission_mode\":\"ask\"}");
-    try writeDoctorFixtureFile(tmp.dir, "workspace/.fx.json", "{\"permission_mode\":\"auto\"}");
+    try writeDoctorFixtureFile(tmp.dir, "workspace/.junket.json", "{\"permission_mode\":\"auto\"}");
 
     const home_root = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, "home");
     defer std.testing.allocator.free(home_root);
@@ -1351,7 +1351,7 @@ test "config check does not claim rejected user settings loaded" {
     try std.testing.expectEqual(@as(usize, 1), checks.items.len);
     try std.testing.expectEqual(CheckStatus.ok, checks.items[0].status);
     try std.testing.expect(std.mem.find(u8, checks.items[0].detail, "~/.junket/settings.json") == null);
-    try std.testing.expect(std.mem.find(u8, checks.items[0].detail, ".fx.json") != null);
+    try std.testing.expect(std.mem.find(u8, checks.items[0].detail, ".junket.json") != null);
 }
 
 test "session count check preserves empty and latest details" {
@@ -1431,7 +1431,7 @@ test "doctor's hooks check warns with each problem and its file, and gives the h
     try std.testing.expectEqual(@as(usize, 1), checks.items.len);
     try std.testing.expectEqual(CheckStatus.warn, checks.items[0].status);
     try std.testing.expect(std.mem.find(u8, checks.items[0].detail, "(hooks.Nope): unknown event \"Nope\"") != null);
-    try std.testing.expectEqualStrings("Run fx hook list for details.", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("Run junket hook list for details.", checks.items[0].fix.?);
 }
 
 test "doctor startup check fails when the provider has no model to run" {
@@ -1515,7 +1515,7 @@ test "each MCP config issue is a failure with a fix" {
         try std.testing.expectEqualStrings("mcp_config", check.name);
         try std.testing.expectEqual(CheckStatus.fail, check.status);
         try std.testing.expectEqualStrings(issue.message, check.detail);
-        try std.testing.expectEqualStrings("fix .mcp.json, then run fx doctor again", check.fix.?);
+        try std.testing.expectEqualStrings("fix .mcp.json, then run junket doctor again", check.fix.?);
     }
 
     var mod_checks: std.ArrayList(Check) = .empty;
@@ -1524,11 +1524,11 @@ test "each MCP config issue is a failure with a fix" {
         mod_checks.deinit(alloc);
     }
     const mod_issues = [_]mcp_health.ConfigurationIssue{
-        .{ .message = @constCast("~/.junket/mods/alpha/mod.json server 'web' was skipped: fx won't send its Authorization header."), .profile = true, .mod_name = @constCast("alpha") },
+        .{ .message = @constCast("~/.junket/mods/alpha/mod.json server 'web' was skipped: junket won't send its Authorization header."), .profile = true, .mod_name = @constCast("alpha") },
     };
     try appendMcpIssueChecks(&mod_checks, alloc, &mod_issues);
     try std.testing.expectEqual(@as(usize, 1), mod_checks.items.len);
-    try std.testing.expectEqualStrings("fix ~/.junket/mods/alpha/mod.json, then run fx doctor again", mod_checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("fix ~/.junket/mods/alpha/mod.json, then run junket doctor again", mod_checks.items[0].fix.?);
 }
 
 fn releaseChecks(alloc: Allocator, checks: *std.ArrayList(Check)) void {
@@ -1571,7 +1571,7 @@ test "an ignored proxy note names the variable in doctor, not a settings file" {
     const alloc = std.testing.allocator;
     var checks: std.ArrayList(Check) = .empty;
     defer releaseChecks(alloc, &checks);
-    var note = "HTTPS_PROXY names a socks5 proxy, which fx does not support, so fx connects directly. Use an http:// proxy URL.".*;
+    var note = "HTTPS_PROXY names a socks5 proxy, which junket does not support, so junket connects directly. Use an http:// proxy URL.".*;
     try appendConfigDiagnosticChecks(&checks, alloc, &.{.{ .layer = .user, .cause = .unsupported_proxy, .message = &note }});
     try std.testing.expectEqual(@as(usize, 1), checks.items.len);
     try std.testing.expectEqualStrings("env", checks.items[0].name);
@@ -1603,7 +1603,7 @@ test "a refused JUNKET_PROVIDER_ORDER fails doctor's env check and names the var
     try std.testing.expectEqualStrings("env", checks.items[0].name);
     try std.testing.expectEqual(CheckStatus.fail, checks.items[0].status);
     try std.testing.expectEqualStrings(types.provider_order_override_rule, checks.items[0].detail);
-    try std.testing.expectEqualStrings("fix or unset JUNKET_PROVIDER_ORDER, then run fx doctor again", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("fix or unset JUNKET_PROVIDER_ORDER, then run junket doctor again", checks.items[0].fix.?);
     // The settings file still applies.
     try std.testing.expect(!configLayerRejected(&.{.{ .layer = .user, .cause = .invalid_provider_order_override }}, .user));
 }
@@ -1669,9 +1669,9 @@ fn checkSessionChecks(alloc: Allocator) !void {
     for ([_]@FieldType(session_adapter.Doctor.Stuck, "recover"){ .without_rules, .good_turns, .nothing }) |recover| {
         try appendStuckCheck(&checks, alloc, .{ .id = &id, .reason = &reason, .recover = recover });
     }
-    try std.testing.expectEqualStrings("fx session recover abc123", checks.items[0].fix.?);
-    try std.testing.expectEqualStrings("fx doctor --fix", checks.items[1].fix.?);
-    try std.testing.expectEqualStrings("fx session recover old123", checks.items[2].fix.?);
+    try std.testing.expectEqualStrings("junket session recover abc123", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("junket doctor --fix", checks.items[1].fix.?);
+    try std.testing.expectEqualStrings("junket session recover old123", checks.items[2].fix.?);
     try std.testing.expect(checks.items[4].fix == null);
 }
 
@@ -1683,14 +1683,14 @@ fn checkOtherFxCheck(alloc: Allocator) !void {
     var checks: std.ArrayList(Check) = .empty;
     defer releaseChecks(alloc, &checks);
     try appendOtherFxCheck(&checks, alloc, "/opt/other/fx");
-    try std.testing.expectEqualStrings("remove the copy you do not use, so one fx is on PATH", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("remove the copy you do not use, so one junket is on PATH", checks.items[0].fix.?);
 }
 
-test "the check of another fx on PATH that runs out of memory at any allocation leaks nothing" {
+test "the check of another junket on PATH that runs out of memory at any allocation leaks nothing" {
     try std.testing.checkAllAllocationFailures(checks_oom_allocator, checkOtherFxCheck, .{});
 }
 
-test "the install check names another fx on PATH, with the fix" {
+test "the install check names another junket on PATH, with the fix" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1707,7 +1707,7 @@ test "the install check names another fx on PATH, with the fix" {
     defer releaseChecks(alloc, &checks);
     try appendInstallCheck(&checks, alloc, "1.2.3", "stable");
     try std.testing.expectEqual(@as(usize, 2), checks.items.len);
-    try std.testing.expectEqualStrings("remove the copy you do not use, so one fx is on PATH", checks.items[1].fix.?);
+    try std.testing.expectEqualStrings("remove the copy you do not use, so one junket is on PATH", checks.items[1].fix.?);
 }
 
 fn checkOtherFxNotes(alloc: Allocator) !void {
@@ -1784,7 +1784,7 @@ fn checkEveryMcpIssue(alloc: Allocator) !void {
     defer releaseChecks(alloc, &checks);
     var plain = ".mcp.json server 'odd' was skipped: its \"type\" isn't valid.".*;
     var profile = "~/.junket/mcp.json server 'odd' was skipped: invalid_json.".*;
-    var in_mod = "~/.junket/mods/alpha/mod.json server 'web' was skipped: fx won't send its Authorization header.".*;
+    var in_mod = "~/.junket/mods/alpha/mod.json server 'web' was skipped: junket won't send its Authorization header.".*;
     var mod_name = "alpha".*;
     const issues = [_]mcp_health.ConfigurationIssue{
         .{ .message = &plain },
@@ -1794,8 +1794,8 @@ fn checkEveryMcpIssue(alloc: Allocator) !void {
     try appendMcpIssueChecks(&checks, alloc, &issues);
     try std.testing.expectEqual(issues.len, checks.items.len);
     try std.testing.expectEqualStrings(&in_mod, checks.items[2].detail);
-    try std.testing.expectEqualStrings("fix .mcp.json, then run fx doctor again", checks.items[0].fix.?);
-    try std.testing.expectEqualStrings("fix ~/.junket/mods/alpha/mod.json, then run fx doctor again", checks.items[2].fix.?);
+    try std.testing.expectEqualStrings("fix .mcp.json, then run junket doctor again", checks.items[0].fix.?);
+    try std.testing.expectEqualStrings("fix ~/.junket/mods/alpha/mod.json, then run junket doctor again", checks.items[2].fix.?);
 }
 
 test "the MCP issue checks that run out of memory at any allocation leak nothing, for a mod or not" {
@@ -2028,18 +2028,18 @@ test "golden byte-exact doctor_runtime check details and fixes" {
     try std.testing.expectEqualStrings("2 earlier session folder(s) under ~/.junket/sessions keep files their conversion left out", kept);
 
     const expected = [_]struct { name: []const u8, detail: []const u8, fix: ?[]const u8 }{
-        .{ .name = "session", .detail = "session s-1 has a damaged log; `fx session recover s-1` copies its good turns", .fix = "fx session recover s-1" },
-        .{ .name = "session", .detail = "3 old terminal or side folder(s) whose session is gone can be removed", .fix = "fx doctor --fix" },
-        .{ .name = "state", .detail = "failed to inspect sessions: AccessDenied", .fix = "check that you own ~/.junket and can read it, then run fx doctor again" },
-        .{ .name = "session", .detail = "session old-1 saved by an older fx can't be converted: bad json; nothing in it can be copied, so it is kept as it is", .fix = null },
-        .{ .name = "session", .detail = "session old-2 saved by an older fx can't be converted: bad rules; `fx session recover old-2` copies its conversation without its saved permission rules", .fix = "fx session recover old-2" },
-        .{ .name = "session", .detail = "session old-3 saved by an older fx can't be converted: truncated; `fx session recover old-3` copies its good turns", .fix = "fx session recover old-3" },
-        .{ .name = "session", .detail = "session diagnostics truncated after 1 session directory to keep doctor bounded", .fix = "run fx session ID to check a session doctor did not reach" },
-        .{ .name = "session", .detail = "session diagnostics truncated after 50 session directories to keep doctor bounded", .fix = "run fx session ID to check a session doctor did not reach" },
+        .{ .name = "session", .detail = "session s-1 has a damaged log; `junket session recover s-1` copies its good turns", .fix = "junket session recover s-1" },
+        .{ .name = "session", .detail = "3 old terminal or side folder(s) whose session is gone can be removed", .fix = "junket doctor --fix" },
+        .{ .name = "state", .detail = "failed to inspect sessions: AccessDenied", .fix = "check that you own ~/.junket and can read it, then run junket doctor again" },
+        .{ .name = "session", .detail = "session old-1 saved by an older junket can't be converted: bad json; nothing in it can be copied, so it is kept as it is", .fix = null },
+        .{ .name = "session", .detail = "session old-2 saved by an older junket can't be converted: bad rules; `junket session recover old-2` copies its conversation without its saved permission rules", .fix = "junket session recover old-2" },
+        .{ .name = "session", .detail = "session old-3 saved by an older junket can't be converted: truncated; `junket session recover old-3` copies its good turns", .fix = "junket session recover old-3" },
+        .{ .name = "session", .detail = "session diagnostics truncated after 1 session directory to keep doctor bounded", .fix = "run junket session ID to check a session doctor did not reach" },
+        .{ .name = "session", .detail = "session diagnostics truncated after 50 session directories to keep doctor bounded", .fix = "run junket session ID to check a session doctor did not reach" },
         .{ .name = "sessions", .detail = "4 saved session(s); latest=latest-9", .fix = null },
-        .{ .name = "install", .detail = "another fx at /usr/local/bin/fx is on PATH; a shell may run it instead of this one", .fix = "remove the copy you do not use, so one fx is on PATH" },
+        .{ .name = "install", .detail = "another junket at /usr/local/bin/fx is on PATH; a shell may run it instead of this one", .fix = "remove the copy you do not use, so one junket is on PATH" },
         .{ .name = "theme", .detail = "Theme 'ocean' is defined by multiple mods (a, b), so neither loads", .fix = "fix it" },
-        .{ .name = "mcp_config", .detail = "failed to load ~/.junket/mcp.json: AccessDenied", .fix = "fix or remove ~/.junket/mcp.json, then run fx doctor again" },
+        .{ .name = "mcp_config", .detail = "failed to load ~/.junket/mcp.json: AccessDenied", .fix = "fix or remove ~/.junket/mcp.json, then run junket doctor again" },
     };
     try std.testing.expectEqual(expected.len, checks.items.len);
     for (expected, checks.items) |want, got| {

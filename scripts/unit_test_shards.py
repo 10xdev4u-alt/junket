@@ -2,7 +2,7 @@
 
 Zig names a unit test after its file's path from src/, such as
 `core.agent.runtime.assistant_stream.test.streams text` for a test in
-src/core/agent/runtime/assistant_stream.zig. `zig build test-fx` takes
+src/core/agent/runtime/assistant_stream.zig. `zig build test-junket` takes
 `-Dtest-filter` values and compiles only the tests whose names contain one of
 them, so each shard compiles about a third of the tests.
 
@@ -361,7 +361,7 @@ def imports_problems(src: pathlib.Path = SRC, files: dict[str, int] | None = Non
             found.append(f"src/{IMPORTS_FILE} imports src/{name}, which is gone: {fix}")
         elif name not in test_paths:
             found.append(f"src/{IMPORTS_FILE} imports src/{name}, which has no named tests: {fix}")
-    # A filtered local `zig build test-fx` compiles only the files this list
+    # A filtered local `zig build test-junket` compiles only the files this list
     # reaches, so a file it leaves out has tests that run in CI alone.
     left_out = sorted(test_paths - set(listed))
     if left_out:

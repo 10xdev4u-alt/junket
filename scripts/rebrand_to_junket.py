@@ -7,7 +7,7 @@ The rule set is deliberately narrow: see docs/DECISIONS.md D-19.
   * Env names: string literals and docs tokens FX_* -> JUNKET_*
   * Profile dir: `.junket` only when it is not part of an identifier
     (`acp_types.fxMetaBool`, `sh.fx/delivery`, `.fxtape` stay)
-  * Terminal store dir: junket-process-v1 -> junket-process-v1
+  * Terminal store dir: fx-process-v1 -> junket-process-v1
   * Binary and brand strings are handled by hand; this script lists them.
 
 `~/.junket` is migrated with rename(2) by the first run, so saved profiles

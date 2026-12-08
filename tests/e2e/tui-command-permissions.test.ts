@@ -797,7 +797,7 @@ function normalizeVolatileStatusRows(grid: string[]): string[] {
     /^• Streaming \([^)]*\)$/.test(line) ||
       isVolatileTokenStatusRow(line)
       ? "<status>"
-      : line.replace(/\s+Full access enabled: fx permission checks disabled$/, "")
+      : line.replace(/\s+Full access enabled: junket permission checks disabled$/, "")
   );
 }
 
@@ -805,7 +805,7 @@ test("volatile token status rows normalize before transcript grid comparison", (
   expect(normalizeVolatileStatusRows(["  (↑10 ↓5)"])).toEqual(["<status>"]);
   expect(normalizeVolatileStatusRows(["  0s (↑10 ↓5)"])).toEqual(["<status>"]);
   expect(normalizeVolatileStatusRows([
-    "full access · gpt-5                 Full access enabled: fx permission checks disabled",
+    "full access · gpt-5                 Full access enabled: junket permission checks disabled",
   ])).toEqual(["full access · gpt-5"]);
 });
 
@@ -844,7 +844,7 @@ describe("effect-aware command permissions", () => {
       await activeSession.sendText("Run the prepared two-command history fixture.");
       await activeSession.waitForText(COMMAND_APPROVAL_PROMPT, TIMEOUT);
       await activeSession.sendKeys("Tab");
-      await activeSession.waitForText("Yes, and tell fx what to do next", TIMEOUT);
+      await activeSession.waitForText("Yes, and tell junket what to do next", TIMEOUT);
       await activeSession.sendLiteralText(feedback);
       await activeSession.waitForText(`Yes, ${feedback}`, TIMEOUT);
       await activeSession.sendKeys("Enter");
@@ -2573,7 +2573,7 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
-      // Fake secrets wider than the 50-column screen, so fx wraps each one
+      // Fake secrets wider than the 50-column screen, so junket wraps each one
       // across rows: in command output, in prose, and in a table cell. Each
       // place has its own secret, and each secret has its own letter, so no
       // piece of one secret can match another place's value.
@@ -3213,7 +3213,7 @@ describe("effect-aware command permissions", () => {
       const escapes = await activeSession.capturePaneEscapes();
       expect(escapes).not.toContain("Trace:");
       expect(escapes).not.toContain("Report issue");
-      expect(escapes).not.toContain("fx.sh/feedback");
+      expect(escapes).not.toContain("github.com/10xdev4u-alt/junket/feedback");
       expect(escapes).not.toContain("github.com");
       const reportPath = latestTraceReportPath(root.root);
       const report = readTraceReport(reportPath);
@@ -3269,7 +3269,7 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "trace-fault-stderr.log");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
       writeFileSync(stderrPath, "");
-      // Valid JSON that is not the object fx saves when it shuts down.
+      // Valid JSON that is not the object junket saves when it shuts down.
       mkdirSync(join(root.home, ".junket", "diagnostics"), { recursive: true });
       writeFileSync(join(root.home, ".junket", "diagnostics", "last-shutdown.json"), "[1, 2]");
       const tmpDir = join(root.root, "tmp-not-yet");
@@ -3301,7 +3301,7 @@ describe("effect-aware command permissions", () => {
       expect(report.one("last_shutdown").status).toBe("unreadable");
       expect(report.all("transcript_entry").some((entry) => String(entry.text).includes("TRACE_FAULT_READY"))).toBe(true);
 
-      // A report time past year 9999 is left out instead of stopping fx.
+      // A report time past year 9999 is left out instead of stopping junket.
       writeFileSync(
         join(root.home, ".junket", "diagnostics", "last-shutdown.json"),
         '{"total_ms":42,"recorded_at_ms":9000000000000000000}',
@@ -3532,14 +3532,14 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI trace carries the crash report fx saved when it last ended on an error",
+    "TUI trace carries the crash report junket saved when it last ended on an error",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([]);
       const stderrPath = join(root.root, "trace-crash-stderr.log");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
       writeFileSync(stderrPath, "");
-      // The file `writeCrashReport` saves when fx ends on an error: the trace
+      // The file `writeCrashReport` saves when junket ends on an error: the trace
       // header, the fatal error, and one record from the session. It is dated an
       // hour ago, because `/trace` shows a crash report only within 24 hours of it.
       const crashAtMs = Date.now() - 60 * 60 * 1000;
@@ -3630,7 +3630,7 @@ describe("effect-aware command permissions", () => {
         });
 
       // The signal goes to the one process the tmux pane runs, found the way the
-      // other terminal tests find it. The check first confirms that process is fx.
+      // other terminal tests find it. The check first confirms that process is junket.
       activeSession = await start();
       await activeSession.waitForComposer(TIMEOUT);
       const fxPid = activeSession.processPid();
@@ -3639,7 +3639,7 @@ describe("effect-aware command permissions", () => {
       ).toContain(JUNKET_BIN);
       process.kill(fxPid, "SIGSEGV");
       expect(await activeSession.waitForSessionEnd(TIMEOUT)).toBe(true);
-      // Zig's handler ends in abort(), so fx exits with 128 + SIGABRT (6).
+      // Zig's handler ends in abort(), so junket exits with 128 + SIGABRT (6).
       expect(activeSession.recordedExitStatus()).toBe(134);
       await activeSession.kill();
       activeSession = null;
@@ -3653,7 +3653,7 @@ describe("effect-aware command permissions", () => {
         .split("\n")
         .map((line) => JSON.parse(line) as Record<string, unknown>);
       expect(lines[0]).toMatchObject({ type: "fx_trace" });
-      // The signal hits an idle TUI blocked inside libc/libSystem, outside fx's
+      // The signal hits an idle TUI blocked inside libc/libSystem, outside junket's
       // own executable image, so pc_offset is omitted instead of reporting a
       // bogus ASLR-dependent offset.
       expect(lines[1]).toMatchObject({
@@ -3683,7 +3683,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI feedback opens fx.sh without creating a trace or touching the clipboard",
+    "TUI feedback opens github.com/10xdev4u-alt/junket without creating a trace or touching the clipboard",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([]);
@@ -3715,9 +3715,9 @@ describe("effect-aware command permissions", () => {
       });
       await activeSession.waitForComposer(TIMEOUT);
       await activeSession.sendText("/feedback");
-      await activeSession.waitForText("Opened https://fx.sh/feedback.", TIMEOUT);
+      await activeSession.waitForText("Opened https://github.com/10xdev4u-alt/junket", TIMEOUT);
 
-      expect(readFileSync(openerPath, "utf8")).toBe("https://fx.sh/feedback");
+      expect(readFileSync(openerPath, "utf8")).toBe("https://github.com/10xdev4u-alt/junket");
       expect(existsSync(clipboardMarker)).toBe(false);
       expect(
         readdirSync(root.root).filter((entry) => entry.startsWith("fx-trace-")),
@@ -4481,7 +4481,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test(
-    "default fx ask defaults missing permission mode to auto",
+    "default junket ask defaults missing permission mode to auto",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "ask-turn-default-auto.txt");
@@ -4508,7 +4508,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test(
-    "fx ask yolo returns repeated user-profile command results to the model",
+    "junket ask yolo returns repeated user-profile command results to the model",
     async () => {
       const root = createIsolatedRoot();
       const callIds = ["direct_1", "direct_2", "direct_3"];
@@ -4539,7 +4539,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test(
-    "fx ask yolo completes more than ten serial user-profile commands when unlimited",
+    "junket ask yolo completes more than ten serial user-profile commands when unlimited",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -4738,7 +4738,7 @@ function sentRow(name: string): RegExp {
 // main's screen, which is the path these tests keep
 // (`tests/tla/subagent/TuiParentApproval.tla` NoStaleLent). Main starts `agent`
 // a moment after the prompt that asks it to, and until then Ctrl+X opens no
-// list: fx drops the key while only one agent is open.
+// list: junket drops the key while only one agent is open.
 async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: string, task: string) {
   await session.waitForPane((pane) => sentRow(agent).test(pane), 30_000);
   await showAgent(session, agent);
@@ -4790,7 +4790,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           return finalText("PARENT_TURN_DONE");
         }
         if (currentUserText(body).includes(childPrompt)) {
-          // fx's agent profile has every tool, so the subagent may start
+          // junket's agent profile has every tool, so the subagent may start
           // its own.
           expect(body).toContain('"name":"subagent"');
           await backOnMain;
@@ -4889,7 +4889,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           return finalText("PARENT_TURN_DONE");
         }
         if (currentUserText(body).includes(childPrompt)) {
-          // fx's agent profile has every tool, so the subagent may start
+          // junket's agent profile has every tool, so the subagent may start
           // its own.
           expect(body).toContain('"name":"subagent"');
           return toolCall(command, {}, commandId);
@@ -5196,7 +5196,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask forwards agent identity to clean, user, and TTY commands",
+    "junket ask forwards agent identity to clean, user, and TTY commands",
     async () => {
       for (const options of [{ profile: "clean" }, { profile: "user" }, { tty: true }]) {
         const root = createIsolatedRoot();
@@ -5223,7 +5223,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         JSON.parse(result.stdout.trim());
         const toolResult = JSON.parse(toolResultText(gateway.requests[1].body, "command_1"));
         expect(toolResult).toMatchObject({ state: "completed", exit_code: 0 });
-        expect(toolResult.output_delta).toContain("agent=fx");
+        expect(toolResult.output_delta).toContain("agent=junket");
         if (options.profile === "user") {
           expect(readFileSync(tracePath, "utf8")).toContain("command runner snapshot generation=");
         }
@@ -5233,7 +5233,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask yolo executes pwd through the default user profile with process-scoped replay",
+    "junket ask yolo executes pwd through the default user profile with process-scoped replay",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([toolCall("pwd"), finalText("ask direct complete")]);
@@ -5277,7 +5277,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask defaults missing permission mode to auto through the classifier",
+    "junket ask defaults missing permission mode to auto through the classifier",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-accepted.txt");
@@ -5402,7 +5402,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask review response recovery executes only once after malformed text",
+    "junket ask review response recovery executes only once after malformed text",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "recovered-action.txt");
@@ -5426,7 +5426,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask safely replans after bounded malformed classifier recovery",
+    "junket ask safely replans after bounded malformed classifier recovery",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-malformed-must-not-run.txt");
@@ -5474,7 +5474,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask returns persistent malformed classifier output without execution",
+    "junket ask returns persistent malformed classifier output without execution",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-fallback-must-not-exist.txt");
@@ -5521,7 +5521,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask provider failure never executes or enters malformed recovery",
+    "junket ask provider failure never executes or enters malformed recovery",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-provider-must-not-exist.txt");
@@ -5578,7 +5578,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask SIGINT during classifier wait terminates before decision or execution",
+    "junket ask SIGINT during classifier wait terminates before decision or execution",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "classifier-cancel-must-not-exist.txt");
@@ -5624,7 +5624,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         const result = await Promise.race([
           closed,
           Bun.sleep(2_000).then(() => {
-            throw new Error("fx did not exit on SIGINT while the classifier remained blocked");
+            throw new Error("junket did not exit on SIGINT while the classifier remained blocked");
           }),
         ]);
         expect(result).toEqual({ code: null, signal: "SIGINT" });
@@ -5655,7 +5655,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask automatic review receives the exact delegated command",
+    "junket ask automatic review receives the exact delegated command",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "delegated-agent-ran.txt");
@@ -5712,7 +5712,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test.skipIf(!tmuxAvailable())(
-    "fx ask terminal automatic caution returns advice without prompting",
+    "junket ask terminal automatic caution returns advice without prompting",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "fx-ask-prompt-approved.txt");
@@ -5720,7 +5720,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const gateway = startFakeGateway(
         [
           toolCall(command),
-          finalText("fx ask prompt complete"),
+          finalText("junket ask prompt complete"),
         ],
         { classifierDecision: "caution" },
       );
@@ -5738,7 +5738,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         height: 40,
         remainOnExit: true,
       });
-      const finalPane = await activeSession.waitForText("fx ask prompt complete", TIMEOUT);
+      const finalPane = await activeSession.waitForText("junket ask prompt complete", TIMEOUT);
       expect(finalPane).not.toContain("Approve? [y/N]");
       expect(finalPane).not.toContain("Auto agent denied");
       expect(existsSync(marker)).toBe(false);
@@ -5758,7 +5758,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask and ACP send large automatic review packets before execution",
+    "junket ask and ACP send large automatic review packets before execution",
     async () => {
       const cliRoot = createIsolatedRoot();
       const cliMarker = "large-cli-marker";
@@ -5834,7 +5834,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask projects hostile ls filenames through the default user profile",
+    "junket ask projects hostile ls filenames through the default user profile",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([toolCall("ls"), finalText("ask ls complete")]);
@@ -5867,7 +5867,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask preserves quoted shell metacharacters through the user profile",
+    "junket ask preserves quoted shell metacharacters through the user profile",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -5905,7 +5905,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask keeps parser hardening cases approval-bearing",
+    "junket ask keeps parser hardening cases approval-bearing",
     async () => {
       const commands = [
         "wc -c < input.txt",
@@ -5942,7 +5942,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask blocks approval-bearing commands before side effects",
+    "junket ask blocks approval-bearing commands before side effects",
     async () => {
       const root = createIsolatedRoot();
       const marker = join(root.workspace, "must-not-exist");
@@ -5970,7 +5970,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   );
 
   test(
-    "fx ask blocks hostile git before any executable or repository access",
+    "junket ask blocks hostile git before any executable or repository access",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -6070,7 +6070,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
-      // The repository is made with the real git; fx must not run the
+      // The repository is made with the real git; junket must not run the
       // hostile git that PATH puts first.
       const git = (...args: string[]) => {
         const result = Bun.spawnSync(["git", ...args], {
@@ -6241,7 +6241,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
     return activeSession;
   }
 
-  // Waits for the trace that `/trace` writes, and says what fx printed to
+  // Waits for the trace that `/trace` writes, and says what junket printed to
   // stderr when none comes.
   async function waitForFifoTrace(root: IsolatedRoot, before: Set<string>, stderrPath: string) {
     return waitForNewTraceReport(root.root, before, 10_000).catch((error: Error) => {
@@ -6287,7 +6287,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         expect(gitRecord.commits).toEqual([expect.stringMatching(/^[0-9a-f]+ Add nothing$/)]);
         expect(gitRecord.status).toBeUndefined();
         expect(gitRecord.signal).toBeUndefined();
-        // fx reaped the git it ended, and the hostile git on PATH never ran.
+        // junket reaped the git it ended, and the hostile git on PATH never ran.
         expect(safeGitChildren(session.processPid())).toEqual([]);
         expect(existsSync(root.commandMarkers.git!)).toBe(false);
         await expectFxStillAnswers(session, stderrPath);
@@ -6308,7 +6308,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const index = makeFifoIndexRepo(root);
       try {
         const session = await startFifoTraceSession(root, stderrPath);
-        const fx = session.processPid();
+        const junket = session.processPid();
         const before = new Set(traceReportNames(root.root));
         await session.sendText("/trace");
         // Each git status or diff that waits on the index is killed as soon as
@@ -6317,7 +6317,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         let tracing = true;
         const killer = (async () => {
           while (tracing) {
-            for (const pid of safeGitChildren(fx, "no-optional-locks.* (status|diff) ")) {
+            for (const pid of safeGitChildren(junket, "no-optional-locks.* (status|diff) ")) {
               try {
                 process.kill(pid, "SIGKILL");
                 killed.push(pid);
@@ -6338,7 +6338,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         expect(["signal", "timeout"]).toContain(gitRecord.error as string);
         expect((gitRecord.unfinished as Record<string, string>).status).toBe("signal");
         expect(gitRecord.commits).toEqual([expect.stringMatching(/^[0-9a-f]+ Add nothing$/)]);
-        expect(safeGitChildren(fx)).toEqual([]);
+        expect(safeGitChildren(junket)).toEqual([]);
         await expectFxStillAnswers(session, stderrPath);
       } finally {
         releaseFifoReaders(index);
@@ -6466,7 +6466,7 @@ async function runAcpPrompt(client: AcpClient, text: string) {
 
 describe("the ACP test client's reader", () => {
   test("a read that timed out does not take the next line", async () => {
-    // A stand-in for `fx acp`: no fx runs.
+    // A stand-in for `junket acp`: no junket runs.
     const proc = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),

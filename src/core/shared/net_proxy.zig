@@ -198,12 +198,12 @@ pub fn ignoredProxyNote(alloc: std.mem.Allocator, lookup: Lookup) std.mem.Alloca
     const found = first orelse return null;
     if (scheme) |s| return try fmt_rt.allocPrint(
         alloc,
-        "{s} names a {s} proxy, which fx does not support, so fx connects directly. Use an http:// proxy URL.",
+        "{s} names a {s} proxy, which junket does not support, so junket connects directly. Use an http:// proxy URL.",
         .{ found.name, s },
     );
     return try fmt_rt.allocPrint(
         alloc,
-        "{s} is not a valid proxy URL, so fx connects directly.",
+        "{s} is not a valid proxy URL, so junket connects directly.",
         .{found.name},
     );
 }
@@ -1205,7 +1205,7 @@ test "ignored proxy note: names the variable and scheme, never the URL or creden
     FakeEnv.pairs = &.{.{ "HTTPS_PROXY", "socks5://user:secret@socks.test:1080" }};
     const note = (try ignoredProxyNote(std.testing.allocator, FakeEnv.get)).?;
     defer std.testing.allocator.free(note);
-    try std.testing.expectEqualStrings("HTTPS_PROXY names a socks5 proxy, which fx does not support, so fx connects directly. Use an http:// proxy URL.", note);
+    try std.testing.expectEqualStrings("HTTPS_PROXY names a socks5 proxy, which junket does not support, so junket connects directly. Use an http:// proxy URL.", note);
     try std.testing.expect(std.mem.find(u8, note, "secret") == null);
     try std.testing.expect(std.mem.find(u8, note, "socks.test") == null);
 }
@@ -1222,5 +1222,5 @@ test "ignored proxy note: one note for all_proxy, none for a usable proxy, and o
     FakeEnv.pairs = &.{.{ "http_proxy", "http://[bad" }};
     const bad = (try ignoredProxyNote(std.testing.allocator, FakeEnv.get)).?;
     defer std.testing.allocator.free(bad);
-    try std.testing.expectEqualStrings("http_proxy is not a valid proxy URL, so fx connects directly.", bad);
+    try std.testing.expectEqualStrings("http_proxy is not a valid proxy URL, so junket connects directly.", bad);
 }

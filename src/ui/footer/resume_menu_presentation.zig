@@ -664,7 +664,7 @@ test "resume menu explains retryable selected session contention" {
     }{
         .{
             .failure = .open_elsewhere,
-            .message = "This session is open in another fx. Close it there, then press enter to retry.",
+            .message = "This session is open in another junket. Close it there, then press enter to retry.",
         },
         .{
             .failure = .being_updated,

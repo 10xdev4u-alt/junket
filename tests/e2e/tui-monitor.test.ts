@@ -43,7 +43,7 @@ const TRACED = { JUNKET_TRACE_SCOPES: "wiring,monitor" };
 // The monitor tool is an experiment, off unless the profile turns it on.
 const ON = { experimental: { monitor: true } };
 
-/// The tools the model was offered in the last request fx sent it.
+/// The tools the model was offered in the last request junket sent it.
 function offeredTools(profile: Profile): string[] {
   const bodies = profile.gateway.requests.map((request) => request.body);
   for (const text of bodies.reverse()) {
@@ -91,7 +91,7 @@ function toolResult(profile: Profile, id: string): string {
   return "";
 }
 
-/// The monitor trace lines fx wrote that say `what`, such as `event=event`.
+/// The monitor trace lines junket wrote that say `what`, such as `event=event`.
 function monitorTrace(profile: Profile, what: string): string[] {
   if (!existsSync(profile.wiring)) return [];
   return readFileSync(profile.wiring, "utf8").split("\n").filter((line) => line.includes("[monitor]") && line.includes(what));
@@ -274,7 +274,7 @@ scenario("a crash leaves the monitors for the agent to start again, and a normal
   expect(record.monitors).toEqual([{ label: "quiet", command: QUIET }]);
   const oldPid = pidOf(profile);
   await first.crash();
-  // Nothing of a killed fx can stop its command, so the test does. The
+  // Nothing of a killed junket can stop its command, so the test does. The
   // terminal's hang-up may have ended it already.
   try {
     process.kill(oldPid, "SIGKILL");
@@ -289,7 +289,7 @@ scenario("a crash leaves the monitors for the agent to start again, and a normal
   ]);
   const second = await profile.launch({ args: ["--resume", id], env: TRACED });
   await second.session.waitForText("QUIET_RESTARTED", 30_000);
-  expect(await second.session.capturePane()).toContain("monitors ended when fx restarted");
+  expect(await second.session.capturePane()).toContain("monitors ended when junket restarted");
   const restarted = profile.gateway.requests.map((request) => request.body).find((body) => body.includes("these monitors ended with it"))!;
   expect(restarted).toContain("sleep 600");
   expect(monitorTrace(profile, "event=restart_noted count=1")).toHaveLength(1);
@@ -321,14 +321,14 @@ scenario("a crashed session opened from the /resume picker tells the agent which
     if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
 
-  // A new fx opens the crashed session from the picker, not with --resume.
+  // A new junket opens the crashed session from the picker, not with --resume.
   profile.answer("these monitors ended with it", "NOTE_FROM_PICKER");
   const second = await profile.launch({ env: TRACED });
   await second.session.sendText("/resume");
   await second.session.waitForPane((pane) => pane.includes("Sessions") && pane.includes("Watch the quiet job."), 30_000);
   await second.session.sendKeys("Enter");
   await second.session.waitForText("NOTE_FROM_PICKER", 30_000);
-  expect(await second.session.capturePane()).toContain("monitors ended when fx restarted");
+  expect(await second.session.capturePane()).toContain("monitors ended when junket restarted");
   expect(monitorTrace(profile, "event=restart_noted count=1")).toHaveLength(1);
   // The note was the record's last use.
   expect(existsSync(recordPath(profile, id))).toBe(false);

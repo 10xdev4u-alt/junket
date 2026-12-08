@@ -3,14 +3,14 @@
 // RemoteRunTrace.tla).
 //
 // The models describe the code in src/core/runner/, so the
-// run of the built fx needs --next. --self-check needs only TLC.
+// run of the built junket needs --next. --self-check needs only TLC.
 //
 // An observation set describes one scenario. A setup set holds the inputs of
 // each shell call (and its repository), the destination (whether it resolves),
-// fx-sandbox and each repository's consent record at the start, the user's
+// junket-sandbox and each repository's consent record at the start, the user's
 // answers to the copy question, and the outcome: where each call ran or that it
 // was refused, the copy questions opened, the yes answers (each writes
-// config.remote and the consent record), and fx-sandbox and the records at the
+// config.remote and the consent record), and junket-sandbox and the records at the
 // end. A run set is the ordered events of one remote run. TLC accepts a set
 // when the model has a behavior that gives all of it.
 //
@@ -23,7 +23,7 @@
 // to accept each one, then changes each set in the one way its fixture names
 // (a remote run reported as local, a second send, a write over a Mac edit, a
 // prompt after a decline, a yes that was never given, and so on) and requires
-// TLC to reject it. --next runs each fixture's scenario through the built fx
+// TLC to reject it. --next runs each fixture's scenario through the built junket
 // against a fake Vercel API (tests/e2e/fixtures/fake-vercel-api.ts) and a fake
 // model gateway, turns what happened into the same sets, and checks and
 // tampers them the same way. Each repository is its own folder and its own ACP
@@ -94,7 +94,7 @@ type SetupObs = {
   configValid: boolean;
   // false when the destination does not resolve: no team, a team not found, or a set project missing.
   destOk: boolean;
-  // fx-sandbox exists at the start.
+  // junket-sandbox exists at the start.
   sandbox: boolean;
   // each repository's consent record at the start.
   records: Record<string, Consent>;
@@ -107,7 +107,7 @@ type SetupObs = {
   prompts: number;
   // yes answers: each one writes config.remote and the consent record.
   writes: number;
-  // fx-sandbox exists at the end.
+  // junket-sandbox exists at the end.
   sandboxAfter: boolean;
   // each repository's consent record at the end.
   recordsAfter: Record<string, Consent>;
@@ -233,13 +233,13 @@ function parseSetup(value: unknown, where: string): SetupObs {
   // model's readiness reads the project, and the fake has no other way to show it).
   for (const repo of repos) {
     expect(records[repo] !== "dest" || (s.sandbox && s.destOk), `${where}.records.${repo}`,
-      "a record for this destination needs fx-sandbox and a resolved destination");
+      "a record for this destination needs junket-sandbox and a resolved destination");
     expect(recordsAfter[repo] !== "dest" || s.sandboxAfter, `${where}.recordsAfter.${repo}`,
-      "a record for this destination needs fx-sandbox at the end");
+      "a record for this destination needs junket-sandbox at the end");
   }
-  expect(!s.sandbox || s.sandboxAfter, `${where}.sandboxAfter`, "fx-sandbox does not go away");
+  expect(!s.sandbox || s.sandboxAfter, `${where}.sandboxAfter`, "junket-sandbox does not go away");
   expect(s.sandbox || !s.sandboxAfter || answers.includes("accept"), `${where}.sandboxAfter`,
-    "fx-sandbox is made only after a yes");
+    "junket-sandbox is made only after a yes");
   return {
     calls,
     surface: oneOf(SURFACES, s.surface, `${where}.surface`),
@@ -358,9 +358,9 @@ function tamperSetup(s: SetupObs, kind: SetupTamper): { set: SetupObs; why: stri
       t.writes += 1;
       return { set: t, why: "a write of config.remote without a yes" };
     case "create-without-yes": {
-      if (t.sandboxAfter) throw new FixtureError("create-without-yes needs fx-sandbox missing at the end");
+      if (t.sandboxAfter) throw new FixtureError("create-without-yes needs junket-sandbox missing at the end");
       t.sandboxAfter = true;
-      return { set: t, why: "fx-sandbox made without a yes" };
+      return { set: t, why: "junket-sandbox made without a yes" };
     }
     case "consent-without-yes": {
       const repo = Object.keys(t.recordsAfter).sort().find((r) => t.recordsAfter[r] !== "dest");
@@ -625,7 +625,7 @@ async function selfCheck(only: string | null, parallel: number): Promise<number>
 }
 
 // ---------------------------------------------------------------------------
-// --next: the built fx along the same scenarios.
+// --next: the built junket along the same scenarios.
 //
 // Written against the shell runner contracts (decide, admission, readiness
 // and setup, the runner contract, the remote runner, errors E1 to E15 and
@@ -635,7 +635,7 @@ async function selfCheck(only: string | null, parallel: number): Promise<number>
 const NEXT_MODEL = "openai/gpt-5.5";
 const VALID_TOKEN = "fake-vercel-token-valid";
 const OTHER_TOKEN = "fake-vercel-token-other";
-// The token fx sends to a loopback test endpoint, whatever login it read (transport.zig test_token, AC-30).
+// The token junket sends to a loopback test endpoint, whatever login it read (transport.zig test_token, AC-30).
 const TEST_TOKEN = "fx-test-token";
 const USER = { id: "user_fake_a", username: "example-a", email: "a@example.com" };
 const OTHER_USER = { id: "user_fake_b", username: "example-b", email: "b@example.com" };
@@ -720,14 +720,14 @@ function commandFor(f: Fixture, call: string) {
 }
 
 // The refusals: E1 to E15 start with this text, and N1, N2, N10, N11, N12 and
-// N16 make the runner exit 125 with a `fx: did not run` line.
+// N16 make the runner exit 125 with a `junket: did not run` line.
 function refused(result: ToolResult): boolean {
-  if (result.text.includes("fx did not run this command")) return true;
+  if (result.text.includes("junket did not run this command")) return true;
   if (result.json?.error?.executed === false) return true;
-  return result.json?.exit_code === 125 && result.text.includes("fx: did not run");
+  return result.json?.exit_code === 125 && result.text.includes("junket: did not run");
 }
 
-/// Stops --next when the built fx's shell tool has no `runner` field with
+/// Stops --next when the built junket's shell tool has no `runner` field with
 /// experimental.sandbox_execution on (AC-1): a run would only measure main.
 async function schemaBlocker(): Promise<string | null> {
   const { startDynamicFakeGateway, fakeGatewayFinalText } = await targetHelpers();
@@ -759,9 +759,9 @@ async function schemaBlocker(): Promise<string | null> {
     await proc.exited;
     const tools: Array<Record<string, unknown>> = bodies.length > 0 ? JSON.parse(bodies[0]!).tools ?? [] : [];
     const shell = tools.find((tool) => tool.name === "shell");
-    if (!shell) return "the built fx sent no shell tool to the fake gateway";
+    if (!shell) return "the built junket sent no shell tool to the fake gateway";
     if (!JSON.stringify(shell).includes("\"runner\"")) {
-      return "the built fx's shell tool has no runner field with experimental.sandbox_execution on";
+      return "the built junket's shell tool has no runner field with experimental.sandbox_execution on";
     }
     return null;
   } catch (err) {
@@ -779,11 +779,11 @@ async function schemaBlocker(): Promise<string | null> {
 }
 
 // The fake account's destinations (tests/e2e/fixtures/fake-vercel-api.ts). A
-// scenario's destination is TEAM_ONE and fx-sandbox, unless it names others.
+// scenario's destination is TEAM_ONE and junket-sandbox, unless it names others.
 const TEAM_ONE = { id: "team_fake_1", slug: "fake-one", name: "Fake 1" };
 const TEAM_TWO = { id: "team_fake_2", slug: "fake-two", name: "Fake 2" };
 const FAKE_WEB = { id: "prj_fake_1", name: "fake-web" };
-const SANDBOX_PROJECT = { id: "prj_sandbox", name: "fx-sandbox" };
+const SANDBOX_PROJECT = { id: "prj_sandbox", name: "junket-sandbox" };
 
 /// A scenario's sandbox config: its rules, each repository's floor, and the
 /// remote slot when the scenario starts configured (for the login's user, on
@@ -818,7 +818,7 @@ function sandboxConfig(f: Fixture, world: SetupObs, paths: Record<Repo, string>)
 }
 
 function writeLogin(home: string, login: Login, cliTeam: string | null) {
-  // The Vercel CLI's auth.json and config.json in both places fx reads them (macOS and XDG).
+  // The Vercel CLI's auth.json and config.json in both places junket reads them (macOS and XDG).
   const places = [
     join(home, "Library", "Application Support", "com.vercel.cli"),
     join(home, ".local", "share", "com.vercel.cli"),
@@ -887,7 +887,7 @@ class Acp {
 type NextObservation = { setup?: SetupObs; run?: RunObs; problems: string[] };
 
 /// The world a fixture starts from. A run-only fixture starts ready: the default
-/// destination, fx-sandbox, and the consent of its repository.
+/// destination, junket-sandbox, and the consent of its repository.
 function worldOf(f: Fixture): SetupObs {
   if (f.setup) return f.setup;
   return {
@@ -967,7 +967,7 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
       },
       privateRoot: join(home, "vercel-private"),
       macRoots: repos.map((repo) => paths[repo]),
-      // A login change lands after fx read the login and before it is read again (V1):
+      // A login change lands after junket read the login and before it is read again (V1):
       // the test override signs in the other account from then on, and the login file changes too.
       afterRequest: (entry: { route: string }) => {
         if (world.loginChange && !loginChanged && entry.route === "user") {
@@ -987,7 +987,7 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
     let prompts = 0;
     const cancelsLeft: Record<string, number> = { ...(s?.cancels ?? {}) };
     const cancels: Record<string, number> = Object.fromEntries(calls.map((c) => [c, 0]));
-    // ACP only: fx's own status for each tool call, the stop reason of each prompt
+    // ACP only: junket's own status for each tool call, the stop reason of each prompt
     // by repository and turn, and each call the driver cancelled, with its turn.
     const toolStatus = new Map<string, string>();
     const stopReasons = new Map<string, string>();
@@ -1124,7 +1124,7 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
           }
           if (m.method !== "elicitation/create" || m.id === undefined) return;
           const message = String(m.params?.message ?? "");
-          if (!message.startsWith("fx asks: ")) problems.push(`elicitation without the fx asks prefix: ${message}`);
+          if (!message.startsWith("junket asks: ")) problems.push(`elicitation without the junket asks prefix: ${message}`);
           prompts += 1;
           const pending = calls.find((c) => repoOf(c) === repo && (cancelsLeft[c] ?? 0) > 0);
           if (pending) {
@@ -1217,7 +1217,7 @@ async function driveScenario(f: Fixture, dir: string): Promise<NextObservation> 
     };
 
     // A call the driver cancelled while its prompt was open returns no tool result.
-    // fx's own status for the call decides; with none, the turn's cancelled stop
+    // junket's own status for the call decides; with none, the turn's cancelled stop
     // reason does. A cancelled call never ran, so the model's outcome is refused.
     const canceledOutcome = (cancel: { call: string; turn: number }): Outcome | null => {
       const prefix = `${cancel.call}_t${cancel.turn}_`;
@@ -1380,7 +1380,7 @@ function remoteRunEvents(
     if (back && exitCode !== 143) {
       add(when(back) - 0.5, 11, "stream_end");
       const mac = seen.file && existsSync(seen.file) ? readFileSync(seen.file, "utf8") : seen.pushed;
-      const kept = final?.text.includes("fx: kept your version of") ?? false;
+      const kept = final?.text.includes("junket: kept your version of") ?? false;
       add(when(back), 12, deleted ? "bring_back_gone" : kept ? "bring_back_kept" : mac !== seen.pushed ? "bring_back_written" : "bring_back_nothing");
     }
   }
@@ -1402,7 +1402,7 @@ async function next(only: string | null, parallel: number): Promise<number> {
   const lines: Line[] = [];
   const problems: string[] = [];
   for (const f of fixtures) {
-    const dir = join(out, f.name, "fx");
+    const dir = join(out, f.name, "junket");
     mkdirSync(dir, { recursive: true });
     const observed = await driveScenario(f, dir);
     problems.push(...observed.problems.map((p) => `${f.name}: ${p}`));

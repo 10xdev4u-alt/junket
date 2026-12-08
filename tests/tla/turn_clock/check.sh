@@ -5,8 +5,8 @@
 # turn-clock.cfg and turn-clock-deep.cfg are the design and must pass. The
 # other configs must each break the rule they name:
 #
-#   turn-clock-today                   fx before: compaction time is added to the turn   CompactionTimeExcluded
-#   compaction-clock-today             fx before: automatic compaction shows the turn's clock  CompactionCountsFromZero
+#   turn-clock-today                   junket before: compaction time is added to the turn   CompactionTimeExcluded
+#   compaction-clock-today             junket before: automatic compaction shows the turn's clock  CompactionCountsFromZero
 #   turn-clock-mutation-no-shift       the clock is not moved past a finished wait        TurnClockCountsWork
 #   turn-clock-mutation-visible-holds  failed feedback on screen holds the clock          RunsWhenNothingWaits
 #   turn-clock-mutation-stage-restart  each compaction step restarts its clock            CompactionCountsFromZero

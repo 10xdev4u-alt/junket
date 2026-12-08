@@ -60,7 +60,7 @@ describe("toolbox A/B helpers", () => {
     expect(check("added", "SEVEN")).toBe(false);
   });
 
-  test("a side's totals add its conversations and give the fx ask tasks' tool bytes", () => {
+  test("a side's totals add its conversations and give the junket ask tasks' tool bytes", () => {
     const row = (task: ConversationSummary["task"], side: string, toolLists: number, toolBytes: number, requests: number): ConversationSummary => ({
       task, side, model: "m", answerRight: true, exitedCleanly: true, requests, toolLists, toolBytes, laterInput: 100, laterCacheRead: 60, usageMissing: 0,
     });
@@ -103,7 +103,7 @@ describe("toolbox A/B helpers", () => {
 
   test("the config names two absolute binaries, the models, and known tasks", () => {
     expect(() => loadToolboxAbConfigFromEnv({})).toThrow("JUNKET_TOOLBOX_AB_MODELS");
-    expect(() => loadToolboxAbConfigFromEnv({ JUNKET_TOOLBOX_AB_MODELS: "a/b", JUNKET_TOOLBOX_AB_BASELINE_BIN: "fx" })).toThrow("absolute");
+    expect(() => loadToolboxAbConfigFromEnv({ JUNKET_TOOLBOX_AB_MODELS: "a/b", JUNKET_TOOLBOX_AB_BASELINE_BIN: "junket" })).toThrow("absolute");
     expect(() =>
       loadToolboxAbConfigFromEnv({
         JUNKET_TOOLBOX_AB_MODELS: "a/b",
@@ -201,7 +201,7 @@ describe("toolbox A/B helpers", () => {
   });
 });
 
-// Live: JUNKET_TOOLBOX_AB_BASELINE_BIN and JUNKET_TOOLBOX_AB_CANDIDATE_BIN name two fx
+// Live: JUNKET_TOOLBOX_AB_BASELINE_BIN and JUNKET_TOOLBOX_AB_CANDIDATE_BIN name two junket
 // builds, JUNKET_TOOLBOX_AB_MODELS a comma-separated list of models. The added
 // task needs tmux. Billed calls.
 const live =

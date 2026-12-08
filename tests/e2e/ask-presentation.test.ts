@@ -127,9 +127,9 @@ function gatewayEnv(
 }
 
 function terminalCommand(args: string[], stdinFrom?: string): string {
-  const fx = [JUNKET_BIN, ...args].map(shellQuote).join(" ");
+  const junket = [JUNKET_BIN, ...args].map(shellQuote).join(" ");
   const redirect = stdinFrom === undefined ? "" : ` < ${shellQuote(stdinFrom)}`;
-  const script = `${fx}${redirect}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+  const script = `${junket}${redirect}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
   return `/bin/sh -c ${shellQuote(script)}`;
 }
 
@@ -271,9 +271,9 @@ function withoutWhitespace(text: string): string {
   return text.replace(/\s+/g, "");
 }
 
-describe("fx ask presentation", () => {
+describe("junket ask presentation", () => {
   // Every gateway override points at the fake gateway or at a closed port, so no test request leaves the machine,
-  // even when the base URL is refused and fx falls back to the default gateway.
+  // even when the base URL is refused and junket falls back to the default gateway.
   function envWithBaseUrl(
     home: string,
     gateway: ReturnType<typeof startFakeGateway>,
@@ -303,7 +303,7 @@ describe("fx ask presentation", () => {
     expect(result.code).toBe(0);
     const warnings = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
     expect(warnings).toEqual([
-      "fx ask: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. fx uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+      "junket ask: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. junket uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
     ]);
     expect(JSON.parse(result.stdout).output).toBe("Still answering.\n");
   }, TIMEOUT);
@@ -333,7 +333,7 @@ describe("fx ask presentation", () => {
     expect(result.code).toBe(0);
     const warnings = result.stderr.split("\n").filter((line) => line.includes("names a socks5 proxy"));
     expect(warnings).toEqual([
-      "fx ask: warning: HTTPS_PROXY names a socks5 proxy, which fx does not support, so fx connects directly. Use an http:// proxy URL.",
+      "junket ask: warning: HTTPS_PROXY names a socks5 proxy, which junket does not support, so junket connects directly. Use an http:// proxy URL.",
     ]);
     expect(JSON.parse(result.stdout).output).toBe("Still answering.\n");
   }, TIMEOUT);
@@ -384,14 +384,14 @@ describe("fx ask presentation", () => {
     expect(result.code).toBe(0);
     const warnings = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toStartWith("fx ask: warning: JUNKET_GATEWAY_BASE_URL=[redacted]@example.com/v1?[redacted] is ignored:");
+    expect(warnings[0]).toStartWith("junket ask: warning: JUNKET_GATEWAY_BASE_URL=[redacted]@example.com/v1?[redacted] is ignored:");
     expect(result.stderr).not.toContain("SECRET_ALPHA");
     expect(result.stderr).not.toContain("other.com");
     expect(JSON.parse(result.stdout).output).toBe("Still answering.\n");
   }, TIMEOUT);
 
   // std.http writes a base URL's path into the request line as it is, so a CR LF there would start a header of the
-  // value's own. fx refuses such a value even on a loopback host, and its warning keeps the bytes escaped on one line.
+  // value's own. junket refuses such a value even on a loopback host, and its warning keeps the bytes escaped on one line.
   for (const [name, path] of [
     ["a CR LF", "/v1\r\nX-Injected: 1"],
     ["a space", "/v1 x"],
@@ -413,8 +413,8 @@ describe("fx ask presentation", () => {
       expect(result.code).toBe(0);
       const warnings = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toStartWith(`fx ask: warning: JUNKET_GATEWAY_BASE_URL=${gateway.baseUrl}/v1`);
-      expect(warnings[0]).toContain(" is ignored: it is not a valid URL. fx uses the default gateway;");
+      expect(warnings[0]).toStartWith(`junket ask: warning: JUNKET_GATEWAY_BASE_URL=${gateway.baseUrl}/v1`);
+      expect(warnings[0]).toContain(" is ignored: it is not a valid URL. junket uses the default gateway;");
       expect(result.stderr).not.toContain("\r");
       expect(result.stderr.split("\n").some((line) => line.startsWith("X-Injected"))).toBe(false);
       expect(JSON.parse(result.stdout).output).toBe("Still answering.\n");
@@ -1063,13 +1063,13 @@ describe("fx ask presentation", () => {
       const held = heldFakeGatewayFinalText();
       const gateway = startFakeGateway([() => held.response]);
       gateways.push(gateway);
-      // The terminal's own `^C` echo lands at the cursor, in a cell fx thinks
-      // is blank, and stays there (FXC-2858). This test is about fx's rows, so
+      // The terminal's own `^C` echo lands at the cursor, in a cell junket thinks
+      // is blank, and stays there (FXC-2858). This test is about junket's rows, so
       // the terminal does not echo the key.
-      const fx = [JUNKET_BIN, "ask", "--auto", "--no-save", "Cancel mid line."].map(shellQuote).join(" ");
+      const junket = [JUNKET_BIN, "ask", "--auto", "--no-save", "Cancel mid line."].map(shellQuote).join(" ");
       const session = await TmuxSession.create({
         isolated: true,
-        cmd: `/bin/sh -c ${shellQuote(`stty -echoctl; exec ${fx}`)}`,
+        cmd: `/bin/sh -c ${shellQuote(`stty -echoctl; exec ${junket}`)}`,
         cwd: root.workspace,
         env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
         width: 120,
@@ -1091,10 +1091,10 @@ describe("fx ask presentation", () => {
     TIMEOUT * 2,
   );
 
-  // tmux's "Pane is dead" row is not fx's output. tmux draws it only once
+  // tmux's "Pane is dead" row is not junket's output. tmux draws it only once
   // it has the command's exit status, which can come after it marks the
   // pane dead, and on CI it can still be missing when the capture runs.
-  // So the rows leave it out, with the blank rows after fx's output. Only
+  // So the rows leave it out, with the blank rows after junket's output. Only
   // the exact row goes, so another row that starts with the same words stays.
   const tmuxDeadPaneRow = /^Pane is dead \(status \d+, [^)]*\)$/;
   // tmux's default `remain-on-exit-format`, the same in tmux 3.4, 3.6 and
@@ -1145,7 +1145,7 @@ describe("fx ask presentation", () => {
     "ask in a terminal keeps its own Pane is dead row and drops tmux's in the screen rows",
     async () => {
       const root = createRoot();
-      const reply = "Pane is dead is a row fx wrote.";
+      const reply = "Pane is dead is a row junket wrote.";
       const gateway = startFakeGateway([fakeGatewayFinalText(`First row.\n\n${reply}\n`)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
@@ -1164,7 +1164,7 @@ describe("fx ask presentation", () => {
       await waitForExit(session);
       const rows = rowsOf(await session.captureFullScrollback());
 
-      // fx indents its reply rows by two columns.
+      // junket indents its reply rows by two columns.
       expect(rows).toContain(`  ${reply}`);
       // tmux may not have drawn its row yet, so the format is checked as text.
       // Its expansion would not help: tmux fills in the status and time at the
@@ -1220,7 +1220,7 @@ describe("fx ask presentation", () => {
       await session.waitForText("Calibration bold line.", TIMEOUT);
       held.send(openRun);
       // An open bold run waits for its close, so no raw marker or unstyled word shows.
-      // The screen settles once fx has shown all it will of the open run.
+      // The screen settles once junket has shown all it will of the open run.
       const plainOpen = await session.waitForStableScrollback((value) => value.includes("Streaming"), 5_000, 300);
       expect(plainOpen).not.toContain("**");
       expect(plainOpen.split("\n").some((row) => row.includes("Streaming bold"))).toBe(false);
@@ -1305,7 +1305,7 @@ describe("fx ask presentation", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "--no-color keeps the TTY layout without fx styles or hyperlinks",
+    "--no-color keeps the TTY layout without junket styles or hyperlinks",
     async () => {
       const root = createRoot();
       const gateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
@@ -1346,7 +1346,7 @@ describe("fx ask presentation", () => {
   test.skipIf(!tmuxAvailable())(
     "NO_COLOR and TERM=dumb render like --no-color",
     async () => {
-      // Both standard variables turn fx ask's color off.
+      // Both standard variables turn junket ask's color off.
       for (const env of [{ NO_COLOR: "1" }, { NO_COLOR: undefined, TERM: "dumb" }]) {
         const root = createRoot();
         const gateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
@@ -1414,11 +1414,11 @@ describe("fx ask presentation", () => {
 
   for (const scenario of [
     {
-      name: "a theme fx ask cannot load is named in a notice, and the reply shows in fx's own colors",
+      name: "a theme junket ask cannot load is named in a notice, and the reply shows in junket's own colors",
       theme: "nope",
-      notice: "theme: JUNKET_THEME names nope, which this fx doesn't have, so fx uses its own colors · unset JUNKET_THEME, or set it to a theme /theme lists",
+      notice: "theme: JUNKET_THEME names nope, which this junket doesn't have, so junket uses its own colors · unset JUNKET_THEME, or set it to a theme /theme lists",
     },
-    { name: "theme off draws fx ask in the terminal's own colors", theme: "off", notice: "" },
+    { name: "theme off draws junket ask in the terminal's own colors", theme: "off", notice: "" },
   ]) {
     test.skipIf(!tmuxAvailable())(
       scenario.name,
@@ -1450,7 +1450,7 @@ describe("fx ask presentation", () => {
           expect(escaped).not.toMatch(/\x1b\[[0-9;]*[34]8;[25];/);
           expect(flat).not.toContain("theme:");
         } else {
-          // fx's own keyword color, dark or light by the terminal.
+          // junket's own keyword color, dark or light by the terminal.
           expect(escaped).toMatch(/\x1b\[38;5;(252|238)mconst\x1b\[39m/);
           expect(flat.split(scenario.notice.replace(/\s+/g, "")).length - 1).toBe(1);
         }
@@ -1845,13 +1845,13 @@ describe("fx ask presentation", () => {
           initialScrollback = await session.captureFullScrollback();
           if (
             initialScrollback.includes("𝒇x v") &&
-            initialScrollback.includes(`${FAKE_GATEWAY_MODEL} · fx ask --help`) &&
+            initialScrollback.includes(`${FAKE_GATEWAY_MODEL} · junket ask --help`) &&
             initialScrollback.includes("• Thinking")
           ) break;
           await Bun.sleep(25);
         }
         expect(initialScrollback).toContain("𝒇x v");
-        expect(initialScrollback).toContain(`${FAKE_GATEWAY_MODEL} · fx ask --help`);
+        expect(initialScrollback).toContain(`${FAKE_GATEWAY_MODEL} · junket ask --help`);
         expect(initialScrollback).toContain("• Thinking");
         expect(initialScrollback).not.toContain("Run /help for commands");
         expect(initialScrollback).not.toContain("Stream every answer line.");
@@ -2027,14 +2027,14 @@ describe("fx ask presentation", () => {
       const scrollback = await session.captureFullScrollback();
       const escaped = await session.captureFullScrollbackEscapes();
       expect(scrollback).toContain("𝒇x v");
-      expect(scrollback).toContain("· anthropic/claude-sonnet-5.5 · high · fast · fx ask --help");
+      expect(scrollback).toContain("· anthropic/claude-sonnet-5.5 · high · fast · junket ask --help");
       expect(scrollback).toContain("Header verified.");
       expect(scrollback).not.toContain("Run /help for commands");
       expect(scrollback).not.toContain("Secret prompt text that must not echo.");
       // The mark is bold in the terminal's own color, as on the welcome line;
       // the version carries the bright hint style and model metadata the dim style.
       expect(escaped).toMatch(
-        /\x1b\[1m𝒇x\x1b\[0m \x1b\[38;5;255mv[^\x1b]+\x1b\[38;5;245m · anthropic\/claude-sonnet-5\.5 · high · fast · fx ask --help/,
+        /\x1b\[1m𝒇x\x1b\[0m \x1b\[38;5;255mv[^\x1b]+\x1b\[38;5;245m · anthropic\/claude-sonnet-5\.5 · high · fast · junket ask --help/,
       );
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
@@ -2159,7 +2159,7 @@ describe("fx ask presentation", () => {
       const scrollback = await session.captureFullScrollback();
       expect(occurrences(scrollback, message)).toBe(1);
       expect(scrollback).toMatch(
-        /^fx ask: API request failed · HTTP 400 · invalid_request_error: The gateway refused this request for a test reason\.\s*$/m,
+        /^junket ask: API request failed · HTTP 400 · invalid_request_error: The gateway refused this request for a test reason\.\s*$/m,
       );
     },
     TIMEOUT,
@@ -2225,7 +2225,7 @@ describe("fx ask presentation", () => {
     TIMEOUT,
   );
 
-  // `fx ask` shows no question, so the prose before one ends its line as it
+  // `junket ask` shows no question, so the prose before one ends its line as it
   // does before any other tool.
   const ASK_QUESTION = { questions: [{ question: "Choose next step?", options: [{ label: "Run tests" }, { label: "Stop" }] }] };
   for (const [placement, settings, call] of [
@@ -2429,7 +2429,7 @@ describe("fx ask presentation", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "fx ask in a terminal answers ask_user_question as unavailable and opens no choice prompt",
+    "junket ask in a terminal answers ask_user_question as unavailable and opens no choice prompt",
     async () => {
       const root = createRoot();
       const gateway = startFakeGateway([
@@ -2573,7 +2573,7 @@ describe("fx ask presentation", () => {
       await session.waitForText("__FX_EXIT_0__", MCP_TIMEOUT);
 
       const scrollback = await session.captureFullScrollback();
-      expect(scrollback).toMatch(/^fx wants to run:\s*$/m);
+      expect(scrollback).toMatch(/^junket wants to run:\s*$/m);
       expect(scrollback).toContain("Approve? [y/N] y");
       expect(scrollback).toContain("Reading approval-fixture.txt");
       expect(scrollback).toContain("Approval flow complete.");
@@ -2593,7 +2593,7 @@ describe("fx ask presentation", () => {
         join(root.home, ".junket", "settings.json"),
         JSON.stringify({ permission_mode: "ask", sandbox: "none", theme: "fgtest" }),
       );
-      // The answer after the prompt is an error fx does not retry, so fx ask
+      // The answer after the prompt is an error junket does not retry, so junket ask
       // ends without drawing its live area again.
       const gateway = startFakeGateway([
         fakeShellRun("deny_shell", "echo hi"),
@@ -2606,10 +2606,10 @@ describe("fx ask presentation", () => {
 
       const rawPath = join(root.root, "pane-output.raw");
       const ready = join(root.root, "capture-ready");
-      const fx = [JUNKET_BIN, "ask", "--no-save", "Run echo hi."].map(shellQuote).join(" ");
-      // fx starts only once the pane's raw output goes to the file, so the
+      const junket = [JUNKET_BIN, "ask", "--no-save", "Run echo hi."].map(shellQuote).join(" ");
+      // junket starts only once the pane's raw output goes to the file, so the
       // file holds its first OSC 10.
-      const script = `while [ ! -e ${shellQuote(ready)} ]; do sleep 0.05; done; ${fx}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
+      const script = `while [ ! -e ${shellQuote(ready)} ]; do sleep 0.05; done; ${junket}; code=$?; printf '\\n__FX_EXIT_%s__\\n' "$code"; exit "$code"`;
       const session = await TmuxSession.create({
         isolated: true,
         cmd: `/bin/sh -c ${shellQuote(script)}`,
@@ -2668,15 +2668,15 @@ describe("fx ask presentation", () => {
 
       const scrollback = await session.captureFullScrollback();
       expect(scrollback).toMatch(
-        /^⚠ permission: fx ask: permission required for tool execution in noninteractive mode\s*$/m,
+        /^⚠ permission: junket ask: permission required for tool execution in noninteractive mode\s*$/m,
       );
-      expect(scrollback).toContain("fx ask: rerun with --auto to review this exact action automatically");
+      expect(scrollback).toContain("junket ask: rerun with --auto to review this exact action automatically");
     },
     MCP_TIMEOUT,
   );
 
   test.skipIf(!tmuxAvailable())(
-    "Ctrl-C while an MCP form is open ends fx and turns autowrap back on",
+    "Ctrl-C while an MCP form is open ends junket and turns autowrap back on",
     async () => {
       const root = createMcpFormRoot({ type: "string", title: "Release note" });
       const gateway = startFakeGateway([
@@ -2686,7 +2686,7 @@ describe("fx ask presentation", () => {
       ], { models: [{ id: MCP_MODEL, type: "language", tags: ["tool-use"] }] });
       gateways.push(gateway);
 
-      // fx is the pane's own process, so the Ctrl-C reaches fx and no wrapper shell.
+      // junket is the pane's own process, so the Ctrl-C reaches junket and no wrapper shell.
       const session = await TmuxSession.create({
         isolated: true,
         cmd: directCommand(["ask", "--auto", "--no-save", "Fill the form, then cancel it."]),
@@ -2708,7 +2708,7 @@ describe("fx ask presentation", () => {
       expect(scrollback).toMatch(/^MCP server fixture requests Release note \(required\)\s*$/m);
       expect(scrollback).toMatch(/^Reason: Choose the next step\s*$/m);
       expect(scrollback).toMatch(/^Enter a value: \^C\s*$/m);
-      // fx ends by re-raising SIGINT, which a shell reports as exit 130. tmux 3.6 names the
+      // junket ends by re-raising SIGINT, which a shell reports as exit 130. tmux 3.6 names the
       // signal "2" in its dead-pane line and tmux 3.6a names it "int".
       expect(session.paneStatus()).toEqual({ dead: true, status: null });
       expect(scrollback).toMatch(/Pane is dead \(signal (2|int),/);
@@ -2753,7 +2753,7 @@ function occurrences(text: string, needle: string): number {
   return text.split(needle).length - 1;
 }
 
-describe("fx ask shell startup files", () => {
+describe("junket ask shell startup files", () => {
   test("user-profile commands load startup files once and reload after an edit", async () => {
     const root = createRoot();
     writeStartupFiles(
@@ -2863,7 +2863,7 @@ describe("fx ask shell startup files", () => {
 
     expect(result.code).toBe(0);
     const notice = "shell snapshot unavailable (the captured state exceeded 8 MiB)";
-    expect(occurrences(result.stderr, `fx ask: warning: ${notice}`)).toBe(1);
+    expect(occurrences(result.stderr, `junket ask: warning: ${notice}`)).toBe(1);
     expect(occurrences(gateway.requests[1]!.body, notice)).toBe(1);
     // The later request repeats the history, so one notice in total.
     expect(occurrences(gateway.requests[2]!.body, notice)).toBe(1);
@@ -2895,7 +2895,7 @@ describe("fx ask shell startup files", () => {
 
     expect(result.code).toBe(0);
     expect(existsSync(join(root.home, "fault-fired"))).toBe(true);
-    const notice = "fx ask: warning: shell snapshot unavailable (the login shell exited before reporting its state)";
+    const notice = "junket ask: warning: shell snapshot unavailable (the login shell exited before reporting its state)";
     expect(occurrences(result.stderr, notice)).toBe(1);
     expect(gateway.requests[3]!.body).toContain("JUNKET_RECOVERY_ALIAS");
   }, TIMEOUT);

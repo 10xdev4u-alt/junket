@@ -48,10 +48,10 @@ function savedFileHashes(root: string): Record<string, string> {
   return hashes;
 }
 
-/// Why fx refuses v1 session `id` when others can write its folder, or
+/// Why junket refuses v1 session `id` when others can write its folder, or
 /// `entry` in it, and the command that makes it private (D61).
 function othersCanWrite(id: string, entry = ""): string {
-  return `others can write ${entry ? `${entry} in its folder` : "its folder"}, so its files may not be the ones fx saved; make it private with \`chmod -R go-w ~/.junket/sessions/${id}\``;
+  return `others can write ${entry ? `${entry} in its folder` : "its folder"}, so its files may not be the ones junket saved; make it private with \`chmod -R go-w ~/.junket/sessions/${id}\``;
 }
 
 function createFixture(prefix: string) {
@@ -186,7 +186,7 @@ test("latest resume converts the newest session and leaves an unrelated pending 
   }
 }, TIMEOUT);
 
-test("a session converts past a damaged usage file left by an older fx", async () => {
+test("a session converts past a damaged usage file left by an older junket", async () => {
   const fixture = createFixture("fx-accounting-resume-");
   const gateway = startFakeGateway([fakeGatewayFinalText("ACCOUNTING_RESUME_COMPLETED")]);
   try {
@@ -229,7 +229,7 @@ test("conversation language survives an ordinary saved turn and resume", async (
   }
 }, TIMEOUT);
 
-/// Adds lines to the end of session `id`'s log, sealed as fx seals its
+/// Adds lines to the end of session `id`'s log, sealed as junket seals its
 /// own, as another writer could have saved them.
 function appendLines(home: string, id: string, extra: Record<string, unknown>[]) {
   const lines = (endedLogLines(home, id) as { kind: string }[])
@@ -303,7 +303,7 @@ test("a saved title, language or client prompt that is a list of bytes is never 
         const id = JSON.parse(seeded.stdout).session_id;
         appendSettings(fixture.home, id, { [key]: bytes });
         // Only an ACP client reads its own prompt; the other two make the
-        // record corrupt, and fx says so instead of showing the bytes.
+        // record corrupt, and junket says so instead of showing the bytes.
         const readable = key === "client_prompt";
         const listed = await run(["sessions", "--all", "--json"]);
         expect(listed.signal).toBeNull();
@@ -340,7 +340,7 @@ test("a saved title, language or client prompt that is a list of bytes is never 
 }, TIMEOUT * 20);
 
 test("a saved compaction summary that is a list of bytes damages the session, and is never read as text", async () => {
-  // A summary as fx writes it, bytes that are not UTF-8, and a terminal's
+  // A summary as junket writes it, bytes that are not UTF-8, and a terminal's
   // escape sequence, which is UTF-8.
   for (const summary of ["EARLIER_WORK_SUMMARY", [255], [27, 91, 50, 74]]) {
     const fixture = createFixture("fx-saved-summary-bytes-");
@@ -379,7 +379,7 @@ test("a saved compaction summary that is a list of bytes damages the session, an
 test("a saved piece whose text is a list of bytes damages the session, and is never read as text", async () => {
   // The user's message as text, then as bytes: "ok" and a terminal's
   // escape sequence. Then "ANS" in the answer and "m" in a runtime context
-  // message. All are UTF-8, but fx writes text only as JSON strings.
+  // message. All are UTF-8, but junket writes text only as JSON strings.
   const edits: Array<[string, Record<string, unknown>]> = [
     ["user", { text: "ok" }],
     ["user", { text: [111, 107] }],
@@ -427,7 +427,7 @@ test("a saved piece whose text is a list of bytes damages the session, and is ne
 }, TIMEOUT * 10);
 
 test("an author item that names the user as a list of bytes leaves the message a subagent's, which a safety review never trusts", async () => {
-  // "user" as fx writes it, then as bytes.
+  // "user" as junket writes it, then as bytes.
   for (const by of ["user", [117, 115, 101, 114]]) {
     const fixture = createFixture("fx-saved-author-bytes-");
     mkdirSync(join(fixture.home, ".junket"), { recursive: true });
@@ -799,7 +799,7 @@ describe("session recovery", () => {
     }
   }, TIMEOUT);
 
-  test("recover answers that a whole v1 family an old fx left readable by others needs none, and the family still converts", async () => {
+  test("recover answers that a whole v1 family an old junket left readable by others needs none, and the family still converts", async () => {
     const fixture = createFixture("fx-session-readable-v1-");
     const gateway = startFakeGateway([fakeGatewayFinalText("READABLE_V1_CONTINUED")]);
     try {
@@ -826,7 +826,7 @@ describe("session recovery", () => {
       const text = await runFx(["session", "recover", id], { cwd: fixture.workspace, env, timeoutMs: TIMEOUT });
       expect(text.code).toBe(1);
       expect(text.stdout).toBe("");
-      expect(text.stderr).toBe("fx session: recovery was refused because the session has a valid commit boundary; resume it normally\n");
+      expect(text.stderr).toBe("junket session: recovery was refused because the session has a valid commit boundary; resume it normally\n");
       // Nothing was copied, and the v1 folder keeps its files and modes.
       expect(savedFileHashes(source)).toEqual(before);
       expect(lstatSync(join(source, "session.lock")).mode & 0o777).toBe(0o644);
@@ -872,15 +872,15 @@ describe("session recovery", () => {
         const text = await run([...args]);
         expect(text.code).toBe(1);
         expect(text.stdout).toBe("");
-        expect(text.stderr).toBe(`fx session: ${message}\n`);
+        expect(text.stderr).toBe(`junket session: ${message}\n`);
         const json = await run([...args, "--json"]);
         expect(json.code).toBe(1);
         expect(JSON.parse(json.stdout)).toMatchObject({ kind: "session", code: "DurablePathUnsafe", error: message });
       }
-      // In text mode fx ask says why once.
+      // In text mode junket ask says why once.
       const asked = await run(["ask", "--auto", "--resume", id!, "Continue after recovery."]);
       expect(asked.code).toBe(1);
-      expect(withoutConversionNotice(asked.stderr)).toBe(`fx ask: the session can't be converted: ${othersCanWrite(id!)}\n`);
+      expect(withoutConversionNotice(asked.stderr)).toBe(`junket ask: the session can't be converted: ${othersCanWrite(id!)}\n`);
       const converted = await run(["sessions", "convert"]);
       expect(converted.code).toBe(1);
       expect(converted.stdout).toContain(`${id}: unreadable: ${othersCanWrite(id!)}`);
@@ -1562,7 +1562,7 @@ describe("session recovery", () => {
         expect(result.code).toBe(1);
         expect(result.elapsedMs).toBeLessThan(5_000);
         // The unreadable session is skipped exactly as every listing skips it,
-        // and the error says unreadable sessions exist, as `fx session last` does.
+        // and the error says unreadable sessions exist, as `junket session last` does.
         expect(result.stdout + result.stderr).toContain("NoReadableSessions");
         expect(gateway.requests).toHaveLength(0);
         expect(gateway.classifierRequests).toHaveLength(0);
@@ -1706,7 +1706,7 @@ describe("session recovery", () => {
       const failure = JSON.parse(detail.stdout);
       expect(failure.code).toBe("InvalidSessionFormat");
       expect(failure.error).toContain(`session ${sessionId} can't be read: `);
-      expect(failure.error).toContain("run `fx doctor`");
+      expect(failure.error).toContain("run `junket doctor`");
       if (fault === "unreadable") chmodSync(eventsPath, 0o600);
       expect(readFileSync(eventsPath, "utf8")).toBe(corrupted);
       expect(gateway.requests).toHaveLength(0);

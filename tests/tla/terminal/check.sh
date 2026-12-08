@@ -5,7 +5,7 @@
 # ShellSnapshot: the in-memory owner of a captured shell environment
 # (src/core/terminal/shell_snapshot.zig), shared by the root agent and every
 # subagent: single-flight capture, leases, refresh, and approval epochs.
-# TerminalLifecycle: hosted terminal processes across fx exits and crashes, the
+# TerminalLifecycle: hosted terminal processes across junket exits and crashes, the
 # steps of the exit close (record the tree, hang up, kill, bounded drain) and
 # what holds the PTY meanwhile, and a start whose caller has not indexed the
 # terminal yet, which the other calls of its process must not see.

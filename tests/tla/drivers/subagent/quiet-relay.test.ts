@@ -1,11 +1,11 @@
-// Runs the built fx along tests/tla/subagent/QuietRelay.tla. The driver
-// plays main and every subagent through fx ask against a local gateway, with
+// Runs the built junket along tests/tla/subagent/QuietRelay.tla. The driver
+// plays main and every subagent through junket ask against a local gateway, with
 // JUNKET_TEST_SHELL_QUIET_NOTICE_MS at 1.5 s. Each subagent runs a command that
 // goes quiet once or twice and waits on it; main messages each subagent,
-// waits, and reads fx's notes, which start main's next turns. The driver
+// waits, and reads junket's notes, which start main's next turns. The driver
 // writes what it saw, each crossing, later notice, new output, close, and
 // note, and has TLC check the walk against the model (QuietRelayTrace.tla).
-// It also checks fx's own trace: every crossing the shell logged was posted
+// It also checks junket's own trace: every crossing the shell logged was posted
 // or dropped with a reason, and no subagent got more notes than it had
 // quiet spells. Planted changes to an accepted walk must be rejected.
 //
@@ -73,7 +73,7 @@ function latestUser(body: string): string {
 
 const isNote = (text: string) => text.includes(MESSAGE_HEADER) && text.includes("no output for");
 
-/** How many of fx's quiet notes from each subagent main's prompt holds. Notes
+/** How many of junket's quiet notes from each subagent main's prompt holds. Notes
  * can join main's running turn, so one request can carry several. */
 function notesIn(body: string): Map<string, number> {
   const counts = new Map<string, number>();
@@ -343,7 +343,7 @@ async function checkTrace(observations: Obs[], subs: string[], dir: string): Pro
   return "TOOL_ERROR";
 }
 
-/** The rules fx's own trace shows: every crossing posted or dropped, and
+/** The rules junket's own trace shows: every crossing posted or dropped, and
  * no subagent with more notes than quiet spells. */
 function expectAccounted(walk: Walk, result: Result) {
   const context = `${walk.name}: ${JSON.stringify({ ...result, notesPer: [...result.notesPer] })}`;

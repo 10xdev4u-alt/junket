@@ -1,18 +1,18 @@
-// Drives the built fx through HangupClose.tla's closed window with an
+// Drives the built junket through HangupClose.tla's closed window with an
 // instance's turn running and main idle.
 //
 // TLC checks the model first: under hangup-design-a.cfg every running turn
-// resumes clean (RunningResumes), and under hangup-current.cfg, fx before the
+// resumes clean (RunningResumes), and under hangup-current.cfg, junket before the
 // change, a hang-up while only another agent runs breaks that rule. The real
-// run then puts fx in that state: main idle, an instance's request held at the
-// fake gateway, and the window closed. fx starts with SIGHUP blocked, so it sees
+// run then puts junket in that state: main idle, an instance's request held at the
+// fake gateway, and the window closed. junket starts with SIGHUP blocked, so it sees
 // only its terminal hanging up (`App.closeOnHangup`), not the signal's closer.
 // The next launch opens the instance's session, and its request must go out
 // again, as RunningResumes says.
 //
 //   bun test ./tests/tla/drivers/tui_close/hangup.test.ts
 //
-// Needs tmux, python3, Java with tla2tools.jar, and a built fx (JUNKET_TLA_BIN or
+// Needs tmux, python3, Java with tla2tools.jar, and a built junket (JUNKET_TLA_BIN or
 // zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -127,7 +127,7 @@ test.skipIf(!canRun())("a closed window resumes an instance's turn that ran whil
           }
         }, 20);
       }),
-      "fx to exit after its window closed",
+      "junket to exit after its window closed",
     );
 
     const id = sessionWithPrompt(saved, home, INSTANCE_PROMPT);
@@ -155,7 +155,7 @@ test.skipIf(!canRun())("a closed window resumes an instance's turn that ran whil
 }, TIMEOUT * 4);
 
 // The turn's end after the close's save (`tests/tla/recovery/HeadlessClose.tla`
-// NoStepAfterClose, CloseResumes): SIGTERM closes fx while main's request is
+// NoStepAfterClose, CloseResumes): SIGTERM closes junket while main's request is
 // on the wire, and the closer holds after its save. Esc then cancels the turn,
 // but its cancelled end holds where the session saves it, so the turn stays
 // open and clean for the next launch.
@@ -245,7 +245,7 @@ test.skipIf(!canRun())("Esc after a SIGTERM close's save leaves main's turn open
       } catch {
         return true;
       }
-    }, "fx to end once the closer goes on");
+    }, "junket to end once the closer goes on");
     const log = text(logPath);
     expect({ rule: "CloseResumes", endAtHold, end: turnEnd(log) }).toEqual({ rule: "CloseResumes", endAtHold: null, end: null });
     expect(holds()).toBe(true);

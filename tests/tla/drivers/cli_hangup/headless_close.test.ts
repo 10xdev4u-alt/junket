@@ -1,23 +1,23 @@
-// Drives the built `fx ask` through HeadlessClose.tla's ends in the middle
+// Drives the built `junket ask` through HeadlessClose.tla's ends in the middle
 // of a turn.
 //
 // TLC checks the model first: under headless-close-ask.cfg every rule holds,
-// and under the two current configs, fx before the change, SIGTERM breaks
+// and under the two current configs, junket before the change, SIGTERM breaks
 // CloseResumes and SIGHUP breaks NoFalseCrash. The real run then holds
-// `fx ask`'s request at the fake gateway and ends fx with each signal:
+// `junket ask`'s request at the fake gateway and ends junket with each signal:
 //
 // - SIGTERM and SIGHUP close: the turn stays open with its record marked
-//   clean (NoFalseCrash), and `fx --resume` sends the request again on its
+//   clean (NoFalseCrash), and `junket --resume` sends the request again on its
 //   own (CloseResumes);
 // - SIGINT cancels: the turn is ended `cancel` (InterruptCancels).
 //
 // Two more runs close while the request is on the wire and answer it after
 // the save: no request of any kind, the safety review's included, reaches
-// the server, and no hook runs, until the closer ends fx (NoStepAfterClose).
+// the server, and no hook runs, until the closer ends junket (NoStepAfterClose).
 //
 //   bun test ./tests/tla/drivers/cli_hangup/headless_close.test.ts
 //
-// Needs tmux, Java with tla2tools.jar, and a built fx (JUNKET_TLA_BIN or
+// Needs tmux, Java with tla2tools.jar, and a built junket (JUNKET_TLA_BIN or
 // zig-out/bin/fx).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
@@ -79,7 +79,7 @@ function newestRecord(log: string): Record | null {
 }
 
 // How the log ended its turn: the reason of its `turn_interrupted` line,
-// "completed" for `turn_completed`, or null for a turn left open. fx handled
+// "completed" for `turn_completed`, or null for a turn left open. junket handled
 // the signal and closed the log itself, so a torn last line is a bug.
 function turnEnd(log: string): string | null {
   let end: string | null = null;
@@ -165,7 +165,7 @@ async function startRun(name: string): Promise<Run> {
   };
 }
 
-// Starts `fx ask` with its request held, sends `signal`, and returns how fx
+// Starts `junket ask` with its request held, sends `signal`, and returns how junket
 // ended and the saved session's log.
 async function askAndSignal(run: Run, signal: NodeJS.Signals) {
   const saved = await targetModule("saved-sessions.ts");
@@ -179,9 +179,9 @@ async function askAndSignal(run: Run, signal: NodeJS.Signals) {
   const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
     child.on("exit", (code, sig) => resolve({ code, signal: sig })),
   );
-  await within(run.held, "fx ask's held request");
+  await within(run.held, "junket ask's held request");
   child.kill(signal);
-  const end = await within(exited, `fx ask to end after ${signal}`);
+  const end = await within(exited, `junket ask to end after ${signal}`);
   const id = sessionWithPrompt(saved, run.home, run.prompt);
   expect(id).not.toBeNull();
   const log = readFileSync(join(saved.sessionDir(run.home, id!), "log.jsonl"), "utf8");
@@ -212,7 +212,7 @@ async function resumeSendsAgain(run: Run, id: string) {
 }
 
 for (const signal of ["SIGTERM", "SIGHUP"] as const) {
-  test.skipIf(!tmuxAvailable())(`fx ask closes on ${signal}: the turn stays open, clean, and resumes`, async () => {
+  test.skipIf(!tmuxAvailable())(`junket ask closes on ${signal}: the turn stays open, clean, and resumes`, async () => {
     await modelVerdicts();
     const run = await startRun(signal.toLowerCase());
     try {
@@ -237,7 +237,7 @@ function lines(path: string): string[] {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : [];
 }
 
-// Resolves true once `ready()` is true, or false after `ms`. fx writes the
+// Resolves true once `ready()` is true, or false after `ms`. junket writes the
 // trace and marker files this waits for and gives no other sign, so it looks
 // again every 10 ms.
 async function eventually(ready: () => boolean, ms: number): Promise<boolean> {
@@ -254,10 +254,10 @@ async function eventually(ready: () => boolean, ms: number): Promise<boolean> {
 // auto mode reviews, arrives after the save. Without hooks the turn's next
 // step is the safety review's request; with hooks it is the PostModelRequest
 // hook. Each must hold, so no request reaches the server and no hook runs
-// after the save, until the closer ends fx by the signal.
+// after the save, until the closer ends junket by the signal.
 for (const hooked of [false, true]) {
   const name = hooked ? "hooks" : "review";
-  test(`fx ask sends no model request and runs no hook once its close saved (${name})`, async () => {
+  test(`junket ask sends no model request and runs no hook once its close saved (${name})`, async () => {
     const helpers = await targetHelpers();
     const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-tla-headless-after-close-${name}-`)));
     const home = join(root, "home");
@@ -349,7 +349,7 @@ for (const hooked of [false, true]) {
       const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
         child.on("exit", (code, sig) => resolve({ code, signal: sig })),
       );
-      await within(firstSeen, "fx ask's first request");
+      await within(firstSeen, "junket ask's first request");
       child.kill("SIGTERM");
       await within(eventually(() => existsSync(held), TIMEOUT), "the closer's save");
       closed = true;
@@ -362,7 +362,7 @@ for (const hooked of [false, true]) {
       await eventually(() => holds() || afterClose.length > 0 || lines(hookLog).length > hooksAtClose.length, 10_000);
       const stepped = { requests: [...afterClose], hooks: lines(hookLog).slice(hooksAtClose.length) };
       writeFileSync(release, "");
-      const end = await within(exited, "the closer to end fx");
+      const end = await within(exited, "the closer to end junket");
       mkdirSync(join(artifacts, "headless-close"), { recursive: true });
       writeFileSync(join(artifacts, "headless-close", `after-close-${name}.trace.log`), lines(trace).join("\n"));
       expect({ rule: "NoStepAfterClose", ...stepped }).toEqual({ rule: "NoStepAfterClose", requests: [], hooks: [] });
@@ -393,8 +393,8 @@ function straceAvailable(): boolean {
 // connects past net_proxy.open, so it can pin the addresses it checked. The
 // close saves while the fetch waits at its lookup, and the lookup goes on
 // only after the save: it must hold, and on Linux strace shows that no
-// query or connection leaves fx after the save.
-test("fx ask sends no web_fetch lookup or connect once its close saved", async () => {
+// query or connection leaves junket after the save.
+test("junket ask sends no web_fetch lookup or connect once its close saved", async () => {
   const helpers = await targetHelpers();
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-tla-headless-fetch-after-close-")));
   const home = join(root, "home");
@@ -458,7 +458,7 @@ test("fx ask sends no web_fetch lookup or connect once its close saved", async (
   );
   try {
     await within(eventually(() => existsSync(dnsReady), TIMEOUT), "web_fetch at its lookup");
-    // Under strace, fx is strace's only child.
+    // Under strace, junket is strace's only child.
     const fxPid = useStrace ? Number(execFileSync("pgrep", ["-P", String(child.pid)]).toString().trim()) : child.pid!;
     process.kill(fxPid, "SIGTERM");
     await within(eventually(() => existsSync(held), TIMEOUT), "the closer's save");
@@ -467,7 +467,7 @@ test("fx ask sends no web_fetch lookup or connect once its close saved", async (
     const holds = () => lines(trace).some((line) => line.includes("event=close_hold step=web_fetch_lookup"));
     await eventually(holds, 10_000);
     writeFileSync(release, "");
-    const end = await within(exited, "the closer to end fx");
+    const end = await within(exited, "the closer to end junket");
     // Each connect, sendto, or sendmsg after the save that leaves the machine.
     const outbound = lines(straceLog).filter((line) => {
       const at = Number(line.split(/\s+/)[1]);
@@ -485,7 +485,7 @@ test("fx ask sends no web_fetch lookup or connect once its close saved", async (
   }
 }, TIMEOUT * 3);
 
-test("fx ask cancels on SIGINT: the turn ends and nothing resumes it", async () => {
+test("junket ask cancels on SIGINT: the turn ends and nothing resumes it", async () => {
   const run = await startRun("sigint");
   try {
     const { end, log, stderr } = await askAndSignal(run, "SIGINT");

@@ -1,4 +1,4 @@
-// Drives the built fx doctor along tests/tla/doctor/Doctor.tla: each run
+// Drives the built junket doctor along tests/tla/doctor/Doctor.tla: each run
 // makes the provider catalog, one MCP server, and gh answer or hang, maps the
 // report to the spec's `report` variable, and has TLC confirm the spec can
 // reach that report. A report the spec cannot produce must be rejected,
@@ -23,7 +23,7 @@ const DEADLINE_MS = 1500;
 // Doctor's own time, from its first trace line to its exit, may pass its
 // deadline by this much: the stop, the reap grace, the join, and the report.
 const GRACE_MS = 2500;
-// The whole process, fx's start and local checks included, which a loaded
+// The whole process, junket's start and local checks included, which a loaded
 // machine slows; only a hang should cross it.
 const PROCESS_LIMIT_MS = 10_000;
 type Outcome = "result" | "timed_out" | "none";
@@ -159,7 +159,7 @@ async function reaches(state: string, label: string): Promise<boolean> {
   throw new Error(`TLC failed for ${label}: ${tlc.output.slice(-2000)}`);
 }
 
-describe("fx doctor along Doctor.tla", () => {
+describe("junket doctor along Doctor.tla", () => {
   const cases: Array<[string, boolean, boolean, Observation]> = [
     ["both-answer", false, false, { catalog: "result", mcp1: "result", gh: "result" }],
     ["catalog-hangs", true, false, { catalog: "timed_out", mcp1: "result", gh: "result" }],
@@ -180,7 +180,7 @@ describe("fx doctor along Doctor.tla", () => {
   test("SIGTERM while doctor starts its checks ends it by the signal with nothing left", async () => {
     // Keep the root under /tmp so the MCP owner socket stays within macOS's 103-byte Unix address limit.
     const root = realpathSync(mkdtempSync(join("/tmp", "fx-tla-doctor-signal-")));
-    // Names and a server line unique to this run, so no other fx on the
+    // Names and a server line unique to this run, so no other junket on the
     // machine matches them.
     const run = `${process.pid}${Date.now() % 100_000}`;
     const check = `mcp show s${run}_`;

@@ -466,7 +466,7 @@ export function startModernMcpHttpFixture(
         });
       }
       if (mode === "list_refused" && message.method === "tools/list") {
-        // `tools` written twice, the second with an escape: fx refuses the list.
+        // `tools` written twice, the second with an escape: junket refuses the list.
         return new Response(
           `{"jsonrpc":"2.0","id":${message.id},"result":{"resultType":"complete","tools":[],"t\\u006fols":[]}}`,
           { headers: { "content-type": "application/json" } },

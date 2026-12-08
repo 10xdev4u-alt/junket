@@ -1,4 +1,4 @@
-// Walks fx's Rex session rename queue (src/core/rex_rename/queue.zig) along
+// Walks junket's Rex session rename queue (src/core/rex_rename/queue.zig) along
 // its model, tests/tla/rex_rename/RexRename.tla.
 //
 // TLC writes the model's state graph. The driver walks to every edge along a

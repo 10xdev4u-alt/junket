@@ -680,7 +680,7 @@ test "every client message round-trips" {
 
     const r = try expectClient(a, .{ .register = .{
         .key = key,
-        .config = .{ .argv = &.{ "node", "s.js" }, .env = &.{.{ .name = "A", .value = "1" }}, .cwd = "/w", .timeouts = .{ .start_ms = 1_000, .refused_ms = 2_000 }, .auth = .{ .client_id = "c1", .scopes = "s", .client_name = "fx" } },
+        .config = .{ .argv = &.{ "node", "s.js" }, .env = &.{.{ .name = "A", .value = "1" }}, .cwd = "/w", .timeouts = .{ .start_ms = 1_000, .refused_ms = 2_000 }, .auth = .{ .client_id = "c1", .scopes = "s", .client_name = "junket" } },
         .ask_form = true,
         .ask_url = false,
     } });
@@ -689,7 +689,7 @@ test "every client message round-trips" {
     try testing.expectEqualStrings("1", r.register.config.env[0].value);
     try testing.expectEqualStrings("/w", r.register.config.cwd.?);
     try testing.expectEqual(@as(u32, 2_000), r.register.config.timeouts.?.refused_ms);
-    try testing.expectEqualStrings("fx", r.register.config.auth.client_name);
+    try testing.expectEqualStrings("junket", r.register.config.auth.client_name);
     try testing.expect(r.register.ask_form and !r.register.ask_url);
 
     try testing.expectEqual(key, (try expectClient(a, .{ .need = .{ .key = key } })).need.key);
@@ -809,7 +809,7 @@ test "what the owner's engine left out of a list crosses with it, by reason, and
     try testing.expectEqual(@as(u32, 0), none.tools.dropped.total());
 }
 
-test "a count of left-out tools that is not a count, and a reason this fx does not know, are ignored and the frame still reads" {
+test "a count of left-out tools that is not a count, and a reason this junket does not know, are ignored and the frame still reads" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

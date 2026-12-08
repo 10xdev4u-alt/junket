@@ -1296,7 +1296,7 @@ const FakeGateway = struct {
     }
 };
 
-const member: Credential = .{ .scope = .member, .bearer = "vca_token", .team = "team_1", .subject = "acct_1", .label = "team-one (fx login)" };
+const member: Credential = .{ .scope = .member, .bearer = "vca_token", .team = "team_1", .subject = "acct_1", .label = "team-one (junket login)" };
 const api_key: Credential = .{ .scope = .api_key, .bearer = "vck_key", .team = null, .subject = "vck_key" };
 
 fn testHome(tmp: *std.testing.TmpDir) ![:0]u8 {
@@ -1324,7 +1324,7 @@ test "opening shows the cache at once and fills it from AI Gateway in the backgr
     var snap = try dashboard.snapshot(testing.allocator);
     defer snap.deinit();
     try testing.expect(snap.status == .ready);
-    try testing.expectEqualStrings("team-one (fx login)", snap.label);
+    try testing.expectEqualStrings("team-one (junket login)", snap.label);
     try testing.expectApproxEqAbs(@as(f64, 2.5), snap.of(.today).totals.total_cost, 1e-9);
     try testing.expectApproxEqAbs(@as(f64, 43), snap.of(.days_7).totals.total_cost, 1e-9);
     try testing.expectApproxEqAbs(@as(f64, 43), snap.of(.month).totals.total_cost, 1e-9);
@@ -1594,7 +1594,7 @@ test "a fetch queued without a worker thread is freed if it never runs" {
     dashboard.deinit();
 }
 
-test "a dashboard reads what another fx process stored since" {
+test "a dashboard reads what another junket process stored since" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);
@@ -1916,7 +1916,7 @@ test "a fetch that cannot connect still shows as a network failure" {
     try testing.expectEqual(Status{ .failed = .network }, snapshot.status);
 }
 
-test "a sign-in another fx renewed is refused once, then fetched with the new token from then on" {
+test "a sign-in another junket renewed is refused once, then fetched with the new token from then on" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);

@@ -312,14 +312,14 @@ const reserved_provider_advice = "google, codex, and grok are fx's own providers
 /// `err` is not one the settings parser returns.
 pub fn failure_advice(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.ReservedRequestField => "fx writes this field itself; remove it",
-        error.ReservedHeader => "fx sets this header itself; remove it",
+        error.ReservedRequestField => "junket writes this field itself; remove it",
+        error.ReservedHeader => "junket sets this header itself; remove it",
         error.InvalidHeader => "a header's value is {\"env\": \"VARIABLE\"}, the environment variable that holds it",
         error.InvalidHeaderName => "a header's name uses letters, digits, and !#$%&'*+-.^_`|~",
         error.DuplicateField => "another key here names the same thing, perhaps in other letter case; keep one",
         error.InvalidTimeout => "a timeout is a whole number of milliseconds from 1 to 86400000",
         error.InvalidEffortLevel => "an effort level's name uses letters, digits, -, _, and ., and is not auto, adaptive, or default",
-        error.UnknownField => "fx doesn't know this field; check its spelling or remove it",
+        error.UnknownField => "junket doesn't know this field; check its spelling or remove it",
         error.MissingField => "this field is required; add it",
         error.InvalidObject => "this must be a JSON object",
         error.InvalidProtocol => "the protocol is openai-chat-completions, openai-responses, or anthropic-messages",
@@ -332,7 +332,7 @@ pub fn failure_advice(err: anyerror) ?[]const u8 {
         error.InvalidToolChoiceMode => "tool_choice_mode is omit or send",
         error.InvalidConnectionOption => "this is true or false",
         error.InvalidModelId => "a model id is text with no control characters and no spaces at either end",
-        error.InvalidModelMetadata => "fx can't use this value; fx.sh/docs/configure-fx/custom-model-connections lists each field",
+        error.InvalidModelMetadata => "junket can't use this value; github.com/10xdev4u-alt/junket/docs/configure-fx/custom-model-connections lists each field",
         error.InvalidRequestFields => "request fields are a JSON object with non-empty keys, nested at most 16 deep",
         error.LimitExceeded => "this is over fx's limit; make it shorter, or use fewer entries",
         else => null,

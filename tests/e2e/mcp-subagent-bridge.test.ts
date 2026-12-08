@@ -1,4 +1,4 @@
-// What a subagent's `fx mcp call` may run. The fake model starts a subagent, which makes
+// What a subagent's `junket mcp call` may run. The fake model starts a subagent, which makes
 // shell calls; each call's answer and the tools/call lines the small server saw are read.
 // The view the subagent's profile gives it and the deny rules of the mode it runs in decide
 // the call, and whether the tool's list was loaded when the command began does not.
@@ -7,11 +7,11 @@ import { describe, expect, test } from "bun:test";
 import { JUNKET_BIN } from "../evals/eval-helpers";
 import { LARGE_RESULT, LARGE_TOOL, LIST_CHANGE_RELEASE, NOT_SET_VARIABLE, OTHER_TOOL, SMALL_RESULT, SMALL_TOOL, runPaths, seen, shellStep, type PathsRun } from "./mcp-rules-paths";
 
-/** What `fx mcp call` and `fx mcp call help` both say when fx has no MCP tool by that name for this agent. */
-const noSuchTool = (tool: string) => `No MCP tool named ${tool} is available to this agent. Find tool names with fx mcp call search.`;
+/** What `junket mcp call` and `junket mcp call help` both say when junket has no MCP tool by that name for this agent. */
+const noSuchTool = (tool: string) => `No MCP tool named ${tool} is available to this agent. Find tool names with junket mcp call search.`;
 
-/** The words fx mcp call prints, with its exit code 5, when the agent may not call the tool. */
-const refusal = (tool: string) => `fx mcp call: ${tool} did not run. ${noSuchTool(tool)}`;
+/** The words junket mcp call prints, with its exit code 5, when the agent may not call the tool. */
+const refusal = (tool: string) => `junket mcp call: ${tool} did not run. ${noSuchTool(tool)}`;
 
 const call = (run: PathsRun, tool: string) => seen(run, "bridge_call", tool).text;
 const ok = (run: PathsRun) => expect([run.code, run.stderr.slice(-200)]).toEqual([0, run.stderr.slice(-200)]);
@@ -30,7 +30,7 @@ const bridge = (...tools: string[]) => tools.map((tool) => `bridge_call:${tool}`
 const openSmall = `open_small:${SMALL_TOOL}`;
 const mcp = (rest: string) => `"${JUNKET_BIN}" mcp call ${rest}`;
 
-describe("a subagent's fx mcp call", () => {
+describe("a subagent's junket mcp call", () => {
   for (const loaded of [false, true]) {
     const when = loaded ? "its list was loaded before the subagent started" : "its list was never loaded";
 
@@ -73,7 +73,7 @@ describe("a subagent's fx mcp call", () => {
     expect(run.fixtureCalls).toEqual(["echo"]);
   }, 240_000);
 
-  test("says the same words in fx mcp call and fx mcp call help for a tool outside its view or denied in its mode", async () => {
+  test("says the same words in junket mcp call and junket mcp call help for a tool outside its view or denied in its mode", async () => {
     const run = await runPaths({
       bin: JUNKET_BIN, mode: "full", childMode: "auto", agent: "child", rules: { [SMALL_TOOL]: "deny" },
       only: [`bridge_call:${SMALL_TOOL}`, `bridge_help:${SMALL_TOOL}`], label: "same-words-denied",
@@ -82,11 +82,11 @@ describe("a subagent's fx mcp call", () => {
     expectRefused(call(run, SMALL_TOOL), SMALL_TOOL);
     const help = seen(run, "bridge_help", SMALL_TOOL).text;
     expect(help).toContain("exit=1");
-    expect(help).toContain(`fx mcp call: ${noSuchTool(SMALL_TOOL)}`);
+    expect(help).toContain(`junket mcp call: ${noSuchTool(SMALL_TOOL)}`);
     expect(run.fixtureCalls).toEqual([]);
   }, 240_000);
 
-  test("tells fx mcp call and help why a tool can't be used, in the words toolbox open uses for it", async () => {
+  test("tells junket mcp call and help why a tool can't be used, in the words toolbox open uses for it", async () => {
     // The small server exits at once, so its tool exists but its server is unavailable.
     const run = await runPaths({
       bin: JUNKET_BIN, mode: "full", agent: "child", rules: {}, down: true,
@@ -98,11 +98,11 @@ describe("a subagent's fx mcp call", () => {
     expect(reason, `toolbox open said: ${opened}`).toStartWith("MCP server 'fixture' is unavailable: its process exited");
     const called = call(run, SMALL_TOOL);
     expect(called).toContain("exit=5");
-    expect(called).toContain(`fx mcp call: ${SMALL_TOOL} did not run. ${reason}`);
+    expect(called).toContain(`junket mcp call: ${SMALL_TOOL} did not run. ${reason}`);
     expect(called).not.toContain("No MCP tool named");
     const help = seen(run, "bridge_help", SMALL_TOOL).text;
     expect(help).toContain("exit=1");
-    expect(help).toContain(`fx mcp call: ${reason}`);
+    expect(help).toContain(`junket mcp call: ${reason}`);
     expect(help).not.toContain("No MCP tool named");
     expect(run.fixtureCalls).toEqual([]);
   }, 240_000);
@@ -120,8 +120,8 @@ describe("a subagent's fx mcp call", () => {
   type Extra = Array<"keyed" | "locked">;
   const SERVERS = [
     { state: "down", server: "fixture", tool: SMALL_TOOL, extra: [] as Extra, down: true, why: "MCP server 'fixture' is unavailable: its process exited" },
-    { state: "held", server: "keyed", tool: "mcp_keyed_list", extra: ["keyed"] as Extra, down: false, why: `MCP server 'keyed' needs ${NOT_SET_VARIABLE} set before fx starts.` },
-    { state: "login", server: "locked", tool: "mcp_locked_list", extra: ["locked"] as Extra, down: false, why: "MCP server 'locked' needs a login. Ask the user to run fx mcp login locked in a terminal, then try again." },
+    { state: "held", server: "keyed", tool: "mcp_keyed_list", extra: ["keyed"] as Extra, down: false, why: `MCP server 'keyed' needs ${NOT_SET_VARIABLE} set before junket starts.` },
+    { state: "login", server: "locked", tool: "mcp_locked_list", extra: ["locked"] as Extra, down: false, why: "MCP server 'locked' needs a login. Ask the user to run junket mcp login locked in a terminal, then try again." },
   ];
   const commands = (tool: string) => [
     shellStep("call", mcp(`${tool} '{}'`)),
@@ -141,11 +141,11 @@ describe("a subagent's fx mcp call", () => {
         ok(run);
         expectRefused(run.texts.call!, tool);
         expect(run.texts.help).toContain("exit=1");
-        expect(run.texts.help).toContain(`fx mcp call: ${noSuchTool(tool)}`);
+        expect(run.texts.help).toContain(`junket mcp call: ${noSuchTool(tool)}`);
         // `toolbox open` says what it says of a tool that does not exist at all.
         expect(run.texts.open!.replaceAll(tool, "TOOL")).toBe(run.texts.open_unknown!.replaceAll("mcp_nothing_here", "TOOL"));
         for (const text of [run.texts.call!, run.texts.help!, run.texts.open!]) {
-          for (const word of ["needs a login", "is unavailable", `needs ${NOT_SET_VARIABLE}`, "set before fx starts"]) expect(text).not.toContain(word);
+          for (const word of ["needs a login", "is unavailable", `needs ${NOT_SET_VARIABLE}`, "set before junket starts"]) expect(text).not.toContain(word);
         }
         expect(run.fixtureCalls).toEqual([]);
       }, 240_000);
@@ -172,13 +172,13 @@ describe("a subagent's fx mcp call", () => {
     ok(run);
     expectRefused(run.texts.call!, ghost);
     expect(run.texts.help).toContain("exit=1");
-    expect(run.texts.help).toContain(`fx mcp call: ${noSuchTool(ghost)}`);
+    expect(run.texts.help).toContain(`junket mcp call: ${noSuchTool(ghost)}`);
     expect(run.texts.open!.replaceAll(ghost, "TOOL")).toBe(run.texts.open_unknown!.replaceAll("mcp_nothing_here", "TOOL"));
     for (const text of [run.texts.call!, run.texts.help!, run.texts.open!]) expect(text).not.toContain(NOT_SET_VARIABLE);
     expectRan(run.texts.twin_call!, SMALL_RESULT);
-    const why = `MCP server 'linear' needs ${NOT_SET_VARIABLE} set before fx starts.`;
+    const why = `MCP server 'linear' needs ${NOT_SET_VARIABLE} set before junket starts.`;
     expect(run.texts.linear_call).toContain("exit=5");
-    expect(run.texts.linear_call).toContain(`fx mcp call: mcp_linear_list did not run. ${why}`);
+    expect(run.texts.linear_call).toContain(`junket mcp call: mcp_linear_list did not run. ${why}`);
     expect(run.texts.linear_open).toContain(why);
   }, 240_000);
 
@@ -190,9 +190,9 @@ describe("a subagent's fx mcp call", () => {
       });
       ok(run);
       expect(run.texts.call).toContain("exit=5");
-      expect(run.texts.call).toContain(`fx mcp call: ${tool} did not run. ${why}`);
+      expect(run.texts.call).toContain(`junket mcp call: ${tool} did not run. ${why}`);
       expect(run.texts.help).toContain("exit=1");
-      expect(run.texts.help).toContain(`fx mcp call: ${why}`);
+      expect(run.texts.help).toContain(`junket mcp call: ${why}`);
       expect(run.texts.open).toContain(why);
       expect(run.fixtureCalls).toEqual([]);
     }, 240_000);
@@ -206,12 +206,12 @@ describe("a subagent's fx mcp call", () => {
     expect(run.fixtureCalls).toEqual(["echo"]);
   }, 240_000);
 
-  test("runs a tool that list_changed added to a server in its view, once fx has read the change", async () => {
+  test("runs a tool that list_changed added to a server in its view, once junket has read the change", async () => {
     const added = "mcp_fixture_added";
     const POLLS = 100;
     const listsTheTool = [
       `n=0; until ${mcp("search added")} 2>&1 | grep -q ${added}; do`,
-      `n=$((n+1)); if [ $n -ge ${POLLS} ]; then echo "fx never listed ${added} after the server changed its list: ${POLLS} searches"; break; fi;`,
+      `n=$((n+1)); if [ $n -ge ${POLLS} ]; then echo "junket never listed ${added} after the server changed its list: ${POLLS} searches"; break; fi;`,
       `sleep 0.1; done; [ $n -lt ${POLLS} ]`,
     ].join(" ");
     const run = await runPaths({
@@ -219,7 +219,7 @@ describe("a subagent's fx mcp call", () => {
       extra: [
         shellStep("search_first", mcp("search echo")),
         shellStep("call_before", mcp(`${added} '{"text":"hello"}'`)),
-        // The server's file says it sent list_changed, not that fx read it. fx has read it when a search lists the tool,
+        // The server's file says it sent list_changed, not that junket read it. junket has read it when a search lists the tool,
         // so the step polls the search, for at most POLLS tries, and only then does the call run.
         shellStep("change_list", `{ touch ${LIST_CHANGE_RELEASE}; ${listsTheTool}; }`),
         shellStep("call_after", mcp(`${added} '{"text":"hello"}'`)),
@@ -229,7 +229,7 @@ describe("a subagent's fx mcp call", () => {
     ok(run);
     expect(run.texts.search_first).toContain(SMALL_TOOL);
     expectRefused(run.texts.call_before!, added);
-    expect(run.texts.change_list, "fx should list the added tool before the call runs").toContain("exit=0");
+    expect(run.texts.change_list, "junket should list the added tool before the call runs").toContain("exit=0");
     expectRan(run.texts.call_after!, SMALL_RESULT);
     expect(run.fixtureCalls).toEqual(["added"]);
   }, 240_000);

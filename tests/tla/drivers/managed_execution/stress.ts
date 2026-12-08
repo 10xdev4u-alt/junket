@@ -1,5 +1,5 @@
-// Stresses the quiet notice on the built fx, far past normal use, through
-// fx ask against a local gateway:
+// Stresses the quiet notice on the built junket, far past normal use, through
+// junket ask against a local gateway:
 //
 //   sessions   60 quiet sessions alive at once, near the runtime's 64, each
 //              result with its time fields, then each stopped
@@ -55,7 +55,7 @@ function shellResult(body: string, callId: string): Record<string, any> {
 
 type Step = (body: string, now: number, workspace: string) => Response | null;
 
-// Runs one fx ask that plays `next` as the model until it returns null, then
+// Runs one junket ask that plays `next` as the model until it returns null, then
 // ends the turn. Returns the failed checks.
 async function play(
   name: string,
@@ -107,7 +107,7 @@ async function play(
     ]);
     const trace = existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "";
     writeFileSync(join(out, `${name}.log`), `${stdout}\n[stderr]\n${stderr}\n`);
-    if (exitCode !== 0) failures.push(`fx exited ${exitCode}: ${stderr.slice(0, 400)}`);
+    if (exitCode !== 0) failures.push(`junket exited ${exitCode}: ${stderr.slice(0, 400)}`);
     if (!stdout.includes("Stress done.") && failures.length === 0) failures.push("the turn did not end with the final reply");
     console.log(`${name}: ${failures.length === 0 ? "ok" : "FAIL"} in ${Math.round(performance.now() - started)} ms`);
     return { failures, trace };

@@ -366,7 +366,7 @@ test "a /hook job inside fx's own agent refuses trust, enable, and disable, and 
     // The environment of fx's own agent: AI_AGENT=fx. The job reads it when it is created.
     var agent_env = std.process.Environ.Map.init(alloc);
     defer agent_env.deinit();
-    try agent_env.put("AI_AGENT", "fx");
+    try agent_env.put("AI_AGENT", "junket");
     io_mod.setEnvironMap(&agent_env);
     defer io_mod.resetEnvironForTest();
     {

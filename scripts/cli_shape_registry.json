@@ -1,5 +1,5 @@
 {
-  "_about": "Registry for scripts/check_cli_shape.py. env lists every FX_* environment variable fx reads, with its job and stability (Env vars in .junket/skills/fx-cli-shape/references/rules.md). external_env lists the non-fx variables fx reads by name. not_env lists FX_* string literals that are not environment variables. exceptions maps known shape violations to the reason and the finding that removes them; delete an entry when its finding lands. hand_parsed_flags and hand_parsed_files list the flag comparisons that stay hand-written, by flag and by file, with the reason.",
+  "_about": "Registry for scripts/check_cli_shape.py. env lists every JUNKET_* environment variable junket reads, with its job and stability (Env vars in .junket/skills/junket-cli-shape/references/rules.md). external_env lists the non-Junket variables junket reads by name. not_env lists JUNKET_* string literals that are not environment variables. exceptions maps known shape violations to the reason and the finding that removes them; delete an entry when its finding lands. hand_parsed_flags and hand_parsed_files list the flag comparisons that stay hand-written, by flag and by file, with the reason.",
   "env": {
     "JUNKET_AGENT": {
       "job": "integration",
@@ -544,17 +544,17 @@
   },
   "not_env": {
     "JUNKET_AI_GATEWAY_API_KEY": "Keychain service name for the AI Gateway API key, not an env var",
-    "JUNKET_BIN": "Set for each program and hook to the fx that runs it; fx never reads it",
+    "JUNKET_BIN": "Set for each program and hook to the junket that runs it; junket never reads it",
     "JUNKET_GEMINI_API_KEY": "Keychain service name for the Gemini API key, not an env var",
     "JUNKET_GOOGLE_SESSION_V1": "Keychain service name for Google AI Ultra plan sessions, not an env var",
-    "JUNKET_HOOK_EVENT": "Set for each hook process; fx never reads it",
+    "JUNKET_HOOK_EVENT": "Set for each hook process; junket never reads it",
     "JUNKET_MCP_OAUTH_CREDENTIALS_V3": "Keychain service name for MCP OAuth credentials, not an env var",
     "JUNKET_MCP_PENDING_REVOCATIONS_V1": "Keychain service name for MCP logins' kept sign-outs, not an env var",
-    "JUNKET_OAUTH_PENDING_REVOCATIONS_V1": "Keychain service name for the fx login's kept sign-outs, not an env var",
-    "JUNKET_OAUTH_SESSION_V1": "Keychain service name for the fx OAuth session, not an env var",
-    "JUNKET_PARENT_SESSION_ID": "Set for each program and hook of an fx that another fx's command started, to that fx's chat; fx never reads it",
-    "JUNKET_PARITY_LOG": "Set for the fake shell in a unit test; fx never reads it",
-    "JUNKET_PROJECT_DIR": "Set for each hook process; fx never reads it",
+    "JUNKET_OAUTH_PENDING_REVOCATIONS_V1": "Keychain service name for the junket login's kept sign-outs, not an env var",
+    "JUNKET_OAUTH_SESSION_V1": "Keychain service name for the junket OAuth session, not an env var",
+    "JUNKET_PARENT_SESSION_ID": "Set for each program and hook of an junket that another junket's command started, to that junket's chat; junket never reads it",
+    "JUNKET_PARITY_LOG": "Set for the fake shell in a unit test; junket never reads it",
+    "JUNKET_PROJECT_DIR": "Set for each hook process; junket never reads it",
     "JUNKET_TEST_AI_GATEWAY_API_KEY": "Keychain service name used by keychain tests, not an env var"
   },
   "external_env": [
@@ -619,11 +619,11 @@
     "--resume=": "The fixed resume grammar: --resume with its operand inline.",
     "--resume-last": "Removed resume spelling, matched only to name its replacement.",
     "--resume-": "Removed --resume-<id> spellings, matched only to name the replacement.",
-    "--id": "Removed fx session resume --id spelling, matched only to name its replacement.",
-    "--golden": "Maps a missing-value failure onto fx replay's own error.",
-    "-p": "Other agents' one-shot flag. fx doesn't accept it; it is matched only to point to fx ask.",
-    "--print": "Long form of -p, matched only to point to fx ask.",
-    "--print=": "Inline form of --print, matched only to point to fx ask.",
+    "--id": "Removed junket session resume --id spelling, matched only to name its replacement.",
+    "--golden": "Maps a missing-value failure onto junket replay's own error.",
+    "-p": "Other agents' one-shot flag. junket doesn't accept it; it is matched only to point to junket ask.",
+    "--print": "Long form of -p, matched only to point to junket ask.",
+    "--print=": "Inline form of --print, matched only to point to junket ask.",
     "--no-": "Pairs each --x with --no-x at compile time to build the launch usage line from launch_options; no argument is read."
   },
   "run_options": {
@@ -678,9 +678,9 @@
   },
   "hand_parsed_files": {
     "src/builtins/skills.zig": "Reads a pasted npx skills add command line, another program's flags.",
-    "src/core/flight_recorder/lab.zig": "Reads the flags of flight-recorder-lab, a test-only program for tests/tla/drivers/flight_recorder/ that is not part of fx.",
+    "src/core/flight_recorder/lab.zig": "Reads the flags of flight-recorder-lab, a test-only program for tests/tla/drivers/flight_recorder/ that is not part of junket.",
     "src/core/shell_command/command_effect.zig": "Reads the flags of git and other commands the agent runs.",
-    "src/core/terminal/shell_resolver.zig": "Checks the -i fx passes to the user's shell.",
+    "src/core/terminal/shell_resolver.zig": "Checks the -i junket passes to the user's shell.",
     "src/core/tooling/command_policy.zig": "Reads the flags of git and other commands the agent runs, for permission decisions.",
     "src/ui/transcript/tool_group_projection.zig": "Reads git's -C and -c in commands the agent runs, to show them in short form."
   }

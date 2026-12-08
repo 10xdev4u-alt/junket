@@ -114,7 +114,7 @@
     "invariant": "RefusedIffLastAnswerRefused"
   },
   {
-    "description": "A page whose line fx could not read, ended by the grace, is not a refusal: fx says nothing about the list",
+    "description": "A page whose line junket could not read, ended by the grace, is not a refusal: junket says nothing about the list",
     "old": "    /\\ refused' = TRUE\n    /\\ lastAnswer' = \"unreadable\"",
     "new": "    /\\ refused' = refused\n    /\\ lastAnswer' = \"unreadable\"",
     "invariant": "RefusedIffLastAnswerRefused"
@@ -168,7 +168,7 @@
     "invariant": "UnavailableOnlyWhileRefused"
   },
   {
-    "description": "A page whose line fx could not read keeps the kind of the refusal before it, though it has no status",
+    "description": "A page whose line junket could not read keeps the kind of the refusal before it, though it has no status",
     "old": "    /\\ graceLine' = \"own\"\n    /\\ unavail' = FALSE\n",
     "new": "    /\\ graceLine' = \"own\"\n    /\\ unavail' = unavail\n",
     "invariant": "UnavailableOnlyWhileRefused"

@@ -4554,7 +4554,7 @@ fn readableBeforeRevisionFour(payload: []const u8) bool {
     return revision >= 1 and revision <= 3;
 }
 
-test "a checkpoint outside ESC ( is revision three, which fx before revision four reads" {
+test "a checkpoint outside ESC ( is revision three, which junket before revision four reads" {
     const outputs = [_][]const u8{ "plain", "A\x1b(B", "\x1b", "\x1b[2;", "\x1b]8;;https://e", "\xe7\x95" };
     for (outputs) |output| {
         var live = try Grid.init(testing.allocator, 8, 1);

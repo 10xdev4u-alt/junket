@@ -4,7 +4,7 @@
 # config's verdict. The design-* configs must pass; current shows the
 # catch-up before this design hiding the live turn, main shows the older
 # one-frame write, and each mutant-* plants one bug its property must catch.
-# OwedQueue checks the bytes fx owes a busy terminal: owed-design must pass,
+# OwedQueue checks the bytes junket owes a busy terminal: owed-design must pass,
 # and each owed-mutant-* plants one bug its property must catch.
 set -eu
 

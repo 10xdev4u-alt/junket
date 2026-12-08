@@ -1,6 +1,6 @@
 // A scripted model for transcript story tests. Each reply is chosen by how
 // many tool results the request already carries, so the script does not
-// depend on how many requests fx makes between steps. A subagent child's
+// depend on how many requests junket makes between steps. A subagent child's
 // first request is answered from its task instead.
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

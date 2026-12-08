@@ -88,7 +88,7 @@ export function checks(): Check[] {
       label: "bug-view-shows-future-finished", expect: "CAUGHT", names: "FinishedNotFuture", config: target(hostile, "FinishedNotFuture"),
       mutant: { find: "fin |-> IF r.finDay # None /\\ r.finDay <= Day(w) THEN r.finDay ELSE None]", replace: "fin |-> r.finDay]" },
     },
-    // Two bugs an earlier fx had, planted back.
+    // Two bugs an earlier junket had, planted back.
     {
       label: "bug-future-stamp-wins", expect: "CAUGHT", names: "SuccessShowsToday", config: target(hostile, "SuccessShowsToday"),
       mutant: { find: "    LET xToday == x.todayAt # None /\\ x.todayAt <= w", replace: "    LET xToday == x.todayAt # None" },

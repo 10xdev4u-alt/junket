@@ -488,21 +488,21 @@ fn saveRecordWithPcOffset(error_name: []const u8, msg: []const u8, pc_offset: ?u
         _ = std.c.unlinkat(dir_fd, tmp_name, 0);
         return noteNotSaved();
     }
-    writeNotice("fx: crash report saved to ", std.mem.sliceTo(&path_buf, 0), "\n");
+    writeNotice("junket: crash report saved to ", std.mem.sliceTo(&path_buf, 0), "\n");
 }
 
 /// The flags that open a folder without following a link at its end.
 const folder_open_flags: std.c.O = .{ .DIRECTORY = true, .NOFOLLOW = true };
 
 fn noteRefused(path: []const u8) void {
-    writeNotice("fx: crash report not saved: ", path, " could not be opened as a folder.\n");
+    writeNotice("junket: crash report not saved: ", path, " could not be opened as a folder.\n");
 }
 
 /// Says on stderr that a save failed after its folders were opened: the temporary
 /// file could not be opened, written, or renamed, or the record did not format. A
 /// save skipped on purpose never reaches here. A constant, so it needs no buffer.
 fn noteNotSaved() void {
-    _ = writeAll(2, "fx: crash report not saved\n");
+    _ = writeAll(2, "junket: crash report not saved\n");
 }
 
 /// The longest notice: a prefix, a path up to `path_max_bytes`, and a suffix.
@@ -710,7 +710,7 @@ test "crash panic keeps a note instead of a message that is not UTF-8" {
     try std.testing.expectEqualStrings(not_utf8_note, try fatalMessage(arena.allocator(), record));
 }
 
-test "crash panic writes the record when only the fx folder exists" {
+test "crash panic writes the record when only the junket folder exists" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, ".junket");
@@ -873,7 +873,7 @@ test "crash panic saves a private file over a leftover file of another mode" {
     try std.testing.expectEqual(@as(std.posix.mode_t, 0o600), saved.permissions.toMode() & 0o777);
 }
 
-test "crash panic creates the fx folder and the diagnostics folder when both are missing" {
+test "crash panic creates the junket folder and the diagnostics folder when both are missing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try io_mod.dirRealpathAlloc(std.testing.allocator, tmp.dir, ".");
@@ -881,10 +881,10 @@ test "crash panic creates the fx folder and the diagnostics folder when both are
     defer path_len = 0;
 
     prepare(home);
-    saveRecord("panic", "no fx folder at all");
+    saveRecord("panic", "no junket folder at all");
     const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path_buf[0..path_len], std.testing.allocator, .limited(64 * 1024));
     defer std.testing.allocator.free(bytes);
-    try std.testing.expect(std.mem.find(u8, bytes, "no fx folder at all") != null);
+    try std.testing.expect(std.mem.find(u8, bytes, "no junket folder at all") != null);
     for ([_][]const u8{ std.mem.sliceTo(&fx_dir_buf, 0), std.mem.sliceTo(&dir_buf, 0) }) |folder| {
         const st = try std.Io.Dir.cwd().statFile(std.testing.io, folder, .{});
         try std.testing.expect(st.kind == .directory);
@@ -968,7 +968,7 @@ test "crash panic does not write through a link at the diagnostics folder" {
     );
 }
 
-test "crash panic does not write through a link at the fx folder" {
+test "crash panic does not write through a link at the junket folder" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "elsewhere");
@@ -1028,7 +1028,7 @@ test "crash panic says on stderr when its save fails, and says nothing when a sa
     try std.Io.Dir.cwd().createDirPath(std.testing.io, std.mem.sliceTo(&tmp_path_buf, 0));
     const failed = try stderrWhile(&tmp, "failed.txt", saveBlocked);
     defer std.testing.allocator.free(failed);
-    try std.testing.expectEqualStrings("fx: crash report not saved\n", failed);
+    try std.testing.expectEqualStrings("junket: crash report not saved\n", failed);
 
     noteReportSaved();
     const claimed = try stderrWhile(&tmp, "claimed.txt", panicAfterFullReport);
@@ -1043,15 +1043,15 @@ test "crash panic says on stderr when its save fails, and says nothing when a sa
 test "crash panic notices name the saved report and a folder it refuses" {
     var buf: [notice_bytes]u8 = undefined;
     try std.testing.expectEqualStrings(
-        "fx: crash report saved to /home/a/.junket/diagnostics/last-crash.jsonl\n",
-        noticeText(&buf, "fx: crash report saved to ", "/home/a/.junket/diagnostics/last-crash.jsonl", "\n").?,
+        "junket: crash report saved to /home/a/.junket/diagnostics/last-crash.jsonl\n",
+        noticeText(&buf, "junket: crash report saved to ", "/home/a/.junket/diagnostics/last-crash.jsonl", "\n").?,
     );
     try std.testing.expectEqualStrings(
-        "fx: crash report not saved: /home/a/.junket/diagnostics could not be opened as a folder.\n",
-        noticeText(&buf, "fx: crash report not saved: ", "/home/a/.junket/diagnostics", " could not be opened as a folder.\n").?,
+        "junket: crash report not saved: /home/a/.junket/diagnostics could not be opened as a folder.\n",
+        noticeText(&buf, "junket: crash report not saved: ", "/home/a/.junket/diagnostics", " could not be opened as a folder.\n").?,
     );
     var small: [8]u8 = undefined;
-    try std.testing.expect(noticeText(&small, "fx: crash report saved to ", "/x", "\n") == null);
+    try std.testing.expect(noticeText(&small, "junket: crash report saved to ", "/x", "\n") == null);
 }
 
 test "crash panic record masks each secret shape in the written record" {

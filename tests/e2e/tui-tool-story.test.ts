@@ -318,7 +318,7 @@ const TWELVE_COMMANDS: StoryStep[] = [
 TWELVE_COMMANDS.push({ at: TWELVE_COMMANDS.length, text: "The desktop app has two source files." });
 
 // A command that nests `$( )` deeper than any stack, in a request the shell
-// refuses before it runs anything, so fx draws its row and nothing runs.
+// refuses before it runs anything, so junket draws its row and nothing runs.
 const NESTED_WITHOUT_END: StoryStep[] = [
   {
     at: 0,
@@ -462,7 +462,7 @@ async function runStory(
     height?: number;
     settings?: Record<string, unknown>;
     childReply?: (task: string) => string | Promise<string>;
-    /** Record the bytes fx writes to the returned `tape`. */
+    /** Record the bytes junket writes to the returned `tape`. */
     record?: boolean;
   },
 ) {
@@ -578,7 +578,7 @@ function savedSessionLogs(home: string): string[] {
   return readdirSync(sessions).map((id) => join(sessions, id, "log.jsonl")).filter((log) => existsSync(log));
 }
 
-/** A file URL's path as fx writes one: each byte but [A-Za-z0-9/._~-] percent-encoded. */
+/** A file URL's path as junket writes one: each byte but [A-Za-z0-9/._~-] percent-encoded. */
 function fileUrlPath(path: string): string {
   return [...Buffer.from(path)]
     .map((byte) => /[A-Za-z0-9/._~-]/.test(String.fromCharCode(byte)) ? String.fromCharCode(byte) : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`)
@@ -586,7 +586,7 @@ function fileUrlPath(path: string): string {
 }
 
 /**
- * The file URL path of the last link fx wrote around `name`, read from the
+ * The file URL path of the last link junket wrote around `name`, read from the
  * bytes it recorded to `tape`, or undefined when it wrote none. A running
  * row can link a name to the path its call named before the call ends.
  */
@@ -614,7 +614,7 @@ async function resumeStory(
   return { resumed, lines: paneLines(await resumed.waitForText(options.ready ?? /^ {2}\d+ files? changed /m, TIMEOUT)) };
 }
 
-/** Whether fx's recorded bytes link any file whose URL path ends in `name`. */
+/** Whether junket's recorded bytes link any file whose URL path ends in `name`. */
 function linksTo(tape: string, name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`\\x1b\\]8;;file://[^\\x1b]*/${escaped}\\x1b\\\\`).test(readFileSync(tape).toString("latin1"));
@@ -780,7 +780,7 @@ test.skipIf(!tmuxAvailable())(
 const CONTROL_QUERY = "a\u009b31mred";
 const CONTROL_QUERY_SHOWN = "a\\u{009b}31mred";
 
-/// Whether fx wrote the raw bytes of U+009B, which a tape holds as latin1.
+/// Whether junket wrote the raw bytes of U+009B, which a tape holds as latin1.
 function writesRawC1(tape: string): boolean {
   return readFileSync(tape).toString("latin1").includes("\u00c2\u009b");
 }
@@ -2319,7 +2319,7 @@ function storyText(content: unknown): string {
   return content.map((part) => (part && typeof part === "object" && (part as { type?: string }).type === "text" ? String((part as { text?: unknown }).text ?? "") : "")).join("");
 }
 
-/** The latest user message's text, without the list of subagents fx adds to it. */
+/** The latest user message's text, without the list of subagents junket adds to it. */
 function latestUserText(prompt: StoryPrompt): string {
   const latest = prompt.findLast((message) => message.role === "user");
   return storyText(latest?.content).replace(/\s*<fx-context-update>[\s\S]*?<\/fx-context-update>/g, "");
@@ -2840,7 +2840,7 @@ test.skipIf(!tmuxAvailable())(
       "● Started a subagent · 1 cancelled",
       "├ Started lander",
       "└ Stopped waiting for lander · 1 message",
-      "▪ Cancelled · What can fx do differently?",
+      "▪ Cancelled · What can junket do differently?",
       "● lander finished",
     ]);
     // Ctrl+O keeps core's words.
@@ -3001,7 +3001,7 @@ test.skipIf(!tmuxAvailable())(
     const live = rows(paneLines(pane));
     expect(live).toEqual(["● Ran sleep, grep · 2 calls ✓", "● Ran grep ✓"]);
 
-    // Every frame fx drew names the command by its steps, also while it ran.
+    // Every frame junket drew names the command by its steps, also while it ran.
     const replay = await runFx(["replay", tape!, "--frames"], { cwd: root.workspace, env: { HOME: root.home } });
     expect(replay.code).toBe(0);
     const frameRows = rows(replay.stdout.split("\n").map((line) => line.replace(/^\|/, "").replace(/\|$/, "").trimEnd()));
@@ -3143,7 +3143,7 @@ function promptCallIds(body: string): { calls: string[]; results: string[] } {
 }
 
 // Three edits of one file whose replies reuse one call id across replies (F),
-// repeat it in one reply (G), or leave it empty (H), and the ids fx keeps.
+// repeat it in one reply (G), or leave it empty (H), and the ids junket keeps.
 const CALL_ID_CASES: Array<[string, object[][], string[]]> = [
   ["one id in every reply", [[gEdit("dup", 1)], [gEdit("dup", 10)], [gEdit("dup", 20)]], ["dup", "fx_call_1", "fx_call_2"]],
   ["one id three times in one reply", [[gEdit("same", 1), gEdit("same", 10), gEdit("same", 20)]], ["same", "fx_call_1", "fx_call_2"]],
@@ -3179,7 +3179,7 @@ for (const [label, replies, ids] of CALL_ID_CASES) {
       expect(live.join("\n")).not.toContain("malformed");
       expect(live).toContain("● Edited g.tse +3/-21 · 3 edits");
       expect(live.find((line) => line.startsWith("  1 file changed"))).toStartWith("  1 file changed +3 -21");
-      // The model gets each call back under the id fx keeps, with its result.
+      // The model gets each call back under the id junket keeps, with its result.
       expect(promptCallIds(gateway.requests.at(-1)!.body)).toEqual({ calls: ids, results: ids });
 
       await session.kill();
@@ -3193,7 +3193,7 @@ for (const [label, replies, ids] of CALL_ID_CASES) {
 }
 
 test.skipIf(!tmuxAvailable())(
-  "FXC-2245: TUI row, Ctrl+O, and resume show plain failure text while model, fx ask, and literal entities stay untouched",
+  "FXC-2245: TUI row, Ctrl+O, and resume show plain failure text while model, junket ask, and literal entities stay untouched",
   async () => {
     const root = createStoryRoot();
     roots.push(root);
@@ -3280,7 +3280,7 @@ test.skipIf(!tmuxAvailable())(
     expect(resumedDetail).not.toContain("nowhere&quot;dir");
     expect(resumedDetail).not.toContain("bad&quot;field");
 
-    // fx ask output stays unchanged (same JSON summary; model still sees scalar-encoded nowhere&quot;dir).
+    // junket ask output stays unchanged (same JSON summary; model still sees scalar-encoded nowhere&quot;dir).
     const askGateway = startFakeGateway([
       fakeGatewayToolCall("call_ask_read", "read_file", { path: 'nowhere"dir' }),
       fakeGatewayFinalText("FXC2245_ASK_DONE"),

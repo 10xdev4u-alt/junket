@@ -105,10 +105,10 @@ pub const Store = struct {
     fn cause(err: anyerror, comptime verb: []const u8) []const u8 {
         return switch (err) {
             // A store over fx's size limit is one fx can't read either.
-            error.CredentialStoreUnreadable, error.StreamTooLong => "a newer fx saved it, or it's damaged",
-            error.LockBusy => "another fx kept it busy",
-            error.AccessDenied => "fx isn't allowed to " ++ verb ++ " it",
-            error.PrivateStatePermissionsUnsupported => "its permissions let others read it, or fx can't make them private",
+            error.CredentialStoreUnreadable, error.StreamTooLong => "a newer junket saved it, or it's damaged",
+            error.LockBusy => "another junket kept it busy",
+            error.AccessDenied => "junket isn't allowed to " ++ verb ++ " it",
+            error.PrivateStatePermissionsUnsupported => "its permissions let others read it, or junket can't make them private",
             error.DurablePathUnsafe => "it isn't a plain file",
             error.NoSpaceLeft, error.DiskQuota => "the disk is full",
             error.ReadOnlyFileSystem => "its disk is read-only",
@@ -521,9 +521,9 @@ test "one snapshot holds every server's credential" {
 test "a store that can't be written says where and why in words" {
     var buffer: [320]u8 = undefined;
     const file: Store = .{ .home = "/home/example", .backend = .file };
-    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another fx kept it busy", file.writeFailure(&buffer, error.LockBusy));
-    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: fx isn't allowed to write it", file.writeFailure(&buffer, error.AccessDenied));
-    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: a newer fx saved it, or it's damaged", file.writeFailure(&buffer, error.StreamTooLong));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: another junket kept it busy", file.writeFailure(&buffer, error.LockBusy));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: junket isn't allowed to write it", file.writeFailure(&buffer, error.AccessDenied));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: a newer junket saved it, or it's damaged", file.writeFailure(&buffer, error.StreamTooLong));
     try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be written: the disk is full", file.writeFailure(&buffer, error.NoSpaceLeft));
     const keychain: Store = .{ .home = "/home/example", .backend = .keychain };
     try testing.expectEqualStrings("the Keychain item " ++ native_keychain.mcp_host_credentials_service_name ++ " couldn't be written: the Keychain refused it or didn't answer", keychain.writeFailure(&buffer, error.KeychainWriteFailed));
@@ -534,8 +534,8 @@ test "a store that can't be read says where and why in words" {
     const keychain: Store = .{ .home = "/home/example", .backend = .keychain };
     try testing.expectEqualStrings("the Keychain item " ++ native_keychain.mcp_host_credentials_service_name ++ " couldn't be read: the Keychain refused it or didn't answer", keychain.readFailure(&buffer, error.KeychainReadFailed));
     const file: Store = .{ .home = "/home/example", .backend = .file };
-    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be read: a newer fx saved it, or it's damaged", file.readFailure(&buffer, error.CredentialStoreUnreadable));
-    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be read: fx isn't allowed to read it", file.readFailure(&buffer, error.AccessDenied));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be read: a newer junket saved it, or it's damaged", file.readFailure(&buffer, error.CredentialStoreUnreadable));
+    try testing.expectEqualStrings("~/.junket/mcp-credentials/credentials-v3.json couldn't be read: junket isn't allowed to read it", file.readFailure(&buffer, error.AccessDenied));
 }
 
 test "a credential is kept per server name and URL, replaced, and removed" {
@@ -641,7 +641,7 @@ test "v1's logins aren't taken over, and an older fx's store with its flag is re
     try testing.expect(std.mem.find(u8, bytes, "imported_v1") == null);
 }
 
-test "credentials-v2.json's logins aren't taken over, and an older fx rewriting it never reaches this store" {
+test "credentials-v2.json's logins aren't taken over, and an older junket rewriting it never reaches this store" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);
@@ -672,7 +672,7 @@ test "credentials-v2.json's logins aren't taken over, and an older fx rewriting 
     try testing.expect(std.mem.endsWith(u8, &lock_name, ".lock"));
 }
 
-test "the store is the one no older fx opens" {
+test "the store is the one no older junket opens" {
     try testing.expectEqualStrings("credentials-v3.json", file_name);
     try testing.expectEqualStrings("credentials-v3.lock", lock_file_name);
     try testing.expectEqualStrings("JUNKET_MCP_OAUTH_CREDENTIALS_V3", native_keychain.mcp_host_credentials_service_name);
@@ -777,7 +777,7 @@ test "every saved input of the mcp_credential_store fuzz target starts with the 
     try @import("fuzz_seed").expectSavedSlices(@import("fuzz_corpus").mcp_credential_store);
 }
 
-test "one fx holds a login's refresh lock at a time, and each login has its own" {
+test "one junket holds a login's refresh lock at a time, and each login has its own" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);
@@ -974,7 +974,7 @@ test "a refresh lock's waiter goes ahead 2 s after both the holder's step and th
 
 const test_path = ".junket/" ++ profile_paths.mcp_credentials_dir_name ++ "/" ++ file_name;
 
-test "the credential file is private, and one this fx can't read is never written over" {
+test "the credential file is private, and one this junket can't read is never written over" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);
@@ -1025,7 +1025,7 @@ test "the credential file is private, and one this fx can't read is never writte
 
 extern "c" fn mkfifo(path: [*:0]const u8, mode: std.c.mode_t) c_int;
 
-test "a refused login removes only its own: one another fx saved since stays" {
+test "a refused login removes only its own: one another junket saved since stays" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const home = try testHome(&tmp);

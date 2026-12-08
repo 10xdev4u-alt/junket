@@ -5,7 +5,7 @@
 // another server continues where it stopped.
 //
 // The agent loop itself is a harness the core drives through a small
-// contract (see `createDurableAgentFactory`): fx is one, in fx-harness.js.
+// contract (see `createDurableAgentFactory`): junket is one, in fx-harness.js.
 //
 // A session is one ordered log plus one stream of what the user sees. The
 // log holds three kinds of entry:
@@ -458,7 +458,7 @@ export function foldSessionLog(entries, { now = 0, alive = () => null } = {}) {
   // An open turn whose harness could not start has ended for its viewers.
   const openFailed = openTurn !== null && failed.has(openTurn.id);
   // The turns waiting to run, each with the steers that join it when it
-  // starts, whether it waited or ran when they came, as the fx CLI's steering
+  // starts, whether it waited or ran when they came, as the junket CLI's steering
   // does: a text steer stored after the open turn's opener joins that turn,
   // and otherwise the turn waiting before it. A steer that cannot join a
   // turn waits as its own, and the turn it came after ends at its next safe
@@ -743,8 +743,8 @@ function createMemoryBackend({ maxDurationMs, reserveMs } = {}) {
   };
 }
 
-// World runs are sessions; `fx.log` steps are its entries.
-const logStep = "fx.log";
+// World runs are sessions; `junket.log` steps are its entries.
+const logStep = "junket.log";
 // A World names streams for its whole project, so each session's stream is
 // named after its run, as Workflow names a run's own streams: `strm_` and
 // the run's id, then `_user_` and the base64url of the namespace
@@ -2505,7 +2505,7 @@ class SessionWorker {
     let again = false;
     let stopped = false;
     // A text steer joins the turn. Any other ends it at its next safe point
-    // and, never taken, runs as the next turn, as the fx CLI hands off; the
+    // and, never taken, runs as the next turn, as the junket CLI hands off; the
     // steers after that one join its turn.
     let ending = false;
     const endTurn = () => {

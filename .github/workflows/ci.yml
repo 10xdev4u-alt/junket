@@ -189,7 +189,7 @@ jobs:
           python3 -m scripts.unit_test_shards filters "$UNIT_SHARD" "$UNIT_SHARD_COUNT" > "$filters_file"
           mapfile -t filters < "$filters_file"
           test "${#filters[@]}" -gt 0
-          step="test-fx"
+          step="test-junket"
           if [ "$UNIT_SHARD" = 0 ]; then
             step="test"
           fi

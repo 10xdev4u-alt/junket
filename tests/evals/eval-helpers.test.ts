@@ -80,7 +80,7 @@ describe("eval helpers", () => {
     expect(result.stdout.toString()).toBe(`unset|unset|${note}|kept`);
   });
 
-  test("passes the selected eval model to fx through JUNKET_MODEL", () => {
+  test("passes the selected eval model to junket through JUNKET_MODEL", () => {
     const previous = process.env.JUNKET_MODEL;
     process.env.JUNKET_MODEL = "ambient/model";
 
@@ -140,7 +140,7 @@ describe("eval helpers", () => {
     expect(env).not.toHaveProperty("JUNKET_DEBUG_RECORD");
   });
 
-  test("passes the eval budget to fx --timeout in seconds", () => {
+  test("passes the eval budget to junket --timeout in seconds", () => {
     const args = buildEvalArgs("hello", 150);
     const flag = args.indexOf("--timeout");
 
@@ -150,7 +150,7 @@ describe("eval helpers", () => {
   });
 
   test.skipIf(!existsSync(JUNKET_BIN))(
-    "stops fx when the eval budget runs out and removes its home",
+    "stops junket when the eval budget runs out and removes its home",
     async () => {
       let modelRequests = 0;
       // Model requests are never answered; the stop below also ends the
@@ -188,11 +188,11 @@ describe("eval helpers", () => {
       Object.assign(process.env, overrides);
       const homesBefore = evalHomes();
       // Bun's 15s test timeout did not end this test when runEval never
-      // stopped fx, so the test keeps its own deadline.
+      // stopped junket, so the test keeps its own deadline.
       let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<never>((_, reject) => {
         deadlineTimer = setTimeout(
-          () => reject(new Error("runEval did not stop fx within 10s")),
+          () => reject(new Error("runEval did not stop junket within 10s")),
           10_000,
         );
       });
@@ -203,7 +203,7 @@ describe("eval helpers", () => {
             runEval("hello", { model: "fake/model", timeoutSec: 1 }),
             deadline,
           ]),
-        ).rejects.toThrow("fx ask did not finish within 1s");
+        ).rejects.toThrow("junket ask did not finish within 1s");
         expect(modelRequests).toBeGreaterThan(0);
         expect([...evalHomes()].filter((name) => !homesBefore.has(name))).toEqual([]);
       } finally {

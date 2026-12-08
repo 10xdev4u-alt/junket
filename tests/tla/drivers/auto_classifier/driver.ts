@@ -1,9 +1,9 @@
-// Runs the built fx binary along tests/tla/auto_classifier/ReviewPacket.tla and
+// Runs the built junket binary along tests/tla/auto_classifier/ReviewPacket.tla and
 // has TLC check every automatic permission review it observes
 // (ReviewPacketTrace.tla).
 //
-// Each run is one `fx ask --json` in auto mode. The main model answers with
-// reasoning and an `rm` shell call, which fx sends to review. Chat Completions
+// Each run is one `junket ask --json` in auto mode. The main model answers with
+// reasoning and an `rm` shell call, which junket sends to review. Chat Completions
 // runs use a local openai-chat-completions server in one of three modes:
 //
 //   deepseek_restore  DeepSeek's thinking-mode rule: an assistant message in a
@@ -40,12 +40,12 @@
 //   --stress N       one turn with N distinct reviewed `rm` calls against the
 //                    deepseek_reject server
 //   --parallel N     JUNKET_TLA_REPEAT turns (default 1), each with one assistant
-//                    message of N `rm` calls that fx admits as a parallel
+//                    message of N `rm` calls that junket admits as a parallel
 //                    batch, cycling the three server modes; run it against a
 //                    `zig build -Dsanitize-thread=true` binary through JUNKET_TLA_BIN
 //                    to check the batch under ThreadSanitizer
 //
-// Every fx process gets its own HOME and JUNKET_HOME, JUNKET_SOUND=0, and
+// Every junket process gets its own HOME and JUNKET_HOME, JUNKET_SOUND=0, and
 // JUNKET_DISABLE_KEYCHAIN=1, and talks only to the local fakes.
 //
 // Usage (from the repository root, after zig build):
@@ -464,7 +464,7 @@ function stressCase(count: number): ChatCase {
   };
 }
 
-// One assistant message with `count` calls, which fx admits as one parallel
+// One assistant message with `count` calls, which junket admits as one parallel
 // batch. Every call shares the message's reasoning.
 function parallelCase(count: number, round: number): ChatCase {
   const reasoning = `PARALLEL_REASONING_${round}: delete all ${count} victims at once.`;

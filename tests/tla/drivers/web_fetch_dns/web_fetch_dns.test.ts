@@ -1,7 +1,7 @@
 // Spec-to-code driver for tests/tla/web_fetch_dns/WebFetchDns.tla (design-b.cfg).
 //
 // Runs TLC to dump the reachable state graph of design-b.cfg, drives real
-// `fx ask` and `fx acp` processes through the reachable scenarios using a fake
+// `junket ask` and `junket acp` processes through the reachable scenarios using a fake
 // gateway and the JUNKET_TEST_WEB_FETCH_DNS_* seam, and verifies that every state
 // tuple in TLC's graph is either observed by a run or explicitly listed in
 // UNREACHED_STATES with a concrete reason.
@@ -30,7 +30,7 @@ type ModelState = {
 const stateKey = (s: ModelState): string =>
   `${s.fetchPhase}|${s.lookupPhase}|${s.handoff}|c=${s.cancelFlag}|dl=${s.deadlineExpired}|cm=${s.callerMem}|jm=${s.jobMem}`;
 
-// States in design-b.cfg that cannot be isolated in a fast external fx process
+// States in design-b.cfg that cannot be isolated in a fast external junket process
 // run, each paired with the reason and the test that pins it.
 const UNREACHED_STATES: Record<string, string> = {
   // default_hop_timeout_ms is hardcoded to 60_000 ms in src/tools/web/http_fetch.zig;
@@ -292,7 +292,7 @@ class AcpSession {
       const signal = AbortSignal.timeout(timeoutMs);
       const onAbort = () => {
         this.proc.kill("SIGKILL");
-        reject(new Error(`fx acp did not exit within ${timeoutMs}ms`));
+        reject(new Error(`junket acp did not exit within ${timeoutMs}ms`));
       };
       signal.addEventListener("abort", onAbort, { once: true });
       this.proc.once("close", (code) => {
@@ -308,13 +308,13 @@ class AcpSession {
 }
 
 describe("WebFetchDns spec-to-code driver", () => {
-  test("drives real fx ask and fx acp along WebFetchDns design-b.cfg", async () => {
+  test("drives real junket ask and junket acp along WebFetchDns design-b.cfg", async () => {
     const graphKeys = await loadDesignBStateKeys();
     const helpers = await targetHelpers();
     const covered = new Set<string>();
     const mark = (s: ModelState) => covered.add(stateKey(s));
 
-    // 1. fx ask SIGINT while lookup is held, then late release after fx exited.
+    // 1. junket ask SIGINT while lookup is held, then late release after junket exited.
     {
       const ws = createWorkspace();
       const gateway = helpers.startDynamicFakeGateway(() =>
@@ -354,7 +354,7 @@ describe("WebFetchDns spec-to-code driver", () => {
       }
     }
 
-    // 2. fx acp session/cancel while lookup is held, late release, then second prompt succeeds.
+    // 2. junket acp session/cancel while lookup is held, late release, then second prompt succeeds.
     {
       const ws = createWorkspace();
       let turn = 0;
@@ -395,7 +395,7 @@ describe("WebFetchDns spec-to-code driver", () => {
       }
     }
 
-    // 3. fx acp stdin EOF while lookup is held.
+    // 3. junket acp stdin EOF while lookup is held.
     {
       const ws = createWorkspace();
       const gateway = helpers.startDynamicFakeGateway(() =>
@@ -423,7 +423,7 @@ describe("WebFetchDns spec-to-code driver", () => {
       }
     }
 
-    // 4. Lookup finishes before cancel on fx ask (no cancel) and fx acp (cancel arrives after lookup returned).
+    // 4. Lookup finishes before cancel on junket ask (no cancel) and junket acp (cancel arrives after lookup returned).
     {
       const ws = createWorkspace();
       const gateway = helpers.startDynamicFakeGateway((body: string) => {
