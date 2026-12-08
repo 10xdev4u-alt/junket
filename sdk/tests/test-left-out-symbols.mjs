@@ -5,9 +5,8 @@
 // strips, and a function LLVM inlined into a caller still has its name in
 // .debug_str. So a left-out name fails when it is the name of a function
 // symbol in .symtab, or a whole string in .debug_str, even when the code moved
-// into a caller under another name. test-package-size.mjs checks the shipped
-// files by the text they hold; this check finds code that holds no text of
-// its own.
+// into a caller under another name. This check finds code that holds no text
+// of its own.
 //
 //   node sdk/tests/test-left-out-symbols.mjs <libfx.node built with -Dlibfx-symbols=true> ...
 import { readFileSync } from "node:fs";

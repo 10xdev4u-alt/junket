@@ -273,7 +273,7 @@ def outlines_helpers(control: bytes) -> bool:
 
 
 def frame_record_setups(data: bytes) -> int:
-    """The count sdk/tests/test-package-size.mjs checks: functions that point the frame pointer at their frame record."""
+    """The number of functions that point the frame pointer at their frame record."""
     if is_arm64(data):
         words = struct.iter_unpack("<I", data[: len(data) - len(data) % 4])
         return sum(1 for (word,) in words if word & AARCH64_FRAME_RECORD_MASK == AARCH64_FRAME_RECORD_SETUP)
