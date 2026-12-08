@@ -293,8 +293,8 @@ const FxLoginRefreshMode = union(enum) {
     replace_rejected: []const u8,
 };
 
-pub const missing_credential_message = "junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
-pub const missing_interactive_credential_message = "junket needs access to Vercel AI Gateway. Run /login to sign in, /provider to use an API key, or set AI_GATEWAY_API_KEY.";
+pub const missing_credential_message = "junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.";
+pub const missing_interactive_credential_message = "junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run /provider to choose a provider and how it signs in.";
 pub const missing_chatgpt_credential_message = "junket needs a Codex subscription login for this model. Run junket login codex.";
 pub const missing_chatgpt_interactive_credential_message = "Codex needs a subscription login. Run /login, open Connections, then choose Codex subscription.";
 pub const missing_grok_credential_message = "junket needs a Grok subscription login for this model. Run junket login grok.";
@@ -1301,20 +1301,18 @@ test "stored key label discloses the backend that answered" {
 }
 
 test "missing credential messages use surface commands in preferred order" {
-    const cli_login = std.mem.find(u8, missing_credential_message, "junket login").?;
-    const cli_api_key = std.mem.find(u8, missing_credential_message, "junket login vercel --api-key").?;
     const cli_env = std.mem.find(u8, missing_credential_message, "AI_GATEWAY_API_KEY").?;
+    const cli_login = std.mem.find(u8, missing_credential_message, "junket login").?;
 
-    try std.testing.expect(cli_login < cli_api_key);
-    try std.testing.expect(cli_api_key < cli_env);
+    try std.testing.expect(cli_env < cli_login);
+    try std.testing.expect(std.mem.find(u8, missing_credential_message, "junket login vercel") == null);
     try std.testing.expect(std.mem.find(u8, missing_credential_message, "junket setup") == null);
 
-    const tui_login = std.mem.find(u8, missing_interactive_credential_message, "/login").?;
-    const tui_setup = std.mem.find(u8, missing_interactive_credential_message, "/provider").?;
     const tui_env = std.mem.find(u8, missing_interactive_credential_message, "AI_GATEWAY_API_KEY").?;
+    const tui_provider = std.mem.find(u8, missing_interactive_credential_message, "/provider").?;
 
-    try std.testing.expect(tui_login < tui_setup);
-    try std.testing.expect(tui_setup < tui_env);
+    try std.testing.expect(tui_env < tui_provider);
+    try std.testing.expect(std.mem.find(u8, missing_interactive_credential_message, "/login") == null);
 }
 
 test "credential gateway team prefers team id" {

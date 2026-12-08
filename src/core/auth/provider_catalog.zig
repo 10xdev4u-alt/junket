@@ -80,6 +80,19 @@ pub fn parse(value: []const u8) ?model_provider.ProviderId {
     return null;
 }
 
+/// The names `junket logout` and `/logout` accept. They also accept the
+/// host-managed gateway, so a saved `fx_login` session that no sign-in can
+/// replace can still be removed. Sign-in, `/provider`, and settings keep
+/// reading `parse`, which never names the gateway.
+pub fn parseLogout(value: []const u8) ?model_provider.ProviderId {
+    if (parse(value)) |provider| return provider;
+    if (std.ascii.eqlIgnoreCase(value, gateway_entry.slug)) return .gateway;
+    for (gateway_entry.aliases) |alias| {
+        if (std.ascii.eqlIgnoreCase(value, alias)) return .gateway;
+    }
+    return null;
+}
+
 /// Presentation for the host-managed gateway bundle. Kept out of `entries`
 /// so no user-facing list, parse, or picker offers the gateway, while
 /// `find(.gateway)` still serves the hosts that build that bundle.
@@ -89,7 +102,7 @@ const gateway_entry = Entry{
     .aliases = &.{ "gateway", "ai-gateway" },
     .name = "Vercel AI Gateway",
     .route_name = "Vercel AI Gateway",
-    .description = "Vercel account or AI Gateway billing",
+    .description = "AI Gateway billing and API keys",
     .subscription = false,
     .login_source = .fx_login,
 };
@@ -119,6 +132,13 @@ test "auth provider catalog uses the model provider identity and explicit aliase
     try std.testing.expect(parse("vercel") == null);
     try std.testing.expect(parse("gateway") == null);
     try std.testing.expect(parse("ai-gateway") == null);
+    // Logout alone names the host-managed gateway, to remove a saved session
+    // that sign-in can no longer replace.
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, parseLogout("vercel").?);
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, parseLogout("gateway").?);
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, parseLogout("ai-gateway").?);
+    try std.testing.expectEqual(model_provider.ProviderId.codex, parseLogout("codex").?);
+    try std.testing.expect(parseLogout("unknown") == null);
     try std.testing.expectEqual(model_provider.ProviderId.codex, parse("codex").?);
     try std.testing.expectEqual(model_provider.ProviderId.grok, parse("grok").?);
     try std.testing.expectEqual(model_provider.ProviderId.google, parse("google").?);

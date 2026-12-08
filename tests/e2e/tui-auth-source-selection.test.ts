@@ -2952,7 +2952,7 @@ tmuxTest(
     const refused = await session.captureFullScrollback();
     expect(refused).toContain("not allowed for this team");
     expect(refused).toContain("Vercel team example-internal-team");
-    expect(refused).toContain("Wrong team? Press Esc twice, run /login, choose another team, and send it again");
+    expect(refused).not.toContain("Wrong team?");
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
@@ -4518,11 +4518,11 @@ tmuxTest("/status preserves a missing selected login through explicit key recove
   await session.waitForComposer(TIMEOUT);
   await session.sendText("/status");
   const missing = await waitForStatusPanel(session, TIMEOUT, (panel) => panel.fields["Auth help"] !== undefined);
-  expect(await session.captureFullScrollbackEscapes()).toContain("junket login is selected but unavailable.");
+  expect(await session.captureFullScrollbackEscapes()).toContain("The saved Vercel AI Gateway session could not be loaded.");
   await closeStatusPanel(session, TIMEOUT);
-  expect(missing.fields["Auth help"]).toStartWith("junket login is selected but unavailable.");
-  expect(missing.fields["Auth help"]).toContain("Run /login to reconnect");
-  expect(missing.fields["Auth help"]).not.toContain("or set AI_GATEWAY_API_KEY");
+  expect(missing.fields["Auth help"]).toStartWith("The saved Vercel AI Gateway session could not be loaded.");
+  expect(missing.fields["Auth help"]).toContain("run /logout to remove it");
+  expect(missing.fields["Auth help"]).toContain("Set AI_GATEWAY_API_KEY");
   expect(gateway.requests).toHaveLength(0);
   expect(readFileSync(settingsPath, "utf8")).toBe(settings);
 
@@ -9110,11 +9110,11 @@ tmuxTest(
     const pane = await session.waitForPane(
       (text) =>
         text.includes(FAKE_GATEWAY_MODEL) &&
-        text.includes("Using the public model catalog; sign in or use an API key for team-private models."),
+        text.includes("Using the public model catalog; set AI_GATEWAY_API_KEY for private models."),
       TIMEOUT,
     );
     expect(pane).toContain(FAKE_GATEWAY_MODEL);
-    expect(pane).toContain("Using the public model catalog; sign in or use an API key for team-private models.");
+    expect(pane).toContain("Using the public model catalog; set AI_GATEWAY_API_KEY for private models.");
 
     expect(gateway.requests).toHaveLength(0);
     expect(gateway.modelRequests).toHaveLength(1);
@@ -9168,7 +9168,7 @@ for (const scenario of [
   {
     name: "ordinary public empty catalog",
     authenticated: false,
-    status: "Using the public model catalog; sign in or use an API key for team-private models.",
+    status: "Using the public model catalog; set AI_GATEWAY_API_KEY for private models.",
   },
   {
     name: "rejected credential empty fallback catalog",

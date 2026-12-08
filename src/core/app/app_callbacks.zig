@@ -1548,7 +1548,7 @@ pub fn Bindings(comptime App: type) type {
                     .{
                         message,
                         switch (failure.source) {
-                            .fx_login => "Run /login to repair this source.",
+                            .fx_login => "Set AI_GATEWAY_API_KEY, or run /logout to remove the saved session.",
                             .chatgpt_subscription => "Reconnect Codex through /login to repair this source.",
                             .grok_subscription => "Reconnect Grok through /login to repair this source.",
                             .google_subscription => "Reconnect Google through /login to repair this source.",

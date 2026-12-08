@@ -6474,21 +6474,17 @@ fn pushWaitingHttpFailureReason(
     }
 }
 
-/// Names the Vercel team a refused login was sent for, and how to choose
-/// another. junket resends with the same team, so a team the gateway refuses
-/// fails on every resend, and the user cannot switch teams while the request
-/// waits.
+/// Names the Vercel team a refused login was sent for, for diagnostics.
+/// junket resends with the same team, so a team the gateway refuses fails on
+/// every resend.
 fn pushRefusedTeamHint(deps: *const AgentRuntimeDeps, arena: Allocator, job: QueuedPrompt) !void {
     if (job.gateway_team_label == null and job.gateway_team == null) return;
     // A saved login's slug is not checked when it loads, so only a valid team
     // name reaches the terminal.
     const message = if (types.displayGatewayTeam(job.gateway_team_label, job.gateway_team)) |team|
-        try arena.print(
-            "junket sent this request for the Vercel team {s}.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.",
-            .{team},
-        )
+        try arena.print("junket sent this request for the Vercel team {s}.", .{team})
     else
-        "junket sent this request for this login's Vercel team.\n└ Wrong team? Press Esc twice, run /login, choose another team, and send it again.";
+        "junket sent this request for this login's Vercel team.";
     try deps.pushWarningNotice(message);
 }
 

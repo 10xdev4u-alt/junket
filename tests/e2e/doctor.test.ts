@@ -265,7 +265,7 @@ describe("junket doctor provider", () => {
     expect(past.stdout).not.toMatch(/^  ✓ auth +/m);
   }, TIMEOUT);
 
-  test("a public list does not confirm the credential, and a team-less junket login is told to pick a team", async () => {
+  test("a public list does not confirm the credential, and a team-less junket login is told to use an API key", async () => {
     const r = makeRoot();
     writeTeamlessFxLogin(r.home);
     let authorized = 0;
@@ -279,7 +279,7 @@ describe("junket doctor provider", () => {
     expect(authorized).toBe(0);
     expect(anonymous).toBe(1);
     expect(result.stdout).not.toContain("accepted the credential");
-    expect(result.stdout).toMatch(/^  ! auth +AI Gateway sent only its public model list, so the credential is not confirmed\n {15}fix: junket teams$/m);
+    expect(result.stdout).toMatch(/^  ! auth +AI Gateway sent only its public model list, so the credential is not confirmed\n {15}fix: set AI_GATEWAY_API_KEY$/m);
     expect(result.stdout).not.toContain("doctor-teamless-token");
   }, TIMEOUT);
 

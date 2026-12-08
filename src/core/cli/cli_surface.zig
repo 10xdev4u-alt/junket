@@ -381,7 +381,7 @@ fn parseLogoutArgs(rest: []const [:0]const u8) error{ InvalidLogoutArgs, Disconn
         },
     };
     if (provider_arg) |name| {
-        parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
+        parsed.provider = provider_catalog.parseLogout(name) orelse return error.InvalidLogoutArgs;
     }
     const provider = parsed.provider orelse return error.InvalidLogoutArgs;
     if (parsed.disconnect and provider != .google) return error.DisconnectNeedsGoogle;
@@ -7497,13 +7497,13 @@ test "login arguments take one provider and --api-key only for google" {
     try std.testing.expectError(error.InvalidLoginProviderArgs, parseLoginArgs(&.{"--bogus"}));
 }
 
-test "logout arguments require one of the remaining providers" {
+test "logout arguments accept the remaining providers and the gateway for a stranded login" {
     try std.testing.expectEqual(LogoutArgs{ .provider = .codex }, try parseLogoutArgs(&.{"codex"}));
     try std.testing.expectEqual(LogoutArgs{ .provider = .google, .disconnect = true }, try parseLogoutArgs(&.{ "google", "--disconnect" }));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{}));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"--disconnect"}));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"vercel"}));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"gateway"}));
+    try std.testing.expectEqual(LogoutArgs{ .provider = .gateway }, try parseLogoutArgs(&.{"vercel"}));
+    try std.testing.expectEqual(LogoutArgs{ .provider = .gateway }, try parseLogoutArgs(&.{"gateway"}));
     try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutArgs(&.{ "codex", "--disconnect" }));
 }
 
@@ -8624,7 +8624,7 @@ test "runIfRequested local json success appends exactly one newline" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("status"), @constCast("--json") }, testConfig(), deps);
     try std.testing.expectEqual(RunResult.handled_success, result);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
         capture.stdout.written(),
     );
     try std.testing.expect(!std.mem.endsWith(u8, capture.stdout.written(), "\n\n"));
@@ -8735,7 +8735,7 @@ test "writeRenderedJsonLine falls back to heap and appends exactly one newline" 
     );
 
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
         capture.stdout.written(),
     );
 }

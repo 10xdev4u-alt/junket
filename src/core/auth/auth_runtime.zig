@@ -2359,14 +2359,8 @@ pub const StatusSnapshot = struct {
                 .interactive => "A stored API key is selected but unavailable. Run /provider to choose an available credential; no other credential was selected.",
             },
             .fx_login => switch (surface) {
-                .cli => if (self.fx_login_status == .unavailable)
-                    "The saved junket login could not be loaded. Run junket login to repair this source; no other credential was selected."
-                else
-                    "junket login is selected but unavailable. Run junket login to reconnect; no other credential was selected.",
-                .interactive => if (self.fx_login_status == .unavailable)
-                    "The saved junket login could not be loaded. Run /login to repair this source; no other credential was selected."
-                else
-                    "junket login is selected but unavailable. Run /login to reconnect; no other credential was selected.",
+                .cli => "The saved Vercel AI Gateway session could not be loaded. Set AI_GATEWAY_API_KEY, or run junket logout to remove it; no other credential was selected.",
+                .interactive => "The saved Vercel AI Gateway session could not be loaded. Set AI_GATEWAY_API_KEY, or run /logout to remove it; no other credential was selected.",
             },
             .chatgpt_subscription => switch (surface) {
                 .cli => credentials.missing_chatgpt_credential_message,
@@ -5363,10 +5357,12 @@ test "auth status keeps an unavailable explicit junket login distinct from autom
             .fx_login_status = read_status,
         };
         const help = status.missingHelp(.cli).?;
-        try std.testing.expect(std.mem.find(u8, help, "Run junket login") != null);
+        try std.testing.expect(std.mem.find(u8, help, "saved Vercel AI Gateway session could not be loaded") != null);
+        try std.testing.expect(std.mem.find(u8, help, "junket logout") != null);
         try std.testing.expect(std.mem.find(u8, help, "no other credential was selected") != null);
         const interactive = status.missingHelp(.interactive).?;
-        try std.testing.expect(std.mem.find(u8, interactive, "Run /login") != null);
+        try std.testing.expect(std.mem.find(u8, interactive, "saved Vercel AI Gateway session could not be loaded") != null);
+        try std.testing.expect(std.mem.find(u8, interactive, "/logout") != null);
         try std.testing.expect(std.mem.find(u8, interactive, "no other credential was selected") != null);
     }
 }

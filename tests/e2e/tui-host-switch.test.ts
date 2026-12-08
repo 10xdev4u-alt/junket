@@ -8114,7 +8114,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
             // draft. Its failure notice is junket's own record that the sign-in
             // ran, in its own order; the picker may take the composer's line,
             // but it must not send it.
-            await session.waitForText("Vercel sign-in failed", 30_000);
+            await session.waitForText("Sign-in failed", 30_000);
             expect(mainSubmits).toBe(0);
           },
           (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"),

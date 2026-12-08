@@ -2554,10 +2554,7 @@ pub fn Runtime(comptime App: type) type {
                     error.LoginTimedOut => "Google sign-in timed out. Your current login is unchanged. Press Enter to retry with your current login, or run /login to sign in again.",
                     else => null,
                 },
-                else => switch (err) {
-                    error.ExpiredToken, error.LoginTimedOut => "The Vercel sign-in code expired. Your current login is unchanged, and junket keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
-                    else => null,
-                },
+                else => null,
             };
         }
 
@@ -2607,12 +2604,8 @@ pub fn Runtime(comptime App: type) type {
                     error.LoginTimedOut => .{ .topic = "auth", .tone = .warning, .body = "Google sign-in timed out. The current credential is unchanged; run /login to try again." },
                     else => .{ .topic = "auth", .tone = .@"error", .body = "Google sign-in failed. The current credential is unchanged." },
                 }
-            else switch (err) {
-                error.ClientIdMissing => .{ .topic = "auth", .tone = .@"error", .body = "junket login is not configured yet. The current credential is unchanged." },
-                error.AccessDenied => .{ .topic = "auth", .tone = .@"error", .body = "Vercel sign-in was denied. The current credential is unchanged." },
-                error.ExpiredToken, error.LoginTimedOut => .{ .topic = "auth", .tone = .warning, .body = "The Vercel sign-in code expired. The current credential is unchanged; run /login to try again." },
-                else => .{ .topic = "auth", .tone = .@"error", .body = "Vercel sign-in failed. The current credential is unchanged." },
-            };
+            else
+                .{ .topic = "auth", .tone = .@"error", .body = "Sign-in failed. The current credential is unchanged." };
             try writeAuthNotice(app, notice);
         }
 
@@ -3298,7 +3291,7 @@ fn parseLogoutCommandArgs(alloc: std.mem.Allocator, raw: []const u8) !LogoutComm
         },
     };
     if (provider_arg) |name| {
-        parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
+        parsed.provider = provider_catalog.parseLogout(name) orelse return error.InvalidLogoutArgs;
     }
     // A provider is required: with none named there is no default left to
     // sign out of, matching `junket logout`.
@@ -4579,8 +4572,8 @@ test "parseLogoutCommandArgs parses google --disconnect and rejects invalid flag
 
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "   "));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "--disconnect"));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "vercel"));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "gateway"));
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, (try parseLogoutCommandArgs(alloc, "vercel")).provider.?);
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, (try parseLogoutCommandArgs(alloc, "gateway")).provider.?);
 
     try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutCommandArgs(alloc, "codex --disconnect"));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "google --bogus"));

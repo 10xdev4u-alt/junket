@@ -736,7 +736,7 @@ pub fn catalogChecks(
             if (loaded.refused_key) {
                 try appendStaticFix(checks, alloc, "auth", .fail, try fmt_rt.allocPrint(alloc, "{s} refused the credential", .{label}), login);
             } else if (loaded.public_only) |reason| {
-                const fix = if (reason == .fx_login_team_required) "junket teams" else login;
+                const fix = if (reason == .fx_login_team_required) "set AI_GATEWAY_API_KEY" else login;
                 try appendStaticFix(checks, alloc, "auth", .warn, try fmt_rt.allocPrint(alloc, "{s} sent only its public model list, so the credential is not confirmed", .{label}), fix);
             } else {
                 try appendCheck(checks, alloc, "auth", .ok, try fmt_rt.allocPrint(alloc, "{s} accepted the credential", .{label}), null);
@@ -1026,7 +1026,7 @@ test "a public list asks for the step that would let the provider answer" {
     var probe: CatalogProbe = .{ .provider = undefined, .access = .{ .public_only = .no_credential }, .endpoint = "", .model = "m", .in_time = true };
     const Case = struct { provider: model_provider.ProviderId, reason: credentials.CatalogPublicOnlyReason, fix: []const u8 };
     for ([_]Case{
-        .{ .provider = .gateway, .reason = .fx_login_team_required, .fix = "junket teams" },
+        .{ .provider = .gateway, .reason = .fx_login_team_required, .fix = "set AI_GATEWAY_API_KEY" },
         .{ .provider = .gateway, .reason = .fx_login_refresh_required, .fix = "junket login" },
         .{ .provider = .codex, .reason = .chatgpt_subscription, .fix = "junket login codex" },
         .{ .provider = .grok, .reason = .grok_subscription, .fix = "junket login grok" },

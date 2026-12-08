@@ -66,7 +66,7 @@ const NO_SETTING_ENV = Object.fromEntries(
     "JUNKET_PERMISSION_MODE", "JUNKET_MAX_AGENT_STEPS", "JUNKET_AUTO_COMPACT_PERCENT", "JUNKET_THEME", "JUNKET_SOUND", ].map((name) => [name, undefined]),
 );
 const MISSING_AUTH_MESSAGE =
-  "junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
+  "junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.";
 const MODERN_MCP_FIXTURE = join(
   import.meta.dirname,
   "fixtures",
@@ -2875,7 +2875,7 @@ describe("cli: status", () => {
     { name: "automatic Gateway", provider: "gateway", source: undefined, help: MISSING_AUTH_MESSAGE },
     { name: "Gateway with a stale Codex preference", provider: "gateway", source: "chatgpt_subscription", help: MISSING_AUTH_MESSAGE },
     { name: "Gateway with a stale Grok preference", provider: "gateway", source: "grok_subscription", help: MISSING_AUTH_MESSAGE },
-    { name: "an exact Gateway login", provider: "gateway", source: "fx_login", help: "junket login is selected but unavailable. Run junket login to reconnect; no other credential was selected." },
+    { name: "an exact Gateway login", provider: "gateway", source: "fx_login", help: "The saved Vercel AI Gateway session could not be loaded. Set AI_GATEWAY_API_KEY, or run junket logout to remove it; no other credential was selected." },
     { name: "an exact OIDC token", provider: "gateway", source: "vercel_oidc_token", help: "VERCEL_OIDC_TOKEN is selected but unavailable. Set VERCEL_OIDC_TOKEN before starting junket; no other credential was selected." },
     { name: "an exact environment key", provider: "gateway", source: "ai_gateway_api_key", help: "AI_GATEWAY_API_KEY is selected but unavailable. Set AI_GATEWAY_API_KEY before starting junket; no other credential was selected." },
     { name: "an exact stored key", provider: "gateway", source: "stored_key", help: "A stored API key is selected but unavailable. Start junket and open /provider to choose an available credential; no other credential was selected." },
@@ -3100,7 +3100,7 @@ describe("cli: status", () => {
       writeFileSync(settingsPath, pinned);
       const status = await runFx(["status", "--json"], options);
       const help = JSON.parse(status.stdout).auth_help;
-      expect(help).toContain("junket login is selected but unavailable");
+      expect(help).toContain("saved Vercel AI Gateway session could not be loaded");
       for (const resumed of [false, true]) {
         for (const json of [false, true]) {
           const result = await runFx([
@@ -5878,7 +5878,7 @@ describe("cli: models", () => {
       name: "an ordinary public empty catalog",
       authenticated: false,
       expected:
-        "[models] no models returned by gateway\n[models] Using the public model catalog; sign in with Vercel or use an AI Gateway API key for team-private models.\n",
+        "[models] no models returned by gateway\n[models] Using the public model catalog; set AI_GATEWAY_API_KEY for private models.\n",
     },
     {
       name: "a rejected credential empty fallback catalog",
