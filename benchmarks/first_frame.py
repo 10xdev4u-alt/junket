@@ -219,7 +219,7 @@ def main():
     background_reply = not args.no_background_reply
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    binaries = [os.path.abspath(b) for b in (args.binary or [os.path.join(repo_root, "zig-out", "bin", "fx")])]
+    binaries = [os.path.abspath(b) for b in (args.binary or [os.path.join(repo_root, "zig-out", "bin", "junket")])]
     if len(set(binaries)) != len(binaries):
         sys.exit("error: pass each binary once")
     for binary in binaries:
