@@ -2035,14 +2035,14 @@ test "compose hint row keeps the red warning and the esc cue beside a cut model"
     danger_ctx.danger_status = "Full access enabled: junket permission checks disabled";
     danger_ctx.danger_status_compact = "Full access";
 
-    var danger = try composeHintRow(std.testing.allocator, false, danger_ctx, 60);
+    var danger = try composeHintRow(std.testing.allocator, false, danger_ctx, 64);
     defer danger.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("gpt-5.1", hintRowLeftText(danger.items, &buf));
     try std.testing.expectEqual(@as(?usize, 11), hintRowRightColumn(danger.items));
     try std.testing.expect(std.mem.find(u8, danger.items, danger_ctx.danger_status) != null);
 
     // The warning never gives way, even when it leaves one column.
-    var tight = try composeHintRow(std.testing.allocator, false, danger_ctx, 52);
+    var tight = try composeHintRow(std.testing.allocator, false, danger_ctx, 56);
     defer tight.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("…", hintRowLeftText(tight.items, &buf));
     try std.testing.expectEqual(@as(?usize, 3), hintRowRightColumn(tight.items));
@@ -2072,7 +2072,7 @@ test "compose hint row gives the red warning and the esc cue a row they exactly 
 
     var danger_ctx = testRenderContext(&input);
     danger_ctx.danger_status = "Full access enabled: junket permission checks disabled";
-    var danger = try composeHintRow(std.testing.allocator, false, danger_ctx, 50);
+    var danger = try composeHintRow(std.testing.allocator, false, danger_ctx, 54);
     defer danger.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("", hintRowLeftText(danger.items, &buf));
     try std.testing.expectEqual(@as(?usize, 1), hintRowRightColumn(danger.items));

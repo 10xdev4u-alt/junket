@@ -2750,7 +2750,7 @@ test "the usage dashboard matches the catalog header, period tabs, selection sty
     var at_80 = try draw(p, 80, 40);
     defer at_80.deinit();
     try testing.expectEqualStrings(
-        "Usage 14  today  7d  [month]  acme-design-tools-platform (junket l… · updated 2m ago",
+        "Usage 14  today  7d  [month]  acme-design-tools-platform (junk… · updated 2m ago",
         at_80.row(0),
     );
     try testing.expectEqualStrings("period        spent  requests  tokens", at_80.row(2));

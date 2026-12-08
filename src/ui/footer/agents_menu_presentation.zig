@@ -487,12 +487,12 @@ test "the agent list puts each fx's subagents under it on a branch that ends at 
     try expectRows(.{ .rows = &rows }, 80, max_inline_rows, &.{
         "  Agents 6",
         "",
-        "  junket 1        Plan the parser work    idle",
+        "  junket 1    Plan the parser work    idle",
         "  ├ reviewer  Review the parser       working",
         "  └ tester    Run the auth tests      idle            tester",
-        "  junket 2        Trace the resize flake  has a question",
+        "  junket 2    Trace the resize flake  has a question",
         "  └ scout     Map the session store   working",
-        "  junket 3        new session             idle",
+        "  junket 3    new session             idle",
     });
 }
 

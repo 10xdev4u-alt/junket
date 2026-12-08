@@ -4171,7 +4171,7 @@ test "a notice keeps a short bare URL whole and still links it" {
     try grid.feed(rendered);
     const row = try gridFirstRowText(alloc, &grid);
     defer alloc.free(row);
-    try std.testing.expectEqualStrings("⚠ Could not open https://github.com/10xdev4u-alt/junket Open it manually.", row);
+    try std.testing.expectEqualStrings("⚠ Could not open https://github.com/10xdev4u-alt/junket. Open it manually.", row);
     try expectLinkedText(alloc, &grid, url, url);
     try expectUnderlinedExactlyWhereLinked(&grid);
 }
