@@ -222,7 +222,7 @@ bun test ./tests/tla/drivers/session/write.test.ts      # held writes of one ses
 bun test ./tests/tla/drivers/session/accepted-input.test.ts  # accepted prompts in tmux along AcceptedInput ("a2")
 ```
 
-A `check.sh` that uses `lib/tlc.sh` takes config names to run only those, for example `tests/tla/session_manager/mutants.py PromptImages`. `Fork`, `V1Conversion`, and the full `LeanUsage` config can run for many minutes. `session_manager/README.md` describes each session spec, the planted bugs, and the trace checkers.
+A `check.sh` that uses `lib/tlc.sh` takes config names to run only those, for example `tests/tla/acp/check.sh MCAcpPermissionModes`. `Fork` and `V1Conversion` can run for many minutes. `session_manager/README.md` describes each session spec, the planted bugs, and the trace checkers.
 
 ## ACP notices
 
