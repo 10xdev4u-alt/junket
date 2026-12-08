@@ -836,10 +836,10 @@ test.skipIf(!ENABLED || !tmuxAvailable())(
           fixture.tapePath,
           () => session!.sendLiteralImmediate("/login "),
           () => session!.waitForPane(
-            (pane) => pane.includes("vercel") && pane.includes("codex") && pane.includes("grok"),
+            (pane) => pane.includes("codex") && pane.includes("grok"),
             TIMEOUT,
           ),
-          "vercel",
+          "login-open",
         );
         if (cycle >= WARMUPS) appendMeasured(samples.loginOpen, open);
       }
@@ -1112,7 +1112,7 @@ test.skipIf(!LIVE_ENABLED || !tmuxAvailable())(
       await session.waitForComposer(TIMEOUT);
       await session.sendLiteralText("/login ");
       await session.waitForPane(
-        (pane) => pane.includes("vercel") && pane.includes("codex") && pane.includes("grok"),
+        (pane) => pane.includes("codex") && pane.includes("grok"),
         TIMEOUT,
       );
       session.sendKeysImmediate(["Escape"]);
