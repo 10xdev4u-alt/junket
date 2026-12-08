@@ -238,6 +238,7 @@ THREAD_STARTS_BEFORE: tuple[tuple[str, str], ...] = (
     ("src/core/app/app_process_runtime.zig", "startAgentWorkerThread"),
     ("src/core/app/app_process_runtime.zig", "startWorkerThread"),
     ("src/core/app/model_cache_runtime.zig", "startWarmupWithSharedSignIn"),
+    ("src/core/auth/login_flow.zig", "startPreparedWithMode"),
     ("src/core/execution/command_runner.zig", "runForegroundSessionBootstrap"),
     ("src/core/flight_recorder/lab.zig", "runEmit"),
     ("src/core/flight_recorder/lab_script.zig", "executeScriptAction"),
