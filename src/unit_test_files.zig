@@ -157,6 +157,7 @@ test {
     _ = @import("core/auth/oauth_session.zig");
     _ = @import("core/auth/oauth_transport.zig");
     _ = @import("core/auth/pending_revocation.zig");
+    _ = @import("core/auth/print_command.zig");
     _ = @import("core/auth/provider_catalog.zig");
     _ = @import("core/auth/provider_picker_catalog.zig");
     _ = @import("core/auth/secret.zig");

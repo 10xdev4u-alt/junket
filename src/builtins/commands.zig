@@ -26,6 +26,13 @@ const json_option = command_specs.OptionDoc{ .flag = "--json", .description = "E
 /// Options for local commands that only take `--json`.
 const json_only_option_docs = [_]command_specs.OptionDoc{json_option};
 
+/// Options for the hidden `junket auth print` credential helper.
+const auth_print_option_docs = [_]command_specs.OptionDoc{
+    .{ .flag = "--source <file|exec>", .description = "Where the bundle comes from" },
+    .{ .flag = "--path <path>", .description = "The bundle file the file source reads" },
+    .{ .flag = "--", .description = "End the flags; the command the exec source runs follows" },
+};
+
 /// Puts one doc for each catalog provider, keyed by its slug, in catalog order.
 fn inCatalogOrder(comptime docs: []const command_specs.SubcommandDoc) [provider_catalog.entries.len]command_specs.SubcommandDoc {
     if (docs.len != provider_catalog.entries.len) @compileError("each catalog provider needs exactly one doc");
@@ -589,9 +596,28 @@ const top_level_specs_src = [_]TopLevelSpec{
         .options = &config_options,
         .details = &.{
             "Values come from .junket.json, ~/.junket/settings.json, and this workspace's override in it. When a key repeats, the last line is the one junket uses.",
-            "Keys are dotted, such as status_line.context. A flag or an FX_* variable can override a value for one run; junket status shows what a run uses.",
+            "Keys are dotted, such as status_line.context. A flag or a JUNKET_* variable can override a value for one run; junket status shows what a run uses.",
             "set and unset change plain preferences for every workspace, such as fast_mode, effort, theme, and status_line.context. Switches take true or false. Permission, model, provider, and account settings keep their own commands.",
-            "schema prints a JSON Schema that editors use to complete and check ~/.junket/settings.json, and --project prints the one for .junket.json. A file whose \"$schema\" names https://github.com/10xdev4u-alt/junket or https://github.com/10xdev4u-alt/junket gets the same check.",
+            "schema prints a JSON Schema that editors use to complete and check ~/.junket/settings.json, and --project prints the one for .junket.json. A file whose \"$schema\" names https://github.com/10xdev4u-alt/junket gets the same check.",
+        },
+    },
+    .{
+        .kind = .auth,
+        .token = "auth",
+        .usage = "auth print --source <file|exec> [--path <path>] [--] <command> [args...]",
+        .summary = "Print a credential bundle for a configured connection",
+        .subcommands = &.{
+            .{ .usage = "print", .description = "Print one JSON bundle on stdout and exit" },
+        },
+        .options = &auth_print_option_docs,
+        // Hidden on purpose: this is the contract a configured connection's
+        // auth.command runs, not a command a person types.
+        .hidden_from_top_level_help = true,
+        .details = &.{
+            "The bundle holds token, and optionally base_url, expires_at, and headers. Diagnostics go to stderr; stdout is exactly one JSON object.",
+            "The file source refuses a bundle that group or other users can read; chmod 600 it first.",
+            "The exec source runs the command after -- without a shell, under the same 16 KiB output cap and 30 s deadline as any helper.",
+            "The http source is not built; D-07 records why.",
         },
     },
     command_specs.slack_install_spec,
@@ -805,6 +831,7 @@ const top_level_packed = command_specs.packCatalog(.{
     .resources = top_level_resources_src[0..],
 }, .{
     .json_only = &json_only_option_docs,
+    .auth_print = &auth_print_option_docs,
     .login = &login_option_docs,
     .google_logout = &google_logout_option_docs,
     .sessions = &sessions_option_docs,
@@ -839,6 +866,7 @@ const top_level_packed = command_specs.packCatalog(.{
 pub const top_level_registry = top_level_packed.registry;
 
 pub const json_only_options = top_level_registry.optionRange(top_level_packed.extra.json_only);
+pub const auth_print_options = top_level_registry.optionRange(top_level_packed.extra.auth_print);
 pub const login_options = top_level_registry.optionRange(top_level_packed.extra.login);
 pub const google_logout_options = top_level_registry.optionRange(top_level_packed.extra.google_logout);
 pub const sessions_options = top_level_registry.optionRange(top_level_packed.extra.sessions);

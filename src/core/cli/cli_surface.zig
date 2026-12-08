@@ -27,6 +27,7 @@ const command_specs = @import("../slash_commands/command_specs.zig");
 const collections = @import("../shared/collections.zig");
 const config_runtime = @import("../config/config_runtime.zig");
 const credentials = @import("../auth/credentials.zig");
+const auth_print = @import("../auth/print_command.zig");
 const model_provider = @import("../config/model_provider.zig");
 const team_readiness = @import("../team_readiness/team_readiness.zig");
 const configured_provider = @import("../config/configured_provider.zig");
@@ -118,6 +119,7 @@ pub const Command = union(enum) {
     workspace: []const [:0]const u8,
     config: []const [:0]const u8,
     completion: []const [:0]const u8,
+    auth: []const [:0]const u8,
     unknown: []const u8,
 };
 
@@ -880,6 +882,7 @@ pub fn parse(command_catalog: CommandCatalog, args: []const [:0]const u8) Comman
         'a' => {
             if (command_specs.matchesTopLevel(command_catalog, command, .ask)) return .{ .ask = args[1..] };
             if (command_specs.matchesTopLevel(command_catalog, command, .acp)) return .{ .acp = args[1..] };
+            if (command_specs.matchesTopLevel(command_catalog, command, .auth)) return .{ .auth = args[1..] };
         },
         'b' => if (command_specs.matchesTopLevel(command_catalog, command, .credits)) return .{ .credits = args[1..] },
         'c' => {
@@ -2859,6 +2862,7 @@ fn runNonInteractiveWithDeps(
                 .schema => runConfigSchema(alloc, deps, opts),
             };
         },
+        .auth => |rest| return runAuthPrint(alloc, cfg.command_catalog, deps, rest),
         .replay => |rest| {
             const exit_code = try cli_replay.run(alloc, rest);
             return if (exit_code == 0) .handled_success else .{ .handled_exit = exit_code };
@@ -2874,6 +2878,83 @@ fn runNonInteractiveWithDeps(
 }
 
 const TopLevelHelpDestination = enum { stdout, stderr };
+
+const AuthPrintFlag = enum { source, path };
+const auth_print_flag_ids = cli_flags.idTable(AuthPrintFlag, builtin_commands.auth_print_options);
+
+/// Writes a usage problem for `junket auth print`, then the command's usage
+/// line, and returns the usage exit status.
+fn authPrintUsage(deps: RunDeps, command_catalog: CommandCatalog, message: []const u8) !RunResult {
+    try writeStderr(deps, "junket auth print: ");
+    try writeStderr(deps, message);
+    try writeStderr(deps, "\n");
+    try writeTopLevelUsage(command_catalog, deps, .auth);
+    return usage_failure;
+}
+
+/// `junket auth print`: the reference credential helper (D-07). It writes
+/// exactly one JSON line to stdout, or one reason to stderr, and never reads
+/// the profile or signs in on its own.
+fn runAuthPrint(
+    alloc: Allocator,
+    command_catalog: CommandCatalog,
+    deps: RunDeps,
+    rest: []const [:0]const u8,
+) !RunResult {
+    if (rest.len == 0 or !std.mem.eql(u8, rest[0], "print")) {
+        return authPrintUsage(deps, command_catalog, "expected `junket auth print`");
+    }
+    var source: ?auth_print.Source = null;
+    var path: ?[]const u8 = null;
+    var argv: std.ArrayList([]const u8) = .empty;
+    defer argv.deinit(alloc);
+    var parser: cli_flags.Parser = .init(builtin_commands.auth_print_options, rest[1..]);
+    while (parser.next() catch {
+        try writeFlagFailure(alloc, deps, .auth, rest);
+        try writeTopLevelUsage(command_catalog, deps, .auth);
+        return usage_failure;
+    }) |item| switch (item) {
+        .positional => |argument| try argv.append(alloc, argument),
+        .option => |match| switch (auth_print_flag_ids[match.index].?) {
+            .source => {
+                const name = match.value orelse return authPrintUsage(deps, command_catalog, "--source needs a value");
+                source = auth_print.Source.fromName(name) orelse
+                    return authPrintUsage(deps, command_catalog, "unknown source; use file or exec");
+            },
+            .path => path = match.value,
+        },
+    };
+    const selected = source orelse return authPrintUsage(deps, command_catalog, "--source <file|exec> is required");
+    switch (selected) {
+        .file => {
+            if (path == null) return authPrintUsage(deps, command_catalog, "the file source needs --path <file>");
+            if (argv.items.len != 0) return authPrintUsage(deps, command_catalog, "the file source takes no command after --");
+        },
+        .exec => {
+            if (path != null) return authPrintUsage(deps, command_catalog, "--path applies to the file source");
+            if (argv.items.len == 0) return authPrintUsage(deps, command_catalog, "the exec source needs a command after --");
+        },
+    }
+
+    var outcome = try auth_print.print(alloc, .{
+        .source = selected,
+        .path = path,
+        .argv = argv.items,
+    });
+    defer outcome.deinit(alloc);
+    switch (outcome) {
+        .printed => |line| {
+            try writeStdout(deps, line);
+            return .handled_success;
+        },
+        .refused => |message| {
+            try writeStderr(deps, "junket auth print: ");
+            try writeStderr(deps, message);
+            try writeStderr(deps, "\n");
+            return .handled_failure;
+        },
+    }
+}
 
 fn writeTopLevelHelp(
     alloc: Allocator,
@@ -4108,6 +4189,7 @@ fn parsedOptions(kind: TopLevelKind) ?command_specs.PackedOptionList {
         .workspace => builtin_commands.workspace_options,
         .hook => builtin_commands.hook_parse_options,
         .config => builtin_commands.config_parse_options,
+        .auth => builtin_commands.auth_print_options,
         .session => builtin_commands.session_options,
         .acp => builtin_commands.acp_options,
         .pr, .issue => builtin_commands.pr_options,
@@ -6523,6 +6605,10 @@ test "parse recognizes every top-level command and preserves unknown commands" {
     }
     switch (parse(command_catalog, &.{ @constCast("acp"), @constCast("--model"), @constCast("m") })) {
         .acp => |rest| try std.testing.expectEqual(@as(usize, 2), rest.len),
+        else => return error.TestExpectedEqual,
+    }
+    switch (parse(command_catalog, &.{ @constCast("auth"), @constCast("print"), @constCast("--source"), @constCast("file") })) {
+        .auth => |rest| try std.testing.expectEqual(@as(usize, 3), rest.len),
         else => return error.TestExpectedEqual,
     }
     switch (parse(command_catalog, &.{ @constCast("pr"), @constCast("ready") })) {

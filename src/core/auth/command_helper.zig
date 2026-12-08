@@ -220,9 +220,25 @@ fn finishRun(
 fn decodeStdout(alloc: std.mem.Allocator, stdout: []const u8) std.mem.Allocator.Error!Result {
     const output = decode(alloc, stdout) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        else => return failedWith(alloc, .unreadable_output, "the helper's reply could not be used: {s}", .{@errorName(err)}),
+        else => return failedWith(alloc, .unreadable_output, "{s}", .{decodeFailureMessage(err)}),
     };
     return .{ .ok = output };
+}
+
+/// Why a helper reply was not a usable bundle, as one line a person can act
+/// on. `junket auth print` prints the same line for a bad bundle file, so a
+/// helper and the command that feeds it speak the same words.
+pub fn decodeFailureMessage(err: DecodeError) []const u8 {
+    return switch (err) {
+        error.OutOfMemory => "the bundle could not be read",
+        error.NotJson => "the bundle is not JSON",
+        error.NotAnObject => "the bundle is not a JSON object",
+        error.MissingToken => "the bundle is missing token",
+        error.BadToken => "the bundle's token is empty or has characters outside printable ASCII",
+        error.BadBaseUrl => "the bundle's base_url is not https or a loopback http:// address",
+        error.BadExpiry => "the bundle's expires_at is not a number of seconds",
+        error.BadHeaders => "the bundle's headers are not a map of header names to strings",
+    };
 }
 
 fn exitFailure(alloc: std.mem.Allocator, status: u8, stderr: []const u8) std.mem.Allocator.Error!Result {

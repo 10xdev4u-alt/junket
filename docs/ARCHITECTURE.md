@@ -44,20 +44,25 @@ generation, refreshes 60 s before expiry, and renews on a 401 replay
 (`src/core/auth/command_helper.zig:43-58`, `src/core/auth/command_auth.zig:16-40`,
 `src/gateway/configured_transport.zig:198-209`).
 
-The one missing piece is a dynamic `base_url`. The request URL is built from the
-static `definition.base_url` (`src/gateway/configured_transport.zig:251`,
-`:183-186`). The patch:
-
-1. helper output gains optional `base_url`, validated https-unless-localhost;
-2. the lease carries it beside the token, per generation, wiped on replace;
-3. the two URL construction sites use `lease.base_url orelse definition.base_url`;
-4. a 401 replay re-runs the helper and therefore picks up both a new token and a
-   new base.
+A dynamic `base_url` is carried already: the helper output's optional
+`base_url` is validated (https unless loopback), held in the lease per
+generation beside the token, and wiped when replaced
+(`src/core/auth/command_auth.zig:26-41`). Both request-URL sites read
+`lease.base_url orelse definition.base_url`
+(`src/gateway/configured_transport.zig:200`, `:443`), and a 401 replay re-runs
+the helper, so it picks up both a new token and a new base.
 
 `junket auth print` is the reference helper: a hidden subcommand of the same
 binary that emits that JSON. It has pluggable sources (`file`, `exec`, later
 `http`), so provider-specific login stays outside the agent core. This is what
 absorbs the unknown prepare contract: the core only ever sees a JSON bundle.
+
+The flag surface is `junket auth print --source file --path <file>` or
+`junket auth print --source exec -- <command> [args...]`. The `file` source
+refuses a bundle that group or other users can read; the `exec` source runs
+without a shell under the same 16 KiB output cap and 30 s deadline as any
+helper. `http` is not selectable until the provider's prepare contract is
+sanctioned (D-07).
 
 Exact loci, tests, and failure modes: see `research/V2-credential-patch.md`.
 
