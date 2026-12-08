@@ -131,7 +131,6 @@ test {
     _ = @import("core/app/provider_runtime.zig");
     _ = @import("core/app/terminal_clipboard_runtime.zig");
     _ = @import("core/app/trace_report.zig");
-    _ = @import("core/app/usage_host.zig");
     _ = @import("core/auth/api_key_validator.zig");
     _ = @import("core/auth/auth_runtime.zig");
     _ = @import("core/auth/auth_transition.zig");
@@ -455,7 +454,6 @@ test {
     _ = @import("core/session/session_summary_codec.zig");
     _ = @import("core/session/session_title_generation.zig");
     _ = @import("core/session/submission_state.zig");
-    _ = @import("core/session/usage_menu.zig");
     _ = @import("core/session/v1_conversion.zig");
     _ = @import("core/session/web_fetch_artifacts.zig");
     _ = @import("core/session/write_test_controls.zig");
@@ -772,7 +770,6 @@ test {
     _ = @import("ui/footer/skills_menu_presentation.zig");
     _ = @import("ui/footer/surface_frame.zig");
     _ = @import("ui/footer/surface_invalidation.zig");
-    _ = @import("ui/footer/usage_presentation.zig");
     _ = @import("ui/footer/viewport.zig");
     _ = @import("ui/footer/wait_card_ui.zig");
     _ = @import("ui/full_transcript_screen.zig");
@@ -837,11 +834,4 @@ test {
     _ = @import("ui/transcript/transcript_window_runtime_tests.zig");
     _ = @import("ui/transcript/transcript_window_shell.zig");
     _ = @import("ui/transcript/viewport_runtime.zig");
-    _ = @import("usage/cache.zig");
-    _ = @import("usage/codex.zig");
-    _ = @import("usage/grok.zig");
-    _ = @import("usage/policy.zig");
-    _ = @import("usage/report.zig");
-    _ = @import("usage/usage.zig");
-    _ = @import("usage/view.zig");
 }
