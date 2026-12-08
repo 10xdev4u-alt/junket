@@ -13791,10 +13791,10 @@ test "a wait card's Change model over the /login key entry drops its command lin
     defer App.AgentsAppRuntime.deinitChildren(&app);
     const refuser = try addTestChildAgent(&app, "refuser-id");
     refuser.name = try alloc.dupe(u8, "refuser");
-    // `/login vercel api-key` opened its masked key field; its command line
+    // `/login google api-key` opened its masked key field; its command line
     // stays in the composer while the field is open.
-    try app.input_runtime.textReplacementState().replace(alloc, "/login vercel api-key");
-    try app.input_runtime.picker.beginProviderPickerFlow(alloc, "vercel", "api-key", .api_key);
+    try app.input_runtime.textReplacementState().replace(alloc, "/login google api-key");
+    try app.input_runtime.picker.beginProviderPickerFlow(alloc, "google", "api-key", .api_key);
     app.auth.picker_active = true;
     app.auth.picker_stage = .api_key;
 

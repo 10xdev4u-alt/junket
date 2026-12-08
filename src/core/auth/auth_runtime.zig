@@ -2238,8 +2238,7 @@ pub const PickerView = struct {
 };
 
 /// The sign-in rows a provider adds to the Welcome and Connections lists.
-/// The WASM terminal signs in only to Vercel, through its host's device
-/// login, so its other providers add none.
+/// The WASM terminal cannot start a sign-in, so it adds none.
 fn connectionActions(id: model_provider.ProviderId) []const AcquisitionAction {
     if (comptime host_target.is_wasm) return &.{};
     return switch (id) {

@@ -1996,10 +1996,8 @@ fn runNonInteractiveWithDeps(
             )) return .handled_failure;
             retryKeptSignOuts(alloc, cfg, deps, login_provider);
             switch (login_provider) {
-                .gateway => {
-                    try writeStdout(deps, "Signed in to Vercel.\n");
-                    try writeStdout(deps, "AI Gateway access may still require billing or API setup for the selected account.\n");
-                },
+                // `parseLoginArgs` never names the host-managed gateway.
+                .gateway => unreachable,
                 .codex => try writeStdout(deps, "Signed in with Codex.\n"),
                 .grok => try writeStdout(deps, "Signed in with Grok.\n"),
                 .google => unreachable,

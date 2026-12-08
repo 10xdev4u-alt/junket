@@ -41,7 +41,7 @@ pub fn reason(
         .authentication => if (isForbidden(failure))
             fmt_rt.allocPrint(alloc, "{s} refused access to its model list{s}. Check that this account or team can use {s}, then switch again.", .{ name, status, name })
         else
-            fmt_rt.allocPrint(alloc, "{s} did not accept {s} for its model list{s}. {s}", .{ name, credentialNoun(context.source), status, rejectedNextStep(context) }),
+            fmt_rt.allocPrint(alloc, "{s} did not accept {s} for its model list{s}. {s}", .{ name, credentialNoun(target, context.source), status, rejectedNextStep(target, context) }),
         .rate_limited => fmt_rt.allocPrint(alloc, "{s} is busy{s}, so junket could not load its model list. Try again in a moment.", .{ name, status }),
         .gateway_unavailable => fmt_rt.allocPrint(alloc, "{s} did not answer{s}, so junket could not load its model list. Try again in a moment.", .{ name, status }),
         .malformed_response => fmt_rt.allocPrint(alloc, "{s} sent a model list junket could not read{s}. Try again in a moment.", .{ name, status }),
@@ -70,18 +70,22 @@ fn credentialKind(source: ?types.CredentialSource) CredentialKind {
     };
 }
 
-fn credentialNoun(source: ?types.CredentialSource) []const u8 {
+fn credentialNoun(target: model_provider.ProviderId, source: ?types.CredentialSource) []const u8 {
     return switch (credentialKind(source)) {
-        .sign_in => "the sign-in",
+        // A Gateway sign-in is a retired saved session now, so the text names
+        // the credential rather than an action no build can take.
+        .sign_in => if (target == .gateway) "the saved credential" else "the sign-in",
         .api_key => "the API key",
         .oidc_token => "the Vercel OIDC token",
         .other => "the credentials",
     };
 }
 
-fn rejectedNextStep(context: Context) []const u8 {
+fn rejectedNextStep(target: model_provider.ProviderId, context: Context) []const u8 {
     return switch (credentialKind(context.source)) {
-        .sign_in => switch (context.surface) {
+        .sign_in => if (target == .gateway)
+            "Set AI_GATEWAY_API_KEY, then switch again."
+        else switch (context.surface) {
             .tui => "Sign in again with /login, then switch again.",
             .cli => "Sign in again with junket login, then switch again.",
             .acp => "Sign in again, then switch again.",
@@ -122,8 +126,8 @@ test "a rejected credential names the next step for that credential and surface"
     const alloc = std.testing.allocator;
     const Case = struct { target: model_provider.ProviderId, status: u10, context: Context, want: []const u8 };
     const cases = [_]Case{
-        .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui, .source = .fx_login }, .want = "Vercel AI Gateway did not accept the sign-in for its model list (HTTP 401). Sign in again with /login, then switch again." },
-        .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui }, .want = "Vercel AI Gateway did not accept the sign-in for its model list (HTTP 401). Sign in again with /login, then switch again." },
+        .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui, .source = .fx_login }, .want = "Vercel AI Gateway did not accept the saved credential for its model list (HTTP 401). Set AI_GATEWAY_API_KEY, then switch again." },
+        .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui }, .want = "Vercel AI Gateway did not accept the saved credential for its model list (HTTP 401). Set AI_GATEWAY_API_KEY, then switch again." },
         .{ .target = .codex, .status = 401, .context = .{ .surface = .cli, .source = .chatgpt_subscription }, .want = "Codex subscription did not accept the sign-in for its model list (HTTP 401). Sign in again with junket login, then switch again." },
         .{ .target = .grok, .status = 401, .context = .{ .surface = .acp, .source = .grok_subscription }, .want = "Grok subscription did not accept the sign-in for its model list (HTTP 401). Sign in again, then switch again." },
         .{ .target = .gateway, .status = 401, .context = .{ .surface = .tui, .source = .ai_gateway_api_key }, .want = "Vercel AI Gateway did not accept the API key for its model list (HTTP 401). Check the API key, then switch again." },
