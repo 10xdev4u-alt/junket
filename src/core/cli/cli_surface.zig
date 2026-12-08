@@ -6362,7 +6362,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
         error.RemovedResumeIdFlag => "junket session resume: --id was removed; use junket session resume <id>\n",
         error.RemovedResumeLastFlag => "junket session resume: --resume --last was removed; use junket session resume last\n",
         error.RemovedSetupCommand => "junket: junket setup was removed; use junket login google --api-key\n",
-        error.RemovedUsageCommand => "junket: junket usage was removed; /status shows token counts and junket credits shows the gateway balance\n",
+        error.RemovedUsageCommand => "junket: junket usage was removed; a turn's summary shows its tokens and junket credits shows the gateway balance\n",
         else => null,
     };
 }
@@ -7223,7 +7223,7 @@ test "removed usage exits 2 with a hint that names what replaced it, without a t
         .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
         else => return error.TestExpectedEqual,
     }
-    try std.testing.expectEqualStrings("junket: junket usage was removed; /status shows token counts and junket credits shows the gateway balance\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("junket: junket usage was removed; a turn's summary shows its tokens and junket credits shows the gateway balance\n", capture.stderr.written());
     try std.testing.expectEqualStrings("", capture.stdout.written());
 }
 
