@@ -402,10 +402,19 @@ step runs only `tests/tla/configured_provider/check.sh`
 (`.github/workflows/tla-configured-provider.yml:61-62`) and is not a
 required check.
 
+A fourth workflow, `.github/workflows/release.yml`, runs on a `v*` tag,
+not on a pull request (`.github/workflows/release.yml:8-10`). It checks
+that the tag names the version in `build.zig.zon`, builds `ReleaseSafe`,
+packages `zig-out/bin/junket` with `LICENSE`, `NOTICE`, and
+`CHANGELOG.md`, and attaches the tarball and its SHA-256 to the GitHub
+release. The release notes are the tag's `CHANGELOG.md` section, read by
+`scripts/release_notes.py`.
+
 Do not wait for checks that do not exist here: no macOS job, no E2E job,
 no benchmark or startup-latency job, no binary-size job, no PGSO, no
-merge queue, no release pipeline, and no SHIP gate. The three workflows
-above are the whole pipeline.
+merge queue, no pull-request release job, and no SHIP gate. The three
+pull-request workflows above are the whole merge gate; a tag is the only
+thing that starts a release.
 
 For the contributor flow, follow `CONTRIBUTING.md` and
 `docs/DEVELOPMENT.md` instead of repeating it here.
@@ -489,11 +498,20 @@ Do not document intended behavior as if it already exists.
 
 ## Releasing
 
-This repository has no release pipeline. Nothing on a merge builds
-platform binaries, creates a tag, or publishes a GitHub Release. A
-release here is only a local build,
-`mise exec zig@0.17.1 -- zig build -Doptimize=ReleaseSafe`, and nothing
-publishes that build.
+A release starts with a tag on `main`, and the tag must name the version
+in `build.zig.zon` (`build.zig.zon:12`). Pushing `v0.1.0` on a tree that
+builds `0.1.0` runs `.github/workflows/release.yml`, which builds the
+tag's commit in `ReleaseSafe`, attaches the bare `junket` binary, a
+`junket-<version>-x86_64-linux.tar.gz` with `LICENSE`, `NOTICE`, and
+`CHANGELOG.md`, and one `.sha256` file covering both. The release notes
+are that version's `CHANGELOG.md` section. A tag that does not match the
+version fails before anything is packaged.
+
+To cut one: update `CHANGELOG.md` and `build.zig.zon` in the same change,
+merge it, then `git tag -a v<version> -m "Junket <version>"` on the merge
+commit and `git push origin v<version>`. Check the run's printed SHA-256
+against the downloaded tarball; the workflow does not have a second
+verifier.
 
 ## Repository and License
 
