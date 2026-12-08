@@ -2717,7 +2717,7 @@ test "automatic review model-facing tool contract stays byte exact" {
     std.crypto.hash.sha2.Sha256.hash(tools_json, &digest, .{});
     const actual_hex = std.fmt.bytesToHex(digest, .lower);
     try std.testing.expectEqualStrings(
-        "124c355e3e7c3960a7e92272e5ab1f719532149ad2f3c6b780a68f72b26021dc",
+        "f0a189d2c6cef7f125e3a6d66fab663ec0a7aa637b93d6650d145d28885fe0da",
         &actual_hex,
     );
 }
@@ -3065,17 +3065,17 @@ test "a reviewer refuses at its own entry a sign-in its provider does not take" 
 
 test "automatic review policy matches the tested provider-neutral artifact" {
     const expected_digest = [_]u8{
-        0x97, 0x05, 0x1f, 0x8b, 0x68, 0xb0, 0x36, 0x59,
-        0x15, 0x95, 0x3e, 0xc0, 0xc2, 0x4b, 0xc9, 0xf1,
-        0xb8, 0xcb, 0x42, 0xc6, 0xe8, 0x79, 0x97, 0x23,
-        0x23, 0xb4, 0x5f, 0x1f, 0xa5, 0xac, 0x1d, 0xb3,
+        0x22, 0x4a, 0x7f, 0xc4, 0x1f, 0xc3, 0x34, 0xb3,
+        0x28, 0x29, 0xca, 0x34, 0x8d, 0xbc, 0xe1, 0x13,
+        0x69, 0x2b, 0x15, 0xbe, 0xe0, 0x1b, 0xe7, 0x69,
+        0xb7, 0xd6, 0xfb, 0x33, 0xb3, 0x75, 0x3c, 0xf3,
     };
     var actual_digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
     const template = reviewPolicyTemplate();
     std.crypto.hash.sha2.Sha256.hash(template, &actual_digest, .{});
 
     try std.testing.expectEqualStrings(@embedFile("review_policy_template.txt"), template);
-    try std.testing.expectEqual(@as(usize, 6291), template.len);
+    try std.testing.expectEqual(@as(usize, 6303), template.len);
     try std.testing.expectEqualSlices(u8, &expected_digest, &actual_digest);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, template, review_data_marker));
     try std.testing.expect(std.mem.endsWith(u8, template, "</permission_review>\n"));
