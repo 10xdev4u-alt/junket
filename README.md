@@ -55,8 +55,8 @@ symbols, `libfx_*`, OAuth wire values, and the reserved `fx` theme).
 The built-in Vercel AI Gateway provider is gone from the provider catalog and
 from the startup default. With one configured connection, startup chooses it;
 with none, onboarding runs; with several, Junket asks instead of guessing
-(D-18). The `gateway` provider name still parses for saved settings while the
-rest of that removal lands (#10).
+(D-18). The `gateway` provider name survives only as the host-managed route
+that saved credentials can name; a person cannot parse or select it (D-20).
 
 ## Status: v0.1.0, honest
 

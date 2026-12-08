@@ -385,3 +385,29 @@ for release because nothing reads them.
 second, untested way to publish. If Junket later adds a macOS artifact, the
 lane and its proof should arrive together, rather than restoring a script no CI
 job calls. #72 tracked the decision.
+
+## D-23 — The harness runs tools locally; there is no remote runner
+
+The fork inherited a hosted execution path: a hidden `junket __fx_runner__`
+subcommand, a Vercel cloud sandbox, a remote slot with consent and setup
+prompts, and an eval that drove all of it. Phase 2 deleted that path. What
+remains is local process execution and the local sandbox policy the tool
+runtime already used, and the local runner configuration in
+`src/core/runner/` for a machine that places its own commands.
+
+*Why:* the remote runner could only reach Vercel's account services, which
+this fork is removing, and it required a consent flow for a service Junket does
+not run. A hosted runner is a product, not a hidden subcommand; if one returns,
+it arrives with its own consent, credentials, and proof.
+
+## D-24 — There is no usage dashboard; the numbers live where people already look
+
+The `/usage` dashboard and its `api.vercel.com` report are gone. A turn's token
+counts stay local and appear in its transcript summary, and the gateway balance
+is `junket credits`. The removed CLI word fails with a hint that names both
+rather than opening a session with the word as its first prompt.
+
+*Why:* the dashboard described periods only the removed report could produce,
+and a screen that guesses at numbers is worse than a command that names its
+source. The local accounting the footer and session need was kept, because no
+network path was involved.
