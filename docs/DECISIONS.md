@@ -194,7 +194,12 @@ the strip, not secrecy. D-16's sentence about a half-stripped fork stays true
 as a statement about what the binary does, and it is now recorded in the
 README's status table instead of enforced by visibility.
 
-## D-18 — Exactly one configured connection is the default provider
+## D-18 (superseded) — Exactly one configured connection is the default provider
+
+**Superseded by the next entry.** The final rule leaves several connections
+as "nothing chosen" and fails the turn that needs a model, instead of refusing
+to start. This draft is kept because its rejected-alternatives reasoning still
+holds.
 
 When nothing names a provider — no `--provider`/`FX_PROVIDER`, and no
 `provider` in the settings — fx selects the single configured connection
@@ -299,6 +304,33 @@ foreign and left alone; Junket adds its own rule under the new key.
 *Why:* the failure mode of a rebrand is a half-renamed tree that breaks a saved
 profile or a client's protocol key. The test for each token is who else has a
 copy of it: if the answer is anyone but this repository, it stays.
+
+## D-20 — `ProviderId.gateway` is a host route, not a provider
+
+The built-in Vercel AI Gateway is gone: no catalog entry, no picker row, no
+`parse("gateway")`, no compiled default, no Vercel host, and no `HTTP-Referer`.
+The enum variant `.gateway` stays, and the last step of #10 is closed by this
+decision rather than by deleting it.
+
+The variant is how an embedding host names its own model bundle. libfx and the
+N-API/WASM hosts pass a bundle under the gateway route
+(`src/core/gateway/provider_set.zig:65`, `:108`), the ACP host-managed path
+asks whether a route belongs to the host (`src/acp/server.zig:722`), and
+`provider_catalog.find` returns a presentation-only entry for that route
+(`src/core/auth/provider_catalog.zig:86-108`). None of it is reachable by a
+user: `entries` excludes the entry, `parse` returns null for the name
+(`src/core/auth/provider_catalog.zig:120`), and startup never selects it
+(D-18).
+
+Deleting the variant would break the libfx/N-API/WASM host contract to remove
+a name no user can type. Renaming it would be a protocol change with the same
+cost and no user benefit. It is kept the way D-19 keeps the other host
+identifiers.
+
+*Why:* the product question is "can a person select Vercel?" The answer is no,
+and #10's acceptance — no catalog entry, no user parse, no Vercel host, no
+Referer — is met. The type variant answers a different question — "can a host
+name the bundle it supplies?" — and that contract predates the fork.
 
 ## Open (not decided here)
 
