@@ -65,7 +65,7 @@ What is not done, and where it is tracked:
 | Area | Today | Tracked |
 |---|---|---|
 | Metered provider | command auth can carry a rotating `base_url` with the token, but no real metered endpoint has exercised it | #2, #12, #4 |
-| Vercel surfaces | login, usage, and sandbox still call `api.vercel.com`; the strip removes them | #3, #10 |
+| Vercel surfaces | login and usage still call `api.vercel.com`; the strip removes them | #3, #10 |
 | End-to-end suite | writes and fixtures still describe the old product; it does not run in CI | #40 |
 | GUI | deferred; the render surface is the seam | #5 |
 

@@ -46,14 +46,16 @@ cover command auth still pass; no real provider contacted.
 Order matters: delete leaf tests first, then the module, then its imports, so the
 tree compiles between steps (exact order in `research/V1-strip-inventory.md`).
 
-1. Remove Vercel: OIDC/fx-login, AI Gateway default, usage services, Vercel
-   Sandbox runner, `vercel_*` gateway modules, `releases.github.com/10xdev4u-alt/junket`, Token Pass,
-   `/feedback`, `github.com/10xdev4u-alt/junket` links.
+1. Remove Vercel: OIDC/fx-login, AI Gateway default, usage services, the
+   Vercel Sandbox remote runner (phase 2, local-only placement and a configured
+   third-party provider remain), `vercel_*` gateway modules,
+   `releases.github.com/10xdev4u-alt/junket`, Token Pass, `/feedback`,
+   `github.com/10xdev4u-alt/junket` links.
 2. Keep the in-repo libfx adapter that the host lanes drive; drop upstream npm
    identity and demo packaging (D-21, #61).
 3. Rebrand per `research/V4-rebrand.md`: binary `junket`, `~/.junket/`,
    `JUNKET_*`, LICENSE + NOTICE, no Vercel/fx marks. Keep wire-protocol
-   identifiers (`libfx_*`, `__fx_runner__`) unless V4 says otherwise.
+   identifiers (`libfx_*`) unless V4 says otherwise.
 4. Migration: first run copies `~/.junket` → `~/.junket` (not a symlink; leave the
    old tree untouched).
 
