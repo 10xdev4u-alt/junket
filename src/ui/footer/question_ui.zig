@@ -1043,7 +1043,7 @@ test "markdown question of several lines shows as the transcript shows a reply" 
         // The first line is body text, not a bold heading, and its emphasis shows.
         try std.testing.expect(std.mem.startsWith(u8, text, "  The migration can run"));
         try std.testing.expect(std.mem.find(u8, text, "\x1b[1mtwo\x1b[22m") != null);
-        inline for (.{ "• ", "online", "offline", "fx", "migrate", "─ sh ─" }) |shown| {
+        inline for (.{ "• ", "online", "offline", "junket", "migrate", "─ sh ─" }) |shown| {
             try std.testing.expect(std.mem.find(u8, text, shown) != null);
         }
         inline for (.{ "**", "`", "\n- " }) |syntax| {
@@ -1261,7 +1261,9 @@ test "plain descriptions stay as written" {
     const text = try composeQuestionPanelText(std.testing.allocator, prompt.projection().?, 96, unbounded_rows);
     defer std.testing.allocator.free(text);
     try expectQuestionPanelRowsMatch(&prompt, 96);
-    inline for (.{ "Uses `pnpm install --frozen-lockfile`.", "**Fastest** in CI, see [docs](https://github.com/10xdev4u-alt/junket).", "- run `npm ci`" }) |literal| {
+    // At 96 columns the description column is 58 wide, and the link is one
+    // word, so the line breaks before it; both halves stay verbatim.
+    inline for (.{ "Uses `pnpm install --frozen-lockfile`.", "**Fastest** in CI, see", "[docs](https://github.com/10xdev4u-alt/junket).", "- run `npm ci`" }) |literal| {
         try std.testing.expect(std.mem.find(u8, text, literal) != null);
     }
 }
