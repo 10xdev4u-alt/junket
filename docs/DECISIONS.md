@@ -9,7 +9,7 @@ Junket is one native Zig binary. No Node, Python, Electron, Tauri, Rust, no
 loopback proxy, no daemon. The optional `sdk/*.js` surface is deleted from the
 fork.
 
-*Why:* owner constraint; and fx's own kernel, transport, TUI, and ACP are
+*Why:* owner constraint; and junket's own kernel, transport, TUI, and ACP are
 already Zig, so a second runtime buys nothing.
 
 ## D-02 — The credential seam is a ~100-line extension of `auth.type = "command"`
@@ -93,7 +93,7 @@ v4 gateway route are removed.
 
 ## D-09 — The bundle's `maxToolRounds` maps to `agent_step_limit`
 
-fx has no `max_tool_rounds`; it has `agent_step_limit`, whose default is **0 =
+Junket has no `max_tool_rounds`; it has `agent_step_limit`, whose default is **0 =
 unlimited** (`src/core/config/agent_steps.zig:3`), overridable per app
 (`src/main.zig:664`). Phase 3 work: pre-fetch the bundle at session start and set
 the local limit to `min(default, maxToolRounds)`. Until then the cap is enforced
@@ -232,6 +232,73 @@ run with nothing configured started on the builtin gateway and its
 compiled default model; from this commit, a profile with one connection
 selects it, and a profile with several stops with the guidance above
 instead of guessing.
+
+## D-18 — Startup picks the one connection, and never invents one
+
+With no provider connection configured, startup does not fail: it keeps the
+historical placeholder that names the gateway, so onboarding and `junket login`
+can run. With exactly one connection, that connection and its default model are
+selected automatically. With several, the choice is left empty, the switch
+notice says so, and a turn that needs a model fails with
+`ConfiguredModelNotSelected` rather than guessing. An explicit selection always
+wins. `selectProviderModel` stays strict: only `selectStartupProviderModel`
+maps several connections to "none chosen".
+
+*Why:* the old behavior auto-defaulted the first configured connection, which
+silently changed the model a person was using when a second connection was
+added. The old zero-connection behavior also defaulted to the gateway, which
+made "connected nothing" and "connected the gateway" indistinguishable at
+startup. One rule covers the three states without a special case for any of
+them. Evidence: `src/core/config/startup_state.zig` and the test "startup with
+no connections keeps the gateway placeholder so onboarding can run".
+
+## D-19 — What the rebrand renames, and what it deliberately leaves
+
+The rename is a brand change, not a protocol change. A token that another
+program sends, stores, or matches is kept exactly as upstream wrote it, even
+when it contains `fx`.
+
+Renamed, because Junket owns the name:
+
+| Surface | Before | After |
+|---|---|---|
+| Binary and argv[0] | `fx` | `junket` |
+| Profile folder | `~/.fx` | `~/.junket` |
+| Environment variables | `FX_*` | `JUNKET_*` |
+| Project config file | `.fx.json` | `.junket.json` |
+| Terminal process store | `fx-process-v1` | `junket-process-v1` |
+| `AI_AGENT` value | `fx` | `junket` |
+| Gateway title header | `X-Title: fx` | `X-Title: junket` |
+| Rex resume rule | `resume.trust.fx*`, `fx.lua` | `resume.trust.junket*`, `junket.lua` |
+| Default sandbox project | `fx-sandbox` | `junket-sandbox` |
+| Session git refs | `refs/fx/sessions/` | `refs/junket/sessions/` |
+| Repo skill id | `fx-cli-shape` | `junket-cli-shape` |
+
+Kept on purpose:
+
+* The ACP extension namespace `_meta.fx`. A client reads and writes that key;
+  renaming it would silently drop hooks, steering, trust, and tool-call metadata
+  for every existing client.
+* `extern "fx"` host symbols, `libfx_*`, and `__fx_runner__`. These are the
+  embedding contract for the wasm/Node host, and they are identifiers, not copy.
+* The OAuth wire values `originator=fx`, `x-grok-client-identifier=fx`, and
+  `referrer=fx`. An endpoint can key an allowlist or quota on them; changing
+  them is a protocol change and belongs in its own decision with provider
+  agreement.
+* The theme named `fx`, which is a reserved name that may already be saved in a
+  person's settings. Renaming it would turn a valid profile into a broken one.
+* `com.vercel.*` bundle identifiers, fixture paths and temp-dir names, and
+  comments that quote upstream behavior. They are not user-facing copy.
+
+Migration is one `rename(2)` on first run: `~/.fx` becomes `~/.junket` when the
+new folder is absent, a pre-existing `~/.junket` wins and the old folder is left
+alone, and `JUNKET_HOME` skips the migration because the old default folder is
+not the one in use. Rex `require` lines written by upstream are treated as
+foreign and left alone; Junket adds its own rule under the new key.
+
+*Why:* the failure mode of a rebrand is a half-renamed tree that breaks a saved
+profile or a client's protocol key. The test for each token is who else has a
+copy of it: if the answer is anyone but this repository, it stays.
 
 ## Open (not decided here)
 

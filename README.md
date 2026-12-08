@@ -1,32 +1,66 @@
 # Junket
 
-A coding agent that runs in your terminal, ships as one native binary, and speaks to your model provider and nothing else.
+A coding agent for your terminal: one native binary, written in Zig, that talks
+to the model provider you choose and nothing else.
 
-Junket is a fork of [fx](https://github.com/vercel-labs/fx), pinned at upstream commit `21f7415` and licensed under Apache-2.0. It keeps the part of fx that is hard to rebuild — a fast Zig agent harness with tools, subagents, MCP, and an embeddable core — and replaces what a metered-credit product needs: the credential layer, the CI, and eventually the name on the binary.
+Junket is a fork of [fx](https://github.com/vercel-labs/fx), pinned at upstream
+commit `21f7415` and licensed under Apache-2.0. It keeps the hard part — a fast
+Zig agent harness with tools, subagents, MCP, ACP, and an embeddable core — and
+replaces the name, the profile, and the provider model. [NOTICE](NOTICE) records
+the fork point and the upstream copyright.
 
 ```
-zig build            # needs Zig 0.17.1
-./zig-out/bin/fx
+zig build            # Zig 0.17.1
+./zig-out/bin/junket
 ```
 
-## Status: pre-alpha, honest
+## What changed from upstream
 
-Today Junket is fx plus three changes. Nothing here is finished, and the parts that are not finished are listed rather than implied.
+This release is the rename and the first half of the strip, not a finished
+product. The differences you can see today:
 
-| Area | Today | Target |
+| Surface | Upstream | Junket |
 |---|---|---|
-| Binary and profile | still `fx` and `~/.junket` | `junket` and `~/.junket` |
-| Credential seam | a custom connection's sign-in helper may print a `base_url` that rotates with its token | a provider bundle that hands out a short-lived key for a short-lived host |
-| CI | one Linux workflow: a changed-path job, a checks job, three unit-test shards, and a gate | same, with the rest of the gates rebuilt as they are needed |
-| Network traffic | fx's own, mapped call by call in `docs/research/V1-network-calls.md` | the model request and nothing else |
+| Binary | `fx` | `junket` |
+| Profile | `~/.fx` | `~/.junket` |
+| Environment | `FX_*` | `JUNKET_*` |
+| Project config | `.fx.json` | `.junket.json` |
+| Terminal store | `fx-process-v1` | `junket-process-v1` |
+| Rex resume | `resume.trust.fx`, `fx.lua` | `resume.trust.junket`, `junket.lua` |
 
-The last row is the one that matters most and is the one furthest from done. There is no telemetry in this fork, but "no telemetry" is not the same as "no other traffic": the inherited program still has update checks and documentation links. The table of every outbound destination exists; deleting the rows that run without the user asking is the next deliverable. Claiming the promise before the deletions land would be the kind of thing this project exists to avoid.
+The old profile is moved to the new name by `rename(2)` on first run, so a saved
+login, settings, sessions, and history survive the upgrade. `JUNKET_HOME`
+overrides the location and skips the move. `docs/DECISIONS.md` D-19 lists every
+other token: what was renamed, and which ones deliberately were not because
+another program owns a copy (the ACP `_meta.fx` namespace, `extern "fx"` host
+symbols, `libfx_*`, OAuth wire values, and the reserved `fx` theme).
 
-## Why fork instead of patch
+The built-in Vercel AI Gateway provider is gone from the provider catalog and
+from the startup default. With one configured connection, startup chooses it;
+with none, onboarding runs; with several, Junket asks instead of guessing
+(D-18). The `gateway` provider name still parses for saved settings while the
+rest of that removal lands (#10).
 
-fx is already close to what this project wants: one static binary, a command layer fast enough that upstream budgets 2 ms for it, a permission system that reviews an action instead of interrogating you about each one, and a core other programs can embed. The gap is a provider shape it does not model: a metered plan where the base URL and the key are refreshed together. The upstream answer is a loopback proxy or a second process holding the credential. Junket's answer is one optional field on a lease that already has a generation, a refresh margin, single-flight refresh, and 401 renewal.
+## Status: v0.1.0, honest
 
-That change is small, which is the point. It is also the kind of change that needs a model rather than a test, because the bug it invites is a race between a rotating token and a cached host. `tests/tla/configured_provider/ConfiguredAuth.tla` checks it.
+What is not done, and where it is tracked:
+
+| Area | Today | Tracked |
+|---|---|---|
+| Metered provider | command auth can carry a rotating `base_url` with the token, but no real metered endpoint has exercised it | #2, #12, #4 |
+| Vercel surfaces | login, usage, and sandbox still call `api.vercel.com`; the strip removes them | #3, #10 |
+| End-to-end suite | writes and fixtures still describe the old product; it does not run in CI | #40 |
+| GUI | deferred; the render surface is the seam | #5 |
+
+## Privacy
+
+There is no telemetry: no analytics SDK, no usage ping, no crash upload, no
+"anonymous" counters. That is a code property, not a promise in a policy: the
+only outbound calls are the model request and the features a person starts
+themselves — sign-in, an MCP server, a skill install, a sandbox run, or a
+GitHub publish. The inherited Vercel calls are listed above and are being
+removed; `docs/research/V1-network-calls.md` is the destination table this
+project measures against.
 
 ## Develop
 
@@ -34,16 +68,22 @@ Zig 0.17.1, no other runtime:
 
 ```
 zig fmt src/
-zig build
 zig build test
 ```
 
-The full suite takes about an hour on four cores, so CI runs it in three shards and this machine is for the change you are working on. `docs/DEVELOPMENT.md` has the short version.
+The full suite is large; CI runs it in three shards plus a build gate on Linux.
+`docs/DEVELOPMENT.md` has the short version, and [AGENTS.md](AGENTS.md) is the
+architecture document: which module owns which behavior, how permissions and
+reviews work, and the rules a change has to satisfy. [CONTRIBUTING.md](CONTRIBUTING.md)
+describes how a change lands here.
 
-The end-to-end tests under `tests/e2e/` use Bun and tmux, and the Linux workflow runs no end-to-end job, so a run of them is local evidence. The models under `tests/tla/` use Java and a pinned `tla2tools.jar`; CI runs the custom connection models when a change touches them, and `tests/tla/README.md` says how to run any of them by hand.
-
-Read [AGENTS.md](AGENTS.md) before changing code. It is upstream's architecture document, and it is accurate about the code in `src/`, which is still upstream's: which module owns which behavior, how permissions and reviews work, and the rules a change has to satisfy. [CONTRIBUTING.md](CONTRIBUTING.md) describes how a change lands here, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) describes the local loop for a four core laptop.
+The end-to-end tests under `tests/e2e/` use Bun and tmux. They are not part of
+the Linux workflow yet (#40). The TLA+ models under `tests/tla/` use Java and a
+pinned `tla2tools.jar`; `tests/tla/README.md` says how to run one.
 
 ## License and attribution
 
-Apache-2.0, the same as upstream. [NOTICE](NOTICE) records the fork point and the upstream project. Junket's history starts with one import commit rather than a graft of upstream's, so that a review of this repository reviews this repository.
+Apache-2.0, the same as upstream. Junket is not affiliated with, endorsed by, or
+supported by Vercel. The names "Vercel", "fx", and "Vercel AI Gateway" are
+trademarks of their owners and are used only to identify the origin of this
+work.

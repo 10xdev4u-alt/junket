@@ -1,26 +1,49 @@
-# fx
+# Junket
 
-## 0.0.19
+## 0.1.0
 
 <!-- release:start -->
 
-**fx ships four new built-in themes. It now updates automatically and auto-recovers from a crashed turn. The resume picker lists a large profile 19× faster, in 0.40 s instead of 7.75 s.**
+**The fork has a name. Junket ships as one Zig binary with its own profile, environment, project file, and provider default, and the built-in Vercel AI Gateway is no longer configured or selected.**
+
+### Changed
+
+- The binary is `junket`, the profile is `~/.junket` (moved from `~/.fx` on first run), every environment variable is `JUNKET_*`, and the committed project file is `.junket.json`.
+- Startup picks the one configured connection instead of the gateway. Nothing configured keeps onboarding; several configured asks instead of guessing (D-18).
+- The built-in AI Gateway provider is out of the provider catalog and out of the startup default. The `gateway` name still parses for saved settings until #10 finishes.
+- Gateway requests no longer carry the Vercel default host or the upstream `HTTP-Referer` header.
+- Rex resume uses `resume.trust.junket` and `junket.lua`; rule lines written by upstream are left alone.
+- The MCP client name, gateway title, `AI_AGENT` value, default sandbox project, and session git refs identify as Junket.
+- No telemetry. Every outbound destination is listed in `docs/research/V1-network-calls.md`.
+
+### Known limits
+
+- Vercel login, usage, and sandbox calls remain in the tree; removing them is tracked by #3 and #10.
+- The end-to-end suite still describes the old product and does not run in CI (#40).
+
+<!-- release:end -->
+
+## 0.0.19
+
+*This and the sections below are the upstream release notes, kept for history.*
+
+**junket ships four new built-in themes. It now updates automatically and auto-recovers from a crashed turn. The resume picker lists a large profile 19× faster, in 0.40 s instead of 7.75 s.**
 
 ### New Features
 
-- fx ships four named themes with light and dark variants, and `/theme` switches between them and your themes in `~/.junket/themes`.
-- `fx login` asks which provider to sign in to when it runs in a terminal.
+- Junket ships four named themes with light and dark variants, and `/theme` switches between them and your themes in `~/.junket/themes`.
+- `junket login` asks which provider to sign in to when it runs in a terminal.
 - A custom model connection can get its token from a program you name, with the `command` auth type.
-- `/trust` approves the MCP servers in a folder's `.mcp.json`, and fx says when a folder has servers that wait for it.
-- With `experimental.sandbox_execution` on, shell commands can run in a Vercel Sandbox, and fx finds the team and project itself.
-- Personal keyboard shortcuts bind a key to a command or a model preset, such as `fx config set shortcuts.ctrl+f /fast`.
-- `fx ask --stream-events` writes a JSON Lines event for each turn, tool call, and result as it happens.
+- `/trust` approves the MCP servers in a folder's `.mcp.json`, and junket says when a folder has servers that wait for it.
+- With `experimental.sandbox_execution` on, shell commands can run in a Vercel Sandbox, and junket finds the team and project itself.
+- Personal keyboard shortcuts bind a key to a command or a model preset, such as `junket config set shortcuts.ctrl+f /fast`.
+- `junket ask --stream-events` writes a JSON Lines event for each turn, tool call, and result as it happens.
 - A subagent that waits for approval asks its parent, and a wait that only you can resolve shows as a card in your view.
 - `subagent close` closes several subagents in one call.
 - `/copy` offers the commands, code blocks, tables, and other parts of your recent replies as targets.
 - With `experimental.monitor` on, the agent can watch a background command's new output, such as a CI watch, without polling.
 - ACP clients can run `/compact` and continue a turn that a crash or an upgrade restart stopped.
-- In Rex, fx sets up session resume by itself and names the Rex session after the chat title.
+- In Rex, junket sets up session resume by itself and names the Rex session after the chat title.
 - Cmd+V attaches a copied screenshot in Ghostty and kitty, and Ctrl+V pastes text when the clipboard has no image.
 - A libfx host can stop a running turn at its next safe point with `turn.yield()` and continue it later.
 
@@ -28,42 +51,41 @@
 
 - The libfx Node addon ships 29% to 32% smaller on Linux.
 - On a profile with 16,105 sessions, the resume picker lists every session in 0.40 s instead of 7.75 s.
-- fx restarts for an update by itself when it is idle, and Ctrl+G can upgrade during a running turn.
+- Junket restarts for an update by itself when it is idle, and Ctrl+G can upgrade during a running turn.
 - Queued prompts and working subagents carry across a Ctrl+G restart, and a second Ctrl+G cancels a waiting restart.
-- After a crash, `fx -c` and `/resume` continue the stopped turn as the same turn, without asking first.
-- A safety review that fails for a network reason is sent again for up to two minutes before fx asks you.
-- `fx mcp call` waits its turn when fx is busy instead of failing, with up to 16 calls at once.
-- `fx acp` answers `initialize` about 180 ms sooner on AI Gateway, because it loads the model catalog in the background.
-- fx says which tools it left out of an MCP server's list, and why, and `/mcp` marks servers that are still loading.
+- After a crash, `junket -c` and `/resume` continue the stopped turn as the same turn, without asking first.
+- A safety review that fails for a network reason is sent again for up to two minutes before junket asks you.
+- `junket mcp call` waits its turn when junket is busy instead of failing, with up to 16 calls at once.
+- `junket acp` answers `initialize` about 180 ms sooner on AI Gateway, because it loads the model catalog in the background.
+- Junket says which tools it left out of an MCP server's list, and why, and `/mcp` marks servers that are still loading.
 - `/effort` filters as you type, and `/usage` has a search like the other menus.
-- fx warns when it ignores `JUNKET_GATEWAY_BASE_URL`.
+- Junket warns when it ignores `JUNKET_GATEWAY_BASE_URL`.
 - `/trace` records sign-in refreshes, cache use, time to first output, and the provider of each model call.
 
 ### Bug Fixes
 
 - Opening a session from the picker no longer freezes the screen.
 - A gateway connection that stops answering fails after 45 seconds and is resent, instead of waiting about 33 minutes on macOS or 15 on Linux.
-- When the terminal closes or hangs up, fx exits quietly and saves every running turn for the next launch, also during sign-in.
-- `fx ask` stopped with SIGTERM or SIGHUP continues its turn on the next launch.
-- Esc, Ctrl+C, and Ctrl+D close an open menu instead of exiting fx, and give back your draft.
-- fx no longer adds 10 blank lines when it starts or resumes a session.
+- When the terminal closes or hangs up, junket exits quietly and saves every running turn for the next launch, also during sign-in.
+- `junket ask` stopped with SIGTERM or SIGHUP continues its turn on the next launch.
+- Esc, Ctrl+C, and Ctrl+D close an open menu instead of exiting junket, and give back your draft.
+- Junket no longer adds 10 blank lines when it starts or resumes a session.
 - An image stays in your draft when a subagent closes.
 
 ### Security
 
 - `/trace` and crash reports mask secrets more completely, including secrets split across lines and inside URLs, tables, and quoted values.
-- fx wipes sign-in tokens, OAuth codes, and auth headers from memory before it frees them.
+- Junket wipes sign-in tokens, OAuth codes, and auth headers from memory before it frees them.
 - A paste can no longer answer an approval card or a sign-in prompt by accident, and sign-in pastes stay whole.
-- fx refuses deeply nested JSON from MCP servers, project files, and `fx mcp call` before it parses it.
+- Junket refuses deeply nested JSON from MCP servers, project files, and `junket mcp call` before it parses it.
 - A deny rule also blocks calls to the tool it takes away.
 - URLs with spaces or control characters are refused in MCP and sign-in settings.
 - Tool names, model ids, approval text, and table previews show as terminal-safe text.
 
 ### Breaking Changes
 
-- The `startup_scrollback` setting is removed, and fx starts below the shell's output and leaves it on screen.
+- The `startup_scrollback` setting is removed, and junket starts below the shell's output and leaves it on screen.
 
-<!-- release:end -->
 
 ## 0.0.18
 
@@ -84,16 +106,16 @@
 - `shell` can wait up to 5 minutes for a command when the model asks.
 - Long command output keeps its newest lines.
 - Captured shell commands return as soon as they end, and a model step no longer waits for the request watcher's 10 ms tick.
-- A shell result tells the model when its command's `fx mcp call` calls will stop working.
+- A shell result tells the model when its command's `junket mcp call` calls will stop working.
 - Shell results send the model an output handle only when the output was cut, so later requests carry less.
-- `fx doctor` finishes in about 7 s on a large profile where it ran for more than 14 minutes, and `--deep` keeps the full check.
-- fx resends a reply the content filter blocked up to three times before it asks you.
-- Retry reports in `fx ask --json` and ACP say why fx retried, and the session log keeps each retry.
-- `fx ask` shows a short header and a Thinking line, keeps scrollback on resize, and starts faster.
+- `junket doctor` finishes in about 7 s on a large profile where it ran for more than 14 minutes, and `--deep` keeps the full check.
+- Junket resends a reply the content filter blocked up to three times before it asks you.
+- Retry reports in `junket ask --json` and ACP say why junket retried, and the session log keeps each retry.
+- `junket ask` shows a short header and a Thinking line, keeps scrollback on resize, and starts faster.
 - An MCP tool error gives the model the details the server sent, up to 8 KiB.
 - `$${VAR}` in an MCP config reaches the server as `${VAR}`.
 - MCP sign-outs that the server did not confirm keep the login and try again later.
-- fx says when it refuses an MCP server's tool list or login.
+- Junket says when it refuses an MCP server's tool list or login.
 - `read_file` reads a line field of 0 as unset.
 - A read skipped because of new folder rules tells the model to send it again.
 - The model picker leaves out a fast variant when Fast mode runs it.
@@ -102,16 +124,16 @@
 
 ### New Features
 
-- On models whose provider can compact a conversation, the provider writes the compaction, and fx keeps the newest 4 turns unchanged.
-- fx sessions in one profile share each stdio MCP server, so several terminals run one copy of it.
+- On models whose provider can compact a conversation, the provider writes the compaction, and junket keeps the newest 4 turns unchanged.
+- Junket sessions in one profile share each stdio MCP server, so several terminals run one copy of it.
 - A stdio MCP server with no call for 10 minutes stops, and the next call starts it again.
 - `"shared": false` in a server's config keeps one copy per session.
-- fx saves a crash report to `~/.junket/diagnostics/last-crash.jsonl` when it stops on an error, a panic, or a segfault.
-- `fx ask --json` lists each subagent's usage in a `subagents` field.
-- `fx sessions --live --json` gives the process ID that holds each session.
-- `fx sessions ls` and `fx models ls` name the list commands, and the old forms still work.
-- `fx session fork <last|id>` copies a session into a new one and leaves the original running.
-- With `experimental.workspace_capture` on, fx saves the state of each turn's repositories at the turn's start and end.
+- Junket saves a crash report to `~/.junket/diagnostics/last-crash.jsonl` when it stops on an error, a panic, or a segfault.
+- `junket ask --json` lists each subagent's usage in a `subagents` field.
+- `junket sessions --live --json` gives the process ID that holds each session.
+- `junket sessions ls` and `junket models ls` name the list commands, and the old forms still work.
+- `junket session fork <last|id>` copies a session into a new one and leaves the original running.
+- With `experimental.workspace_capture` on, junket saves the state of each turn's repositories at the turn's start and end.
 
 ### Bug Fixes
 
@@ -120,44 +142,44 @@
 - Waits on subagents no longer hang when a subagent ends with nothing to report or cannot start.
 - Tool calls run and show when a model reuses a call ID or sends none.
 - A prompt sent right after a turn ends includes that turn.
-- fx no longer waits after every shell command, and `printf` with data that starts with `--` runs through the shell.
-- Closing the terminal while fx draws a frame saves the request for the next fx.
-- `fx ask` and ACP count usage over every main turn.
-- A waiting request continues with a login that another fx session saved.
+- Junket no longer waits after every shell command, and `printf` with data that starts with `--` runs through the shell.
+- Closing the terminal while junket draws a frame saves the request for the next junket.
+- `junket ask` and ACP count usage over every main turn.
+- A waiting request continues with a login that another junket session saved.
 - Vercel login says when your team's Token Pass is active, instead of offering to buy it.
 - A content filter block that a provider sends as a stream error counts as a content filter block.
 - Tables break long words instead of widening a column, and recolor when the theme changes.
 - Rows stay in scrollback when a resumed agent opens, and cancelled calls keep their rows after a resume.
-- fx keeps running when the footer shrinks during a long turn.
-- MCP servers whose fields use JSON escapes, or send replies fx can't read, no longer stall or crash a call.
+- Junket keeps running when the footer shrinks during a long turn.
+- MCP servers whose fields use JSON escapes, or send replies junket can't read, no longer stall or crash a call.
 - An MCP HTTP link that loses several calls in a row restarts.
 - `web_fetch` handles 204 and 304 responses.
-- Max effort goes to AI Gateway unchanged, and fx says when the Gateway leaves out an effort.
+- Max effort goes to AI Gateway unchanged, and junket says when the Gateway leaves out an effort.
 - Tool calls after an answered question show in a new row below it.
 - The agent list shows how long a subagent's turn has run, not its current call.
 - `wait` no longer says no report will arrive while one is on its way.
 - A subagent status call no longer shows `Managing` for a moment.
 - A message from a subagent you typed on keeps who started its turn.
 - ACP sessions read the profile's MCP servers as the terminal app does: a bad entry is skipped and the others load.
-- `fx status` and `fx doctor` show a profile's good MCP servers when one entry is bad.
-- `fx mcp call list` and `search` say a server needs its variable, not a login.
+- `junket status` and `junket doctor` show a profile's good MCP servers when one entry is bad.
+- `junket mcp call list` and `search` say a server needs its variable, not a login.
 
 ### Security
 
 - `/trace` masks secrets that a cut or a screen wrap splits.
-- fx refuses to load v1 session folders that other users can write.
+- Junket refuses to load v1 session folders that other users can write.
 
 ### Breaking Changes
 
-- `fx setup` and `/setup` are removed; use `fx login vercel --api-key` and `/provider`.
-- `fx mcp --profile` and `/allowlist user` and `local` are removed; use `--global`, `global`, and `workspace`.
-- fx no longer reads the `statusLine` and `notifications` settings; rename them to `status_line` and `sound`.
+- `junket setup` and `/setup` are removed; use `junket login vercel --api-key` and `/provider`.
+- `junket mcp --profile` and `/allowlist user` and `local` are removed; use `--global`, `global`, and `workspace`.
+- Junket no longer reads the `statusLine` and `notifications` settings; rename them to `status_line` and `sound`.
 - `"*": "deny"`, `"web_fetch": "deny"`, and `"web_fetch": "ask"` now apply to every `web_fetch` call.
 - ACP ends a prompt that the content filter blocks with `stopReason: "refused"` and a message, instead of a `ModelError` JSON-RPC error.
 
 ## 0.0.17
 
-**Subagents now work alongside you: switch between agents and run several fx instances in one window. Vercel Token Pass is now first-class in fx. Tool definitions 48.0% smaller, and 82.0% of later input from the prompt cache, up from 61.3%.**
+**Subagents now work alongside you: switch between agents and run several junket instances in one window. Vercel Token Pass is now first-class in junket. Tool definitions 48.0% smaller, and 82.0% of later input from the prompt cache, up from 61.3%.**
 
 ### New Features
 
@@ -168,24 +190,24 @@
 - Each subagent has its own model, effort, Fast mode, and permission mode, and subagents can nest two levels deep.
 - The main agent sees its subagents each turn and reuses idle ones for related work.
 - Agent profiles in `~/.junket/agents` or `.junket/agents` set an agent's tools, MCP servers, model, and prompt.
-- `fx --profile <name>` starts a session in an agent profile.
-- `fx --instances <n>` and `/launch` run several fx instances in one window.
-- `fx sessions --live` lists open sessions and their subagents.
-- `fx session <id>/<agent>` reads a subagent's conversation, and `--tail <n>` shows only the last turns.
+- `junket --profile <name>` starts a session in an agent profile.
+- `junket --instances <n>` and `/launch` run several junket instances in one window.
+- `junket sessions --live` lists open sessions and their subagents.
+- `junket session <id>/<agent>` reads a subagent's conversation, and `--tail <n>` shows only the last turns.
 - Vercel Token Pass models come first in the model picker.
-- `/credits` and `fx credits` show your Token Pass credit and its reset date.
+- `/credits` and `junket credits` show your Token Pass credit and its reset date.
 - Token Pass sessions use Token Pass models for titles, images, and auto mode review.
 - Login offers Token Pass to teams that don't have it yet.
 - The `toolbox` tool replaces `skill`, `capability_search`, and `mcp_select_tool`, so every request sends the same tools.
-- `fx mcp call TOOL` runs an MCP tool from a shell command.
+- `junket mcp call TOOL` runs an MCP tool from a shell command.
 - Custom connections can set effort levels, request fields, headers, timeouts, and a title model.
 - Cache warming keeps Claude's prompt cache warm while you pause, and `"cache_warming": false` turns it off.
 - Reopening a session after a crash or a closed window sends the interrupted request again.
-- Plain `fx` shows `Interrupted turn · /resume to continue` when a turn was left unfinished.
-- `fx config` lists, reads, and changes settings.
-- `fx ask --config key=value` overrides a setting for one request.
-- `fx completion bash`, `zsh`, and `fish` print a shell completion script.
-- `fx "<prompt>"` starts a session with that prompt, and `-r` is short for `--resume`.
+- Plain `junket` shows `Interrupted turn · /resume to continue` when a turn was left unfinished.
+- `junket config` lists, reads, and changes settings.
+- `junket ask --config key=value` overrides a setting for one request.
+- `junket completion bash`, `zsh`, and `fish` print a shell completion script.
+- `junket "<prompt>"` starts a session with that prompt, and `-r` is short for `--resume`.
 - `JUNKET_HOME` moves the profile folder from `~/.junket`.
 - Ctrl+T cycles the reasoning effort.
 
@@ -207,7 +229,7 @@
 - `/trace` writes JSON Lines instead of a Markdown report.
 - `/trace` includes subagents and keeps failed calls whole.
 - Questions from the model render as Markdown.
-- `fx doctor` now tests your credential and connects to each approved MCP server.
+- `junket doctor` now tests your credential and connects to each approved MCP server.
 - Requests keep retrying through network drops, gateway errors, and rate limits until they succeed or you press Esc.
 - Steering moves a running shell command to the background, so your message reaches the model within about a second.
 - Cancelling a turn also stops the commands that steering moved to the background.
@@ -215,9 +237,9 @@
 - A waiting shell command uses under 1% of a core instead of about 3%.
 - More gateway errors are retried, including 520, 524, and 529.
 - The status line shows why a request is retrying and when it tries again.
-- fx resends a request within about a second when the Mac changes networks, instead of after 45 seconds.
-- fx finds a dead connection within about 5 seconds after the network returns, instead of waiting up to 10 minutes.
-- On a dead network, `fx ask` and `fx acp` start in about 2 seconds instead of 20 to 30.
+- Junket resends a request within about a second when the Mac changes networks, instead of after 45 seconds.
+- Junket finds a dead connection within about 5 seconds after the network returns, instead of waiting up to 10 minutes.
+- On a dead network, `junket ask` and `junket acp` start in about 2 seconds instead of 20 to 30.
 - A brief Mac sleep no longer restarts a healthy answer.
 - Errors show in plain words instead of error names.
 - A rejected or filtered request waits for you to send it again with Enter instead of ending the turn.
@@ -225,8 +247,8 @@
 - An expired sign-in opens the sign-in and then sends the request again.
 - A restarted answer replaces the broken one instead of following it.
 - A reply cut off before any text is sent again once instead of ending the turn.
-- fx asks the model to continue once when it stops without a reply.
-- After a tool call it can't read, fx tells the model and asks it again at once, with tools available.
+- Junket asks the model to continue once when it stops without a reply.
+- After a tool call it can't read, junket tells the model and asks it again at once, with tools available.
 - A compaction the provider refuses as too long is sent again as a smaller request.
 - A command that fails again after an edit goes back to the model instead of ending the turn.
 - Shell results tell the model when a command has printed nothing for 2 minutes.
@@ -240,38 +262,38 @@
 - Tool group headers say what the group did, such as `Edited a file, ran commands`, instead of a tool-call count.
 - Skill discovery warnings no longer show at startup.
 - MCP config changes made outside a session load at the next prompt.
-- `fx mcp add` signs in to a new server that needs it, and `--no-login` skips that.
+- `junket mcp add` signs in to a new server that needs it, and `--no-login` skips that.
 - Mistyped commands, flags, and settings suggest the closest match.
 - Every command accepts flags as `--flag=value`.
-- `fx pr`, `fx issue`, and `fx acp` take the same run flags as `fx ask`.
-- fx turns off color when `NO_COLOR` is set or `TERM=dumb`.
+- `junket pr`, `junket issue`, and `junket acp` take the same run flags as `junket ask`.
+- Junket turns off color when `NO_COLOR` is set or `TERM=dumb`.
 - The resume command prints on its own line at exit.
-- `fx sessions` and `fx sessions --live` print aligned tables.
-- fx retries a sign-out that the provider did not confirm.
+- `junket sessions` and `junket sessions --live` print aligned tables.
+- Junket retries a sign-out that the provider did not confirm.
 - A new libfx session skips 3 empty storage reads on its first prompt.
 - libfx starts preparing a prompt's run while the queue confirms the prompt.
 
 ### Bug Fixes
 
-- Closing the window during a request no longer cancels it, so `fx -c` sends it again.
-- `fx ask` and ACP no longer wait 15 seconds for a stuck session title.
+- Closing the window during a request no longer cancels it, so `junket -c` sends it again.
+- `junket ask` and ACP no longer wait 15 seconds for a stuck session title.
 - Esc and Ctrl-C stop a request at once during a stuck DNS lookup.
 - Cancelling a turn ends a running tty command.
 - A cancelled provider switch ends at once.
-- fx uses a login another fx just refreshed instead of asking you to sign in again.
-- Several fx processes that get a 401 together refresh a shared fx, Codex, or Grok login once.
-- A cancel no longer cuts off a sign-in refresh, so other fx processes stay signed in.
+- Junket uses a login another junket just refreshed instead of asking you to sign in again.
+- Several junket processes that get a 401 together refresh a shared junket, Codex, or Grok login once.
+- A cancel no longer cuts off a sign-in refresh, so other junket processes stay signed in.
 - A new Vercel sign-in starts on the team you used before.
 - A request waiting for a sign-in resends with the team you picked.
 - Claude Fable 5.1 and later no longer reject a continued session with "Invalid signature in thinking block".
-- Starting many HTTP MCP servers no longer crashes fx.
-- MCP logins save while other fx processes use the Keychain.
+- Starting many HTTP MCP servers no longer crashes junket.
+- MCP logins save while other junket processes use the Keychain.
 - MCP logout says when a login couldn't be removed or revoked.
-- A named pipe in place of `~/.junket/mcp.json` no longer hangs fx.
-- fx says when it can't write its output and stops quietly when piped into `head`.
-- Startup-file wrappers such as Socket Firewall's `npm` work in fx.
+- A named pipe in place of `~/.junket/mcp.json` no longer hangs junket.
+- Junket says when it can't write its output and stops quietly when piped into `head`.
+- Startup-file wrappers such as Socket Firewall's `npm` work in junket.
 - Large shell snapshots restore in full with macOS's bash 3.2.
-- A startup file that defines `builtin` no longer breaks fx's shell.
+- A startup file that defines `builtin` no longer breaks junket's shell.
 - A backslash before a newline continues the line, as in the shell.
 - A daemon started by a command keeps running after the command ends.
 - Ctrl+Backspace deletes a word, and repeated Cmd+Backspace deletes across lines.
@@ -279,53 +301,53 @@
 - Wide edit rows keep their `+N / -M` counts.
 - Resizing or resuming a session no longer drops turns from the screen, and long tool-heavy turns leave no blank rows in scrollback.
 - Theme switches and bracketed paste keep working after a terminal reset or Ctrl+Z.
-- Ctrl+G updates fx without moving or repeating the conversation.
-- A damaged session says it is unreadable and points to `fx doctor`.
+- Ctrl+G updates junket without moving or repeating the conversation.
+- A damaged session says it is unreadable and points to `junket doctor`.
 - New session IDs never start with a dash.
-- fx says why a terminal recording could not start.
+- Junket says why a terminal recording could not start.
 - libfx no longer sends the same Codex request twice.
 - `/credits` shows the AI Gateway amount used.
 - Skills load from a linked `JUNKET_HOME`, with multi-line descriptions and nested keys.
-- fx keeps running when herdr doesn't answer.
-- A relative `HOME` no longer crashes `fx mcp`.
+- Junket keeps running when herdr doesn't answer.
+- A relative `HOME` no longer crashes `junket mcp`.
 - MCP calls wait up to 5 minutes, up from 60 seconds.
 - Common tool-call mistakes from models no longer fail the call.
 - A blank custom answer no longer submits a question.
-- Quitting while the transcript loads no longer crashes fx.
-- Deeply nested provider events no longer crash fx.
+- Quitting while the transcript loads no longer crashes junket.
+- Deeply nested provider events no longer crash junket.
 - Fixed a data race in parallel `grep_files` searches.
 
 ### Security
 
 - Control codes in model replies, prompts, and MCP tool errors show as text instead of acting on the terminal.
-- `fx logout codex` revokes the login at OpenAI.
+- `junket logout codex` revokes the login at OpenAI.
 - Shell commands no longer inherit `web_fetch` connections.
-- `fx doctor` fix lines can't run commands from a project's `.mcp.json`.
-- When other users can write to `~/.junket`, fx removes their access and still loads your settings.
+- `junket doctor` fix lines can't run commands from a project's `.mcp.json`.
+- When other users can write to `~/.junket`, junket removes their access and still loads your settings.
 - Control characters in error messages show as visible escapes.
 
 ### Breaking Changes
 
 - Auto mode now holds an action only for prompt injection or harm to your machine.
 - The subagent tool's one-off `run` action is gone.
-- `fx doctor` exits 1 when a check fails.
+- `junket doctor` exits 1 when a check fails.
 - Usage errors exit with status 2 instead of 1.
 - `statusLine` is now `status_line`, and `notifications` is now `sound`.
-- `fx setup`, `/setup`, `fx mcp --profile`, and `/allowlist user` and `local` warn now and stop working in fx 0.0.18.
-- Old resume spellings, such as `fx resume` and `--resume-id`, are removed.
-- `fx ask --verbose` and `FLASH_SYNC_UPDATES` are removed; use `JUNKET_SYNC_UPDATES`.
+- `junket setup`, `/setup`, `junket mcp --profile`, and `/allowlist user` and `local` warn now and stop working in junket 0.0.18.
+- Old resume spellings, such as `junket resume` and `--resume-id`, are removed.
+- `junket ask --verbose` and `FLASH_SYNC_UPDATES` are removed; use `JUNKET_SYNC_UPDATES`.
 - Esc during a retry ends the turn, and the separate Esc-to-pause is gone.
-- `fx ask --json` and ACP report recovery as `state`, `attempt`, `need`, and `message`.
+- `junket ask --json` and ACP report recovery as `state`, `attempt`, `need`, and `message`.
 - A libfx host tool now receives an argument whose `inputSchema` type is number, boolean, array, or object as that type, not as JSON text, so it must not `JSON.parse` it.
 
 ## 0.0.16
 
-**fx uses 41% fewer tokens. The CLI is 2.8% smaller. libfx npm downloads are about 60% smaller. Edit files up to 4× larger, now up to 16 MiB.**
+**junket uses 41% fewer tokens. The CLI is 2.8% smaller. libfx npm downloads are about 60% smaller. Edit files up to 4× larger, now up to 16 MiB.**
 
 ### Improvements
 
 - Long agent turns use less CPU. A paired local benchmark with 1,000 tool steps used 50–59% less CPU than the previous implementation.
-- `fx update` now works as an alias for `fx upgrade`, including `--channel` and `--json`.
+- `junket update` now works as an alias for `junket upgrade`, including `--channel` and `--json`.
 - Tool results keep their original timestamps when a turn is rebuilt or resumed.
 - The macOS arm64 CLI binary is 2.8% smaller (5.97 MiB vs 6.15 MiB), saving 180,576 bytes.
 - Installing libfx downloads about 60% less than 0.0.15, including the matching native platform package. On Apple Silicon, the download drops from 19.08 MB to 7.35 MB, a 61.5% reduction.
@@ -343,17 +365,17 @@
 - `/model` finds models from abbreviated or slightly mistyped provider and model names.
 - Saved sessions retain token usage from each model reply, including replies received before an interrupted turn, and continue counting after resume.
 - Subagent token usage is saved in each subagent’s own session and remains separate from its parent’s total.
-- `fx ask --json` includes cached-read and cache-write token counts when the provider reports them.
+- `junket ask --json` includes cached-read and cache-write token counts when the provider reports them.
 - Global `~/.junket/AGENTS.md` can link to an instruction file elsewhere inside your home directory.
 - Slack sign-in requests the permissions needed to search private channels and direct messages you can access.
 
 ### Bug Fixes
 
-- When repeated response failures stop a turn, fx keeps its prompt, partial reply, and completed tool calls. The next prompt can continue from that work, including after resuming the session.
+- When repeated response failures stop a turn, junket keeps its prompt, partial reply, and completed tool calls. The next prompt can continue from that work, including after resuming the session.
 - Retrying a cancelled libfx prompt with the same turn ID returns the ended turn instead of running the prompt and its tools again.
 - Opening an edit in Ctrl+O no longer crashes when the file contains terminal escape sequences.
 - Editing files containing invalid UTF-8 no longer prevents the session from saving or stops the turn. Invalid bytes appear as readable escapes in previews and saved diffs.
-- Fixed `fx balance` startup when reading a saved credential from the system key store.
+- Fixed `junket balance` startup when reading a saved credential from the system key store.
 - Stopping a terminal also stops commands running in nested shells and separate job-control groups instead of leaving them running.
 - MCP server failures retain their final error output, including when the server exits immediately.
 - `/usage` in the browser terminal fetches usage through the host instead of showing zero because WebAssembly cannot make native network requests.
@@ -363,8 +385,8 @@
 
 - File diffs display terminal control sequences as text instead of letting them alter the terminal. This also applies when opening older saved conversations.
 - Commands with escaped or separated stderr-redirection descriptors require review instead of being mistaken for routine commands that can skip review.
-- `fx login codex` rejects account identifiers that cannot be used in HTTP headers before saving credentials or reporting success.
-- File, tool, and skill text is escaped so it remains separate from fx’s own context and permission updates.
+- `junket login codex` rejects account identifiers that cannot be used in HTTP headers before saving credentials or reporting success.
+- File, tool, and skill text is escaped so it remains separate from junket’s own context and permission updates.
 
 ### Breaking Changes
 
@@ -373,33 +395,33 @@
 
 ## 0.0.15
 
-**fx now uses 70% less memory in long conversations. The model catalog updates without restarting fx. A leaner session store with 18% faster resumes and `/fork` to branch from an earlier prompt.**
+**junket now uses 70% less memory in long conversations. The model catalog updates without restarting junket. A leaner session store with 18% faster resumes and `/fork` to branch from an earlier prompt.**
 
 ### Improvements
 
-- In a local synthetic benchmark with 96 MiB of saved images, fx used 69.5% less peak memory (116.5 MiB vs 381.8 MiB) and completed turns 3.3× faster (288 ms vs 939 ms) than 0.0.14.
+- In a local synthetic benchmark with 96 MiB of saved images, junket used 69.5% less peak memory (116.5 MiB vs 381.8 MiB) and completed turns 3.3× faster (288 ms vs 939 ms) than 0.0.14.
 - Text sessions resume about 18% faster in local comparisons with 0.0.14.
 - WebAssembly also handles longer image conversations: a separate local benchmark completed 140 turns where the earlier implementation ran out of memory at turn 102.
 - Durable libfx sessions no longer reread unchanged log entries. In a 40-turn benchmark, starting the next turn took 7 serial storage calls instead of 11, a 36% reduction.
 - Durable libfx sessions save prompt, steering, and tool images once instead of copying them into every checkpoint. The conversation keeps its newest 4,096 images, up to 512 MiB, and replaces older images with notes.
-- fx saves pasted, dropped, and attached images once per session and tells the model where to find the saved copy. Resuming or forking a conversation loads image bytes only when needed.
-- fx loads prompt history faster by skipping entries from other workspaces.
-- `/model` refreshes its catalog in the background, so newly released models appear without restarting fx. Cached models remain available if a refresh fails.
+- Junket saves pasted, dropped, and attached images once per session and tells the model where to find the saved copy. Resuming or forking a conversation loads image bytes only when needed.
+- Junket loads prompt history faster by skipping entries from other workspaces.
+- `/model` refreshes its catalog in the background, so newly released models appear without restarting junket. Cached models remain available if a refresh fails.
 - For libfx engines that save their state, a turn's `result` resolves only after the final state is saved. If saving fails, the result rejects instead of reporting success.
 - Session timestamps, transcript times, usage resets, and sign-in expiry dates now use your local time zone.
 - When the agent reads saved output, the transcript names the command or tool that produced it. Searches show the query too.
 - ACP clients show command output rather than JSON in completed shell tool calls, including after reopening a saved session.
-- Missing or changed command-output files no longer prevent `fx session recover` from recovering an older conversation. It leaves the original untouched and reports which content is unavailable.
-- `fx doctor` lists older sessions it cannot convert and explains what recovery can keep. `fx sessions convert` reports skipped sessions and files left in their original folders.
+- Missing or changed command-output files no longer prevent `junket session recover` from recovering an older conversation. It leaves the original untouched and reports which content is unavailable.
+- `junket doctor` lists older sessions it cannot convert and explains what recovery can keep. `junket sessions convert` reports skipped sessions and files left in their original folders.
 - `/status` opens a scrollable panel with the current session ID, whether it is saved, and the active configuration.
 - `/permissions` shows configured rules, temporary approvals, and remembered session rules in a scrollable panel, including the IDs used to revoke them.
 - The resume picker searches all saved conversations in scope, not just loaded pages, and shows `Load more` only when more matches exist.
 - libfx agents and the MCP adapter can use more than 64 tools.
-- fx can ask up to 20 questions in one batch, up from 4.
+- Junket can ask up to 20 questions in one batch, up from 4.
 - Vercel and MCP sign-in screens show clickable links instead of long authorization addresses.
 - Changing MCP configuration restarts only the affected servers. Other servers keep their connections, tool lists, running calls, and sign-ins.
 - `/mcp` groups servers that need attention and shows each server's status, connection, and tools. Startup notices wait for servers to settle.
-- MCP tools show progress while they run, both in the terminal and in `fx ask`.
+- MCP tools show progress while they run, both in the terminal and in `junket ask`.
 - Tool group summaries and the status line count MCP calls separately from shell commands.
 - The agent can distinguish command runs with identical output when reading their saved results, including after resuming a session.
 - Large MCP text results remain available through `read_tool_result` in saved sessions instead of failing when one item exceeds 1 MiB.
@@ -409,15 +431,15 @@
 
 - `/fork` starts a separate session before an earlier prompt and puts that prompt back in the composer to edit or resend. The original conversation stays unchanged.
 - `/effort` lets you choose reasoning effort without changing models. Open its menu or set a supported level directly with `/effort <level>`.
-- When an MCP tool requires a browser action, fx asks before opening its links and waits for completion, with Retry and Cancel available.
+- When an MCP tool requires a browser action, junket asks before opening its links and waits for completion, with Retry and Cancel available.
 
 ### Bug Fixes
 
-- When a request is too large, fx can retry with fewer older images, including after resuming an interrupted turn. Native libfx also leaves out older images to fit its request limit instead of failing with `HostStreamBackpressure`.
+- When a request is too large, junket can retry with fewer older images, including after resuming an interrupted turn. Native libfx also leaves out older images to fit its request limit instead of failing with `HostStreamBackpressure`.
 - Models listed as supporting vision, including Grok 4.7, now receive attached images and images returned by tools even when the catalog does not list document input support.
 - Durable libfx sessions restore images from completed tool calls after a crash, not just the text.
 - Cancelling a durable prompt during an image write no longer waits for the write to finish or queues the cancelled prompt.
-- Images in prompts recalled from input history remain available after fx exits, even if the temporary capture has been deleted.
+- Images in prompts recalled from input history remain available after junket exits, even if the temporary capture has been deleted.
 - libfx restores a reply saved just before a crash without asking the model to generate it again.
 - Reopening a libfx turn no longer fails after the turn yielded and continued past a checkpoint.
 - Resuming a compacted conversation no longer sends the model tool steps that its summary already covers.
@@ -426,31 +448,31 @@
 - A first prompt rejected because of an API-key sign-in error stays saved, so you can fix the key and resume it.
 - The resume picker orders older and converted sessions together by recency.
 - Fixed a crash that could occur on a later turn in an interactive session.
-- Updating fx before its first prompt no longer fails while trying to resume an unsaved session.
-- Codex, Grok, and custom Chat Completions streams time out after 10 minutes without a response event, so fx can attempt to recover the turn.
-- fx can recover an empty reply cut short by a provider's default output limit by retrying once. If the reply still cannot produce text, fx reports the limit instead of saying `Done.`.
+- Updating junket before its first prompt no longer fails while trying to resume an unsaved session.
+- Codex, Grok, and custom Chat Completions streams time out after 10 minutes without a response event, so junket can attempt to recover the turn.
+- Junket can recover an empty reply cut short by a provider's default output limit by retrying once. If the reply still cannot produce text, junket reports the limit instead of saying `Done.`.
 - A connection can use a working address even when another address is unreachable and background tasks occupy the worker pool.
 - Fixed a macOS connection error or crash that could occur after another request finished.
-- Custom Chat Completions turns no longer abort when the model requests an unknown tool or supplies malformed arguments. fx returns a tool error so the model can continue.
+- Custom Chat Completions turns no longer abort when the model requests an unknown tool or supplies malformed arguments. Junket returns a tool error so the model can continue.
 - libfx host tool calls no longer fail when their JSON input contains line breaks.
 - ACP tool calls no longer remain pending when an unsupported tool is requested or a turn fails, pauses, or is cancelled.
-- Pasted text no longer disappears when extra input arrives immediately afterward. fx keeps the paste and ignores that extra input instead of submitting it.
+- Pasted text no longer disappears when extra input arrives immediately afterward. Junket keeps the paste and ignores that extra input instead of submitting it.
 - File-approval answers no longer get lost while background transcript or status updates repaint the screen.
 - Starting a new conversation clears the previous session's context-usage count, even when session saving is unavailable.
-- If an interrupted reply's restart exceeds the context limit, fx compacts the conversation and retries instead of ending the turn.
+- If an interrupted reply's restart exceeds the context limit, junket compacts the conversation and retries instead of ending the turn.
 - Follow-up instructions submitted while a Stop hook runs stay in the current turn instead of being left for a later turn.
-- Images from earlier turns no longer block a new text message when the selected model cannot use them. fx keeps the saved images and leaves them out of that request.
+- Images from earlier turns no longer block a new text message when the selected model cannot use them. Junket keeps the saved images and leaves them out of that request.
 - Terminal output keeps Unicode characters and following text aligned when output arrives in chunks, including after malformed text.
 - Fixed a crash when a terminal application requests the cursor position after changing scroll margins.
-- Forked sessions are recognized as saved before you send another prompt, and fx shows their resume command on exit.
+- Forked sessions are recognized as saved before you send another prompt, and junket shows their resume command on exit.
 - zsh commands containing unquoted `==` or words beginning with `=` no longer fail with command-not-found errors.
 - Shell commands keep using your saved startup environment when a zsh function replaces a default alias.
-- Errors from restoring the shell environment no longer appear in command output when fx falls back to loading startup files.
+- Errors from restoring the shell environment no longer appear in command output when junket falls back to loading startup files.
 - Force-stopping a command no longer lets its shell start the next command while child processes are being killed.
 - Unresponsive MCP servers no longer freeze calls to healthy servers. Tool searches and subagents can use available servers while others are still starting.
 - MCP tools no longer fail as unselected when the agent calls a tool from an earlier turn, including after resuming a session.
-- Repeated calls to HTTP MCP servers that leave response streams open no longer crash fx. Flooding servers no longer consume unbounded memory or delay other servers' timeouts.
-- HTTP MCP tool calls reconnect after an idle connection drops instead of failing until fx restarts. Reconnection retries only requests that failed before they were fully sent.
+- Repeated calls to HTTP MCP servers that leave response streams open no longer crash junket. Flooding servers no longer consume unbounded memory or delay other servers' timeouts.
+- HTTP MCP tool calls reconnect after an idle connection drops instead of failing until junket restarts. Reconnection retries only requests that failed before they were fully sent.
 - MCP login renewal reconnects when the sign-in server drops an idle connection.
 - MCP sign-ins continue when a browser leaves a connection idle or you choose Log in again.
 - MCP logins refreshed in one terminal are picked up by others. Temporary refresh failures keep the saved login and report that the server is retrying.
@@ -462,9 +484,9 @@
 
 ### Security
 
-- fx refuses to save conversations into session-storage paths that are symlinks or not directories. Old-session conversion rejects named pipes in place of session files and does not follow linked terminal-state folders.
+- Junket refuses to save conversations into session-storage paths that are symlinks or not directories. Old-session conversion rejects named pipes in place of session files and does not follow linked terminal-state folders.
 - Recovering an older session with unreadable saved permission rules keeps the conversation, drops those rules, and warns you.
-- fx and libfx check saved images against their recorded digests before using them. Changed bytes are refused instead of being sent as the original image.
+- Junket and libfx check saved images against their recorded digests before using them. Changed bytes are refused instead of being sent as the original image.
 - Repeated Git config includes no longer hang file suggestions or cause runaway memory use during file searches.
 - Shell comments, quoted command separators, and zsh extended globs no longer let commands bypass auto mode's security review.
 - In auto mode, `git fetch` receives security review when its options or repository address can start another program.
@@ -474,7 +496,7 @@
 - Logging out of an MCP server also clears a newer login saved by another terminal. Other running terminals no longer renew and restore a login after you log out.
 - Local MCP servers inherit only basic shell variables, not your full environment. Configure any additional variables the server needs explicitly.
 - Remote MCP sign-in rejects token, registration, and revocation URLs that name localhost, private IPs, or cloud metadata addresses.
-- Only Slack's official MCP endpoint can use fx's built-in Slack sign-in.
+- Only Slack's official MCP endpoint can use junket's built-in Slack sign-in.
 - MCP configuration commands refuse to edit linked files.
 - Approving all project MCP servers approves only the servers shown at that time, not servers added later.
 - Answers to MCP questions apply only to the question that was displayed, not a replacement question.
@@ -483,29 +505,29 @@
 ### Breaking Changes
 
 - All saved sessions now use the new session store, and older sessions convert automatically when you open them. The `--sessions-v2` flag has been removed, and `JUNKET_SESSIONS_V2` no longer changes storage.
-- `fx session migrate` and `fx ask --continue-recovery` have been removed. `fx ask --json` no longer returns the `durable` field.
+- `junket session migrate` and `junket ask --continue-recovery` have been removed. `junket ask --json` no longer returns the `durable` field.
 - libfx engines using Codex or Grok require an explicit model from that provider. Durable agents can set the model on each session instead.
 - libfx rejects empty prompts and invalid image inputs before they are queued or saved, including malformed Base64, mismatched image types, more than 8 images, or more than 6 MiB of image data.
 - Earlier libfx versions cannot open sessions written with the new image references. Existing sessions from earlier versions still open and continue.
 - Sign in again to authenticated HTTP MCP servers after updating. Existing logins are left untouched but are not imported.
-- `fx mcp auth` is now `fx mcp login NAME`; use `fx mcp approve NAME` or `fx mcp reject NAME` instead of `trust`. The same changes apply to `/mcp`.
-- `fx mcp list` replaces `fx mcp path`. The `reload` command is gone; configuration changes reload automatically.
+- `junket mcp auth` is now `junket mcp login NAME`; use `junket mcp approve NAME` or `junket mcp reject NAME` instead of `trust`. The same changes apply to `/mcp`.
+- `junket mcp list` replaces `junket mcp path`. The `reload` command is gone; configuration changes reload automatically.
 - MCP resources and prompts are no longer supported, and the `resource` and `prompt` commands have been removed.
 - Legacy SSE MCP connections are no longer supported. Use a stdio or Streamable HTTP connection instead.
 - `JUNKET_MCP_ENGINE` has been removed. The `required` and nondefault `restart_limit` settings are ignored and reported in configuration notes.
 
 ## 0.0.14
 
-**libfx is now durable out of the box. Same API on local, Vercel and DIY. Use your ChatGPT or Grok subscription, or a custom provider, to power cloud agents with libfx. fx moves to Zig 0.17.**
+**libfx is now durable out of the box. Same API on local, Vercel and DIY. Use your ChatGPT or Grok subscription, or a custom provider, to power cloud agents with libfx. Junket moves to Zig 0.17.**
 
 ### New Features
 
-- Durable libfx sessions can continue after crashes, [redeploys](https://fx.sh/docs/lib/durability#what-a-session-stores), and function timeouts. Interrupted tools run again only when marked `idempotent: true`.
+- Durable libfx sessions can continue after crashes, [redeploys](https://github.com/10xdev4u-alt/junket), and function timeouts. Interrupted tools run again only when marked `idempotent: true`.
 - You can run multiple named libfx agents in one app, each with its own model, instructions, and tools. Sessions stay with the agent that created them.
-- [`wakeHandler()`](https://fx.sh/docs/lib/durability#several-agents) provides an HTTP handler for queued prompts and recovery, so one Vercel route serves all your libfx agents.
+- [`wakeHandler()`](https://github.com/10xdev4u-alt/junket) provides an HTTP handler for queued prompts and recovery, so one Vercel route serves all your libfx agents.
 - Each libfx session can override its agent's model, reasoning effort, and instructions.
 - libfx now supports ChatGPT and Grok subscriptions for server-side agents, with sign-in helpers included.
-- libfx agents can connect to custom OpenAI-compatible endpoints, including [local model servers](https://fx.sh/docs/lib/providers#custom-providers).
+- libfx agents can connect to custom OpenAI-compatible endpoints, including [local model servers](https://github.com/10xdev4u-alt/junket).
 - Clients can reconnect to a libfx reply stream from the last event they received, even through a different server.
 - Another server process can steer or cancel a running libfx session, or resume an interrupted turn.
 - Prompts sent to a busy libfx session queue behind its running turn and start when it finishes.
@@ -513,18 +535,18 @@
 - libfx now includes TypeScript types for its public APIs.
 - Pass `hooks` to `createFxAgent()` or `createFxEngine()` to observe model calls, tools, approvals, subagents, and saved-session activity on native and WebAssembly backends. Content capture is opt-in, and callback failures do not interrupt or retry agent work.
 - With `--sessions-v2`, opening a session saved in the previous format converts it together with its subagent sessions. The previous-format files are removed only after the converted sessions are saved.
-- Use `fx --sessions-v2 sessions convert` to convert all sessions saved in the previous format at once.
+- Use `junket --sessions-v2 sessions convert` to convert all sessions saved in the previous format at once.
 - On Vercel, libfx can use deployment OIDC credentials instead of an API key.
 - `createFxEngine()` adds queued follow-ups with `followUp()` and lets you withdraw pending steering with `turn.withdraw()`.
-- `/usage` and `fx usage` now show your provider's usage reports instead of locally recorded usage.
+- `/usage` and `junket usage` now show your provider's usage reports instead of locally recorded usage.
 - AI Gateway usage shows your spending and budget, or the selected API key's spending, with per-model totals.
 - `/usage` now shows ChatGPT plan limits and activity, plus Grok allowances, credits, and pay-as-you-go spending.
 - In `@` file suggestions, Enter mentions the selected folder; Tab opens it.
 - ACP clients can toggle Fast mode on supported models and keep the setting when resuming.
-- `fx models --json` now lists Gateway model names, reasoning levels, and Fast and Ultrafast support.
-- `fx status --json` now reports the starting permission mode, available modes, and reasoning effort.
-- Compatible terminals can show when fx is working, finished, or waiting for your input.
-- Commands launched by fx receive `AI_AGENT=fx`, so development tools can detect the agent environment.
+- `junket models --json` now lists Gateway model names, reasoning levels, and Fast and Ultrafast support.
+- `junket status --json` now reports the starting permission mode, available modes, and reasoning effort.
+- Compatible terminals can show when junket is working, finished, or waiting for your input.
+- Commands launched by junket receive `AI_AGENT=junket`, so development tools can detect the agent environment.
 
 ### Improvements
 
@@ -552,7 +574,7 @@
 - `ctrl+o` keeps your reading position when running commands change the transcript above it.
 - File searches pick up newly created files and respect parent and global ignore rules.
 - `grep_files` no longer hangs when it encounters a named pipe.
-- An empty or relative `HOME` no longer crashes fx or puts profile files in the current folder.
+- An empty or relative `HOME` no longer crashes junket or puts profile files in the current folder.
 - Shell commands no longer fail when a child process exits in gVisor sandboxes, including Modal.
 - Switching models or providers in ACP turns off Fast or Ultrafast when the new model does not support it.
 - Embedded terminals apply Fast and Ultrafast to their first request without opening the model picker.
@@ -569,7 +591,7 @@
 
 ### Security
 
-- Workspace indexing and fx's built-in read-only Git checks no longer run repository-configured programs.
+- Workspace indexing and junket's built-in read-only Git checks no longer run repository-configured programs.
 - Auto mode no longer reruns a refused built-in Git check without its protections.
 - Local usage data is saved with owner-only permissions.
 - Vercel and local libfx storage reject writes from a worker that has lost ownership of the session.
@@ -584,7 +606,7 @@
 ### Breaking Changes
 
 - macOS release binaries now require macOS 15 or later.
-- Building fx from source now requires Zig 0.17.
+- Building junket from source now requires Zig 0.17.
 - `createFxAgent()` now manages durable sessions. Use `createFxEngine()` for the previous single-conversation API.
 - Tools passed to `createFxAgent()` must set `idempotent: true` or `false` to say whether a call can run again after a crash.
 - Native libfx runs idempotent tools in parallel unless marked `writes: true`. Other tools run alone by default.
@@ -594,18 +616,18 @@
 - Durable libfx prompts and steers, including their context and session settings, must fit within 8 MiB of JSON. Larger inputs throw `JUNKET_INPUT_TOO_LARGE` before anything is saved.
 - ACP's `code` mode has been replaced by `auto`. Clients should use `auto`, `ask`, or `full-access`.
 - `/cost` has been removed. Use `/usage`.
-- `fx usage --period` now accepts `today`, `7d`, and `month`. The `24h` and `30d` periods have been removed.
+- `junket usage --period` now accepts `today`, `7d`, and `month`. The `24h` and `30d` periods have been removed.
 
-- `fx usage --json` now returns provider reports instead of the previous local usage totals.
+- `junket usage --json` now returns provider reports instead of the previous local usage totals.
 - ACP usage updates report context use and no longer include costs.
 
 ## 0.0.13
 
-**fx now supports Ultrafast on supported OpenAI models and launches up to 23× faster. Shell calls are up to 8.6× faster, and exits are up to 44× faster in matched benchmarks.**
+**junket now supports Ultrafast on supported OpenAI models and launches up to 23× faster. Shell calls are up to 8.6× faster, and exits are up to 44× faster in matched benchmarks.**
 
 ### Breaking Changes
 
-- Terminals launched through the shell tool now stop when fx exits instead of staying alive for the next resume.
+- Terminals launched through the shell tool now stop when junket exits instead of staying alive for the next resume.
 - New libfx checkpoints cannot be restored by older versions. Existing checkpoints still load.
 - Invalid Base64 image input now throws directly from `prompt()` instead of failing the turn later.
 
@@ -622,7 +644,7 @@
 ### Improvements
 
 - Launch benchmarks show 1.6–23× faster median first-screen rendering, depending on the terminal. Sign-in and skills finish loading afterward.
-- Shell calls are up to 8.6× faster with heavy startup files, dropping from 238.8 ms to 27.9 ms. Startup files load once per fx process; `/shell reload` refreshes them.
+- Shell calls are up to 8.6× faster with heavy startup files, dropping from 238.8 ms to 27.9 ms. Startup files load once per junket process; `/shell reload` refreshes them.
 - Exiting after a reply is up to 44× faster while a large usage history is loading, dropping from 1,003 ms to 23 ms.
 - Exiting with MCP servers is 2.8× faster in the matched macOS benchmark, dropping from 20.6 ms to 7.4 ms.
 - The shell overhaul removed 236–279 KB from native binaries in matched builds.
@@ -658,9 +680,9 @@
 
 ### Improvements
 
-- In a 14,600-session benchmark, `fx sessions` dropped from 95 seconds to 0.17 seconds and `fx --resume last` from 33 seconds to 0.5 seconds.
+- In a 14,600-session benchmark, `junket sessions` dropped from 95 seconds to 0.17 seconds and `junket --resume last` from 33 seconds to 0.5 seconds.
 - `/new`, `/clear`, and `/reset` now preserve the previous conversation in terminal scrollback.
-- Oversized PNGs shrink before being sent without changing the original file. fx tells you when another image cannot be sent.
+- Oversized PNGs shrink before being sent without changing the original file. Junket tells you when another image cannot be sent.
 - Structured replies now use GitHub-flavored Markdown. Wide tables wrap inside their cells, and long URLs stay clickable.
 - Steering stays intact through compaction and session recovery.
 - MCP startup errors now explain whether the server exited, timed out, or returned invalid output.
@@ -673,36 +695,36 @@
 - `/model` now identifies models from custom connection settings without suggesting a Gateway sign-in.
 - Clearing the terminal with `Cmd+K` or `Ctrl+L` no longer crashes conversations containing tool calls.
 - tmux's session switcher and copy mode now stay open during terminal resizing.
-- `fx pr --create` and `fx issue --create` now publish the final response instead of earlier progress text.
+- `junket pr --create` and `junket issue --create` now publish the final response instead of earlier progress text.
 - Messages sent after interrupting a response now wait for the previous turn to close.
 - Malformed tool arguments no longer break the next model request.
 
 ### Security
 
-- Slack MCP sign-in now requests only approved fx scopes and rejects unexpected OAuth resources or scope changes.
-- Symlinked skills outside fx's usual directories can now be allowed through `skill_symlink_authorities` in profile settings. Project settings cannot grant that access.
+- Slack MCP sign-in now requests only approved junket scopes and rejects unexpected OAuth resources or scope changes.
+- Symlinked skills outside junket's usual directories can now be allowed through `skill_symlink_authorities` in profile settings. Project settings cannot grant that access.
 
 ## 0.0.11
 
-**fx now supports custom model connections and themes. Resume, file lookup and request handling are up to 100× faster, long turns use 17× less memory, and libfx adds steering, images, web search and model controls.**
+**junket now supports custom model connections and themes. Resume, file lookup and request handling are up to 100× faster, long turns use 17× less memory, and libfx adds steering, images, web search and model controls.**
 
 ### Breaking Changes
 
-- **Automatic recovery:** `/continue` has been removed. fx now retries and continues on its own.
+- **Automatic recovery:** `/continue` has been removed. Junket now retries and continues on its own.
 
 ### New Features
 
-- **Default model:** fx now uses Grok 4.7 as its default model. Fast mode remains opt-in.
-- **Custom connections:** fx now supports named OpenAI Chat Completions connections for local servers and other gateways. Configure them in `~/.junket/settings.json`, then select one with `fx provider <name>` or `JUNKET_PROVIDER`.
+- **Default model:** junket now uses Grok 4.7 as its default model. Fast mode remains opt-in.
+- **Custom connections:** junket now supports named OpenAI Chat Completions connections for local servers and other gateways. Configure them in `~/.junket/settings.json`, then select one with `junket provider <name>` or `JUNKET_PROVIDER`.
 - **Provider routing:** Gateway users can set `provider_order` and `provider_strict`, or pass `--provider-order` and `--provider-strict`, to prefer or restrict which providers serve a model.
-- **Interactive flags:** Interactive sessions accept `--provider`, `--model`, `--effort`, and `--fast`; `fx ask` accepts `--model`, `--effort`, and `--fast` for one run without changing saved preferences. Grok models now support Fast mode.
-- **Slack bot:** fx can now install and manage your Slack workspace bot from the CLI.
-- **Custom themes:** fx now loads custom TUI themes from `~/.junket/themes/<name>.json`, including VS Code themes. Set `theme` in `~/.junket/settings.json` or use `JUNKET_THEME`.
+- **Interactive flags:** Interactive sessions accept `--provider`, `--model`, `--effort`, and `--fast`; `junket ask` accepts `--model`, `--effort`, and `--fast` for one run without changing saved preferences. Grok models now support Fast mode.
+- **Slack bot:** junket can now install and manage your Slack workspace bot from the CLI.
+- **Custom themes:** junket now loads custom TUI themes from `~/.junket/themes/<name>.json`, including VS Code themes. Set `theme` in `~/.junket/settings.json` or use `JUNKET_THEME`.
 - **Image reading:** `read_file` now attaches PNG, JPEG, GIF, and WebP files to supported vision models.
 - **libfx steering:** libfx turns support `turn.steer()` for mid-turn guidance. Applied steering arrives as a `user_message` event and remains in checkpoints.
 - **libfx model controls:** `createFxAgent()` now accepts image blocks plus `effort` and `fast` options. libfx now supports `web_search`.
 - **libfx activity:** libfx hosts receive `transport.activity` while responses stream, and `tool_start` now includes tool input or a bounded preview.
-- **libfx tool boundaries:** libfx now keeps host tools separate from fx's built-in tools, even when they share a name.
+- **libfx tool boundaries:** libfx now keeps host tools separate from junket's built-in tools, even when they share a name.
 
 ### Improvements
 
@@ -723,10 +745,10 @@
 
 ### Bug Fixes
 
-- **Multiple images:** Reading multiple images in one turn no longer crashes fx, and images returned by tools now reach vision models through Gateway.
+- **Multiple images:** Reading multiple images in one turn no longer crashes junket, and images returned by tools now reach vision models through Gateway.
 - **Image accounting:** Tool images no longer count as text during request estimation. Automatic compaction now uses the real image cost.
 - **Session titles:** Resuming an untitled session now generates a title from its first committed prompt instead of preserving `Untitled session`.
-- **Session saving:** A completed turn that fails to save no longer exits fx. The response stays in memory and the save error remains visible.
+- **Session saving:** A completed turn that fails to save no longer exits junket. The response stays in memory and the save error remains visible.
 - **Workspace search:** `grep_files` and `glob_files` no longer end an otherwise completed turn when searching from the workspace root.
 - **Full-screen views:** Typing while `ctrl+o` or another full-screen view is open no longer disturbs the main conversation. Queued prompt previews also stay clear of active transcript rows.
 - **Tool recovery:** Tool failures now name the unresolved path and tell the model when to reread a file or choose another approach instead of retrying blindly.
@@ -735,7 +757,7 @@
 - **MCP authentication:** Rejected or expired MCP credentials now show `needs_auth` and the right re-authentication command instead of appearing authenticated.
 - **Terminal resume:** Resumed terminal rows show the recorded launch command, including after moving the workspace, instead of raw session IDs or fixed-width text.
 - **Transcript retention:** Transcript retention no longer overwrites finalized conversation rows or loses pending rows during resize and full-transcript viewing.
-- **Fast mode fallback:** When the model catalog is unavailable, fx reports that the requested Fast mode could not be enabled and continues normally.
+- **Fast mode fallback:** When the model catalog is unavailable, junket reports that the requested Fast mode could not be enabled and continues normally.
 - **Steering recovery:** Steering and response recovery no longer lose buffered assistant output or completed turn summaries.
 
 ### Security
@@ -746,7 +768,7 @@
 
 ## 0.0.10
 
-**fx now completes turns up to 1.6× faster and starts model requests up to 2.5× faster.**
+**junket now completes turns up to 1.6× faster and starts model requests up to 2.5× faster.**
 
 ### Improvements
 
@@ -767,7 +789,7 @@
 
 ## 0.0.9
 
-**fx can now use a frontier model for steering, then delegate to cheaper models to implement. Subagents keep running while you steer, can have different models and reasoning levels, and take feedback mid-task. We're accomplishing this without any new commands or concepts, just chat with fx.**
+**junket can now use a frontier model for steering, then delegate to cheaper models to implement. Subagents keep running while you steer, can have different models and reasoning levels, and take feedback mid-task. We're accomplishing this without any new commands or concepts, just chat with junket.**
 
 ### Breaking Changes
 
@@ -784,11 +806,11 @@
 
 ### Improvements
 
-- `fx -c` and `fx --continue` now resume the workspace’s remembered conversation without a full session scan.
+- `junket -c` and `junket --continue` now resume the workspace’s remembered conversation without a full session scan.
 - Compaction now shows in the activity row. If you send a message while it's running, it waits, then runs with the compacted context.
 - Assistant Markdown now renders nested emphasis, links, code spans, lists, fenced code blocks, and entities the way GitHub does.
 - `@~`, `@.`, and `@..` open the home directory, workspace, and parent directory. No trailing slash needed. File suggestions also stay put while you browse and refine them.
-- Escape needs a second press within one second to interrupt active work. ctrl+c clears a non-empty composer first; with an empty composer, it interrupts active work, then exits fx on the next press.
+- Escape needs a second press within one second to interrupt active work. ctrl+c clears a non-empty composer first; with an empty composer, it interrupts active work, then exits junket on the next press.
 
 ### Bug Fixes
 
@@ -805,11 +827,11 @@
 
 ## 0.0.8
 
-**fx is smaller, simpler, and faster. libfx initialization in Node / browser is over 40× faster; fx binary is 7.49% smaller. fx uses a smaller three-action shell, context compaction is optimized per model, and Enter steers active turns instead of queuing follow-ups.**
+**junket is smaller, simpler, and faster. libfx initialization in Node / browser is over 40× faster; junket binary is 7.49% smaller. Junket uses a smaller three-action shell, context compaction is optimized per model, and Enter steers active turns instead of queuing follow-ups.**
 
 ### Breaking Changes
 
-- fx now uses a smaller shell tool with 75% fewer actions (3 vs 12), replacing the old terminal tool.
+- Junket now uses a smaller shell tool with 75% fewer actions (3 vs 12), replacing the old terminal tool.
 - Enter now steers active turns instead of queuing follow-ups, and ctrl+enter does the same.
 - The subagent interface now has 67% fewer commands (2 vs 6), with direct delegation replacing the ctrl+x manager.
 - The memory tool has been removed without deleting existing saved memories.
@@ -821,7 +843,7 @@
 ### New Features
 
 - Compaction now keeps recent tool exchanges intact, preserves the full transcript, and continues the same turn in a fresh context window.
-- fx can run one-off tasks or continue named agents directly from the conversation.
+- Junket can run one-off tasks or continue named agents directly from the conversation.
 - The shell now supports up to 64 live executions.
 - /mcp now opens a terminal browser for servers, tools, resources, prompts, authentication, and project trust.
 - MCP tool images now reach supported models and remain available after resume.
@@ -832,12 +854,12 @@
 - libfx now provides listModels() for explicit model discovery without creating an Agent.
 - Embedding hosts can use JUNKET_AUTH_MODE=host-managed without reading or writing local provider credentials.
 - --full-access and /permissions full-access replace YOLO in the UI and commands; the old aliases still work.
-- fx ask --json now reports input and output tokens.
+- Junket ask --json now reports input and output tokens.
 
 - libfx now supports both ESM imports and CommonJS `require()` in Node.
 - Native libfx Agents now run in Next.js 15 and 16 server routes without extra bundler configuration.
 - `getBackendInfo()` now reports available libfx backends and loading errors without creating an Agent.
-- `fx session recover <id>` can recover damaged conversations into a new session while leaving the original intact.
+- `junket session recover <id>` can recover damaged conversations into a new session while leaving the original intact.
 
 ### Improvements
 
@@ -851,33 +873,33 @@
 - AI Gateway now uses Exa by default for web searches, with Parallel as the fallback.
 - AI Gateway caching is now enabled automatically for agent conversations.
 - New sessions use shorter 12-character IDs while existing IDs remain resumable.
-- File and model pickers remain available while fx is working, and model changes apply to the next turn.
+- File and model pickers remain available while junket is working, and model changes apply to the next turn.
 - Steering messages now appear in chat immediately and wait only while a tool is running.
 - Codex and Grok model lists refresh in open terminal and ACP sessions without requiring their CLIs.
 - Stable Wasm sources compile once per JavaScript realm while each Agent keeps separate state and memory.
 - MCP servers now connect independently, and optional servers start only when needed.
 - Subagent tasks and replies now appear in chat, with failures and partial results preserved.
 - The /resume picker now reuses cached session summaries instead of rescanning every time.
-- Terminal tabs now show the fx version and workspace folder.
+- Terminal tabs now show the junket version and workspace folder.
 - libfx now pauses large streams when hosts fall behind instead of losing output.
 - ctrl+c now clears the composer first and cancels active work only when the composer is empty.
 
-- Long saved conversations now resume faster, including repeated `fx -c` continuation.
+- Long saved conversations now resume faster, including repeated `junket -c` continuation.
 - Scoped project instructions now refresh before continued turns, including rules changed since the last tool call.
 
 ### Bug Fixes
 
 - Models with native image support no longer receive the redundant vision tool.
-- Terminal fx ask now loads approved MCP servers before the first model request.
+- Terminal junket ask now loads approved MCP servers before the first model request.
 - The footer now shows Fast mode only when it matches the active model.
-- fx now keeps replies in the language of the latest user request.
+- Junket now keeps replies in the language of the latest user request.
 - AI Gateway requests can run for up to 30 minutes, and timed-out streams pause instead of retrying automatically.
 - Partial command output and known process status are preserved when output reading fails.
 - Forced shell termination now stops waiting after 6 seconds and reports when termination cannot be confirmed.
 - Tools that fail before execution now show why they did not run.
 - Cancelling an ACP prompt now stops the work instead of leaving it running.
 - Gateway, Codex, and Grok no longer fall back to another credential source when the selected one is unavailable.
-- New sessions remain saved when another fx process is updating session history.
+- New sessions remain saved when another junket process is updating session history.
 - Older sessions now upgrade without losing conversation history or tool output.
 - Explicitly requested skills now load completely and show their status before the reply begins.
 - Cancellation feedback now appears immediately after esc, while completed tool results remain intact.
@@ -898,13 +920,13 @@
 - Manual compaction now refreshes the selected login and keeps the conversation unchanged if sign-in fails.
 - Cancelled tools no longer prevent manual or automatic compaction, including after resume.
 - Long reasoning sessions no longer hit false context limits or leave too little room for compaction.
-- `fx -c` now skips incomplete sessions and reports errors for the selected session instead of opening an older conversation.
+- `junket -c` now skips incomplete sessions and reports errors for the selected session instead of opening an older conversation.
 - Missing or incompatible usage data no longer blocks valid conversations from resuming; unavailable historical totals are marked explicitly.
 - Session recovery now handles corrupt usage data and reports unreadable saved state instead of claiming no repair is needed.
-- Suspending fx with `Ctrl+Z` now keeps the session locked, preventing another process from changing it before foregrounding.
+- Suspending junket with `Ctrl+Z` now keeps the session locked, preventing another process from changing it before foregrounding.
 - Failed session writes preserve existing history and pause work when saving cannot be confirmed.
 - Completed turns remain saved after rendering failures, and save failures on exit now return an error.
-- Multiline steering around tool completion no longer crashes fx or loses the submitted message.
+- Multiline steering around tool completion no longer crashes junket or loses the submitted message.
 - Web searches no longer fail when the model restarts its streamed reply after a tool call.
 - Failed or interrupted subagents no longer appear as successful empty replies.
 - libfx checkpoints now preserve reasoning and provider tool results, including responses without visible text.
@@ -924,7 +946,7 @@
 - Host-owned instructions are the complete libfx system context; libfx adds no hidden coding prompt.
 - Browser sign-in reports success only after the credential is saved, and unusable refresh credentials are retired.
 - libfx sends Agent network requests only through the host-provided fetch function.
-- Inherited fx tracing settings no longer create unexpected libfx output or trace files.
+- Inherited junket tracing settings no longer create unexpected libfx output or trace files.
 
 - Resuming legacy sessions no longer restores old credential references or sends unfinished requests under unverified credentials.
 - Internal subagent sessions stay out of latest-session selection.
@@ -935,34 +957,34 @@
 - [Cal.com](https://cal.com/docs/mcp-server)
 - [Clerk](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server#connecting-fx-to-clerks-mcp-server)
 - [Kernel](https://www.kernel.sh/docs/reference/mcp-server/clients/fx)
-- [Knock](https://docs.knock.app/ai/mcp-server#fx)
-- [MongoDB](https://www.mongodb.com/docs/mcp-server/get-started/?ai-client=fx)
+- [Knock](https://docs.knock.app/ai/mcp-server#junket)
+- [MongoDB](https://www.mongodb.com/docs/mcp-server/get-started/?ai-client=junket)
 - [Neon](https://neon.com/docs/ai/connect-mcp-clients-to-neon)
-- [Plain](https://www.plain.com/docs/agents/mcp-server#fx)
-- [Prisma](https://www.prisma.io/docs/ai/tools/mcp-server#fx)
-- [Sentry](https://mcp.sentry.dev/?ide=fx)
+- [Plain](https://www.plain.com/docs/agents/mcp-server#junket)
+- [Prisma](https://www.prisma.io/docs/ai/tools/mcp-server#junket)
+- [Sentry](https://mcp.sentry.dev/?ide=junket)
 - [Stagehand](https://docs.stagehand.dev/v4/integrations/fx)
 - [Supabase](https://supabase.com/docs/guides/ai-tools/mcp)
-- [Upstash](https://upstash.com/docs/agent-resources/clients#fx)
+- [Upstash](https://upstash.com/docs/agent-resources/clients#junket)
 
 ## 0.0.7
 
-**MCP is safer, easier to manage and more compatible; project servers require explicit trust, `fx mcp` is now a top-level command, `Enter` steers active turns and fx uses eight fewer tools to preserve context.**
+**MCP is safer, easier to manage and more compatible; project servers require explicit trust, `junket mcp` is now a top-level command, `Enter` steers active turns and junket uses eight fewer tools to preserve context.**
 
 ### Breaking Changes
 
 - **Model selection**: `/model` now handles the full selection flow, from quick choices to the complete catalog.
-- **Fewer filesystem tools**: fx now advertises eight fewer tools for better accuracy and more context, with `terminal` handling core filesystem operations.
+- **Fewer filesystem tools**: junket now advertises eight fewer tools for better accuracy and more context, with `terminal` handling core filesystem operations.
 
 ### New Features
 
-- **Active-turn steering**: While fx is working, `Enter` steers the active turn at the next safe model boundary. If a tool is running, fx waits for it to finish; `Escape` interrupts the active work and applies the update as soon as the turn settles.
+- **Active-turn steering**: While junket is working, `Enter` steers the active turn at the next safe model boundary. If a tool is running, junket waits for it to finish; `Escape` interrupts the active work and applies the update as soon as the turn settles.
 - **Collapsed tool calls**: `/settings` now includes `Collapse tool calls`, which shows one summary per tool-call group in the main transcript. Individual calls remain available in the full transcript with `Ctrl+O`.
 - **Project MCP configuration**: Workspaces can now define project MCP servers in `.mcp.json` alongside profile servers.
-- **Top-level MCP management**: `fx mcp` is now a top-level command with `add`, `list`, `path`, `remove`, `auth`, `logout`, and `trust`.
-- **Capability discovery**: fx can now search installed skills and configured MCP tools together from a natural-language request, then load or select the exact match before use.
-- **Passive MCP listings**: `fx mcp list` reports configuration and saved authentication without connecting to servers. Add `--connect` for live discovery and health checks.
-- **Structured final output**: In `fx ask --json`, `output` contains all assistant Markdown and `final_output` contains only a completed final response. Interrupted, failed, and background turns return an empty `final_output`.
+- **Top-level MCP management**: `junket mcp` is now a top-level command with `add`, `list`, `path`, `remove`, `auth`, `logout`, and `trust`.
+- **Capability discovery**: junket can now search installed skills and configured MCP tools together from a natural-language request, then load or select the exact match before use.
+- **Passive MCP listings**: `junket mcp list` reports configuration and saved authentication without connecting to servers. Add `--connect` for live discovery and health checks.
+- **Structured final output**: In `junket ask --json`, `output` contains all assistant Markdown and `final_output` contains only a completed final response. Interrupted, failed, and background turns return an empty `final_output`.
 - **ACP session discovery**: ACP `session/list` now lists sessions across workspaces when `cwd` is omitted, includes saved titles, and paginates results in groups of 100.
 
 ### Improvements
@@ -970,7 +992,7 @@
 - **Transcript visibility**: Menus now open inline, so the transcript stays visible while you browse.
 - **Focused menus**: Menus now use category, scope, and provider filters to show more relevant options.
 - **Usage visibility**: Usage data now loads without blocking the interface and tracks token and request totals without double counting.
-- **MCP diagnostics**: `fx status` and `fx doctor` now report configured servers and project configuration errors without starting servers or loading credentials.
+- **MCP diagnostics**: `junket status` and `junket doctor` now report configured servers and project configuration errors without starting servers or loading credentials.
 - **MCP profile compatibility**: `~/.junket/mcp.json` now accepts `mcpServers` as an alias for `mcp`, while every write uses `mcp`.
 - **Live turn feedback**: Submitted prompts, turn progress, elapsed time, and token usage now stay visible throughout the turn.
 - **Smoother response streaming**: Assistant output now appears in complete blocks instead of character by character.
@@ -982,7 +1004,7 @@
 ### Bug Fixes
 
 - **Transcript stability**: Streaming responses no longer move scrollback or rewrite completed output.
-- **Environment compatibility**: Interactive input now works correctly on WSL, and browser-hosted fx stops unsupported network work instead of retrying it.
+- **Environment compatibility**: Interactive input now works correctly on WSL, and browser-hosted junket stops unsupported network work instead of retrying it.
 - **Retry recovery**: Automatic retries now show progress, clear stale state, and stop silent Gateway attempts.
 - **Terminal cleanup**: Timed-out and cancelled commands stop cleanly, keep accurate outcomes after resume, and avoid unsafe retries when completion cannot be confirmed.
 - **Terminal recovery**: Sessions recover from host shutdown, accept input without a helper restart, and return control when the turn ends.
@@ -1010,13 +1032,13 @@
 
 ### Breaking Changes
 
-- **Terminal presentation**: `/appearance`, `/input`, and `/maxxing` have been removed along with their saved settings. fx now uses the same input and transcript layout everywhere.
+- **Terminal presentation**: `/appearance`, `/input`, and `/maxxing` have been removed along with their saved settings. Junket now uses the same input and transcript layout everywhere.
 - **Foreground command timeouts**: `terminal.exec` calls now require `timeout_ms` between 1 millisecond and 10 minutes. Use `terminal.start` for services, watchers, GUI apps, and other long-running work.
 
 ### New Features
 
 - **Remote MCP servers**: `/mcp add --transport http <name> <url>` now saves or replaces a remote Streamable HTTP server and reloads MCP immediately. The existing local stdio form is unchanged.
-- **Retained command output**: Captured command output can now be read later with `read_tool_result`, including after a saved session resumes. With `--no-save`, output remains available until fx exits.
+- **Retained command output**: Captured command output can now be read later with `read_tool_result`, including after a saved session resumes. With `--no-save`, output remains available until junket exits.
 
 ### Improvements
 
@@ -1028,7 +1050,7 @@
 - **Subscription session longevity**: Codex and Grok sessions remain usable beyond 64 consecutive requests.
 - **Usage tracking**: Rejected completions no longer appear in usage tracking, and duplicate completion callbacks are recorded once.
 - **MCP discovery**: MCP searches still find the selected tool when a request includes surrounding context, and another server's authentication failure no longer replaces an empty search result.
-- **MCP authentication**: MCP authentication stays responsive while configuration reloads or logout is in progress, and pending authentication stops when MCP reloads or fx exits.
+- **MCP authentication**: MCP authentication stays responsive while configuration reloads or logout is in progress, and pending authentication stops when MCP reloads or junket exits.
 - **Linked skill errors**: Linked skill errors now distinguish an unavailable linked directory from an unreadable `SKILL.md` and explain whether to repair, remove, or authorize the link.
 - **Live permission modes**: `Shift+Tab` permission-mode changes now apply to later tool calls in the current turn. Actions already in progress keep the mode under which they were admitted.
 - **Tool action summaries**: Denied and deferred tool rows now show the actual command or target, and those details and denial labels survive session resume.
@@ -1036,10 +1058,10 @@
 ### Bug Fixes
 
 - **Terminal resize**: Terminal resizing no longer leaves empty scrollback behind.
-- **Subscription sign-in**: Codex and Grok sign-ins now survive unrelated, stalled, reset, or stale browser connections. Grok authorization codes can also be pasted when the browser cannot return to fx.
+- **Subscription sign-in**: Codex and Grok sign-ins now survive unrelated, stalled, reset, or stale browser connections. Grok authorization codes can also be pasted when the browser cannot return to junket.
 - **OAuth callback pages**: OAuth callbacks now show a completion or failure page after returning from the browser.
-- **Nested rebuilds**: Interactive terminal helpers continue working after a nested rebuild replaces the fx binary on disk.
-- **Terminal recovery**: fx recovery no longer pauses commands already running in tmux.
+- **Nested rebuilds**: Interactive terminal helpers continue working after a nested rebuild replaces the junket binary on disk.
+- **Terminal recovery**: junket recovery no longer pauses commands already running in tmux.
 - **Terminal cancellation**: Terminal cancellation no longer reports failure when the command exits during cancellation.
 - **MCP resource compatibility**: MCP resources and prompts no longer fail on servers that require their configured name.
 - **MCP credential recovery**: MCP credentials with no advertised scopes remain usable after restart. Malformed stored entries no longer prevent valid servers from loading and are removed on the next successful credential write.
@@ -1053,7 +1075,7 @@
 - **Blocked cautions**: Cautioned or unavailable actions remain blocked without opening a permission prompt or ending the turn.
 - **Untrusted tool output**: Actions copied from untrusted tool output remain blocked unless the user's request independently authorizes them.
 - **Current-branch pushes**: Explicit pushes to the current branch use the branch reported by the local Git checkout rather than repository text.
-- **Provider recovery authority**: After restart, fx continues unfinished Codex or Grok work only for the account that started it. If that account cannot be verified, fx preserves completed work and sends nothing.
+- **Provider recovery authority**: After restart, junket continues unfinished Codex or Grok work only for the account that started it. If that account cannot be verified, junket preserves completed work and sends nothing.
 - **Sensitive command output**: Command output flagged as sensitive is not saved with the session, including secrets split across output chunks or oversized lines.
 - **OAuth callback validation**: OAuth authorization denials and successes apply only when the callback state matches the active sign-in attempt, and Grok browser callbacks accept only the expected xAI origin.
 - **MCP issuer validation**: MCP sign-in stops before exchanging a token or saving credentials when the authorization response comes from a different issuer than the server advertised.
@@ -1063,12 +1085,12 @@
 ### Breaking Changes
 
 - **Host command execution:** Run approved captured, background, and monitor commands as ordinary host subprocesses, and retire sandbox configuration, status fields, and commands
-- **Interactive provider switching:** Move provider selection to `/setup` and remove the `/provider` slash command while keeping the top-level `fx provider` command
+- **Interactive provider switching:** Move provider selection to `/setup` and remove the `/provider` slash command while keeping the top-level `junket provider` command
 
 ### New Features
 
-- **Codex subscriptions:** Sign in with an eligible subscription through `fx login codex`, then use authenticated Codex models for interactive sessions, `fx ask`, native ACP, images, subagents, and automatic reviews
-- **Grok subscriptions:** Sign in with an eligible Grok subscription through `fx login grok`, then use authenticated xAI models, effort levels, images, local tools, persistent sessions, and automatic reviews
+- **Codex subscriptions:** Sign in with an eligible subscription through `junket login codex`, then use authenticated Codex models for interactive sessions, `junket ask`, native ACP, images, subagents, and automatic reviews
+- **Grok subscriptions:** Sign in with an eligible Grok subscription through `junket login grok`, then use authenticated xAI models, effort levels, images, local tools, persistent sessions, and automatic reviews
 - **Workspace status line:** Opt in to the active workspace path and Git branch through `/settings`, `/statusline workspace`, or `statusLine.workspace`
 - **fx-native workspace skills:** Discover project skills from `.junket/skills` before other workspace and compatibility roots
 - **External skill authorities:** Allow symlinked skills under explicitly trusted external directories through `JUNKET_SKILL_SYMLINK_AUTHORITIES`
@@ -1081,7 +1103,7 @@
 - **Session cache reads:** Keep session listings and latest-session resume responsive while another session defers cache publication
 - **Terminal tab titles:** Label interactive tabs with the session or workspace and active model, keep them current across rename, resume, and model changes, and clear them on exit
 - **Terminal activity:** Keep each command or shell attached to its terminal activity row through completion, distinguish graceful close from force close, and hide no-op `cd . &&` prefixes
-- **Terminal action arguments:** Advertise only the fields relevant to the selected action and limit unsaved `fx ask` sessions to `terminal.exec`
+- **Terminal action arguments:** Advertise only the fields relevant to the selected action and limit unsaved `junket ask` sessions to `terminal.exec`
 - **Auto mode reads:** Run routine read-only commands and hardened Git inspection directly without automatic review
 - **Automatic denial recovery:** Return destructive actions to the agent for replanning and finish repeated no-progress denials as normal assistant output instead of opening a permission prompt
 - **One-off subagents:** Keep active one-off subagents visible, deliver one final result, and retire them after completion while leaving persistent subagents reusable
@@ -1100,7 +1122,7 @@
 - **Malformed tool loops:** End a turn after three consecutive malformed-only tool batches and reset recovery after a valid batch
 - **Terminal null placeholders:** Treat textual `"null"` values as absent for unused terminal fields while preserving real command text that contains the word
 - **Terminal keyboard input:** Ignore unknown completed escape sequences and handle Ghostty kitty Escape reports with Caps Lock, Num Lock, and event suffixes
-- **Credential fallback:** Continue to a stored API key when saved `fx login` credentials cannot load or refresh while keeping the login failure available for diagnostics
+- **Credential fallback:** Continue to a stored API key when saved `junket login` credentials cannot load or refresh while keeping the login failure available for diagnostics
 - **Vision recovery:** Retry replay-safe requests once after a post-Vision assistant-prefill rejection
 - **Thinking status:** Keep the Thinking indicator and elapsed timer visible while automatic command review runs
 - **Terminal helper compatibility:** Reject unsupported start, signal, and force-close requests from stale terminal helpers without losing unrelated sessions
@@ -1110,7 +1132,7 @@
 ### Security
 
 - **Command approval patterns:** Restrict wildcard command allows to static shell words and keep destructive shell commands and file deletion outside automatic review
-- **macOS login storage:** Store native `fx login` sessions in Keychain with verified migration, refresh, restart, and logout behavior
+- **macOS login storage:** Store native `junket login` sessions in Keychain with verified migration, refresh, restart, and logout behavior
 - **MCP configuration writes:** Save `~/.junket/mcp.json` atomically with private permissions, reject linked targets, and preserve the previous configuration when a write fails
 - **MCP session retirement:** Keep retired HTTP session IDs alive until in-flight requests drain
 - **Provider response limits:** Reject oversized Codex and Grok catalogs, streams, tool data, and replay state while keeping later input usable
@@ -1120,14 +1142,14 @@
 
 ### New Features
 
-- **Session resume command:** Resume the latest workspace session or an exact session ID with `fx session resume`
-- **Headless permission prompts:** Add `--prompt-permissions` so JSON and quiet `fx ask` runs can request Y/N approval on a TTY while keeping stdout clean
+- **Session resume command:** Resume the latest workspace session or an exact session ID with `junket session resume`
+- **Headless permission prompts:** Add `--prompt-permissions` so JSON and quiet `junket ask` runs can request Y/N approval on a TTY while keeping stdout clean
 
 ### Improvements
 
 - **Auto mode permissions:** Run routine reversible development commands and new-file creation directly, then ask for human approval after repeated automatic review denials
 - **Command discovery:** Rank exact, prefix, and substring slash-command matches and highlight the selected help description
-- **Terminal attention bells:** Emit one terminal bell when fx pauses for permission or other input so terminal multiplexers can flag waiting panes
+- **Terminal attention bells:** Emit one terminal bell when junket pauses for permission or other input so terminal multiplexers can flag waiting panes
 - **Transcript scrollback:** Preserve retained transcript rows in native scrollback across pruning, resize, and reflow
 
 ### Bug Fixes
@@ -1135,7 +1157,7 @@
 - **Session cache contention:** Continue same-workspace session writes and keep listing and resume results current while another process holds the latest-session cache lock
 - **Reasoning effort settings:** Change reasoning effort without crashing or replacing the selected model
 - **Web redirects:** Follow HTTP 303 redirects in `web_fetch`
-- **Command output separation:** End command output that lacks a trailing newline before rendering the next `fx ask` tool header
+- **Command output separation:** End command output that lacks a trailing newline before rendering the next `junket ask` tool header
 - **Skill discovery:** Show one entry for skills reached through symlinked compatibility roots while preserving distinct same-name skills
 - **libfx session transitions:** Cancel active cooperative turns before starting a fresh session so the terminal remains responsive
 - **Memory activity:** Present `memory list` as a read instead of a write
@@ -1148,7 +1170,7 @@
 
 ### Improvements
 
-- **JSON recovery progress:** Report retry, recovery, and safety-pause status on stderr during `fx ask --json` while keeping stdout parseable
+- **JSON recovery progress:** Report retry, recovery, and safety-pause status on stderr during `junket ask --json` while keeping stdout parseable
 - **Notification sounds:** Use clearer 48 kHz AAC cues with full tails and the intended volume differences between actions
 
 ### Bug Fixes
@@ -1157,7 +1179,7 @@
 - **Background URLs:** Refuse `/background open` for stopped or stale tasks so saved URLs cannot open an unrelated process after port reuse
 - **Model catalogs:** Reject malformed catalog responses with a nonzero exit instead of treating them as an empty model list
 - **Skill creation:** Show invalid `/skills create` names inline and keep the current session, transcript, and composer usable
-- **GLM 5.2 responses:** Restore responses for fx login sessions without changing requests for other models
+- **GLM 5.2 responses:** Restore responses for junket login sessions without changing requests for other models
 
 ## 0.0.2
 
@@ -1179,13 +1201,13 @@
 ### Bug Fixes
 
 - **WebAssembly terminal input:** Keep input responsive during continuous streams, queue follow-up prompts until the active response completes, and preserve the queued prompt text
-- **Terminal job cleanup:** Force-close descendant jobs spawned by any Linux thread and return `session_lost` when fx cannot confirm complete cleanup
+- **Terminal job cleanup:** Force-close descendant jobs spawned by any Linux thread and return `session_lost` when junket cannot confirm complete cleanup
 
 ## 0.0.1
 
 ### New Features
 
-- **Current fx documentation:** Route questions about fx through the public documentation index before answering
+- **Current junket documentation:** Route questions about junket through the public documentation index before answering
 
 ### Improvements
 
