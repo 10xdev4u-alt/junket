@@ -11,7 +11,7 @@ const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewayFinalText, fakeG
   hasEmptyComposer,
 } = await import("./tmux-helpers");
 
-const binary = resolve(import.meta.dir, "../../zig-out/bin/fx");
+const binary = resolve(import.meta.dir, "../../zig-out/bin/junket");
 const TIMEOUT = 30_000;
 const NAVIGATION = "esc close · pgup/pgdn scroll";
 const marker = (n: number) => `WINDOW_C${String(n).padStart(2, "0")}`;

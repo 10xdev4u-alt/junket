@@ -9,7 +9,7 @@ process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
 const { FAMILIES, isCompactionRequest, isFxSummaryRequest, lastUserText, leadingSystem, startProviderGateway, withoutCacheMarkers, blockKeyOf } = await import("./provider-compaction-gateway");
 const { TmuxSession, shellQuote, tmuxAvailable } = await import("./tmux-helpers");
 type Gateway = ReturnType<typeof startProviderGateway>;
-const binary = resolve(import.meta.dir, "../../zig-out/bin/fx");
+const binary = resolve(import.meta.dir, "../../zig-out/bin/junket");
 
 // Claude 4.6 and later, and OpenAI GPT-6 and later, bind each reply's
 // reasoning to everything sent before it. junket compacts their conversations with

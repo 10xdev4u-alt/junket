@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-export const JUNKET_BIN = resolve(import.meta.dirname, "../../zig-out/bin/fx");
+export const JUNKET_BIN = resolve(import.meta.dirname, "../../zig-out/bin/junket");
 export const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
 /** The Codex and Grok client versions this build of junket sends, read from its source. */
@@ -558,7 +558,7 @@ function captureFxProcessState(): string {
     return execFileSync("ps", ["-ww", "-axo", "pid,ppid,stat,etime,command"], {
       encoding: "utf8",
     }).split("\n").filter((line) =>
-      line.includes("/zig-out/bin/fx") ||
+      line.includes("/zig-out/bin/junket") ||
       line.includes("mcp-modern-") ||
       line.includes("mcp-legacy-") ||
       line.includes("bun test")

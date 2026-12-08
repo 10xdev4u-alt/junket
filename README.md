@@ -88,7 +88,7 @@ bun test
 ```
 
 `bun test cli.test.ts`, `bun test tui-*.test.ts`, and the other file names in
-that directory run one group. The tests look for the binary at `zig-out/bin/fx`
+that directory run one group. The tests look for the binary at `zig-out/bin/junket`
 and drive it through tmux, so a headless machine needs tmux on `PATH`. The TLA+
 models under `tests/tla/` use Java and a pinned `tla2tools.jar`;
 `tests/tla/README.md` says how to run one.
