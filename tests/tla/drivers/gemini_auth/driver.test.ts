@@ -1,5 +1,5 @@
 // GeminiDpopRefresh: real junket processes (`junket ask --provider google` and
-// `junket logout google` from zig-out/bin/fx, or JUNKET_TLA_BIN) share one saved Google
+// `junket logout google` from zig-out/bin/junket, or JUNKET_TLA_BIN) share one saved Google
 // AI Ultra plan login (`google-auth.json` under `google-auth.lock`) against a
 // fake Google OAuth + Gemini server. Each scenario's ordered log of token
 // requests (with DPoP nonce), issuer answers, disk saves/clears, sign-outs, and

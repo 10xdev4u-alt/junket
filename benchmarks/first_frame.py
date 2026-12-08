@@ -14,8 +14,8 @@ profile. Auto-upgrade is disabled, and a binary that changes on disk during
 the run invalidates the results.
 
 Usage:
-  python3 benchmarks/first_frame.py                              # ./zig-out/bin/fx, 30 runs
-  python3 benchmarks/first_frame.py --binary /tmp/fx-base --binary ./zig-out/bin/fx
+  python3 benchmarks/first_frame.py                              # ./zig-out/bin/junket, 30 runs
+  python3 benchmarks/first_frame.py --binary /tmp/fx-base --binary ./zig-out/bin/junket
   python3 benchmarks/first_frame.py --isolated-home --cwd /tmp --runs 50 --json out.json
 """
 
@@ -219,7 +219,7 @@ def main():
     background_reply = not args.no_background_reply
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    binaries = [os.path.abspath(b) for b in (args.binary or [os.path.join(repo_root, "zig-out", "bin", "fx")])]
+    binaries = [os.path.abspath(b) for b in (args.binary or [os.path.join(repo_root, "zig-out", "bin", "junket")])]
     if len(set(binaries)) != len(binaries):
         sys.exit("error: pass each binary once")
     for binary in binaries:

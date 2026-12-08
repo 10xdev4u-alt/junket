@@ -1,4 +1,4 @@
-// SharedLoginRefresh: real junket processes (`junket ask` from zig-out/bin/fx, or
+// SharedLoginRefresh: real junket processes (`junket ask` from zig-out/bin/junket, or
 // JUNKET_TLA_BIN) share one saved junket login against the fakes in
 // tests/e2e/shared-login-fakes.ts: an issuer that rotates the refresh token
 // on every refresh, and a gateway that then takes only the newest access

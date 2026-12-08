@@ -3,7 +3,7 @@
 // they borrow from tests/e2e/.
 //
 //   JUNKET_WORKTREE    checkout under test (default: this one)
-//   JUNKET_TLA_BIN     binary under test (default: <checkout>/zig-out/bin/fx)
+//   JUNKET_TLA_BIN     binary under test (default: <checkout>/zig-out/bin/junket)
 //   JUNKET_TLA_OUT     output root (default: a folder under the system temp dir)
 //   JUNKET_TLA_REPEAT  how many times a repeatable check runs (default: 1)
 import { createHash } from "node:crypto";

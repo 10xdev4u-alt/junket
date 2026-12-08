@@ -21,7 +21,7 @@ import time
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", default="./zig-out/bin/fx")
+    parser.add_argument("--binary", default="./zig-out/bin/junket")
     parser.add_argument("--output", required=True)
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--bytes", type=int, default=1024)

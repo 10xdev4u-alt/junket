@@ -42,7 +42,7 @@
 #   bun ../drivers/acp/subagents/check-spec.ts
 #
 # With --ci it also runs every ../drivers/acp/*/driver.ts against
-# zig-out/bin/fx, as CI does; the planted bugs stay local, since they measure
+# zig-out/bin/junket, as CI does; the planted bugs stay local, since they measure
 # the checks, not the code. Name configs to check only those.
 #
 # Needs Java 11+ and tla2tools.jar, as ../README.md describes, and Bun and a

@@ -4,7 +4,7 @@
 //
 // TLC comes from TLA2TOOLS_JAR or ~/.local/share/tla/tla2tools.jar. Java comes
 // from JAVA_HOME, Homebrew's OpenJDK, or PATH. The binary is JUNKET_TLA_BIN, or
-// zig-out/bin/fx in this checkout. Output goes to JUNKET_TLA_OUT, or a fresh folder
+// zig-out/bin/junket in this checkout. Output goes to JUNKET_TLA_OUT, or a fresh folder
 // under the system temp directory.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

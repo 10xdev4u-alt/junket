@@ -1389,7 +1389,7 @@ function buildServeLab(
     "",
   ].join("\n"));
   writeFileSync(tpPath, [
-    'pub const product_exe = "zig-out/bin/fx";',
+    'pub const product_exe = "zig-out/bin/junket";',
     'pub const source_root = "src";',
     'pub const fixtures_dir = "tests";',
     "",

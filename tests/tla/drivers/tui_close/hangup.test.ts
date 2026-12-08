@@ -13,7 +13,7 @@
 //   bun test ./tests/tla/drivers/tui_close/hangup.test.ts
 //
 // Needs tmux, python3, Java with tla2tools.jar, and a built junket (JUNKET_TLA_BIN or
-// zig-out/bin/fx).
+// zig-out/bin/junket).
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

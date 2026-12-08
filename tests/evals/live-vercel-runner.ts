@@ -19,7 +19,7 @@ import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fxChildEnv } from "./eval-helpers";
 
-const FX = resolve("zig-out/bin/fx");
+const FX = resolve("zig-out/bin/junket");
 const API = "https://api.vercel.com";
 const PROJECT_PREFIX = "fx-live-";
 
@@ -84,7 +84,7 @@ function loginToken(): string | null {
 
 const token = process.env.VERCEL_TOKEN || loginToken();
 if (!token) refuse("no Vercel login: set VERCEL_TOKEN, or log in with the Vercel CLI; the token is never printed");
-if (!existsSync(FX)) refuse("build first with `zig build`; this check runs ./zig-out/bin/fx only");
+if (!existsSync(FX)) refuse("build first with `zig build`; this check runs ./zig-out/bin/junket only");
 
 type Answer = { status: number; json: any };
 

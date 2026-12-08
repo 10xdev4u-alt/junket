@@ -43,7 +43,7 @@
 #   restart-forgets   a restart shows every row idle, so a failed or stopped
 #                     row reads as done once junket runs again     RestartKeepsLabel
 #
-# tests/tla/drivers/agents_menu/ runs the built zig-out/bin/fx along the model:
+# tests/tla/drivers/agents_menu/ runs the built zig-out/bin/junket along the model:
 # binary-to-spec.ts has TLC check seeded key sequences the binary ran
 # (spec/TraceAgentsMenu.tla), spec-to-binary.ts replays model behaviors
 # against the binary and compares every state, and row-order.ts has TLC check

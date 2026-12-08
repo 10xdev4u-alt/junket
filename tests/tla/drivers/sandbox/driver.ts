@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { binary, targetHelpers, testEnvironment, worktree } from "../lib/context";
-// runFx runs JUNKET_BIN, which defaults to the same zig-out/bin/fx as `binary`.
+// runFx runs JUNKET_BIN, which defaults to the same zig-out/bin/junket as `binary`.
 import { TLA_ROOT, outDir, runTlc } from "../lib/tlc";
 import { runTeardownSync } from "../../../evals/eval-helpers";
 

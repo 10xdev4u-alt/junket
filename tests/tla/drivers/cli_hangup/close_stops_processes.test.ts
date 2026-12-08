@@ -37,7 +37,7 @@
 //   bun test ./tests/tla/drivers/cli_hangup/close_stops_processes.test.ts
 //
 // Needs Java with tla2tools.jar, tmux for the interactive app, and a built junket
-// (JUNKET_TLA_BIN or zig-out/bin/fx).
+// (JUNKET_TLA_BIN or zig-out/bin/junket).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
