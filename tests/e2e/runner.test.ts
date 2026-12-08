@@ -18,6 +18,9 @@ import {
 } from "./tmux-helpers";
 import { type FakeVercelLogEntry, tarEntries } from "./fixtures/fake-vercel-api";
 import { endedLogLines, onlySessionId } from "./saved-sessions";
+
+// Out of scope for #40 (the gateway removal): the built-in remote runner's Vercel
+// project API is tracked in #3.
 import {
   expectRemoteLoginNeverSent,
   fakeApiToken,

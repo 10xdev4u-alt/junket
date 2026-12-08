@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { runTeardownSync } from "../evals/eval-helpers";
 import { type FakeVercelApi, type FakeVercelUser, startFakeVercelApi } from "./fixtures/fake-vercel-api";
 
+// Out of scope for #40 (the gateway removal): remote setup and the built-in
+// runner's Vercel project API are tracked in #3.
+//
 // The built-in runner's login and in-chat setup, for the sandbox tests.
 // junket reads `fakeLoginToken` as VERCEL_TOKEN. While JUNKET_TEST_VERCEL_API_URL is
 // honored, junket sends `fakeApiToken` instead of the login (spec AC-30), so the fake

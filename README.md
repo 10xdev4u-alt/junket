@@ -78,8 +78,20 @@ reviews work, and the rules a change has to satisfy. [CONTRIBUTING.md](CONTRIBUT
 describes how a change lands here.
 
 The end-to-end tests under `tests/e2e/` use Bun and tmux. They are not part of
-the Linux workflow yet (#40). The TLA+ models under `tests/tla/` use Java and a
-pinned `tla2tools.jar`; `tests/tla/README.md` says how to run one.
+the Linux workflow yet (#40): CI does not install Bun or tmux for this job, and
+it does not pass the suite a built binary. Run them by hand after `zig build`:
+
+```
+cd tests/e2e
+bun install
+bun test
+```
+
+`bun test cli.test.ts`, `bun test tui-*.test.ts`, and the other file names in
+that directory run one group. The tests look for the binary at `zig-out/bin/fx`
+and drive it through tmux, so a headless machine needs tmux on `PATH`. The TLA+
+models under `tests/tla/` use Java and a pinned `tla2tools.jar`;
+`tests/tla/README.md` says how to run one.
 
 ## License and attribution
 

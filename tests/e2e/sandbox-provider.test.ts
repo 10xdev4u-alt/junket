@@ -13,6 +13,9 @@ import {
 } from "./tmux-helpers";
 import { expectRemoteLoginNeverSent, fakeUser, type RemoteSetupFixture, seedConsent, startRemoteSetupFixture } from "./remote-setup-fixture";
 
+// Out of scope for #40 (the gateway removal): the built-in remote runner's Vercel
+// project API is tracked in #3.
+//
 // junket runs the built binary against a fake model gateway. A rule in the private sandbox
 // config places a shell call, and junket starts the built-in runner (`junket __fx_runner__`),
 // which talks to the fake Vercel API this file starts. A third-party provider gets the
