@@ -43,22 +43,6 @@ import {
 } from "./tmux-helpers";
 import { onlySessionId, saveAsOlderFx, savedSession, savedText, sessionDir } from "./saved-sessions";
 import { PtySession } from "./pty-session";
-import {
-  codexBreakdownBody,
-  codexProfileBody,
-  codexUsageBody,
-  DAY_MS,
-  grokBillingBody,
-  grokSettingsBody,
-  type ReportRow,
-  USAGE_NOW_MS,
-  usageEnv,
-  usageFake,
-  utcDate,
-  writeChatGptLogin,
-  writeGrokLogin,
-  writeUsageClock,
-} from "./usage-fakes";
 
 /** The Google provider ships dark; this turns it on in `home`'s profile (`src/core/config/experiments.zig`). */
 function turnOnGoogle(home: string): void {

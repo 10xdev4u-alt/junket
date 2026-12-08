@@ -469,10 +469,6 @@
       "job": "test",
       "stability": "internal"
     },
-    "JUNKET_TEST_USAGE_CLOCK_FILE": {
-      "job": "test",
-      "stability": "internal"
-    },
     "JUNKET_TEST_WEB_FETCH_DNS_READY": {
       "job": "test",
       "stability": "internal"
