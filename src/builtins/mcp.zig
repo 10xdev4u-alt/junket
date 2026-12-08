@@ -29,7 +29,7 @@ pub fn configPathFromHome(alloc: Allocator, home: []const u8) ![]u8 {
     return profile_paths.mcpConfigPath(alloc, home);
 }
 
-/// The servers fx runs in `workspace_root`: the profile's, then the project's
+/// The servers junket runs in `workspace_root`: the profile's, then the project's
 /// that no profile server shadows, with project trust applied. Owns both lists.
 pub const NativeConfigs = struct {
     configs: std.ArrayList(McpServerConfig) = .empty,
@@ -118,7 +118,7 @@ pub fn loadNativeConfigs(alloc: Allocator, workspace_root: []const u8) !NativeCo
     errdefer freeConfigs(alloc, &profile);
     var mod_configs: std.ArrayList(McpServerConfig) = .empty;
     errdefer freeConfigs(alloc, &mod_configs);
-    // A profile entry fx can't read is skipped with a note, ahead of the
+    // A profile entry junket can't read is skipped with a note, ahead of the
     // project's notes.
     var loaded: NativeConfigs = .{};
     errdefer loaded.deinit(alloc);
@@ -287,7 +287,7 @@ pub fn loadHost(
         for (notes) |note| alloc.free(note);
         alloc.free(notes);
     }
-    // Servers shared with other fx sessions live under the profile's folder;
+    // Servers shared with other junket sessions live under the profile's folder;
     // when it can't be named, each server stays in this process.
     const fx_home: ?[]u8 = profile_paths.rootDir(alloc, home) catch |err| blk: {
         debug_trace.logf("mcp", "MCP servers run in this session reason=no junket home err={s}", .{@errorName(err)});
@@ -376,7 +376,7 @@ pub fn inspectProfileConfig(
     const config_path = try configPathFromHome(alloc, home);
     defer alloc.free(config_path);
 
-    // The warning is all this reports: an entry fx skips is noted by `inspectLocalConfig`.
+    // The warning is all this reports: an entry junket skips is noted by `inspectLocalConfig`.
     var skipped: std.ArrayList(project_config.WorkspaceDiagnostic) = .empty;
     defer freeDiagnostics(alloc, &skipped);
     var document = loadProfileDocumentFromPath(alloc, config_path, &skipped) catch |err| {
@@ -403,7 +403,7 @@ pub fn inspectLocalConfig(
     var mods_root: if (build_options.libfx) struct {} else ?[]u8 = if (build_options.libfx) .{} else null;
     defer if (comptime !build_options.libfx) if (mods_root) |root| alloc.free(root);
 
-    // The profile entries fx skips, as the runtime skips them, ahead of the project's notes.
+    // The profile entries junket skips, as the runtime skips them, ahead of the project's notes.
     var profile_notes: std.ArrayList(project_config.WorkspaceDiagnostic) = .empty;
     defer freeDiagnostics(alloc, &profile_notes);
     var profile_diagnostic: mcp_contract.ProfileConfigDiagnostic = .clear;
@@ -556,7 +556,7 @@ pub fn readProfile(alloc: Allocator, path: []const u8, skipped: ?*std.ArrayList(
     const json_text = (config_file.read(alloc, path) catch |err| {
         logConfigFailure("read", path, err);
         // Named for this file, so a caller that has only the error, such as
-        // `fx ask` at startup, can say what's wrong with ~/.junket/mcp.json.
+        // `junket ask` at startup, can say what's wrong with ~/.junket/mcp.json.
         return switch (err) {
             error.SymLinkLoop => error.McpConfigLinkLoop,
             error.StreamTooLong => error.McpConfigTooLarge,
@@ -576,8 +576,8 @@ fn loadConfigFromJson(alloc: Allocator, json_text: []const u8) !std.ArrayList(Mc
     return project_config.parseProfileJson(alloc, json_text);
 }
 
-/// The profile as the runtime reads it: an entry fx can't read is skipped, and only its note goes to `skipped`.
-/// A note about a key stays with `document.diagnostic`, the warning `fx status` and `fx doctor` already show.
+/// The profile as the runtime reads it: an entry junket can't read is skipped, and only its note goes to `skipped`.
+/// A note about a key stays with `document.diagnostic`, the warning `junket status` and `junket doctor` already show.
 fn loadProfileDocumentFromPath(
     alloc: Allocator,
     path: []const u8,
@@ -1006,7 +1006,7 @@ test "junket mcp approve saves the approval of a project server" {
     // Sign-ins go to a file under the test home, never the user's Keychain.
     try test_home.map.put("JUNKET_DISABLE_KEYCHAIN", "1");
 
-    // `fx mcp` signals servers for exit when it is done, which would stop
+    // `junket mcp` signals servers for exit when it is done, which would stop
     // every later test from starting one; this host is destroyed instead.
     const Hosts = struct {
         workspace_root: []const u8,

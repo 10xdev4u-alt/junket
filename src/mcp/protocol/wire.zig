@@ -2,8 +2,8 @@
 //!
 //! Decoding scans one message once with `std.json.Scanner` and returns slices
 //! of the input: no allocation, no copies, no tree. Encoding streams through
-//! `std.json.Stringify` into the caller's writer. fx already links both, so
-//! this file adds only its own logic to the fx binary.
+//! `std.json.Stringify` into the caller's writer. junket already links both, so
+//! this file adds only its own logic to the junket binary.
 //!
 //! Encoded messages never contain a CR or LF byte, so each is one stdio line.
 
@@ -151,7 +151,7 @@ const envelope_index_params = envelopeIndex("params");
 ///     name nothing, as `decode` refuses them;
 ///   - the line goes wrong inside its `method` or `params`, which only a
 ///     request or notification has. Its id is the server's own, and it may be
-///     the number of a request that fx has in flight.
+///     the number of a request that junket has in flight.
 pub fn responseId(input: []const u8) ?RequestId {
     var found: [envelope_fields.len]?[]const u8 = undefined;
     var failed_in: ?usize = null;
@@ -775,8 +775,8 @@ test "a line refused after its id still names its request, whatever the bad part
 
 test "an id read before the bad part is kept when a method comes after it, because junket cannot know that one will" {
     // The scan stops at the first thing that goes wrong, so the `method` after the bad `x` is never read. This line looks
-    // like a reply with a broken extra key, and fx cannot tell it from one: it keeps the id. A server's own request that
-    // is broken this way before its `method` can therefore end fx's request of the same number, and that is accepted.
+    // like a reply with a broken extra key, and junket cannot tell it from one: it keeps the id. A server's own request that
+    // is broken this way before its `method` can therefore end junket's request of the same number, and that is accepted.
     try testing.expectEqual(@as(?RequestId, 3), responseId("{\"id\":3,\"x\":nope,\"method\":\"ping\"}"));
     // A `method` read before the bad part shows a request or notification, whose id is the server's own.
     try testing.expectEqual(@as(?RequestId, null), responseId("{\"id\":3,\"method\":\"ping\",\"x\":nope}"));

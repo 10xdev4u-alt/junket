@@ -96,7 +96,7 @@ pub const Matcher = struct {
         }
     }
 
-    /// For tool events: whether the fx tool name, or one of its Claude Code names, matches.
+    /// For tool events: whether the junket tool name, or one of its Claude Code names, matches.
     pub fn matchesTool(self: *const Matcher, fx_name: []const u8) bool {
         if (self.matches(fx_name)) return true;
         for (claudeNames(fx_name)) |name| {
@@ -198,7 +198,7 @@ fn compileNames(alloc: std.mem.Allocator, pattern: []const u8) CompileError!Matc
     return .{ .kind = .names, .names = try parts.toOwnedSlice(alloc) };
 }
 
-/// The Claude Code names of an fx tool, or an empty slice.
+/// The Claude Code names of a junket tool, or an empty slice.
 fn claudeNames(fx_name: []const u8) []const []const u8 {
     const table = [_]struct { fx: []const u8, names: []const []const u8 }{
         .{ .fx = "shell", .names = &.{"Bash"} },

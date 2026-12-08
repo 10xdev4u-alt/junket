@@ -19,7 +19,7 @@ const vercel_model_policy = @import("vercel_model_policy.zig");
 
 const Allocator = std.mem.Allocator;
 const endpoint = "https://cli-chat-proxy.grok.com/v1/responses";
-// The proxy gates this as Grok wire compatibility; fx identifies itself separately below.
+// The proxy gates this as Grok wire compatibility; junket identifies itself separately below.
 const versions = @import("../core/gateway/provider_versions.zig");
 const e2e_endpoint_env = "JUNKET_TEST_XAI_GROK_RESPONSES_URL";
 const max_error_body_bytes: usize = 256 * 1024;
@@ -38,7 +38,7 @@ pub const agent_stream_provider = stream_provider.Provider{
     .build_request_fn = buildRequestForProvider,
     .project_replay_fn = responses_protocol.selectReplayParts,
     // Grok's own replies bind nothing, but a session can keep Claude's or
-    // GPT's from before a switch, and fx's own summary here keeps none of them.
+    // GPT's from before a switch, and junket's own summary here keeps none of them.
     .binds_reasoning_fn = vercel_model_policy.bindsReasoningAnyForm,
     .from_openai_or_anthropic_fn = vercel_model_policy.fromOpenAIOrAnthropic,
 };

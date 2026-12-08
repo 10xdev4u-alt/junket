@@ -1,9 +1,9 @@
-//! The Google model list. With a Gemini API key, fx reads the live list from
+//! The Google model list. With a Gemini API key, junket reads the live list from
 //! Google's `GET /v1beta/models`, keeps the models that can run a text chat
 //! with tools, and falls back to the fixed table below when Google cannot be
-//! reached in time or answers with something fx cannot read. The plan route
+//! reached in time or answers with something junket cannot read. The plan route
 //! always uses the table. The table also gives the thinking levels and names
-//! of the models fx knows.
+//! of the models junket knows.
 const std = @import("std");
 const collections = @import("../core/shared/collections.zig");
 const durable_model = @import("../core/shared/durable_model.zig");
@@ -46,14 +46,14 @@ const max_list_pages: usize = 4;
 const max_listed_models: usize = 512;
 const max_model_id_bytes: usize = durable_model.max_bytes;
 const max_display_name_bytes: usize = 128;
-/// A chat request waits for the first list of its session or `fx ask`, so a
+/// A chat request waits for the first list of its session or `junket ask`, so a
 /// slow list gives way to the fixed table well before the 30 s catalog
 /// deadline. Google answers the list in about 0.3 s.
 const list_deadline_ms: i64 = 5_000;
 const listed_name_prefix = "models/";
 const text_generation_method = "generateContent";
 
-/// Listed models that answer `generateContent` but cannot run fx's text chat
+/// Listed models that answer `generateContent` but cannot run junket's text chat
 /// with tools: speech, music, image, embedding, live audio, and agent models.
 /// A listed id that contains one of these is left out.
 const non_chat_markers = [_][]const u8{
@@ -76,12 +76,12 @@ const Model = struct {
     id: []const u8,
     alias: ?[]const u8 = null,
     name: []const u8,
-    /// The thinking levels Google documents for the model. fx keeps no
+    /// The thinking levels Google documents for the model. junket keeps no
     /// default level: a request on `auto` names none, and Google picks.
     levels: []const ThinkingLevel,
 };
 
-/// Listed in the order fx shows them; `catalogEntries` and the live list put
+/// Listed in the order junket shows them; `catalogEntries` and the live list put
 /// `model_catalog.gemini_lineup` first either way.
 const models = [_]Model{
     .{
@@ -133,7 +133,7 @@ pub const cli_model_catalog_provider = gateway_provider.CliModelCatalogProvider{
     .fetch_fn = fetchCliModelCatalog,
 };
 
-/// Maps fx's effort to the thinking level sent to `model_id`. `auto` gives
+/// Maps junket's effort to the thinking level sent to `model_id`. `auto` gives
 /// null: the request names no level and Google uses the model's own default.
 /// A named effort maps to the level of the same name, and gives null when the
 /// model does not list that level.
@@ -288,7 +288,7 @@ const ListPage = struct {
 const max_refusal_status_bytes: usize = 64;
 
 /// Google's error status, such as `PERMISSION_DENIED`, from a refusal body;
-/// "unknown" when the body has none fx can trace. Only an upper-case enum
+/// "unknown" when the body has none junket can trace. Only an upper-case enum
 /// name passes, so no text from the body reaches the trace.
 fn refusalStatus(arena: Allocator, body: []const u8) []const u8 {
     const Refusal = struct { @"error": struct { status: []const u8 = "" } };
@@ -338,7 +338,7 @@ fn catalogFromListed(
 }
 
 /// The model id from a listed `models/<id>` name, or null when it is not a
-/// plain id fx can send back.
+/// plain id junket can send back.
 fn listedId(name: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, name, listed_name_prefix)) return null;
     const id = name[listed_name_prefix.len..];
@@ -377,7 +377,7 @@ fn containsId(entries: []const model_catalog.ModelCatalogEntry, id: []const u8) 
     return false;
 }
 
-/// A model fx knows keeps its table name and levels; an alias such as
+/// A model junket knows keeps its table name and levels; an alias such as
 /// `gemini-flash-lite-latest` keeps Google's name.
 fn knownEntry(alloc: Allocator, known: Model, id: []const u8, listed: ListedModel) Allocator.Error!model_catalog.ModelCatalogEntry {
     const name = if (std.mem.eql(u8, known.id, id)) known.name else displayName(listed) orelse known.name;
@@ -393,8 +393,8 @@ fn knownEntry(alloc: Allocator, known: Model, id: []const u8, listed: ListedMode
 }
 
 /// A model only the live list names gets safe defaults: no named thinking
-/// levels, so fx sends none and Google uses the model's own, and no vision,
-/// so fx never sends it an image it may refuse.
+/// levels, so junket sends none and Google uses the model's own, and no vision,
+/// so junket never sends it an image it may refuse.
 fn listedEntry(alloc: Allocator, id: []const u8, listed: ListedModel) Allocator.Error!model_catalog.ModelCatalogEntry {
     return catalogEntry(alloc, .{
         .id = id,
@@ -640,7 +640,7 @@ const testing_listener = @import("../core/shared/testing_listener.zig");
 const raw_answer_testing = @import("raw_answer_testing.zig");
 
 /// A trimmed copy of a real `GET /v1beta/models` answer: text chat models,
-/// one alias, a model retired for new projects, and models fx leaves out
+/// one alias, a model retired for new projects, and models junket leaves out
 /// (speech, image, music, embedding, live).
 const live_list_fixture =
     \\{"models":[

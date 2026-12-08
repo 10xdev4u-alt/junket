@@ -621,7 +621,7 @@ test "the declared modes are read as multi round-trip requests read them" {
 }
 
 /// A JSON string the server writes with an escape, and the bytes the host
-/// sends for the same value: `runtime.zig` parses fx's answer with `std.json`
+/// sends for the same value: `runtime.zig` parses junket's answer with `std.json`
 /// and writes it back, which spells a value out without escapes.
 const EscapeCase = struct { name: []const u8, written: []const u8, sent: []const u8 };
 const escape_cases = [_]EscapeCase{

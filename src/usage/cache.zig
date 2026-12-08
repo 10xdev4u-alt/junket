@@ -1,5 +1,5 @@
 //! The shared usage cache: one file per identity under `~/.junket/usage-cache/`.
-//! Every fx process reads it without a lock (writes land by rename) and
+//! Every junket process reads it without a lock (writes land by rename) and
 //! writes it under an exclusive lock as read, merge, write, rename, so a
 //! newer answer is never replaced by an older one (`CacheNeverRegresses`).
 //!
@@ -22,7 +22,7 @@ pub const schema_version: u32 = 2;
 const max_file_bytes: usize = 4 * 1024 * 1024;
 
 /// Whose numbers an entry holds: SHA-256, in hex, of the sign-in kind, a
-/// stable subject (the API key, or the fx login account) and the team. The
+/// stable subject (the API key, or the junket login account) and the team. The
 /// subject never reaches the file.
 pub const Identity = [64]u8;
 
@@ -203,7 +203,7 @@ pub fn encode(alloc: Allocator, identity: Identity, entry: Entry) ![]u8 {
 pub fn decode(gpa: Allocator, identity: Identity, bytes: []const u8) ?Owned {
     var arena = std.heap.ArenaAllocator.init(gpa);
     // `encode` writes every text, from a provider's JSON or a hex digest, as
-    // a JSON string, so one saved as an array of numbers is not fx's.
+    // a JSON string, so one saved as an array of numbers is not junket's.
     const wire = json_decode.text_only.parseFromSliceLeaky(Wire, arena.allocator(), bytes, .{ .allocate = .alloc_always }) catch {
         arena.deinit();
         return null;

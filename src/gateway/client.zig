@@ -277,7 +277,7 @@ const e2e_gateway_models_url_env = "JUNKET_TEST_GATEWAY_MODELS_URL";
 const e2e_gateway_credits_url_env = "JUNKET_TEST_GATEWAY_CREDITS_URL";
 pub const vercel_gateway_extended_time_header = "x-vercel-gateway-extended-time";
 pub const vercel_gateway_extended_time_value = "true";
-/// Identifies fx on every AI Gateway request; the zig std.http default
+/// Identifies junket on every AI Gateway request; the zig std.http default
 /// (`zig/<version> (std.http)`) is never sent to the gateway.
 pub const user_agent = "fx/" ++ build_options.app_version;
 var resolved_model_trace_emitted = std.atomic.Value(bool).init(false);
@@ -371,7 +371,7 @@ pub fn fetchUsageGet(
 }
 
 /// The same GET as `fetchUsageGet`, through a host transport instead of
-/// fx's own HTTP client: the JS host in WebAssembly, which cannot open
+/// junket's own HTTP client: the JS host in WebAssembly, which cannot open
 /// sockets. Pulses `cooperative_pulse` while the host has nothing ready.
 /// Redirects are the host's: `fetch` follows them and drops `authorization`
 /// when one leaves the origin.
@@ -422,7 +422,7 @@ fn usageExtraHeaders(buf: *[4]std.http.Header, gateway_team: ?[]const u8, accoun
             count += 2;
         },
         // The proxy reads a subscription token only with the Grok CLI's
-        // token-auth marker, the same one fx's Grok requests send.
+        // token-auth marker, the same one junket's Grok requests send.
         .grok => |id| {
             buf[count] = .{ .name = "X-XAI-Token-Auth", .value = "xai-grok-cli" };
             buf[count + 1] = .{ .name = "x-userid", .value = id };
@@ -1140,7 +1140,7 @@ const StaleConnectionEvidence = struct {
 };
 
 /// A pooled connection that the server closed while it sat idle fails as
-/// soon as fx writes the request or reads the response head, before any
+/// soon as junket writes the request or reads the response head, before any
 /// response byte arrives, and the socket says the peer closed it. Servers
 /// close idle connections without reading what arrives next, so the request
 /// goes out once more on a fresh connection and the failure is never
@@ -4322,7 +4322,7 @@ const SseStreamedToolInput = struct {
     }
 };
 
-/// Gives each call of one AI Gateway reply the id fx keeps for it
+/// Gives each call of one AI Gateway reply the id junket keeps for it
 /// (`tool_call_ids.ReplyIds`). It rewrites the reply's tool events before the
 /// parser or the replay builder reads them, so a call, its streamed input, and
 /// its replay part all carry that id. A call the provider ran keeps its own
@@ -4338,7 +4338,7 @@ const SseCallIds = struct {
 
     reply: tool_call_ids.ReplyIds,
     streams: std.ArrayList(Stream) = .empty,
-    /// The id each call's events named, by the other id fx gave the call.
+    /// The id each call's events named, by the other id junket gave the call.
     /// Keys are owned by `reply` or by a stream's source; values are owned.
     renamed: collections.StringArrayMap([]u8) = .empty,
 
@@ -4357,7 +4357,7 @@ const SseCallIds = struct {
 
     /// Gives a call that repeats a call from an earlier reply, the same id,
     /// tool, and arguments, that id back (`tool_call_ids.ReplyIds.sameCallAgain`).
-    /// The id fx gave it as it arrived stays its provisional id, so its live
+    /// The id junket gave it as it arrived stays its provisional id, so its live
     /// start and its replay part still find it.
     fn restoreCallsSentAgain(self: *SseCallIds, alloc: std.mem.Allocator, calls: []SseToolCallAccumulator) !void {
         for (calls) |*call| {
@@ -4381,7 +4381,7 @@ const SseCallIds = struct {
         };
     }
 
-    /// Sets the call id of one tool event to the id fx keeps. `event_alloc`
+    /// Sets the call id of one tool event to the id junket keeps. `event_alloc`
     /// owns `root`; the id it writes stays valid until deinit.
     fn rewrite(
         self: *SseCallIds,
@@ -4877,7 +4877,7 @@ const error_type_names = [_][]const u8{
     "AI_APICallError",
 };
 
-/// What an SSE `error` event says about the request: fx classifies what has a
+/// What an SSE `error` event says about the request: junket classifies what has a
 /// code and resends what is unclear. This differs from the Responses protocol
 /// (`responses_protocol.zig` `accept_failure`), which ends the turn for
 /// `provider_error` and for a missing code. The AI Gateway names a provider
@@ -4887,7 +4887,7 @@ const error_type_names = [_][]const u8{
 /// are resent until Esc: a coded one as a server error, an uncoded one the
 /// same way.
 const ErrorEventClass = enum {
-    /// Neither a code nor a usable HTTP status, so fx cannot tell whether a
+    /// Neither a code nor a usable HTTP status, so junket cannot tell whether a
     /// resend can succeed.
     uncoded,
     /// A server error or overload, which a resend can outlive.
@@ -4895,7 +4895,7 @@ const ErrorEventClass = enum {
     /// The gateway ended a stream that ran too long.
     stream_timeout,
     rate_limited,
-    /// A code a resend cannot fix, or a code fx does not recognize and no
+    /// A code a resend cannot fix, or a code junket does not recognize and no
     /// status to say more: a resend repeats the same request.
     non_retryable,
     /// The provider's output content filter blocked the answer, sent as an
@@ -4925,7 +4925,7 @@ fn errorEventClass(root: std.json.Value) ErrorEventClass {
     if (isContentFilterBlock(root)) return .content_filter;
     const status_class = if (providerErrorEventStatus(root)) |status| httpStatusClass(status) else null;
     const code = providerErrorEventCode(root) orelse return status_class orelse .uncoded;
-    // A code fx recognizes decides. One it does not, such as an upstream
+    // A code junket recognizes decides. One it does not, such as an upstream
     // provider's own `upstream_error`, says less than the status that came
     // with it.
     return recognizedCodeClass(code) orelse status_class orelse .non_retryable;
@@ -5037,7 +5037,7 @@ fn httpStatusClass(status: u16) ?ErrorEventClass {
 /// an error or missing and an error event carried a classified code, which
 /// beats it. Error events decide an error finish or a missing one; any other
 /// normal finish decides on its own. A provider error with nothing to
-/// classify it is unclear, and fx resends it.
+/// classify it is unclear, and junket resends it.
 fn streamFailureCause(
     class: ?ErrorEventClass,
     finish: ?types.ProviderFinishReason,
@@ -5277,7 +5277,7 @@ fn captureProviderFailureDetail(alloc: std.mem.Allocator, current: *?[]u8, root:
 
 /// The deepest provider value a notice detail renders as JSON. No real error
 /// body nests anywhere near this, and `std.json.Stringify` aborts past 256
-/// levels in safe builds, so a provider's value can never take fx down.
+/// levels in safe builds, so a provider's value can never take junket down.
 const max_rendered_detail_depth = 32;
 
 /// Renders a provider error value in which nothing named the failure, or the
@@ -5736,7 +5736,7 @@ fn consumeSseStreamTraced(
         data_event_count += 1;
 
         defer _ = scope.event_arena.reset(.retain_capacity);
-        // fx serializes parts of an event, such as a tool input or provider
+        // junket serializes parts of an event, such as a tool input or provider
         // metadata, and std.json.Stringify aborts past 256 levels.
         if (json_depth.exceeds(json_text)) {
             debug_trace.logf("sse", "event type=too_deep bytes={d} max_depth={d}", .{ json_text.len, json_depth.max_depth });
@@ -5744,7 +5744,7 @@ fn consumeSseStreamTraced(
         }
         var root = std.json.parseFromSliceLeaky(std.json.Value, scope.event_arena.allocator(), json_text, .{}) catch |err| {
             if (err == error.OutOfMemory) return err;
-            // A duplicate key is valid JSON that fx refuses, so resending
+            // A duplicate key is valid JSON that junket refuses, so resending
             // would get the same event back.
             if (err == error.DuplicateField) {
                 debug_trace.logf("sse", "event type=duplicate_key bytes={d}", .{json_text.len});
@@ -6113,7 +6113,7 @@ fn consumeSseStreamTraced(
         } else if (std.mem.eql(u8, event_type, "finish")) {
             finish_timeout = providerFailureCause(root) == .gateway_stream_timeout;
             const finish_event = parseSseFinishEvent(alloc, root, &scope.provider_failure_detail) catch |err| switch (err) {
-                // A finish fx cannot read ends the stream as one without a
+                // A finish junket cannot read ends the stream as one without a
                 // finish, so the turn resends it like any stream that ended
                 // early.
                 error.InvalidProviderFinishReason, error.UnknownProviderFinishReason => {
@@ -6147,7 +6147,7 @@ fn consumeSseStreamTraced(
     if (finish_reason_holder == .stop or finish_reason_holder == .tool_calls or compaction_finish) {
         completion.provider_state_json = try scope.replay.finish(completion.content orelse "", completion.tool_calls);
     } else if (finish_reason_holder == .length) {
-        // fx runs the calls a cut reply finished, and the next request must
+        // junket runs the calls a cut reply finished, and the next request must
         // carry their provider state, such as Gemini's thought signatures.
         // A part the cut left open, or state over the size cap, cannot be
         // replayed; the next request then goes without provider state, as a
@@ -6262,7 +6262,7 @@ test "provider framing rejects a Gateway event nested past the depth limit" {
     debug_trace.resetForTest();
     defer debug_trace.resetForTest();
     try debug_trace.configureForTestWithScopes(alloc, path, "sse");
-    // A tool input 300 levels deep aborted fx when it was serialized.
+    // A tool input 300 levels deep aborted junket when it was serialized.
     const deep_input = text_utils.repeat("{\"a\":", 300) ++ "0" ++ text_utils.repeat("}", 300);
     var reader = std.Io.Reader.fixed("data: {\"type\":\"tool-call\",\"toolCallId\":\"deep\",\"toolName\":\"read_file\",\"input\":" ++ deep_input ++ "}\n\n" ++
         "data: {\"type\":\"finish\",\"finishReason\":{\"unified\":\"tool-calls\"}}\n\n");
@@ -6515,7 +6515,7 @@ fn fuzzGatewayEventClass(_: void, smith: *std.testing.Smith) !void {
         // Readable JSON is never taken for a damaged event.
         if (outcome) |_| {} else |err| try std.testing.expect(err != error.MalformedGatewaySseEvent);
     } else |err| if (err == error.DuplicateField) {
-        // Valid JSON fx refuses: resending would get the same event back.
+        // Valid JSON junket refuses: resending would get the same event back.
         try std.testing.expectError(error.InvalidGatewaySseEvent, outcome);
     } else {
         // Damaged on the wire: resent as an unreadable reply.
@@ -8589,7 +8589,7 @@ test "consumeSseStream malformed final identity borrows no streamed state" {
     defer deinitGatewayCompletion(std.testing.allocator, &completion);
 
     try std.testing.expectEqual(@as(usize, 1), completion.tool_calls.len);
-    // A call with no id gets an fx id, and borrows nothing from the input
+    // A call with no id gets a junket id, and borrows nothing from the input
     // streamed before it.
     try std.testing.expectEqual(.valid, completion.tool_calls[0].final_identity);
     try std.testing.expectEqualStrings("fx_call_1", completion.tool_calls[0].id);
@@ -8605,7 +8605,7 @@ test "consumeSseStream preserves final identity states without recency aliases" 
         expected_id: []const u8,
     };
     const cases = [_]Case{
-        // A missing or empty id gets an fx id; one of the wrong type stays refused.
+        // A missing or empty id gets a junket id; one of the wrong type stays refused.
         .{ .final_field = "", .expected = .valid, .expected_id = "fx_call_1" },
         .{ .final_field = ",\"toolCallId\":\"\"", .expected = .valid, .expected_id = "fx_call_1" },
         .{ .final_field = ",\"toolCallId\":7", .expected = .wrong_type, .expected_id = "" },
@@ -8914,7 +8914,7 @@ test "consumeSseStream ignores conflicting and late stream events without mutati
     debug_trace.shutdown();
 
     // The start after call X ended opens the input of a new call, which gets
-    // an fx id; it never reaches X.
+    // a junket id; it never reaches X.
     try std.testing.expectEqual(@as(usize, 2), capture.starts);
     try std.testing.expectEqual(@as(usize, 1), capture.labels);
     try std.testing.expectEqual(@as(usize, 1), completion.tool_calls.len);
@@ -9034,7 +9034,7 @@ test "consumeSseStream keeps unmatched valid finals independent and alias-free" 
     try std.testing.expect(completion.provider_result_identity_failure == null);
 }
 
-test "consumeSseStream gives a call id repeated in one reply an junket id" {
+test "consumeSseStream gives a call id repeated in one reply a junket id" {
     const payload =
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"duplicate\",\"toolName\":\"read_file\",\"input\":{\"path\":\"a\"}}\n\n" ++
         "data: {\"type\":\"tool-call\",\"toolCallId\":\"duplicate\",\"toolName\":\"read_file\",\"input\":{\"path\":\"b\"}}\n\n" ++
@@ -9210,7 +9210,7 @@ test "consumeSseStream gives calls with missing, empty, blank, or oversized ids 
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(completion));
 }
 
-test "an AI Gateway call id an earlier step, this turn, or the wire already uses gets an junket id" {
+test "an AI Gateway call id an earlier step, this turn, or the wire already uses gets a junket id" {
     const alloc = std.testing.allocator;
     var projection = try tool_call_ids.Projection.init(alloc, &.{.{ .role = .assistant, .tool_calls = &.{.{ .id = "functions.read:0", .name = "read_file", .arguments_json = "{}" }} }});
     defer projection.deinit(alloc);
@@ -13612,7 +13612,7 @@ const UnpooledOpenFixture = struct {
     }
 
     /// What became of the connection a finished open may have made: none,
-    /// or one fx already closed. Fails when fx left one open. Waits up to
+    /// or one junket already closed. Fails when junket left one open. Waits up to
     /// `appear_ms` for a connection to arrive.
     fn lateConnection(self: *UnpooledOpenFixture, appear_ms: i32) !Late {
         const zio = io_mod.getIo();
@@ -13622,8 +13622,8 @@ const UnpooledOpenFixture = struct {
         // no longer open.
         var stream = (try testing_listener.acceptIfWaiting(&self.server, zio)) orelse return .closed;
         defer stream.close(zio);
-        // The close fx already made can reach this end a moment after the
-        // accept; a connection fx left open never reads end of stream.
+        // The close junket already made can reach this end a moment after the
+        // accept; a connection junket left open never reads end of stream.
         var peer = [_]std.posix.pollfd{.{ .fd = stream.socket.handle, .events = std.posix.POLL.IN, .revents = 0 }};
         if (try std.posix.poll(&peer, 2_000) == 0) return error.TestConnectionLeftOpen;
         var buffer: [64]u8 = undefined;
@@ -13639,7 +13639,7 @@ const UnpooledOpenFixture = struct {
     /// Checks that an open walked away from during its lookup left no
     /// connection open. Its job still calls `client.request` after the
     /// cancel, and a connect to loopback can finish before the cancel stops
-    /// it, so a connection fx already closed counts the same as none.
+    /// it, so a connection junket already closed counts the same as none.
     fn expectNoneLeftOpen(self: *UnpooledOpenFixture) !void {
         _ = try self.lateConnection(50);
     }

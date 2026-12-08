@@ -24,7 +24,7 @@ pub const Options = struct {
     client_id: ?[]const u8 = null,
     client_secret: ?[]const u8 = null,
     /// The client ID metadata document's URL, used when the
-    /// authorization server supports them. None until fx hosts one.
+    /// authorization server supports them. None until junket hosts one.
     client_metadata_url: ?[]const u8 = null,
     client_name: []const u8 = "junket",
     flow: core.FlowConfig = .{},
@@ -47,7 +47,7 @@ pub const Options = struct {
 
 /// Why a sign-in ended without a token. `insecure_endpoint` and
 /// `internal_endpoint` are a discovery that found only an authorization
-/// server fx won't contact: plain HTTP, or an internal address.
+/// server junket won't contact: plain HTTP, or an internal address.
 pub const Failure = enum {
     discovery,
     registration,
@@ -66,7 +66,7 @@ pub const Failure = enum {
     metadata_not_json,
 };
 
-/// Why the server refused a token fx sent: the status, and the `error` and
+/// Why the server refused a token junket sent: the status, and the `error` and
 /// `error_description` its challenge named, if it named them. Both are the
 /// server's words, cut at `discovery.max_error_bytes` and
 /// `discovery.max_description_bytes`, and borrow the `Auth` that gave them:
@@ -188,7 +188,7 @@ pub const Auth = struct {
     /// The refresh refusal that ended the login, until a sign-in or a
     /// restored credential brings another.
     refusal: ?oauth.Refusal = null,
-    /// The 401 that refused a token fx sent, until a sign-in, a restored
+    /// The 401 that refused a token junket sent, until a sign-in, a restored
     /// credential, a sign-out, or an answer the server accepts. Kept in
     /// place, so keeping it can't fail: status 0 is none.
     rejection_status: u16 = 0,

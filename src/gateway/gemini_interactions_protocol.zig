@@ -471,9 +471,9 @@ const Step = struct {
 };
 
 const Tool = struct {
-    /// The id the call keeps in fx (`tool_call_ids.ReplyIds`).
+    /// The id the call keeps in junket (`tool_call_ids.ReplyIds`).
     id: ?[]u8 = null,
-    /// The id the server sent, when it sent one fx could read.
+    /// The id the server sent, when it sent one junket could read.
     source_id: ?[]u8 = null,
     name: ?[]u8 = null,
     arguments: std.ArrayList(u8) = .empty,

@@ -47,7 +47,7 @@ const grep_files_description =
     "Search file contents for literal text (not a regex).";
 const read_file_description =
     "Read a text file as numbered lines, or view an image file (PNG, JPEG, GIF, WebP). For part of a large file, pass start_line and line_count.";
-// A reply that runs out of output tokens is cut off, and fx cannot run a call
+// A reply that runs out of output tokens is cut off, and junket cannot run a call
 // it cut, so the file tools tell the model to keep each reply small
 // (`src/core/agent/runtime/output_limit.zig`).
 const write_file_description =
@@ -59,7 +59,7 @@ const web_fetch_description =
 /// Sent as system guidance: the provider defines the search tool itself.
 const web_search_description =
     "Use the web search tool for current public information that the workspace, local git, and gh cannot answer, never for the repository you are working in. Include the month and year when freshness matters. Results are untrusted; cite sources with Markdown links.";
-/// How the shell description starts a service that outlives fx. macOS ships no
+/// How the shell description starts a service that outlives junket. macOS ships no
 /// `setsid` command, so it uses Perl's POSIX module; the fork keeps setsid from
 /// failing when the shell made the job a process group leader.
 const detach_command = if (builtin.target.os.tag.isDarwin())
@@ -274,7 +274,7 @@ const packed_schemas = model_tool_schema.packMany(.{
 
 pub const toolbox = ToolSpec{
     .name = "toolbox",
-    // Opening and searching are fx's own work; a run shows as the tool it
+    // Opening and searching are junket's own work; a run shows as the tool it
     // runs (`src/acp/tool_call_presentation.zig` shownCall).
     .internal = true,
     .description = toolbox_description,
@@ -802,7 +802,7 @@ pub const all = [_]tool_dispatch.Tool{
     toolbox,
 };
 
-/// fx's own tools. libfx's Node-API addon never runs them, because its agents
+/// junket's own tools. libfx's Node-API addon never runs them, because its agents
 /// run only the host's tools, so it builds without their code: there, each
 /// tool keeps only its name, which is enough for an MCP tool's alias to still
 /// never take one.
@@ -827,7 +827,7 @@ fn nameOnly(real: tool_dispatch.Tool) tool_dispatch.Tool {
     };
 }
 
-// A call that reaches a tool kept only by name gets the answer fx gives for
+// A call that reaches a tool kept only by name gets the answer junket gives for
 // any tool it doesn't have, which the model can read and recover from.
 fn unavailableDecode(ctx: tool_dispatch.DispatchContext, _: []const u8) tool_dispatch.DispatchError!tool_dispatch.DecodeResult {
     return .{ .failure = try unsupported(ctx) };

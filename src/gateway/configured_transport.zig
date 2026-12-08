@@ -23,14 +23,14 @@ const command_auth = if (build_options.libfx) struct {} else @import("../core/au
 const ExtraHeader = if (build_options.libfx) struct { name: []const u8, value: []u8 } else @import("../core/auth/command_helper.zig").Header;
 const Allocator = std.mem.Allocator;
 
-/// fx's own bounds, for a connection whose settings name none.
+/// junket's own bounds, for a connection whose settings name none.
 pub const default_connect_ms: u32 = 30_000;
 pub const default_first_response_ms: u32 = 120_000;
 /// How long an error body or a model list may take to arrive.
 const short_reply_ms: u32 = 30_000;
 const max_error_bytes = 64 * 1024;
 const max_secret_bytes = 16 * 1024;
-/// The largest model list fx reads. A router lists thousands of models.
+/// The largest model list junket reads. A router lists thousands of models.
 pub const max_models_bytes = 4 * 1024 * 1024;
 
 /// Reads a successful streamed reply. `progress` is told about each event.

@@ -276,7 +276,7 @@ fn write_request(writer: *std.Io.Writer, alloc: Allocator, request: stream_provi
             });
         }
     }
-    // Last, so every field above is fx's own: the settings cannot name one.
+    // Last, so every field above is junket's own: the settings cannot name one.
     const effort_fields = if (request.provider_options.reasoning != null) options.effort_fields orelse request_fragment.Fragment{} else request_fragment.Fragment{};
     try request_fragment.write(writer, options.request_fields, effort_fields);
     try writer.writeByte('}');
@@ -301,7 +301,7 @@ const WireRole = enum { user, assistant };
 
 /// Writes the `messages` array one content block at a time. A block whose
 /// role matches the open message joins it, so the roles alternate on the
-/// wire however fx's history repeats them, and a message with nothing to
+/// wire however junket's history repeats them, and a message with nothing to
 /// send writes nothing.
 const Turns = struct {
     writer: *std.Io.Writer,
@@ -324,7 +324,7 @@ const Turns = struct {
         self.blocks += 1;
     }
 
-    /// Closes the open message. No messages at all is a body fx builds only
+    /// Closes the open message. No messages at all is a body junket builds only
     /// to measure the part of a request that compaction cannot shrink
     /// (`orchestrator.zig`, `request_fixed_tokens`), so it is written as `[]`.
     fn finish(self: *Turns) !void {
@@ -489,9 +489,9 @@ const Block = struct {
 };
 
 const Tool = struct {
-    /// The id the call keeps in fx (`tool_call_ids.ReplyIds`).
+    /// The id the call keeps in junket (`tool_call_ids.ReplyIds`).
     id: ?[]u8 = null,
-    /// The id the server sent, when it sent one fx could read.
+    /// The id the server sent, when it sent one junket could read.
     source_id: ?[]u8 = null,
     name: ?[]u8 = null,
     arguments: std.ArrayList(u8) = .empty,
@@ -617,7 +617,7 @@ const Reducer = struct {
         try check_json_depth(data);
         var parsed = std.json.parseFromSlice(std.json.Value, self.alloc, data, .{ .duplicate_field_behavior = .@"error", .parse_numbers = false }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            // Valid JSON that fx refuses ends the turn. Text that is not JSON
+            // Valid JSON that junket refuses ends the turn. Text that is not JSON
             // at all was damaged on the way, so the request can be resent.
             error.DuplicateField => return error.InvalidEvent,
             else => return error.MalformedMessagesEvent,
@@ -635,7 +635,7 @@ const Reducer = struct {
             return .{};
         }
         const message_events = [_][]const u8{ "content_block_start", "content_block_delta", "content_block_stop", "message_delta", "message_stop" };
-        // Event types added after this codec carry nothing fx reads.
+        // Event types added after this codec carry nothing junket reads.
         if (!function_tools.contains_name(&message_events, kind)) return .{};
         if (self.phase != .streaming) return error.InvalidEvent;
         if (std.mem.eql(u8, kind, "content_block_start")) return self.accept_block_start(root);
@@ -686,7 +686,7 @@ const Reducer = struct {
         const redacted = std.mem.eql(u8, kind, "redacted_thinking");
         if (!redacted and !std.mem.eql(u8, kind, "thinking")) {
             // Server tools, their results, and later block types carry
-            // nothing fx reads, and neither do their deltas.
+            // nothing junket reads, and neither do their deltas.
             self.blocks.appendAssumeCapacity(.{ .kind = .ignored });
             return .{};
         }
@@ -736,8 +736,8 @@ const Reducer = struct {
         return .{ .tool_started = .{ .id = stored.id.?, .name = stored.name.? } };
     }
 
-    /// The id the server gave a call, or null when it gave none fx can keep:
-    /// then the call gets an fx id (`tool_call_ids.ReplyIds`).
+    /// The id the server gave a call, or null when it gave none junket can keep:
+    /// then the call gets a junket id (`tool_call_ids.ReplyIds`).
     fn tool_source_id(self: *const Reducer, value: ?std.json.Value) Error!?[]const u8 {
         const text = try string(value orelse return null);
         if (text.len == 0 or text.len > self.limits.identity_bytes) return null;
@@ -746,7 +746,7 @@ const Reducer = struct {
 
     /// Gives a call that repeats a call from an earlier reply, the same id,
     /// tool, and arguments, that id back (`tool_call_ids.ReplyIds.sameCallAgain`).
-    /// Returns the id fx gave it at its start, which its live start named,
+    /// Returns the id junket gave it at its start, which its live start named,
     /// as its provisional id; the caller owns it.
     fn restore_sent_again(self: *Reducer, tool: *Tool, arguments: []const u8) Error!?[]u8 {
         const source = tool.source_id orelse return null;
@@ -763,8 +763,8 @@ const Reducer = struct {
         const delta = try object(root.get("delta") orelse return error.InvalidEvent);
         const kind = try string(delta.get("type") orelse return error.InvalidEvent);
         const known = [_][]const u8{ "text_delta", "input_json_delta", "thinking_delta", "signature_delta" };
-        // Citations and later delta types carry nothing fx reads, and a block
-        // fx does not read takes its deltas with it.
+        // Citations and later delta types carry nothing junket reads, and a block
+        // junket does not read takes its deltas with it.
         if (!function_tools.contains_name(&known, kind) or block.kind == .ignored) return .{};
         if (std.mem.eql(u8, kind, "text_delta")) {
             if (block.kind != .text) return error.InvalidEvent;
@@ -848,7 +848,7 @@ const Reducer = struct {
         self.phase = .failed;
     }
 
-    /// fx counts the whole prompt; this API splits it into the part read
+    /// junket counts the whole prompt; this API splits it into the part read
     /// from its cache, the part written there, and the rest.
     fn final_usage(self: *const Reducer) types.Usage {
         const counts = self.counts;
@@ -1500,7 +1500,7 @@ test "anthropic messages merges consecutive roles and starts with a user turn" {
     const skipped = try build_request(alloc, request, .{});
     defer alloc.free(skipped);
     try std.testing.expect(std.mem.find(u8, skipped, "assistant") == null);
-    // The body fx measures without the conversation.
+    // The body junket measures without the conversation.
     request.messages = &.{};
     const measured = try build_request(alloc, request, .{});
     defer alloc.free(measured);
@@ -1869,7 +1869,7 @@ fn test_block_stop(comptime index: []const u8) []const u8 {
     return "{\"type\":\"content_block_stop\",\"index\":" ++ index ++ "}";
 }
 
-test "anthropic messages gives a call the id an earlier step used an junket id" {
+test "anthropic messages gives a call the id an earlier step used a junket id" {
     const alloc = std.testing.allocator;
     var request = test_tool_request();
     const earlier = [_]types.ToolCall{.{ .id = "toolu_1", .name = "read_file", .arguments_json = "{}" }};
@@ -1903,7 +1903,7 @@ test "anthropic messages keeps the id of a call sent again with an earlier call'
     defer result.deinit(alloc);
     const call = result.completed.completion.tool_calls[0];
     try std.testing.expectEqualStrings("toolu_1", call.id);
-    // The live start named the id fx gave it when the block began.
+    // The live start named the id junket gave it when the block began.
     try std.testing.expectEqualStrings("fx_call_1:read_file;", recorder.started.items);
     try std.testing.expectEqualStrings("fx_call_1", call.provisional_id.?);
     try std.testing.expectEqual(types.AuthoritativeToolAdmission.admitted, types.authoritativeToolAdmission(result.completed.completion));

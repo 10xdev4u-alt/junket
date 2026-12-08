@@ -90,7 +90,7 @@ var embedded_prompt_mutex: std.Io.Mutex = .init;
 var embedded_prompt_ready: std.atomic.Value(bool) = .init(false);
 var embedded_prompt_buf: [embedded_prompt_len]u8 = undefined;
 
-/// The base prompt for hosts that present fx inside another application
+/// The base prompt for hosts that present junket inside another application
 /// rather than a terminal. Built lazily into `.bss` storage from
 /// `gateway_system_prompt` so the binary ships one copy of the shared text.
 fn embeddedSystemPrompt() []const u8 {
@@ -135,7 +135,7 @@ pub const provider = context_contract.Provider{
     .append_transient_fn = appendTransient,
 };
 
-/// In the session-start instructions whenever fx can read instruction files,
+/// In the session-start instructions whenever junket can read instruction files,
 /// so they do not change when a later tool call reaches a folder's rules
 /// (D93). Those rules ride on the step's last tool result
 /// (`carryContextNotes` in src/core/agent/stream_provider.zig, which escapes
@@ -879,7 +879,7 @@ fn appendSection(out: *std.Io.Writer.Allocating, tag: []const u8, body: []const 
 }
 
 /// An instruction file's block. The body is the file's own text, raw except
-/// that it cannot open or close a block fx carries in the conversation.
+/// that it cannot open or close a block junket carries in the conversation.
 fn appendSectionFrom(out: *std.Io.Writer.Allocating, tag: []const u8, from_path: []const u8, body: []const u8) !void {
     if (body.len == 0) return;
     if (out.written().len > 0) try out.writer.writeAll("\n\n");

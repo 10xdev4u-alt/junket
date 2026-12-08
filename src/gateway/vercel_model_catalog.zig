@@ -16,7 +16,7 @@ const ModelCatalogView = model_catalog.View;
 const freeModelCatalog = model_catalog.freeModelCatalog;
 
 /// The catalog follows the same team contract as `/v1/credits`: it rejects an
-/// fx login unless the request names the team in a `teamId` query value.
+/// junket login unless the request names the team in a `teamId` query value.
 /// Every catalog transport builds its request from this function.
 /// Returns a caller-owned path, or null when `path` is used unchanged.
 pub fn modelCatalogTeamPath(
@@ -30,7 +30,7 @@ pub fn modelCatalogTeamPath(
     return try alloc.print("{s}?teamId={s}", .{ path, team });
 }
 
-test "model catalog names an junket login team in the query" {
+test "model catalog names a junket login team in the query" {
     const alloc = std.testing.allocator;
     const cases = [_]struct {
         access: credentials.CatalogAccess,
@@ -181,7 +181,7 @@ fn parseModelCatalogEntry(alloc: std.mem.Allocator, entry: std.json.Value) !?Mod
 
 // TEMPORARY FIX until AI Gateway fixes its model list; remove with FXC-3195.
 // The list gives gemini-4-neon an output limit equal to its context window
-// (1,000,000), which fx reads as unknown and bounds at 32,768 tokens. Neon's
+// (1,000,000), which junket reads as unknown and bounds at 32,768 tokens. Neon's
 // real limit is 65,536 in its real 1,000,000-token window; any other listing
 // keeps the catalog's value.
 const temporary_neon_model_id = "google/gemini-4-neon";

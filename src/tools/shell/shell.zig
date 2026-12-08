@@ -893,7 +893,7 @@ fn callRun(
     const execution_id = runtime.generatedId(&execution_id_buffer) catch |err|
         return runtimeFailure(ctx, err);
     // While its command runs, it can reach the session's MCP tools with
-    // `fx mcp call`, as this agent at the moment of each call
+    // `junket mcp call`, as this agent at the moment of each call
     // (`mcp_call_bridge.zig`), whether or not a shell call follows it. While
     // this call or a later `interact` follows it, their rows show here.
     const bridge_registration: ?*mcp_call_bridge.Registration = if (comptime mcp_call_bridge.supported) registration: {
@@ -947,7 +947,7 @@ fn callRun(
     };
 }
 
-/// Whether fx's own timeout ended the command (the snapshot's error is `TimeoutExpired`).
+/// Whether junket's own timeout ended the command (the snapshot's error is `TimeoutExpired`).
 fn timedOutByHost(snapshot: managed_execution.Snapshot) bool {
     const name = snapshot.error_name orelse return false;
     return std.mem.eql(u8, name, "TimeoutExpired");
@@ -1037,7 +1037,7 @@ fn joinedNotice(alloc: Allocator, lines: []const ?[]const u8) Allocator.Error!?[
     return try out.toOwnedSlice();
 }
 
-/// Tells the bridge when a command that can use `fx mcp call` ends, so its
+/// Tells the bridge when a command that can use `junket mcp call` ends, so its
 /// token ends with it rather than with the shell call that started it.
 fn bridgeEndNotice(registration: *const mcp_call_bridge.Registration) managed_execution.EndNotice {
     return .{ .id = mcp_call_bridge.commandId(registration), .notify = mcp_call_bridge.commandEnded };
@@ -1119,9 +1119,9 @@ fn withoutSteeringYield(ctx: tool_dispatch.DispatchContext, yield_time_ms: u32) 
 }
 
 /// The wait a `run` gets on this host. ACP steering does not end a running
-/// command's wait (it never raises `tool_yield_flag`), so on `fx acp` a
+/// command's wait (it never raises `tool_yield_flag`), so on `junket acp` a
 /// run keeps the 30 s cap that bounds how long a steer waits behind it.
-/// The terminal ends the wait when the user steers, and `fx ask` has no
+/// The terminal ends the wait when the user steers, and `junket ask` has no
 /// steering, so both keep the longer wait.
 fn runYieldTimeFor(role: terminal_contracts.TransportRole, requested_ms: u32) u32 {
     return switch (role) {
@@ -1338,7 +1338,7 @@ const DetachedStopJob = struct {
     }
 };
 
-/// The trace line for a steered command that fx leaves running: its forced
+/// The trace line for a steered command that junket leaves running: its forced
 /// stop gave up, or process exit cut its stop short or came before it ran.
 /// The cancel's own failure in `finalization.zig` is the only other writer
 /// of `dropped=background_command_stop`.
@@ -1650,7 +1650,7 @@ fn callInteract(
         return callTtyInteract(ctx, input, yield_time_ms);
     }
     if (chars.len != 0) return runtimeFailure(ctx, error.InvalidBackend);
-    // While this call waits, the rows of the command's `fx mcp call` requests
+    // While this call waits, the rows of the command's `junket mcp call` requests
     // show in its group. They run whether or not it follows the command.
     const follower: ?*mcp_call_bridge.Registration = if (comptime mcp_call_bridge.supported) follow: {
         const agent = ctx.mcp_call_agent orelse break :follow null;
@@ -2609,7 +2609,7 @@ fn ensureOwnedTtyIndexed(
     return terminal_managed_observer.syncOwned(observer, session_id);
 }
 
-/// Terminals end with the fx process that starts them and are never
+/// Terminals end with the junket process that starts them and are never
 /// reattached, so the agent is told to start a new one.
 fn terminalEndedWithOwner(
     ctx: tool_dispatch.DispatchContext,
@@ -2819,7 +2819,7 @@ fn publishSnapshotMetadata(
 
 /// A running result carries metadata only when its wait ended past the quiet
 /// limit after seeing the command under it: the command and its quiet time, for
-/// the note fx relays to a subagent's parent (`noteChildQuiet` in
+/// the note junket relays to a subagent's parent (`noteChildQuiet` in
 /// `src/core/subagent/tool_host.zig`).
 fn publishQuietCrossing(
     ctx: tool_dispatch.DispatchContext,
@@ -3037,7 +3037,7 @@ fn shellParseRetryGuidance(output: []const u8, whole_output: bool) ?[]const u8 {
     return null;
 }
 
-// Shell error prefixes may carry an absolute argv[0] path (fx spawns the
+// Shell error prefixes may carry an absolute argv[0] path (junket spawns the
 // resolved login shell as /bin/bash, /bin/zsh, ...), so match the basename
 // of the token before the first colon rather than a raw line prefix.
 // Snapshot and terminal runs pass the command to `eval`, so zsh names the
@@ -3165,7 +3165,7 @@ comptime {
 }
 
 /// The check a running command's result asks for once it has printed nothing
-/// for the quiet limit. fx never stops the command: when CPU or write activity
+/// for the quiet limit. junket never stops the command: when CPU or write activity
 /// grew, it says the command is still active; otherwise it warns that it may
 /// have hung or be a server or watcher at rest.
 fn quietNoticeText(
@@ -3407,7 +3407,7 @@ const form_responder: tool_mcp_runtime.InputResponder = .{
     .callback = unexpectedRemotePrompt,
 };
 
-/// A sandbox policy whose fx home holds `config` when it is not null. The PATH
+/// A sandbox policy whose junket home holds `config` when it is not null. The PATH
 /// is fixed, and the login token is a test value, so the result does not
 /// depend on the developer's machine. The caller calls `policy.destroy()`.
 fn loadRemoteSetupPolicy(alloc: std.mem.Allocator, dir: std.Io.Dir, config: ?[]const u8) !*sandbox_runner.Policy {
@@ -4968,7 +4968,7 @@ test "failure guidance detectors match only their signatures" {
         zsh_parse_retry_guidance,
         failureRetryGuidance(1, "zsh:1: unmatched '\n", true),
     );
-    // fx spawns the resolved login shell with an absolute argv[0], so bash
+    // junket spawns the resolved login shell with an absolute argv[0], so bash
     // errors carry a /bin/bash prefix; bare-basename forms also occur when a
     // command spawns a shell subprocess itself.
     try std.testing.expectEqual(
@@ -5455,7 +5455,7 @@ fn expectSuccessText(result: tool_dispatch.ToolResult) ![]const u8 {
 
 test "a shell run that goes on in the background keeps only its result in the turn" {
     if (comptime builtin.target.os.tag == .wasi) return;
-    // The command runs through the installed fx binary (`self_exe.pathForReexec`).
+    // The command runs through the installed junket binary (`self_exe.pathForReexec`).
     try self_exe.requireInstalledForTest();
     const alloc = std.testing.allocator;
     var runtime = managed_execution.Runtime.init(alloc);

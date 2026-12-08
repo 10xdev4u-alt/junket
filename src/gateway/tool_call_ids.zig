@@ -122,8 +122,8 @@ pub const Conversation = struct {
 
 const fx_id_prefix = "fx_call_";
 
-/// Gives each call of one reply the id it keeps in fx. A call keeps the
-/// provider's id when fx can store it and no call in the conversation, or
+/// Gives each call of one reply the id it keeps in junket. A call keeps the
+/// provider's id when junket can store it and no call in the conversation, or
 /// earlier in this reply, has it, or when it is a call from an earlier reply
 /// sent again (`sameCallAgain`); any other call gets a new `fx_call_<n>`.
 /// It borrows the conversation's messages until deinit, and owns every id it
@@ -158,7 +158,7 @@ pub const ReplyIds = struct {
         self.arena.deinit();
     }
 
-    /// The id of a call that fx runs. `source` is the id the provider sent,
+    /// The id of a call that junket runs. `source` is the id the provider sent,
     /// or null when it sent none.
     pub fn assign(self: *ReplyIds, source: ?[]const u8) std.mem.Allocator.Error![]const u8 {
         if (source) |id| {
@@ -226,7 +226,7 @@ pub const ReplyIds = struct {
 /// parse to the same JSON value (`json_comparison.serializedEqual`: any key
 /// order and whitespace, equal escapes; text that is not JSON matches only
 /// byte for byte), as sent or with an exact `{"request": ...}` wrapper taken
-/// off, as fx takes it off before it stores some calls (`tool_args.unwrapRequest`).
+/// off, as junket takes it off before it stores some calls (`tool_args.unwrapRequest`).
 fn sameArguments(arena: std.mem.Allocator, stored: []const u8, sent: []const u8) std.mem.Allocator.Error!bool {
     if (try json_comparison.serializedEqual(arena, stored, sent)) return true;
     const stored_request = try requestArguments(arena, stored);
@@ -249,7 +249,7 @@ fn requestArguments(arena: std.mem.Allocator, arguments_json: []const u8) std.me
     return try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = request }, .{});
 }
 
-/// An id fx can store and admit as a call's own: the same rules
+/// An id junket can store and admit as a call's own: the same rules
 /// `types.authoritativeToolAdmission` checks.
 fn usable(id: []const u8) bool {
     return types.ConversationIdentity.invalidReason(id) == null and
@@ -283,7 +283,7 @@ test "a reply's repeated, missing, blank, or unstorable ids get junket ids" {
     try std.testing.expectEqualStrings("fx_call_6", try ids.assign("bad\xff"));
 }
 
-test "an id an earlier step or this turn's compacted steps used gets an junket id" {
+test "an id an earlier step or this turn's compacted steps used gets a junket id" {
     const alloc = std.testing.allocator;
     const step = [_]types.ToolCall{.{ .id = "dup", .name = "edit", .arguments_json = "{}" }};
     const compacted = [_]types.ToolCall{.{ .id = "gone", .name = "edit", .arguments_json = "{}" }};
@@ -304,7 +304,7 @@ test "an id an earlier step or this turn's compacted steps used gets an junket i
     try std.testing.expectEqualStrings("user_field", try ids.assign("user_field"));
 }
 
-test "junket ids skip every id the conversation holds, fx's own forms too" {
+test "junket ids skip every id the conversation holds, junket's own forms too" {
     const alloc = std.testing.allocator;
     const nonportable = "functions.read:0";
     var projection = try Projection.init(alloc, &.{.{ .role = .assistant, .tool_calls = &.{.{ .id = nonportable, .name = "read", .arguments_json = "{}" }} }});
@@ -406,7 +406,7 @@ fn fuzzId(arena: std.mem.Allocator, smith: *std.testing.Smith) ![]const u8 {
     return arena.dupe(u8, buffer[0..smith.slice(&buffer)]);
 }
 
-/// A history and a reply of ids from the input, any bytes: every id fx
+/// A history and a reply of ids from the input, any bytes: every id junket
 /// keeps is usable and new to the history, its aliases, and the reply, and
 /// a usable id no other call has stays the call's id byte for byte.
 fn fuzzReplyIds(_: void, smith: *std.testing.Smith) anyerror!void {
@@ -450,7 +450,7 @@ test "reply call ids stay usable, new, and the provider's own when they can" {
         "",
         // Two saved calls with one id, then a reply that sends it twice more.
         fuzz_seed.encode(&.{ .{ .int = 2 }, .{ .bytes = "dup" }, .{ .bytes = "dup" }, .{ .int = 3 }, some, .{ .bytes = "dup" }, none, some, .{ .bytes = "dup" } }),
-        // A saved id in fx's own form, then a reply with an empty id, that id, and no ids.
+        // A saved id in junket's own form, then a reply with an empty id, that id, and no ids.
         fuzz_seed.encode(&.{ .{ .int = 1 }, .{ .bytes = "fx_call_1" }, .{ .int = 4 }, some, .{ .bytes = "" }, some, .{ .bytes = "fx_call_1" }, none, none }),
         // A provider's id and a blank one saved, then an id that is not text.
         fuzz_seed.encode(&.{ .{ .int = 2 }, .{ .bytes = "functions.read:0" }, .{ .bytes = " \t" }, .{ .int = 3 }, some, .{ .bytes = "bad\xff" }, some, .{ .bytes = "" }, none }),

@@ -1,4 +1,4 @@
-//! `/usage`: the module's front door. fx hands in a `Host` (HTTP, clock,
+//! `/usage`: the module's front door. junket hands in a `Host` (HTTP, clock,
 //! home directory) and a `Credential` for the provider in use; the TUI and
 //! CLI call the `Dashboard` and render its `Snapshot`. AI Gateway sign-ins
 //! read usage reports; a ChatGPT plan through Codex reads its limits, and a
@@ -21,7 +21,7 @@ pub const Period = view.Period;
 pub const View = view.View;
 pub const Scope = report.Scope;
 
-/// Which service a request goes to; fx resolves the origin.
+/// Which service a request goes to; junket resolves the origin.
 pub const Service = enum {
     /// The gateway (`/v1/report`).
     gateway,
@@ -61,13 +61,13 @@ pub const Host = struct {
     now_fn: *const fn (ctx: ?*anyopaque) i64,
     /// The I/O implementation for files, locks and the worker.
     io_fn: *const fn (ctx: ?*anyopaque) Io,
-    /// The folder that holds fx's folder: the user's home directory, or the
+    /// The folder that holds junket's folder: the user's home directory, or the
     /// parent of `$JUNKET_HOME`. The cache lives in `<home>/<fx_dir_name>`.
     home: []const u8,
-    /// The name of fx's folder inside `home`.
+    /// The name of junket's folder inside `home`.
     fx_dir_name: []const u8 = ".junket",
     /// After the provider refuses a sign-in, a newer token for the same
-    /// sign-in that another fx process saved since, or null. Allocated with
+    /// sign-in that another junket process saved since, or null. Allocated with
     /// `alloc`. Runs where the fetch runs, never under the dashboard's lock.
     /// Null when the host cannot renew sign-ins.
     renew_fn: ?*const fn (ctx: ?*anyopaque, alloc: Allocator, renewal: Renewal) ?[]u8 = null,
@@ -88,13 +88,13 @@ pub const Credential = struct {
     bearer: []const u8,
     /// Required for `.member`.
     team: ?[]const u8,
-    /// Stable per person: the fx login account, the ChatGPT account, or the
+    /// Stable per person: the junket login account, the ChatGPT account, or the
     /// API key itself.
     subject: []const u8,
     /// For `.codex` and `.grok`: the provider account the plan belongs to.
     account_id: ?[]const u8 = null,
     /// Who the numbers belong to, shown in the heading, e.g.
-    /// `acme-design-tools-platform (fx login)`. Never a secret.
+    /// `acme-design-tools-platform (junket login)`. Never a secret.
     label: []const u8 = "",
 };
 
@@ -102,7 +102,7 @@ pub const Credential = struct {
 pub const Unavailable = enum {
     /// Not signed in to AI Gateway (a subscription provider, or no sign-in).
     no_gateway_sign_in,
-    /// fx login without a team.
+    /// junket login without a team.
     no_team,
     /// Signed in to a provider whose usage `/usage` cannot show yet.
     unsupported_provider,
@@ -459,7 +459,7 @@ pub const Dashboard = struct {
         };
     }
 
-    /// Waits for the fetch in flight, if any. For `fx usage` and tests.
+    /// Waits for the fetch in flight, if any. For `junket usage` and tests.
     pub fn waitForFetch(self: *Dashboard) void {
         self.runQueuedFetch();
         self.joinWorker();
@@ -467,7 +467,7 @@ pub const Dashboard = struct {
 
     /// `waitForFetch` that stops waiting once `stop` is set: it then cancels
     /// the fetch in flight, which ends at its next look at the cancel, and
-    /// joins it. For `fx usage`, which stops when its terminal hangs up. A
+    /// joins it. For `junket usage`, which stops when its terminal hangs up. A
     /// fetch that runs inline, with no worker, runs to its end.
     pub fn waitForFetchUnless(self: *Dashboard, stop: *const std.atomic.Value(bool)) void {
         self.runQueuedFetch();
@@ -597,7 +597,7 @@ pub const Dashboard = struct {
         self.unavailable = reason;
     }
 
-    /// Re-reads this sign-in's entry from the shared cache, which other fx
+    /// Re-reads this sign-in's entry from the shared cache, which other junket
     /// processes may have written since, keeping the newer of each part. The
     /// file normally holds at least what is in memory, but after it was
     /// unreadable a store may have started over from less. A missing or
@@ -635,7 +635,7 @@ pub const Dashboard = struct {
     }
 
     /// The home directory, if the host gave an absolute one. An empty or
-    /// relative `$HOME` counts as none, as everywhere else in fx.
+    /// relative `$HOME` counts as none, as everywhere else in junket.
     fn openHome(self: *Dashboard) ?Io.Dir {
         if (!Io.Dir.path.isAbsolute(self.host.home)) return null;
         return Io.Dir.openDirAbsolute(self.io(), self.host.home, .{}) catch null;
@@ -647,7 +647,7 @@ pub const Dashboard = struct {
         return home.openDir(self.io(), self.host.fx_dir_name, .{}) catch null;
     }
 
-    /// `~/.junket`, created private when missing: `fx usage` with only an API
+    /// `~/.junket`, created private when missing: `junket usage` with only an API
     /// key may run before anything else made it.
     fn openOrCreateFxDir(self: *Dashboard) ?Io.Dir {
         var home = self.openHome() orelse return null;
@@ -771,7 +771,7 @@ pub const Dashboard = struct {
     }
 
     /// Later fetches send the token a refused fetch renewed to, unless the
-    /// session took a fresher one from fx while the fetch ran.
+    /// session took a fresher one from junket while the fetch ran.
     fn adoptRenewedBearerLocked(self: *Dashboard, job: *const Job) void {
         const rejected = job.rejected orelse return;
         const s = if (self.session) |*session| session else return;
@@ -855,7 +855,7 @@ fn runJob(dashboard: *Dashboard, job_value: Job) void {
     var job = job_value;
     defer job.deinit(dashboard.gpa);
     var outcome = fetchAll(dashboard, &job);
-    // Another fx process may have renewed the sign-in since fx read it, and
+    // Another junket process may have renewed the sign-in since junket read it, and
     // the provider then refuses the old token: one more fetch with the new one.
     if (outcome == .failed and outcome.failed == .refused and job.renew(dashboard)) {
         outcome = fetchAll(dashboard, &job);
@@ -1180,7 +1180,7 @@ const FakeGateway = struct {
     /// WebAssembly terminal's pulse does while a request waits.
     reenter: ?*Dashboard = null,
     reentries: usize = 0,
-    /// A token the provider refuses with 401, as after another fx process
+    /// A token the provider refuses with 401, as after another junket process
     /// renewed the sign-in.
     refused_bearer: ?[]const u8 = null,
     refusals: usize = 0,
@@ -1571,7 +1571,7 @@ test "without a worker thread, tick runs the fetch open started, outside the loc
     try testing.expect(snap.status == .ready);
     try testing.expectApproxEqAbs(@as(f64, 2.5), snap.of(.today).totals.total_cost, 1e-9);
 
-    // `Ctrl+R` queues the next fetch, and `fx usage` runs one by waiting for it.
+    // `Ctrl+R` queues the next fetch, and `junket usage` runs one by waiting for it.
     try testing.expect(dashboard.refresh());
     try testing.expectEqual(@as(usize, 3), gateway.count);
     dashboard.waitForFetch();
@@ -2051,7 +2051,7 @@ test "an unreadable cache file keeps the finished days on screen and in the file
     dashboard.open(api_key);
     dashboard.waitForFetch();
 
-    // Something else (garbage, or another fx version's schema) replaces the file.
+    // Something else (garbage, or another junket version's schema) replaces the file.
     const identity = cache.identityOf(.api_key, api_key.subject, "");
     var name_buf: [128]u8 = undefined;
     const name = try std.mem.print(&name_buf, ".junket/{s}/{s}.json", .{ cache.dir_name, &identity });
@@ -2069,7 +2069,7 @@ test "an unreadable cache file keeps the finished days on screen and in the file
         try testing.expect(shown.of(.days_7).finished_current);
         try testing.expect(shown.of(.days_7).totals.total_cost > 40);
     }
-    // The file has them again for every other fx process.
+    // The file has them again for every other junket process.
     var other = Dashboard.init(testing.allocator, gateway.host(home));
     defer other.deinit();
     other.open(api_key);
@@ -3040,7 +3040,7 @@ test "2125_U1: reloadEntryLocked filters future-day disk cache when self.entry i
     dashboard.open(api_key);
     dashboard.waitForFetch();
 
-    // Another fx process writes a Day 2 cache entry while its clock is ahead.
+    // Another junket process writes a Day 2 cache entry while its clock is ahead.
     const dot_fx = try std.Io.Dir.path.join(testing.allocator, &.{ home, ".junket" });
     defer testing.allocator.free(dot_fx);
     try std.Io.Dir.cwd().createDirPath(testing.io, dot_fx);

@@ -10,7 +10,7 @@ const limits = @import("limits.zig");
 /// Where a hook comes from. Later layers run after earlier ones.
 pub const Layer = enum { profile, workspace, project, claude_user, claude_project };
 
-/// How fx starts a hook process.
+/// How junket starts a hook process.
 pub const Command = union(enum) {
     /// Runs through `/bin/sh -c`.
     shell: []u8,
@@ -28,20 +28,20 @@ pub const Hook = struct {
     timeout_ms: u32,
     on_failure: answer.OnFailure,
     layer: Layer,
-    /// SHA-256 of what the hook does; fx stores trust by this hash.
+    /// SHA-256 of what the hook does; junket stores trust by this hash.
     hash: [std.crypto.hash.sha2.Sha256.digest_length]u8,
     /// Where the hook is in its file, such as "hooks.PreToolUse[0].hooks[1]".
     where: []u8,
 };
 
-/// One problem fx found in a file. Owns its memory.
+/// One problem junket found in a file. Owns its memory.
 const Diagnostic = struct { where: []u8, message: []u8 };
 
-/// Everything fx read from one file. Owns its memory; free it with deinit.
+/// Everything junket read from one file. Owns its memory; free it with deinit.
 pub const File = struct {
     hooks: []Hook = &.{},
     diagnostics: []Diagnostic = &.{},
-    /// The profile file asked fx to read hooks from Claude Code settings files.
+    /// The profile file asked junket to read hooks from Claude Code settings files.
     claude_settings: bool = false,
 
     pub fn deinit(self: *File, alloc: std.mem.Allocator) void {
@@ -60,7 +60,7 @@ pub const ParseOptions = struct {
     layer: Layer,
     /// For the profile file: also read `workspaces["<workspace_root>"].hooks`.
     workspace_root: ?[]const u8 = null,
-    /// Report keys fx does not know. Off for Claude Code settings files, which hold other settings.
+    /// Report keys junket does not know. Off for Claude Code settings files, which hold other settings.
     report_unknown_keys: bool = true,
 };
 
@@ -133,13 +133,13 @@ fn singleDiagnostic(alloc: std.mem.Allocator, where: []const u8, message: []cons
     return .{ .diagnostics = diagnostics };
 }
 
-/// Keys of a handler that fx ignores without a diagnostic.
+/// Keys of a handler that junket ignores without a diagnostic.
 const ignored_handler_keys = [_][]const u8{
     "asyncRewake", "statusMessage", "shell",  "if",              "once",   "allowedEnvVars", "headers",
     "url",         "model",         "prompt", "continueOnBlock", "server", "tool",           "input",
 };
 
-/// Keys of a handler that fx reads.
+/// Keys of a handler that junket reads.
 const read_handler_keys = [_][]const u8{
     "type", "command", "args", "timeout", "on_failure", "onFailure", "async", "id",
 };

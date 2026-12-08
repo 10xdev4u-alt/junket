@@ -9,7 +9,7 @@ const merge = @import("merge.zig");
 const protocol = @import("protocol.zig");
 const limits = @import("limits.zig");
 
-/// One of fx's own in-process handlers, such as sound. Builtins run before user hooks.
+/// One of junket's own in-process handlers, such as sound. Builtins run before user hooks.
 pub const Builtin = struct {
     /// Shown in traces and notices, such as "junket.sound".
     name: []const u8,
@@ -198,7 +198,7 @@ fn failure(kind: answer.FailureKind, exit_code: ?u8, detail: []const u8) answer.
     return .{ .failure = .{ .kind = kind, .exit_code = exit_code, .detail = detail } };
 }
 
-/// The environment fx adds for every hook process of this event. The chat
+/// The environment junket adds for every hook process of this event. The chat
 /// and the subagent's names go in the request, and the host sets them.
 fn buildEnv(arena: std.mem.Allocator, ev: event.Event) std.mem.Allocator.Error![]const host.EnvVar {
     var list: std.ArrayList(host.EnvVar) = .empty;
@@ -332,7 +332,7 @@ test "every hook gets the same input and environment" {
     try std.testing.expectEqualStrings("PreToolUse", env[1].value);
     try std.testing.expectEqualStrings("CLAUDE_PROJECT_DIR", env[2].name);
     try std.testing.expectEqualStrings("/Users/example/p", env[2].value);
-    // The host sets the session from the request, as for every program fx starts.
+    // The host sets the session from the request, as for every program junket starts.
     try std.testing.expectEqualStrings("s1", fake.calls.items[0].session_id.?);
     try std.testing.expect(fake.calls.items[0].agent == null);
 

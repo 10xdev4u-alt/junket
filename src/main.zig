@@ -442,7 +442,7 @@ const App = struct {
     const WorkspaceAppRuntime = app_workspace_runtime.Runtime(Self);
     const TerminalClipboardAppRuntime = terminal_clipboard_runtime.Runtime(Self);
 
-    /// Ctrl+V and `/paste` call this where fx cannot read the clipboard itself.
+    /// Ctrl+V and `/paste` call this where junket cannot read the clipboard itself.
     pub fn requestTerminalClipboardImage(self: *Self) !void {
         if (comptime host_target.is_wasm) {
             return;
@@ -577,7 +577,7 @@ const App = struct {
         return ui_program_resume.keptToken();
     }
 
-    /// The name the terminal runs to resume: the bare name fx was started with,
+    /// The name the terminal runs to resume: the bare name junket was started with,
     /// else the path of this binary written into `buffer`.
     pub fn programResumeExecutable(buffer: []u8) ?[]const u8 {
         if (ui_program_resume.programName()) |name| return name;
@@ -824,7 +824,7 @@ const App = struct {
             launch.requested_resume = null;
         }
         errdefer if (app.requested_resume) |*target| target.deinit(alloc);
-        // The `fx "<prompt>"` prompt is the first instance's.
+        // The `junket "<prompt>"` prompt is the first instance's.
         app.main_agent.submission.launch_prompt = launch.initial_prompt;
         launch.initial_prompt = null;
         errdefer if (app.main_agent.submission.launch_prompt) |prompt| alloc.free(prompt);
@@ -1264,7 +1264,7 @@ const App = struct {
         if (was_interactive) app_lifecycle.writeLastShutdownReport(self.alloc, &shutdown_trace);
     }
 
-    /// Ends fx as a closed window while any agent's turn runs: main's,
+    /// Ends junket as a closed window while any agent's turn runs: main's,
     /// another instance's, or a subagent's (`app_lifecycle.closeOnHangup`);
     /// returns when no turn is running.
     pub fn closeOnHangup(self: *App) void {
@@ -1297,7 +1297,7 @@ const App = struct {
 
     pub fn suspendToJobControl(self: *App) !void {
         try self.flushBeforeBlockingExternalWork();
-        // Suspending clears fx's terminal title and status records; report
+        // Suspending clears junket's terminal title and status records; report
         // them again on resume.
         self.terminalTitle().clear();
         defer SessionAppRuntime.syncTerminalTitle(self, agents.screenAgentOf(self));
@@ -1306,7 +1306,7 @@ const App = struct {
         defer AgentsAppRuntime.invalidateSubagentStatus(self);
         try SessionAppRuntime.suspendToJobControl(self, footer_rows);
         // The suspend restore turned theme notifications off, and the theme
-        // may have changed while fx was stopped.
+        // may have changed while junket was stopped.
         self.terminal_input_runtime.terminal_theme_monitor.requestRearm();
     }
 
@@ -1388,7 +1388,7 @@ const App = struct {
 
     pub fn run(self: *App) !void {
         const callbacks = RenderAppRuntime.eventLoopCallbacks(self);
-        // A command's `fx mcp call` asks the loop to build its context, so it
+        // A command's `junket mcp call` asks the loop to build its context, so it
         // wakes the loop instead of waiting for its idle poll.
         agents.setMcpCallWake(shell_runtime.wakeLoop);
         while (true) {
@@ -1755,7 +1755,7 @@ const App = struct {
         SessionAppRuntime.startPendingResume(self, agent);
     }
 
-    /// Queues the turn that continues one a previous fx process stopped: one
+    /// Queues the turn that continues one a previous junket process stopped: one
     /// that yielded between steps for an upgrade's restart, or one a crash or
     /// a close stopped. It goes on from `checkpoint` as the same turn; the
     /// model reads the resume notice in the checkpoint's steering, if the stop
@@ -2139,14 +2139,14 @@ const App = struct {
     }
 
     /// Before a `/mcp` command runs: what changed outside this session is
-    /// loaded first, so `/mcp login NAME` finds a server `fx mcp add` added
+    /// loaded first, so `/mcp login NAME` finds a server `junket mcp add` added
     /// in a shell.
     pub fn runMcpVerbs(self: *App, rest: []const u8) !void {
         _ = self.refreshMcpHostFromFiles(self.screenAgent());
         try self.mcp.runVerbs(io_mod.homeDir() orelse "", self.workspace_root, rest);
     }
 
-    /// From any thread: a warning for the notice row, such as a question fx declined.
+    /// From any thread: a warning for the notice row, such as a question junket declined.
     pub fn addMcpHostNotice(self: *App, text: []const u8) void {
         self.mcp.addHostWarning(text);
     }
@@ -2246,8 +2246,8 @@ const App = struct {
     }
 
     /// Before `agent`'s prompt: loads the MCP config again when it changed
-    /// outside this session, such as through `fx mcp add` in a shell or
-    /// another fx. Every agent uses the same servers, so a running or queued
+    /// outside this session, such as through `junket mcp add` in a shell or
+    /// another junket. Every agent uses the same servers, so a running or queued
     /// turn of any of them keeps the servers it has; the next prompt after
     /// it picks the change up. True when it loaded.
     pub fn refreshMcpHostForPrompt(self: *App, agent: *agents.Agent) bool {
@@ -2277,7 +2277,7 @@ const App = struct {
         return self.effectiveToolSet(agent);
     }
 
-    /// fx's tools before any agent profile narrows them: what a profile that
+    /// junket's tools before any agent profile narrows them: what a profile that
     /// sets tools chooses from.
     pub fn baseToolSet(self: *const App) tool_set_contract.ToolSet {
         if (comptime host_profile.tools) return builtin_tools.advertisement_set;
@@ -4363,7 +4363,7 @@ pub fn runWasmTerminal(init: std.process.Init) !void {
 }
 
 pub fn main(c_argc: c_int, c_argv: [*][*:0]c_char, c_envp: [*:null]?[*:0]c_char) callconv(.c) c_int {
-    // fx exports its own C main, so Zig's start code does not set up the signal stack or the segfault handler.
+    // junket exports its own C main, so Zig's start code does not set up the signal stack or the segfault handler.
     std.Thread.maybeAttachSignalStack();
     std.debug.maybeEnableSegfaultHandler();
     io_mod.reserveClosedStandardStreams();
@@ -4379,7 +4379,7 @@ fn mainC(c_argc: c_int, c_argv: [*][*:0]c_char, c_envp: [*:null]?[*:0]c_char) !v
     const raw_env: RawEnviron = @ptrCast(c_envp);
     // The built-in remote runner comes first (spec L4): no settings, update check, sessions, MCP or terminal setup.
     if (isBuiltinRunnerInvocation(raw_args)) runBuiltinRunner(raw_args, raw_env);
-    // Before any mode runs, since terminal helpers write under fx's folder too.
+    // Before any mode runs, since terminal helpers write under junket's folder too.
     try useFxHomeFromEnv(raw_env);
     // Before anything reads the profile: a login saved under the old folder
     // name must still be there for this build.
@@ -4445,7 +4445,7 @@ fn mainC(c_argc: c_int, c_argv: [*][*:0]c_char, c_envp: [*:null]?[*:0]c_char) !v
 }
 
 /// `JUNKET_HOME` replaces `~/.junket` for the whole process. A bad value stops
-/// fx before it reads or writes anything there.
+/// junket before it reads or writes anything there.
 fn useFxHomeFromEnv(raw_env: RawEnviron) !void {
     const value = rawEnvValue(raw_env, "JUNKET_HOME") orelse return;
     profile_paths.useFxHome(value, rawEnvValue(raw_env, "HOME")) catch |err| {
@@ -4460,14 +4460,14 @@ fn useFxHomeFromEnv(raw_env: RawEnviron) !void {
         try writeStderrFast("junket: JUNKET_HOME must name a folder, but it or a folder above it is a file\n");
         exitFast(1);
     }
-    // fx creates its own folder on first use, but opens the folder that holds
+    // junket creates its own folder on first use, but opens the folder that holds
     // it directly, so that one has to exist.
     if (profile_paths.fxHomeParent()) |parent| createFolderPathRaw(parent);
 }
 
 /// Whether `path` is a file, or a path through one, rather than a folder or
 /// nothing yet. Asking for `path/` makes the system resolve it as a folder.
-/// This runs before fx's I/O is set up, so it calls libc.
+/// This runs before junket's I/O is set up, so it calls libc.
 fn namesNonFolderRaw(path: []const u8) bool {
     var buffer: [std.Io.Dir.max_path_bytes + 2]u8 = undefined;
     const trimmed = std.mem.trimEnd(u8, path, "/");
@@ -4523,7 +4523,7 @@ fn migrateLegacyProfile(home: []const u8) void {
     _ = std.c.rename(old.ptr, new.ptr);
 }
 
-/// `parent/name`, null-terminated in `buffer`. This runs before fx's I/O is
+/// `parent/name`, null-terminated in `buffer`. This runs before junket's I/O is
 /// set up, so the callers hand the result to libc.
 fn joinFolderRaw(buffer: []u8, parent: []const u8, name: []const u8) ?[:0]u8 {
     const slash: usize = if (parent.len != 0 and parent[parent.len - 1] == '/') 0 else 1;
@@ -4565,8 +4565,8 @@ test "the first run moves a legacy .fx profile to .junket, once" {
 }
 
 /// Creates `path` and every folder above it that is missing. This runs before
-/// fx's I/O is set up, so it calls libc; a folder that already exists, or
-/// one fx can't create, is left for the first use to report.
+/// junket's I/O is set up, so it calls libc; a folder that already exists, or
+/// one junket can't create, is left for the first use to report.
 fn createFolderPathRaw(path: []const u8) void {
     var buffer: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
     if (path.len == 0 or path.len >= buffer.len) return;
@@ -4681,8 +4681,8 @@ fn argsFromRaw(raw_args: []const [*:0]const u8) std.process.Args {
     return .{ .vector = raw_args };
 }
 
-/// Options for every process Io. fx starts its own tasks with `io.concurrent`,
-/// and they count against the capacity that limits `io.async`. Once fx holds
+/// Options for every process Io. junket starts its own tasks with `io.concurrent`,
+/// and they count against the capacity that limits `io.async`. Once junket holds
 /// that many tasks, std runs each `io.async` call inline, so
 /// `HostName.connect` tries a host's addresses one at a time and waits on an
 /// unreachable address instead of returning the reachable one.
@@ -4854,7 +4854,7 @@ fn needsEarlyThreadedIo(args: []const [:0]const u8) bool {
             std.mem.eql(u8, effective_args[1], "reject");
     }
     if (std.mem.eql(u8, command, "hook") or std.mem.eql(u8, command, "hooks")) {
-        // `fx hook test` starts the hook commands as child processes.
+        // `junket hook test` starts the hook commands as child processes.
         return effective_args.len >= 2 and std.mem.eql(u8, effective_args[1], "test");
     }
     return std.mem.eql(u8, command, "slack") or
@@ -5316,16 +5316,16 @@ fn emptyEntryConfig(auth_mode: credentials.AuthMode) app_entry_runtime.Config {
 }
 
 fn runAcpServer(_: ?*anyopaque, alloc: Allocator, cfg: acp_runner.Config) anyerror!void {
-    // Only the `fx acp` command installs the signal handlers. The libfx addon starts the server through
+    // Only the `junket acp` command installs the signal handlers. The libfx addon starts the server through
     // `acp_server.runWithTransport` (napi_core_main.zig) and never reaches this function (R1.4, R3.9).
-    // SIGTERM, SIGHUP, and SIGINT close fx: the closer saves every request in flight marked clean, then
-    // stops the hook groups and ends fx by the signal (`tests/tla/recovery/HeadlessClose.tla`).
+    // SIGTERM, SIGHUP, and SIGINT close junket: the closer saves every request in flight marked clean, then
+    // stops the hook groups and ends junket by the signal (`tests/tla/recovery/HeadlessClose.tla`).
     var close_signals = closer.installAll(hooks_host.exitBySignal);
     defer close_signals.restore();
-    // Before the signals go back: a server that ends after fx took a close signal, even before the
-    // save, waits for the closer to end fx by that signal (`closer.claimExit`).
+    // Before the signals go back: a server that ends after junket took a close signal, even before the
+    // save, waits for the closer to end junket by that signal (`closer.claimExit`).
     defer closer.claimExit();
-    // `fx acp` lives as long as its client, as the TUI does, so its gateway chat requests share one pool of
+    // `junket acp` lives as long as its client, as the TUI does, so its gateway chat requests share one pool of
     // keep-alive connections across turns and sessions. The server returns only after its prompts,
     // subagents, title calls, and cache pings have stopped, so nothing uses the pool once it is freed.
     const pool = try alloc.create(http_pool.HttpPool);
@@ -6857,7 +6857,7 @@ test "closing the first instance makes its clipboard read finish without it and 
     var sink = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
     defer sink.close(io_mod.getIo());
     // The notice wraps at the shell's width, which the shell leaves
-    // undefined until fx sets it from the terminal, so the test sets it.
+    // undefined until junket sets it from the terminal, so the test sets it.
     var app = App{ .alloc = alloc, .shell = .{ .stdout_file = sink, .layout = .{
         .rows = 24,
         .cols = 80,
@@ -7099,7 +7099,7 @@ fn tuiToolContext(app: *App, agent: *agents.Agent) tool_runtime.Context {
     return App.AgentAppRuntime.toolContext(app, agent, &ignored_list_entries, max_list_entries, max_read_file_bytes, max_read_file_lines, max_read_file_line_len, max_command_output_bytes, 3, "");
 }
 
-/// The context ACP and `fx ask` give a run: `tui`'s, with the MCP operations
+/// The context ACP and `junket ask` give a run: `tui`'s, with the MCP operations
 /// of `host`'s catalog (`Catalog.wire`), or none when there is no host.
 fn catalogWiredContext(tui: tool_runtime.Context, mcp: ?*mcp_host.Host) tool_runtime.Context {
     var ctx = tui;
@@ -7137,7 +7137,7 @@ test "one catalog adapter: with no MCP host the TUI's toolbox search says what A
     const wired = catalogWiredContext(tui, null);
     const said = try expectSameToolbox(tui, wired, arena_state.allocator(), "{\"search\":\"echo\"}");
     try std.testing.expect(std.mem.find(u8, said, "\"mcp_state\":\"unavailable\"") != null);
-    // Nothing of MCP is wired, so a shell command gets no `fx mcp call` bridge either.
+    // Nothing of MCP is wired, so a shell command gets no `junket mcp call` bridge either.
     try std.testing.expect(tui.mcp_ctx == null);
     try std.testing.expect(tui.mcp_call_tool == null);
 }
@@ -9251,7 +9251,7 @@ test "a run of Backspace presses that edited the agent list's search never arms 
     }
     try std.testing.expectEqualStrings("", edit.input.items);
 
-    // A sequence fx ignores is no key: the run goes on.
+    // A sequence junket ignores is no key: the run goes on.
     _ = try App.InputAppRuntime.handleTerminalInputIngressWithLimits(&app, .{ .event = .{ .action = .{ .action = .ignore } } }, App.input_limits, max_prompt_history);
     try sendTerminalKey(&app, backspace, 1);
     try expectArmedFor(&app, null, "Backspace after an ignored sequence");
@@ -10812,7 +10812,7 @@ test "closing a subagent whose slot thread does not let go closes its session bu
 
     // It left the list and its session is closed, but its agent is not freed,
     // since the slot thread may still read its worker. Its warmer is closed,
-    // so no ping goes out for a closed subagent or after fx frees the
+    // so no ping goes out for a closed subagent or after junket frees the
     // providers its pings use.
     try std.testing.expectEqual(@as(usize, 0), app.child_agents.items.len);
     try std.testing.expect(child.agent.session_persistence.v2 == null);
@@ -12917,7 +12917,7 @@ test "a subagent's model picker that opens over the agent list closes the list a
     const payer = try addTestChildAgent(&app, "payer-id");
     payer.name = try alloc.dupe(u8, "payer");
     try app.input_runtime.textReplacementState().replace(alloc, "keep my draft");
-    // Ctrl+X reached fx in the same read as the card's "Switch to another
+    // Ctrl+X reached junket in the same read as the card's "Switch to another
     // model", so the list is open, its search empty, when the subagent's
     // worker asks for the picker.
     try sendTerminalBytes(&app, "\x18");
@@ -12965,7 +12965,7 @@ test "a subagent's Google API key prompt that opens over the agent list closes t
     const payer = try addTestChildAgent(&app, "payer-id");
     payer.name = try alloc.dupe(u8, "payer");
     try app.input_runtime.textReplacementState().replace(alloc, "keep my draft");
-    // Ctrl+X reached fx in the same read as the card's "Use a Gemini API
+    // Ctrl+X reached junket in the same read as the card's "Use a Gemini API
     // key", so the list is open when the subagent's worker asks for the
     // key prompt.
     try sendTerminalBytes(&app, "\x18");
@@ -14420,7 +14420,7 @@ test "wait card: the alternate screen holds the card back until it closes" {
     try std.testing.expect(App.AgentsAppRuntime.waitCardFor(&app, &app.main_agent) == null);
 }
 
-/// Points fx's own files at a temporary `home` for one test, as
+/// Points junket's own files at a temporary `home` for one test, as
 /// `src/core/app/app_session_runtime.zig` does, and keeps sound off.
 const TestHome = struct {
     alloc: Allocator,

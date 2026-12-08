@@ -1,4 +1,4 @@
-//! The native OAuth transport: a plain HTTPS request through fx's own HTTP
+//! The native OAuth transport: a plain HTTPS request through junket's own HTTP
 //! client, with no provider attached. Native sign-in flows (Codex, Grok,
 //! Google) send their token, refresh, and userinfo requests through it.
 

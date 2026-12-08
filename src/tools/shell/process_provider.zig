@@ -445,7 +445,7 @@ test "macOS reports pid 1 as unreadable to a normal user, never as gone" {
 }
 
 /// A tracker that answers as the test scripted it, so `terminateTracked` runs
-/// without a process that fx may not read or signal.
+/// without a process that junket may not read or signal.
 const ScriptedTracker = struct {
     scan_incomplete: bool = false,
     refresh_error: ?anyerror = null,

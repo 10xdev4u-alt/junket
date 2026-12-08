@@ -600,7 +600,7 @@ fn writeNewSessionResponse(
 }
 
 /// Before a setup reply. A client that applies `config_option_update` gets
-/// what fx holds at once, and `catalog_update` sends what the load changes.
+/// what junket holds at once, and `catalog_update` sends what the load changes.
 /// Another client reads the models only from the reply, so the reply waits
 /// for the catalog, as before.
 fn takeCatalogForSetupReply(state: *server.ServerState) !void {
@@ -879,7 +879,7 @@ fn handleRestoreSession(
         // The log opens before the sink takes it: a sink written in place
         // would hold the log's case before the open, and a failed open would
         // then close a log that never opened.
-        // One try of the writer lock, so a session open in another fx is
+        // One try of the writer lock, so a session open in another junket is
         // busy at once; `resumeSessionWithoutWaiting` says why that is safe.
         const log = session_adapter.Session.resumeSessionWithoutWaiting(alloc, v2_store, .{ .id = session_id }, workspace_root, .acp) catch |err|
             return handleLoadFailure(state, alloc, msg, session_id, err);
@@ -994,7 +994,7 @@ fn handleRestoreSession(
 
 /// Adds the project's MCP servers after the request's own, and the user's profile servers too when the client sets
 /// `_meta.fx.profileMcpServers`. ACP sessions otherwise use only client-supplied and approved project servers. With the
-/// profile, the servers are the ones the terminal app runs: an entry fx can't read is skipped, `${VAR}` is expanded, a
+/// profile, the servers are the ones the terminal app runs: an entry junket can't read is skipped, `${VAR}` is expanded, a
 /// name a terminal can't print is skipped, and the host keeps a note for each skip (`builtin_mcp.composeHostConfigs`).
 /// Request entries win name collisions, and profile entries win over project entries.
 fn appendMcpConfigs(
@@ -1065,7 +1065,7 @@ fn profileMcpRequested(alloc: Allocator, params_raw: ?[]const u8) bool {
     return acp_types.fxMetaBool(parsed.value.object, "profileMcpServers") orelse false;
 }
 
-/// The session's project servers, which run in its workspace, and the notes for the entries fx skipped. Empty when the
+/// The session's project servers, which run in its workspace, and the notes for the entries junket skipped. Empty when the
 /// project's choices can't be read.
 fn loadProjectMcpConfigs(
     state: *server.ServerState,
@@ -1095,7 +1095,7 @@ fn loadProjectMcpConfigs(
     errdefer workspace.deinit(alloc);
     traceAcpWorkspaceDiagnostics(workspace.diagnostics.items);
     // Project servers run in the session's workspace, which a client `cwd`
-    // may have moved away from the directory fx was launched in.
+    // may have moved away from the directory junket was launched in.
     for (workspace.configs.items) |*config| {
         if (config.transport != .stdio or config.cwd != null) continue;
         config.cwd = try alloc.dupe(u8, workspace_root);
@@ -1763,7 +1763,7 @@ fn sendUserHistoryTurn(
     user: types.UserTurn,
 ) !void {
     // A turn the terminal app sent to resume an interrupted request replays
-    // as the line it showed, not as fx's note to the model.
+    // as the line it showed, not as junket's note to the model.
     if (std.mem.eql(u8, user.text, session_runtime.resumed_request_prompt)) {
         return sendAgentHistoryChunk(state, alloc, session_id, session_runtime.resumed_request_notice.body);
     }
@@ -1865,13 +1865,13 @@ fn sendExecutionHistory(
                     debug_trace.logf("acp", "event=history_steering_skipped reason=subagent_frame bytes={d}", .{text.len});
                     continue;
                 }
-                // fx's resume notice is not the user's words: it replays as
+                // junket's resume notice is not the user's words: it replays as
                 // the notice the terminal app shows.
                 if (std.mem.eql(u8, text, turn_continuation.resume_notice)) {
                     try sendAgentHistoryChunk(state, alloc, session_id, session_runtime.resumed_request_notice.body);
                     continue;
                 }
-                // Nor is fx's own prompt to a stalled turn.
+                // Nor is junket's own prompt to a stalled turn.
                 if (recovery_prompt.fromSaved(text) != null) {
                     debug_trace.logf("acp", "event=history_steering_skipped reason=recovery_prompt bytes={d}", .{text.len});
                     continue;
@@ -2045,7 +2045,7 @@ fn planExecutionReplay(
     // Entries past the last step still replay, in order, rather than vanish.
     _ = try appendSteeringReplay(arena, &frames, execution.steering, steering_index, null);
     // `execution.context_notes`, `execution.runtime_context`, the toolbox
-    // records and `execution.turn_effort` never replay: they are fx's context
+    // records and `execution.turn_effort` never replay: they are junket's context
     // for the model, not messages of the conversation (D93, D94, D103, D106).
     return frames.toOwnedSlice(arena);
 }
@@ -2318,7 +2318,7 @@ pub fn activeConfigChoice(state: *const server.ServerState) ConfigChoice {
     return .{ .provider = active.provider, .model = active.model, .mode = active.mode };
 }
 
-/// Writes the `configOptions` array from what fx holds now, for every reply
+/// Writes the `configOptions` array from what junket holds now, for every reply
 /// and update that lists them. The model option lists the loaded catalog
 /// only when it is the chosen provider's; otherwise it lists the chosen model.
 pub fn writeConfigOptions(w: *std.Io.Writer, state: *server.ServerState, choice: ConfigChoice) !void {
@@ -2947,7 +2947,7 @@ test "ACP interrupted history replay hides model-only abort context" {
     try std.testing.expect(std.mem.find(u8, captured, "<turn_aborted>") == null);
 }
 
-test "ACP history replays a resumed request as its line, not fx's note" {
+test "ACP history replays a resumed request as its line, not junket's note" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -2977,7 +2977,7 @@ test "ACP history replays a resumed request as its line, not fx's note" {
     try std.testing.expect(std.mem.find(u8, captured[line..], "RESUMED_ANSWER") != null);
 }
 
-test "ACP history replays a resume notice in steering as fx's notice, not the user's words" {
+test "ACP history replays a resume notice in steering as junket's notice, not the user's words" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -3356,7 +3356,7 @@ test "ACP load and resume of a session another open holds are busy at once and n
         const sid = try arena.dupe(u8, state.active_session.?.session_id);
         try server.releaseActiveSession(&state);
 
-        // Its own open of the lock file holds the flock, as another fx does.
+        // Its own open of the lock file holds the flock, as another junket does.
         const holder = try session_adapter.Session.resumeSession(alloc, &state.sessions_v2.?, .{ .id = sid }, workspace_path, .acp);
         defer holder.close();
 
@@ -3722,7 +3722,7 @@ test "ACP session/new on a reader with no file to wait on, as libfx's, answers b
             return .{ .catalog = entries };
         }
     };
-    // Every line fx writes; the reply releases the catalog.
+    // Every line junket writes; the reply releases the catalog.
     const Capture = struct {
         bytes: std.ArrayList(u8) = .empty,
         alloc: Allocator,
