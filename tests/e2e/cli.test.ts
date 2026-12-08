@@ -43,7 +43,6 @@ import {
 } from "./tmux-helpers";
 import { onlySessionId, saveAsOlderFx, savedSession, savedText, sessionDir } from "./saved-sessions";
 import { PtySession } from "./pty-session";
-import { startFakeIssuer } from "./fx-login-fakes";
 import { startRemoteSetupFixture } from "./remote-setup-fixture";
 import {
   codexBreakdownBody,
@@ -77,26 +76,6 @@ const NO_GATEWAY_AUTH = {
   VERCEL_OIDC_TOKEN: undefined,
 };
 
-/** Keeps an junket login sign-out that an earlier logout or stopped login left at `issuerUrl`, as `pending_revocation.zig` writes it. Returns the record's path and text. */
-function writeKeptFxLoginSignOut(home: string, issuerUrl: string): { path: string; text: string } {
-  const fxDir = join(home, ".junket");
-  mkdirSync(fxDir, { recursive: true, mode: 0o700 });
-  chmodSync(fxDir, 0o700);
-  const path = join(fxDir, "auth-revocations.json");
-  const text = JSON.stringify({
-    version: 1,
-    entries: [{
-      saved_at_ms: Date.now() - 60_000,
-      refresh_token: "kept-refresh-token",
-      access_token: "kept-access-token",
-      issuer: issuerUrl,
-      client_id: "test-client",
-    }],
-  }) + "\n";
-  writeFileSync(path, text, { mode: 0o600 });
-  chmodSync(path, 0o600);
-  return { path, text };
-}
 // `junket config` shows these when they're set, so its tests clear them.
 const NO_SETTING_ENV = Object.fromEntries(
   [
@@ -528,7 +507,7 @@ Options:
   --auto                         Automatically review unresolved permission requests
   --full-access                  Disable junket permission checks
   --yolo                         Alias for --full-access
-  --provider <name>              Override the model provider for this request (gateway, google, codex, grok, or a configured name), and keep it for the session's later runs
+  --provider <name>              Override the model provider for this request (google, codex, grok, or a configured name), and keep it for the session's later runs
   --model <id>                   Override the model for this request, and keep it for the session's later runs
   --effort <level>               Override the reasoning effort for this request, and keep it for the session's later runs
   --fast                         Enable Fast mode for this request when the model supports it, and keep it for the session's later runs
@@ -2242,90 +2221,6 @@ describe("cli: closed terminal", () => {
   );
 
   test.skipIf(!Bun.which("python3"))(
-    "FXC-2532: junket login vercel with the terminal closed while it waits for authentication exits 129 with empty stderr",
-    async () => {
-      const home = createIsolatedTestHome();
-      const issuer = startFakeIssuer({ pendingDeviceSignIn: true });
-      try {
-        const result = await runInPty({
-          mode: "wait_needle",
-          argv: ["login", "vercel"],
-          cwd: home,
-          needle: "Waiting for authentication",
-          env: {
-            HOME: home,
-            TERM: "xterm-256color",
-            JUNKET_SOUND: "0",
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            JUNKET_NO_OPEN_BROWSER: "1",
-            JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          },
-        });
-        expect(result).toEqual({ status: 129, stderr: "" });
-      } finally {
-        issuer.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  // The hang-up check comes before the kept sign-outs go out
-  // (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`).
-  test.skipIf(!Bun.which("python3"))(
-    "junket login vercel on a hung-up terminal exits 129 before it sends the sign-outs earlier logins kept",
-    async () => {
-      const home = createIsolatedTestHome();
-      const requests: string[] = [];
-      const issuer = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch(request) {
-          const url = new URL(request.url);
-          requests.push(url.pathname);
-          const base = `http://127.0.0.1:${issuer.port}`;
-          if (url.pathname === "/.well-known/openid-configuration") {
-            return Response.json({
-              issuer: base,
-              device_authorization_endpoint: `${base}/oauth/device`,
-              token_endpoint: `${base}/oauth/token`,
-              revocation_endpoint: `${base}/oauth/revoke`,
-            });
-          }
-          return new Response(null, { status: 200 });
-        },
-      });
-      const issuerUrl = `http://127.0.0.1:${issuer.port}`;
-      const kept = writeKeptFxLoginSignOut(home, issuerUrl);
-      try {
-        const result = await runInPty({
-          mode: "immediate",
-          argv: ["login", "vercel"],
-          cwd: home,
-          env: {
-            HOME: home,
-            TERM: "xterm-256color",
-            JUNKET_SOUND: "0",
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            JUNKET_NO_OPEN_BROWSER: "1",
-            JUNKET_OAUTH_CLIENT_ID: "test-client",
-            JUNKET_TEST_OAUTH_ISSUER_URL: issuerUrl,
-          },
-        });
-        expect(result).toEqual({ status: 129, stderr: "" });
-        expect(requests.filter((path) => path === "/oauth/revoke")).toEqual([]);
-        expect(requests).toEqual([]);
-        // The sign-out stays kept, untouched, for the next junket login, junket logout, or start.
-        expect(readFileSync(kept.path, "utf8")).toBe(kept.text);
-      } finally {
-        issuer.stop(true);
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test.skipIf(!Bun.which("python3"))(
     "FXC-2532: junket login google with stdin at end of file and the terminal closed while it waits exits 129 with empty stderr",
     async () => {
       const home = createIsolatedTestHome();
@@ -3073,7 +2968,7 @@ describe("cli: status", () => {
         expect(schema.$id).toBe("https://github.com/10xdev4u-alt/junket");
         expect(schema.additionalProperties).toBe(false);
         expect(schema.properties.fast_mode).toEqual({ description: "Use faster inference when the model supports it", type: "boolean" });
-        expect(schema.properties.provider.description).toBe("The service for model requests: gateway, google, codex, grok, or a name under providers");
+        expect(schema.properties.provider.description).toBe("The service for model requests: google, codex, grok, or a name under providers");
         expect(schema.properties.permission_mode.enum).toEqual(["ask", "auto", "full-access", "yolo"]);
         expect(schema.properties.auto_compact_percent).toMatchObject({ type: "integer", minimum: 10, maximum: 80 });
         expect(schema.properties.statusLine).toBeUndefined();
@@ -5554,92 +5449,54 @@ describe("cli: logout", () => {
 
 describe("cli: setup", () => {
   test(
-    "junket --provider with a bad name lists the built-in providers, Google second",
+    "junket --provider with a bad name lists the built-in providers, Google first",
     async () => {
       const r = await runFx(["--provider", "bad!", "ask", "hi"], { env: { ...NO_GATEWAY_AUTH } });
       expect(r.code).toBe(2);
       expect(r.stdout).toBe("");
-      expect(r.stderr.split("\n")[0]).toBe("junket: --provider accepts gateway, google, codex, grok, or a configured provider name");
+      expect(r.stderr.split("\n")[0]).toBe("junket: --provider accepts google, codex, grok, or a configured provider name");
     },
     TIMEOUT,
   );
 
   test(
-    "junket setup is removed: it exits 2 and names junket login vercel --api-key",
+    "junket setup is removed: it exits 2 and names junket login google --api-key",
     async () => {
       const r = await runFx(["setup", "--anything"], {
         env: { ...NO_GATEWAY_AUTH, JUNKET_DISABLE_KEYCHAIN: "1" },
       });
       expect(r.code).toBe(2);
       expect(r.stdout).toBe("");
-      expect(r.stderr).toBe("junket: junket setup was removed; use junket login vercel --api-key\n");
+      expect(r.stderr).toBe("junket: junket setup was removed; use junket login google --api-key\n");
     },
     TIMEOUT,
   );
 
   test(
-    "junket login --api-key pastes a key and is only for vercel and google",
+    "junket login --api-key is only for google and requires a provider",
     async () => {
-      for (const args of [["login", "--api-key"], ["login", "vercel", "--api-key"]]) {
-        const disabled = await runFx(args, { env: { ...NO_GATEWAY_AUTH, JUNKET_DISABLE_KEYCHAIN: "1" } });
-        expect(disabled.code).toBe(1);
-        expect(disabled.stdout).toBe("");
-        expect(disabled.stderr).toBe("junket login: stored API keys are disabled by JUNKET_DISABLE_KEYCHAIN\n");
-      }
+      const noProvider = await runFx(["login", "--api-key"], { env: { ...NO_GATEWAY_AUTH } });
+      expect(noProvider.code).toBe(2);
+      expect(noProvider.stdout).toBe("");
+      expect(noProvider.stderr).toBe("junket login: --api-key works only with google\n");
 
-      const noTerminal = await runFx(["login", "--api-key"], { env: { ...NO_GATEWAY_AUTH } });
-      expect(noTerminal.code).toBe(1);
-      expect(noTerminal.stderr).toBe("junket login: an interactive terminal is required to paste an API key\n");
+      // Google ships dark here, so naming it is an unknown provider.
+      const hiddenGoogle = await runFx(["login", "google", "--api-key"], { env: { ...NO_GATEWAY_AUTH } });
+      expect(hiddenGoogle.code).toBe(2);
+      expect(hiddenGoogle.stdout).toBe("");
+      expect(hiddenGoogle.stderr).toBe("usage: junket login [google|codex|grok] [--api-key]\n");
 
-      const usage = "usage: junket login [vercel|google|codex|grok] [--api-key]\n";
+      const usage = "usage: junket login [google|codex|grok] [--api-key]\n";
       const cases: [string[], string][] = [
-        [["login", "codex", "--api-key"], "junket login: --api-key works only with vercel or google\n"],
+        [["login", "codex", "--api-key"], "junket login: --api-key works only with google\n"],
         [["login", "--bogus"], "junket login: unknown flag --bogus\n" + usage],
-        [["login", "vercel", "codex"], usage],
+        [["login", "vercel"], usage],
       ];
       for (const [args, stderr] of cases) {
         const r = await runFx(args, { env: { ...NO_GATEWAY_AUTH } });
         expect(r.code).toBe(2);
         expect(r.stdout).toBe("");
         expect(r.stderr).toBe(stderr);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket setup never invokes the configured Vercel CLI",
-    async () => {
-      const runId = `${process.pid}-${Date.now()}`;
-      const fakeDir = mkdtempSync(join(tmpdir(), "fx-e2e-vercel-cli-"));
-      const fakeCli = join(fakeDir, "vc");
-      const invocationLog = join(fakeDir, "invoked");
-
-      writeFileSync(
-        fakeCli,
-        `#!/bin/sh
-set -eu
-printf '%s\\n' invoked > '${invocationLog}'
-exit 99
-`,
-        { mode: 0o700 },
-      );
-
-      try {
-        const r = await runFx(["setup"], {
-          env: {
-            ...NO_GATEWAY_AUTH,
-            USER: `fx-e2e-setup-${runId}`,
-            JUNKET_VERCEL_CLI_PATH: fakeCli,
-          },
-          timeoutMs: TIMEOUT,
-        });
-        expect(r.code).toBe(2);
-        expect(r.stdout).toBe("");
-        expect(r.stderr).toBe("junket: junket setup was removed; use junket login vercel --api-key\n");
-        expect(existsSync(invocationLog)).toBe(false);
-      } finally {
-        rmSync(fakeDir, { recursive: true, force: true });
       }
     },
     TIMEOUT,
@@ -10668,7 +10525,7 @@ describe("cli: completion", () => {
     [["junket", "sessions", ""], "ls convert"],
     [["junket", "mcp", "add", "--g"], "--global"],
     [["junket", "usage", "--period", ""], "today 7d month"],
-    [["junket", "login", ""], "vercel google codex grok"],
+    [["junket", "login", ""], "google codex grok"],
     [["junket", "completion", ""], "bash zsh fish"],
     [["junket", "-r", ""], "last"],
   ];
@@ -10773,636 +10630,29 @@ describe("cli: completion", () => {
   }, TIMEOUT);
 });
 
-type PickerTeam = { id: string; slug: string; name: string };
-
-const PICKER_TEAMS: PickerTeam[] = [
-  { id: "team_alpha", slug: "alpha", name: "Alpha" },
-  { id: "team_beta", slug: "beta", name: "Beta" },
-];
-
-/// The form fields of one RFC 7009 revocation request.
-type RevocationForm = Record<string, string>;
-
-async function readRevocationForm(request: Request): Promise<RevocationForm> {
-  const form = await request.formData();
-  return Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));
-}
-
-type GrantedLogin = { refreshToken: string; accessToken: string; issuerUrl: string };
-
-/// Checks that junket kept the granted login it did not save as one unleased
-/// record, with every field a later revocation needs.
-function expectKeptUnsavedLogin(home: string, login: GrantedLogin) {
-  const kept = JSON.parse(readFileSync(join(home, ".junket", "auth-revocations.json"), "utf8")) as { entries: Record<string, unknown>[] };
-  expect(kept.entries).toHaveLength(1);
-  const entry = kept.entries[0]!;
-  expect(entry).not.toHaveProperty("sender_pid");
-  expect(entry).not.toHaveProperty("sending_until_ms");
-  expect(entry).toMatchObject({
-    refresh_token: login.refreshToken,
-    access_token: login.accessToken,
-    issuer: login.issuerUrl,
-    client_id: "test-client",
-  });
-}
-
-/// Checks that the issuer revoked both tokens of the kept login and that junket removed its record.
-function expectKeptLoginRevoked(home: string, revocations: RevocationForm[], login: GrantedLogin) {
-  expect(revocations).toEqual([
-    { client_id: "test-client", token: login.refreshToken, token_type_hint: "refresh_token" },
-    { client_id: "test-client", token: login.accessToken, token_type_hint: "access_token" },
-  ]);
-  expect(existsSync(join(home, ".junket", "auth-revocations.json"))).toBe(false);
-}
-
-/// Answers a Vercel sign-in and its team list with `teams`. `onTeams` runs as junket asks for the list, before the list is sent.
-function startTeamPickerIssuer(teams: PickerTeam[], onTeams: () => void | Promise<void>) {
-  const revocations: RevocationForm[] = [];
-  let grants = 0;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(request) {
-      const url = new URL(request.url);
-      const issuer = `http://127.0.0.1:${server.port}`;
-      if (url.pathname === "/.well-known/openid-configuration") {
-        return Response.json({
-          issuer,
-          device_authorization_endpoint: `${issuer}/oauth/device`,
-          token_endpoint: `${issuer}/oauth/token`,
-          revocation_endpoint: `${issuer}/oauth/revoke`,
-        });
-      }
-      if (url.pathname === "/oauth/device") {
-        return Response.json({
-          device_code: "picker-device-code",
-          user_code: "TEST-1234",
-          verification_uri: `${issuer}/device`,
-          verification_uri_complete: `${issuer}/device?code=TEST-1234`,
-          expires_in: 300,
-          interval: 1,
-        });
-      }
-      if (url.pathname === "/oauth/token") {
-        grants += 1;
-        // Each later sign-in gets its own tokens, so a revocation names the grant it ends.
-        const suffix = grants === 1 ? "" : `-${grants}`;
-        return Response.json({
-          access_token: `picker-login-token${suffix}`,
-          refresh_token: `picker-refresh-token${suffix}`,
-          expires_in: 3600,
-          scope: "openid offline_access use:ai-gateway",
-          token_type: "Bearer",
-        });
-      }
-      if (url.pathname === "/v2/teams") {
-        await onTeams();
-        return Response.json({ teams });
-      }
-      if (url.pathname === "/oauth/revoke") {
-        revocations.push(await readRevocationForm(request));
-        return Response.json({ revoked: true });
-      }
-      return new Response("not found", { status: 404 });
-    },
-  });
-  return {
-    issuerUrl: `http://127.0.0.1:${server.port}`,
-    revocations,
-    stop() {
-      server.stop(true);
-    },
-  };
-}
-
-describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket login team picker on a revoked terminal", () => {
-  test("junket login on a revoked terminal with its output piped ends quietly with 129 and saves no team", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-picker-eio-")));
-    const dir = join(home, "pty");
-    mkdirSync(dir);
-    const library = join(dir, "stdin-eio-linux.so");
-    const built = Bun.spawnSync(["cc", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", join(import.meta.dirname, "fixtures", "stdin-eio-linux.c"), "-o", library, "-ldl"]);
-    expect(built.stderr.toString()).toBe("");
-    expect(built.exitCode).toBe(0);
-    const arm = join(dir, "stdin-eio.arm");
-    const record = join(dir, "stdin-eio.record");
-    const errPath = join(dir, "junket.stderr");
-    // The terminal fails from here on: the picker's read gets EIO, as a revoked terminal's does.
-    const issuer = startTeamPickerIssuer(PICKER_TEAMS, () => writeFileSync(arm, ""));
-    // A holder keeps the terminal open, as a shell does, so junket's stdin stays a live terminal until the shim fails it.
-    mkdirSync(join(dir, "holder"));
-    const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
-    const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
-    const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 0<"$2" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errPath], {
-      cwd: home,
-      env: {
-        HOME: home,
-        PATH: "/usr/bin:/bin",
-        TERM: "xterm-256color",
-        JUNKET_HOME: join(home, ".junket"),
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_SOUND: "0",
-        JUNKET_NO_OPEN_BROWSER: "1",
-        JUNKET_OAUTH_CLIENT_ID: "test-client",
-        JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-        LD_PRELOAD: library,
-        JUNKET_STDIN_EIO_ARM: arm,
-        JUNKET_STDIN_EIO_RECORD: record,
-      },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      junket.kill("SIGKILL");
-    }, 45_000);
-    try {
-      const exitCode = await junket.exited;
-      const stdout = await new Response(junket.stdout).text();
-      expect(timedOut).toBe(false);
-      expect(exitCode).toBe(129);
-      expect(readFileSync(errPath, "utf8")).toBe("");
-      const passes = readFileSync(record, "utf8");
-      expect(passes).toContain("readv-eio");
-      expect(passes).toContain("isatty-0");
-      expect(stdout).toContain("Team [1]: ");
-      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
-    } finally {
-      clearTimeout(timer);
-      await holder.dispose();
-      issuer.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-});
-
-describe("junket login team picker on a hung-up terminal", () => {
-  function startLoginGateway() {
-    return startFakeGateway([], {
-      models: () => [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }],
-    });
-  }
-
-  function loginEnv(home: string, issuerUrl: string, gatewayBaseUrl: string): Record<string, string> {
-    return {
-      HOME: home,
-      JUNKET_HOME: join(home, ".junket"),
-      PATH: "/usr/bin:/bin",
-      TERM: "xterm-256color",
-      JUNKET_SOUND: "0",
-      JUNKET_DISABLE_KEYCHAIN: "1",
-      JUNKET_NO_OPEN_BROWSER: "1",
-      JUNKET_OAUTH_CLIENT_ID: "test-client",
-      JUNKET_TEST_OAUTH_ISSUER_URL: issuerUrl,
-      JUNKET_GATEWAY_BASE_URL: gatewayBaseUrl,
-    };
-  }
-
-  /// Runs `junket login vercel` with stdin on a terminal that hangs up as junket asks for the team list. Stdout and stderr go to files.
-  async function loginWithHungUpStdin(home: string, teams: PickerTeam[], gatewayBaseUrl: string) {
-    const outPath = join(home, "junket.stdout");
-    const errPath = join(home, "junket.stderr");
-    const terminal = new Bun.Terminal({ cols: 100, rows: 30, data() {} });
-    let hungUp = false;
-    const issuer = startTeamPickerIssuer(teams, () => {
-      hungUp = true;
-      terminal.close();
-    });
-    const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 1>"$2" 2>"$3"', "sh", JUNKET_BIN, outPath, errPath], {
-      cwd: home,
-      env: loginEnv(home, issuer.issuerUrl, gatewayBaseUrl),
-      terminal,
-      timeout: 45_000,
-      killSignal: "SIGKILL",
-    });
-    try {
-      const code = await junket.exited;
-      return { code, stdout: readFileSync(outPath, "utf8"), stderr: readFileSync(errPath, "utf8") };
-    } finally {
-      if (!hungUp) terminal.close();
-      issuer.stop();
-    }
-  }
-
-  test("junket login vercel with two teams and stdin on a terminal that hangs up at the team list ends quietly with 129 and shows no team list", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-hangup-stdin-")));
-    const gateway = startLoginGateway();
-    try {
-      const result = await loginWithHungUpStdin(home, PICKER_TEAMS, gateway.baseUrl);
-      expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 129, stderr: "" });
-      expect(result.stdout).not.toContain("Select a Vercel team");
-      expect(result.stdout).not.toContain("Team [");
-      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
-    } finally {
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test("junket login vercel with one team and stdin on a terminal that hangs up at the team list keeps main's outcome", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-hangup-one-team-")));
-    const gateway = startLoginGateway();
-    try {
-      const result = await loginWithHungUpStdin(home, [PICKER_TEAMS[0]], gateway.baseUrl);
-      expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 0, stderr: "" });
-      expect(result.stdout).not.toContain("Select a Vercel team");
-      expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_alpha");
-    } finally {
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test("junket login vercel with two teams and stdin and stdout on a terminal that hangs up at the team list ends quietly with 129", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-hangup-pty-")));
-    const dir = join(home, "pty");
-    mkdirSync(dir);
-    const gateway = startLoginGateway();
-    let pty: PtySession | null = null;
-    let resolvePty!: (session: PtySession) => void;
-    let rejectPty!: (err: unknown) => void;
-    const ptyReady = new Promise<PtySession>((resolve, reject) => {
-      resolvePty = resolve;
-      rejectPty = reject;
-    });
-    ptyReady.catch(() => {});
-    // junket asks for the teams once the sign-in is done, so the hang-up comes right before the team choice.
-    const issuer = startTeamPickerIssuer(PICKER_TEAMS, async () => {
-      (await ptyReady).hangUp();
-    });
-    try {
-      try {
-        pty = await PtySession.launch({ bin: JUNKET_BIN, args: ["login", "vercel"], env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl), cwd: home, dir });
-        resolvePty(pty);
-      } catch (err) {
-        rejectPty(err);
-        throw err;
-      }
-      expect(await pty.waitForExit(45_000)).toEqual({ code: 129, signal: null });
-      expect(pty.stderr()).toBe("");
-      expect(pty.output()).not.toContain("Select a Vercel team");
-      expect(pty.output()).not.toContain("Team [");
-      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
-      // Vercel granted the login before the team list; junket keeps it for the next start to revoke.
-      expect(readFileSync(join(home, ".junket", "auth-revocations.json"), "utf8")).toContain("picker-refresh-token");
-    } finally {
-      await pty?.dispose();
-      issuer.stop();
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test("junket login vercel with two teams, its answer on stdin, and stdout hung up at the team list ends quietly with 129", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-hangup-output-")));
-    const gateway = startLoginGateway();
-    const answer = join(home, "answer.txt");
-    const errPath = join(home, "junket.stderr");
-    writeFileSync(answer, "2\n");
-    const terminal = new Bun.Terminal({ cols: 100, rows: 30, data() {} });
-    let hungUp = false;
-    const issuer = startTeamPickerIssuer(PICKER_TEAMS, () => {
-      hungUp = true;
-      terminal.close();
-    });
-    const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" login vercel 0<"$2" 2>"$3"', "sh", JUNKET_BIN, answer, errPath], {
-      cwd: home,
-      env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl),
-      terminal,
-      timeout: 45_000,
-      killSignal: "SIGKILL",
-    });
-    try {
-      expect(await junket.exited).toBe(129);
-      expect(readFileSync(errPath, "utf8")).toBe("");
-      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
-    } finally {
-      if (!hungUp) terminal.close();
-      issuer.stop();
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test("junket login vercel whose team picker is closed with Esc keeps the granted login for the next completed junket login to revoke", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-picker-esc-")));
-    const dir = join(home, "pty");
-    mkdirSync(dir);
-    const gateway = startLoginGateway();
-    const issuer = startTeamPickerIssuer(PICKER_TEAMS, () => {});
-    const env = loginEnv(home, issuer.issuerUrl, gateway.baseUrl);
-    const authPath = join(home, ".junket", "auth.json");
-    const granted = { refreshToken: "picker-refresh-token", accessToken: "picker-login-token", issuerUrl: issuer.issuerUrl };
-    let pty: PtySession | null = null;
-    try {
-      pty = await PtySession.launch({ bin: JUNKET_BIN, args: ["login", "vercel"], env, cwd: home, dir });
-      expect(await pty.waitForOutput((output) => output.includes("Select a Vercel team"), 30_000)).toBe(true);
-      pty.write("\x1b");
-      expect(await pty.waitForExit(30_000)).toEqual({ code: 1, signal: null });
-      expect(existsSync(authPath)).toBe(false);
-      expectKeptUnsavedLogin(home, granted);
-      expect(issuer.revocations).toEqual([]);
-
-      // The next sign-in that completes revokes the kept grant and saves its own.
-      const junket = Bun.spawn([JUNKET_BIN, "login", "vercel"], {
-        cwd: home,
-        env,
-        stdin: new Response("2\n"),
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stderr, code] = await Promise.all([new Response(junket.stderr).text(), junket.exited]);
-      expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
-      expect(readFileSync(authPath, "utf8")).toContain("picker-refresh-token-2");
-      expectKeptLoginRevoked(home, issuer.revocations, granted);
-    } finally {
-      await pty?.dispose();
-      issuer.stop();
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test("junket login vercel with two teams and a piped answer of 2 saves the second team", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-picker-pipe-")));
-    const gateway = startLoginGateway();
-    const issuer = startTeamPickerIssuer(PICKER_TEAMS, () => {});
-    try {
-      const junket = Bun.spawn([JUNKET_BIN, "login", "vercel"], {
-        cwd: home,
-        env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl),
-        stdin: new Response("2\n"),
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr, code] = await Promise.all([new Response(junket.stdout).text(), new Response(junket.stderr).text(), junket.exited]);
-      expect(stderr).toBe("");
-      expect(stdout).toContain("Team [1]: ");
-      expect(code).toBe(0);
-      expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_beta");
-    } finally {
-      issuer.stop();
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test("junket login vercel with one team saves it without a team picker", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-one-team-")));
-    const gateway = startLoginGateway();
-    const issuer = startTeamPickerIssuer([PICKER_TEAMS[0]], () => {});
-    try {
-      const junket = Bun.spawn([JUNKET_BIN, "login", "vercel"], {
-        cwd: home,
-        env: loginEnv(home, issuer.issuerUrl, gateway.baseUrl),
-        stdin: new Response(""),
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr, code] = await Promise.all([new Response(junket.stdout).text(), new Response(junket.stderr).text(), junket.exited]);
-      expect(stderr).toBe("");
-      expect(stdout).not.toContain("Select a Vercel team");
-      expect(code).toBe(0);
-      expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_alpha");
-    } finally {
-      issuer.stop();
-      gateway.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 60_000);
-});
-
-describe("junket login and teams", () => {
-  function startCliLoginIssuer(
-    team: { id: string; slug: string; name: string },
-    options: { teamsStatus?: number; expiresIn?: number; revokeStatus?: number } = {},
-  ) {
-    const revocations: RevocationForm[] = [];
+describe("junket teams", () => {
+  function startTeamsIssuer(team: { id: string; slug: string; name: string }) {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      async fetch(request) {
-        const url = new URL(request.url);
-        const issuer = `http://127.0.0.1:${server.port}`;
-        if (url.pathname === "/.well-known/openid-configuration") {
-          return Response.json({
-            issuer,
-            device_authorization_endpoint: `${issuer}/oauth/device`,
-            token_endpoint: `${issuer}/oauth/token`,
-            revocation_endpoint: `${issuer}/oauth/revoke`,
-          });
-        }
-        if (url.pathname === "/oauth/device") {
-          return Response.json({
-            device_code: "cli-device-code",
-            user_code: "TEST-1234",
-            verification_uri: `${issuer}/device`,
-            verification_uri_complete: `${issuer}/device?code=TEST-1234`,
-            expires_in: 300,
-            interval: 1,
-          });
-        }
-        if (url.pathname === "/oauth/token") {
-          return Response.json({
-            access_token: "cli-login-token",
-            refresh_token: "cli-refresh-token",
-            expires_in: options.expiresIn ?? 3600,
-            scope: "openid offline_access use:ai-gateway",
-            token_type: "Bearer",
-          });
-        }
-        if (url.pathname === "/v2/teams") {
-          if (options.teamsStatus) return new Response("teams unavailable", { status: options.teamsStatus });
+      fetch(request) {
+        if (new URL(request.url).pathname === "/v2/teams") {
           return Response.json({ teams: [team] });
-        }
-        if (url.pathname === "/oauth/revoke") {
-          revocations.push(await readRevocationForm(request));
-          if (options.revokeStatus && options.revokeStatus !== 200) return new Response(null, { status: options.revokeStatus });
-          return Response.json({ revoked: true });
         }
         return new Response("not found", { status: 404 });
       },
     });
     return {
       issuerUrl: `http://127.0.0.1:${server.port}`,
-      /** The form of each revocation, in arrival order, refused ones too. */
-      revocations,
       stop() {
         server.stop(true);
       },
     };
   }
 
-  test("junket login fails and saves nothing when the Vercel team list cannot be loaded", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-login-teams-failed-")));
-    const issuer = startCliLoginIssuer({ id: "team_x", slug: "x-team", name: "X Team" }, { teamsStatus: 500 });
-    const gateway = startFakeGateway([], {
-      models: () => [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }],
-    });
-    try {
-      const r = await runFx(["login"], {
-        env: {
-          ...NO_GATEWAY_AUTH,
-          HOME: home,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_NO_OPEN_BROWSER: "1",
-          JUNKET_OAUTH_CLIENT_ID: "test-client",
-          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        },
-      });
-      expect(r.code).toBe(1);
-      expect(r.stderr).toContain("junket login: Vercel teams could not be loaded");
-      expect(r.stdout).not.toContain("Signed in to Vercel.");
-      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
-      // The new login that junket did not save is kept for the next start to revoke.
-      const granted = { refreshToken: "cli-refresh-token", accessToken: "cli-login-token", issuerUrl: issuer.issuerUrl };
-      expectKeptUnsavedLogin(home, granted);
-      expect(issuer.revocations).toEqual([]);
-
-      const logout = await runFx(["logout"], {
-        env: { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_OAUTH_CLIENT_ID: "test-client", JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl },
-      });
-      expect(logout.code).toBe(0);
-      expectKeptLoginRevoked(home, issuer.revocations, granted);
-    } finally {
-      gateway.stop();
-      issuer.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, TIMEOUT);
-
-  test("junket login keeps a granted login whose token reply has expires_in 0 for the next junket logout to revoke", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-login-expires-zero-")));
-    const issuer = startCliLoginIssuer({ id: "team_x", slug: "x-team", name: "X Team" }, { expiresIn: 0 });
-    const gateway = startFakeGateway([], {
-      models: () => [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }],
-    });
-    const env = {
-      ...NO_GATEWAY_AUTH,
-      HOME: home,
-      JUNKET_DISABLE_KEYCHAIN: "1",
-      JUNKET_NO_OPEN_BROWSER: "1",
-      JUNKET_OAUTH_CLIENT_ID: "test-client",
-      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    };
-    try {
-      const r = await runFx(["login"], { env });
-      expect(r.code).toBe(1);
-      expect(r.stdout).not.toContain("Signed in to Vercel.");
-      expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
-      // The issuer granted the login, but junket cannot save a session that has already expired.
-      const granted = { refreshToken: "cli-refresh-token", accessToken: "cli-login-token", issuerUrl: issuer.issuerUrl };
-      expectKeptUnsavedLogin(home, granted);
-      expect(issuer.revocations).toEqual([]);
-
-      const logout = await runFx(["logout"], { env });
-      expect(logout.code).toBe(0);
-      expectKeptLoginRevoked(home, issuer.revocations, granted);
-    } finally {
-      gateway.stop();
-      issuer.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, TIMEOUT);
-
-  test("a second junket login stopped before its save revokes the login the first one kept", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-login-stopped-twice-")));
-    const issuer = startCliLoginIssuer({ id: "team_x", slug: "x-team", name: "X Team" }, { teamsStatus: 500 });
-    const env = {
-      ...NO_GATEWAY_AUTH,
-      HOME: home,
-      JUNKET_DISABLE_KEYCHAIN: "1",
-      JUNKET_NO_OPEN_BROWSER: "1",
-      JUNKET_OAUTH_CLIENT_ID: "test-client",
-      JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-    };
-    try {
-      const first = await runFx(["login"], { env });
-      expect(first.code).toBe(1);
-      expect(issuer.revocations).toEqual([]);
-      const kept = join(home, ".junket", "auth-revocations.json");
-      expect(readFileSync(kept, "utf8")).toContain("cli-refresh-token");
-
-      // Stopped logins in a row would otherwise fill the record and drop the oldest unrevoked.
-      const second = await runFx(["login"], { env });
-      expect(second.code).toBe(1);
-      expect(second.stderr).toContain("Vercel teams could not be loaded");
-      // An junket login revocation sends the refresh token, then the access token.
-      expect(issuer.revocations.map((form) => form.token)).toEqual(["cli-refresh-token", "cli-login-token"]);
-    } finally {
-      issuer.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, TIMEOUT);
-
-  test("junket login traces a kept sign-out its issuer refuses before the sign-in", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-login-kept-trace-")));
-    const issuer = startCliLoginIssuer({ id: "team_x", slug: "x-team", name: "X Team" }, { teamsStatus: 500, revokeStatus: 503 });
-    const trace = join(home, "trace.log");
-    try {
-      writeKeptFxLoginSignOut(home, issuer.issuerUrl);
-      const r = await runFx(["login"], {
-        env: {
-          ...NO_GATEWAY_AUTH,
-          HOME: home,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_NO_OPEN_BROWSER: "1",
-          JUNKET_OAUTH_CLIENT_ID: "test-client",
-          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          JUNKET_TRACE_LOG: trace,
-        },
-      });
-      expect(r.code).toBe(1);
-      expect(r.stderr).toContain("Vercel teams could not be loaded");
-      expect(issuer.revocations.map((form) => form.token)).toEqual(["kept-refresh-token", "kept-access-token"]);
-      const traced = readFileSync(trace, "utf8");
-      expect(traced).toContain("kept sign-out retry failed source=fx_login");
-      expect(traced).not.toContain("kept-refresh-token");
-      expect(traced).not.toContain("kept-access-token");
-    } finally {
-      issuer.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, TIMEOUT);
-
-  test("junket login keeps an older saved login byte for byte when the Vercel team list cannot be loaded", async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-login-teams-kept-")));
-    const issuer = startCliLoginIssuer({ id: "team_x", slug: "x-team", name: "X Team" }, { teamsStatus: 500 });
-    const gateway = startFakeGateway([], {
-      models: () => [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }],
-    });
-    try {
-      writeSeededFxAuth(home, "team_old", issuer.issuerUrl);
-      const authPath = join(home, ".junket", "auth.json");
-      const before = readFileSync(authPath, "utf8");
-      const r = await runFx(["login"], {
-        env: {
-          ...NO_GATEWAY_AUTH,
-          HOME: home,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_NO_OPEN_BROWSER: "1",
-          JUNKET_OAUTH_CLIENT_ID: "test-client",
-          JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        },
-      });
-      expect(r.code).toBe(1);
-      expect(r.stderr).toContain("Vercel teams could not be loaded");
-      expect(readFileSync(authPath, "utf8")).toBe(before);
-    } finally {
-      gateway.stop();
-      issuer.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, TIMEOUT);
-
   test("junket teams says when it switches new chats back to AI Gateway and stays quiet when it does not", async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-teams-switch-")));
-    const issuer = startCliLoginIssuer({ id: "team_sw", slug: "sw-team", name: "Switch Team" });
+    const issuer = startTeamsIssuer({ id: "team_sw", slug: "sw-team", name: "Switch Team" });
     const gateway = startFakeGateway([]);
     const env = {
       ...NO_GATEWAY_AUTH,
@@ -11414,13 +10664,12 @@ describe("junket login and teams", () => {
       JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
     };
     try {
-      const login = await runFx(["login"], { env });
-      expect(login.code).toBe(0);
-      const settingsPath = join(home, ".junket", "settings.json");
-      const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
-      settings.provider = "google";
-      settings.experimental = { google: true };
-      writeFileSync(settingsPath, JSON.stringify(settings) + "\n", { mode: 0o600 });
+      writeSeededFxAuth(home, "team_sw", issuer.issuerUrl);
+      writeFileSync(
+        join(home, ".junket", "settings.json"),
+        JSON.stringify({ provider: "google", experimental: { google: true } }) + "\n",
+        { mode: 0o600 },
+      );
 
       const switched = await runFx(["teams"], { env });
       expect(switched.code).toBe(0);
@@ -11439,7 +10688,7 @@ describe("junket login and teams", () => {
 
   test("junket teams draws escape bytes in the model it switches new chats to as text", async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-cli-teams-switch-safe-")));
-    const issuer = startCliLoginIssuer({ id: "team_sw", slug: "sw-team", name: "Switch Team" });
+    const issuer = startTeamsIssuer({ id: "team_sw", slug: "sw-team", name: "Switch Team" });
     // The catalog's only model, with a C1 CSI and a BiDi override. junket
     // refuses to save a model id with an ASCII control byte.
     const gateway = startFakeGateway([], {
@@ -11455,13 +10704,12 @@ describe("junket login and teams", () => {
       JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
     };
     try {
-      const login = await runFx(["login"], { env });
-      expect(login.code, `stdout: ${login.stdout}\nstderr: ${login.stderr}`).toBe(0);
-      const settingsPath = join(home, ".junket", "settings.json");
-      const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
-      settings.provider = "google";
-      settings.experimental = { google: true };
-      writeFileSync(settingsPath, JSON.stringify(settings) + "\n", { mode: 0o600 });
+      writeSeededFxAuth(home, "team_sw", issuer.issuerUrl);
+      writeFileSync(
+        join(home, ".junket", "settings.json"),
+        JSON.stringify({ provider: "google", experimental: { google: true } }) + "\n",
+        { mode: 0o600 },
+      );
 
       const switched = await runFx(["teams"], { env });
       expect(switched.code, `stdout: ${switched.stdout}\nstderr: ${switched.stderr}`).toBe(0);
@@ -11475,7 +10723,9 @@ describe("junket login and teams", () => {
       rmSync(home, { recursive: true, force: true });
     }
   }, TIMEOUT);
+});
 
+describe("junket ask --model", () => {
   test(
     "junket ask --model names the requested model in turn context and keeps the stable prefix unchanged",
     async () => {
