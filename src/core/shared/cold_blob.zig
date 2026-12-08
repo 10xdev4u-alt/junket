@@ -103,12 +103,6 @@ pub const review_policy = LazyBlob(
 
 pub const review_policy_marker_index: usize = cold_blobs.review_policy_marker_index;
 
-pub const bring_back = LazyBlob(
-    "bring_back",
-    cold_blobs.bring_back_compressed,
-    cold_blobs.bring_back_raw_len,
-);
-
 pub const shell_capture = LazyPack(
     "shell_capture",
     cold_blobs.shell_capture_compressed,
@@ -145,11 +139,6 @@ test "cold_blob inflates each blob once and stays idempotent" {
     const after_policy = inflationCount();
     try std.testing.expect(after_policy >= before_all);
 
-    const bb_a = bring_back.get();
-    const bb_b = bring_back.get();
-    try std.testing.expectEqual(bb_a.ptr, bb_b.ptr);
-    try std.testing.expectEqual(cold_blobs.bring_back_raw_len, bb_a.len);
-
     const zsh_a = shell_capture.slice(0);
     const bash_a = shell_capture.slice(1);
     try std.testing.expectEqual(shell_capture.slice(0).ptr, zsh_a.ptr);
@@ -175,7 +164,6 @@ test "cold_blob inflates each blob once and stays idempotent" {
 
     const after_first_pass = inflationCount();
     _ = review_policy.get();
-    _ = bring_back.get();
     _ = shell_capture.slice(0);
     _ = themes.slice(0);
     _ = completion_scripts.slice(0);

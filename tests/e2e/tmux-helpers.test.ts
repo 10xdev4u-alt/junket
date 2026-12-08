@@ -26,7 +26,6 @@ import {
   runFx,
   runTeardownSync,
 } from "../evals/eval-helpers";
-import { liveVercelChildEnv } from "../evals/live-vercel-runner";
 import { completion, createConfiguredProviderFixture, neverAnswers } from "./fixtures/chat-completions";
 import { endedJsonlLineTexts, firstCompleteJsonlLine, parseCompleteJsonlLines, parseEndedJsonlLines } from "./saved-sessions";
 import { endedLogLines, logLines, rootSessionIds, savedSessionIds, sessionDir, storeRoot } from "./saved-sessions";
@@ -1028,42 +1027,6 @@ test("buildEvalProcessEnv drops inherited test switches while keeping credential
     else process.env.JUNKET_TEST_SHELL_QUIET_NOTICE_MS = prevQuiet;
     if (prevKey === undefined) delete process.env.AI_GATEWAY_API_KEY;
     else process.env.AI_GATEWAY_API_KEY = prevKey;
-  }
-});
-
-test("liveVercelChildEnv strips ambient junket test switches while keeping VERCEL_TOKEN and JUNKET_SOUND=0", () => {
-  const previous = {
-    JUNKET_HOME: process.env.JUNKET_HOME,
-    JUNKET_RECORD: process.env.JUNKET_RECORD,
-    JUNKET_DEBUG_RECORD: process.env.JUNKET_DEBUG_RECORD,
-    JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION,
-    JUNKET_TEST_VERCEL_API_URL: process.env.JUNKET_TEST_VERCEL_API_URL,
-  };
-  process.env.JUNKET_HOME = "/Users/example/profile";
-  process.env.JUNKET_RECORD = "/tmp/ambient.fxtape";
-  process.env.JUNKET_DEBUG_RECORD = "1";
-  process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION = "1";
-  process.env.JUNKET_TEST_VERCEL_API_URL = "http://127.0.0.1:9999";
-
-  try {
-    const childEnv = liveVercelChildEnv("vca_test_token");
-    expect(childEnv).not.toHaveProperty("JUNKET_HOME");
-    expect(childEnv).not.toHaveProperty("JUNKET_RECORD");
-    expect(childEnv).not.toHaveProperty("JUNKET_DEBUG_RECORD");
-    expect(childEnv).not.toHaveProperty("JUNKET_TEST_FAIL_ON_DURABLE_MUTATION");
-    expect(childEnv).not.toHaveProperty("JUNKET_TEST_VERCEL_API_URL");
-    expect(childEnv.VERCEL_TOKEN).toBe("vca_test_token");
-    expect(childEnv.JUNKET_SOUND).toBe("0");
-
-    const probeEnv = { ...childEnv, VERCEL_TOKEN: "vca_probe" };
-    expect(probeEnv.VERCEL_TOKEN).toBe("vca_probe");
-    expect(probeEnv.JUNKET_SOUND).toBe("0");
-    expect(probeEnv).not.toHaveProperty("JUNKET_HOME");
-  } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
   }
 });
 

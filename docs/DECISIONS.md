@@ -109,9 +109,10 @@ or diffs. codegraff is inspiration only (AGPL-3.0 modified — no code).
 ## D-11 — Naming
 
 `junket` binary, `~/.junket/`, `JUNKET_*` env prefix. Wire-protocol identifiers
-(`libfx_*` ACP methods, `__fx_runner__`) are **not** renamed unless V4 finds a
-safe, complete mapping — renaming a protocol method breaks clients and saved
-sessions for no user benefit.
+(`libfx_*` ACP methods) are **not** renamed unless V4 finds a safe, complete
+mapping — renaming a protocol method breaks clients and saved sessions for no
+user benefit. The built-in runner's private entry point went away with the
+runner itself in Phase 2, so there is no identifier left to keep.
 
 ## D-12 — The fork does not live in `/tmp`
 
@@ -275,7 +276,6 @@ Renamed, because Junket owns the name:
 | `AI_AGENT` value | `fx` | `junket` |
 | Gateway title header | `X-Title: fx` | `X-Title: junket` |
 | Rex resume rule | `resume.trust.fx*`, `fx.lua` | `resume.trust.junket*`, `junket.lua` |
-| Default sandbox project | `fx-sandbox` | `junket-sandbox` |
 | Session git refs | `refs/fx/sessions/` | `refs/junket/sessions/` |
 | Repo skill id | `fx-cli-shape` | `junket-cli-shape` |
 
@@ -284,8 +284,8 @@ Kept on purpose:
 * The ACP extension namespace `_meta.fx`. A client reads and writes that key;
   renaming it would silently drop hooks, steering, trust, and tool-call metadata
   for every existing client.
-* `extern "fx"` host symbols, `libfx_*`, and `__fx_runner__`. These are the
-  embedding contract for the wasm/Node host, and they are identifiers, not copy.
+* `extern "fx"` host symbols and `libfx_*`. These are the embedding contract
+  for the wasm/Node host, and they are identifiers, not copy.
 * The OAuth wire values `originator=fx`, `x-grok-client-identifier=fx`, and
   `referrer=fx`. An endpoint can key an allowlist or quota on them; changing
   them is a protocol change and belongs in its own decision with provider

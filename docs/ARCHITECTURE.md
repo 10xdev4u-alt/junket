@@ -113,7 +113,7 @@ does not need JS.
 | Custom-provider path | **Keep** + one patch (§2.1) |
 | Vercel OIDC / `junket login` / AI Gateway default | **Remove** (see V1 for every locus) |
 | Usage dashboards (`ai-gateway.vercel.sh`, `api.vercel.com`) | **Remove** |
-| Vercel Sandbox runner (`src/core/runner/vercel/*`) | **Delete** — local harness |
+| Vercel Sandbox runner (`src/core/runner/vercel/*`) | **Removed** — a placed command now needs a configured third-party provider; the local placement is unchanged |
 | `vercel_model_policy` / `vercel_protocol` / `vercel_failure_diagnostics` | **Delete** with the gateway route |
 | Token Pass | **Removed** |
 | `github.com/10xdev4u-alt/junket` links / `/feedback` | **Remove** |

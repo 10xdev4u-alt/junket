@@ -5,7 +5,6 @@ import { basename, join } from "node:path";
 import { createConfiguredProviderFixture } from "../e2e/fixtures/chat-completions";
 import { endPending, untilStopped } from "../e2e/fixtures/held-replies";
 import { runPaths } from "../e2e/mcp-rules-paths";
-import { startRemoteSetupFixture } from "../e2e/remote-setup-fixture";
 import { Profile } from "../e2e/shell-sessions";
 import {
   buildEvalArgs,
@@ -341,31 +340,5 @@ describe("eval helpers", () => {
       expect(readdirSync("/tmp").filter((n) => n.startsWith("fx-test-home-") && !before.has(n))).toEqual([]);
     }
 
-    // 3. startRemoteSetupFixture: throw after startFakeVercelApi closes server port and removes dir
-    {
-      const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("fx-remote-setup-")));
-      const ports: number[] = [];
-      (Bun as unknown as { serve: typeof Bun.serve }).serve = ((...args: Parameters<typeof Bun.serve>) => {
-        const server = origServe(...args);
-        if (typeof server.port === "number") ports.push(server.port);
-        return server;
-      }) as typeof Bun.serve;
-      try {
-        expect(() => startRemoteSetupFixture({ teams: [] })).toThrow();
-      } finally {
-        (Bun as unknown as { serve: typeof Bun.serve }).serve = origServe;
-      }
-      expect(ports.length).toBeGreaterThanOrEqual(1);
-      for (const port of ports) {
-        let open = false;
-        try {
-          const socket = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } });
-          open = true;
-          socket.end();
-        } catch {}
-        expect(open).toBe(false);
-      }
-      expect(readdirSync(tmpdir()).filter((n) => n.startsWith("fx-remote-setup-") && !before.has(n))).toEqual([]);
-    }
   });
 });
