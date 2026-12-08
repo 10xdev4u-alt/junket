@@ -2751,7 +2751,7 @@ test "top-level slash completion metadata is complete" {
 test "slash completion categories follow canonical entries" {
     const registry = testSlashRegistry();
     try std.testing.expectEqual(SlashPresentationCategory.general, nthSlashCompletionCategory(registry, "/he", 0).?);
-    try std.testing.expectEqual(SlashPresentationCategory.account, nthSlashCompletionCategory(registry, "/us", 0).?);
+    try std.testing.expectEqual(SlashPresentationCategory.account, nthSlashCompletionCategory(registry, "/lo", 0).?);
     try std.testing.expectEqualStrings("General", SlashPresentationCategory.general.label());
     try std.testing.expect(nthSlashCompletionCategory(registry, "/permissions ", 0) == null);
 }
