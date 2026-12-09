@@ -228,15 +228,31 @@ export function targetedRetryMatchedAll(
   // `(pass)` line, and two cases can share a name while only one runs, so the
   // counts alone cannot tell a real retry from a same-name pass.
   if (attemptJunit !== undefined && retryJunit !== undefined) {
-    const failedKeys = parseJunitCases(attemptJunit)
+    const attemptCases = parseJunitCases(attemptJunit);
+    const retryCases = parseJunitCases(retryJunit);
+    const countKeys = (cases: JunitCase[]) => {
+      const counts = new Map<string, number>();
+      for (const testCase of cases) counts.set(testCase.key, (counts.get(testCase.key) ?? 0) + 1);
+      return counts;
+    };
+    const attemptCounts = countKeys(attemptCases);
+    const retryCounts = countKeys(retryCases);
+    const failedKeys = attemptCases
       .filter((testCase) => testCase.failed)
       .map((testCase) => testCase.key);
     const passedKeys = new Set(
-      parseJunitCases(retryJunit)
+      retryCases
         .filter((testCase) => !testCase.failed && !testCase.skipped)
         .map((testCase) => testCase.key),
     );
-    return failedKeys.length > 0 && failedKeys.every((key) => passedKeys.has(key));
+    // Two tests can share a name, file, and registration line, such as two
+    // calls to one `test(...)` helper. The key then cannot say which case ran,
+    // so fall back to the whole file rather than accept a same-key pass.
+    return failedKeys.length > 0 && failedKeys.every((key) =>
+      (attemptCounts.get(key) ?? 0) === 1 &&
+      (retryCounts.get(key) ?? 0) === 1 &&
+      passedKeys.has(key)
+    );
   }
 
   return true;

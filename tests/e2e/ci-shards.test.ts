@@ -1509,6 +1509,40 @@ describe("", () => {
     });
   });
 
+  test("falls back when a same-name passing test shares its registration line with the failing test", () => {
+    withFixtureDir((dir, runScript) => {
+      const logPath = join(dir, "runs.log");
+      writeFileSync(
+        join(dir, "shared-line-mask.test.ts"),
+        `import { describe, test, expect } from "bun:test";
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(logPath)};
+const register = (body: () => void) => {
+  test("inner", body);
+};
+register(() => {
+  appendFileSync(log, "top-inner-pass\\n");
+  expect(1).toBe(1);
+});
+describe("", () => {
+  register(() => {
+    appendFileSync(log, "empty-desc-inner-fail\\n");
+    expect(1).toBe(2);
+  });
+});
+`,
+      );
+
+      const res = runScript(["shared-line-mask.test.ts"]);
+      const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
+      expect(res.exitCode).not.toBe(0);
+      expect(out).toContain("falling back to whole-file retry: shared-line-mask.test.ts");
+      expect(out).not.toContain("::warning title=E2E passed only on retry::");
+      const runs = readFileSync(logPath, "utf8").trim().split("\n");
+      expect(runs.filter((r) => r === "empty-desc-inner-fail")).toHaveLength(2);
+    });
+  });
+
   test("preserves JUNKET_E2E_PART during targeted retry for file#part/parts units", () => {
     withFixtureDir((dir, runScript) => {
       const logPath = join(dir, "runs.log");
